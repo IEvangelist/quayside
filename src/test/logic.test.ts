@@ -3,7 +3,7 @@ import { mergeLogLines } from "../components/LogViewer";
 import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
 import type { LogLine, PullProgress } from "../lib/api";
-import { formatBytes, pluralize, shortId } from "../lib/format";
+import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
 import { validateReference } from "../lib/ui";
@@ -154,5 +154,17 @@ describe("summarizeNetwork", () => {
     const podman = summarizeNetwork({ driver: "bridge", subnets: [{ subnet: "10.89.0.0/24", gateway: "10.89.0.1" }], internal: true });
     expect(podman.internal).toBe(true);
     expect(podman.subnets[0].gateway).toBe("10.89.0.1");
+  });
+});
+describe("formatAge", () => {
+  const now = Date.UTC(2026, 11, 17, 12);
+  const ago = (seconds: number) => formatAge(now / 1000 - seconds, now);
+  it("rounds like the spoken relative time and rolls over at unit boundaries", () => {
+    expect(ago(10)).toBe("now");
+    expect(ago(59.6 * 60)).toBe("1h");
+    expect(ago(36 * 3600)).toBe("2d");
+    expect(ago(20 * 86400)).toBe("3w");
+    expect(ago(400 * 86400)).toBe("1y");
+    expect(formatAge(null)).toBe("");
   });
 });

@@ -1,22 +1,50 @@
-//! Docker Hub search and tags, for finding images to pull. This is Docker Hub's public API, so it
-//! works the same whichever engine is selected; other registries are pulled by exact name.
+//! Finding images to pull. Each public registry exposes discovery differently (the OCI spec has no
+//! search), so every source is its own command and the UI queries them side by side:
+//! Docker Hub's search API, Quay's v1 search, and Microsoft Artifact Registry's catalog, which is
+//! cached and matched here. Tags work for any registry: Docker Hub, Quay and MCR through their own
+//! APIs (with dates and sizes), anything else through the standard `tags/list` with an anonymous token.
 
-use std::time::Duration;
+use std::{
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 
 use crate::engine::error::{EngineError, EngineResult};
 
 const HUB: &str = "https://hub.docker.com/v2";
+const QUAY: &str = "https://quay.io";
+const MCR: &str = "https://mcr.microsoft.com";
+const MAX_RESULTS: usize = 25;
+const MAX_TAGS: usize = 100;
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SearchSource {
+    Hub,
+    Quay,
+    Mcr,
+}
+
+impl SearchSource {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Hub => "Docker Hub",
+            Self::Quay => "Quay",
+            Self::Mcr => "Microsoft Artifact Registry",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct HubRepository {
-    /// What to pull: `redis` for official images, `bitnami/redis` otherwise.
+pub struct SearchHit {
+    /// What to pull: `redis`, `bitnami/redis`, `quay.io/org/app`, `mcr.microsoft.com/dotnet/sdk`.
     pub name: String,
     pub description: String,
-    pub stars: u64,
-    pub pulls: u64,
+    pub stars: Option<u64>,
+    pub pulls: Option<u64>,
     pub official: bool,
 }
 
@@ -28,6 +56,8 @@ pub struct HubTag {
     pub size_bytes: Option<u64>,
     pub platforms: Vec<String>,
 }
+
+// ───────────── Docker Hub ─────────────
 
 #[derive(Deserialize)]
 struct SearchPage {
@@ -75,31 +105,16 @@ struct TagImage {
     variant: Option<String>,
 }
 
-fn client() -> EngineResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))
-}
-
-fn offline(e: reqwest::Error) -> EngineError {
-    EngineError::Command {
-        message: "Couldn't reach Docker Hub. Check your connection, or type the full image name to pull it.".into(),
-        detail: Some(e.to_string()),
-    }
-}
-
-pub fn repositories(page: &str) -> Vec<HubRepository> {
+pub fn repositories(page: &str) -> Vec<SearchHit> {
     serde_json::from_str::<SearchPage>(page)
         .map(|p| {
             p.results
                 .into_iter()
-                .map(|r| HubRepository {
+                .map(|r| SearchHit {
                     name: r.repo_name.trim_start_matches("library/").to_string(),
                     description: r.short_description.unwrap_or_default().trim().to_string(),
-                    stars: r.star_count,
-                    pulls: r.pull_count,
+                    stars: Some(r.star_count),
+                    pulls: Some(r.pull_count),
                     official: r.is_official,
                 })
                 .collect()
@@ -133,43 +148,372 @@ pub fn tags(page: &str) -> Vec<HubTag> {
         .unwrap_or_default()
 }
 
-#[tauri::command]
-pub async fn hub_search(query: String) -> EngineResult<Vec<HubRepository>> {
-    let query = query.trim();
-    if query.len() < 2 {
-        return Ok(Vec::new());
-    }
-    let response = client()?.get(format!("{HUB}/search/repositories/")).query(&[("query", query), ("page_size", "12")]).send().await.map_err(offline)?;
-    let body = response.error_for_status().map_err(offline)?.text().await.map_err(offline)?;
-    Ok(rank(repositories(&body), query))
+// ───────────── Quay ─────────────
+
+#[derive(Deserialize)]
+struct QuaySearch {
+    #[serde(default)]
+    results: Vec<QuayRepo>,
 }
 
-/// Exact matches first, then official images, then popularity; Hub's own order favors recency.
-pub fn rank(mut list: Vec<HubRepository>, query: &str) -> Vec<HubRepository> {
+#[derive(Deserialize)]
+struct QuayRepo {
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct QuayTags {
+    #[serde(default)]
+    tags: Vec<QuayTag>,
+}
+
+#[derive(Deserialize)]
+struct QuayTag {
+    name: String,
+    #[serde(default)]
+    last_modified: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
+}
+
+pub fn quay_repositories(page: &str) -> Vec<SearchHit> {
+    serde_json::from_str::<QuaySearch>(page)
+        .map(|p| {
+            p.results
+                .into_iter()
+                .map(|r| SearchHit {
+                    name: format!("quay.io/{}", r.name),
+                    description: first_line(r.description.as_deref().unwrap_or_default()),
+                    stars: None,
+                    pulls: None,
+                    official: false,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn quay_tags(page: &str) -> Vec<HubTag> {
+    serde_json::from_str::<QuayTags>(page)
+        .map(|p| {
+            p.tags
+                .into_iter()
+                .map(|t| HubTag {
+                    name: t.name,
+                    // Quay dates are RFC 2822; the UI reads RFC 3339.
+                    updated: t.last_modified.and_then(|d| chrono::DateTime::parse_from_rfc2822(&d).ok()).map(|d| d.to_rfc3339()),
+                    size_bytes: t.size,
+                    platforms: Vec::new(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Descriptions on Quay are often whole READMEs; keep the first line of prose, skipping HTML,
+/// badges, rules and code fences.
+fn first_line(text: &str) -> String {
+    let skip = |l: &str| l.is_empty() || ["<", "![", "[![", "---", "```", "|"].iter().any(|p| l.starts_with(p));
+    text.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !skip(l)).unwrap_or_default().chars().take(200).collect()
+}
+
+// ───────────── Microsoft Artifact Registry ─────────────
+
+#[derive(Deserialize)]
+struct Catalog {
+    #[serde(default)]
+    repositories: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct McrTag {
+    name: String,
+    #[serde(default)]
+    last_modified_date: Option<String>,
+    #[serde(default)]
+    manifest_type: Option<String>,
+}
+
+static MCR_CATALOG: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+const CATALOG_TTL: Duration = Duration::from_secs(60 * 60);
+
+/// Ranks catalog paths against the query: the product family (`dotnet/…`) first, then images named
+/// for it (`azure-functions/dotnet`), then any segment, prefix and substring, preferring short,
+/// product-like paths over samples, nightlies and tests.
+pub fn match_catalog(catalog: &[String], query: &str) -> Vec<SearchHit> {
     let q = query.to_lowercase();
-    list.sort_by_key(|r| (r.name != q, !r.official, !r.name.ends_with(&format!("/{q}")) && r.name != q, std::cmp::Reverse(r.pulls)));
+    let mut scored: Vec<(u8, usize, &String)> = catalog
+        .iter()
+        .filter_map(|path| {
+            let lower = path.to_lowercase();
+            let first = lower.split('/').next().unwrap_or(&lower);
+            let last = lower.rsplit('/').next().unwrap_or(&lower);
+            let rank = if lower == q {
+                0
+            } else if first == q {
+                1
+            } else if last == q {
+                2
+            } else if lower.split('/').any(|s| s == q) {
+                3
+            } else if lower.split('/').any(|s| s.starts_with(&q)) {
+                4
+            } else if lower.contains(&q) {
+                5
+            } else {
+                return None;
+            };
+            let noisy = ["sample", "test", "nightly", "preview", "internal"].iter().any(|n| lower.contains(n));
+            Some((rank + if noisy { 6 } else { 0 }, path.matches('/').count(), path))
+        })
+        .collect();
+    scored.sort_by(|a, b| (a.0, a.1, a.2.len(), a.2).cmp(&(b.0, b.1, b.2.len(), b.2)));
+    scored
+        .into_iter()
+        .take(MAX_RESULTS)
+        .map(|(_, _, path)| SearchHit { name: format!("mcr.microsoft.com/{path}"), description: String::new(), stars: None, pulls: None, official: true })
+        .collect()
+}
+
+async fn mcr_catalog() -> EngineResult<Vec<String>> {
+    if let Some((at, list)) = MCR_CATALOG.lock().unwrap().as_ref() {
+        if at.elapsed() < CATALOG_TTL {
+            return Ok(list.clone());
+        }
+    }
+    let source = SearchSource::Mcr;
+    let response = client()?.get(format!("{MCR}/v2/_catalog")).send().await.map_err(|e| offline(source, e))?;
+    let body = response.error_for_status().map_err(|e| offline(source, e))?.text().await.map_err(|e| offline(source, e))?;
+    let list = serde_json::from_str::<Catalog>(&body).map(|c| c.repositories).unwrap_or_default();
+    *MCR_CATALOG.lock().unwrap() = Some((Instant::now(), list.clone()));
+    Ok(list)
+}
+
+pub fn mcr_tags(page: &str) -> Vec<HubTag> {
+    let mut list: Vec<McrTag> = serde_json::from_str(page).unwrap_or_default();
+    // MCR publishes a tag per architecture alongside the multi-platform one; the latter is what people pull.
+    let multi = |t: &McrTag| t.manifest_type.as_deref().is_some_and(|m| m.contains("list") || m.contains("index"));
+    if list.iter().any(multi) {
+        list.retain(multi);
+    }
+    list.sort_by(|a, b| b.last_modified_date.cmp(&a.last_modified_date));
+    let tags = list.into_iter().map(|t| HubTag { name: t.name, updated: t.last_modified_date, size_bytes: None, platforms: Vec::new() }).collect();
+    latest_first(tags).into_iter().take(MAX_TAGS).collect()
+}
+
+/// `latest` is what an untagged pull resolves to, so it always leads when it exists.
+pub fn latest_first(mut tags: Vec<HubTag>) -> Vec<HubTag> {
+    if let Some(at) = tags.iter().position(|t| t.name == "latest") {
+        let latest = tags.remove(at);
+        tags.insert(0, latest);
+    }
+    tags
+}
+
+/// Adds `latest` when a registry's first page didn't include it.
+async fn with_latest(tags: Vec<HubTag>, lookup: impl std::future::Future<Output = Option<HubTag>>) -> Vec<HubTag> {
+    if tags.iter().any(|t| t.name == "latest") {
+        return latest_first(tags);
+    }
+    match lookup.await {
+        Some(latest) => std::iter::once(latest).chain(tags).collect(),
+        None => tags,
+    }
+}
+
+async fn fetch_text(url: String, params: &[(&str, &str)]) -> Option<String> {
+    let response = client().ok()?.get(url).query(params).send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response.text().await.ok()
+}
+
+// ───────────── Any OCI registry ─────────────
+
+#[derive(Deserialize)]
+struct TagList {
+    #[serde(default)]
+    tags: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct Token {
+    #[serde(default)]
+    token: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+}
+
+/// Registries list tags oldest first, so show `latest` and then the newest pushes.
+pub fn oci_tags(page: &str) -> Vec<HubTag> {
+    let tags = serde_json::from_str::<TagList>(page).ok().and_then(|l| l.tags).unwrap_or_default();
+    let latest = tags.iter().any(|t| t == "latest");
+    latest
+        .then(|| "latest".to_string())
+        .into_iter()
+        .chain(tags.into_iter().rev().filter(|t| t != "latest" && !t.starts_with("sha256-")))
+        .take(MAX_TAGS)
+        .map(|name| HubTag { name, updated: None, size_bytes: None, platforms: Vec::new() })
+        .collect()
+}
+
+/// Reads `Bearer realm="…",service="…",scope="…"` into a token URL. Only HTTPS realms are followed.
+pub fn token_url(challenge: &str) -> Option<String> {
+    let challenge = challenge.trim();
+    let rest = challenge.strip_prefix("Bearer ").or_else(|| challenge.strip_prefix("bearer "))?;
+    let mut realm = None;
+    let mut params = Vec::new();
+    for part in rest.split(',') {
+        let (key, value) = part.trim().split_once('=')?;
+        let value = value.trim_matches('"');
+        if key == "realm" {
+            realm = Some(value.to_string());
+        } else {
+            params.push(format!("{key}={}", value.replace(' ', "%20")));
+        }
+    }
+    let realm = realm.filter(|r| r.starts_with("https://"))?;
+    Some(if params.is_empty() { realm } else { format!("{realm}{}{}", if realm.contains('?') { '&' } else { '?' }, params.join("&")) })
+}
+
+async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
+    let unreachable = |e: reqwest::Error| EngineError::Command { message: format!("Couldn't reach {host}."), detail: Some(e.to_string()) };
+    let http = client()?;
+    let url = format!("https://{host}/v2/{path}/tags/list");
+    let mut response = http.get(&url).send().await.map_err(unreachable)?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|h| h.to_str().ok()).and_then(token_url);
+        if let Some(token_url) = challenge {
+            let token = http.get(&token_url).send().await.map_err(unreachable)?.json::<Token>().await.ok().and_then(|t| t.token.or(t.access_token));
+            if let Some(token) = token {
+                response = http.get(&url).bearer_auth(token).send().await.map_err(unreachable)?;
+            }
+        }
+    }
+    match response.status() {
+        s if s.is_success() => Ok(oci_tags(&response.text().await.map_err(unreachable)?)),
+        reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::NOT_FOUND => Ok(Vec::new()),
+        s => Err(EngineError::Command { message: format!("{host} couldn't list tags ({s})."), detail: None }),
+    }
+}
+
+// ───────────── Commands ─────────────
+
+fn client() -> EngineResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+fn offline(source: SearchSource, e: reqwest::Error) -> EngineError {
+    EngineError::Command { message: format!("Couldn't reach {}.", source.label()), detail: Some(e.to_string()) }
+}
+
+/// Exact matches first, then official images, then name matches, then described ones, then popularity.
+pub fn rank(mut list: Vec<SearchHit>, query: &str) -> Vec<SearchHit> {
+    let q = query.to_lowercase();
+    list.sort_by_key(|r| {
+        let name = r.name.trim_start_matches("quay.io/").to_lowercase();
+        let last = name.rsplit('/').next().unwrap_or_default().to_string();
+        (name != q, !r.official, last != q, r.description.is_empty(), std::cmp::Reverse(r.pulls.unwrap_or(0)))
+    });
     list
 }
 
 #[tauri::command]
-pub async fn hub_tags(repository: String) -> EngineResult<Vec<HubTag>> {
-    let repository = repository.trim().trim_start_matches("docker.io/");
-    if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c)) {
-        return Err(EngineError::InvalidInput("That isn't a Docker Hub repository name.".into()));
-    }
-    let path = if repository.contains('/') { repository.to_string() } else { format!("library/{repository}") };
-    let response =
-        client()?.get(format!("{HUB}/repositories/{path}/tags")).query(&[("page_size", "25"), ("ordering", "last_updated")]).send().await.map_err(offline)?;
-    if response.status() == reqwest::StatusCode::NOT_FOUND {
+pub async fn image_search(source: SearchSource, query: String) -> EngineResult<Vec<SearchHit>> {
+    let query = query.trim();
+    if query.len() < 2 {
         return Ok(Vec::new());
     }
-    let body = response.error_for_status().map_err(offline)?.text().await.map_err(offline)?;
-    Ok(tags(&body))
+    let get = |url: String, params: Vec<(&'static str, String)>| async move {
+        let response = client()?.get(url).query(&params).send().await.map_err(|e| offline(source, e))?;
+        response.error_for_status().map_err(|e| offline(source, e))?.text().await.map_err(|e| offline(source, e))
+    };
+    let list = match source {
+        SearchSource::Hub => {
+            repositories(&get(format!("{HUB}/search/repositories/"), vec![("query", query.into()), ("page_size", MAX_RESULTS.to_string())]).await?)
+        }
+        SearchSource::Quay => quay_repositories(&get(format!("{QUAY}/v1/search"), vec![("q", query.into())]).await?),
+        SearchSource::Mcr => return Ok(match_catalog(&mcr_catalog().await?, query)),
+    };
+    Ok(rank(list, query))
+}
+
+/// Recent tags for a repository on any registry, newest first when the registry says.
+#[tauri::command]
+pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
+    let repository = repository.trim();
+    if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:".contains(c)) {
+        return Err(EngineError::InvalidInput("That isn't a repository name.".into()));
+    }
+    let (host, path) = match repository.split_once('/') {
+        Some((first, rest)) if first.contains('.') || first.contains(':') || first == "localhost" => (first, rest.to_string()),
+        _ => ("docker.io", repository.to_string()),
+    };
+    match host {
+        "docker.io" | "index.docker.io" | "registry-1.docker.io" => {
+            let path = if path.contains('/') { path } else { format!("library/{path}") };
+            let source = SearchSource::Hub;
+            let response = client()?
+                .get(format!("{HUB}/repositories/{path}/tags"))
+                .query(&[("page_size", "100"), ("ordering", "last_updated")])
+                .send()
+                .await
+                .map_err(|e| offline(source, e))?;
+            if response.status() == reqwest::StatusCode::NOT_FOUND {
+                return Ok(Vec::new());
+            }
+            let list = tags(&response.error_for_status().map_err(|e| offline(source, e))?.text().await.map_err(|e| offline(source, e))?);
+            let lookup = async {
+                let body = fetch_text(format!("{HUB}/repositories/{path}/tags/latest"), &[]).await?;
+                tags(&format!("{{\"results\":[{body}]}}")).into_iter().next()
+            };
+            Ok(with_latest(list, lookup).await)
+        }
+        "quay.io" => {
+            let source = SearchSource::Quay;
+            let response = client()?
+                .get(format!("{QUAY}/api/v1/repository/{path}/tag/"))
+                .query(&[("onlyActiveTags", "true"), ("limit", "100")])
+                .send()
+                .await
+                .map_err(|e| offline(source, e))?;
+            if !response.status().is_success() {
+                return registry_tags(host, &path).await;
+            }
+            let list = quay_tags(&response.text().await.map_err(|e| offline(source, e))?);
+            let lookup = async {
+                let body = fetch_text(format!("{QUAY}/api/v1/repository/{path}/tag/"), &[("onlyActiveTags", "true"), ("specificTag", "latest")]).await?;
+                quay_tags(&body).into_iter().next()
+            };
+            Ok(with_latest(list, lookup).await)
+        }
+        "mcr.microsoft.com" => {
+            let source = SearchSource::Mcr;
+            let response = client()?.get(format!("{MCR}/api/v1/catalog/{path}/tags")).query(&[("reg", "mar")]).send().await.map_err(|e| offline(source, e))?;
+            if !response.status().is_success() {
+                return registry_tags(host, &path).await;
+            }
+            Ok(mcr_tags(&response.text().await.map_err(|e| offline(source, e))?))
+        }
+        _ => registry_tags(host, &path).await,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hit(name: &str, official: bool, pulls: u64) -> SearchHit {
+        SearchHit { name: name.into(), description: String::new(), stars: None, pulls: Some(pulls), official }
+    }
 
     #[test]
     fn search_results_drop_the_library_prefix() {
@@ -183,8 +527,7 @@ mod tests {
 
     #[test]
     fn exact_and_official_matches_rank_first() {
-        let repo = |name: &str, official: bool, pulls: u64| HubRepository { name: name.into(), description: String::new(), stars: 0, pulls, official };
-        let ranked = rank(vec![repo("mcp/redis", false, 10), repo("redis/redis-stack", false, 500), repo("redis", true, 1_000_000)], "redis");
+        let ranked = rank(vec![hit("mcp/redis", false, 10), hit("redis/redis-stack", false, 500), hit("redis", true, 1_000_000)], "redis");
         let names: Vec<_> = ranked.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["redis", "mcp/redis", "redis/redis-stack"]);
     }
@@ -195,5 +538,66 @@ mod tests {
         let t = tags(page);
         assert_eq!(t[0].platforms, ["linux/amd64", "linux/arm64/v8"]);
         assert_eq!(t[0].size_bytes, Some(4000));
+    }
+
+    #[test]
+    fn quay_results_are_fully_qualified_with_readable_descriptions() {
+        let page = r#"{"results":[{"name":"opstree/redis","description":null},{"name":"fedora/redis","description":"<!-- generated -->\n[![build](x)](y)\n# Redis\nIn-memory store"}]}"#;
+        let r = quay_repositories(page);
+        assert_eq!(r[0].name, "quay.io/opstree/redis");
+        assert_eq!(r[1].description, "Redis");
+        let ranked = rank(r, "redis");
+        assert_eq!(ranked[0].name, "quay.io/fedora/redis");
+    }
+
+    #[test]
+    fn quay_tag_dates_become_rfc3339() {
+        let t = quay_tags(r#"{"tags":[{"name":"v1","last_modified":"Tue, 03 Nov 2026 10:05:15 -0000","size":null}]}"#);
+        assert_eq!(t[0].updated.as_deref(), Some("2026-11-03T10:05:15+00:00"));
+    }
+
+    #[test]
+    fn catalog_matches_whole_segments_before_substrings_and_samples_last() {
+        let catalog: Vec<String> =
+            ["azure-functions/dotnet", "dotnet/samples", "dotnet/nightly/sdk", "dotnet/sdk", "azure-sql-edge", "dotnet/runtime", "mssql/server", "dotnet-buildtools/prereqs"]
+                .map(String::from)
+                .to_vec();
+        let names: Vec<_> = match_catalog(&catalog, "dotnet").into_iter().map(|h| h.name).collect();
+        assert_eq!(names[..3], ["mcr.microsoft.com/dotnet/sdk", "mcr.microsoft.com/dotnet/runtime", "mcr.microsoft.com/azure-functions/dotnet"]);
+        assert!(names[names.len() - 2..].iter().all(|n| n.contains("samples") || n.contains("nightly")));
+        assert!(match_catalog(&catalog, "sql").iter().all(|h| h.name.contains("sql")));
+        assert_eq!(match_catalog(&catalog, "mssql")[0].name, "mcr.microsoft.com/mssql/server");
+    }
+
+    #[test]
+    fn mcr_tags_sort_newest_first() {
+        let list = r#"[{"name":"9.0","lastModifiedDate":"2026-01-01T00:00:00Z","manifestType":"application/vnd.oci.image.index.v1+json"},{"name":"10.0-amd64","lastModifiedDate":"2026-12-02T00:00:00Z","manifestType":"application/vnd.oci.image.manifest.v1+json"},{"name":"10.0","lastModifiedDate":"2026-12-01T00:00:00Z","manifestType":"application/vnd.docker.distribution.manifest.list.v2+json"}]"#;
+        let names: Vec<_> = mcr_tags(list).into_iter().map(|t| t.name).collect();
+        assert_eq!(names, ["10.0", "9.0"]);
+
+        // `latest` leads even when it's older than the tags that would otherwise fill the list.
+        let many: Vec<String> = (0..150)
+            .map(|i| format!(r#"{{"name":"v{i}","lastModifiedDate":"2026-12-{:02}T00:00:00Z","manifestType":"list"}}"#, 1 + i % 28))
+            .chain([r#"{"name":"latest","lastModifiedDate":"2020-01-01T00:00:00Z","manifestType":"list"}"#.to_string()])
+            .collect();
+        let tags = mcr_tags(&format!("[{}]", many.join(",")));
+        assert_eq!(tags.len(), MAX_TAGS);
+        assert_eq!(tags[0].name, "latest");
+    }
+
+    #[test]
+    fn oci_tags_put_latest_first_then_newest() {
+        let t: Vec<_> = oci_tags(r#"{"name":"x","tags":["latest","1.0","1.1","sha256-abc.sig","2.0"]}"#).into_iter().map(|t| t.name).collect();
+        assert_eq!(t, ["latest", "2.0", "1.1", "1.0"]);
+    }
+
+    #[test]
+    fn bearer_challenges_become_token_urls() {
+        assert_eq!(
+            token_url(r#"Bearer realm="https://ghcr.io/token",service="ghcr.io",scope="repository:org/app:pull""#).as_deref(),
+            Some("https://ghcr.io/token?service=ghcr.io&scope=repository:org/app:pull")
+        );
+        assert_eq!(token_url(r#"Bearer realm="http://evil/token""#), None);
+        assert_eq!(token_url("Basic realm=\"x\""), None);
     }
 }

@@ -221,8 +221,8 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
-  hubSearch: (query: string) => call<HubRepository[]>("hub_search", { query }),
-  hubTags: (repository: string) => call<HubTag[]>("hub_tags", { repository }),
+  imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
+  imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
@@ -257,11 +257,13 @@ export const api = {
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
 
-export interface HubRepository {
+export type SearchSource = "hub" | "quay" | "mcr";
+
+export interface SearchHit {
   name: string;
   description: string;
-  stars: number;
-  pulls: number;
+  stars: number | null;
+  pulls: number | null;
   official: boolean;
 }
 

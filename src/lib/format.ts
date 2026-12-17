@@ -77,3 +77,21 @@ export function pluralize(count: number, singular: string, pluralForm = `${singu
 export function shortId(id: string): string {
   return id.replace(/^sha256:/, "").slice(0, 12);
 }
+
+/** Compact age for dense lists: "now", "5m", "8h", "3d", "5w", "2mo", "1y". Rounds like formatRelative, which screen readers get. */
+export function formatAge(unixSeconds: number | null | undefined, now = Date.now()): string {
+  if (unixSeconds == null || Number.isNaN(unixSeconds)) return "";
+  const s = Math.max(0, now / 1000 - unixSeconds);
+  if (s < 45) return "now";
+  for (const [size, unit, max] of [
+    [60, "m", 60],
+    [3600, "h", 24],
+    [86400, "d", 14],
+    [86400 * 7, "w", 9],
+    [86400 * 30, "mo", 12],
+  ] as const) {
+    const value = Math.round(s / size);
+    if (value < max) return `${Math.max(1, value)}${unit}`;
+  }
+  return `${Math.max(1, Math.round(s / (86400 * 365)))}y`;
+}

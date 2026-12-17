@@ -1,14 +1,26 @@
-import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Download, Star, TriangleExclamationPoint } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, Text, TextField } from "react-aria-components";
-import { api } from "../lib/api";
-import { formatBytes, formatRelative } from "../lib/format";
+import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
+import { api, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
+import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { registryOf } from "../lib/registry";
 import { validateReference } from "../lib/ui";
-import { Banner, Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+
+const SOURCES: { id: SearchSource; label: string; host: string }[] = [
+  { id: "hub", label: "Docker Hub", host: "docker.io" },
+  { id: "quay", label: "Quay", host: "quay.io" },
+  { id: "mcr", label: "Microsoft", host: "mcr.microsoft.com" },
+];
+
+type Filter = SearchSource | "all";
+const FILTER_KEY = "berth.pullSource.v1";
+/** In "All", each registry shows its best few; choosing the registry shows the rest. */
+const PREVIEW = 4;
+const DEBOUNCE_MS = 300;
 
 function useDebounced<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value);
@@ -27,11 +39,28 @@ function repositoryOf(reference: string) {
   return colon > base.lastIndexOf("/") ? base.slice(0, colon) : base;
 }
 
+/** A typed name that already says which registry it's on, like `ghcr.io/org/app`. */
+function isQualified(reference: string) {
+  return registryOf(reference) !== "docker.io" && /\/[^/]+$/.test(repositoryOf(reference)) && !reference.endsWith("/");
+}
+
+function splitHost(name: string) {
+  const host = registryOf(name);
+  return host === "docker.io" ? { host: "", path: name } : { host: `${host}/`, path: name.slice(host.length + 1) };
+}
+
+function readFilter(): Filter {
+  const saved = localStorage.getItem(FILTER_KEY);
+  return saved === "hub" || saved === "quay" || saved === "mcr" ? saved : "all";
+}
+
 export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boolean; initial: string; onClose: () => void; onPull: (reference: string) => void }) {
   const [reference, setReference] = useState("");
   const [repository, setRepository] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilterState] = useState<Filter>(readFilter);
   const results = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -40,28 +69,69 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
     setError(null);
   }, [isOpen, initial]);
 
+  const setFilter = (next: Filter) => {
+    setFilterState(next);
+    localStorage.setItem(FILTER_KEY, next);
+  };
+
   const term = reference.trim();
-  const onHub = registryOf(term || "x") === "docker.io";
-  const searchTerm = useDebounced(onHub && !term.includes(":") && term.length >= 2 && term !== repository ? term : "", 300);
-  const search = useQuery({ queryKey: ["hub", "search", searchTerm], queryFn: () => api.hubSearch(searchTerm), enabled: isOpen && searchTerm.length >= 2, staleTime: 60_000 });
-  const tags = useQuery({ queryKey: ["hub", "tags", repository], queryFn: () => api.hubTags(repository!), enabled: isOpen && !!repository && onHub, staleTime: 60_000 });
-  const selectedTag = term.includes(":") && repository && term.startsWith(`${repository}:`) ? term.slice(repository.length + 1) : null;
+  const searchable = term.length >= 2 && !term.includes(":") && !term.includes("@") && registryOf(term) === "docker.io" && term !== repository;
+  const wanted = searchable ? term : "";
+  const searchTerm = useDebounced(wanted, DEBOUNCE_MS);
+  const debouncing = wanted !== searchTerm;
+
+  const hub = useSourceSearch("hub", searchTerm, isOpen && (filter === "all" || filter === "hub"));
+  const quay = useSourceSearch("quay", searchTerm, isOpen && (filter === "all" || filter === "quay"));
+  const mcr = useSourceSearch("mcr", searchTerm, isOpen && (filter === "all" || filter === "mcr"));
+  const searches: Record<SearchSource, UseQueryResult<SearchHit[]>> = { hub, quay, mcr };
+  const fetching = Object.values(searches).some((s) => s.isFetching);
+  const busy = searchable && (debouncing || fetching);
+  const showResults = searchable && searchTerm.length >= 2;
+
+  // A fully qualified name (any registry) lists its tags as soon as typing settles.
+  const typedRepository = useDebounced(isQualified(term) ? repositoryOf(term) : null, DEBOUNCE_MS);
+  const tagRepository = repository ?? typedRepository;
+  const tags = useQuery({ queryKey: ["registry", "tags", tagRepository], queryFn: () => api.imageTags(tagRepository!), enabled: isOpen && !!tagRepository, staleTime: 60_000 });
+  const selectedTag = tagRepository && term.startsWith(`${tagRepository}:`) ? term.slice(tagRepository.length + 1) : null;
+  // Some repositories (most of MCR) don't publish `latest`; default to the newest tag instead of a pull that fails.
+  const untagged = !!term && !term.includes("@") && repositoryOf(term) === term;
+  const fallbackTag = untagged && tagRepository === term && tags.data?.length && !tags.data.some((t) => t.name === "latest") ? tags.data[0].name : null;
+  const target = !term ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
+
+  const visible = SOURCES.filter((s) => filter === "all" || filter === s.id);
+  const total = visible.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0);
+  const settled = showResults && !busy;
 
   const choose = (name: string) => {
     setRepository(name);
     setReference(name);
     setError(null);
+    input.current?.focus();
   };
 
   const submit = () => {
     const problem = validateReference(reference);
     setError(problem);
     if (problem) return;
-    onPull(reference.trim());
+    onPull(target);
     onClose();
   };
 
-  const showResults = searchTerm.length >= 2 && term !== repository;
+  /** Arrow keys move between registries' lists as if they were one. */
+  const onResultsKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const options = Array.from(results.current?.querySelectorAll<HTMLElement>("[role=option]") ?? []);
+    const at = options.indexOf(document.activeElement as HTMLElement);
+    if (at === -1) return;
+    const next = e.key === "ArrowDown" ? at + 1 : at - 1;
+    if (next < 0) {
+      e.preventDefault();
+      input.current?.focus();
+    } else if (next < options.length && options[next].closest("[role=listbox]") !== options[at].closest("[role=listbox]")) {
+      e.preventDefault();
+      options[next].focus();
+    }
+  };
 
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={(o) => !o && onClose()} isDismissable>
@@ -97,97 +167,306 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
               }}
             >
               <Label className="field-label">Image</Label>
-              <Input className="input mono" placeholder="Search Docker Hub, or type redis:8, ghcr.io/org/app:1.2…" spellCheck={false} autoComplete="off" />
+              <div className="pull-search" data-busy={busy || undefined}>
+                <Search className="pull-search-icon" size={16} aria-hidden="true" />
+                <Input ref={input} className="input mono" placeholder="Search, or type a full name like ghcr.io/org/app:1.2" spellCheck={false} autoComplete="off" />
+                <span className="pull-search-end">
+                  {busy && <LoaderCircle className="pull-spinner" size={16} aria-hidden="true" />}
+                  {term && (
+                    <IconButton
+                      label="Clear"
+                      icon={X}
+                      size="sm"
+                      onPress={() => {
+                        setReference("");
+                        setRepository(null);
+                        input.current?.focus();
+                      }}
+                    />
+                  )}
+                </span>
+              </div>
               <Text slot="description" className="field-description">
-                Leave off the tag to pull <span className="mono">latest</span>. Images from other registries pull by their full name.
+                Searches Docker Hub, Quay and Microsoft. Images on other registries pull by full name. Leave off the tag to pull <span className="mono">latest</span>.
               </Text>
               <FieldError className="field-error">{error}</FieldError>
             </TextField>
 
+            <RadioGroup className="pull-sources" aria-label="Search in" orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
+              <Radio value="all" className="radio-chip pull-source">
+                All
+                {showResults && <SourceStatus busy={debouncing || fetching} count={SOURCES.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0)} />}
+              </Radio>
+              {SOURCES.map((s) => (
+                <Radio key={s.id} value={s.id} className="radio-chip pull-source">
+                  {s.label}
+                  {showResults && (filter === "all" || filter === s.id) && (
+                    <SourceStatus busy={debouncing || searches[s.id].isFetching} count={searches[s.id].data?.length} failed={!!searches[s.id].error} />
+                  )}
+                </Radio>
+              ))}
+            </RadioGroup>
+
+            <p className="visually-hidden" aria-live="polite">
+              {settled ? `${total} ${total === 1 ? "result" : "results"} for ${searchTerm}` : ""}
+            </p>
+
             {showResults && (
-              <div ref={results} className="hub-results" aria-live="polite">
-                {search.isFetching && !search.data ? (
-                  <p className="summary-empty">Searching Docker Hub…</p>
-                ) : search.error ? (
-                  <Banner tone="warn" icon={TriangleExclamationPoint} title="Search isn't available">
-                    {search.error.message}
-                  </Banner>
-                ) : search.data && search.data.length === 0 ? (
-                  <p className="summary-empty">Nothing on Docker Hub matches “{searchTerm}”.</p>
-                ) : (
-                  <ListBox aria-label="Docker Hub results" className="hub-list" items={search.data ?? []} onAction={(key) => choose(String(key))} selectionMode="none">
-                    {(r) => (
-                      <ListBoxItem id={r.name} className="hub-item" textValue={r.name}>
-                        <span className="hub-item-head">
-                          <span className="mono hub-item-name">{r.name}</span>
-                          {r.official && (
-                            <span className="tag hub-official">
-                              <BadgeCheck size={12} aria-hidden="true" />
-                              Official
-                            </span>
-                          )}
-                          <span className="toolbar-spacer" />
-                          <span className="subtle num hub-item-stats">
-                            <Star size={12} aria-hidden="true" /> {compact.format(r.stars)}
-                            <span aria-hidden="true"> · </span>
-                            <Download size={12} aria-hidden="true" /> {compact.format(r.pulls)}
-                            <span className="visually-hidden"> stars and pulls</span>
-                          </span>
-                        </span>
-                        {r.description && <span className="hub-item-desc">{r.description}</span>}
-                      </ListBoxItem>
-                    )}
-                  </ListBox>
-                )}
+              <div ref={results} className="pull-results" onKeyDown={onResultsKeyDown} data-filter={filter}>
+                {visible.map((s) => (
+                  <SourceResults
+                    key={s.id}
+                    source={s}
+                    search={searches[s.id]}
+                    term={searchTerm}
+                    stale={debouncing}
+                    limit={filter === "all" ? PREVIEW : undefined}
+                    onChoose={choose}
+                    onShowAll={() => setFilter(s.id)}
+                  />
+                ))}
               </div>
             )}
 
-            {repository && onHub && (
-              <div className="field">
-                <span className="field-label" id="hub-tags-label">
-                  Tags for <span className="mono">{repository}</span>
-                </span>
-                {tags.isPending ? (
-                  <p className="summary-empty">Loading tags…</p>
-                ) : tags.error ? (
-                  <p className="summary-empty">{tags.error.message}</p>
-                ) : (tags.data ?? []).length === 0 ? (
-                  <p className="summary-empty">No tags found. It may be private or on another registry.</p>
-                ) : (
-                  <RadioGroup
-                    className="tag-picker"
-                    aria-labelledby="hub-tags-label"
-                    orientation="horizontal"
-                    value={selectedTag ?? ""}
-                    onChange={(tag) => setReference(`${repository}:${tag}`)}
-                  >
-                    {(tags.data ?? []).map((t) => (
-                      <Radio
-                        key={t.name}
-                        value={t.name}
-                        className="radio-chip tag-option"
-                        aria-label={`${t.name}${t.platforms.length ? `, ${t.platforms.join(", ")}` : ""}`}
-                      >
-                        <span className="mono">{t.name}</span>
-                        <span className="tag-option-meta">
-                          {[t.sizeBytes ? formatBytes(t.sizeBytes) : null, t.updated ? formatRelative(Date.parse(t.updated) / 1000) : null].filter(Boolean).join(" · ")}
-                        </span>
-                      </Radio>
-                    ))}
-                  </RadioGroup>
-                )}
-              </div>
+            {tagRepository && (
+              <TagPicker
+                key={tagRepository}
+                repository={tagRepository}
+                tags={tags}
+                selected={selectedTag}
+                fallbackTag={fallbackTag}
+                onSelect={(tag) => setReference(`${tagRepository}:${tag}`)}
+              />
             )}
-
             <div className="dialog-actions">
               <Button onPress={onClose}>Cancel</Button>
               <Button type="submit" variant="primary" icon={Download} isDisabled={!term}>
-                {term ? `Pull ${term.includes(":") || term.includes("@") ? term : `${term}:latest`}` : "Pull"}
+                {target ? `Pull ${target}` : "Pull"}
               </Button>
             </div>
           </form>
         </Dialog>
       </Modal>
     </ModalOverlay>
+  );
+}
+
+function useSourceSearch(source: SearchSource, term: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["registry", "search", source, term],
+    queryFn: () => api.imageSearch(source, term),
+    enabled: enabled && term.length >= 2,
+    staleTime: 5 * 60_000,
+    // Keep the last results on screen while the next search runs, instead of flashing empty.
+    placeholderData: keepPreviousData,
+    retry: 1,
+  });
+}
+
+function SourceStatus({ busy, count, failed }: { busy: boolean; count?: number; failed?: boolean }) {
+  if (busy) return <LoaderCircle className="pull-spinner" size={13} aria-label="Searching" />;
+  if (failed) return <TriangleExclamationPoint className="pull-source-warn" size={13} aria-label="Unavailable" />;
+  return count === undefined ? null : <span className="pull-source-count num">{count}</span>;
+}
+
+function SourceResults({
+  source,
+  search,
+  term,
+  stale,
+  limit,
+  onChoose,
+  onShowAll,
+}: {
+  source: (typeof SOURCES)[number];
+  search: UseQueryResult<SearchHit[]>;
+  term: string;
+  stale: boolean;
+  limit?: number;
+  onChoose: (name: string) => void;
+  onShowAll: () => void;
+}) {
+  const headingId = `pull-results-${source.id}`;
+  const hits = (search.data ?? []).filter((h, i, all) => all.findIndex((o) => o.name === h.name) === i);
+  const shown = limit ? hits.slice(0, limit) : hits;
+  const refreshing = stale || search.isPlaceholderData || (search.isFetching && !!search.data);
+  const empty = !search.isFetching && !stale && !search.error && hits.length === 0;
+
+  return (
+    <section className="pull-group" aria-labelledby={headingId} data-stale={refreshing || undefined} data-empty={empty || undefined}>
+      <header className="pull-group-head">
+        <h3 id={headingId} className="pull-group-title">
+          {source.label}
+        </h3>
+        <span className="pull-group-host mono">{source.host}</span>
+        <span className="toolbar-spacer" />
+        {refreshing || (search.isFetching && !search.data) ? (
+          <LoaderCircle className="pull-spinner" size={13} aria-hidden="true" />
+        ) : limit && hits.length > limit ? (
+          <Button size="sm" variant="quiet" onPress={onShowAll}>
+            Show all {hits.length}
+          </Button>
+        ) : null}
+      </header>
+      {search.isFetching && !search.data ? (
+        <div className="pull-skeleton" aria-hidden="true">
+          {[0, 1].map((i) => (
+            <span key={i} className="pull-skeleton-row">
+              <span className="skeleton" style={{ width: `${38 - i * 10}%` }} />
+              <span className="skeleton" style={{ width: `${70 - i * 15}%` }} />
+            </span>
+          ))}
+        </div>
+      ) : search.error ? (
+        <p className="pull-group-note">
+          <TriangleExclamationPoint size={13} aria-hidden="true" /> {search.error.message}
+        </p>
+      ) : empty ? (
+        <p className="pull-group-note">No matches for “{term}”.</p>
+      ) : (
+        <ListBox aria-labelledby={headingId} className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
+          {shown.map((r) => (
+            <ResultItem key={r.name} hit={r} source={source.id} />
+          ))}
+        </ListBox>
+      )}
+    </section>
+  );
+}
+
+function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource }) {
+  const { host, path } = splitHost(hit.name);
+  const slash = path.lastIndexOf("/");
+  return (
+    <ListBoxItem id={hit.name} className="hub-item" textValue={hit.name}>
+      <span className="hub-item-head">
+        <span className="mono hub-item-name">
+          {host && <span className="hub-item-host">{host}</span>}
+          {slash > -1 && <span className="hub-item-owner">{path.slice(0, slash + 1)}</span>}
+          {path.slice(slash + 1)}
+        </span>
+        {source === "hub" && hit.official && (
+          <span className="tag hub-official">
+            <BadgeCheck size={12} aria-hidden="true" />
+            Official
+          </span>
+        )}
+        <span className="toolbar-spacer" />
+        {hit.stars !== null && hit.pulls !== null && (
+          <span className="subtle num hub-item-stats">
+            <Star size={12} aria-hidden="true" /> {compact.format(hit.stars)}
+            <span aria-hidden="true"> · </span>
+            <Download size={12} aria-hidden="true" /> {compact.format(hit.pulls)}
+            <span className="visually-hidden"> stars and pulls</span>
+          </span>
+        )}
+      </span>
+      {hit.description && <span className="hub-item-desc">{hit.description}</span>}
+    </ListBoxItem>
+  );
+}
+
+/** Past this many tags, a filter beats scrolling. */
+const TAG_FILTER_AT = 12;
+
+function TagPicker({
+  repository,
+  tags,
+  selected,
+  fallbackTag,
+  onSelect,
+}: {
+  repository: string;
+  tags: UseQueryResult<HubTag[]>;
+  selected: string | null;
+  fallbackTag: string | null;
+  onSelect: (tag: string) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const all = tags.data ?? [];
+  const needle = filter.trim().toLowerCase();
+  const shown = needle ? all.filter((t) => t.name.toLowerCase().includes(needle)) : all;
+  const effective = selected ?? fallbackTag ?? (all.some((t) => t.name === "latest") ? "latest" : null);
+  const detail = all.find((t) => t.name === effective);
+  const updated = (t: HubTag) => (t.updated ? Date.parse(t.updated) / 1000 : null);
+
+  return (
+    <div className="field tag-field">
+      <div className="tag-field-head">
+        <span className="field-label" id="pull-tags-label">
+          Tags <span className="tag-field-repo mono">{repository}</span>
+        </span>
+        {tags.data && <span className="pull-source-count num">{all.length}</span>}
+        <span className="toolbar-spacer" />
+        {all.length > TAG_FILTER_AT && (
+          <SearchField className="search tag-filter" aria-label="Filter tags" value={filter} onChange={setFilter} data-empty={filter === "" || undefined}>
+            <Search className="search-icon" size={14} aria-hidden="true" />
+            <Input
+              className="input mono"
+              placeholder="Filter tags"
+              spellCheck={false}
+              autoComplete="off"
+              onKeyDown={(e) => {
+                // Enter picks the best match instead of submitting the pull.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (shown[0]) onSelect(shown[0].name);
+                }
+              }}
+            />
+          </SearchField>
+        )}
+      </div>
+
+      {tags.isPending ? (
+        <div className="tag-picker" aria-busy="true" aria-label="Loading tags">
+          {[3.5, 5, 4, 6, 3.5, 4.5].map((w, i) => (
+            <span key={i} className="skeleton tag-skeleton" style={{ width: `${w}rem` }} />
+          ))}
+        </div>
+      ) : tags.error ? (
+        <p className="summary-empty">{tags.error.message}</p>
+      ) : all.length === 0 ? (
+        <p className="summary-empty">No tags found. The repository may be private, or need you to sign in.</p>
+      ) : shown.length === 0 ? (
+        <p className="summary-empty">No tags match “{filter.trim()}”.</p>
+      ) : (
+        <RadioGroup className="tag-picker" aria-labelledby="pull-tags-label" orientation="horizontal" value={selected ?? ""} onChange={onSelect}>
+          {shown.map((t) => (
+            <Radio
+              key={t.name}
+              value={t.name}
+              className="radio-chip tag-pick"
+              aria-label={`${t.name}${t.updated ? `, updated ${formatRelative(updated(t))}` : ""}`}
+            >
+              <span className="mono tag-pick-name">{t.name}</span>
+              {t.updated && <span className="tag-pick-age num">{formatAge(updated(t))}</span>}
+            </Radio>
+          ))}
+        </RadioGroup>
+      )}
+
+      {fallbackTag && !selected ? (
+        <p className="tag-detail">
+          There's no <span className="mono">latest</span> tag, so Berth will pull the newest, <span className="mono">{fallbackTag}</span>.
+        </p>
+      ) : (
+        detail &&
+        (detail.sizeBytes || detail.platforms.length > 0 || detail.updated) && (
+          <p className="tag-detail">
+            <span className="mono">{detail.name}</span>
+            {[
+              detail.sizeBytes ? formatBytes(detail.sizeBytes) : null,
+              detail.platforms.length ? detail.platforms.join(", ") : null,
+              detail.updated ? `updated ${formatRelative(updated(detail))}` : null,
+            ]
+              .filter(Boolean)
+              .map((part) => (
+                <span key={part}>{part}</span>
+              ))}
+          </p>
+        )
+      )}
+    </div>
   );
 }

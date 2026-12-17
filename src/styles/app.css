@@ -3093,10 +3093,20 @@ button.files-crumb[data-focus-visible] {
   border-bottom: 0;
 }
 
+/* Keys size the column to the longest one (up to a cap) and never break mid-name; values wrap instead. */
 .kv th {
-  width: 32%;
+  width: 1%;
   color: var(--ink);
   font-weight: 550;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.kv-key {
+  display: block;
+  max-width: min(28rem, 40vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kv td {
@@ -4008,10 +4018,86 @@ button.files-crumb[data-focus-visible] {
   min-width: 0;
 }
 
-/* ───────────── Pull dialog: Docker Hub search ───────────── */
+/* ───────────── Pull dialog: registry search ───────────── */
 
-.hub-results {
-  max-height: 18rem;
+.pull-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pull-search .input {
+  width: 100%;
+  padding-left: 2.25rem;
+  padding-right: 4rem;
+}
+
+.pull-search-icon {
+  position: absolute;
+  left: var(--s3);
+  color: var(--ink-3);
+  pointer-events: none;
+  transition: color var(--dur-1);
+}
+
+.pull-search[data-busy] .pull-search-icon {
+  color: var(--accent);
+}
+
+.pull-search-end {
+  position: absolute;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.pull-spinner {
+  flex: none;
+  color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+:root[data-motion="reduced"] .pull-spinner {
+  animation-duration: 2.4s;
+}
+
+.pull-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: calc(var(--s2) * -1);
+}
+
+.pull-source {
+  min-height: 1.875rem;
+  padding: 0 var(--s3);
+  font-size: var(--text-sm);
+}
+
+.pull-source-count {
+  min-width: 1.25rem;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.pull-source[data-selected] .pull-source-count {
+  background: color-mix(in oklab, var(--accent), transparent 80%);
+  color: inherit;
+}
+
+.pull-source-warn {
+  color: var(--warn);
+}
+
+.pull-results {
+  display: grid;
+  max-height: min(24rem, 42vh);
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
@@ -4020,10 +4106,86 @@ button.files-crumb[data-focus-visible] {
   --scroll-bg: var(--surface-1);
 }
 
-.hub-results > :is(.summary-empty, .banner) {
-  margin: var(--s3);
+.pull-group + .pull-group {
+  border-top: 1px solid var(--line);
 }
 
+.pull-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 2rem;
+  padding: 0 var(--s2) 0 var(--s3);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in oklab, var(--surface-1), var(--surface-2) 60%);
+}
+
+.pull-group-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.pull-group-host {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.pull-group[data-empty] .pull-group-head {
+  border-bottom: 0;
+}
+
+.pull-group[data-empty] .pull-group-title {
+  color: var(--ink-3);
+}
+
+.pull-group-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.pull-group[data-empty] .pull-group-note {
+  padding-top: 0;
+}
+
+.pull-group .hub-list {
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.pull-group[data-stale] .hub-list {
+  opacity: 0.55;
+}
+
+.pull-skeleton {
+  display: grid;
+}
+
+.pull-skeleton-row {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.pull-skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.hub-item-host,
+.hub-item-owner {
+  color: var(--ink-3);
+  font-weight: 500;
+}
 .hub-list {
   display: grid;
   outline: none;
@@ -4086,32 +4248,92 @@ button.files-crumb[data-focus-visible] {
   white-space: nowrap;
 }
 
+.tag-field {
+  gap: var(--s2);
+}
+
+.tag-field-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 1.75rem;
+}
+
+.tag-field-repo {
+  margin-left: var(--s1);
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.tag-filter {
+  width: min(12rem, 45%);
+}
+
+.tag-filter .input {
+  height: 1.75rem;
+  min-height: 0;
+  font-size: var(--text-xs);
+}
+
+/* Three rows of chips, then scroll; the padding keeps focus rings unclipped. */
 .tag-picker {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2);
-  max-height: 9.5rem;
+  align-content: flex-start;
+  gap: 6px;
+  max-height: calc(1.625rem * 3 + 6px * 2 + 4px);
+  margin: -2px;
+  padding: 2px;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
-.tag-option {
-  display: inline-grid;
-  justify-items: start;
-  gap: 0;
-  min-height: 2.5rem;
-  padding: var(--s1) var(--s3);
+.tag-pick {
+  gap: 6px;
+  min-height: 1.625rem;
+  padding: 0 var(--s2);
+  border-color: var(--line);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
+  line-height: 1;
 }
 
-.tag-option-meta {
+.tag-pick-name {
+  color: var(--ink);
+}
+
+.tag-pick-age {
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+}
+
+.tag-pick[data-selected] .tag-pick-age {
+  color: inherit;
+}
+
+.tag-skeleton {
+  height: 1.625rem;
+  border-radius: var(--r2);
+}
+
+.tag-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  margin: 0;
   color: var(--ink-3);
   font-size: var(--text-xs);
 }
 
-.tag-option[data-selected] .tag-option-meta {
-  color: inherit;
-  opacity: 0.8;
+.tag-detail > :first-child {
+  color: var(--ink-2);
 }
 
+.tag-detail > span + span::before {
+  content: "·";
+  margin-right: var(--s2);
+}
 /* ───────────── Startup skeleton (mirrors the workspace) ───────────── */
 
 .shell-skeleton .nav-link,

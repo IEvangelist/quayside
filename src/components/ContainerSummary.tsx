@@ -87,7 +87,9 @@ export function ContainerSummary({ inspect }: { inspect: unknown }) {
               {s.mounts.map((m) => (
                 <tr key={m.destination}>
                   <th scope="row" className="mono" translate="no">
-                    {m.destination}
+                    <span className="kv-key" title={m.destination}>
+                      {m.destination}
+                    </span>
                   </th>
                   <td>
                     <span className="kv-source">
@@ -188,7 +190,9 @@ export function EnvSection({ env }: { env: EnvEntry[] }) {
             {env.map((e) => (
               <tr key={e.key}>
                 <th scope="row" className="mono" translate="no">
-                  {e.key}
+                  <span className="kv-key" title={e.key}>
+                    {e.key}
+                  </span>
                 </th>
                 <td className="mono" translate="no">
                   {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
@@ -216,7 +220,9 @@ export function LabelsSection({ labels }: { labels: { key: string; value: string
             {labels.map((l) => (
               <tr key={l.key}>
                 <th scope="row" className="mono" translate="no">
-                  {l.key}
+                  <span className="kv-key" title={l.key}>
+                    {l.key}
+                  </span>
                 </th>
                 <td className="mono" translate="no">
                   {l.value || <span className="muted">(empty)</span>}
