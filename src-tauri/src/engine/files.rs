@@ -12,7 +12,7 @@ use super::{
 
 /// Prints one `isDir/type/size/mtime/mode/name` record per entry. `/` can't appear in a file
 /// name, so it's a safe separator; only the name may contain anything else.
-const LIST_SCRIPT: &str = r#"cd -- "$1" || exit 2
+pub const LIST_SCRIPT: &str = r#"cd -- "$1" || exit 2
 for f in .[!.]* ..?* *; do
   [ -e "$f" ] || [ -L "$f" ] || continue
   d=0; [ -d "$f" ] && d=1

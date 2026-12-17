@@ -416,3 +416,72 @@ pub async fn image_build(
 pub async fn disk_usage(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<engine::disk::DiskUsage> {
     state.backend_for(engine)?.disk_usage().await
 }
+
+#[tauri::command]
+pub async fn volume_files(state: State<'_, AppState>, engine: EngineKind, name: String, path: String) -> EngineResult<Vec<engine::files::FileEntry>> {
+    state.backend_for(engine)?.volume_files(&name, &path).await
+}
+
+#[tauri::command]
+pub async fn volume_copy_from(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    name: String,
+    path: String,
+    destination: String,
+    is_dir: bool,
+) -> EngineResult<()> {
+    state.backend_for(engine)?.volume_copy_from(&name, &path, &destination, is_dir).await
+}
+
+#[tauri::command]
+pub async fn volume_copy_to(state: State<'_, AppState>, engine: EngineKind, name: String, source: String, directory: String) -> EngineResult<()> {
+    state.backend_for(engine)?.volume_copy_to(&name, &source, &directory).await
+}
+
+#[tauri::command]
+pub async fn volume_file_delete(state: State<'_, AppState>, engine: EngineKind, name: String, path: String) -> EngineResult<()> {
+    state.backend_for(engine)?.volume_delete_file(&name, &path).await
+}
+
+#[tauri::command]
+pub async fn volume_users(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<Vec<engine::volumes::VolumeUser>> {
+    state.backend_for(engine)?.volume_users(&name).await
+}
+
+/// Exports, imports or clones a volume as a cancellable job that streams the helper's output.
+#[tauri::command]
+pub async fn volume_job(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    op: engine::volumes::VolumeOp,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let clone_target = match &op {
+        engine::volumes::VolumeOp::Clone { target, .. } => {
+            backend.create_volume(target).await?;
+            Some(target.clone())
+        }
+        _ => None,
+    };
+    let args = backend.args_volume_op(&op).await?;
+    let token = state.start_job(&job_id)?;
+    let result = stream_lines(&backend.exe, &args, token, |signal| {
+        if let Signal::Line { text, .. } = signal {
+            let line = strip_ansi(&text).trim().to_string();
+            if !line.is_empty() {
+                let _ = on_output.send(line);
+            }
+        }
+    })
+    .await;
+    state.finish_job(&job_id);
+    if result.is_err() {
+        if let Some(target) = clone_target {
+            let _ = backend.remove(ObjectType::Volume, &target, true).await;
+        }
+    }
+    result
+}

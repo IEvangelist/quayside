@@ -226,6 +226,17 @@ export const api = {
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
   imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
+  volumeFiles: (engine: EngineKind, name: string, path: string) => call<FileEntry[]>("volume_files", { engine, name, path }),
+  volumeCopyFrom: (engine: EngineKind, name: string, path: string, destination: string, isDir: boolean) =>
+    call<void>("volume_copy_from", { engine, name, path, destination, isDir }),
+  volumeCopyTo: (engine: EngineKind, name: string, source: string, directory: string) => call<void>("volume_copy_to", { engine, name, source, directory }),
+  volumeDeleteFile: (engine: EngineKind, name: string, path: string) => call<void>("volume_file_delete", { engine, name, path }),
+  volumeUsers: (engine: EngineKind, name: string) => call<VolumeUser[]>("volume_users", { engine, name }),
+  volumeJob: (engine: EngineKind, op: VolumeOp, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("volume_job", { engine, op, jobId, onOutput: channel });
+  },
   listFiles: (engine: EngineKind, id: string, path: string) => call<FileEntry[]>("container_files", { engine, id, path }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
@@ -271,6 +282,19 @@ export interface BuildProgress {
   exporting: boolean;
   error: string | null;
 }
+
+export interface VolumeUser {
+  id: string;
+  name: string;
+  running: boolean;
+  destination: string;
+  readOnly: boolean;
+}
+
+export type VolumeOp =
+  | { op: "export"; volume: string; path: string }
+  | { op: "import"; volume: string; path: string }
+  | { op: "clone"; volume: string; target: string };
 
 export type ImageFileOp =
   | { op: "save"; references: string[]; path: string }

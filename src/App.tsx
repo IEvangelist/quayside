@@ -21,6 +21,7 @@ import { ImagesPage } from "./pages/Images";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { SettingsPage } from "./pages/Settings";
 import { StoragePage } from "./pages/Storage";
+import { VolumeDetailPage } from "./pages/VolumeDetail";
 import { WelcomePage } from "./pages/Welcome";
 
 const titles: [RegExp, string][] = [
@@ -28,6 +29,7 @@ const titles: [RegExp, string][] = [
   [/^\/containers/, "Containers"],
   [/^\/images\/.+/, "Image"],
   [/^\/images/, "Images"],
+  [/^\/volumes\/.+/, "Volume"],
   [/^\/volumes/, "Volumes"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
@@ -163,6 +165,7 @@ function Workspace() {
           <Route path="/images" element={<ImagesPage />} />
           <Route path="/images/:ref" element={<ImageDetailPage />} />
           <Route path="/volumes" element={<VolumesPage />} />
+          <Route path="/volumes/:name" element={<VolumeDetailPage />} />
           <Route path="/networks" element={<NetworksPage />} />
           <Route path="/storage" element={<StoragePage />} />
           <Route path="/settings" element={<SettingsPage />} />

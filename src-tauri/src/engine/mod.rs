@@ -9,6 +9,7 @@ pub mod model;
 pub mod parse;
 mod podman;
 pub mod registry;
+pub mod volumes;
 mod wslc;
 
 use std::{path::PathBuf, time::Duration};

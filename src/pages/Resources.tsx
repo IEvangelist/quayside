@@ -1,6 +1,7 @@
 import { Check, Copy, Ellipsis, Eraser, Plus, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
+import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
+import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
@@ -42,6 +43,7 @@ function NameField({ noun, value, onChange, error, description }: { noun: string
 }
 
 export function VolumesPage() {
+  const navigate = useNavigate();
   const { data, isPending, error, refetch, isRefetching } = useVolumes();
   const { activeInfo } = useEngine();
   const { confirm } = useUi();
@@ -145,7 +147,13 @@ export function VolumesPage() {
           }
         >
           <div className="table-frame">
-            <Table aria-label="Volumes" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+            <Table
+              aria-label="Volumes"
+              className="table"
+              sortDescriptor={list.sort}
+              onSortChange={list.setSort}
+              onRowAction={(key) => navigate(`/volumes/${encodeURIComponent(String(key))}`)}
+            >
               <TableHeader columns={columns}>
                 {(col) => (
                   <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
@@ -161,9 +169,9 @@ export function VolumesPage() {
                         case "name":
                           return (
                             <Cell textValue={v.name}>
-                              <span className="cell-title mono" translate="no" title={v.name}>
+                              <Link className="cell-title cell-link mono" href={`/volumes/${encodeURIComponent(v.name)}`} translate="no" aria-label={`View details for ${v.name}`}>
                                 {v.name}
-                              </span>
+                              </Link>
                             </Cell>
                           );
                         case "driver":

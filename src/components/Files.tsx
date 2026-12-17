@@ -33,6 +33,11 @@ function windowsJoin(dir: string, name: string) {
 
 const kindIcon = { directory: Folder, link: FileSymlink, file: File, other: File };
 
+/** Where the files live: a container's filesystem, or a volume read through a helper container. */
+export type FilesTarget =
+  | { kind: "container"; id: string; name: string; state: ContainerState; onStart: () => void }
+  | { kind: "volume"; name: string };
+
 export function ContainerFiles({
   containerId,
   containerName,
@@ -44,14 +49,32 @@ export function ContainerFiles({
   state: ContainerState;
   onStart: () => void;
 }) {
-  const engine = useActiveKind();
+  return <FileBrowser target={{ kind: "container", id: containerId, name: containerName, state, onStart }} />;
+}
+
+export function FileBrowser({ target: where }: { target: FilesTarget }) {
+  const containerName = where.name;  const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const { confirm } = useUi();
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
   const path = params.get("path") || "/";
-  const running = state === "running";
+  const running = where.kind === "volume" || where.state === "running";
+  const ops =
+    where.kind === "container"
+      ? {
+          list: (p: string) => api.listFiles(engine, where.id, p),
+          copyFrom: (p: string, dest: string, dir: boolean) => api.copyFrom(engine, where.id, p, dest, dir),
+          copyTo: (source: string, dir: string) => api.copyTo(engine, where.id, source, dir),
+          remove: (p: string) => api.deleteFile(engine, where.id, p),
+        }
+      : {
+          list: (p: string) => api.volumeFiles(engine, where.name, p),
+          copyFrom: (p: string, dest: string, dir: boolean) => api.volumeCopyFrom(engine, where.name, p, dest, dir),
+          copyTo: (source: string, dir: string) => api.volumeCopyTo(engine, where.name, source, dir),
+          remove: (p: string) => api.volumeDeleteFile(engine, where.name, p),
+        };
 
   const go = (next: string) =>
     setParams(
@@ -62,8 +85,8 @@ export function ContainerFiles({
       { replace: true },
     );
 
-  const key = [engine, "files", containerId, path];
-  const files = useQuery({ queryKey: key, queryFn: () => api.listFiles(engine, containerId, path), enabled: running, staleTime: 5_000 });
+  const key = [engine, "files", where.kind, where.kind === "container" ? where.id : where.name, path];
+  const files = useQuery({ queryKey: key, queryFn: () => ops.list(path), enabled: running, staleTime: 5_000 });
   const list = useListState<"name" | "size" | "modified" | "mode">({ sort: "name" });
   const [frameRef, width] = useWidth<HTMLDivElement>();
   const entries = useMemo(() => {
@@ -105,7 +128,7 @@ export function ContainerFiles({
     if (!destination) return;
     const saved = entry.isDir ? windowsJoin(destination, entry.name) : destination;
     await transfer(`Downloading ${entry.name}…`, () =>
-      api.copyFrom(engine, containerId, source, destination, entry.isDir).then(
+      ops.copyFrom(source, destination, entry.isDir).then(
         () =>
           notify(
             { tone: "ok", title: `Downloaded ${entry.name}`, description: saved, action: { label: "Show in Folder", run: () => void revealItemInDir(saved) } },
@@ -124,7 +147,7 @@ export function ContainerFiles({
     await transfer(`Uploading ${pluralize(sources.length, noun)}…`, async () => {
       const failures: string[] = [];
       for (const source of sources) {
-        await api.copyTo(engine, containerId, source, path).catch((e: { message: string }) => failures.push(`${source}: ${e.message}`));
+        await ops.copyTo(source, path).catch((e: { message: string }) => failures.push(`${source}: ${e.message}`));
       }
       void queryClient.invalidateQueries({ queryKey: key });
       if (failures.length === 0) notify({ tone: "ok", title: `Uploaded ${pluralize(sources.length, noun)} to ${path}` }, "success");
@@ -143,7 +166,7 @@ export function ContainerFiles({
     });
     if (!ok) return;
     await transfer(`Deleting ${entry.name}…`, () =>
-      api.deleteFile(engine, containerId, target).then(
+      ops.remove(target).then(
         () => {
           void queryClient.invalidateQueries({ queryKey: key });
           notify({ tone: "ok", title: `Deleted ${entry.name}` }, "success");
@@ -153,12 +176,12 @@ export function ContainerFiles({
     );
   };
 
-  if (!running) {
+  if (!running && where.kind === "container") {
     return (
       <EmptyState
         title="Start the container to browse its files"
         actions={
-          <Button variant="primary" icon={PlayIcon} onPress={onStart}>
+          <Button variant="primary" icon={PlayIcon} onPress={where.onStart}>
             Start
           </Button>
         }

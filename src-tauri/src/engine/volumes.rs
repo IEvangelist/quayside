@@ -1,0 +1,244 @@
+//! Volume tools. Engines can't read a volume directly, so Berth mounts it into a short-lived helper
+//! container (`busybox`, or `alpine` if that's already on the engine) and removes the helper after.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{
+    ACTION_TIMEOUT, Backend, ObjectType, QUERY_TIMEOUT,
+    cli::operand,
+    error::{EngineError, EngineResult},
+    files::{FileEntry, LIST_SCRIPT, container_path, parse_listing},
+    wsl_path,
+};
+
+const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
+const HELPER_PULL: &str = "busybox:1.37";
+pub const HELPER_PREFIX: &str = "berth-helper-";
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeUser {
+    pub id: String,
+    pub name: String,
+    pub running: bool,
+    pub destination: String,
+    pub read_only: bool,
+}
+
+/// Long-running volume operations, run as cancellable jobs.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum VolumeOp {
+    Export { volume: String, path: String },
+    Import { volume: String, path: String },
+    Clone { volume: String, target: String },
+}
+
+/// Which containers mount `volume`, from one `inspect` of every container.
+pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
+    let value: Value = serde_json::from_str(inspect.trim()).unwrap_or_default();
+    let items = match value {
+        Value::Array(items) => items,
+        other => vec![other],
+    };
+    items
+        .iter()
+        .flat_map(|c| {
+            let name = c.get("Name").and_then(Value::as_str).unwrap_or_default().trim_start_matches('/').to_string();
+            let id = c.get("Id").and_then(Value::as_str).unwrap_or_default().to_string();
+            let running = c.pointer("/State/Running").and_then(Value::as_bool).unwrap_or(false);
+            c.get("Mounts")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter(|m| m.get("Type").and_then(Value::as_str) == Some("volume") && m.get("Name").and_then(Value::as_str) == Some(volume))
+                .map(|m| VolumeUser {
+                    id: id.clone(),
+                    name: name.clone(),
+                    running,
+                    destination: m.get("Destination").and_then(Value::as_str).unwrap_or_default().to_string(),
+                    read_only: m.get("RW").or_else(|| m.get("ReadWrite")).and_then(Value::as_bool) == Some(false),
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|u| !u.name.starts_with(HELPER_PREFIX))
+        .collect()
+}
+
+/// Splits a Windows file path into its folder (mounted into the helper) and a safe file name.
+fn split_host_file(path: &str) -> EngineResult<(String, String)> {
+    let path = operand(path, "file")?;
+    let cut = path.rfind(['\\', '/']).ok_or_else(|| EngineError::InvalidInput("Choose a file in a folder, like C:\\backups\\data.tar.".into()))?;
+    let (dir, file) = (path[..cut].to_string(), path[cut + 1..].to_string());
+    if file.is_empty() || file.contains(['\'', '"', '`', '$', '\\']) {
+        return Err(EngineError::InvalidInput("Use a file name without quotes or $.".into()));
+    }
+    Ok((if dir.ends_with(':') { format!("{dir}\\") } else { dir }, file))
+}
+
+impl Backend {
+    fn host_dir(&self, dir: &str) -> String {
+        if self.prefix.is_empty() { dir.to_string() } else { wsl_path(dir) }
+    }
+
+    /// A small image to run helpers from, pulling one only when none is present.
+    pub async fn helper_image(&self) -> EngineResult<String> {
+        let images = self.images().await?;
+        let present = |r: &str| {
+            images.iter().any(|i| i.repository.as_deref().map(|repo| format!("{repo}:{}", i.tag.as_deref().unwrap_or("latest"))).as_deref() == Some(r))
+        };
+        if let Some(found) = HELPER_CANDIDATES.iter().find(|c| present(c)) {
+            return Ok(found.to_string());
+        }
+        self.run(vec!["pull".into(), HELPER_PULL.into()], ACTION_TIMEOUT).await?;
+        Ok(HELPER_PULL.to_string())
+    }
+
+    fn helper_run(&self, mounts: &[String], image: &str, command: &[&str]) -> Vec<String> {
+        let mut args: Vec<String> = vec!["run".into(), "--rm".into()];
+        for m in mounts {
+            args.extend(["--volume".into(), m.clone()]);
+        }
+        args.push(image.into());
+        args.extend(command.iter().map(|s| s.to_string()));
+        args
+    }
+
+    pub async fn volume_files(&self, volume: &str, path: &str) -> EngineResult<Vec<FileEntry>> {
+        let volume = operand(volume, "volume")?;
+        let inner = container_path(path)?;
+        let image = self.helper_image().await?;
+        let target = format!("/volume{}", if inner == "/" { String::new() } else { inner.clone() });
+        let args = self.helper_run(&[format!("{volume}:/volume:ro")], &image, &["sh", "-c", LIST_SCRIPT, "sh", &target]);
+        match self.run(args, QUERY_TIMEOUT).await {
+            Ok(out) => Ok(parse_listing(&out)),
+            Err(EngineError::Command { message, .. }) if message.to_lowercase().contains("can't cd") => {
+                Err(EngineError::InvalidInput(format!("{inner} doesn't exist in this volume.")))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Runs `work` against a created (never started) helper with the volume mounted, then removes it.
+    async fn with_helper<F, Fut, T>(&self, volume: &str, read_only: bool, work: F) -> EngineResult<T>
+    where
+        F: FnOnce(String) -> Fut,
+        Fut: std::future::Future<Output = EngineResult<T>>,
+    {
+        let image = self.helper_image().await?;
+        let name = format!("{HELPER_PREFIX}{}", &uuid_like());
+        let mount = format!("{volume}:/volume{}", if read_only { ":ro" } else { "" });
+        self.run(vec!["create".into(), "--name".into(), name.clone(), "--volume".into(), mount, image, "true".into()], ACTION_TIMEOUT).await?;
+        let result = work(name.clone()).await;
+        let _ = self.remove(ObjectType::Container, &name, true).await;
+        result
+    }
+
+    pub async fn volume_copy_from(&self, volume: &str, path: &str, destination: &str, is_dir: bool) -> EngineResult<()> {
+        let volume = operand(volume, "volume")?;
+        let inner = container_path(path)?;
+        self.with_helper(&volume, true, |helper| async move { self.copy_from(&helper, &format!("/volume{inner}"), destination, is_dir).await }).await
+    }
+
+    pub async fn volume_copy_to(&self, volume: &str, source: &str, directory: &str) -> EngineResult<()> {
+        let volume = operand(volume, "volume")?;
+        let inner = container_path(directory)?;
+        self.with_helper(
+            &volume,
+            false,
+            |helper| async move { self.copy_to(&helper, source, &format!("/volume{}", if inner == "/" { "" } else { &inner })).await },
+        )
+        .await
+    }
+
+    pub async fn volume_delete_file(&self, volume: &str, path: &str) -> EngineResult<()> {
+        let volume = operand(volume, "volume")?;
+        let inner = container_path(path)?;
+        if inner == "/" {
+            return Err(EngineError::InvalidInput("Berth won't delete everything in a volume this way. Remove the volume instead.".into()));
+        }
+        let image = self.helper_image().await?;
+        let target = format!("/volume{inner}");
+        self.run(self.helper_run(&[format!("{volume}:/volume")], &image, &["rm", "-rf", "--", &target]), ACTION_TIMEOUT).await.map(drop)
+    }
+
+    pub async fn volume_users(&self, volume: &str) -> EngineResult<Vec<VolumeUser>> {
+        let volume = operand(volume, "volume")?;
+        let ids: Vec<String> = self.containers().await?.into_iter().map(|c| c.id).collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args: Vec<String> = if self.kind == super::model::EngineKind::Podman {
+            vec!["container".into(), "inspect".into()]
+        } else {
+            vec!["inspect".into(), "--type".into(), "container".into()]
+        };
+        args.extend(ids);
+        Ok(users_of(&self.run(args, QUERY_TIMEOUT).await?, &volume))
+    }
+
+    /// Full argument list for an export, import or clone job. Clone expects the target to exist.
+    pub async fn args_volume_op(&self, op: &VolumeOp) -> EngineResult<Vec<String>> {
+        let image = self.helper_image().await?;
+        let args = match op {
+            VolumeOp::Export { volume, path } => {
+                let volume = operand(volume, "volume")?;
+                let (dir, file) = split_host_file(path)?;
+                let archive = format!("/backup/{file}");
+                self.helper_run(
+                    &[format!("{volume}:/volume:ro"), format!("{}:/backup", self.host_dir(&dir))],
+                    &image,
+                    &["tar", "-cvf", &archive, "-C", "/volume", "."],
+                )
+            }
+            VolumeOp::Import { volume, path } => {
+                let volume = operand(volume, "volume")?;
+                let (dir, file) = split_host_file(path)?;
+                let archive = format!("/backup/{file}");
+                self.helper_run(
+                    &[format!("{volume}:/volume"), format!("{}:/backup:ro", self.host_dir(&dir))],
+                    &image,
+                    &["tar", "-xvf", &archive, "-C", "/volume"],
+                )
+            }
+            VolumeOp::Clone { volume, target } => {
+                let volume = operand(volume, "volume")?;
+                let target = operand(target, "new volume")?;
+                self.helper_run(&[format!("{volume}:/from:ro"), format!("{target}:/to")], &image, &["cp", "-av", "/from/.", "/to/"])
+            }
+        };
+        Ok(self.argv(args))
+    }
+}
+
+fn uuid_like() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("{:x}{:x}", nanos, std::process::id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_containers_that_mount_a_volume() {
+        let inspect = r#"[{"Id":"a1","Name":"/web","State":{"Running":true},"Mounts":[{"Type":"volume","Name":"data","Destination":"/data","RW":true}]},
+            {"Id":"b2","Name":"/job","State":{"Running":false},"Mounts":[{"Type":"bind","Source":"C:\\x","Destination":"/x"}]},
+            {"Id":"c3","Name":"/berth-helper-1","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]}]"#;
+        let users = users_of(inspect, "data");
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].name, "web");
+        assert!(users[0].running);
+        assert_eq!(users[0].destination, "/data");
+    }
+
+    #[test]
+    fn host_files_split_safely() {
+        assert_eq!(split_host_file(r"C:\backups\data.tar").unwrap(), (r"C:\backups".to_string(), "data.tar".to_string()));
+        assert_eq!(split_host_file(r"D:\data.tar").unwrap(), (r"D:\".to_string(), "data.tar".to_string()));
+        assert!(split_host_file(r"C:\x\a$b.tar").is_err());
+        assert!(split_host_file("data.tar").is_err());
+    }
+}

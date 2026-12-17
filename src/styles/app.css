@@ -178,9 +178,10 @@ textarea {
 .titlebar-brand {
   display: flex;
   align-items: center;
-  gap: var(--s2);
+  /* The 18px mark centers on the 16px nav icons below it, and the name lines up with their labels. */
+  gap: calc(var(--s3) - 1px);
   height: 100%;
-  padding-left: var(--s4);
+  padding-left: calc(var(--s2) + var(--s3) - 1px);
   font-size: var(--text-sm);
   font-weight: 650;
 }

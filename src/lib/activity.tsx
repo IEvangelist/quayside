@@ -62,7 +62,12 @@ interface ActivityContextValue {
   pull: (engine: EngineKind, reference: string) => void;
   push: (engine: EngineKind, reference: string) => void;
   build: (engine: EngineKind, spec: BuildSpec) => void;
-  runTask: (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => void;
+  runTask: (
+    engine: EngineKind,
+    title: string,
+    start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
+    done: { title: string; action?: ToastContent["action"]; invalidate?: string[] },
+  ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
   clearFinished: () => void;
@@ -197,14 +202,19 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   );
 
   const runTask = useCallback(
-    (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => {
+    (
+      engine: EngineKind,
+      title: string,
+      start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
+      done: { title: string; action?: ToastContent["action"]; invalidate?: string[] },
+    ) => {
       const id = crypto.randomUUID();
       setJobs((list) => [{ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() }, ...list]);
-      api
-        .imageFileJob(engine, op, id, (line) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })))
+      const onOutput = (line: string) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) }));
+      (typeof start === "function" ? start(id, onOutput) : api.imageFileJob(engine, start, id, onOutput))
         .then(() => {
           finish(id, "succeeded");
-          void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
+          for (const key of done.invalidate ?? ["images"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
           notify({ tone: "ok", title: done.title, action: done.action }, "success");
         })
         .catch((error: EngineErrorPayload) => {
