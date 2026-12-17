@@ -16,6 +16,7 @@ export interface Preferences {
   notifyOnDisconnect: boolean;
   logTimestamps: boolean;
   logWrap: boolean;
+  sidebarCollapsed: boolean;
 }
 
 export const defaultPreferences: Preferences = {
@@ -29,6 +30,7 @@ export const defaultPreferences: Preferences = {
   notifyOnDisconnect: true,
   logTimestamps: false,
   logWrap: true,
+  sidebarCollapsed: false,
 };
 
 export const accents: { id: Accent; label: string }[] = [

@@ -1,4 +1,4 @@
-import { Bell, Boxes, Download, HardDrive, Layers, Monitor, Moon, Network, Search, Settings, Sun } from "lucide-react";
+import { Bell, Boxes, Download, HardDrive, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun } from "lucide-react";
 import { useMemo } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -19,7 +19,7 @@ interface Command {
 }
 
 export function CommandPalette() {
-  const { paletteOpen, setPaletteOpen, openPull, setActivityOpen } = useUi();
+  const { paletteOpen, setPaletteOpen, openPull, setActivityOpen, sidebarRail, toggleSidebar } = useUi();
   const { engines, active, select } = useEngine();
   const { update } = usePreferences();
   const { notify } = useActivity();
@@ -39,6 +39,7 @@ export function CommandPalette() {
     const actions: Command[] = [
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines
         .filter((e) => e.kind !== active?.kind && e.state.kind === "ready")
         .map((e) => ({
@@ -74,7 +75,7 @@ export function CommandPalette() {
       { id: "actions", title: "Actions", items: actions },
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, update]);
+  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, update]);
 
   const byId = new Map(sections.flatMap((s) => s.items).map((c) => [c.id, c]));
 

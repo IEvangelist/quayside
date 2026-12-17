@@ -193,7 +193,17 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+  terminalOpen: (engine: EngineKind, id: string, sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => {
+    const channel = new Channel<TerminalEvent>();
+    channel.onmessage = onEvent;
+    return call<void>("terminal_open", { engine, id, sessionId, cols, rows, onEvent: channel });
+  },
+  terminalWrite: (sessionId: string, data: string) => call<void>("terminal_write", { sessionId, data }),
+  terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
+  terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
 
 export function supportOf(engine: EngineInfo | undefined, feature: string): Capability | undefined {
   return engine?.capabilities.find((c) => c.feature === feature);

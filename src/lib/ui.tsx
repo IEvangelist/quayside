@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
 import { ConfirmDialog, FormDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
+import { usePreferences } from "./preferences";
 
 interface UiContextValue {
   openPull: (prefill?: string) => void;
@@ -11,6 +12,9 @@ interface UiContextValue {
   activityOpen: boolean;
   setActivityOpen: (open: boolean) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
+  /** True when the sidebar shows icons only. */
+  sidebarRail: boolean;
+  toggleSidebar: () => void;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -25,8 +29,39 @@ export function validateReference(value: string): string | null {
   return null;
 }
 
+const NARROW = "(max-width: 860px)";
+
+/**
+ * The sidebar collapses to a rail on request, and on its own in narrow windows. In a narrow window,
+ * expanding is temporary so the saved preference still describes wide windows.
+ */
+function useSidebarState() {
+  const { preferences, update } = usePreferences();
+  const [narrow, setNarrow] = useState(() => matchMedia(NARROW).matches);
+  const [narrowExpanded, setNarrowExpanded] = useState(false);
+  useEffect(() => {
+    const query = matchMedia(NARROW);
+    const onChange = () => {
+      setNarrow(query.matches);
+      setNarrowExpanded(false);
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  const sidebarRail = narrow ? !narrowExpanded : preferences.sidebarCollapsed;
+  const toggleSidebar = useCallback(() => {
+    if (narrow) setNarrowExpanded((v) => !v);
+    else update({ sidebarCollapsed: !preferences.sidebarCollapsed });
+  }, [narrow, preferences.sidebarCollapsed, update]);
+  useEffect(() => {
+    document.documentElement.dataset.sidebar = sidebarRail ? "rail" : "full";
+  }, [sidebarRail]);
+  return { sidebarRail, toggleSidebar };
+}
+
 export function UiProvider({ children }: { children: ReactNode }) {
   const { active } = useEngine();
+  const { sidebarRail, toggleSidebar } = useSidebarState();
   const { pull } = useActivity();
   const [pullOpen, setPullOpen] = useState(false);
   const [reference, setReference] = useState("");
@@ -53,8 +88,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm }),
-    [openPull, paletteOpen, activityOpen, confirm],
+    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar }),
+    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar],
   );
 
   return (

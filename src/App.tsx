@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, HardDrive, Layers, Network, Settings, Unplug, type LucideIcon } from "lucide-react";
+import { Boxes, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { RouterProvider } from "react-aria-components";
+import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
@@ -46,6 +46,21 @@ function NavItem({ to, icon: Icon, label, count }: { to: string; icon: LucideIco
   );
 }
 
+function SidebarToggle() {
+  const { sidebarRail, toggleSidebar } = useUi();
+  const label = sidebarRail ? "Expand Sidebar" : "Collapse Sidebar";
+  const Icon = sidebarRail ? PanelLeftOpen : PanelLeftClose;
+  return (
+    <AriaButton className="nav-link nav-toggle" data-label={`${label} (Ctrl+B)`} aria-label={label} aria-keyshortcuts="Control+B" onPress={toggleSidebar}>
+      <Icon className="nav-icon" size={16} aria-hidden="true" />
+      <span className="nav-label">Collapse</span>
+      <span className="nav-count" aria-hidden="true">
+        Ctrl+B
+      </span>
+    </AriaButton>
+  );
+}
+
 function Sidebar() {
   const containers = useContainers();
   const images = useImages();
@@ -63,6 +78,9 @@ function Sidebar() {
       <span className="nav-spacer" />
       <ul className="nav">
         <NavItem to="/settings" icon={Settings} label="Settings" />
+        <li>
+          <SidebarToggle />
+        </li>
       </ul>
     </nav>
   );
@@ -95,7 +113,7 @@ function Workspace() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { active } = useEngine();
-  const { setPaletteOpen, openPull, setActivityOpen, activityOpen } = useUi();
+  const { setPaletteOpen, openPull, setActivityOpen, activityOpen, toggleSidebar } = useUi();
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -119,6 +137,7 @@ function Workspace() {
     settings: () => navigate("/settings"),
     pull: () => openPull(),
     activity: () => setActivityOpen(true),
+    sidebar: toggleSidebar,
     search: () => main.current?.querySelector<HTMLInputElement>(".search input")?.focus(),
     refresh: () => void queryClient.invalidateQueries({ queryKey: [active?.kind] }),
   });

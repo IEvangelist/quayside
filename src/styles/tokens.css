@@ -55,6 +55,9 @@
   --ink: light-dark(#15181c, #e9ecef);
   --ink-2: light-dark(#49515a, #b4bcc4);
   --ink-3: light-dark(#5f6872, #939da7);
+  --term-bg: var(--surface-2);
+  --term-fg: var(--ink);
+  --term-selection: light-dark(#c9d4e0, #3a4652);
   --scrim: light-dark(rgb(21 24 28 / 0.32), rgb(0 0 0 / 0.55));
 
   --ok: light-dark(#18794a, #4fc483);

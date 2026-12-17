@@ -4,6 +4,7 @@ pub mod engine;
 mod pty;
 mod state;
 mod streams;
+mod terminal;
 
 use tauri::Manager;
 
@@ -15,6 +16,7 @@ pub fn run() {
         .setup(|app| {
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
+            app.manage(terminal::Terminals::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,6 +40,10 @@ pub fn run() {
             commands::logs_follow,
             commands::job_cancel,
             chrome::window_snap_layouts,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Berth");

@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { Chart, JsonView } from "../components/Inspect";
 import { LogViewer } from "../components/LogViewer";
+import { ContainerTerminal } from "../components/Terminal";
 import { containerLamp, IdCode, Lamp, openPort, Ports, portUrl, statusText } from "../components/status";
 import { Banner, Button, EmptyState, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
@@ -227,6 +228,9 @@ export function ContainerDetailPage() {
           <Tab id="logs" className="tab">
             Logs
           </Tab>
+          <Tab id="terminal" className="tab">
+            Terminal
+          </Tab>
           <Tab id="stats" className="tab">
             Stats
           </Tab>
@@ -236,6 +240,15 @@ export function ContainerDetailPage() {
         </TabList>
         <TabPanel id="logs" className="tab-panel">
           <LogViewer containerId={container.id} containerName={container.name} state={container.state} />
+        </TabPanel>
+        <TabPanel id="terminal" className="tab-panel" shouldForceMount>
+          <ContainerTerminal
+            containerId={container.id}
+            containerName={container.name}
+            state={container.state}
+            isVisible={tab === "terminal"}
+            onStart={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
+          />
         </TabPanel>
         <TabPanel id="stats" className="tab-panel">
           <StatsPanel container={container} />
