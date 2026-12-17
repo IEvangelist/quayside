@@ -5927,3 +5927,334 @@ button.files-crumb[data-focus-visible] {
 .preview:focus {
   outline: none;
 }
+
+/* ───────────── Builds ───────────── */
+
+.col-status {
+  width: 8.5rem;
+}
+
+.col-steps {
+  width: 12rem;
+}
+
+.col-duration {
+  width: 6.5rem;
+}
+
+.build-cell {
+  display: grid;
+  min-width: 0;
+}
+
+.build-context {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How much of a build came from the cache, at a glance. */
+.cache-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.cache-bar {
+  position: relative;
+  flex: none;
+  width: 2.5rem;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.cache-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--info);
+}
+
+/* Step timeline */
+.steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: hidden;
+}
+
+.step + .step {
+  border-top: 1px solid var(--line);
+}
+
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 var(--s4);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  outline: none;
+}
+
+button.step-row[data-hovered] {
+  background: var(--surface-hover);
+}
+
+button.step-row[data-focus-visible] {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.step-index {
+  flex: none;
+  min-width: 3ch;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.step-instruction {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.step[data-status="cached"] .step-instruction {
+  color: var(--ink-2);
+}
+
+.step[data-status="failed"] {
+  background: var(--danger-soft);
+}
+
+.step-time {
+  flex: none;
+  min-width: 4.5rem;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  text-align: end;
+}
+
+.step-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.step-chevron[data-hidden] {
+  visibility: hidden;
+}
+
+.step[data-open] .step-chevron {
+  transform: rotate(90deg);
+}
+
+.step-output {
+  margin: 0;
+  padding: var(--s2) var(--s4) var(--s3) calc(var(--s4) + 14px + 3ch + 2 * var(--s3));
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Full log */
+.build-log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: 20rem;
+}
+
+.build-log-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--text-xs);
+}
+
+.build-log-bar .search {
+  width: min(18rem, 40%);
+}
+
+.build-log-body {
+  flex: 1;
+  min-height: 0;
+  max-height: calc(100vh - 16rem);
+  padding: var(--s2) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  --scroll-bg: var(--surface-1);
+}
+
+.build-log-body:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.build-log-line {
+  display: flex;
+  gap: var(--s3);
+  padding: 0 var(--s4) 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.build-log-line[data-error] {
+  background: var(--danger-soft);
+}
+
+.build-log-n {
+  flex: none;
+  width: 6ch;
+  color: var(--ink-3);
+  text-align: right;
+  user-select: none;
+}
+
+.preview-code .line[data-mark] {
+  background: var(--danger-soft);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.step-keyword {
+  color: light-dark(#8250df, #d2a8ff);
+  font-weight: 600;
+}
+
+.tag-danger {
+  border-color: color-mix(in oklab, var(--danger), transparent 50%);
+  color: var(--danger);
+}
+
+.build-dockerfile {
+  display: grid;
+  gap: var(--s2);
+}
+
+.build-dockerfile-body {
+  max-height: calc(100vh - 16rem);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  --scroll-bg: var(--surface-1);
+}
+
+/* One-click suggestions read from the Dockerfile: stages to target, arguments to set. */
+.suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+  font-size: var(--text-xs);
+}
+
+.suggest-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 1.5rem;
+  padding: 0 var(--s2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  outline: none;
+}
+
+.suggest-chip[data-hovered] {
+  border-style: solid;
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
+.suggest-chip[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.suggest-chip[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+/* Drag a Dockerfile or folder over the Builds page. */
+.builds-page {
+  position: relative;
+}
+
+.drop-zone {
+  position: absolute;
+  inset: var(--s3);
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r3);
+  background: color-mix(in oklab, var(--surface-1), transparent 12%);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+  animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+.drop-zone-card {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.drop-zone-card svg {
+  color: var(--accent);
+  animation: drop-nudge 1.2s var(--ease-out) infinite alternate;
+}
+
+.drop-zone-card strong {
+  color: var(--ink);
+  font-size: var(--text-xl);
+}
+
+@keyframes drop-nudge {
+  to {
+    transform: translateY(-4px) rotate(-8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-zone-card svg {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .drop-zone-card svg {
+  animation: none;
+}

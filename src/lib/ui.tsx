@@ -6,6 +6,7 @@ import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
+import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
 import { ShortcutsSheet } from "../components/ShortcutsSheet";
 
@@ -20,7 +21,8 @@ interface UiContextValue {
   sidebarRail: boolean;
   toggleSidebar: () => void;
   openSignIn: (server?: string) => void;
-  openBuild: () => void;
+  /** Opens the build dialog, optionally filled in from an earlier build; `onStarted` gets the new build's id. */
+  openBuild: (initial?: BuildSpec, onStarted?: (id: string) => void) => void;
   shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
 }
@@ -80,7 +82,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [signIn, setSignIn] = useState<string | null>(null);
   const [buildOpen, setBuildOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const openBuild = useCallback(() => setBuildOpen(true), []);
+  const [buildInitial, setBuildInitial] = useState<{ spec?: BuildSpec; onStarted?: (id: string) => void }>({});
+  const openBuild = useCallback((spec?: BuildSpec, onStarted?: (id: string) => void) => {
+    setBuildInitial({ spec, onStarted });
+    setBuildOpen(true);
+  }, []);
   const openSignIn = useCallback((server = "") => setSignIn(server), []);
 
   // Toasts step aside while the Activity panel occupies their corner.
@@ -129,7 +135,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           }}
         />
       )}
-      {active && <BuildDialog isOpen={buildOpen} onClose={() => setBuildOpen(false)} />}
+      {active && <BuildDialog isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       <ShortcutsSheet isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog

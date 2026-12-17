@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
 import { Copy, Download, ExternalLink, FileWarning } from "lucide-react";
 import { marked } from "marked";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type FileEntry, type FileSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
@@ -64,7 +64,8 @@ function useObjectUrl(bytes: Uint8Array | undefined, mime: string | undefined) {
   return url;
 }
 
-function CodeView({ text, lang }: { text: string; lang: string | undefined }) {
+/** Highlighted, line-numbered code. `mark` (1-based) tints one line, such as the one a build failed on. */
+export function CodeView({ text, lang, mark }: { text: string; lang: string | undefined; mark?: number | null }) {
   const highlightable = canHighlight(lang) && text.length <= HIGHLIGHT_LIMIT;
   const html = useQuery({
     queryKey: ["highlight", lang, text.length, text.slice(0, 64), text.slice(-64)],
@@ -74,8 +75,17 @@ function CodeView({ text, lang }: { text: string; lang: string | undefined }) {
     gcTime: 60_000,
   });
   const lines = useMemo(() => text.split("\n").length, [text]);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const all = ref.current?.querySelectorAll<HTMLElement>(".line") ?? [];
+    all.forEach((el, i) => {
+      if (mark === i + 1) el.dataset.mark = "";
+      else delete el.dataset.mark;
+    });
+    if (mark) all[mark - 1]?.scrollIntoView({ block: "nearest" });
+  }, [mark, html.data]);
   return (
-    <div className="preview-code" style={{ "--gutter": `${String(lines).length + 1}ch` } as React.CSSProperties}>
+    <div className="preview-code" ref={ref} style={{ "--gutter": `${String(lines).length + 1}ch` } as React.CSSProperties}>
       {highlightable && html.data ? (
         // Shiki escapes the file's text; the markup is its own spans.
         <div className="preview-shiki" dangerouslySetInnerHTML={{ __html: html.data }} />

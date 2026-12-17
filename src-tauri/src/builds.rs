@@ -1,0 +1,443 @@
+//! Build history. Every build Berth runs is recorded with its settings, steps, outcome and full
+//! log, so it can be reviewed later and run again. Records live in `<data>/builds/<id>.json`, with
+//! the log beside them in `<id>.log`; only the newest `MAX_BUILDS` are kept.
+
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::engine::{
+    build::{BuildProgress, BuildSpec, now_ms},
+    error::{EngineError, EngineResult},
+    model::EngineKind,
+    parse::strip_ansi,
+};
+
+pub const MAX_BUILDS: usize = 100;
+/// A runaway build can print gigabytes; past this the log keeps a note instead of more lines.
+const MAX_LOG_BYTES: u64 = 20 << 20;
+/// While a build runs, its record is rewritten at most this often so the UI can follow along.
+const SAVE_EVERY: Duration = Duration::from_millis(750);
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum BuildStatus {
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+    /// Berth closed or crashed while the build was running.
+    Interrupted,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildRecord {
+    pub id: String,
+    pub engine: EngineKind,
+    pub spec: BuildSpec,
+    pub status: BuildStatus,
+    pub started_ms: u64,
+    pub finished_ms: Option<u64>,
+    pub progress: BuildProgress,
+    pub error: Option<String>,
+    pub log_bytes: u64,
+}
+
+fn dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("builds")
+}
+
+/// Build ids come from the frontend; keep them to UUID characters so they can't name other files.
+fn checked(id: &str) -> EngineResult<&str> {
+    if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        Ok(id)
+    } else {
+        Err(EngineError::InvalidInput("That isn't a build Berth knows about.".into()))
+    }
+}
+
+fn save(data_dir: &Path, record: &BuildRecord) {
+    let folder = dir(data_dir);
+    let _ = fs::create_dir_all(&folder);
+    if let Ok(json) = serde_json::to_vec(record) {
+        // Write then rename, so a reader never sees half a record.
+        let tmp = folder.join(format!("{}.json.tmp", record.id));
+        if fs::write(&tmp, json).is_ok() {
+            let _ = fs::rename(&tmp, folder.join(format!("{}.json", record.id)));
+        }
+    }
+}
+
+/// Records one build as it runs.
+pub struct BuildLog {
+    data_dir: PathBuf,
+    record: BuildRecord,
+    log: Option<fs::File>,
+    last_save: Instant,
+}
+
+impl BuildLog {
+    pub fn start(data_dir: &Path, id: &str, engine: EngineKind, spec: &BuildSpec) -> EngineResult<Self> {
+        let id = checked(id)?.to_string();
+        let folder = dir(data_dir);
+        let _ = fs::create_dir_all(&folder);
+        let log = fs::File::create(folder.join(format!("{id}.log"))).ok();
+        let record = BuildRecord {
+            id,
+            engine,
+            spec: spec.clone(),
+            status: BuildStatus::Running,
+            started_ms: now_ms(),
+            finished_ms: None,
+            progress: BuildProgress::default(),
+            error: None,
+            log_bytes: 0,
+        };
+        save(data_dir, &record);
+        prune(data_dir);
+        Ok(Self { data_dir: data_dir.to_path_buf(), record, log, last_save: Instant::now() })
+    }
+
+    pub fn line(&mut self, raw: &str) {
+        let Some(file) = self.log.as_mut() else { return };
+        let text = strip_ansi(raw);
+        let text = text.trim_end_matches(['\r', '\n']);
+        if self.record.log_bytes + text.len() as u64 > MAX_LOG_BYTES {
+            let _ = writeln!(file, "… Berth stopped recording this log at {} MB.", MAX_LOG_BYTES >> 20);
+            self.log = None;
+            return;
+        }
+        if writeln!(file, "{text}").is_ok() {
+            self.record.log_bytes += text.len() as u64 + 1;
+        }
+    }
+
+    pub fn progress(&mut self, progress: &BuildProgress) {
+        self.record.progress = progress.clone();
+        if self.last_save.elapsed() >= SAVE_EVERY {
+            self.last_save = Instant::now();
+            save(&self.data_dir, &self.record);
+        }
+    }
+
+    pub fn finish(mut self, progress: &BuildProgress, result: &EngineResult<()>) {
+        self.record.progress = progress.clone();
+        self.record.finished_ms = Some(now_ms());
+        self.record.status = match result {
+            Ok(()) => BuildStatus::Succeeded,
+            Err(EngineError::Cancelled) => BuildStatus::Cancelled,
+            Err(_) => BuildStatus::Failed,
+        };
+        if let Err(e) = result {
+            if !matches!(e, EngineError::Cancelled) {
+                self.record.error = progress.error.clone().or_else(|| Some(e.to_string()));
+            }
+        }
+        if let Some(file) = self.log.as_mut() {
+            let _ = file.flush();
+        }
+        save(&self.data_dir, &self.record);
+    }
+}
+
+fn read_all(data_dir: &Path) -> Vec<BuildRecord> {
+    let Ok(entries) = fs::read_dir(dir(data_dir)) else { return Vec::new() };
+    let mut records: Vec<BuildRecord> = entries
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| fs::read(e.path()).ok())
+        .filter_map(|bytes| serde_json::from_slice(&bytes).ok())
+        .collect();
+    records.sort_by(|a, b| b.started_ms.cmp(&a.started_ms));
+    records
+}
+
+/// Newest first. A record still marked running whose job is gone was cut short by Berth exiting.
+pub fn list(data_dir: &Path, engine: Option<EngineKind>, is_live: impl Fn(&str) -> bool) -> Vec<BuildRecord> {
+    let mut records = read_all(data_dir);
+    records.retain(|r| engine.is_none_or(|e| r.engine == e));
+    for r in records.iter_mut().filter(|r| r.status == BuildStatus::Running && !is_live(&r.id)) {
+        r.status = BuildStatus::Interrupted;
+        r.finished_ms.get_or_insert(r.started_ms);
+        save(data_dir, r);
+    }
+    records
+}
+
+pub fn get(data_dir: &Path, id: &str, is_live: impl Fn(&str) -> bool) -> EngineResult<BuildRecord> {
+    let id = checked(id)?;
+    let bytes = fs::read(dir(data_dir).join(format!("{id}.json"))).map_err(|_| EngineError::InvalidInput("This build is no longer in the history.".into()))?;
+    let mut record: BuildRecord = serde_json::from_slice(&bytes).map_err(|e| EngineError::Io(e.to_string()))?;
+    if record.status == BuildStatus::Running && !is_live(id) {
+        record.status = BuildStatus::Interrupted;
+        record.finished_ms.get_or_insert(record.started_ms);
+        save(data_dir, &record);
+    }
+    Ok(record)
+}
+
+pub fn log(data_dir: &Path, id: &str) -> EngineResult<String> {
+    let id = checked(id)?;
+    let bytes = fs::read(dir(data_dir).join(format!("{id}.log"))).unwrap_or_default();
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn remove_files(data_dir: &Path, id: &str) {
+    let folder = dir(data_dir);
+    let _ = fs::remove_file(folder.join(format!("{id}.json")));
+    let _ = fs::remove_file(folder.join(format!("{id}.log")));
+}
+
+pub fn delete(data_dir: &Path, id: &str) -> EngineResult<()> {
+    remove_files(data_dir, checked(id)?);
+    Ok(())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Dockerfile {
+    pub path: String,
+    pub text: String,
+}
+
+const MAX_DOCKERFILE_BYTES: u64 = 1 << 20;
+
+/// The Dockerfile a build used, read from the host. Only files named by a recorded build are
+/// readable, so this can't be used to read anything else on disk.
+pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
+    let context = PathBuf::from(&record.spec.context);
+    let candidates: Vec<PathBuf> = match record.spec.dockerfile.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        Some(file) => {
+            let file = PathBuf::from(file);
+            vec![if file.is_absolute() { file } else { context.join(file) }]
+        }
+        None => ["Dockerfile", "Containerfile", "dockerfile"].iter().map(|n| context.join(n)).collect(),
+    };
+    let path = candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| EngineError::InvalidInput("The Dockerfile is no longer where this build found it.".into()))?;
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    if size > MAX_DOCKERFILE_BYTES {
+        return Err(EngineError::InvalidInput("This Dockerfile is too large to show here.".into()));
+    }
+    let text = fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| EngineError::Io(e.to_string()))?;
+    Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text })
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+pub struct BuildArgHint {
+    pub key: String,
+    pub value: Option<String>,
+}
+
+/// What a Dockerfile declares that a build can choose: named stages to target and build arguments.
+#[derive(Debug, Serialize, Default, PartialEq)]
+pub struct DockerfileInfo {
+    pub stages: Vec<String>,
+    pub args: Vec<BuildArgHint>,
+    pub from_count: usize,
+}
+
+pub fn parse_dockerfile(text: &str) -> DockerfileInfo {
+    let mut info = DockerfileInfo::default();
+    let mut logical = String::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('#') && logical.is_empty() {
+            continue;
+        }
+        if let Some(rest) = line.strip_suffix('\\') {
+            logical.push_str(rest);
+            logical.push(' ');
+            continue;
+        }
+        logical.push_str(line);
+        let statement = std::mem::take(&mut logical);
+        let mut words = statement.split_whitespace();
+        let Some(keyword) = words.next() else { continue };
+        match keyword.to_ascii_uppercase().as_str() {
+            "FROM" => {
+                info.from_count += 1;
+                let rest: Vec<&str> = words.filter(|w| !w.starts_with("--")).collect();
+                if let [_, as_kw, name, ..] = rest.as_slice() {
+                    if as_kw.eq_ignore_ascii_case("as") && !info.stages.iter().any(|s| s == name) {
+                        info.stages.push((*name).to_string());
+                    }
+                }
+            }
+            "ARG" => {
+                for decl in words {
+                    let (key, value) = match decl.split_once('=') {
+                        Some((k, v)) => (k, Some(v.trim_matches('"').to_string())),
+                        None => (decl, None),
+                    };
+                    if !key.is_empty() && !info.args.iter().any(|a| a.key == key) {
+                        info.args.push(BuildArgHint { key: key.to_string(), value });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    info
+}
+
+/// A file or folder dropped onto Berth, resolved into what a build needs.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DropTarget {
+    pub context: String,
+    /// Set when a specific file was dropped; otherwise the folder's own Dockerfile is used.
+    pub dockerfile: Option<String>,
+    pub info: DockerfileInfo,
+}
+
+const DOCKERFILE_NAMES: [&str; 3] = ["Dockerfile", "Containerfile", "dockerfile"];
+
+pub fn resolve_drop(path: &Path) -> EngineResult<DropTarget> {
+    let read = |file: &Path| -> EngineResult<String> {
+        if fs::metadata(file).map(|m| m.len()).unwrap_or(0) > MAX_DOCKERFILE_BYTES {
+            return Err(EngineError::InvalidInput("That file is too large to be a Dockerfile.".into()));
+        }
+        fs::read(file).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| EngineError::Io(e.to_string()))
+    };
+    if path.is_dir() {
+        let file = DOCKERFILE_NAMES
+            .iter()
+            .map(|n| path.join(n))
+            .find(|p| p.is_file())
+            .ok_or_else(|| EngineError::InvalidInput(format!("There's no Dockerfile in {}. Drop the Dockerfile itself, or a folder that has one.", path.display())))?;
+        return Ok(DropTarget { context: path.to_string_lossy().into_owned(), dockerfile: None, info: parse_dockerfile(&read(&file)?) });
+    }
+    if !path.is_file() {
+        return Err(EngineError::InvalidInput("Berth can't read what was dropped.".into()));
+    }
+    let info = parse_dockerfile(&read(path)?);
+    if info.from_count == 0 {
+        return Err(EngineError::InvalidInput(format!(
+            "{} doesn't look like a Dockerfile: it has no FROM line.",
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        )));
+    }
+    let context = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(DropTarget { context, dockerfile: Some(path.to_string_lossy().into_owned()), info })
+}
+
+/// Clears finished builds, leaving running ones alone. Returns how many were removed.
+pub fn clear(data_dir: &Path, engine: Option<EngineKind>, is_live: impl Fn(&str) -> bool) -> usize {
+    let mut removed = 0;
+    for r in read_all(data_dir) {
+        if engine.is_none_or(|e| r.engine == e) && !is_live(&r.id) {
+            remove_files(data_dir, &r.id);
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Keeps the newest `MAX_BUILDS` records.
+fn prune(data_dir: &Path) {
+    for old in read_all(data_dir).into_iter().skip(MAX_BUILDS) {
+        remove_files(data_dir, &old.id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("berth-builds-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn records_logs_and_outcomes() {
+        let data = temp("outcomes");
+        let spec = BuildSpec { context: "C:\\app".into(), tags: vec!["app:dev".into()], ..Default::default() };
+        let mut log = BuildLog::start(&data, "a-1", EngineKind::Wslc, &spec).unwrap();
+        log.line("\x1b[32m[1/1] RUN echo hi\x1b[0m\r\n");
+        log.finish(&BuildProgress::default(), &Err(EngineError::Command { message: "boom".into(), detail: None }));
+
+        let all = list(&data, Some(EngineKind::Wslc), |_| false);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].status, BuildStatus::Failed);
+        assert_eq!(all[0].error.as_deref(), Some("boom"));
+        assert_eq!(super::log(&data, "a-1").unwrap(), "[1/1] RUN echo hi\n");
+        assert!(list(&data, Some(EngineKind::Podman), |_| false).is_empty());
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn orphaned_runs_become_interrupted_and_clear_skips_live_ones() {
+        let data = temp("orphans");
+        BuildLog::start(&data, "live", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        BuildLog::start(&data, "gone", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        let all = list(&data, None, |id| id == "live");
+        let status = |id: &str| all.iter().find(|r| r.id == id).unwrap().status;
+        assert_eq!(status("live"), BuildStatus::Running);
+        assert_eq!(status("gone"), BuildStatus::Interrupted);
+        assert_eq!(clear(&data, None, |id| id == "live"), 1);
+        assert_eq!(list(&data, None, |id| id == "live").len(), 1);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn reads_the_dockerfile_a_build_used() {
+        let data = temp("dockerfile");
+        let context = data.join("ctx");
+        fs::create_dir_all(&context).unwrap();
+        fs::write(context.join("Dockerfile"), "FROM alpine\n").unwrap();
+        let record = BuildLog::start(&data, "df", EngineKind::Wslc, &BuildSpec { context: context.to_string_lossy().into(), ..Default::default() }).unwrap().record.clone();
+        assert_eq!(dockerfile(&record).unwrap().text, "FROM alpine\n");
+        let custom = BuildRecord { spec: BuildSpec { dockerfile: Some("missing.Dockerfile".into()), ..record.spec.clone() }, ..record };
+        assert!(dockerfile(&custom).is_err());
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn parses_stages_and_args() {
+        let info = parse_dockerfile(
+            "# syntax=docker/dockerfile:1\nARG BASE=alpine:3.20\nFROM --platform=$BUILDPLATFORM golang:1.23 AS build\nARG VERSION \\\n  COMMIT=\"abc\"\nRUN go build\nFROM ${BASE} as runtime\nCOPY --from=build /app /app\n",
+        );
+        assert_eq!(info.stages, ["build", "runtime"]);
+        assert_eq!(
+            info.args,
+            [
+                BuildArgHint { key: "BASE".into(), value: Some("alpine:3.20".into()) },
+                BuildArgHint { key: "VERSION".into(), value: None },
+                BuildArgHint { key: "COMMIT".into(), value: Some("abc".into()) },
+            ]
+        );
+        assert_eq!(info.from_count, 2);
+    }
+
+    #[test]
+    fn resolves_dropped_files_and_folders() {
+        let data = temp("drop");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("Dockerfile"), "FROM alpine AS base\n").unwrap();
+        fs::write(data.join("notes.txt"), "hello").unwrap();
+        let folder = resolve_drop(&data).unwrap();
+        assert_eq!(folder.dockerfile, None);
+        assert_eq!(folder.info.stages, ["base"]);
+        let file = resolve_drop(&data.join("Dockerfile")).unwrap();
+        assert_eq!(file.context, data.to_string_lossy());
+        assert!(resolve_drop(&data.join("notes.txt")).is_err());
+        let empty = data.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        assert!(resolve_drop(&empty).is_err());
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn rejects_path_like_ids() {
+        assert!(checked("../settings").is_err());
+        assert!(checked("").is_err());
+        assert!(checked("0f8e-11aa").is_ok());
+    }
+}

@@ -208,7 +208,7 @@ export function ImagesPage() {
                 </AriaButton>
               }
             />
-            <Button icon={Hammer} onPress={openBuild}>
+            <Button icon={Hammer} onPress={() => openBuild()}>
               Build…
             </Button>
           </ButtonGroup>

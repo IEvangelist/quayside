@@ -61,7 +61,8 @@ interface ActivityContextValue {
   runningCount: number;
   pull: (engine: EngineKind, reference: string) => void;
   push: (engine: EngineKind, reference: string) => void;
-  build: (engine: EngineKind, spec: BuildSpec) => void;
+  /** Starts a build and returns its id, which is also its id in the build history. */
+  build: (engine: EngineKind, spec: BuildSpec) => string;
   runTask: (
     engine: EngineKind,
     title: string,
@@ -175,8 +176,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         { id, kind: "build", title: `Build ${name}`, engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } },
         ...list,
       ]);
+      const refreshHistory = () => void queryClient.invalidateQueries({ queryKey: ["builds"] });
+      let listed = false;
       api
-        .build(engine, spec, id, (progress) => patchJob(id, { build: progress }))
+        .build(engine, spec, id, (progress) => {
+          patchJob(id, { build: progress });
+          // The history record exists once the build starts reporting; show it in the list.
+          if (!listed) (listed = true), refreshHistory();
+        })
+        .finally(refreshHistory)
         .then(() => {
           finish(id, "succeeded");
           void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
@@ -195,8 +203,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
-          notify({ tone: "danger", title: `Couldn't build ${name}`, description: error.message }, "failure");
+          notify(
+            { tone: "danger", title: `Couldn't build ${name}`, description: error.message, action: { label: "View Build", href: `/builds/${id}` } },
+            "failure",
+          );
         });
+      return id;
     },
     [finish, notify, patchJob, queryClient],
   );

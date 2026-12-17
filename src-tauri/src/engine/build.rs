@@ -11,7 +11,7 @@ use super::{
     wsl_path,
 };
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildSpec {
     pub context: String,
@@ -27,7 +27,7 @@ pub struct BuildSpec {
     pub pull: bool,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum StepStatus {
     Running,
@@ -36,7 +36,7 @@ pub enum StepStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildStep {
     pub index: u32,
@@ -45,9 +45,28 @@ pub struct BuildStep {
     pub status: StepStatus,
     /// The most recent lines this step printed.
     pub output: Vec<String>,
+    /// Wall-clock times (Unix ms) the step started and settled.
+    #[serde(default)]
+    pub started_ms: Option<u64>,
+    #[serde(default)]
+    pub finished_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+impl BuildStep {
+    /// Moves a step to its final status, stamping when it got there.
+    fn settle(&mut self, status: StepStatus) {
+        if self.status == StepStatus::Running && status != StepStatus::Running {
+            self.finished_ms = Some(now_ms());
+        }
+        self.status = status;
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildProgress {
     pub steps: Vec<BuildStep>,
@@ -62,7 +81,7 @@ fn plain_failure(message: &str) -> String {
     let message = message.trim_start_matches("failed to solve:").trim();
     if let Some(rest) = message.split("process \"").nth(1) {
         if let Some((command, tail)) = rest.split_once("\" did not complete successfully") {
-            let command = command.trim_start_matches("/bin/sh -c ").trim();
+            let command = command.trim_start_matches("/bin/sh -c ").trim().replace("\\\"", "\"");
             let code = tail.rsplit(':').next().map(str::trim).filter(|c| c.chars().all(|ch| ch.is_ascii_digit()) && !c.is_empty());
             return match code {
                 Some(code) => format!("The command \"{command}\" failed with exit code {code}."),
@@ -88,7 +107,7 @@ impl BuildProgress {
 
     fn start(&mut self, index: u32, total: u32, instruction: String) {
         for step in self.steps.iter_mut().filter(|s| s.status == StepStatus::Running && s.index != index) {
-            step.status = StepStatus::Done;
+            step.settle(StepStatus::Done);
         }
         match self.steps.iter_mut().find(|s| s.index == index) {
             Some(step) => {
@@ -96,14 +115,22 @@ impl BuildProgress {
                     step.instruction = instruction;
                 }
             }
-            None => self.steps.push(BuildStep { index, total, instruction, status: StepStatus::Running, output: Vec::new() }),
+            None => self.steps.push(BuildStep {
+                index,
+                total,
+                instruction,
+                status: StepStatus::Running,
+                output: Vec::new(),
+                started_ms: Some(now_ms()),
+                finished_ms: None,
+            }),
         }
         self.steps.sort_by_key(|s| s.index);
     }
 
     fn set(&mut self, index: u32, status: StepStatus) {
         if let Some(step) = self.steps.iter_mut().find(|s| s.index == index) {
-            step.status = status;
+            step.settle(status);
         }
     }
 
@@ -121,7 +148,7 @@ impl BuildProgress {
 
     fn finish_running(&mut self, status: StepStatus) {
         for step in self.steps.iter_mut().filter(|s| s.status == StepStatus::Running) {
-            step.status = status;
+            step.settle(status);
         }
     }
 
@@ -295,6 +322,8 @@ mod tests {
         assert_eq!(p.steps[1].output, ["first", "second"]);
         assert_eq!(p.steps[2].status, StepStatus::Failed);
         assert_eq!(p.error.as_deref(), Some("The command \"exit 3\" failed with exit code 3."));
+        let quoted = run("[1/1] RUN echo \"hi\" && exit 3\nprocess \"/bin/sh -c echo \\\"hi\\\" && exit 3\" did not complete successfully: exit code: 3");
+        assert_eq!(quoted.error.as_deref(), Some("The command \"echo \"hi\" && exit 3\" failed with exit code 3."));
     }
 
     #[test]

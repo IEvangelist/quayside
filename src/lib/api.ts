@@ -216,6 +216,13 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("image_build", { engine, spec, jobId, onProgress: channel });
   },
+  builds: (engine: EngineKind) => call<BuildRecord[]>("builds_list", { engine }),
+  buildGet: (id: string) => call<BuildRecord>("build_get", { id }),
+  buildLog: (id: string) => call<string>("build_log", { id }),
+  buildResolveDrop: (path: string) => call<DropTarget>("build_resolve_drop", { path }),
+  buildDockerfile: (id: string) => call<{ path: string; text: string }>("build_dockerfile", { id }),
+  buildDelete: (id: string) => call<void>("build_delete", { id }),
+  buildsClear: (engine: EngineKind) => call<number>("builds_clear", { engine }),
   tagImage: (engine: EngineKind, source: string, target: string) => call<void>("image_tag", { engine, source, target }),
   imageFileJob: (engine: EngineKind, op: ImageFileOp, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
@@ -343,6 +350,30 @@ export interface BuildStep {
   instruction: string;
   status: "running" | "done" | "cached" | "failed";
   output: string[];
+  startedMs?: number | null;
+  finishedMs?: number | null;
+}
+
+/** A dropped file or folder, resolved into a build's folder and Dockerfile, plus what that Dockerfile declares. */
+export interface DropTarget {
+  context: string;
+  dockerfile: string | null;
+  info: { stages: string[]; args: { key: string; value: string | null }[]; from_count: number };
+}
+
+export type BuildStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+
+/** A build Berth ran, kept in its history with the settings to run it again. */
+export interface BuildRecord {
+  id: string;
+  engine: EngineKind;
+  spec: BuildSpec;
+  status: BuildStatus;
+  startedMs: number;
+  finishedMs: number | null;
+  progress: BuildProgress;
+  error: string | null;
+  logBytes: number;
 }
 
 export interface BuildProgress {

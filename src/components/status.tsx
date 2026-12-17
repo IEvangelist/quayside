@@ -5,7 +5,7 @@ import { shortId } from "../lib/format";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "idle";
 
-interface LampSpec {
+export interface LampSpec {
   tone: Tone;
   label: string;
   icon: LucideIcon;

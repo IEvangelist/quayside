@@ -32,6 +32,7 @@ export function CommandPalette() {
     const go: Command[] = [
       { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
       { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
+      { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },

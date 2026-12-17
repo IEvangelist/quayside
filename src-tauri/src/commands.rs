@@ -373,11 +373,20 @@ pub async fn image_build(
     let backend = state.backend_for(engine)?;
     let args = backend.args_build(&spec)?;
     let token = state.start_job(&job_id)?;
+    let mut history = match crate::builds::BuildLog::start(&state.data_dir(), &job_id, engine, &spec) {
+        Ok(history) => history,
+        Err(e) => {
+            state.finish_job(&job_id);
+            return Err(e);
+        }
+    };
     let mut progress = engine::build::BuildProgress::default();
     let mut received = false;
     let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
         received = true;
+        history.line(&line);
         if progress.apply(&line) {
+            history.progress(&progress);
             let _ = on_progress.send(progress.clone());
         }
     })
@@ -386,8 +395,12 @@ pub async fn image_build(
         Err(EngineError::Io(_)) if !received => {
             let mut dirty = false;
             stream_lines(&backend.exe, &args, token, |signal| match signal {
-                Signal::Line { text, .. } => dirty |= progress.apply(&text),
+                Signal::Line { text, .. } => {
+                    history.line(&text);
+                    dirty |= progress.apply(&text);
+                }
                 Signal::Tick if dirty => {
+                    history.progress(&progress);
                     let _ = on_progress.send(progress.clone());
                     dirty = false;
                 }
@@ -401,6 +414,7 @@ pub async fn image_build(
         progress.complete();
     }
     let _ = on_progress.send(progress.clone());
+    history.finish(&progress, &result);
     state.finish_job(&job_id);
     match (result, progress.error) {
         (Err(EngineError::Command { .. }), Some(message)) => {
@@ -410,6 +424,46 @@ pub async fn image_build(
         }
         (other, _) => other,
     }
+}
+
+/// Builds Berth has run on an engine (or all engines), newest first.
+#[tauri::command]
+pub fn builds_list(state: State<'_, AppState>, engine: Option<EngineKind>) -> Vec<crate::builds::BuildRecord> {
+    crate::builds::list(&state.data_dir(), engine, |id| state.job_running(id))
+}
+
+#[tauri::command]
+pub fn build_get(state: State<'_, AppState>, id: String) -> EngineResult<crate::builds::BuildRecord> {
+    crate::builds::get(&state.data_dir(), &id, |id| state.job_running(id))
+}
+
+#[tauri::command]
+pub fn build_dockerfile(state: State<'_, AppState>, id: String) -> EngineResult<crate::builds::Dockerfile> {
+    crate::builds::dockerfile(&crate::builds::get(&state.data_dir(), &id, |id| state.job_running(id))?)
+}
+
+/// Resolves a file or folder dropped onto the Builds page into a build's folder and Dockerfile.
+#[tauri::command]
+pub fn build_resolve_drop(path: String) -> EngineResult<crate::builds::DropTarget> {
+    crate::builds::resolve_drop(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn build_log(state: State<'_, AppState>, id: String) -> EngineResult<String> {
+    crate::builds::log(&state.data_dir(), &id)
+}
+
+#[tauri::command]
+pub fn build_delete(state: State<'_, AppState>, id: String) -> EngineResult<()> {
+    if state.job_running(&id) {
+        return Err(EngineError::InvalidInput("This build is still running. Cancel it first.".into()));
+    }
+    crate::builds::delete(&state.data_dir(), &id)
+}
+
+#[tauri::command]
+pub fn builds_clear(state: State<'_, AppState>, engine: Option<EngineKind>) -> usize {
+    crate::builds::clear(&state.data_dir(), engine, |id| state.job_running(id))
 }
 
 #[tauri::command]

@@ -1,8 +1,9 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, FileCode, Folder, Hammer, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
-import { engineCli } from "../lib/api";
+import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
+import { useQuery } from "@tanstack/react-query";
+import { api, engineCli, type BuildSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { useUi } from "../lib/ui";
@@ -13,6 +14,19 @@ type ArgRow = { id: number; key: string; value: string };
 let nextId = 1;
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? "";
+
+/** A tag from a folder name: "My App" becomes "my-app:latest". */
+export const suggestTag = (folder: string) => `${folderName(folder).toLowerCase().replace(/[^a-z0-9._-]+/g, "-")}:latest`;
+
+/** Waits for typing to settle before reading the Dockerfile. */
+function useSettled<T>(value: T, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}
 
 function Toggle({ label, hint, isSelected, onChange }: { label: string; hint: string; isSelected: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -32,7 +46,18 @@ function Toggle({ label, hint, isSelected, onChange }: { label: string; hint: st
 }
 
 /** Builds an image from a folder with a Dockerfile. Progress streams into Activity. */
-export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+export function BuildDialog({
+  isOpen,
+  initial,
+  onStarted,
+  onClose,
+}: {
+  isOpen: boolean;
+  /** An earlier build's settings, to edit and run again. */
+  initial?: BuildSpec;
+  onStarted?: (id: string) => void;
+  onClose: () => void;
+}) {
   const engine = useActiveKind();
   const { build } = useActivity();
   const { setActivityOpen } = useUi();
@@ -46,8 +71,24 @@ export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    if (isOpen) setSubmitted(false);
-  }, [isOpen]);
+    if (!isOpen) return;
+    setSubmitted(false);
+    if (initial) {
+      setContext(initial.context);
+      setDockerfile(initial.dockerfile ?? "");
+      setTag(initial.tags[0] ?? "");
+      setArgs(initial.buildArgs.map((a) => ({ id: nextId++, key: a.key, value: a.value })));
+      setTarget(initial.target ?? "");
+      setNoCache(initial.noCache);
+      setPull(initial.pull);
+    }
+  }, [isOpen, initial]);
+
+  // Read the Dockerfile to suggest its stages and build arguments.
+  const source = useSettled(dockerfile.trim() || context.trim(), 350);
+  const hints = useQuery({ queryKey: ["dockerfile-hints", source], queryFn: () => api.buildResolveDrop(source), enabled: isOpen && !!source, retry: false, staleTime: 5_000 });
+  const stages = hints.data?.info.stages ?? [];
+  const missingArgs = (hints.data?.info.args ?? []).filter((a) => !args.some((r) => r.key.trim() === a.key));
 
   const contextProblem = context.trim() ? null : "Choose the folder that holds your Dockerfile.";
   const tagProblem = tag.trim() ? validateNewReference(tag) : null;
@@ -57,7 +98,7 @@ export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
     const picked = await open({ directory: true, title: "Choose the build context folder" });
     if (typeof picked !== "string") return;
     setContext(picked);
-    if (!tag.trim()) setTag(`${folderName(picked).toLowerCase().replace(/[^a-z0-9._-]+/g, "-")}:latest`);
+    if (!tag.trim()) setTag(suggestTag(picked));
   };
 
   const chooseDockerfile = async () => {
@@ -68,7 +109,7 @@ export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const submit = () => {
     setSubmitted(true);
     if (contextProblem || tagProblem || argProblem) return;
-    build(engine, {
+    const id = build(engine, {
       context: context.trim(),
       dockerfile: dockerfile.trim() || undefined,
       tags: tag.trim() ? [tag.trim()] : [],
@@ -77,7 +118,8 @@ export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
       noCache,
       pull,
     });
-    setActivityOpen(true);
+    if (onStarted) onStarted(id);
+    else setActivityOpen(true);
     onClose();
   };
 
@@ -168,14 +210,44 @@ export function BuildDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                 );
               })}
               {submitted && argProblem && <p className="field-error">{argProblem}</p>}
-              <Button size="sm" variant="quiet" icon={Plus} onPress={() => setArgs((list) => [...list, { id: nextId++, key: "", value: "" }])}>
-                Add Argument
-              </Button>
+              <div className="suggest-row">
+                <Button size="sm" variant="quiet" icon={Plus} onPress={() => setArgs((list) => [...list, { id: nextId++, key: "", value: "" }])}>
+                  Add Argument
+                </Button>
+                {missingArgs.length > 0 && (
+                  <>
+                    <span className="subtle">From the Dockerfile:</span>
+                    {missingArgs.map((a) => (
+                      <AriaButton
+                        key={a.key}
+                        className="suggest-chip mono"
+                        aria-label={`Add build argument ${a.key}`}
+                        onPress={() => setArgs((list) => [...list, { id: nextId++, key: a.key, value: a.value ?? "" }])}
+                      >
+                        <Plus size={12} aria-hidden="true" />
+                        <span>
+                          {a.key}
+                          {a.value != null && <span className="subtle">={a.value}</span>}
+                        </span>
+                      </AriaButton>
+                    ))}
+                  </>
+                )}
+              </div>
             </fieldset>
 
             <TextField className="field" value={target} onChange={setTarget} name="build-target">
               <Label className="field-label">Target stage</Label>
               <Input className="input mono" placeholder="Last stage…" spellCheck={false} autoComplete="off" />
+              {stages.length > 0 && (
+                <div className="suggest-row" role="group" aria-label="Stages in the Dockerfile">
+                  {stages.map((s) => (
+                    <AriaButton key={s} className="suggest-chip mono" aria-pressed={target.trim() === s} onPress={() => setTarget(target.trim() === s ? "" : s)}>
+                      {s}
+                    </AriaButton>
+                  ))}
+                </div>
+              )}
             </TextField>
 
             <div className="field build-toggles">

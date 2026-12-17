@@ -111,6 +111,10 @@ impl AppState {
         self.jobs.lock().unwrap().remove(id);
     }
 
+    pub fn job_running(&self, id: &str) -> bool {
+        self.jobs.lock().unwrap().contains_key(id)
+    }
+
     pub fn cancel_job(&self, id: &str) -> bool {
         match self.jobs.lock().unwrap().remove(id) {
             Some(token) => {

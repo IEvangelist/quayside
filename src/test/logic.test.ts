@@ -5,7 +5,8 @@ import { layerFill, pullFraction } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
-import { describeAccess } from "../lib/fileTypes";
+import { describeAccess, fileType } from "../lib/fileTypes";
+import { failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
@@ -216,5 +217,26 @@ describe("describeAccess", () => {
       { who: "Group", can: "Read, run" },
       { who: "Everyone else", can: "No access" },
     ]);
+  });
+});
+
+describe("builds", () => {
+  it("finds the Dockerfile line a step failed on", () => {
+    const file = "FROM alpine:3.20\nRUN echo hi\nRUN make \\\n  build\nCOPY . /app\n";
+    expect(failingLine(file, "RUN make build")).toBe(3);
+    expect(failingLine(file, "COPY . /app")).toBe(5);
+    expect(failingLine(file, "RUN npm test")).toBeNull();
+  });
+
+  it("counts steps and cache hits", () => {
+    const step = (status: "done" | "cached", total = 4) => ({ index: 1, total, instruction: "RUN x", status, output: [] });
+    expect(stepSummary({ steps: [step("cached"), step("done")], exporting: false, error: null })).toEqual({ total: 4, cached: 1 });
+  });
+
+  it("recognizes Dockerfile variants", () => {
+    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" }).lang;
+    expect(f("Dockerfile.dev")).toBe("docker");
+    expect(f("api.dockerfile")).toBe("docker");
+    expect(f("Containerfile")).toBe("docker");
   });
 });

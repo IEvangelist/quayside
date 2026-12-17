@@ -226,6 +226,13 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - An open file's header is one 26px row: icon and name, the view toggle, Copy/Download/Open, and a boxed pager (`‹ │ 3 of 9 │ ›`). Facts live in an editor-style footer: type, lines (as shown) or image size on the left; access, size and modified on the right.
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
+### Builds
+Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
+- The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.
+- A build's page has fact tiles, a step timeline (keywords set apart; the failed step opens on its own), the Dockerfile highlighted with the failing line marked, and the full log with a filter. While it runs, everything updates live and Cancel replaces Build Again.
+- Drop a Dockerfile or a project folder anywhere on the Builds page: a dashed drop zone appears, and the Build dialog opens filled in. Nothing builds until you confirm.
+- The Build dialog reads the Dockerfile it points at and offers its stages and build arguments as one-click suggestions.
+
 ### Layer Blocks (signature)
 Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
 

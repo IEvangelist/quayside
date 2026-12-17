@@ -191,6 +191,8 @@ export function fileType(entry: Pick<FileEntry, "name" | "isDir" | "kind" | "mod
   const lower = entry.name.toLowerCase();
   const named = byName[lower];
   if (named) return named;
+  // Dockerfile.dev, api.dockerfile, Containerfile.prod.
+  if (/^(docker|container)file[._-]|\.(docker|container)file$/.test(lower)) return byName[lower.includes("container") ? "containerfile" : "dockerfile"];
   const dot = lower.lastIndexOf(".");
   const ext = dot > 0 ? lower.slice(dot + 1) : "";
   if (ext && byExtension[ext]) return byExtension[ext];

@@ -99,7 +99,7 @@ pub struct PortSpec {
     pub protocol: String,
 }
 
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct EnvVar {
     pub key: String,
     pub value: String,

@@ -1,4 +1,5 @@
 mod chrome;
+mod builds;
 mod commands;
 pub mod engine;
 mod hub;
@@ -68,6 +69,13 @@ pub fn run() {
             telemetry::diagnostics_open_logs,
             commands::image_push,
             commands::image_build,
+            commands::builds_list,
+            commands::build_get,
+            commands::build_log,
+            commands::build_dockerfile,
+            commands::build_resolve_drop,
+            commands::build_delete,
+            commands::builds_clear,
             commands::image_tag,
             commands::image_file_job,
             commands::registries_list,
