@@ -1,11 +1,42 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Search } from "lucide-react";
+import { Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button as AriaButton } from "react-aria-components";
+import { usePreferences, useReducedMotion, type Theme } from "../lib/preferences";
 import { useUi } from "../lib/ui";
 import { BrandMark } from "./art";
-import { Kbd } from "./ui";
+import { IconButton, Kbd } from "./ui";
+
+const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = {
+  system: { label: "System", icon: Monitor, next: "light" },
+  light: { label: "Light", icon: Sun, next: "dark" },
+  dark: { label: "Dark", icon: Moon, next: "system" },
+};
+
+/** Cycles System, Light and Dark; the icon shows the current mode. Cross-fades unless motion is reduced. */
+function ThemeToggle() {
+  const { preferences, update } = usePreferences();
+  const reduced = useReducedMotion();
+  const current = THEMES[preferences.theme];
+  const next = THEMES[current.next];
+  const apply = () => {
+    flushSync(() => update({ theme: current.next }));
+    document.documentElement.dataset.theme = current.next;
+  };
+  return (
+    <IconButton
+      label={`Theme: ${current.label}. Switch to ${next.label}`}
+      tooltip={`${current.label} theme · switch to ${next.label}`}
+      icon={current.icon}
+      onPress={() => {
+        if (!reduced && document.startViewTransition) document.startViewTransition(apply);
+        else apply();
+      }}
+    />
+  );
+}
 
 // Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10) caption glyphs.
 const glyphs = { minimize: "\uE921", maximize: "\uE922", restore: "\uE923", close: "\uE8BB" };
@@ -54,31 +85,36 @@ export function TitleBar() {
           </span>
         </AriaButton>
       </div>
-      <div className="caption-buttons">
-        <AriaButton className="caption-button" aria-label="Minimize" excludeFromTabOrder onPress={() => void appWindow.minimize()}>
-          <span aria-hidden="true">{glyphs.minimize}</span>
-        </AriaButton>
-        <AriaButton
-          className="caption-button"
-          aria-label={maximized ? "Restore" : "Maximize"}
-          excludeFromTabOrder
-          onPress={() => {
-            cancelSnap();
-            void appWindow.toggleMaximize();
-          }}
-          onHoverStart={() => {
-            cancelSnap();
-            snapTimer.current = window.setTimeout(() => {
-              if (document.hasFocus()) void invoke("window_snap_layouts");
-            }, SNAP_HOVER_MS);
-          }}
-          onHoverEnd={cancelSnap}
-        >
-          <span aria-hidden="true">{maximized ? glyphs.restore : glyphs.maximize}</span>
-        </AriaButton>
-        <AriaButton className="caption-button caption-close" aria-label="Close" excludeFromTabOrder onPress={() => void appWindow.close()}>
-          <span aria-hidden="true">{glyphs.close}</span>
-        </AriaButton>
+      <div className="titlebar-end">
+        <div className="titlebar-tools">
+          <ThemeToggle />
+        </div>
+        <div className="caption-buttons">
+          <AriaButton className="caption-button" aria-label="Minimize" excludeFromTabOrder onPress={() => void appWindow.minimize()}>
+            <span aria-hidden="true">{glyphs.minimize}</span>
+          </AriaButton>
+          <AriaButton
+            className="caption-button"
+            aria-label={maximized ? "Restore" : "Maximize"}
+            excludeFromTabOrder
+            onPress={() => {
+              cancelSnap();
+              void appWindow.toggleMaximize();
+            }}
+            onHoverStart={() => {
+              cancelSnap();
+              snapTimer.current = window.setTimeout(() => {
+                if (document.hasFocus()) void invoke("window_snap_layouts");
+              }, SNAP_HOVER_MS);
+            }}
+            onHoverEnd={cancelSnap}
+          >
+            <span aria-hidden="true">{maximized ? glyphs.restore : glyphs.maximize}</span>
+          </AriaButton>
+          <AriaButton className="caption-button caption-close" aria-label="Close" excludeFromTabOrder onPress={() => void appWindow.close()}>
+            <span aria-hidden="true">{glyphs.close}</span>
+          </AriaButton>
+        </div>
       </div>
     </header>
   );

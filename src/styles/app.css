@@ -4715,3 +4715,38 @@ button.files-crumb[data-focus-visible] {
   border-top: 1px solid var(--line);
   font-size: var(--text-xs);
 }
+
+/* ───────────── Title bar tools ───────────── */
+
+.titlebar-end {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.titlebar-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  padding-inline: var(--s2);
+}
+
+.titlebar-tools .btn-icon {
+  width: 2rem;
+  height: 2rem;
+  color: var(--ink-2);
+}
+
+.titlebar-tools .btn-icon[data-hovered] {
+  color: var(--ink);
+}
+
+.titlebar[data-inactive] .titlebar-tools .btn-icon {
+  color: var(--ink-3);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-2, 180ms);
+  animation-timing-function: var(--ease-out, ease-out);
+}
