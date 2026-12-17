@@ -40,3 +40,41 @@ export function BrandMark({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
+
+/**
+ * Monoline engine glyphs drawn on Lucide's 24px grid so they sit beside the nav icons. They
+ * describe each engine's shape without borrowing anyone's logo.
+ */
+export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman"; size?: number }) {
+  const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  switch (kind) {
+    case "wslc":
+      // A container inside a window frame.
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M3 8h18" />
+          <rect x="7" y="11.5" width="10" height="6" rx="0.5" />
+          <path d="M10.5 11.5v6M13.5 11.5v6" />
+        </svg>
+      );
+    case "docker":
+      // A whale carrying containers.
+      return (
+        <svg {...common}>
+          <path d="M2 13h17.5c1.4 0 2.3-.7 2.8-1.8-1-.3-1.7-1.1-1.7-2.2-1.2.5-1.9 1.5-2.1 2.8" />
+          <path d="M2 13c.4 4.6 3.8 7.5 9.3 7.5 4.8 0 8.1-2.5 9.4-7" />
+          <path d="M4.5 13V9H8v4M8 13V9h3.5v4M11.5 13V9H15v4M8 9V5h3.5v4" />
+        </svg>
+      );
+    case "podman":
+      // A pod: containers held together in a rounded shell.
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="5" width="19" height="14" rx="7" />
+          <rect x="6.5" y="9" width="4" height="6" rx="0.5" />
+          <rect x="13.5" y="9" width="4" height="6" rx="0.5" />
+        </svg>
+      );
+  }
+}

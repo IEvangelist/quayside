@@ -1,4 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { EngineGlyph } from "./art";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
@@ -123,7 +124,15 @@ export function EngineSwitcher() {
         data-label={`${activeInfo?.displayName ?? "No engine"} · ${lamp.label}`}
         aria-label={`Engine: ${activeInfo?.displayName ?? "none"}, ${lamp.label}. Change engine`}
       >
-        <Lamp spec={lamp} hideLabel size={12} />
+        <span className="engine-plate-lamp">
+          <Lamp spec={lamp} hideLabel size={12} />
+        </span>
+        {activeInfo && (
+          <span className="engine-plate-glyph" aria-hidden="true">
+            <EngineGlyph kind={activeInfo.kind} size={18} />
+            <span className="engine-plate-badge" data-tone={lamp.tone} />
+          </span>
+        )}
         <span className="engine-plate-text">
           <span className="engine-plate-label">Engine</span>
           <span className="engine-plate-name truncate">{activeInfo?.displayName ?? "None selected"}</span>

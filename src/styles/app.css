@@ -3615,3 +3615,69 @@ button.files-crumb[data-focus-visible] {
     display: none;
   }
 }
+
+/* ───────────── Engine plate in the collapsed rail ───────────── */
+
+.engine-plate-lamp {
+  display: inline-flex;
+}
+
+.engine-plate-glyph {
+  position: relative;
+  display: none;
+  color: var(--ink-2);
+}
+
+.engine-plate-badge {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface-2);
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+
+.engine-plate-badge[data-tone="ok"] {
+  background: var(--ok);
+}
+
+.engine-plate-badge[data-tone="warn"] {
+  background: var(--warn);
+}
+
+.engine-plate-badge[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.engine-plate-badge[data-tone="info"] {
+  background: var(--info);
+}
+
+:root[data-sidebar="rail"] .engine-plate {
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0;
+}
+
+:root[data-sidebar="rail"] .engine-plate:has(.engine-plate-glyph) :is(.engine-plate-lamp, .engine-plate > svg) {
+  display: none;
+}
+
+:root[data-sidebar="rail"] .engine-plate-glyph {
+  display: inline-flex;
+}
+
+:root[data-sidebar="rail"] .engine-plate[data-hovered] .engine-plate-glyph {
+  color: var(--ink);
+}
+
+@media (forced-colors: active) {
+  .engine-plate-badge {
+    forced-color-adjust: none;
+    border-color: Canvas;
+    background: CanvasText;
+  }
+}
