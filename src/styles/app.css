@@ -4731,6 +4731,15 @@ button.files-crumb[data-focus-visible] {
   padding-inline: var(--s2);
 }
 
+/* Separates Berth's own tools from the window's caption buttons. */
+.titlebar-tools::after {
+  content: "";
+  width: 1px;
+  height: 1rem;
+  margin-left: var(--s2);
+  background: var(--line-strong);
+}
+
 .titlebar-tools .btn-icon {
   width: 2rem;
   height: 2rem;
