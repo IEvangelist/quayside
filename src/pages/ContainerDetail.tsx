@@ -1,5 +1,5 @@
-import { Boxes, ExternalLink, Gauge, Hash, Layers, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
-import { useMemo } from "react";
+import { Boxes, ExternalLink, Gauge, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -11,7 +11,8 @@ import { ContainerSummary } from "../components/ContainerSummary";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../components/status";
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
-import { restartPolicyLabel, summarizeContainer } from "../lib/inspect";
+import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
+import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -115,6 +116,21 @@ export function ContainerDetailPage() {
   const focus = useDetailFocus();
   const inspect = useInspect("container", container?.id);
   const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
+  const imageInspect = useInspect("image", container?.image);
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const canEdit = !!container && !!inspect.data && !!container.name;
+  const openEditor = (focus?: EditTarget["focus"]) => {
+    if (!container || !inspect.data) return;
+    setEditing({
+      containerId: container.id,
+      spec: specFromContainer(inspect.data, imageInspect.data, container.ports),
+      running: container.state === "running" || container.state === "restarting",
+      focus,
+    });
+  };
+  const editButton = (label: string, focus: EditTarget["focus"]) => (
+    <IconButton size="sm" icon={Pencil} label={label} isDisabled={!canEdit} onPress={() => openEditor(focus)} />
+  );
 
   if (isPending) {
     return (
@@ -205,6 +221,9 @@ export function ContainerDetailPage() {
             >
               Restart
             </Button>
+            <Button icon={Pencil} variant="quiet" isDisabled={!canEdit} onPress={() => openEditor()}>
+              Edit…
+            </Button>
             <Button
               icon={Trash}
               variant="quiet"
@@ -233,7 +252,7 @@ export function ContainerDetailPage() {
             {container.image}
           </Link>
         </Fact>
-        <Fact icon={Plug} label="Endpoints" wide>
+        <Fact icon={Plug} label="Endpoints" wide action={editButton("Edit ports", "ports")}>
           <Endpoints ports={container.ports} running={container.state === "running"} />
         </Fact>
         <Fact icon={SquareTerminal} label="Command" wide={(container.command?.length ?? 0) > 48}>
@@ -248,10 +267,10 @@ export function ContainerDetailPage() {
         <Fact icon={Hash} label="Container ID" action={<CopyButton value={container.id} label="Copy container ID" />}>
           <IdCode id={container.id} />
         </Fact>
-        <Fact icon={RefreshCcw} label="Restart policy">
+        <Fact icon={RefreshCcw} label="Restart policy" action={editButton("Edit restart policy", "restart")}>
           {summary ? (restartPolicyLabel[summary.restartPolicy] ?? summary.restartPolicy) : <span className="skeleton" style={{ width: "8rem" }} />}
         </Fact>
-        <Fact icon={Gauge} label="Limits">
+        <Fact icon={Gauge} label="Limits" action={editButton("Edit limits", "limits")}>
           {summary ? (
             summary.cpus || summary.memoryBytes ? (
               [summary.cpus ? `${Number(summary.cpus.toFixed(2))} ${summary.cpus === 1 ? "CPU" : "CPUs"}` : null, summary.memoryBytes ? formatBytes(summary.memoryBytes) : null]
@@ -323,6 +342,12 @@ export function ContainerDetailPage() {
           <InspectPanel id={container.id} name={container.name} />
         </TabPanel>
       </Tabs>
+      <RunDialog
+        image={null}
+        edit={editing}
+        onClose={() => setEditing(null)}
+        onRecreated={(newId) => navigate({ pathname: `/containers/${encodeURIComponent(newId)}`, search: params.toString() }, { replace: true })}
+      />
     </div>
   );
 }

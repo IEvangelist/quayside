@@ -42,6 +42,8 @@ pub fn run() {
             commands::job_cancel,
             chrome::window_snap_layouts,
             commands::image_history,
+            commands::container_update_restart,
+            commands::container_recreate,
             commands::container_files,
             commands::container_copy_from,
             commands::container_copy_to,

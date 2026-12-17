@@ -135,6 +135,12 @@ export interface RunSpec {
   volumes: { source: string; target: string; readOnly: boolean }[];
   command?: string;
   restart?: "no" | "on-failure" | "always" | "unless-stopped";
+  cpus?: number | null;
+  memoryBytes?: number | null;
+  labels?: { key: string; value: string }[];
+  network?: string | null;
+  user?: string | null;
+  workdir?: string | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks";
@@ -178,6 +184,12 @@ export const api = {
   inspect: (engine: EngineKind, object: ObjectType, id: string) => call<unknown>("object_inspect", { engine, object, id }),
   containerAction: (engine: EngineKind, id: string, action: ContainerAction) => call<void>("container_action", { engine, id, action }),
   runContainer: (engine: EngineKind, spec: RunSpec) => call<string>("container_run", { engine, spec }),
+  updateRestart: (engine: EngineKind, id: string, restart: NonNullable<RunSpec["restart"]>) => call<void>("container_update_restart", { engine, id, restart }),
+  recreateContainer: (engine: EngineKind, id: string, next: RunSpec, previous: RunSpec, start: boolean, onProgress: (phase: RecreatePhase) => void) => {
+    const channel = new Channel<RecreatePhase>();
+    channel.onmessage = onProgress;
+    return call<string>("container_recreate", { engine, id, next, previous, start, onProgress: channel });
+  },
   remove: (engine: EngineKind, object: ObjectType, id: string, force = false) => call<void>("object_remove", { engine, object, id, force }),
   createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
   createNetwork: (engine: EngineKind, name: string, internal: boolean) => call<string>("network_create", { engine, name, internal }),
@@ -208,6 +220,8 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export type RecreatePhase = "stopping" | "removing" | "starting" | "creating" | "restoring";
 
 export interface HistoryEntry {
   createdBy: string;

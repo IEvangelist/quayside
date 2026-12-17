@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, TriangleExclamationPoint, X } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { Check, Info, Plus, TriangleExclamationPoint, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
-import { api, type EngineErrorPayload, type RunSpec } from "../lib/api";
+import { api, supportOf, type EngineErrorPayload, type RecreatePhase, type RunSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useActiveKind } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
@@ -25,18 +25,66 @@ const portNumber = (value: string) => {
   return value.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
 };
 
+/** An existing container whose settings the dialog edits instead of running a new one. */
+export interface EditTarget {
+  containerId: string;
+  spec: RunSpec;
+  running: boolean;
+  focus?: "ports" | "restart" | "limits";
+}
+
+const MB = 1024 * 1024;
+
+const phaseText: Record<RecreatePhase, string> = {
+  stopping: "Stopping the container. Apps that ignore the stop signal take about 10 seconds…",
+  removing: "Removing the old container…",
+  starting: "Starting the new container…",
+  creating: "Creating the new container…",
+  restoring: "The new settings failed. Putting the previous container back…",
+};
+
+/** Comparable form of a spec, so "nothing changed" and "only the restart policy changed" are exact. */
+function normalize(spec: RunSpec, withoutRestart = false) {
+  return JSON.stringify({
+    ...spec,
+    command: spec.command?.trim() || null,
+    restart: withoutRestart ? null : (spec.restart ?? "no"),
+    cpus: spec.cpus ?? null,
+    memoryBytes: spec.memoryBytes ?? null,
+    labels: spec.labels ?? [],
+    network: spec.network ?? null,
+    user: spec.user ?? null,
+    workdir: spec.workdir ?? null,
+  });
+}
+
 /**
  * Runs an image as a new container with published ports, environment variables, volumes, a
- * command override and a restart policy. Ports the image exposes are pre-filled.
+ * command override, limits and a restart policy. Ports the image exposes are pre-filled. Given an
+ * `edit` target, it edits that container instead: restart-policy-only changes apply in place where
+ * the engine allows it, and anything else recreates the container with the same name.
  */
-export function RunDialog({ image, onClose }: { image: string | null; onClose: () => void }) {
+export function RunDialog({
+  image,
+  edit = null,
+  onClose,
+  onRecreated,
+}: {
+  image: string | null;
+  edit?: EditTarget | null;
+  onClose: () => void;
+  onRecreated?: (id: string) => void;
+}) {
   const engine = useActiveKind();
+  const { activeInfo } = useEngine();
+  const target = edit?.spec.image ?? image;
   const queryClient = useQueryClient();
   const { notify } = useActivity();
-  const inspect = useInspect("image", image ?? undefined);
+  const inspect = useInspect("image", target ?? undefined);
   const containers = useContainers();
   const volumes = useVolumes();
   const volumeListId = useId();
+  const form = useRef<HTMLFormElement>(null);
 
   const [name, setName] = useState("");
   const [ports, setPorts] = useState<PortRow[]>([]);
@@ -44,28 +92,34 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
   const [mounts, setMounts] = useState<VolumeRow[]>([]);
   const [command, setCommand] = useState("");
   const [restart, setRestart] = useState<Restart>("no");
+  const [cpus, setCpus] = useState("");
+  const [memory, setMemory] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
+  const [phase, setPhase] = useState<RecreatePhase | null>(null);
   const [error, setError] = useState<EngineErrorPayload | null>(null);
 
   const config = (inspect.data as ImageConfig | undefined)?.Config;
 
-  // Reset for each image and pre-fill the ports it declares with EXPOSE.
+  // Reset for each image (pre-filling the ports it declares with EXPOSE), or load the container being edited.
   useEffect(() => {
-    if (!image) return;
-    setName("");
-    setEnv([]);
-    setMounts([]);
-    setCommand("");
-    setRestart("no");
+    if (!target) return;
+    const s = edit?.spec;
+    setName(s?.name ?? "");
+    setEnv((s?.env ?? []).map((e) => ({ id: newId(), ...e })));
+    setMounts((s?.volumes ?? []).map((m) => ({ id: newId(), ...m })));
+    setCommand(s?.command ?? "");
+    setRestart(s?.restart ?? "no");
+    setCpus(s?.cpus ? String(Number(s.cpus.toFixed(2))) : "");
+    setMemory(s?.memoryBytes ? String(Math.round(s.memoryBytes / MB)) : "");
     setSubmitted(false);
     setError(null);
-    setPorts([]);
-  }, [image]);
+    setPorts((s?.ports ?? []).map((p) => ({ id: newId(), host: p.hostPort == null ? "" : String(p.hostPort), container: String(p.containerPort), protocol: p.protocol })));
+  }, [target, edit]);
 
   useEffect(() => {
     const exposed = Object.keys(config?.ExposedPorts ?? {});
-    if (!image || exposed.length === 0) return;
+    if (!image || edit || exposed.length === 0) return;
     setPorts((current) =>
       current.length > 0
         ? current
@@ -74,16 +128,27 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
             return { id: newId(), host: port, container: port, protocol: protocol === "udp" ? "udp" : "tcp" };
           }),
     );
-  }, [config, image]);
+  }, [config, image, edit]);
+
+  // Editing from a specific fact tile opens the dialog at that section.
+  useEffect(() => {
+    if (!edit?.focus) return;
+    const timer = window.setTimeout(() => {
+      const section = form.current?.querySelector<HTMLElement>(`[data-section="${edit.focus}"]`);
+      section?.scrollIntoView({ block: "nearest" });
+      section?.querySelector<HTMLElement>("input, button")?.focus();
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [edit]);
 
   const takenPorts = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of containers.data ?? []) {
-      if (c.state !== "running") continue;
+      if (c.state !== "running" || c.id === edit?.containerId) continue;
       for (const p of c.ports) if (p.hostPort != null) map.set(`${p.hostPort}/${p.protocol}`, c.name);
     }
     return map;
-  }, [containers.data]);
+  }, [containers.data, edit?.containerId]);
 
   const portProblem = (row: PortRow): string | null => {
     if (portNumber(row.container) == null) return "Enter a container port from 1 to 65535.";
@@ -100,43 +165,72 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
   const mountProblem = (row: VolumeRow) =>
     !row.source.trim() ? "Choose a volume or a folder on this PC." : !row.target.trim().startsWith("/") ? "Use an absolute path inside the container, like /data." : null;
 
-  const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem)].filter(Boolean);
+  const cpuValue = cpus.trim() === "" ? null : Number(cpus);
+  const memoryValue = memory.trim() === "" ? null : Number(memory);
+  const limitProblem =
+    cpuValue != null && !(cpuValue > 0 && cpuValue <= 1024)
+      ? "Enter CPUs as a number above 0, like 0.5 or 2, or leave it empty for no limit."
+      : memoryValue != null && !(Number.isInteger(memoryValue) && memoryValue >= 6)
+        ? "Enter memory in whole megabytes, at least 6, or leave it empty for no limit."
+        : null;
+  const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), limitProblem].filter(Boolean);
+  const canUpdateInPlace = supportOf(activeInfo, "containers.update")?.support === "available";
   const defaultCommand = [...(config?.Entrypoint ?? []), ...(config?.Cmd ?? [])].join(" ");
 
   const submit = async () => {
     setSubmitted(true);
-    if (!image || problems.length > 0) return;
-    setPending(true);
-    setError(null);
+    if (!target || problems.length > 0) return;
     const spec: RunSpec = {
-      image,
+      ...(edit?.spec ?? {}),
+      image: target,
       name: name.trim() || undefined,
       ports: ports.map((p) => ({ hostPort: portNumber(p.host), containerPort: portNumber(p.container)!, protocol: p.protocol })),
       env: env.map((e) => ({ key: e.key.trim(), value: e.value })),
       volumes: mounts.map((m) => ({ source: m.source.trim(), target: m.target.trim(), readOnly: m.readOnly })),
       command: command.trim() || undefined,
       restart,
+      cpus: cpuValue,
+      memoryBytes: memoryValue == null ? null : memoryValue * MB,
     };
+    if (edit && normalize(spec) === normalize(edit.spec)) {
+      onClose();
+      return;
+    }
+    setPending(true);
+    setError(null);
     try {
-      const id = await api.runContainer(engine, spec);
-      void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
-      notify(
-        { tone: "ok", title: `Started ${spec.name ?? image}`, action: id ? { label: "View Container", href: `/containers/${encodeURIComponent(id)}` } : undefined },
-        "success",
-      );
+      if (edit && canUpdateInPlace && normalize(spec, true) === normalize(edit.spec, true)) {
+        await api.updateRestart(engine, edit.containerId, restart);
+        void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+        notify({ tone: "ok", title: `Updated the restart policy for ${spec.name}` }, "success");
+      } else if (edit) {
+        const id = await api.recreateContainer(engine, edit.containerId, spec, edit.spec, edit.running, setPhase);
+        void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+        notify({ tone: "ok", title: `Recreated ${spec.name} with the new settings` }, "success");
+        if (id) onRecreated?.(id);
+      } else {
+        const id = await api.runContainer(engine, spec);
+        void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+        notify(
+          { tone: "ok", title: `Started ${spec.name ?? target}`, action: id ? { label: "View Container", href: `/containers/${encodeURIComponent(id)}` } : undefined },
+          "success",
+        );
+      }
       onClose();
     } catch (e) {
       setError(e as EngineErrorPayload);
+      void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
     } finally {
       setPending(false);
+      setPhase(null);
     }
   };
-
   return (
-    <ModalOverlay className="modal-overlay" isOpen={image !== null} onOpenChange={(open) => !open && onClose()} isDismissable>
+    <ModalOverlay className="modal-overlay" isOpen={target !== null} onOpenChange={(open) => !open && !pending && onClose()} isDismissable={!pending}>
       <Modal className="modal modal-wide">
         <Dialog className="dialog">
           <form
+            ref={form}
             className="run-form"
             onSubmit={(event) => {
               event.preventDefault();
@@ -145,25 +239,34 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
           >
             <div>
               <Heading slot="title" className="dialog-title">
-                Run a Container
+                {edit ? `Edit ${edit.spec.name}` : "Run a Container"}
               </Heading>
               <p className="muted mono" translate="no">
-                {image}
+                {target}
               </p>
             </div>
 
             {error && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title="The container didn't start">
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? "The changes weren't applied" : "The container didn't start"}>
                 {error.message}
               </Banner>
             )}
 
-            <TextField className="field" value={name} onChange={setName} name="container-name">
-              <Label className="field-label">Name</Label>
-              <Input className="input mono" placeholder="Leave empty for a generated name…" spellCheck={false} autoComplete="off" />
-            </TextField>
+            {edit && (
+              <Banner tone="info" icon={Info} title={canUpdateInPlace ? "Restart policy changes apply right away" : "Applying recreates this container"}>
+                {canUpdateInPlace ? "Other changes recreate it with the same name. " : "It keeps its name. "}
+                Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Berth restores the previous one.
+              </Banner>
+            )}
 
-            <fieldset className="run-section">
+            {!edit && (
+              <TextField className="field" value={name} onChange={setName} name="container-name">
+                <Label className="field-label">Name</Label>
+                <Input className="input mono" placeholder="Leave empty for a generated name…" spellCheck={false} autoComplete="off" />
+              </TextField>
+            )}
+
+            <fieldset className="run-section" data-section="ports">
               <legend className="field-label">Ports</legend>
               <Text className="field-description">
                 Publish container ports to Windows. Leave the host port empty to pick a free one.
@@ -296,7 +399,22 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
               </Text>
             </TextField>
 
-            <div className="field">
+            <fieldset className="run-section" data-section="limits">
+              <legend className="field-label">Limits</legend>
+              <div className="run-row run-row-limits">
+                <TextField className="field" value={cpus} onChange={setCpus} name="cpus">
+                  <Label className="field-label-sm">CPUs</Label>
+                  <Input className="input mono" inputMode="decimal" placeholder="No limit…" />
+                </TextField>
+                <TextField className="field" value={memory} onChange={setMemory} name="memory">
+                  <Label className="field-label-sm">Memory (MB)</Label>
+                  <Input className="input mono" inputMode="numeric" placeholder="No limit…" />
+                </TextField>
+              </div>
+              {(submitted || cpus || memory) && limitProblem && <p className="field-error">{limitProblem}</p>}
+            </fieldset>
+
+            <div className="field" data-section="restart">
               <span className="field-label" id="restart-label">
                 Restart
               </span>
@@ -314,9 +432,14 @@ export function RunDialog({ image, onClose }: { image: string | null; onClose: (
             </div>
 
             <div className="dialog-actions">
-              <Button onPress={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" icon={PlayIcon} isPending={pending}>
-                Run Container
+              <p className="dialog-progress" role="status" aria-live="polite">
+                {phase ? phaseText[phase] : ""}
+              </p>
+              <Button onPress={onClose} isDisabled={pending}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" icon={edit ? Check : PlayIcon} isPending={pending}>
+                {edit ? "Apply Changes" : "Run Container"}
               </Button>
             </div>
           </form>

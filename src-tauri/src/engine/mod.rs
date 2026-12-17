@@ -75,6 +75,13 @@ pub struct RunSpec {
     pub volumes: Vec<VolumeSpec>,
     pub command: Option<String>,
     pub restart: Option<String>,
+    pub cpus: Option<f64>,
+    pub memory_bytes: Option<u64>,
+    #[serde(default)]
+    pub labels: Vec<EnvVar>,
+    pub network: Option<String>,
+    pub user: Option<String>,
+    pub workdir: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -190,7 +197,22 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         }
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
-    vec![Capability { feature: "containers.pause", support: pause }, Capability { feature: "images.history", support: images::history_support(kind) }]
+    vec![
+        Capability { feature: "containers.pause", support: pause },
+        Capability { feature: "images.history", support: images::history_support(kind) },
+        Capability { feature: "containers.update", support: update_support(kind) },
+    ]
+}
+
+/// Whether restart policies can change on a live container. Elsewhere Berth recreates it.
+pub fn update_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::Docker => Support::Available,
+        EngineKind::Wslc => {
+            Support::Unsupported { reason: "WSL Containers can't change a container in place, so Berth recreates it with the new settings.".into() }
+        }
+        EngineKind::Podman => Support::Unsupported { reason: "Berth recreates Podman containers to apply new settings.".into() },
+    }
 }
 
 /// WSL Containers and Docker Engine share Docker's CLI shape and Go-template JSON output.
@@ -289,7 +311,12 @@ impl Backend {
 
     /// Builds `run --detach` arguments from a validated spec.
     pub fn args_run(&self, spec: &RunSpec) -> EngineResult<Vec<String>> {
-        let mut args = strings(&["run", "--detach"]);
+        self.args_spec(spec, true)
+    }
+
+    /// Builds `run --detach` (start) or `create` arguments from a validated spec.
+    pub fn args_spec(&self, spec: &RunSpec, start: bool) -> EngineResult<Vec<String>> {
+        let mut args = if start { strings(&["run", "--detach"]) } else { strings(&["create"]) };
         if let Some(name) = spec.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
             let name = operand(name, "container name")?;
             if !name.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)) {
@@ -337,6 +364,37 @@ impl Backend {
             }
             args.extend(["--restart".into(), restart.into()]);
         }
+        if let Some(cpus) = spec.cpus {
+            if !(cpus > 0.0 && cpus <= 1024.0) {
+                return Err(EngineError::InvalidInput("CPUs must be more than 0, like 0.5 or 2.".into()));
+            }
+            args.extend(["--cpus".into(), format!("{}", (cpus * 1000.0).round() / 1000.0)]);
+        }
+        if let Some(memory) = spec.memory_bytes {
+            if memory < 6 * 1024 * 1024 {
+                return Err(EngineError::InvalidInput("Memory must be at least 6 MB.".into()));
+            }
+            args.extend(["--memory".into(), format!("{}m", memory.div_ceil(1024 * 1024))]);
+        }
+        for label in &spec.labels {
+            let key = label.key.trim();
+            if key.is_empty() || key.starts_with('-') || key.contains('=') || key.chars().any(|c| c.is_control()) || label.value.contains('\n') {
+                return Err(EngineError::InvalidInput(format!("“{key}” isn't a valid label.")));
+            }
+            args.extend(["--label".into(), format!("{key}={}", label.value)]);
+        }
+        if let Some(network) = spec.network.as_deref().map(str::trim).filter(|n| !n.is_empty() && *n != "default") {
+            args.extend(["--network".into(), operand(network, "network")?]);
+        }
+        if let Some(user) = spec.user.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            args.extend(["--user".into(), operand(user, "user")?]);
+        }
+        if let Some(workdir) = spec.workdir.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
+            if !workdir.starts_with('/') {
+                return Err(EngineError::InvalidInput("The working directory must be an absolute path, like /app.".into()));
+            }
+            args.extend(["--workdir".into(), workdir.into()]);
+        }
         args.push(operand(&spec.image, "image")?);
         if let Some(command) = spec.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
             args.extend(split_command(command)?);
@@ -347,6 +405,63 @@ impl Backend {
     pub async fn run_container(&self, spec: &RunSpec) -> EngineResult<String> {
         let args = self.args_run(spec)?;
         Ok(self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string())
+    }
+
+    /// Live restart-policy changes; only Docker supports `update --restart` reliably.
+    pub async fn update_restart(&self, id: &str, restart: &str) -> EngineResult<()> {
+        if let Support::Unsupported { reason } = update_support(self.kind) {
+            return Err(EngineError::Unsupported(reason));
+        }
+        if !matches!(restart, "no" | "on-failure" | "always" | "unless-stopped") {
+            return Err(EngineError::InvalidInput("That restart policy isn't supported.".into()));
+        }
+        let id = operand(id, "container")?;
+        self.run(vec!["update".into(), "--restart".into(), restart.into(), id], ACTION_TIMEOUT).await.map(drop)
+    }
+
+    /// Replaces a container with one built from `next`, keeping its name. Settings such as ports
+    /// can't change on an existing container, so this is the only way to apply them. If the new
+    /// container fails, the previous configuration is recreated so the user isn't left with nothing.
+    pub async fn recreate_container(&self, id: &str, next: &RunSpec, previous: &RunSpec, start: bool, progress: impl Fn(&str)) -> EngineResult<String> {
+        let id = operand(id, "container")?;
+        let name = previous
+            .name
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .ok_or_else(|| EngineError::InvalidInput("Berth can only recreate a named container.".into()))?;
+        if next.name.as_deref() != Some(name.as_str()) {
+            return Err(EngineError::InvalidInput("Recreating keeps the container's name.".into()));
+        }
+        // Validate both specs before touching anything.
+        let next_args = self.args_spec(next, start)?;
+        let previous_args = self.args_spec(previous, start)?;
+
+        progress("stopping");
+        let _ = self.run(vec!["stop".into(), id.clone()], ACTION_TIMEOUT).await;
+        progress("removing");
+        self.remove(ObjectType::Container, &id, true).await?;
+        progress(if start { "starting" } else { "creating" });
+        match self.run(next_args, ACTION_TIMEOUT).await {
+            Ok(out) => Ok(out.lines().last().unwrap_or_default().trim().to_string()),
+            Err(error) => {
+                progress("restoring");
+                let _ = self.remove(ObjectType::Container, &name, true).await;
+                let (message, detail) = match &error {
+                    EngineError::Command { message, detail } => (message.clone(), detail.clone()),
+                    other => (other.to_string(), None),
+                };
+                match self.run(previous_args, ACTION_TIMEOUT).await {
+                    Ok(_) => Err(EngineError::Command {
+                        message: format!("The new settings didn't work, so Berth put the previous container back. {message}"),
+                        detail,
+                    }),
+                    Err(restore) => Err(EngineError::Command {
+                        message: format!("The new settings didn't work, and Berth couldn't restore the previous container: {restore}"),
+                        detail: Some(message),
+                    }),
+                }
+            }
+        }
     }
 
     pub async fn create_volume(&self, name: &str) -> EngineResult<String> {
@@ -493,6 +608,7 @@ mod tests {
             volumes: vec![VolumeSpec { source: r"C:\data".into(), target: "/data".into(), read_only: true }],
             command: Some(r#"redis-server --save "60 1""#.into()),
             restart: Some("unless-stopped".into()),
+            ..Default::default()
         };
         assert_eq!(
             wslc.args_run(&spec).unwrap(),
@@ -530,6 +646,47 @@ mod tests {
         assert!(bad(|s| s.volumes = vec![VolumeSpec { source: "data".into(), target: "relative".into(), read_only: false }]));
         assert!(bad(|s| s.restart = Some("sometimes".into())));
         assert!(bad(|s| s.command = Some("echo \"unclosed".into())));
+        assert!(bad(|s| s.cpus = Some(0.0)));
+        assert!(bad(|s| s.memory_bytes = Some(1024)));
+        assert!(bad(|s| s.labels = vec![EnvVar { key: "a=b".into(), value: String::new() }]));
+        assert!(bad(|s| s.workdir = Some("app".into())));
+    }
+
+    #[test]
+    fn create_spec_carries_limits_labels_and_network() {
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let spec = RunSpec {
+            image: "alpine".into(),
+            name: Some("box".into()),
+            cpus: Some(0.5),
+            memory_bytes: Some(256 * 1024 * 1024),
+            labels: vec![EnvVar { key: "com.docker.compose.project".into(), value: "shop".into() }],
+            network: Some("backend".into()),
+            user: Some("1000".into()),
+            workdir: Some("/app".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            wslc.args_spec(&spec, false).unwrap(),
+            strings(&[
+                "create",
+                "--name",
+                "box",
+                "--cpus",
+                "0.5",
+                "--memory",
+                "256m",
+                "--label",
+                "com.docker.compose.project=shop",
+                "--network",
+                "backend",
+                "--user",
+                "1000",
+                "--workdir",
+                "/app",
+                "alpine",
+            ])
+        );
     }
 
     #[test]

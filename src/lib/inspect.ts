@@ -1,3 +1,5 @@
+import type { PortBinding, RunSpec } from "./api";
+
 /** Turns Docker- or Podman-shaped `inspect` JSON into the facts people actually look for. */
 
 export interface EnvEntry {
@@ -210,5 +212,56 @@ export function summarizeImage(raw: unknown): ImageSummary {
     authors: label("org.opencontainers.image.authors", "maintainer"),
     baseImage: label("org.opencontainers.image.base.name"),
     license: label("org.opencontainers.image.licenses"),
+  };
+}
+
+/**
+ * Rebuilds the settings a container was created with, so it can be recreated with edits. Values
+ * the image already provides (its environment, command, user and working directory) are left
+ * out, so the new container keeps following the image's defaults for them.
+ */
+export function specFromContainer(container: unknown, image: unknown, ports: PortBinding[]): RunSpec {
+  const root = obj(container);
+  const config = obj(root.Config);
+  const host = obj(root.HostConfig);
+  const imageConfig = obj(obj(image).Config);
+  const summary = summarizeContainer(container);
+
+  const imageEnv = new Set(strings(imageConfig.Env));
+  const imageLabels = obj(imageConfig.Labels);
+  const imageCmd = strings(imageConfig.Cmd).join("\u0000");
+  const cmd = strings(config.Cmd);
+  const networkMode = str(host.NetworkMode);
+
+  const seen = new Set<string>();
+  const publish = ports
+    .filter((p) => p.containerPort > 0)
+    .map((p) => ({ hostPort: p.hostPort, containerPort: p.containerPort, protocol: (p.protocol === "udp" ? "udp" : "tcp") as "tcp" | "udp" }))
+    .filter((p) => {
+      const key = `${p.hostPort}-${p.containerPort}-${p.protocol}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return p.hostPort != null;
+    });
+
+  return {
+    image: str(config.Image) ?? str(root.Image) ?? "",
+    name: (str(root.Name) ?? "").replace(/^\//, "") || undefined,
+    ports: publish,
+    env: strings(config.Env)
+      .filter((line) => !imageEnv.has(line))
+      .map((line) => {
+        const i = line.indexOf("=");
+        return { key: i === -1 ? line : line.slice(0, i), value: i === -1 ? "" : line.slice(i + 1) };
+      }),
+    volumes: summary.mounts.filter((m) => m.destination).map((m) => ({ source: m.volume ?? m.source, target: m.destination, readOnly: m.readOnly })),
+    command: cmd.length && cmd.join("\u0000") !== imageCmd ? cmd.map(quote).join(" ") : undefined,
+    restart: (["no", "on-failure", "always", "unless-stopped"].includes(summary.restartPolicy) ? summary.restartPolicy : "no") as RunSpec["restart"],
+    cpus: summary.cpus,
+    memoryBytes: summary.memoryBytes,
+    labels: summary.labels.filter((l) => imageLabels[l.key] !== l.value),
+    network: networkMode && !["bridge", "default"].includes(networkMode) ? networkMode : null,
+    user: str(config.User) && str(config.User) !== str(imageConfig.User) ? str(config.User) : null,
+    workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
   };
 }

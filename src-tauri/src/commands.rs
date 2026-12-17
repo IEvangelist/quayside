@@ -254,3 +254,21 @@ pub async fn container_file_delete(state: State<'_, AppState>, engine: EngineKin
 pub async fn image_history(state: State<'_, AppState>, engine: EngineKind, reference: String) -> EngineResult<Vec<engine::images::HistoryEntry>> {
     state.backend_for(engine)?.image_history(&reference).await
 }
+
+#[tauri::command]
+pub async fn container_update_restart(state: State<'_, AppState>, engine: EngineKind, id: String, restart: String) -> EngineResult<()> {
+    state.backend_for(engine)?.update_restart(&id, &restart).await
+}
+
+#[tauri::command]
+pub async fn container_recreate(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    next: RunSpec,
+    previous: RunSpec,
+    start: bool,
+    on_progress: Channel<String>,
+) -> EngineResult<String> {
+    state.backend_for(engine)?.recreate_container(&id, &next, &previous, start, |phase| drop(on_progress.send(phase.to_string()))).await
+}
