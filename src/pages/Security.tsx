@@ -119,6 +119,7 @@ export function SecurityPage() {
           total={rows.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={
             <EmptyState art={<ContainerArt />} title="No images to scan">
               Pull or build an image, then scan it here for known vulnerabilities.

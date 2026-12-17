@@ -1,3 +1,4 @@
+import { NoResults } from "../components/NoResults";
 import { ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
@@ -445,14 +446,7 @@ export function ContainersPage() {
             Containers you run with <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} run</span> or Compose appear here with their state, ports and live usage.
           </EmptyState>
         ) : visible.length === 0 ? (
-          <EmptyState title="No containers match">
-            <p>
-              Nothing matches your filter.{" "}
-              <Button size="sm" variant="quiet" onPress={list.clear}>
-                Clear Filters
-              </Button>
-            </p>
-          </EmptyState>
+          <NoResults what="containers" query={list.query} onClear={list.clear} clearLabel="Clear Filters" />
         ) : (
           <>
             {groups.projects.map(([project, members]) => {

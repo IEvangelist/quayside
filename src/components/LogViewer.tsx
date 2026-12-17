@@ -1,3 +1,4 @@
+import { NoResults } from "./NoResults";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, Clock, Copy, Eraser, WrapText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -253,9 +254,15 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
         aria-live="off"
       >
         {filtered.length === 0 ? (
-          <p className="palette-empty" style={{ fontFamily: "var(--font-ui)" }}>
-            {query ? "No lines match your search." : stream === "connecting" ? "Loading logs…" : "This container hasn't written any logs yet."}
-          </p>
+          query ? (
+            <div className="logs-no-results">
+              <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel="Clear Search" />
+            </div>
+          ) : (
+            <p className="palette-empty" style={{ fontFamily: "var(--font-ui)" }}>
+              {stream === "connecting" ? "Loading logs…" : "This container hasn't written any logs yet."}
+            </p>
+          )
         ) : (
           <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {virtualizer.getVirtualItems().map((item) => {

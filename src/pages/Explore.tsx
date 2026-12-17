@@ -1,3 +1,4 @@
+import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { BadgeCheck, Copy, Download, Ellipsis, ExternalLink, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
@@ -216,9 +217,19 @@ export function ExplorePage() {
                 ))}
               </div>
             ) : results.length === 0 ? (
-              <EmptyState art={<Telescope size={36} className="subtle" />} title={`Nothing on ${r.label} matches “${settled}”`}>
-                Check the spelling, or try another registry.
-              </EmptyState>
+              <NoResults
+                what={`repositories on ${r.label}`}
+                query={settled}
+                onClear={() => setDraft("")}
+                clearLabel="Clear Search"
+                actions={REGISTRIES.filter((o) => o.id !== r.id && o.id !== "ghcr").map((o) => (
+                  <Button key={o.id} size="sm" variant="quiet" onPress={() => setParams({ registry: o.id, q: settled }, { replace: true })}>
+                    Try {o.label}
+                  </Button>
+                ))}
+              >
+                Check the spelling, or look on another registry.
+              </NoResults>
             ) : (
               <div className="repo-grid" data-stale={pending || undefined}>
                 {results.map((hit) => (
@@ -264,6 +275,9 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
       <div className="toolbar" role="search">
         <SearchFilter label="Filter tags" value={filter} onChange={setFilter} placeholder="Filter tags…" />
       </div>
+      {shown.length === 0 ? (
+        <NoResults what="tags" query={filter} onClear={() => setFilter("")} />
+      ) : (
       <div ref={frameRef} className="table-frame">
         <Table aria-label={`Tags for ${display(name)}`} className="table" onRowAction={(key) => (pull(engine, `${display(name)}:${key}`), setActivityOpen(true))}>
           <TableHeader columns={columns}>
@@ -340,6 +354,7 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
           </TableBody>
         </Table>
       </div>
+      )}
     </div>
   );
 }

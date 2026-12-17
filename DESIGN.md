@@ -214,6 +214,13 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 ### Sections
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
 
+### No Results
+Every search or filter that comes back empty uses `NoResults` (`src/components/NoResults.tsx`): list filters, Explore, files, logs (container, app and build), tags, findings, settings, shortcuts, diagnostics, the Pull dialog and the command palette.
+- A dashed box sits where results would be, with a hairline empty crate and a magnifier that bobs gently (still under reduced motion).
+- A good-natured line first ("No cargo matches that manifest."), always followed by the plain fact: No images match “query”. The same query keeps the same line. Humor never replaces the fact.
+- Then the way out: Clear Filter, plus context actions such as Try Quay.
+- Narrow panes and menus fold it to one line (a container query, or `compact`). It's a status region, so the result is announced.
+
 ### Context Menus
 The browser's context menu never appears. Right-click, Shift+F10 or the Menu key opens Berth's own menu, styled like the "More actions" menus, at the pointer (or the focused element):
 - Text fields get Cut, Copy, Paste and Select All; selected text gets Copy.

@@ -1,3 +1,4 @@
+import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
@@ -251,6 +252,7 @@ export function BuildsPage() {
           total={all.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={
             <EmptyState
               art={<ContainerArt />}
@@ -510,6 +512,11 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
       >
+        {shown.length === 0 && query && (
+          <div className="logs-no-results">
+            <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel="Clear Filter" />
+          </div>
+        )}
         {shown.map((l) => (
           <div key={l.n} className="build-log-line" data-error={/\b(error|failed)\b/i.test(l.text) || undefined}>
             <span className="build-log-n" aria-hidden="true">

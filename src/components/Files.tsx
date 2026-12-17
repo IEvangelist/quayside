@@ -1,3 +1,4 @@
+import { NoResults } from "./NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -536,7 +537,11 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
             }
           />
         ) : entries.length === 0 ? (
-          <p className="files-empty">{filter ? `Nothing here matches “${filter}”.` : "This folder is empty."}</p>
+          filter ? (
+            <NoResults what="files or folders" query={filter} onClear={() => setFilter("")} />
+          ) : (
+            <p className="files-empty">This folder is empty.</p>
+          )
         ) : (
           <div className="explorer-list" ref={listRef}>
           <div className="table-frame">

@@ -6,6 +6,7 @@ import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
 import { describeAccess, fileType } from "../lib/fileTypes";
+import { quipFor } from "../components/NoResults";
 import { failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
@@ -238,5 +239,13 @@ describe("builds", () => {
     expect(f("Dockerfile.dev")).toBe("docker");
     expect(f("api.dockerfile")).toBe("docker");
     expect(f("Containerfile")).toBe("docker");
+  });
+});
+
+describe("quipFor", () => {
+  it("keeps the same line for the same search, and varies across searches", () => {
+    expect(quipFor("images:redis")).toBe(quipFor("images:redis"));
+    const lines = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((q) => quipFor(`images:${q}`)));
+    expect(lines.size).toBeGreaterThan(2);
   });
 });

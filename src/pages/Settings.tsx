@@ -1,10 +1,11 @@
+import { NoResults } from "../components/NoResults";
 import { ClipboardPaste, Copy, KeyRound, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
-import { Button, EmptyState, Kbd, SearchFilter, SwitchControl } from "../components/ui";
+import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { FontPicker, PalettePicker } from "../components/Appearance";
@@ -575,7 +576,11 @@ export function SettingsPage() {
           ))}
         </nav>
         <div className="settings-sections">
-          {filtered.length === 0 && <EmptyState title="No settings match">Try a different word, like “theme” or “notifications”.</EmptyState>}
+          {filtered.length === 0 && (
+            <NoResults what="settings" query={query} onClear={() => setQuery("")} clearLabel="Clear Search">
+              Try a different word, like “theme”, “font” or “notifications”.
+            </NoResults>
+          )}
           {filtered.map((section) => (
             <Section
               key={section.id}

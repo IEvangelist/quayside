@@ -133,6 +133,7 @@ export function VolumesPage() {
           total={all.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={
             <EmptyState
               art={<ContainerArt />}
@@ -364,6 +365,7 @@ export function NetworksPage() {
           total={all.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={<EmptyState title="No networks">The engine didn't report any networks, not even its built-in ones. Check the engine's status.</EmptyState>}
         >
           <div className="table-frame">

@@ -1,3 +1,4 @@
+import { NoResults } from "./NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download, ExternalLink, RefreshCw, ShieldCheck, Trash, TriangleExclamationPoint } from "lucide-react";
@@ -214,6 +215,17 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
               ))}
             </span>
           </div>
+          {rows.length === 0 ? (
+            <NoResults
+              what="vulnerabilities"
+              query={query}
+              onClear={() => {
+                setQuery("");
+                setOnly(null);
+              }}
+              clearLabel="Clear Filters"
+            />
+          ) : (
           <div ref={frameRef} className="table-frame">
             <Table aria-label={`Vulnerabilities in ${reference}`} className="table">
               <TableHeader columns={columns}>
@@ -277,6 +289,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
               </TableBody>
             </Table>
           </div>
+          )}
         </>
       )}
     </div>

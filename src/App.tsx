@@ -50,9 +50,9 @@ const titles: [RegExp, string][] = [
 function NavItem({ to, icon: Icon, label, count }: { to: string; icon: LucideIcon; label: string; count?: number }) {
   return (
     <li>
-      <NavLink to={to} className="nav-link" data-label={label} aria-label={count != null ? `${label}, ${formatCount(count)}` : label}>
+      <NavLink to={to} className="nav-link" data-label={label} aria-label={count != null ? `${label} ${formatCount(count)}` : label}>
         <Icon className="nav-icon" size={16} aria-hidden="true" />
-        <span className="nav-label">{label}</span>
+        <span className="nav-label">{label}</span>{" "}
         {count != null && (
           <span className="nav-count" aria-hidden="true">
             {formatCount(count)}
@@ -68,12 +68,10 @@ function SidebarToggle() {
   const label = sidebarRail ? "Expand Sidebar" : "Collapse Sidebar";
   const Icon = sidebarRail ? PanelLeftOpen : PanelLeftClose;
   return (
-    <AriaButton className="nav-link nav-toggle" data-label={`${label} (Ctrl+B)`} aria-label={label} aria-keyshortcuts="Control+B" onPress={toggleSidebar}>
+    <AriaButton className="nav-link nav-toggle" data-label={`${label} (Ctrl+B)`} aria-keyshortcuts="Control+B" onPress={toggleSidebar}>
       <Icon className="nav-icon" size={16} aria-hidden="true" />
-      <span className="nav-label">Collapse</span>
-      <span className="nav-count" aria-hidden="true">
-        Ctrl+B
-      </span>
+      <span className="nav-label">{label}</span>{" "}
+      <span className="nav-count">Ctrl+B</span>
     </AriaButton>
   );
 }

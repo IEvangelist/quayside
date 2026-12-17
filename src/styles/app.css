@@ -6976,3 +6976,129 @@ button.step-row[data-focus-visible] {
 :root[data-motion="reduced"] .palette-card {
   transition: none;
 }
+
+/* ───────────── No results ───────────── */
+
+/* The box sits where results would be; the container query folds it to one line when narrow. */
+.no-results {
+  container-type: inline-size;
+  animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+.no-results-box {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: var(--s6) var(--s5);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r3);
+  background: color-mix(in oklab, var(--surface-2), transparent 55%);
+  text-align: center;
+}
+
+.no-results-art {
+  color: var(--ink-3);
+}
+
+.no-results-art .magnifier {
+  color: var(--accent);
+  transform-box: fill-box;
+  transform-origin: 30% 30%;
+  animation: magnify 2.8s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes magnify {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(-10px, 3px) rotate(-12deg);
+  }
+}
+
+.no-results-copy {
+  display: grid;
+  gap: 2px;
+  max-width: 44ch;
+}
+
+.no-results-copy p {
+  margin: 0;
+}
+
+.no-results-quip {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.no-results-fact,
+.no-results-hint {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.no-results-query {
+  font-family: var(--font-mono);
+  font-weight: var(--mono-weight);
+  word-break: break-all;
+}
+
+.no-results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+}
+
+/* Narrow panes and menus: one line, the fact and the way out. */
+@container (max-width: 26rem) {
+  .no-results-box {
+    grid-auto-flow: column;
+    grid-template-columns: 1fr auto;
+    justify-items: start;
+    align-items: center;
+    padding: var(--s2) var(--s3);
+    text-align: start;
+  }
+
+  .no-results-art,
+  .no-results-quip,
+  .no-results-hint {
+    display: none;
+  }
+
+  .no-results-actions {
+    justify-content: end;
+  }
+}
+
+.no-results[data-compact] .no-results-box {
+  grid-auto-flow: column;
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+  align-items: center;
+  padding: var(--s2) var(--s3);
+  text-align: start;
+}
+
+.no-results[data-compact] :is(.no-results-art, .no-results-quip, .no-results-hint) {
+  display: none;
+}
+
+:root[data-motion="reduced"] .no-results-art .magnifier,
+:root[data-motion="reduced"] .no-results {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .no-results-art .magnifier,
+  .no-results {
+    animation: none;
+  }
+}
+
+.logs-no-results {
+  padding: var(--s4);
+  font-family: var(--font-ui);
+}

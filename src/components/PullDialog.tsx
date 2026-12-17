@@ -1,3 +1,4 @@
+import { NoResults } from "./NoResults";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -341,7 +342,7 @@ function SourceResults({
           <TriangleExclamationPoint size={13} aria-hidden="true" /> {search.error.message}
         </p>
       ) : empty ? (
-        <p className="pull-group-note">No matches for “{term}”.</p>
+        <NoResults what="images" query={term} compact />
       ) : (
         <ListBox aria-labelledby={headingId} className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
           {shown.map((r) => (
@@ -448,7 +449,7 @@ function TagPicker({
       ) : all.length === 0 ? (
         <p className="summary-empty">No tags found. The repository may be private, or need you to sign in.</p>
       ) : shown.length === 0 ? (
-        <p className="summary-empty">No tags match “{filter.trim()}”.</p>
+        <NoResults what="tags" query={filter} onClear={() => setFilter("")} compact />
       ) : (
         <RadioGroup className="tag-picker" aria-labelledby="pull-tags-label" orientation="horizontal" value={selected ?? ""} onChange={onSelect}>
           {shown.map((t) => (
@@ -542,7 +543,11 @@ function GhcrResults({
           )}
         </div>
       ) : shown.length === 0 ? (
-        <p className="pull-group-note">{all.length === 0 ? `${owner} has no container packages you can see.` : `No packages match “${narrow.trim()}”.`}</p>
+        all.length === 0 ? (
+          <p className="pull-group-note">{owner} has no container packages you can see.</p>
+        ) : (
+          <NoResults what="packages" query={narrow} compact />
+        )
       ) : (
         <ListBox aria-labelledby="pull-results-ghcr" className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
           {shown.map((r) => (

@@ -126,7 +126,7 @@ export function EngineSwitcher() {
       <AriaButton
         className="engine-plate"
         data-label={`${activeInfo?.displayName ?? "No engine"} · ${lamp.label}`}
-        aria-label={`Engine: ${activeInfo?.displayName ?? "none"}, ${lamp.label}. Change engine`}
+        aria-label={`Engine ${activeInfo?.displayName ?? "None selected"} (${lamp.label}). Change engine`}
       >
         {activeInfo ? (
           <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={18} />
@@ -136,7 +136,7 @@ export function EngineSwitcher() {
           </span>
         )}
         <span className="engine-plate-text">
-          <span className="engine-plate-label">Engine</span>
+          <span className="engine-plate-label">Engine</span>{" "}
           <span className="engine-plate-name truncate">{activeInfo?.displayName ?? "None selected"}</span>
         </span>
         <ChevronDown size={14} className="subtle" aria-hidden="true" />

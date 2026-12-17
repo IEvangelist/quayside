@@ -1,3 +1,4 @@
+import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -223,6 +224,7 @@ export function AppsPage() {
           total={all.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={
             <EmptyState
               art={<ContainerArt />}
@@ -437,7 +439,21 @@ function AppLogs({ services }: { services: AppService[] }) {
         }}
       >
         {shown.length === 0 ? (
-          <p className="app-log-empty">{query || hidden.size ? "No lines match." : "Waiting for output…"}</p>
+          query || hidden.size ? (
+            <div className="logs-no-results">
+              <NoResults
+                what="lines"
+                query={query}
+                onClear={() => {
+                  setQuery("");
+                  setHidden(new Set());
+                }}
+                clearLabel="Show Everything"
+              />
+            </div>
+          ) : (
+            <p className="app-log-empty">Waiting for output…</p>
+          )
         ) : (
           shown.map((l) => (
             <div key={l.key} className="build-log-line app-log-line" data-error={l.stream === "stderr" || undefined}>

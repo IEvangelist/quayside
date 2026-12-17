@@ -244,6 +244,7 @@ export function ImagesPage() {
           total={all.length}
           shown={visible.length}
           onClearFilters={list.clear}
+          query={list.query}
           empty={
             <EmptyState
               art={<ContainerArt stacked />}

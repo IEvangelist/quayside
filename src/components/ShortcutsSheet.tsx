@@ -1,3 +1,4 @@
+import { NoResults } from "./NoResults";
 import { Keyboard } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
@@ -62,7 +63,7 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
           <SearchFilter label="Search shortcuts" value={query} onChange={setQuery} placeholder="Search shortcuts…" />
           <div className="shortcuts-groups" tabIndex={0} role="region" aria-label="Shortcuts">
             {groups.length === 0 ? (
-              <p className="summary-empty">No shortcuts match “{query.trim()}”.</p>
+              <NoResults what="shortcuts" query={query} onClear={() => setQuery("")} clearLabel="Clear Search" />
             ) : (
               groups.map((g) => (
                 <section key={g.title} className="shortcuts-group" aria-labelledby={`kbd-${g.title}`}>

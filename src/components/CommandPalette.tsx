@@ -1,5 +1,6 @@
+import { NoResults } from "./NoResults";
 import { Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ interface Command {
 }
 
 export function CommandPalette() {
+  const [typed, setTyped] = useState("");
   const { paletteOpen, setPaletteOpen, openPull, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild } = useUi();
   const { engines, active, select } = useEngine();
   const { update } = usePreferences();
@@ -93,7 +95,7 @@ export function CommandPalette() {
       <Modal className="modal palette">
         <Dialog aria-label="Command palette" style={{ outline: "none" }}>
           {({ close }) => (
-            <Autocomplete filter={contains}>
+            <Autocomplete filter={contains} inputValue={typed} onInputChange={setTyped}>
               <SearchField aria-label="Search commands" className="palette-search" autoFocus>
                 <Search size={18} className="subtle" aria-hidden="true" />
                 <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
@@ -102,7 +104,7 @@ export function CommandPalette() {
                 className="palette-list"
                 aria-label="Commands"
                 items={sections}
-                renderEmptyState={() => <p className="palette-empty">No commands match.</p>}
+                renderEmptyState={() => <NoResults what="commands" query={typed} compact />}
                 onAction={(key) => {
                   const command = byId.get(String(key));
                   close();

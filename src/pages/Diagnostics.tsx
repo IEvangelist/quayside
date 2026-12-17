@@ -1,3 +1,4 @@
+import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -308,7 +309,20 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
       </div>
 
       {shown.length === 0 ? (
-        <p className="summary-empty">{calls.length ? "No calls match these filters." : "Calls appear here as Berth works."}</p>
+        calls.length ? (
+          <NoResults
+            what="calls"
+            query={query}
+            onClear={() => {
+              setQuery("");
+              setKind("all");
+              setShow("all");
+            }}
+            clearLabel="Clear Filters"
+          />
+        ) : (
+          <p className="summary-empty">Calls appear here as Berth works.</p>
+        )
       ) : (
         <div className="table-frame">
           <table className="diag-log" aria-labelledby="diag-log">

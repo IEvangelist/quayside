@@ -1,8 +1,9 @@
+import { NoResults } from "./NoResults";
 import { TriangleExclamationPoint } from "lucide-react";
 import type { ReactNode } from "react";
 import type { EngineErrorPayload } from "../lib/api";
 import { useEngine } from "../lib/engine";
-import { Banner, Button, EmptyState, SkeletonRows } from "./ui";
+import { Banner, Button, SkeletonRows } from "./ui";
 
 /** Renders the loading, error, empty and no-match states every list view shares. */
 export function ListStates({
@@ -14,6 +15,7 @@ export function ListStates({
   total,
   shown,
   onClearFilters,
+  query,
   empty,
   children,
 }: {
@@ -25,6 +27,8 @@ export function ListStates({
   total: number;
   shown: number;
   onClearFilters: () => void;
+  /** The filter text, so the empty state can say what didn't match. */
+  query?: string;
   empty: ReactNode;
   children: ReactNode;
 }) {
@@ -47,17 +51,6 @@ export function ListStates({
     );
   }
   if (total === 0) return <>{empty}</>;
-  if (shown === 0) {
-    return (
-      <EmptyState title={`No ${noun} match`}>
-        <p>
-          Nothing matches your filter.{" "}
-          <Button size="sm" variant="quiet" onPress={onClearFilters}>
-            Clear Filters
-          </Button>
-        </p>
-      </EmptyState>
-    );
-  }
+  if (shown === 0) return <NoResults what={noun} query={query} onClear={onClearFilters} clearLabel="Clear Filters" />;
   return <>{children}</>;
 }
