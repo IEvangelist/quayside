@@ -1,0 +1,160 @@
+import { listen } from "@tauri-apps/api/event";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
+
+type Phase = "loading" | "ready" | "error";
+
+interface EngineContextValue {
+  phase: Phase;
+  bootError: EngineErrorPayload | null;
+  engines: EngineInfo[];
+  active: ActiveEngine | null;
+  activeInfo: EngineInfo | undefined;
+  connected: boolean;
+  disconnectReason: string | null;
+  select: (kind: EngineKind) => Promise<void>;
+  refresh: () => Promise<EngineInfo[]>;
+  retryBoot: () => void;
+  replaceInfo: (info: EngineInfo) => void;
+}
+
+const EngineContext = createContext<EngineContextValue | null>(null);
+
+const objectKeys: Record<string, string[]> = {
+  container: ["containers", "images", "volumes", "networks"],
+  image: ["images", "containers"],
+  volume: ["volumes"],
+  network: ["networks"],
+};
+
+export function EngineProvider({ children, onDisconnect }: { children: ReactNode; onDisconnect?: (engine: EngineKind, reason: string | null) => void }) {
+  const queryClient = useQueryClient();
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [bootError, setBootError] = useState<EngineErrorPayload | null>(null);
+  const [engines, setEngines] = useState<EngineInfo[]>([]);
+  const [active, setActive] = useState<ActiveEngine | null>(null);
+  const [connected, setConnected] = useState(true);
+  const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const activeRef = useRef<ActiveEngine | null>(null);
+  activeRef.current = active;
+  const connectedRef = useRef(true);
+  const onDisconnectRef = useRef(onDisconnect);
+  onDisconnectRef.current = onDisconnect;
+
+  useEffect(() => {
+    let cancelled = false;
+    setPhase("loading");
+    api
+      .bootstrap()
+      .then((result) => {
+        if (cancelled) return;
+        setEngines(result.engines);
+        setActive(result.active);
+        setPhase("ready");
+      })
+      .catch((error: EngineErrorPayload) => {
+        if (cancelled) return;
+        setBootError(error);
+        setPhase("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bootAttempt]);
+
+  useEffect(() => {
+    const pending = new Set<string>();
+    let timer: number | undefined;
+    const flush = () => {
+      const engine = activeRef.current?.kind;
+      for (const key of pending) void queryClient.invalidateQueries({ queryKey: [engine, key] });
+      pending.clear();
+      timer = undefined;
+    };
+
+    const unlisteners = [
+      listen<ActiveEngine>("engine://active", ({ payload }) => {
+        setActive(payload);
+        connectedRef.current = true;
+        setConnected(true);
+        setDisconnectReason(null);
+      }),
+      listen<ConnectionChange>("engine://connection", ({ payload }) => {
+        const current = activeRef.current;
+        if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
+        const was = connectedRef.current;
+        connectedRef.current = payload.connected;
+        if (was && !payload.connected) onDisconnectRef.current?.(payload.engine, payload.reason);
+        if (!was && payload.connected) void queryClient.invalidateQueries({ queryKey: [payload.engine] });
+        setConnected(payload.connected);
+        setDisconnectReason(payload.connected ? null : payload.reason);
+      }),
+      listen<EngineEvent>("engine://event", ({ payload }) => {
+        const current = activeRef.current;
+        if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
+        for (const key of objectKeys[payload.objectType] ?? []) pending.add(key);
+        timer ??= window.setTimeout(flush, 150);
+      }),
+    ];
+    return () => {
+      window.clearTimeout(timer);
+      for (const unlisten of unlisteners) void unlisten.then((fn) => fn());
+    };
+  }, [queryClient]);
+
+  const refresh = useCallback(async () => {
+    const next = await api.detect();
+    setEngines(next);
+    return next;
+  }, []);
+
+  const select = useCallback(
+    async (kind: EngineKind) => {
+      const next = await api.select(kind);
+      setActive(next);
+      connectedRef.current = true;
+      setConnected(true);
+      setDisconnectReason(null);
+      void refresh();
+    },
+    [refresh],
+  );
+
+  const replaceInfo = useCallback((info: EngineInfo) => {
+    setEngines((list) => list.map((e) => (e.kind === info.kind ? info : e)));
+  }, []);
+
+  const value = useMemo<EngineContextValue>(
+    () => ({
+      phase,
+      bootError,
+      engines,
+      active,
+      activeInfo: engines.find((e) => e.kind === active?.kind),
+      connected,
+      disconnectReason,
+      select,
+      refresh,
+      retryBoot: () => setBootAttempt((n) => n + 1),
+      replaceInfo,
+    }),
+    [phase, bootError, engines, active, connected, disconnectReason, select, refresh, replaceInfo],
+  );
+
+  return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
+}
+
+export function useEngine() {
+  const context = useContext(EngineContext);
+  if (!context) throw new Error("useEngine must be used inside EngineProvider");
+  return context;
+}
+
+/** The active engine kind; only call beneath a screen that renders when an engine is active. */
+export function useActiveKind(): EngineKind {
+  const { active } = useEngine();
+  if (!active) throw new Error("No active engine");
+  return active.kind;
+}

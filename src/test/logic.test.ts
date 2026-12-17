@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { mergeLogLines } from "../components/LogViewer";
+import { statusText } from "../components/status";
+import { layerFill, pullFraction } from "../lib/activity";
+import type { LogLine, PullProgress } from "../lib/api";
+import { formatBytes, pluralize, shortId } from "../lib/format";
+import { sortBy } from "../lib/list";
+import { validateReference } from "../lib/ui";
+
+const line = (timestamp: string, text: string, stream: LogLine["stream"] = "stdout"): LogLine => ({ timestamp, text, stream });
+
+describe("mergeLogLines", () => {
+  it("restores write order across stdout and stderr batches, even with uneven fractional seconds", () => {
+    const stdout = [line("2026-12-17T04:09:20.5Z", "a"), line("2026-12-17T04:09:21.25Z", "c")];
+    const stderr = [line("2026-12-17T04:09:20.75Z", "b", "stderr")];
+    const merged = mergeLogLines(mergeLogLines([], stdout, 100), stderr, 100);
+    expect(merged.map((l) => l.text)).toEqual(["a", "b", "c"]);
+  });
+
+  it("caps the buffer at the newest lines", () => {
+    const batch = Array.from({ length: 5 }, (_, i) => line(`2026-12-17T04:09:2${i}Z`, String(i)));
+    expect(mergeLogLines([], batch, 3).map((l) => l.text)).toEqual(["2", "3", "4"]);
+  });
+});
+
+describe("pull progress", () => {
+  const progress = (phases: PullProgress["layers"][number]["phase"][]): PullProgress => ({
+    layers: phases.map((phase, i) => ({ id: `l${i}`, phase, currentBytes: null, totalBytes: null })),
+    message: null,
+  });
+
+  it("is indeterminate until layers are known, then advances by phase", () => {
+    expect(pullFraction(progress([]))).toBeNull();
+    expect(pullFraction(progress(["done", "queued"]))).toBe(0.5);
+    expect(pullFraction(progress(["done", "done"]))).toBe(1);
+  });
+
+  it("uses byte counts when the engine reports them", () => {
+    expect(layerFill({ id: "x", phase: "downloading", currentBytes: 50, totalBytes: 100 })).toBeCloseTo(0.35);
+    expect(layerFill({ id: "x", phase: "downloading", currentBytes: 0, totalBytes: 100 })).toBeGreaterThan(0);
+    expect(layerFill({ id: "x", phase: "extracting", currentBytes: 50, totalBytes: 100 })).toBeCloseTo(0.85);
+  });
+});
+
+describe("formatting", () => {
+  it("formats sizes with SI units like container CLIs", () => {
+    expect(formatBytes(276_000_000)).toMatch(/^276\s?MB$/);
+    expect(formatBytes(7_800_000)).toMatch(/^7\.8\s?MB$/);
+    expect(formatBytes(null)).toBe("—");
+  });
+
+  it("pluralizes counts and shortens digests", () => {
+    expect(pluralize(1, "container")).toBe("1 container");
+    expect(pluralize(3, "container")).toBe("3 containers");
+    expect(shortId("sha256:e50d940e9d2c1234")).toBe("e50d940e9d2c");
+  });
+
+  it("drops the health suffix the status lamp already shows", () => {
+    expect(statusText("Up 2 minutes (healthy)")).toBe("Up 2 minutes");
+    expect(statusText("Up 4 seconds (health: starting)")).toBe("Up 4 seconds");
+    expect(statusText("Exited (0) 3 minutes ago")).toBe("Exited (0) 3 minutes ago");
+  });
+});
+
+describe("validateReference", () => {
+  it("accepts registry references and rejects flags, spaces and empty input", () => {
+    expect(validateReference("ghcr.io/org/app:1.2")).toBeNull();
+    expect(validateReference("localhost:5000/team/app@sha256:abc")).toBeNull();
+    expect(validateReference("")).not.toBeNull();
+    expect(validateReference("redis 8")).not.toBeNull();
+    expect(validateReference("--privileged")).not.toBeNull();
+  });
+});
+
+describe("sortBy", () => {
+  it("sorts numerically-aware, keeps missing values last in both directions", () => {
+    const items = [{ n: "web-10" }, { n: null }, { n: "web-2" }];
+    const asc = sortBy(items, { column: "n", direction: "ascending" }, { n: (i) => i.n });
+    const desc = sortBy(items, { column: "n", direction: "descending" }, { n: (i) => i.n });
+    expect(asc.map((i) => i.n)).toEqual(["web-2", "web-10", null]);
+    expect(desc.map((i) => i.n)).toEqual(["web-10", "web-2", null]);
+  });
+});

@@ -1,0 +1,328 @@
+import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button as AriaButton, Radio, RadioGroup, Switch } from "react-aria-components";
+import { EngineAction, engineSentence } from "../components/EngineSwitcher";
+import { engineLamp, Lamp } from "../components/status";
+import { Button, EmptyState, Kbd, SearchFilter } from "../components/ui";
+import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { accents, usePreferences, type Preferences } from "../lib/preferences";
+import { shortcutList } from "../lib/shortcuts";
+
+interface SettingRow {
+  id: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+  render: () => ReactNode;
+  wide?: boolean;
+  isSwitch?: { key: keyof Preferences };
+}
+
+interface Section {
+  id: string;
+  title: string;
+  resetKeys?: (keyof Preferences)[];
+  rows: SettingRow[];
+}
+
+function ChipGroup<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; swatch?: string }[]; onChange: (v: T) => void }) {
+  return (
+    <RadioGroup className="radio-row" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
+      {options.map((o) => (
+        <Radio key={o.id} value={o.id} className="radio-chip">
+          {o.swatch && <span className="swatch" style={{ "--swatch": o.swatch } as React.CSSProperties} aria-hidden="true" />}
+          {o.label}
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
+const swatches: Record<string, string> = {
+  orange: "#d2541c",
+  blue: "#1f6fcf",
+  maroon: "#9a2a3a",
+  green: "#1f8a52",
+  teal: "#0f8794",
+  graphite: "#4a535d",
+};
+
+export function SettingsPage() {
+  const { preferences, update, reset, replace } = usePreferences();
+  const { engines, active, connected } = useEngine();
+  const { notify } = useActivity();
+  const [query, setQuery] = useState("");
+  const [currentSection, setCurrentSection] = useState("appearance");
+
+  const switchRow = (key: keyof Preferences, label: string, hint?: string): SettingRow => ({
+    id: key,
+    label,
+    hint,
+    isSwitch: { key },
+    render: () => null,
+  });
+
+  const sections: Section[] = [
+    {
+      id: "appearance",
+      title: "Appearance",
+      resetKeys: ["theme", "accent", "density", "motion"],
+      rows: [
+        {
+          id: "theme",
+          label: "Theme",
+          hint: "System follows your Windows light or dark setting, including high contrast.",
+          keywords: "dark light mode color scheme",
+          wide: true,
+          render: () => (
+            <ChipGroup
+              label="Theme"
+              value={preferences.theme}
+              onChange={(theme) => update({ theme })}
+              options={[
+                { id: "system", label: "System" },
+                { id: "light", label: "Light" },
+                { id: "dark", label: "Dark" },
+              ]}
+            />
+          ),
+        },
+        {
+          id: "accent",
+          label: "Accent color",
+          hint: "Used for primary actions, selection and progress.",
+          keywords: "colour highlight",
+          wide: true,
+          render: () => (
+            <ChipGroup
+              label="Accent color"
+              value={preferences.accent}
+              onChange={(accent) => update({ accent })}
+              options={accents.map((a) => ({ id: a.id, label: a.label, swatch: swatches[a.id] }))}
+            />
+          ),
+        },
+        {
+          id: "density",
+          label: "Density",
+          hint: "Compact fits more rows on screen and hides secondary row details.",
+          keywords: "compact comfortable rows spacing",
+          wide: true,
+          render: () => (
+            <ChipGroup
+              label="Density"
+              value={preferences.density}
+              onChange={(density) => update({ density })}
+              options={[
+                { id: "comfortable", label: "Comfortable" },
+                { id: "compact", label: "Compact" },
+              ]}
+            />
+          ),
+        },
+        {
+          id: "motion",
+          label: "Motion",
+          hint: "Reduce turns off transitions and spinners. System follows the Windows animation effects setting.",
+          keywords: "animation reduce accessibility",
+          wide: true,
+          render: () => (
+            <ChipGroup
+              label="Motion"
+              value={preferences.motion}
+              onChange={(motion) => update({ motion })}
+              options={[
+                { id: "system", label: "System" },
+                { id: "reduced", label: "Reduce" },
+              ]}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      id: "engines",
+      title: "Engines",
+      rows: [
+        ...engines.map<SettingRow>((info) => ({
+          id: `engine-${info.kind}`,
+          label: info.displayName,
+          hint: engineSentence(info),
+          keywords: "engine wsl podman machine default",
+          render: () => (
+            <span style={{ display: "inline-flex", gap: "var(--s3)", alignItems: "center" }}>
+              <Lamp spec={engineLamp(info.state, active?.kind === info.kind ? connected : true)} />
+              <EngineAction info={info} isCurrent={active?.kind === info.kind} />
+            </span>
+          ),
+        })),
+        {
+          id: "engine-default",
+          label: "Startup",
+          hint: "Berth opens with the engine you last used. If it isn't ready, Berth asks you instead of switching on its own.",
+          keywords: "default engine startup",
+          render: () => null,
+        },
+      ],
+    },
+    {
+      id: "notifications",
+      title: "Notifications",
+      resetKeys: ["desktopNotifications", "notifyOnSuccess", "notifyOnFailure", "notifyOnDisconnect"],
+      rows: [
+        switchRow("desktopNotifications", "Windows notifications", "Show a Windows notification when Berth is in the background. In-app notifications always appear."),
+        switchRow("notifyOnSuccess", "When a job finishes", "Pulls and engine setup that complete successfully."),
+        switchRow("notifyOnFailure", "When a job fails", "Pulls, setup and actions that end in an error."),
+        switchRow("notifyOnDisconnect", "When the engine stops responding", "Berth keeps retrying and tells you when it's back."),
+      ],
+    },
+    {
+      id: "logs",
+      title: "Logs",
+      resetKeys: ["logTimestamps", "logWrap"],
+      rows: [switchRow("logTimestamps", "Show timestamps", "Prefix each log line with the time it was written."), switchRow("logWrap", "Wrap long lines", "Turn off to scroll long lines horizontally.")],
+    },
+    {
+      id: "keyboard",
+      title: "Keyboard",
+      rows: shortcutList.map((s) => ({
+        id: `kbd-${s.id}`,
+        label: s.label,
+        keywords: "shortcut hotkey",
+        render: () => <Kbd keys={s.keys} />,
+      })),
+    },
+    {
+      id: "backup",
+      title: "Backup",
+      rows: [
+        {
+          id: "export",
+          label: "Copy or import settings",
+          hint: "Settings are copied as JSON you can save or share. Importing replaces your current appearance, notification and log settings.",
+          keywords: "export import backup restore json",
+          render: () => (
+            <span style={{ display: "inline-flex", gap: "var(--s2)", flexWrap: "wrap" }}>
+              <Button
+                size="sm"
+                icon={Copy}
+                onPress={async () => {
+                  await navigator.clipboard.writeText(JSON.stringify(preferences, null, 2));
+                  notify({ tone: "ok", title: "Copied settings as JSON" }, "info");
+                }}
+              >
+                Copy Settings
+              </Button>
+              <Button
+                size="sm"
+                icon={ClipboardPaste}
+                onPress={async () => {
+                  try {
+                    const parsed = JSON.parse(await navigator.clipboard.readText()) as Partial<Preferences>;
+                    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("not an object");
+                    replace(parsed);
+                    notify({ tone: "ok", title: "Imported settings" }, "info");
+                  } catch {
+                    notify({ tone: "danger", title: "Couldn't import settings", description: "Copy settings JSON from Berth first, then try again." }, "failure");
+                  }
+                }}
+              >
+                Import from Clipboard
+              </Button>
+            </span>
+          ),
+        },
+      ],
+    },
+  ];
+
+  const q = query.trim().toLowerCase();
+  const filtered = sections
+    .map((s) => ({
+      ...s,
+      rows: q ? s.rows.filter((r) => `${s.title} ${r.label} ${r.hint ?? ""} ${r.keywords ?? ""}`.toLowerCase().includes(q)) : s.rows,
+    }))
+    .filter((s) => s.rows.length > 0);
+  const sectionKey = filtered.map((s) => s.id).join(",");
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setCurrentSection(top.target.id.replace("settings-", ""));
+      },
+      { root: document.getElementById("main"), rootMargin: "0px 0px -65% 0px" },
+    );
+    document.querySelectorAll(".settings-section").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [sectionKey]);
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Settings</h1>
+        </div>
+        <SearchFilter label="Search settings" value={query} onChange={setQuery} placeholder="Search settings…" />
+      </header>
+      <div className="settings">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {filtered.map((s) => (
+            <AriaButton
+              key={s.id}
+              className="nav-link settings-link"
+              aria-current={currentSection === s.id ? "location" : undefined}
+              onPress={() => document.getElementById(`settings-${s.id}`)?.scrollIntoView({ block: "start" })}
+            >
+              {s.title}
+            </AriaButton>
+          ))}
+        </nav>
+        <div className="settings-sections">
+          {filtered.length === 0 && <EmptyState title="No settings match">Try a different word, like “theme” or “notifications”.</EmptyState>}
+          {filtered.map((section) => (
+            <section key={section.id} id={`settings-${section.id}`} className="settings-section" aria-labelledby={`settings-${section.id}-title`}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--s3)" }}>
+                <h2 id={`settings-${section.id}-title`}>{section.title}</h2>
+                {section.resetKeys && (
+                  <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(section.resetKeys)}>
+                    Reset {section.title}
+                  </Button>
+                )}
+              </div>
+              <div className="settings-rows">
+                {section.rows.map((row) =>
+                  row.isSwitch ? (
+                    <Switch
+                      key={row.id}
+                      className="setting switch"
+                      isSelected={Boolean(preferences[row.isSwitch.key])}
+                      onChange={(v) => update({ [row.isSwitch!.key]: v } as Partial<Preferences>)}
+                    >
+                      <span className="setting-text">
+                        <span className="setting-label">{row.label}</span>
+                        {row.hint && <span className="setting-hint">{row.hint}</span>}
+                      </span>
+                      <span className="switch-track" aria-hidden="true">
+                        <span className="switch-thumb" />
+                      </span>
+                    </Switch>
+                  ) : (
+                    <div key={row.id} className={row.wide ? "setting setting-wide" : "setting"}>
+                      <span className="setting-text">
+                        <span className="setting-label">{row.label}</span>
+                        {row.hint && <span className="setting-hint">{row.hint}</span>}
+                      </span>
+                      {row.render()}
+                    </div>
+                  ),
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

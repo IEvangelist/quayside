@@ -1,0 +1,503 @@
+import { Check, Copy, Ellipsis, Eraser, Plus, Trash } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
+import { ContainerArt } from "../components/art";
+import { ListStates } from "../components/ListStates";
+import { IdCode } from "../components/status";
+import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter } from "../components/ui";
+import type { Network } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { useUi } from "../lib/ui";
+
+const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
+function networkAccess(n: Network): string {
+  if (n.driver === "null" || n.driver === "none" || n.name === "none") return "No network";
+  if (n.driver === "host") return "Host network";
+  return n.internal ? "Internal only" : "Internet access";
+}
+function validateName(value: string, noun: string): string | null {
+  const v = value.trim();
+  if (!v) return `Enter a ${noun} name.`;
+  if (!namePattern.test(v)) return "Start with a letter or number, then use letters, numbers, _ . or - only.";
+  if (v.length > 128) return "Use 128 characters or fewer.";
+  return null;
+}
+
+function NameField({ noun, value, onChange, error, description }: { noun: string; value: string; onChange: (v: string) => void; error: string | null; description: string }) {
+  return (
+    <TextField className="field" value={value} onChange={onChange} isInvalid={!!error} autoFocus name={`${noun}-name`}>
+      <Label className="field-label">Name</Label>
+      <Input className="input mono" spellCheck={false} autoComplete="off" placeholder={noun === "volume" ? "app-data…" : "backend…"} />
+      <Text slot="description" className="field-description">
+        {description}
+      </Text>
+      <FieldError className="field-error">{error}</FieldError>
+    </TextField>
+  );
+}
+
+export function VolumesPage() {
+  const { data, isPending, error, refetch, isRefetching } = useVolumes();
+  const { activeInfo } = useEngine();
+  const { confirm } = useUi();
+  const { notify } = useActivity();
+  const remove = useRemove("volume");
+  const create = useCreateVolume();
+  const prune = usePrune("volumes");
+  const list = useListState<"name" | "driver" | "mountpoint" | "created">({ sort: "name" });
+  const [frameRef, width] = useWidth<HTMLDivElement>();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const all = data ?? [];
+  const hasCreated = all.some((v) => v.createdAt != null);
+
+  const columns = useMemo(
+    () =>
+      [
+        { id: "name", label: "Name", min: 0, className: "" },
+        { id: "driver", label: "Driver", min: 560, className: "col-driver" },
+        { id: "mountpoint", label: "Mount Point", min: 760, className: "" },
+        ...(hasCreated ? [{ id: "created", label: "Created", min: 900, className: "col-created" }] : []),
+        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
+      ].filter((c) => width >= c.min),
+    [width, hasCreated],
+  );
+
+  const visible = useMemo(
+    () =>
+      sortBy(
+        all.filter((v) => matches(list.query, v.name, v.driver, v.mountpoint)),
+        list.sort,
+        { name: (v) => v.name, driver: (v) => v.driver, mountpoint: (v) => v.mountpoint, created: (v) => v.createdAt },
+      ),
+    [all, list.query, list.sort],
+  );
+
+  const openCreate = () => {
+    setName("");
+    setNameError(null);
+    setCreating(true);
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Volumes</h1>
+          {data && <span className="page-meta">{pluralize(all.length, "volume")}</span>}
+        </div>
+        <Button
+          variant="quiet"
+          icon={Eraser}
+          isDisabled={all.length === 0}
+          isPending={prune.isPending}
+          onPress={async () => {
+            const ok = await confirm({
+              title: "Remove unused volumes?",
+              body: "Volumes that no container uses are deleted with all of their data. This can't be undone.",
+              confirmLabel: "Delete Unused Volumes",
+            });
+            if (ok) prune.mutate();
+          }}
+        >
+          Remove Unused
+        </Button>
+        <Button variant="primary" icon={Plus} onPress={openCreate}>
+          Create Volume
+        </Button>
+      </header>
+
+      {all.length > 0 && (
+        <div className="toolbar" role="search">
+          <SearchFilter label="Filter volumes" value={list.query} onChange={list.setQuery} placeholder="Filter by name or driver…" />
+        </div>
+      )}
+
+      <div ref={frameRef} style={{ minWidth: 0 }}>
+        <ListStates
+          noun="volumes"
+          isPending={isPending}
+          error={error}
+          refetch={() => void refetch()}
+          isRefetching={isRefetching}
+          total={all.length}
+          shown={visible.length}
+          onClearFilters={list.clear}
+          empty={
+            <EmptyState
+              art={<ContainerArt />}
+              title="No volumes yet"
+              actions={
+                <Button variant="primary" icon={Plus} onPress={openCreate}>
+                  Create Volume
+                </Button>
+              }
+            >
+              Volumes keep data safe when containers are removed or recreated. Mount one with{" "}
+              <span className="mono">-v name:/path</span>.
+            </EmptyState>
+          }
+        >
+          <div className="table-frame">
+            <Table aria-label="Volumes" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+              <TableHeader columns={columns}>
+                {(col) => (
+                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                  </SortableColumn>
+                )}
+              </TableHeader>
+              <TableBody items={visible.map((v) => ({ ...v, id: v.name }))} dependencies={[columns]}>
+                {(v) => (
+                  <Row id={v.name} columns={columns} className="react-aria-Row row-enter">
+                    {(col) => {
+                      switch (col.id) {
+                        case "name":
+                          return (
+                            <Cell textValue={v.name}>
+                              <span className="cell-title mono" translate="no" title={v.name}>
+                                {v.name}
+                              </span>
+                            </Cell>
+                          );
+                        case "driver":
+                          return <Cell>{v.driver}</Cell>;
+                        case "mountpoint":
+                          return (
+                            <Cell textValue={v.mountpoint ?? ""}>
+                              <span className="code" title={v.mountpoint ?? undefined} translate="no">
+                                {v.mountpoint ?? "—"}
+                              </span>
+                            </Cell>
+                          );
+                        case "created":
+                          return (
+                            <Cell textValue={formatDateTime(v.createdAt)}>
+                              <span className="muted num">{formatRelative(v.createdAt)}</span>
+                            </Cell>
+                          );
+                        default:
+                          return (
+                            <Cell>
+                              <span className="cell-actions">
+                                <ActionMenu
+                                  label={`Actions for ${v.name}`}
+                                  actions={[
+                                    { id: "copy", label: "Copy Name", icon: Copy },
+                                    { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: true },
+                                  ]}
+                                  onAction={async (id) => {
+                                    if (id === "copy") {
+                                      await navigator.clipboard.writeText(v.name);
+                                      notify({ tone: "ok", title: "Copied volume name" }, "info");
+                                      return;
+                                    }
+                                    const ok = await confirm({
+                                      title: `Delete volume ${v.name}?`,
+                                      body: "All data in this volume is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.",
+                                      confirmLabel: "Delete Volume",
+                                    });
+                                    if (ok) remove.mutate({ id: v.name, name: v.name });
+                                  }}
+                                  trigger={
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${v.name}`}>
+                                      <Ellipsis size={16} aria-hidden="true" />
+                                    </AriaButton>
+                                  }
+                                />
+                              </span>
+                            </Cell>
+                          );
+                      }
+                    }}
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </ListStates>
+      </div>
+
+      <FormDialog
+        isOpen={creating}
+        onOpenChange={setCreating}
+        title="Create a Volume"
+        submitLabel="Create Volume"
+        isPending={create.isPending}
+        onSubmit={async () => {
+          const problem = validateName(name, "volume");
+          setNameError(problem);
+          if (problem) return false;
+          try {
+            await create.mutateAsync({ name: name.trim() });
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+      >
+        <NameField
+          noun="volume"
+          value={name}
+          onChange={(v) => {
+            setName(v);
+            if (nameError) setNameError(null);
+          }}
+          error={nameError}
+          description={`Stored by ${activeInfo?.displayName ?? "the engine"}. Mount it in a container with -v ${name.trim() || "name"}:/path.`}
+        />
+      </FormDialog>
+    </div>
+  );
+}
+
+export function NetworksPage() {
+  const { data, isPending, error, refetch, isRefetching } = useNetworks();
+  const { confirm } = useUi();
+  const { notify } = useActivity();
+  const remove = useRemove("network");
+  const create = useCreateNetwork();
+  const prune = usePrune("networks");
+  const list = useListState<"name" | "driver" | "id" | "created">({ sort: "name" });
+  const [frameRef, width] = useWidth<HTMLDivElement>();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [internal, setInternal] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const all = data ?? [];
+  const custom = all.filter((n) => !n.builtin).length;
+
+  const columns = useMemo(
+    () =>
+      [
+        { id: "name", label: "Name", min: 0, className: "" },
+        { id: "driver", label: "Driver", min: 520, className: "col-driver" },
+        { id: "flags", label: "Access", min: 640, className: "col-flags" },
+        { id: "id", label: "ID", min: 780, className: "col-id" },
+        { id: "created", label: "Created", min: 920, className: "col-created" },
+        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
+      ].filter((c) => width >= c.min),
+    [width],
+  );
+
+  const visible = useMemo(
+    () =>
+      sortBy(
+        all.filter((n) => matches(list.query, n.name, n.driver, n.id)),
+        list.sort,
+        { name: (n) => `${n.builtin ? 1 : 0}-${n.name}`, driver: (n) => n.driver, id: (n) => n.id, created: (n) => n.createdAt },
+      ),
+    [all, list.query, list.sort],
+  );
+
+  const openCreate = () => {
+    setName("");
+    setInternal(false);
+    setNameError(null);
+    setCreating(true);
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Networks</h1>
+          {data && (
+            <span className="page-meta">
+              {pluralize(all.length, "network")} · {custom} custom
+            </span>
+          )}
+        </div>
+        <Button
+          variant="quiet"
+          icon={Eraser}
+          isDisabled={custom === 0}
+          isPending={prune.isPending}
+          onPress={async () => {
+            const ok = await confirm({
+              title: "Remove unused networks?",
+              body: "Custom networks that no container is connected to are removed. Built-in networks are kept.",
+              confirmLabel: "Remove Unused Networks",
+            });
+            if (ok) prune.mutate();
+          }}
+        >
+          Remove Unused
+        </Button>
+        <Button variant="primary" icon={Plus} onPress={openCreate}>
+          Create Network
+        </Button>
+      </header>
+
+      {all.length > 0 && (
+        <div className="toolbar" role="search">
+          <SearchFilter label="Filter networks" value={list.query} onChange={list.setQuery} placeholder="Filter by name, driver or ID…" />
+        </div>
+      )}
+
+      <div ref={frameRef} style={{ minWidth: 0 }}>
+        <ListStates
+          noun="networks"
+          isPending={isPending}
+          error={error}
+          refetch={() => void refetch()}
+          isRefetching={isRefetching}
+          total={all.length}
+          shown={visible.length}
+          onClearFilters={list.clear}
+          empty={<EmptyState title="No networks">The engine didn't report any networks, not even its built-in ones. Check the engine's status.</EmptyState>}
+        >
+          <div className="table-frame">
+            <Table aria-label="Networks" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+              <TableHeader columns={columns}>
+                {(col) => (
+                  <SortableColumn
+                    id={col.id}
+                    className={col.className}
+                    allowsSorting={col.id !== "actions" && col.id !== "flags"}
+                    isRowHeader={col.id === "name"}
+                  >
+                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                  </SortableColumn>
+                )}
+              </TableHeader>
+              <TableBody items={visible.map((n) => ({ ...n, key: n.id || n.name }))} dependencies={[columns]}>
+                {(n) => (
+                  <Row id={n.key} columns={columns} className="react-aria-Row row-enter">
+                    {(col) => {
+                      switch (col.id) {
+                        case "name":
+                          return (
+                            <Cell textValue={n.name}>
+                              <span className="cell-primary">
+                                <span className="cell-title mono" translate="no">
+                                  {n.name}
+                                </span>
+                                {n.builtin && <span className="cell-sub">Built-in</span>}
+                              </span>
+                            </Cell>
+                          );
+                        case "driver":
+                          return <Cell>{n.driver && n.driver !== "null" ? n.driver : <span className="subtle">—</span>}</Cell>;
+                        case "flags":
+                          return (
+                            <Cell>
+                              {networkAccess(n)}
+                              {n.ipv6 ? " · IPv6" : ""}
+                            </Cell>
+                          );
+                        case "id":
+                          return (
+                            <Cell textValue={n.id}>
+                              <IdCode id={n.id} />
+                            </Cell>
+                          );
+                        case "created":
+                          return (
+                            <Cell textValue={formatDateTime(n.createdAt)}>
+                              <span className="muted num">{formatRelative(n.createdAt)}</span>
+                            </Cell>
+                          );
+                        default:
+                          return (
+                            <Cell>
+                              <span className="cell-actions">
+                                <ActionMenu
+                                  label={`Actions for ${n.name}`}
+                                  actions={[
+                                    { id: "copy", label: "Copy Name", icon: Copy },
+                                    {
+                                      id: "remove",
+                                      label: "Remove…",
+                                      icon: Trash,
+                                      danger: true,
+                                      separatorBefore: true,
+                                      disabled: n.builtin,
+                                      hint: n.builtin ? "Built-in" : undefined,
+                                    },
+                                  ]}
+                                  onAction={async (id) => {
+                                    if (id === "copy") {
+                                      await navigator.clipboard.writeText(n.name);
+                                      notify({ tone: "ok", title: "Copied network name" }, "info");
+                                      return;
+                                    }
+                                    const ok = await confirm({
+                                      title: `Remove network ${n.name}?`,
+                                      body: "Containers connected to it must be disconnected or removed first.",
+                                      confirmLabel: "Remove Network",
+                                    });
+                                    if (ok) remove.mutate({ id: n.name, name: n.name });
+                                  }}
+                                  trigger={
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${n.name}`}>
+                                      <Ellipsis size={16} aria-hidden="true" />
+                                    </AriaButton>
+                                  }
+                                />
+                              </span>
+                            </Cell>
+                          );
+                      }
+                    }}
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </ListStates>
+      </div>
+
+      <FormDialog
+        isOpen={creating}
+        onOpenChange={setCreating}
+        title="Create a Network"
+        submitLabel="Create Network"
+        isPending={create.isPending}
+        onSubmit={async () => {
+          const problem = validateName(name, "network");
+          setNameError(problem);
+          if (problem) return false;
+          try {
+            await create.mutateAsync({ name: name.trim(), internal });
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+      >
+        <NameField
+          noun="network"
+          value={name}
+          onChange={(v) => {
+            setName(v);
+            if (nameError) setNameError(null);
+          }}
+          error={nameError}
+          description="A bridge network. Containers on it can reach each other by name."
+        />
+        <Checkbox className="checkbox" isSelected={internal} onChange={setInternal}>
+          {({ isSelected }) => (
+            <>
+              <span className="checkbox-box" aria-hidden="true">
+                {isSelected && <Check size={12} strokeWidth={3} />}
+              </span>
+              <span>
+                Internal only
+                <span className="field-description" style={{ display: "block" }}>
+                  Containers on this network can't reach the internet or your PC.
+                </span>
+              </span>
+            </>
+          )}
+        </Checkbox>
+      </FormDialog>
+    </div>
+  );
+}

@@ -1,0 +1,202 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type ObjectType, type PruneTarget } from "./api";
+import { useActivity } from "./activity";
+import { useActiveKind, useEngine } from "./engine";
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: EngineErrorPayload;
+  }
+}
+
+const LIST_STALE = 5_000;
+
+export function useContainers() {
+  const engine = useActiveKind();
+  return useQuery({
+    queryKey: [engine, "containers"],
+    queryFn: () => api.containers(engine),
+    staleTime: LIST_STALE,
+    // Engines don't always emit events for health transitions, so poll quickly while anything is settling.
+    refetchInterval: (query) =>
+      query.state.data?.some((c) => c.state === "restarting" || c.state === "removing" || c.health === "starting")
+        ? 2_000
+        : 15_000,
+  });
+}
+
+export function useImages() {
+  const engine = useActiveKind();
+  return useQuery({ queryKey: [engine, "images"], queryFn: () => api.images(engine), staleTime: LIST_STALE });
+}
+
+export function useVolumes() {
+  const engine = useActiveKind();
+  return useQuery({ queryKey: [engine, "volumes"], queryFn: () => api.volumes(engine), staleTime: LIST_STALE });
+}
+
+export function useNetworks() {
+  const engine = useActiveKind();
+  return useQuery({ queryKey: [engine, "networks"], queryFn: () => api.networks(engine), staleTime: LIST_STALE });
+}
+
+export function useInspect(object: ObjectType, id: string | undefined) {
+  const engine = useActiveKind();
+  return useQuery({
+    queryKey: [engine, `${object}s`, "inspect", id],
+    queryFn: () => api.inspect(engine, object, id!),
+    enabled: !!id,
+  });
+}
+
+function usePageVisible() {
+  const [visible, setVisible] = useState(() => document.visibilityState === "visible");
+  useEffect(() => {
+    const onChange = () => setVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  return visible;
+}
+
+export const STATS_INTERVAL = 3_000;
+const HISTORY = 40;
+
+export interface StatsSample {
+  t: number;
+  cpu: number;
+  memory: number;
+  rx: number;
+  tx: number;
+}
+
+/**
+ * Polls resource usage only while the window is visible and something needs it. Keeps a short
+ * rolling history per container so detail charts have a trend to draw.
+ */
+export function useStats(enabled = true) {
+  const engine = useActiveKind();
+  const { connected } = useEngine();
+  const visible = usePageVisible();
+  const history = useRef(new Map<string, StatsSample[]>());
+  const lastSeen = useRef(new Map<string, { stats: ContainerStats; at: number }>());
+  const query = useQuery({
+    queryKey: [engine, "stats"],
+    queryFn: async () => {
+      const stats = await api.stats(engine);
+      const t = Date.now();
+      const seen = new Set<string>();
+      for (const s of stats) {
+        seen.add(s.id);
+        const samples = history.current.get(s.id) ?? [];
+        samples.push({ t, cpu: s.cpuPercent, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes });
+        if (samples.length > HISTORY) samples.shift();
+        history.current.set(s.id, samples);
+      }
+      for (const id of history.current.keys()) if (!seen.has(id)) history.current.delete(id);
+      return stats;
+    },
+    enabled: enabled && visible && connected,
+    refetchInterval: STATS_INTERVAL,
+    refetchIntervalInBackground: false,
+    staleTime: STATS_INTERVAL - 500,
+  });
+
+  const byId = new Map<string, ContainerStats>();
+  for (const s of query.data ?? []) byId.set(s.id, s);
+  const lookup = (id: string) => byId.get(id) ?? [...byId.values()].find((s) => s.id.startsWith(id) || id.startsWith(s.id));
+  // A single sample occasionally omits a running container; hold its last reading briefly rather than flash "—".
+  const find = (id: string) => {
+    const fresh = lookup(id);
+    if (fresh) {
+      lastSeen.current.set(id, { stats: fresh, at: Date.now() });
+      return fresh;
+    }
+    const held = lastSeen.current.get(id);
+    return held && Date.now() - held.at < STATS_INTERVAL * 3 ? held.stats : undefined;
+  };
+  const historyFor = (id: string) =>
+    history.current.get(id) ?? [...history.current.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [];
+  return { ...query, find, historyFor };
+}
+
+function useEngineMutation<TVars>(
+  run: (engine: ReturnType<typeof useActiveKind>, vars: TVars) => Promise<unknown>,
+  options: { invalidate: string[]; failure: (vars: TVars) => string; success?: (vars: TVars, result: unknown) => string | null },
+) {
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const { notify } = useActivity();
+  return useMutation({
+    mutationFn: (vars: TVars) => run(engine, vars),
+    onSuccess: (result, vars) => {
+      const message = options.success?.(vars, result);
+      if (message) notify({ tone: "ok", title: message }, "info");
+    },
+    onError: (error: EngineErrorPayload, vars) => {
+      if (error.code === "engineChanged") return;
+      notify({ tone: "danger", title: options.failure(vars), description: error.message }, "failure");
+    },
+    onSettled: () => {
+      for (const key of options.invalidate) void queryClient.invalidateQueries({ queryKey: [engine, key] });
+    },
+  });
+}
+
+const actionVerb: Record<ContainerAction, string> = {
+  start: "start",
+  stop: "stop",
+  restart: "restart",
+  kill: "kill",
+  pause: "pause",
+  unpause: "resume",
+};
+
+export function useContainerAction() {
+  return useEngineMutation((engine, v: { id: string; name: string; action: ContainerAction }) => api.containerAction(engine, v.id, v.action), {
+    invalidate: ["containers", "stats"],
+    failure: (v) => `Couldn't ${actionVerb[v.action]} ${v.name}`,
+  });
+}
+
+export function useRemove(object: ObjectType) {
+  const plural = `${object}s`;
+  return useEngineMutation((engine, v: { id: string; name: string; force?: boolean }) => api.remove(engine, object, v.id, v.force ?? false), {
+    invalidate: [plural, ...(object === "container" ? ["images", "volumes"] : [])],
+    failure: (v) => `Couldn't remove ${v.name}`,
+    success: (v) => `Removed ${v.name}`,
+  });
+}
+
+export function useCreateVolume() {
+  return useEngineMutation((engine, v: { name: string }) => api.createVolume(engine, v.name), {
+    invalidate: ["volumes"],
+    failure: (v) => `Couldn't create volume ${v.name}`,
+    success: (v) => `Created volume ${v.name}`,
+  });
+}
+
+export function useCreateNetwork() {
+  return useEngineMutation((engine, v: { name: string; internal: boolean }) => api.createNetwork(engine, v.name, v.internal), {
+    invalidate: ["networks"],
+    failure: (v) => `Couldn't create network ${v.name}`,
+    success: (v) => `Created network ${v.name}`,
+  });
+}
+
+const pruneLabels: Record<PruneTarget, { done: string; failed: string; keys: string[] }> = {
+  containers: { done: "Removed stopped containers", failed: "Couldn't remove stopped containers", keys: ["containers"] },
+  danglingImages: { done: "Removed dangling images", failed: "Couldn't remove dangling images", keys: ["images"] },
+  unusedImages: { done: "Removed unused images", failed: "Couldn't remove unused images", keys: ["images"] },
+  volumes: { done: "Removed unused volumes", failed: "Couldn't remove unused volumes", keys: ["volumes"] },
+  networks: { done: "Removed unused networks", failed: "Couldn't remove unused networks", keys: ["networks"] },
+};
+
+export function usePrune(target: PruneTarget) {
+  return useEngineMutation((engine) => api.prune(engine, target), {
+    invalidate: pruneLabels[target].keys,
+    failure: () => pruneLabels[target].failed,
+    success: () => pruneLabels[target].done,
+  });
+}

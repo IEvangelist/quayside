@@ -1,0 +1,41 @@
+mod commands;
+pub mod engine;
+mod pty;
+mod state;
+mod streams;
+
+use tauri::Manager;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            let settings = app.path().app_config_dir()?.join("settings.json");
+            app.manage(state::AppState::new(settings));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::engines_bootstrap,
+            commands::engines_detect,
+            commands::engine_select,
+            commands::engine_prepare,
+            commands::containers_list,
+            commands::images_list,
+            commands::volumes_list,
+            commands::networks_list,
+            commands::containers_stats,
+            commands::object_inspect,
+            commands::container_action,
+            commands::object_remove,
+            commands::volume_create,
+            commands::network_create,
+            commands::prune,
+            commands::image_pull,
+            commands::logs_follow,
+            commands::job_cancel,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Berth");
+}

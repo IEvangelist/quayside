@@ -1,0 +1,194 @@
+use std::time::Duration;
+
+use super::{
+    cli, field, json_records,
+    model::*,
+    parse::{label_value, parse_percent, parse_ports, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
+    strings, Detection,
+};
+
+pub const MINIMUM_VERSION: &str = "2.9.3";
+const INSTALL_URL: &str = "https://learn.microsoft.com/windows/wsl/wsl-container";
+
+pub async fn detect() -> Detection {
+    let kind = EngineKind::Wslc;
+    let Some(exe) = cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]) else {
+        return Detection { kind, exe: None, state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+    };
+    let version = cli::run(&exe, &strings(&["version"]), Duration::from_secs(15))
+        .await
+        .ok()
+        .and_then(|out| parse_version(&out));
+    let state = match &version {
+        Some(v) if !version_at_least(v, MINIMUM_VERSION) => {
+            EngineState::Outdated { version: v.clone(), minimum: MINIMUM_VERSION.into() }
+        }
+        _ => match cli::run(&exe, &strings(&["info", "--format", "json"]), Duration::from_secs(30)).await {
+            Ok(_) => EngineState::Ready { version: version.clone().unwrap_or_else(|| "unknown".into()) },
+            Err(e) => EngineState::Unreachable { version: version.clone(), reason: e.to_string() },
+        },
+    };
+    Detection { kind, exe: Some(exe), state }
+}
+
+fn optional(value: Option<String>) -> Option<String> {
+    value.filter(|v| v != "<none>" && v != "N/A")
+}
+
+pub fn containers(out: &str) -> Vec<Container> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let labels = field(&r, "Labels").unwrap_or_default();
+            Some(Container {
+                id: field(&r, "ID")?,
+                name: field(&r, "Names").map(|n| n.split(',').next().unwrap_or_default().trim_start_matches('/').to_string()).unwrap_or_default(),
+                image: field(&r, "Image").unwrap_or_default(),
+                command: field(&r, "Command").map(|c| c.trim_matches('"').to_string()),
+                state: ContainerState::parse(&field(&r, "State").unwrap_or_default()),
+                health: field(&r, "HealthStatus").and_then(|h| Health::parse(&h)),
+                status: field(&r, "Status").unwrap_or_default(),
+                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
+                ports: parse_ports(&field(&r, "Ports").unwrap_or_default()),
+                compose_project: label_value(&labels, "com.docker.compose.project"),
+                compose_service: label_value(&labels, "com.docker.compose.service"),
+            })
+        })
+        .collect()
+}
+
+pub fn images(out: &str) -> Vec<Image> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            Some(Image {
+                id: field(&r, "ID")?,
+                repository: optional(field(&r, "Repository")),
+                tag: optional(field(&r, "Tag")),
+                size_bytes: field(&r, "Size").and_then(|s| parse_size(&s)),
+                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
+                containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
+            })
+        })
+        .collect()
+}
+
+pub fn volumes(out: &str) -> Vec<Volume> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            Some(Volume {
+                name: field(&r, "Name")?,
+                driver: field(&r, "Driver").unwrap_or_else(|| "local".into()),
+                mountpoint: optional(field(&r, "Mountpoint")),
+                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
+            })
+        })
+        .collect()
+}
+
+pub fn networks(out: &str) -> Vec<Network> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let name = field(&r, "Name")?;
+            Some(Network {
+                id: field(&r, "ID").unwrap_or_default(),
+                builtin: matches!(name.as_str(), "bridge" | "host" | "none"),
+                name,
+                driver: field(&r, "Driver").unwrap_or_default(),
+                internal: field(&r, "Internal").as_deref() == Some("true"),
+                ipv6: field(&r, "IPv6").as_deref() == Some("true"),
+                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
+            })
+        })
+        .collect()
+}
+
+pub fn stats(out: &str) -> Vec<ContainerStats> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let (memory_used_bytes, memory_limit_bytes) = parse_size_pair(&field(&r, "MemUsage").unwrap_or_default());
+            let (net_rx_bytes, net_tx_bytes) = parse_size_pair(&field(&r, "NetIO").unwrap_or_default());
+            let (block_read_bytes, block_write_bytes) = parse_size_pair(&field(&r, "BlockIO").unwrap_or_default());
+            Some(ContainerStats {
+                id: field(&r, "ID")?,
+                name: field(&r, "Name").unwrap_or_default(),
+                cpu_percent: parse_percent(&field(&r, "CPUPerc").unwrap_or_default()),
+                memory_used_bytes,
+                memory_limit_bytes,
+                net_rx_bytes,
+                net_tx_bytes,
+                block_read_bytes,
+                block_write_bytes,
+                pids: field(&r, "PIDs").and_then(|p| p.parse().ok()).unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
+pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
+    let r = json_records(line).into_iter().next()?;
+    let actor = r.get("Actor").and_then(|a| a.as_object());
+    let id = actor.and_then(|a| field(a, "ID")).or_else(|| field(&r, "id"))?;
+    let name = actor
+        .and_then(|a| a.get("Attributes"))
+        .and_then(|a| a.as_object())
+        .and_then(|a| field(a, "name"));
+    Some(EngineEvent {
+        engine: EngineKind::Wslc,
+        generation,
+        object_type: field(&r, "Type").unwrap_or_default(),
+        action: field(&r, "Action").or_else(|| field(&r, "status")).unwrap_or_default(),
+        id,
+        name,
+        time: field(&r, "time").and_then(|t| t.parse().ok()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CONTAINERS: &str = r#"{"Command":"\"sh -c 'echo hi'\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"healthy","ID":"5fff471dbb7e","Image":"alpine:3.21","Labels":"com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0}},com.docker.compose.project=shop,com.docker.compose.service=web","LocalVolumes":"0","Mounts":"","Names":"berth-spike-1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"127.0.0.1:18080->80/tcp","RunningFor":"8 hours ago","Size":"0B","State":"running","Status":"Up 8 hours"}
+{"Command":"\"dotnet app.dll\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"","ID":"9a0b537bbd25","Image":"redis","Labels":"","Names":"cache","Ports":"","State":"exited","Status":"Exited (0) 2 minutes ago"}"#;
+
+    #[test]
+    fn parses_real_container_rows() {
+        let c = containers(CONTAINERS);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].name, "berth-spike-1");
+        assert_eq!(c[0].state, ContainerState::Running);
+        assert_eq!(c[0].health, Some(Health::Healthy));
+        assert_eq!(c[0].ports[0].host_port, Some(18080));
+        assert_eq!(c[0].compose_project.as_deref(), Some("shop"));
+        assert_eq!(c[0].compose_service.as_deref(), Some("web"));
+        assert_eq!(c[0].command.as_deref(), Some("sh -c 'echo hi'"));
+        assert_eq!(c[1].state, ContainerState::Exited);
+        assert_eq!(c[1].health, None);
+        assert!(c[1].compose_project.is_none());
+    }
+
+    #[test]
+    fn parses_real_image_volume_network_and_stats_rows() {
+        let i = images(r#"{"Containers":"1","CreatedAt":"2026-12-09 13:51:58 -0600 CST","CreatedSince":"7 days ago","Digest":"<none>","ID":"7d05ab3d2b0f","Repository":"redis","SharedSize":"N/A","Size":"276MB","Tag":"<none>","UniqueSize":"N/A"}"#);
+        assert_eq!((i[0].size_bytes, i[0].tag.clone(), i[0].containers), (Some(276_000_000), None, Some(1)));
+
+        let v = volumes(r#"{"Availability":"N/A","Driver":"guest","Group":"N/A","Labels":"","Links":"N/A","Mountpoint":"/var/lib/docker/volumes/data/_data","Name":"data","Scope":"local","Size":"N/A","Status":"N/A"}"#);
+        assert_eq!((v[0].name.as_str(), v[0].driver.as_str()), ("data", "guest"));
+
+        let n = networks(r#"{"CreatedAt":"2026-12-16 19:52:05.267017214 +0000 UTC","Driver":"bridge","ID":"e662746c798c","IPv4":"true","IPv6":"false","Internal":"false","Labels":"","Name":"bridge","Scope":"local"}"#);
+        assert!(n[0].builtin && !n[0].internal && !n[0].ipv6);
+
+        let s = stats(r#"{"BlockIO":"0B / 0B","CPUPerc":"0.06%","ID":"5fff","MemPerc":"0.01%","MemUsage":"2MiB / 1GiB","Name":"web","NetIO":"516B / 0B","PIDs":2}"#);
+        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids, s[0].net_rx_bytes), (0.06, 2 * 1024 * 1024, 2, 516));
+    }
+
+    #[test]
+    fn parses_real_events() {
+        let e = event(r#"{"Action":"die","Actor":{"Attributes":{"exitCode":"137","image":"alpine:3.21","name":"berth-spike-1"},"ID":"5fff471dbb7e"},"Type":"container","from":"alpine:3.21","id":"5fff471dbb7e","scope":"local","status":"die","time":1797480585,"timeNano":1797480585816243463}"#, 7).unwrap();
+        assert_eq!((e.object_type.as_str(), e.action.as_str(), e.name.as_deref(), e.generation, e.time), ("container", "die", Some("berth-spike-1"), 7, Some(1797480585)));
+        assert!(event("not json", 1).is_none());
+    }
+}

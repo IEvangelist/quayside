@@ -1,0 +1,215 @@
+---
+name: Berth
+description: Engine-honest container desktop for Windows, marked like a shipping yard.
+colors:
+  galvanized-canvas: "light-dark(#fbfbfc, #15181b)"
+  galvanized-chrome: "light-dark(#f0f2f4, #1b1f23)"
+  plate: "light-dark(#ffffff, #22272c)"
+  surface-hover: "light-dark(#e8ebee, #272d33)"
+  surface-pressed: "light-dark(#dfe3e7, #2e353c)"
+  rule: "light-dark(#dce0e5, #2c3238)"
+  rule-strong: "light-dark(#c3c9d0, #3d454d)"
+  ink: "light-dark(#15181c, #e9ecef)"
+  ink-secondary: "light-dark(#49515a, #b4bcc4)"
+  ink-tertiary: "light-dark(#5f6872, #939da7)"
+  container-orange: "light-dark(#bf3f0b, #f2793c)"
+  container-orange-hover: "light-dark(#a63609, #f78c55)"
+  container-orange-ink: "light-dark(#ffffff, #1d0c03)"
+  container-orange-soft: "light-dark(#fcebe2, #3b2115)"
+  signal-ok: "light-dark(#18794a, #4fc483)"
+  signal-warn: "light-dark(#925600, #e6a940)"
+  signal-danger: "light-dark(#be2930, #f2706f)"
+  signal-info: "light-dark(#1d62b5, #6eaaf2)"
+typography:
+  welcome-title:
+    fontFamily: "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.015em"
+  page-title:
+    fontFamily: "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.375rem"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.01em"
+  section-title:
+    fontFamily: "Segoe UI Variable Display, Segoe UI, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 600
+    lineHeight: 1.3
+  body:
+    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 600
+    lineHeight: 1.3
+  stencil:
+    fontFamily: "Segoe UI Variable Text, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 700
+    letterSpacing: "0.08em"
+  code:
+    fontFamily: "Cascadia Mono, Cascadia Code, Consolas, monospace"
+    fontSize: "0.8125rem"
+    fontWeight: 350
+    letterSpacing: "0.02em"
+rounded:
+  r0: "2px"
+  r1: "3px"
+  r2: "5px"
+  r3: "8px"
+  pill: "999px"
+spacing:
+  s1: "4px"
+  s2: "8px"
+  s3: "12px"
+  s4: "16px"
+  s5: "20px"
+  s6: "24px"
+  s8: "32px"
+components:
+  button-default:
+    backgroundColor: "{colors.plate}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.r2}"
+    padding: "0 12px"
+    height: "32px"
+  button-default-hover:
+    backgroundColor: "{colors.surface-hover}"
+  button-primary:
+    backgroundColor: "{colors.container-orange}"
+    textColor: "{colors.container-orange-ink}"
+    rounded: "{rounded.r2}"
+    padding: "0 12px"
+    height: "32px"
+  button-primary-hover:
+    backgroundColor: "{colors.container-orange-hover}"
+  button-quiet:
+    textColor: "{colors.ink-secondary}"
+    rounded: "{rounded.r2}"
+    padding: "0 12px"
+    height: "32px"
+  input:
+    backgroundColor: "{colors.plate}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.r2}"
+    padding: "0 12px"
+    height: "32px"
+  nav-link-current:
+    backgroundColor: "{colors.container-orange-soft}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.r2}"
+    height: "34px"
+  port-chip:
+    backgroundColor: "{colors.galvanized-chrome}"
+    textColor: "{colors.ink}"
+    typography: "{typography.code}"
+    rounded: "{rounded.r1}"
+    height: "22px"
+    padding: "0 8px"
+  table-row:
+    height: "40px"
+---
+
+# Design System: Berth
+
+## Overview
+
+Berth is a working tool for developers who switch in from an editor, check what's running, act and leave. The world is a shipping yard, read quietly. Containers are marked so their state is legible at a glance. IDs are stenciled in grouped blocks, detail headers are ruled data plates, and the only illustration is a hairline elevation of an intermodal container. Everything else stays out of the way: one system UI family, galvanized cool neutrals, and a single container-stock accent.
+
+The surface is Operate mode. Familiar affordances (sidebar, sortable tables, status bar, command palette) beat novelty. Brand lives in precise details: stencil labels, lamp shapes, grouped codes, the layer-block pull progress.
+
+Key characteristics:
+- State before chrome: state, health, ports and live usage are visible without a click.
+- Honest capability: actions an engine can't perform are disabled and say why.
+- Background by default: long work streams progress into the status bar and Activity panel.
+
+## Colors
+
+Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a Windows system color.
+
+### Primary
+- **Container Orange** (`container-orange`): primary buttons, current nav item tint, focus rings, active tab rule, chart lines, filled pull-layer blocks. Users can swap it for Ocean Blue, Maroon, Evergreen, Harbor Teal or Graphite; every option passes 4.5:1 on every surface in both themes.
+
+### Neutral
+- **Galvanized Canvas** (`galvanized-canvas`): the main content field.
+- **Galvanized Chrome** (`galvanized-chrome`): the cooler second layer for the sidebar, status bar, table headers and toolbars.
+- **Plate** (`plate`): raised surfaces such as tables, data plates, popovers and dialogs.
+- **Ink, Ink Secondary, Ink Tertiary**: three text steps, all at 4.5:1 or better on every surface.
+
+### Named Rules
+**The Lamp Rule.** Status is a lamp shape plus a word, never color alone: filled circle (running), check circle (healthy), hollow circle (exited), dashed circle (created), pause bars, spinning arc (starting, restarting), triangle (unhealthy), crossed circle (dead). Signal colors tint the shape; the word carries the meaning.
+
+**The One Accent Rule.** Accent never decorates. If it isn't a primary action, the current place, focus or progress, it's neutral.
+
+## Typography
+
+**UI:** Segoe UI Variable (Text for body, Display for titles), falling back to Segoe UI and system-ui.
+**Codes:** Cascadia Mono at weight 350, used only for identifiers, image references, ports, commands, logs and JSON.
+
+### Hierarchy
+- **Welcome title** (600, 1.75rem): the first-run engine chooser only, the one screen with no table to anchor it.
+- **Page title** (600, 1.375rem): one per view, beside live counts in secondary ink.
+- **Section title** (600, 1rem): settings sections, dialog titles, empty-state titles.
+- **Body** (400, 0.875rem, 1.45): everything else; tables use the same size.
+- **Label** (600, 0.8125rem): field labels.
+- **Stencil** (700, 0.75rem, 0.08em tracking, uppercase): Compose project names and data-plate field names only.
+- **Code** (350, 0.8125rem, 0.02em): IDs are shown as 12 characters in groups of four.
+
+### Named Rules
+**The Stencil Rule.** Uppercase tracked labels are reserved for things painted on a container: project bays and plate fields. Never for headings, buttons or eyebrows.
+
+## Layout
+
+A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning the bottom. Pages use 20–24px gutters and a 16px vertical rhythm. Below 860px window width the sidebar collapses to a 56px icon rail with hover and focus labels. Tables drop low-priority columns (Created, then CPU/Memory, then Ports, then Image) by measured width rather than overflowing. Settings collapses its section index above the content under 44rem of page width.
+
+## Elevation & Depth
+
+Flat by default. Plates get a 1px hairline and a barely-there shadow; only floating layers (popovers, menus, dialogs, toasts) get a real offset shadow. Forced colors removes all shadows.
+
+### Shadow Vocabulary
+- **Plate** (`0 1px 2px` at 6% ink): tables, data plates, engine plate.
+- **Pop** (`0 10px 28px -8px` plus `0 2px 6px -2px`): popovers, menus, dialogs, toasts, the Jump to Latest button.
+
+## Shapes
+
+Boxy, like the subject: 2px for micro marks (layer blocks, progress tracks, search highlights, the tab rule), 3px for chips and codes, 5px for controls, 8px for plates and overlays. Only switch tracks are pill-shaped.
+
+## Components
+
+### Buttons
+Default (plate with strong rule), Primary (container orange), Danger (signal red, confirmations only) and Quiet (transparent, for secondary toolbar actions). Height is 32px, or 26px for the small size. Icon-only buttons always carry an accessible name and a matching tooltip. Start and Stop glyphs are filled so they never read as checkboxes.
+
+### Chips
+**Port chips** link to `http://localhost:<port>`. Unpublished ports use a dashed border and tertiary ink.
+
+### Inputs / Fields
+32px fields on plate with a strong rule; focus adds a 1px accent outline. Search fields carry a leading icon and a clear button. Errors sit inline below the field in signal red.
+
+### Navigation
+The sidebar holds the engine plate, nav links with counts, and Settings pinned at the bottom. The current nav link takes the accent tint, with an accent-colored icon.
+
+### Data Plate
+The container detail header is a ruled `dl` grid. Field names are set in stencil; values are body or code.
+
+### Layer Blocks (signature)
+Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** pair every status color with a lamp shape and a word.
+- **Do** keep monospace for identifiers, references, ports, commands, logs and JSON.
+- **Do** confirm destructive actions by naming the object and what is lost.
+- **Do** keep tables dense and sortable; use the URL for filter, sort and tab state.
+
+### Don't:
+- **Don't** use cards as page structure or show hero metrics.
+- **Don't** add kicker/eyebrow labels above headings, or colored side borders on alerts.
+- **Don't** use orange on inactive states, or for decoration.
+- **Don't** add motion that doesn't explain a state change; every transition is 120–260ms and drops to zero under reduced motion.

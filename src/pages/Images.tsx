@@ -1,0 +1,259 @@
+import { Copy, Download, Ellipsis, Eraser, RefreshCw, Trash } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button as AriaButton, Cell, Row, Table, TableBody, TableHeader } from "react-aria-components";
+import { ContainerArt } from "../components/art";
+import { ListStates } from "../components/ListStates";
+import { IdCode } from "../components/status";
+import { ActionMenu, Button, EmptyState, SearchFilter, Segmented } from "../components/ui";
+import type { Image } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { useActiveKind, useEngine } from "../lib/engine";
+import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { useImages, usePrune, useRemove } from "../lib/queries";
+import { useUi } from "../lib/ui";
+
+const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
+const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
+
+type ColumnId = "name" | "id" | "size" | "created" | "used" | "actions";
+
+export function ImagesPage() {
+  const { data, isPending, error, refetch, isRefetching } = useImages();
+  const engine = useActiveKind();
+  const { activeInfo } = useEngine();
+  const { openPull, confirm } = useUi();
+  const { pull, notify } = useActivity();
+  const remove = useRemove("image");
+  const pruneDangling = usePrune("danglingImages");
+  const pruneUnused = usePrune("unusedImages");
+  const list = useListState<ColumnId>({ sort: "name" });
+  const [frameRef, width] = useWidth<HTMLDivElement>();
+  const [now] = useState(() => Date.now());
+
+  const all = data ?? [];
+  const totalSize = all.reduce((sum, i) => sum + (i.sizeBytes ?? 0), 0);
+  const dangling = all.filter((i) => !i.repository).length;
+
+  const columns = useMemo(
+    () =>
+      [
+        { id: "name" as const, label: "Image", min: 0, className: "" },
+        { id: "id" as const, label: "ID", min: 720, className: "col-id" },
+        { id: "size" as const, label: "Size", min: 0, className: "col-size" },
+        { id: "created" as const, label: "Created", min: 860, className: "col-created" },
+        { id: "used" as const, label: "In Use", min: 600, className: "col-size" },
+        { id: "actions" as const, label: "Actions", min: 0, className: "col-actions" },
+      ].filter((c) => width >= c.min),
+    [width],
+  );
+
+  const visible = useMemo(() => {
+    const filtered = all.filter(
+      (i) =>
+        (list.filter === "all" || (list.filter === "used" ? (i.containers ?? 0) > 0 : (i.containers ?? 0) === 0)) &&
+        matches(list.query, i.repository, i.tag, i.id),
+    );
+    return sortBy(filtered, list.sort, {
+      name: (i) => displayName(i),
+      id: (i) => i.id,
+      size: (i) => i.sizeBytes,
+      created: (i) => i.createdAt,
+      used: (i) => i.containers,
+    });
+  }, [all, list.filter, list.query, list.sort]);
+
+  const menuFor = (i: Image) => [
+    { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
+    { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
+    {
+      id: "remove",
+      label: "Remove…",
+      icon: Trash,
+      danger: true,
+      separatorBefore: true,
+      disabled: (i.containers ?? 0) > 0,
+      hint: (i.containers ?? 0) > 0 ? "In use" : undefined,
+    },
+  ];
+
+  const onAction = async (i: Image, id: string) => {
+    if (id === "pull" && reference(i)) pull(engine, reference(i)!);
+    if (id === "copy") {
+      await navigator.clipboard.writeText(reference(i) ?? i.id);
+      notify({ tone: "ok", title: `Copied ${reference(i) ? "reference" : "ID"}` }, "info");
+    }
+    if (id === "remove") {
+      const ok = await confirm({
+        title: `Remove ${displayName(i)}?`,
+        body: `The image is deleted from ${activeInfo?.displayName}. You can pull it again later if it's still published to its registry.`,
+        confirmLabel: "Remove Image",
+      });
+      if (ok) remove.mutate({ id: reference(i) ?? i.id, name: displayName(i) });
+    }
+  };
+
+  const cleanUp = async (kind: "dangling" | "unused") => {
+    const ok = await confirm(
+      kind === "dangling"
+        ? {
+            title: `Remove ${pluralize(dangling, "untagged image")}?`,
+            body: "Images with no name or tag are deleted. Tagged images and anything a container uses are kept.",
+            confirmLabel: "Remove Untagged Images",
+          }
+        : {
+            title: "Remove every unused image?",
+            body: "Every image that no container uses is deleted, including tagged ones. You'll need to pull them again to use them.",
+            confirmLabel: "Remove Unused Images",
+          },
+    );
+    if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Images</h1>
+          {data && (
+            <span className="page-meta">
+              {pluralize(all.length, "image")} · {formatBytes(totalSize)}
+            </span>
+          )}
+        </div>
+        <ActionMenu
+          label="Clean up images"
+          actions={[
+            { id: "dangling", label: "Remove Untagged Images…", disabled: dangling === 0 },
+            { id: "unused", label: "Remove Unused Images…", danger: true },
+          ]}
+          onAction={(id) => void cleanUp(id as "dangling" | "unused")}
+          trigger={
+            <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
+              <Eraser size={16} aria-hidden="true" />
+              <span className="btn-label">Clean Up</span>
+            </AriaButton>
+          }
+        />
+        <Button variant="primary" icon={Download} onPress={() => openPull()}>
+          Pull Image
+        </Button>
+      </header>
+
+      {all.length > 0 && (
+        <div className="toolbar" role="search">
+          <SearchFilter label="Filter images" value={list.query} onChange={list.setQuery} placeholder="Filter by name, tag or ID…" />
+          <Segmented
+            label="Show"
+            value={list.filter as "all" | "used" | "unused"}
+            onChange={list.setFilter}
+            options={[
+              { id: "all", label: "All" },
+              { id: "used", label: "In Use" },
+              { id: "unused", label: "Unused" },
+            ]}
+          />
+        </div>
+      )}
+
+      <div ref={frameRef} style={{ minWidth: 0 }}>
+        <ListStates
+          noun="images"
+          isPending={isPending}
+          error={error}
+          refetch={() => void refetch()}
+          isRefetching={isRefetching}
+          total={all.length}
+          shown={visible.length}
+          onClearFilters={list.clear}
+          empty={
+            <EmptyState
+              art={<ContainerArt stacked />}
+              title="No images yet"
+              actions={
+                <Button variant="primary" icon={Download} onPress={() => openPull()}>
+                  Pull Image
+                </Button>
+              }
+            >
+              Pull an image from Docker Hub or any registry, or build one with{" "}
+              <span className="mono">{activeInfo?.kind === "podman" ? "podman build" : "wslc build"}</span>.
+            </EmptyState>
+          }
+        >
+          <div className="table-frame">
+            <Table aria-label="Images" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+              <TableHeader columns={columns}>
+                {(col) => (
+                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                  </SortableColumn>
+                )}
+              </TableHeader>
+              <TableBody items={visible} dependencies={[columns]}>
+                {(i) => (
+                  <Row id={i.id} columns={columns} className="react-aria-Row row-enter">
+                    {(col) => {
+                      switch (col.id) {
+                        case "name":
+                          return (
+                            <Cell textValue={displayName(i)}>
+                              <span className="cell-primary">
+                                <span className={i.repository ? "cell-title mono" : "cell-title subtle"} translate="no" title={displayName(i)}>
+                                  {i.repository ?? "Untagged"}
+                                </span>
+                                <span className="cell-sub mono">{i.tag ?? "no tag"}</span>
+                              </span>
+                            </Cell>
+                          );
+                        case "id":
+                          return (
+                            <Cell textValue={i.id}>
+                              <IdCode id={i.id} />
+                            </Cell>
+                          );
+                        case "size":
+                          return <Cell className="react-aria-Cell num">{formatBytes(i.sizeBytes)}</Cell>;
+                        case "created":
+                          return (
+                            <Cell textValue={formatDateTime(i.createdAt)}>
+                              <span className="muted num" title={formatDateTime(i.createdAt)}>
+                                {formatRelative(i.createdAt, now)}
+                              </span>
+                            </Cell>
+                          );
+                        case "used":
+                          return (
+                            <Cell className="react-aria-Cell num">
+                              {(i.containers ?? 0) > 0 ? pluralize(i.containers ?? 0, "container") : <span className="subtle">Unused</span>}
+                            </Cell>
+                          );
+                        default:
+                          return (
+                            <Cell>
+                              <span className="cell-actions">
+                                <ActionMenu
+                                  label={`Actions for ${displayName(i)}`}
+                                  actions={menuFor(i)}
+                                  onAction={(id) => void onAction(i, id)}
+                                  trigger={
+                                    <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${displayName(i)}`}>
+                                      <Ellipsis size={16} aria-hidden="true" />
+                                    </AriaButton>
+                                  }
+                                />
+                              </span>
+                            </Cell>
+                          );
+                      }
+                    }}
+                  </Row>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </ListStates>
+      </div>
+    </div>
+  );
+}

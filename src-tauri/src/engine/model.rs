@@ -1,0 +1,237 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum EngineKind {
+    Wslc,
+    Podman,
+}
+
+impl EngineKind {
+    pub const ALL: [EngineKind; 2] = [EngineKind::Wslc, EngineKind::Podman];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            EngineKind::Wslc => "WSL Containers",
+            EngineKind::Podman => "Podman",
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum EngineState {
+    Missing { install_url: String },
+    Outdated { version: String, minimum: String },
+    SetupRequired { version: String, reason: String },
+    Stopped { version: String, machine: String },
+    Ready { version: String },
+    Unreachable { version: Option<String>, reason: String },
+}
+
+impl EngineState {
+    pub fn is_ready(&self) -> bool {
+        matches!(self, EngineState::Ready { .. })
+    }
+
+    pub fn summary(&self) -> String {
+        match self {
+            EngineState::Missing { .. } => "It isn't installed.".into(),
+            EngineState::Outdated { version, minimum } => format!("Version {version} is installed; {minimum} or later is required."),
+            EngineState::SetupRequired { reason, .. } => reason.clone(),
+            EngineState::Stopped { machine, .. } => format!("The {machine} machine is stopped."),
+            EngineState::Ready { .. } => "It's ready.".into(),
+            EngineState::Unreachable { reason, .. } => reason.clone(),
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineInfo {
+    pub kind: EngineKind,
+    pub display_name: &'static str,
+    pub state: EngineState,
+    pub executable: Option<String>,
+    pub capabilities: Vec<Capability>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "support", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Support {
+    Available,
+    Unsupported { reason: String },
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Capability {
+    pub feature: &'static str,
+    #[serde(flatten)]
+    pub support: Support,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ContainerState {
+    Created,
+    Running,
+    Paused,
+    Restarting,
+    Removing,
+    Exited,
+    Dead,
+    Unknown,
+}
+
+impl ContainerState {
+    pub fn parse(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "created" | "configured" | "initialized" => Self::Created,
+            "running" | "up" => Self::Running,
+            "paused" => Self::Paused,
+            "restarting" => Self::Restarting,
+            "removing" => Self::Removing,
+            "exited" | "stopped" => Self::Exited,
+            "dead" => Self::Dead,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Health {
+    Starting,
+    Healthy,
+    Unhealthy,
+}
+
+impl Health {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "starting" | "health: starting" => Some(Self::Starting),
+            "healthy" => Some(Self::Healthy),
+            "unhealthy" => Some(Self::Unhealthy),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PortBinding {
+    pub host_ip: Option<String>,
+    pub host_port: Option<u16>,
+    pub container_port: u16,
+    pub protocol: String,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Container {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub command: Option<String>,
+    pub state: ContainerState,
+    pub health: Option<Health>,
+    pub status: String,
+    pub created_at: Option<i64>,
+    pub ports: Vec<PortBinding>,
+    pub compose_project: Option<String>,
+    pub compose_service: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Image {
+    pub id: String,
+    pub repository: Option<String>,
+    pub tag: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub created_at: Option<i64>,
+    pub containers: Option<u32>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Volume {
+    pub name: String,
+    pub driver: String,
+    pub mountpoint: Option<String>,
+    pub created_at: Option<i64>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Network {
+    pub id: String,
+    pub name: String,
+    pub driver: String,
+    pub internal: bool,
+    pub ipv6: bool,
+    pub builtin: bool,
+    pub created_at: Option<i64>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerStats {
+    pub id: String,
+    pub name: String,
+    pub cpu_percent: f64,
+    pub memory_used_bytes: u64,
+    pub memory_limit_bytes: u64,
+    pub net_rx_bytes: u64,
+    pub net_tx_bytes: u64,
+    pub block_read_bytes: u64,
+    pub block_write_bytes: u64,
+    pub pids: u32,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineEvent {
+    pub engine: EngineKind,
+    pub generation: u64,
+    pub object_type: String,
+    pub action: String,
+    pub id: String,
+    pub name: Option<String>,
+    pub time: Option<i64>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LayerPhase {
+    Queued,
+    Downloading,
+    Verifying,
+    Extracting,
+    Done,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerProgress {
+    pub id: String,
+    pub phase: LayerPhase,
+    pub current_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+}
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullProgress {
+    pub layers: Vec<LayerProgress>,
+    pub message: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LogLine {
+    pub stream: &'static str,
+    pub timestamp: Option<String>,
+    pub text: String,
+}

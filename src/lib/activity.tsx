@@ -1,0 +1,210 @@
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
+import { api, type EngineErrorPayload, type EngineInfo, type EngineKind, type PullProgress } from "./api";
+import { usePreferences } from "./preferences";
+
+export type Tone = "ok" | "danger" | "info" | "warn";
+
+export interface ToastContent {
+  tone: Tone;
+  title: string;
+  description?: string;
+  action?: { label: string; href: string };
+}
+
+export const toastQueue = new ToastQueue<ToastContent>({
+  maxVisibleToasts: 3,
+  wrapUpdate(fn) {
+    const reduced =
+      document.documentElement.dataset.motion === "reduced" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if ("startViewTransition" in document && !reduced) {
+      document.startViewTransition(() => flushSync(fn));
+    } else {
+      fn();
+    }
+  },
+});
+
+export type JobStatus = "running" | "succeeded" | "failed" | "cancelled";
+
+export interface Job {
+  id: string;
+  kind: "pull" | "prepare";
+  title: string;
+  engine: EngineKind;
+  status: JobStatus;
+  progress?: PullProgress;
+  output: string[];
+  error?: EngineErrorPayload;
+  startedAt: number;
+  endedAt?: number;
+}
+
+export interface Notice {
+  id: string;
+  tone: Tone;
+  title: string;
+  description?: string;
+  time: number;
+}
+
+type NotifyCategory = "success" | "failure" | "disconnect" | "info";
+
+interface ActivityContextValue {
+  jobs: Job[];
+  notices: Notice[];
+  runningCount: number;
+  pull: (engine: EngineKind, reference: string) => void;
+  prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
+  cancel: (id: string) => void;
+  clearFinished: () => void;
+  clearNotices: () => void;
+  notify: (content: ToastContent, category: NotifyCategory) => void;
+}
+
+const ActivityContext = createContext<ActivityContextValue | null>(null);
+
+const MAX_OUTPUT_LINES = 200;
+const MAX_NOTICES = 100;
+
+export function ActivityProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const { preferences } = usePreferences();
+  const prefsRef = useRef(preferences);
+  prefsRef.current = preferences;
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const recent = useRef(new Map<string, number>());
+
+  const patchJob = useCallback((id: string, patch: Partial<Job> | ((job: Job) => Partial<Job>)) => {
+    setJobs((list) => list.map((job) => (job.id === id ? { ...job, ...(typeof patch === "function" ? patch(job) : patch) } : job)));
+  }, []);
+
+  const notify = useCallback((content: ToastContent, category: NotifyCategory) => {
+    const key = `${content.title}\u0000${content.description ?? ""}`;
+    const now = Date.now();
+    if (now - (recent.current.get(key) ?? 0) < 2000) return;
+    recent.current.set(key, now);
+
+    setNotices((list) =>
+      [{ id: crypto.randomUUID(), tone: content.tone, title: content.title, description: content.description, time: now }, ...list].slice(0, MAX_NOTICES),
+    );
+    toastQueue.add(content, { timeout: content.tone === "danger" ? undefined : 6000 });
+
+    const prefs = prefsRef.current;
+    const enabled =
+      category === "success" ? prefs.notifyOnSuccess : category === "failure" ? prefs.notifyOnFailure : category === "disconnect" ? prefs.notifyOnDisconnect : false;
+    if (prefs.desktopNotifications && enabled && !document.hasFocus()) {
+      void (async () => {
+        let granted = await isPermissionGranted();
+        if (!granted) granted = (await requestPermission()) === "granted";
+        if (granted) sendNotification({ title: content.title, body: content.description });
+      })();
+    }
+  }, []);
+
+  const finish = useCallback(
+    (id: string, status: JobStatus, error?: EngineErrorPayload) => patchJob(id, { status, error, endedAt: Date.now() }),
+    [patchJob],
+  );
+
+  const pull = useCallback(
+    (engine: EngineKind, reference: string) => {
+      const id = crypto.randomUUID();
+      setJobs((list) => [
+        { id, kind: "pull", title: `Pull ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } },
+        ...list,
+      ]);
+      api
+        .pull(engine, reference, id, (progress) => patchJob(id, { progress }))
+        .then(() => {
+          finish(id, "succeeded");
+          void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
+          notify({ tone: "ok", title: `Pulled ${reference}`, action: { label: "View Images", href: "/images" } }, "success");
+        })
+        .catch((error: EngineErrorPayload) => {
+          if (error.code === "cancelled") {
+            finish(id, "cancelled");
+            return;
+          }
+          finish(id, "failed", error);
+          notify({ tone: "danger", title: `Couldn't pull ${reference}`, description: error.message }, "failure");
+        });
+    },
+    [finish, notify, patchJob, queryClient],
+  );
+
+  const prepare = useCallback(
+    async (engine: EngineKind, title: string) => {
+      const id = crypto.randomUUID();
+      setJobs((list) => [{ id, kind: "prepare", title, engine, status: "running", output: [], startedAt: Date.now() }, ...list]);
+      try {
+        const info = await api.prepare(engine, id, (line) =>
+          patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })),
+        );
+        finish(id, "succeeded");
+        notify({ tone: "ok", title: `${info.displayName} is ready` }, "success");
+        return info;
+      } catch (e) {
+        const error = e as EngineErrorPayload;
+        if (error.code === "cancelled") {
+          finish(id, "cancelled");
+          return null;
+        }
+        finish(id, "failed", error);
+        notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+        return null;
+      }
+    },
+    [finish, notify, patchJob],
+  );
+
+  const cancel = useCallback((id: string) => void api.cancelJob(id), []);
+  const clearFinished = useCallback(() => setJobs((list) => list.filter((j) => j.status === "running")), []);
+  const clearNotices = useCallback(() => setNotices([]), []);
+
+  const value = useMemo<ActivityContextValue>(
+    () => ({
+      jobs,
+      notices,
+      runningCount: jobs.filter((j) => j.status === "running").length,
+      pull,
+      prepare,
+      cancel,
+      clearFinished,
+      clearNotices,
+      notify,
+    }),
+    [jobs, notices, pull, prepare, cancel, clearFinished, clearNotices, notify],
+  );
+
+  return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;
+}
+
+export function useActivity() {
+  const context = useContext(ActivityContext);
+  if (!context) throw new Error("useActivity must be used inside ActivityProvider");
+  return context;
+}
+
+const phaseWeight = { queued: 0, downloading: 0.35, verifying: 0.7, extracting: 0.85, done: 1 } as const;
+
+/**
+ * How full a layer block is: downloading covers 0–70% and extracting 70–100%, driven by real byte
+ * counts when the engine reports them, otherwise by a fixed weight for the phase.
+ */
+export function layerFill(layer: PullProgress["layers"][number]): number {
+  const fraction = layer.totalBytes && layer.currentBytes != null ? Math.min(1, layer.currentBytes / layer.totalBytes) : null;
+  if (fraction != null && layer.phase === "downloading") return Math.max(0.04, fraction * 0.7);
+  if (fraction != null && layer.phase === "extracting") return 0.7 + fraction * 0.3;
+  return phaseWeight[layer.phase];
+}
+
+/** Fraction of an image pull that is complete, or null while the layer list is still unknown. */
+export function pullFraction(progress: PullProgress | undefined): number | null {
+  if (!progress || progress.layers.length === 0) return null;
+  return progress.layers.reduce((sum, layer) => sum + layerFill(layer), 0) / progress.layers.length;
+}

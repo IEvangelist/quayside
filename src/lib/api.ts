@@ -1,0 +1,184 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+
+export type EngineKind = "wslc" | "podman";
+
+export type EngineState =
+  | { kind: "missing"; installUrl: string }
+  | { kind: "outdated"; version: string; minimum: string }
+  | { kind: "setupRequired"; version: string; reason: string }
+  | { kind: "stopped"; version: string; machine: string }
+  | { kind: "ready"; version: string }
+  | { kind: "unreachable"; version: string | null; reason: string };
+
+export type Capability =
+  | { feature: string; support: "available" }
+  | { feature: string; support: "unsupported"; reason: string };
+
+export interface EngineInfo {
+  kind: EngineKind;
+  displayName: string;
+  state: EngineState;
+  executable: string | null;
+  capabilities: Capability[];
+}
+
+export interface ActiveEngine {
+  kind: EngineKind;
+  generation: number;
+}
+
+export type ContainerState = "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead" | "unknown";
+export type Health = "starting" | "healthy" | "unhealthy";
+
+export interface PortBinding {
+  hostIp: string | null;
+  hostPort: number | null;
+  containerPort: number;
+  protocol: string;
+}
+
+export interface Container {
+  id: string;
+  name: string;
+  image: string;
+  command: string | null;
+  state: ContainerState;
+  health: Health | null;
+  status: string;
+  createdAt: number | null;
+  ports: PortBinding[];
+  composeProject: string | null;
+  composeService: string | null;
+}
+
+export interface Image {
+  id: string;
+  repository: string | null;
+  tag: string | null;
+  sizeBytes: number | null;
+  createdAt: number | null;
+  containers: number | null;
+}
+
+export interface Volume {
+  name: string;
+  driver: string;
+  mountpoint: string | null;
+  createdAt: number | null;
+}
+
+export interface Network {
+  id: string;
+  name: string;
+  driver: string;
+  internal: boolean;
+  ipv6: boolean;
+  builtin: boolean;
+  createdAt: number | null;
+}
+
+export interface ContainerStats {
+  id: string;
+  name: string;
+  cpuPercent: number;
+  memoryUsedBytes: number;
+  memoryLimitBytes: number;
+  netRxBytes: number;
+  netTxBytes: number;
+  blockReadBytes: number;
+  blockWriteBytes: number;
+  pids: number;
+}
+
+export interface EngineEvent {
+  engine: EngineKind;
+  generation: number;
+  objectType: string;
+  action: string;
+  id: string;
+  name: string | null;
+  time: number | null;
+}
+
+export interface ConnectionChange {
+  engine: EngineKind;
+  generation: number;
+  connected: boolean;
+  reason: string | null;
+}
+
+export type LayerPhase = "queued" | "downloading" | "verifying" | "extracting" | "done";
+
+export interface PullProgress {
+  layers: { id: string; phase: LayerPhase; currentBytes: number | null; totalBytes: number | null }[];
+  message: string | null;
+}
+
+export interface LogLine {
+  stream: "stdout" | "stderr";
+  timestamp: string | null;
+  text: string;
+}
+
+export type ObjectType = "container" | "image" | "volume" | "network";
+export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
+export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks";
+
+export interface EngineErrorPayload {
+  code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io";
+  message: string;
+  detail: string | null;
+}
+
+/** Normalizes anything thrown by `invoke` into the backend's error shape. */
+export function toEngineError(error: unknown): EngineErrorPayload {
+  if (error && typeof error === "object" && "code" in error && "message" in error) {
+    return error as EngineErrorPayload;
+  }
+  return { code: "io", message: error instanceof Error ? error.message : String(error), detail: null };
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw toEngineError(error);
+  }
+}
+
+export const api = {
+  bootstrap: () => call<{ engines: EngineInfo[]; active: ActiveEngine | null }>("engines_bootstrap"),
+  detect: () => call<EngineInfo[]>("engines_detect"),
+  select: (kind: EngineKind) => call<ActiveEngine>("engine_select", { kind }),
+  prepare: (kind: EngineKind, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<EngineInfo>("engine_prepare", { kind, jobId, onOutput: channel });
+  },
+  containers: (engine: EngineKind) => call<Container[]>("containers_list", { engine }),
+  images: (engine: EngineKind) => call<Image[]>("images_list", { engine }),
+  volumes: (engine: EngineKind) => call<Volume[]>("volumes_list", { engine }),
+  networks: (engine: EngineKind) => call<Network[]>("networks_list", { engine }),
+  stats: (engine: EngineKind) => call<ContainerStats[]>("containers_stats", { engine }),
+  inspect: (engine: EngineKind, object: ObjectType, id: string) => call<unknown>("object_inspect", { engine, object, id }),
+  containerAction: (engine: EngineKind, id: string, action: ContainerAction) => call<void>("container_action", { engine, id, action }),
+  remove: (engine: EngineKind, object: ObjectType, id: string, force = false) => call<void>("object_remove", { engine, object, id, force }),
+  createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
+  createNetwork: (engine: EngineKind, name: string, internal: boolean) => call<string>("network_create", { engine, name, internal }),
+  prune: (engine: EngineKind, target: PruneTarget) => call<string>("prune", { engine, target }),
+  pull: (engine: EngineKind, reference: string, jobId: string, onProgress: (p: PullProgress) => void) => {
+    const channel = new Channel<PullProgress>();
+    channel.onmessage = onProgress;
+    return call<void>("image_pull", { engine, reference, jobId, onProgress: channel });
+  },
+  followLogs: (engine: EngineKind, id: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => {
+    const channel = new Channel<LogLine[]>();
+    channel.onmessage = onLines;
+    return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
+  },
+  cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+};
+
+export function supportOf(engine: EngineInfo | undefined, feature: string): Capability | undefined {
+  return engine?.capabilities.find((c) => c.feature === feature);
+}

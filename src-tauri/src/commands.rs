@@ -1,0 +1,226 @@
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{ipc::Channel, AppHandle, State};
+
+use crate::{
+    engine::{
+        self,
+        error::{EngineError, EngineResult},
+        model::*,
+        parse::{apply_pull_line, split_log_timestamp, strip_ansi},
+        ContainerAction, ObjectType, PruneTarget,
+    },
+    state::{choose_engine, ActiveEngine, AppState},
+    streams::{stream_lines, Signal},
+};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bootstrap {
+    engines: Vec<EngineInfo>,
+    active: Option<ActiveEngine>,
+}
+
+async fn detect_all() -> Vec<engine::Detection> {
+    let (wslc, podman) = tokio::join!(engine::detect(EngineKind::Wslc), engine::detect(EngineKind::Podman));
+    vec![wslc, podman]
+}
+
+#[tauri::command]
+pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> EngineResult<Bootstrap> {
+    let detections = detect_all().await;
+    let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
+    let current = state.active().filter(|a| ready.contains(&a.kind));
+    let active = match current {
+        Some(a) => Some(a),
+        None => choose_engine(state.saved_engine(), &ready)
+            .and_then(|kind| detections.iter().find(|d| d.kind == kind))
+            .and_then(|d| d.backend())
+            .map(|backend| state.activate(&app, backend)),
+    };
+    Ok(Bootstrap { engines: detections.iter().map(|d| d.info()).collect(), active })
+}
+
+#[tauri::command]
+pub async fn engines_detect() -> EngineResult<Vec<EngineInfo>> {
+    Ok(detect_all().await.iter().map(|d| d.info()).collect())
+}
+
+#[tauri::command]
+pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> EngineResult<ActiveEngine> {
+    let detection = engine::detect(kind).await;
+    match (&detection.state, detection.backend()) {
+        (EngineState::Ready { .. }, Some(backend)) => Ok(state.activate(&app, backend)),
+        (other, _) => Err(EngineError::NotReady { engine: kind.display_name().into(), detail: other.summary() }),
+    }
+}
+
+/// Starts a stopped engine or creates its machine. Only ever invoked from an explicit user action.
+#[tauri::command]
+pub async fn engine_prepare(
+    state: State<'_, AppState>,
+    kind: EngineKind,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<EngineInfo> {
+    let detection = engine::detect(kind).await;
+    let backend = detection.backend().ok_or_else(|| EngineError::NotReady {
+        engine: kind.display_name().into(),
+        detail: "Not installed.".into(),
+    })?;
+    let args = match &detection.state {
+        EngineState::Stopped { machine, .. } => backend.args_start(machine)?,
+        EngineState::SetupRequired { .. } => backend.args_setup()?,
+        EngineState::Ready { .. } => return Ok(detection.info()),
+        _ => return Err(EngineError::Unsupported(format!("{} can't be prepared from here.", kind.display_name()))),
+    };
+    let token = state.start_job(&job_id)?;
+    let result = stream_lines(&backend.exe, &args, token, |signal| {
+        if let Signal::Line { text, .. } = signal {
+            let line = strip_ansi(&text);
+            if !line.trim().is_empty() {
+                let _ = on_output.send(line);
+            }
+        }
+    })
+    .await;
+    state.finish_job(&job_id);
+    result?;
+    Ok(engine::detect(kind).await.info())
+}
+
+#[tauri::command]
+pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
+    state.backend_for(engine)?.containers().await
+}
+
+#[tauri::command]
+pub async fn images_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Image>> {
+    state.backend_for(engine)?.images().await
+}
+
+#[tauri::command]
+pub async fn volumes_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Volume>> {
+    state.backend_for(engine)?.volumes().await
+}
+
+#[tauri::command]
+pub async fn networks_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Network>> {
+    state.backend_for(engine)?.networks().await
+}
+
+#[tauri::command]
+pub async fn containers_stats(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<ContainerStats>> {
+    state.backend_for(engine)?.stats().await
+}
+
+#[tauri::command]
+pub async fn object_inspect(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String) -> EngineResult<Value> {
+    state.backend_for(engine)?.inspect(object, &id).await
+}
+
+#[tauri::command]
+pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id: String, action: ContainerAction) -> EngineResult<()> {
+    state.backend_for(engine)?.container_action(&id, action).await
+}
+
+#[tauri::command]
+pub async fn object_remove(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String, force: bool) -> EngineResult<()> {
+    state.backend_for(engine)?.remove(object, &id, force).await
+}
+
+#[tauri::command]
+pub async fn volume_create(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<String> {
+    state.backend_for(engine)?.create_volume(&name).await
+}
+
+#[tauri::command]
+pub async fn network_create(state: State<'_, AppState>, engine: EngineKind, name: String, internal: bool) -> EngineResult<String> {
+    state.backend_for(engine)?.create_network(&name, internal).await
+}
+
+#[tauri::command]
+pub async fn prune(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<String> {
+    state.backend_for(engine)?.prune(target).await
+}
+
+#[tauri::command]
+pub async fn image_pull(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    reference: String,
+    job_id: String,
+    on_progress: Channel<PullProgress>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let args = backend.args_pull(&reference)?;
+    let token = state.start_job(&job_id)?;
+    let mut progress = PullProgress::default();
+    let mut received = false;
+    // Prefer a pseudo-console: piped engine CLIs hold all pull output until they exit.
+    let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
+        received = true;
+        if apply_pull_line(&mut progress, &line) {
+            let _ = on_progress.send(progress.clone());
+        }
+    })
+    .await;
+    let result = match pty_result {
+        Err(EngineError::Io(_)) if !received => {
+            let mut dirty = false;
+            stream_lines(&backend.exe, &args, token, |signal| match signal {
+                Signal::Line { text, .. } => dirty |= apply_pull_line(&mut progress, &text),
+                Signal::Tick if dirty => {
+                    let _ = on_progress.send(progress.clone());
+                    dirty = false;
+                }
+                _ => {}
+            })
+            .await
+        }
+        other => other,
+    };
+    state.finish_job(&job_id);
+    result
+}
+
+const LOG_BATCH: usize = 500;
+
+#[tauri::command]
+pub async fn logs_follow(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    tail: u32,
+    job_id: String,
+    on_lines: Channel<Vec<LogLine>>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let args = backend.args_logs(&id, tail)?;
+    let token = state.start_job(&job_id)?;
+    let mut batch: Vec<LogLine> = Vec::new();
+    let result = stream_lines(&backend.exe, &args, token, |signal| match signal {
+        Signal::Line { stderr, text } => {
+            let (timestamp, text) = split_log_timestamp(&strip_ansi(&text));
+            batch.push(LogLine { stream: if stderr { "stderr" } else { "stdout" }, timestamp, text });
+            if batch.len() >= LOG_BATCH {
+                let _ = on_lines.send(std::mem::take(&mut batch));
+            }
+        }
+        Signal::Tick if !batch.is_empty() => {
+            let _ = on_lines.send(std::mem::take(&mut batch));
+        }
+        _ => {}
+    })
+    .await;
+    state.finish_job(&job_id);
+    match result {
+        Err(EngineError::Cancelled) => Ok(()),
+        other => other,
+    }
+}
+
+#[tauri::command]
+pub fn job_cancel(state: State<'_, AppState>, job_id: String) -> bool {
+    state.cancel_job(&job_id)
+}

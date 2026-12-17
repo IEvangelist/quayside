@@ -1,0 +1,234 @@
+import { Bell, CircleCheck, CircleX, Download, LoaderCircle, Wrench, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { formatCount, formatRelative, pluralize } from "../lib/format";
+import { engineLamp, Lamp } from "./status";
+import { Button, IconButton } from "./ui";
+
+function useNow(active: boolean, interval = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(() => setNow(Date.now()), interval);
+    return () => window.clearInterval(id);
+  }, [active, interval]);
+  return now;
+}
+
+const elapsedFormat = new Intl.NumberFormat(undefined, { style: "unit", unit: "second", unitDisplay: "narrow" });
+const minuteFormat = new Intl.NumberFormat(undefined, { style: "unit", unit: "minute", unitDisplay: "narrow" });
+function formatElapsed(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? elapsedFormat.format(s) : `${minuteFormat.format(Math.floor(s / 60))} ${elapsedFormat.format(s % 60)}`;
+}
+
+function pullSummary(job: Job): string {
+  const layers = job.progress?.layers ?? [];
+  if (layers.length === 0) return job.progress?.message ?? "Resolving image…";
+  const done = layers.filter((l) => l.phase === "done").length;
+  const phase = layers.some((l) => l.phase === "extracting")
+    ? "Extracting"
+    : layers.some((l) => l.phase === "downloading")
+      ? "Downloading"
+      : layers.some((l) => l.phase === "verifying")
+        ? "Verifying"
+        : done === layers.length
+          ? "Finishing"
+          : "Waiting";
+  return `${formatCount(done)} of ${pluralize(layers.length, "layer")} · ${phase}`;
+}
+
+export function jobSummary(job: Job): string {
+  if (job.status === "failed") return job.error?.message ?? "Failed.";
+  if (job.status === "cancelled") return "Cancelled.";
+  if (job.kind === "pull" && job.status === "succeeded") {
+    const count = job.progress?.layers.length ?? 0;
+    if (count === 0 || /up to date/i.test(job.progress?.message ?? "")) return "Already up to date.";
+    return `${pluralize(count, "layer")} pulled.`;
+  }
+  if (job.kind === "pull") return pullSummary(job);
+  if (job.status === "succeeded") return "Done.";
+  return job.output.at(-1) ?? "Working…";
+}
+
+function JobIcon({ job }: { job: Job }) {
+  if (job.status === "running") return <LoaderCircle className="lamp-spin" size={16} aria-hidden="true" style={{ color: "var(--accent)" }} />;
+  if (job.status === "succeeded") return <CircleCheck size={16} aria-hidden="true" style={{ color: "var(--ok)" }} />;
+  if (job.status === "failed") return <CircleX size={16} aria-hidden="true" style={{ color: "var(--danger)" }} />;
+  return job.kind === "pull" ? <Download size={16} aria-hidden="true" className="subtle" /> : <Wrench size={16} aria-hidden="true" className="subtle" />;
+}
+
+export function LayerBlocks({ job }: { job: Job }) {
+  const layers = job.progress?.layers ?? [];
+  const fraction = pullFraction(job.progress);
+  if (layers.length === 0) {
+    return (
+      <div className="progress progress-indeterminate" role="progressbar" aria-label={`${job.title} progress`}>
+        <div className="progress-track">
+          <div className="progress-fill" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="layers"
+      role="progressbar"
+      aria-label={`${job.title} progress`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((fraction ?? 0) * 100)}
+      aria-valuetext={pullSummary(job)}
+    >
+      {layers.map((layer) => (
+        <span key={layer.id} className="layer" data-phase={layer.phase} style={{ "--fill": layerFill(layer) } as React.CSSProperties} title={`${layer.id}: ${layer.phase}`} />
+      ))}
+    </div>
+  );
+}
+
+function JobRow({ job, now }: { job: Job; now: number }) {
+  const { cancel } = useActivity();
+  const running = job.status === "running";
+  return (
+    <li className="job">
+      <JobIcon job={job} />
+      <span className="job-title truncate">{job.title}</span>
+      {running ? (
+        <IconButton size="sm" label={`Cancel ${job.title}`} tooltip="Cancel" icon={X} onPress={() => cancel(job.id)} />
+      ) : (
+        <span className="subtle num" style={{ fontSize: "var(--text-xs)" }}>
+          {formatRelative(Math.round((job.endedAt ?? now) / 1000), now)}
+        </span>
+      )}
+      <span className="job-detail">
+        {jobSummary(job)}
+        {running && <span className="subtle num"> · {formatElapsed(now - job.startedAt)}</span>}
+      </span>
+      {running && job.kind === "pull" && (
+        <div className="job-progress">
+          <LayerBlocks job={job} />
+        </div>
+      )}
+      {job.kind === "prepare" && job.output.length > 0 && (running || job.status === "failed") && (
+        <pre className="detail-block output job-progress">{job.output.slice(-6).join("\n")}</pre>
+      )}
+    </li>
+  );
+}
+
+export function ActivityPanel() {
+  const { jobs, notices, clearFinished, clearNotices } = useActivity();
+  const now = useNow(jobs.some((j) => j.status === "running"));
+  return (
+    <Dialog className="activity" aria-label="Activity">
+      <Tabs>
+        <div className="activity-head">
+          <Heading slot="title" className="visually-hidden">
+            Activity
+          </Heading>
+          <TabList className="tab-list" aria-label="Activity views" style={{ borderBottom: 0 }}>
+            <Tab id="jobs" className="tab">
+              Activity
+            </Tab>
+            <Tab id="notifications" className="tab">
+              Notifications
+            </Tab>
+          </TabList>
+        </div>
+        <TabPanel id="jobs" className="tab-panel" style={{ paddingTop: 0 }}>
+          {jobs.length === 0 ? (
+            <p className="palette-empty">Pulls and engine setup show their progress here.</p>
+          ) : (
+            <>
+              <ul className="activity-list">
+                {jobs.map((job) => (
+                  <JobRow key={job.id} job={job} now={now} />
+                ))}
+              </ul>
+              {jobs.some((j) => j.status !== "running") && (
+                <div style={{ padding: "0 var(--s4) var(--s3)" }}>
+                  <Button size="sm" variant="quiet" onPress={clearFinished}>
+                    Clear Finished
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </TabPanel>
+        <TabPanel id="notifications" className="tab-panel" style={{ paddingTop: 0 }}>
+          {notices.length === 0 ? (
+            <p className="palette-empty">Nothing yet. Results of your actions are kept here.</p>
+          ) : (
+            <>
+              <ul className="activity-list">
+                {notices.map((n) => (
+                  <li key={n.id} className="job">
+                    {n.tone === "danger" ? (
+                      <CircleX size={16} aria-hidden="true" style={{ color: "var(--danger)" }} />
+                    ) : (
+                      <CircleCheck size={16} aria-hidden="true" style={{ color: n.tone === "ok" ? "var(--ok)" : "var(--info)" }} />
+                    )}
+                    <span className="job-title">{n.title}</span>
+                    <span className="subtle num" style={{ fontSize: "var(--text-xs)" }}>
+                      {formatRelative(Math.round(n.time / 1000), now)}
+                    </span>
+                    {n.description && <span className="job-detail">{n.description}</span>}
+                  </li>
+                ))}
+              </ul>
+              <div style={{ padding: "0 var(--s4) var(--s3)" }}>
+                <Button size="sm" variant="quiet" onPress={clearNotices}>
+                  Clear Notifications
+                </Button>
+              </div>
+            </>
+          )}
+        </TabPanel>
+      </Tabs>
+    </Dialog>
+  );
+}
+
+export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen: boolean; onActivityOpenChange: (open: boolean) => void }) {
+  const { activeInfo, connected, disconnectReason } = useEngine();
+  const { jobs, runningCount } = useActivity();
+  const lamp = engineLamp(activeInfo?.state, connected);
+  const current = jobs.find((j) => j.status === "running");
+  const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
+
+  return (
+    <footer className="statusbar" aria-label="Status">
+      <span className="statusbar-item" title={disconnectReason ?? undefined}>
+        <Lamp spec={lamp} size={12} hideLabel />
+        <span className="truncate">
+          {activeInfo ? `${activeInfo.displayName}${version ? ` ${version}` : ""}` : "No engine"} · {lamp.label}
+        </span>
+      </span>
+      <span className="statusbar-spacer" />
+      <DialogTrigger isOpen={activityOpen} onOpenChange={onActivityOpenChange}>
+        <AriaButton className="statusbar-button" aria-label={runningCount > 0 ? `Activity, ${pluralize(runningCount, "job")} running` : "Activity and notifications"}>
+          {current ? (
+            <>
+              <LoaderCircle className="lamp-spin" size={12} aria-hidden="true" />
+              <span className="truncate" style={{ maxWidth: "22rem" }}>
+                {current.title} · {jobSummary(current)}
+              </span>
+              {runningCount > 1 && <span className="num">+{runningCount - 1}</span>}
+            </>
+          ) : (
+            <>
+              <Bell size={12} aria-hidden="true" />
+              <span>Activity</span>
+            </>
+          )}
+        </AriaButton>
+        <Popover className="popover" placement="top end" offset={6}>
+          <ActivityPanel />
+        </Popover>
+      </DialogTrigger>
+    </footer>
+  );
+}

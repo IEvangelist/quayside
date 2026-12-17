@@ -1,0 +1,127 @@
+import { Bell, Boxes, Download, HardDrive, Layers, Monitor, Moon, Network, Search, Settings, Sun } from "lucide-react";
+import { useMemo } from "react";
+import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
+import { useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, type Container } from "../lib/api";
+import { PlayIcon, StopIcon, type IconType } from "./ui";
+import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { usePreferences } from "../lib/preferences";
+import { useUi } from "../lib/ui";
+
+interface Command {
+  id: string;
+  label: string;
+  icon: IconType;
+  hint?: string;
+  run: () => void;
+}
+
+export function CommandPalette() {
+  const { paletteOpen, setPaletteOpen, openPull, setActivityOpen } = useUi();
+  const { engines, active, select } = useEngine();
+  const { update } = usePreferences();
+  const { notify } = useActivity();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { contains } = useFilter({ sensitivity: "base" });
+  const containers = active ? (queryClient.getQueryData<Container[]>([active.kind, "containers"]) ?? []) : [];
+
+  const sections = useMemo(() => {
+    const go: Command[] = [
+      { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
+      { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
+      { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
+      { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
+      { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+    ];
+    const actions: Command[] = [
+      ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
+      { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      ...engines
+        .filter((e) => e.kind !== active?.kind && e.state.kind === "ready")
+        .map((e) => ({
+          id: `engine-${e.kind}`,
+          label: `Switch to ${e.displayName}`,
+          icon: Monitor,
+          run: () => void select(e.kind).catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
+        })),
+      { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
+      { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
+      { id: "theme-system", label: "Match Windows Theme", icon: Monitor, run: () => update({ theme: "system" }) },
+    ];
+    const containerCommands: Command[] = containers.flatMap((c) => {
+      const running = c.state === "running";
+      return [
+        { id: `open-${c.id}`, label: `Open ${c.name}`, icon: Boxes, hint: c.image, run: () => navigate(`/containers/${encodeURIComponent(c.id)}`) },
+        {
+          id: `toggle-${c.id}`,
+          label: `${running ? "Stop" : "Start"} ${c.name}`,
+          icon: running ? StopIcon : PlayIcon,
+          run: () => {
+            if (!active) return;
+            api
+              .containerAction(active.kind, c.id, running ? "stop" : "start")
+              .then(() => queryClient.invalidateQueries({ queryKey: [active.kind, "containers"] }))
+              .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't ${running ? "stop" : "start"} ${c.name}`, description: err.message }, "failure"));
+          },
+        },
+      ];
+    });
+    return [
+      { id: "go", title: "Go to", items: go },
+      { id: "actions", title: "Actions", items: actions },
+      ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
+    ];
+  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, update]);
+
+  const byId = new Map(sections.flatMap((s) => s.items).map((c) => [c.id, c]));
+
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={paletteOpen} onOpenChange={setPaletteOpen} isDismissable>
+      <Modal className="modal palette">
+        <Dialog aria-label="Command palette" style={{ outline: "none" }}>
+          {({ close }) => (
+            <Autocomplete filter={contains}>
+              <SearchField aria-label="Search commands" className="palette-search" autoFocus>
+                <Search size={18} className="subtle" aria-hidden="true" />
+                <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
+              </SearchField>
+              <Menu
+                className="palette-list"
+                aria-label="Commands"
+                items={sections}
+                renderEmptyState={() => <p className="palette-empty">No commands match.</p>}
+                onAction={(key) => {
+                  const command = byId.get(String(key));
+                  close();
+                  command?.run();
+                }}
+              >
+                {(section) => (
+                  <MenuSection id={section.id}>
+                    <Header className="palette-section-title">{section.title}</Header>
+                    <Collection items={section.items}>
+                      {(item) => (
+                        <MenuItem id={item.id} className="menu-item" textValue={item.label}>
+                          <item.icon size={16} aria-hidden="true" />
+                          <span className="menu-item-label truncate">{item.label}</span>
+                          {item.hint && (
+                            <span className="menu-item-hint truncate" style={{ maxWidth: "40%" }}>
+                              {item.hint}
+                            </span>
+                          )}
+                        </MenuItem>
+                      )}
+                    </Collection>
+                  </MenuSection>
+                )}
+              </Menu>
+            </Autocomplete>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

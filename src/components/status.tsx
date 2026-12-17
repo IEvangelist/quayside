@@ -1,0 +1,143 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { Circle, CircleCheck, CircleDashed, CircleX, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
+import type { Container, EngineState, PortBinding } from "../lib/api";
+import { shortId } from "../lib/format";
+
+export type Tone = "ok" | "warn" | "danger" | "info" | "idle";
+
+interface LampSpec {
+  tone: Tone;
+  label: string;
+  icon: LucideIcon;
+  filled?: boolean;
+  spin?: boolean;
+}
+
+/** Status text without the health suffix, which the lamp already shows. */
+export function statusText(status: string): string {
+  return status.replace(/\s*\((?:healthy|unhealthy|health:[^)]*)\)\s*$/i, "");
+}
+
+export function containerLamp(c: Pick<Container, "state" | "health">): LampSpec {
+  if (c.state === "running" && c.health === "unhealthy") return { tone: "danger", label: "Unhealthy", icon: TriangleExclamationPoint };
+  if (c.state === "running" && c.health === "starting") return { tone: "warn", label: "Starting", icon: LoaderCircle, spin: true };
+  switch (c.state) {
+    case "running":
+      return { tone: "ok", label: c.health === "healthy" ? "Healthy" : "Running", icon: c.health === "healthy" ? CircleCheck : Circle, filled: c.health !== "healthy" };
+    case "paused":
+      return { tone: "warn", label: "Paused", icon: Pause };
+    case "restarting":
+      return { tone: "warn", label: "Restarting", icon: LoaderCircle, spin: true };
+    case "removing":
+      return { tone: "warn", label: "Removing", icon: LoaderCircle, spin: true };
+    case "created":
+      return { tone: "idle", label: "Created", icon: CircleDashed };
+    case "dead":
+      return { tone: "danger", label: "Dead", icon: CircleX };
+    case "exited":
+      return { tone: "idle", label: "Exited", icon: Circle };
+    default:
+      return { tone: "idle", label: "Unknown", icon: CircleDashed };
+  }
+}
+
+export function engineLamp(state: EngineState | undefined, connected = true): LampSpec {
+  if (!state) return { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true };
+  if (state.kind === "ready" && !connected) return { tone: "warn", label: "Reconnecting…", icon: Unplug };
+  switch (state.kind) {
+    case "ready":
+      return { tone: "ok", label: "Ready", icon: Circle, filled: true };
+    case "stopped":
+      return { tone: "idle", label: "Stopped", icon: Circle };
+    case "setupRequired":
+      return { tone: "warn", label: "Setup needed", icon: CircleDashed };
+    case "outdated":
+      return { tone: "warn", label: "Update needed", icon: TriangleExclamationPoint };
+    case "missing":
+      return { tone: "idle", label: "Not installed", icon: CircleDashed };
+    case "unreachable":
+      return { tone: "danger", label: "Not responding", icon: CircleX };
+  }
+}
+
+export function Lamp({ spec, hideLabel = false, size = 14 }: { spec: LampSpec; hideLabel?: boolean; size?: number }) {
+  const Icon = spec.icon;
+  return (
+    <span className="lamp" data-tone={spec.tone}>
+      <Icon
+        className={spec.spin ? "lamp-icon lamp-spin" : "lamp-icon"}
+        size={size}
+        strokeWidth={2.25}
+        fill={spec.filled ? "currentColor" : "none"}
+        aria-hidden="true"
+      />
+      <span className={hideLabel ? "visually-hidden" : undefined}>{spec.label}</span>
+    </span>
+  );
+}
+
+/** Renders an ID in grouped blocks of four, the way container numbers are stenciled. */
+export function IdCode({ id, length = 12 }: { id: string; length?: number }) {
+  const short = shortId(id).slice(0, length);
+  const groups = short.match(/.{1,4}/g) ?? [short];
+  return (
+    <span className="code" translate="no">
+      <span className="visually-hidden">{short}</span>
+      {groups.map((g, i) => (
+        <span key={i} className="code-group" aria-hidden="true">
+          {g}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function hostFor(p: PortBinding): string {
+  if (!p.hostIp || p.hostIp === "0.0.0.0" || p.hostIp === "::" || p.hostIp === "127.0.0.1") return "localhost";
+  return p.hostIp.includes(":") ? `[${p.hostIp}]` : p.hostIp;
+}
+
+export function Ports({ ports, max = 3 }: { ports: PortBinding[]; max?: number }) {
+  if (ports.length === 0) return <span className="subtle">—</span>;
+  const shown = ports.slice(0, max);
+  const rest = ports.length - shown.length;
+  return (
+    <span className="port-list">
+      {shown.map((p) => {
+        const key = `${p.hostPort}-${p.containerPort}-${p.protocol}`;
+        if (p.hostPort == null) {
+          return (
+            <span key={key} className="port port-unpublished" title={`Port ${p.containerPort}/${p.protocol} is exposed but not published to Windows`}>
+              {p.containerPort}/{p.protocol}
+            </span>
+          );
+        }
+        const url = `http://${hostFor(p)}:${p.hostPort}`;
+        const label = `${p.hostPort}:${p.containerPort}`;
+        if (p.protocol !== "tcp") {
+          return (
+            <span key={key} className="port">
+              {label}/{p.protocol}
+            </span>
+          );
+        }
+        return (
+          <a
+            key={key}
+            className="port"
+            href={url}
+            onClick={(event) => {
+              event.preventDefault();
+              void openUrl(url);
+            }}
+            aria-label={`Open ${url} in your browser (container port ${p.containerPort})`}
+            title={`Open ${url}`}
+          >
+            {label}
+          </a>
+        );
+      })}
+      {rest > 0 && <span className="subtle num">+{rest}</span>}
+    </span>
+  );
+}

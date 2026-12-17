@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T04:59:43.7843362Z",
+  "title": "Design System: Berth",
+  "extensions": {
+    "colorMeta": {
+      "container-orange": {
+        "role": "primary",
+        "displayName": "Container Orange"
+      },
+      "galvanized-canvas": {
+        "role": "neutral",
+        "displayName": "Galvanized Canvas"
+      },
+      "galvanized-chrome": {
+        "role": "neutral",
+        "displayName": "Galvanized Chrome"
+      },
+      "plate": {
+        "role": "neutral",
+        "displayName": "Plate"
+      }
+    },
+    "shadows": [
+      {
+        "purpose": "Tables, data plates, engine plate.",
+        "name": "plate",
+        "value": "0 1px 2px light-dark(rgb(16 24 32 / 0.06), rgb(0 0 0 / 0.3))"
+      },
+      {
+        "purpose": "Popovers, menus, dialogs, toasts.",
+        "name": "pop",
+        "value": "0 10px 28px -8px light-dark(rgb(16 24 32 / 0.2), rgb(0 0 0 / 0.55)), 0 2px 6px -2px light-dark(rgb(16 24 32 / 0.12), rgb(0 0 0 / 0.4))"
+      }
+    ],
+    "motion": [
+      {
+        "purpose": "Default for state changes and reveals.",
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)"
+      },
+      {
+        "purpose": "Hover, press, color.",
+        "name": "dur-1",
+        "value": "120ms"
+      },
+      {
+        "purpose": "Popovers, tabs, switches.",
+        "name": "dur-2",
+        "value": "200ms"
+      },
+      {
+        "purpose": "Dialogs, row entry, progress fills.",
+        "name": "dur-3",
+        "value": "260ms"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "description": "The one primary action per view.",
+      "kind": "button",
+      "css": ".ds-btn-primary{background:var(--accent,#bf3f0b);color:var(--accent-ink,#fff);border:1px solid var(--accent,#bf3f0b);border-radius:5px;min-height:32px;padding:0 12px;font:500 14px \"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;transition:background-color 120ms cubic-bezier(.16,1,.3,1)}.ds-btn-primary:hover{background:var(--accent-hover,#a63609)}.ds-btn-primary:focus-visible{outline:2px solid var(--accent,#bf3f0b);outline-offset:2px}",
+      "refersTo": "button-primary",
+      "html": "<button class=\"ds-btn-primary\">Pull Image</button>"
+    },
+    {
+      "kind": "custom",
+      "description": "State as shape + word. Never color alone.",
+      "name": "Status Lamp",
+      "css": ".ds-lamp{display:inline-flex;align-items:center;gap:8px;font:400 14px \"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif}.ds-lamp svg{color:#18794a}",
+      "html": "<span class=\"ds-lamp\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"2.25\"/></svg>Running</span>"
+    },
+    {
+      "name": "Port Chip",
+      "description": "Published port linking to localhost.",
+      "kind": "chip",
+      "css": ".ds-port{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border:1px solid #dce0e5;border-radius:3px;background:#f0f2f4;color:#15181c;font:350 12px \"Cascadia Mono\",Consolas,monospace;text-decoration:none}.ds-port:hover,.ds-port:focus-visible{border-color:#bf3f0b;color:#bf3f0b}",
+      "refersTo": "port-chip",
+      "html": "<a class=\"ds-port\" href=\"#\">18090:80</a>"
+    },
+    {
+      "kind": "custom",
+      "description": "Signature pull progress: one block per image layer, filled by phase.",
+      "name": "Layer Blocks",
+      "css": ".ds-layers{display:flex;gap:3px}.ds-layers i{position:relative;width:24px;height:12px;border:1px solid #c3c9d0;border-radius:2px;background:#f0f2f4;overflow:hidden}.ds-layers i::after{content:\"\";position:absolute;inset:0;background:#bf3f0b;transform:scaleX(var(--f));transform-origin:left}",
+      "html": "<span class=\"ds-layers\"><i style=\"--f:1\"></i><i style=\"--f:1\"></i><i style=\"--f:.85\"></i><i style=\"--f:.35\"></i><i style=\"--f:0\"></i></span>"
+    }
+  ],
+  "narrative": {
+    "northStar": "A well-marked shipping yard, read quietly",
+    "rules": [
+      {
+        "name": "The Lamp Rule",
+        "body": "Status is a lamp shape plus a word, never color alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Accent Rule",
+        "body": "Accent marks primary actions, current place, focus and progress only.",
+        "section": "colors"
+      },
+      {
+        "name": "The Stencil Rule",
+        "body": "Uppercase tracked labels only for Compose bays and data-plate fields.",
+        "section": "typography"
+      }
+    ],
+    "donts": [
+      "No card grids or hero metrics",
+      "No eyebrows or colored side borders",
+      "No decorative motion"
+    ],
+    "dos": [
+      "Pair status color with shape and word",
+      "Keep mono for identifiers, ports, commands, logs and JSON",
+      "Name the object and the loss in destructive confirmations"
+    ],
+    "keyCharacteristics": [
+      "State before chrome",
+      "Honest capability",
+      "Background by default",
+      "Keyboard first"
+    ]
+  }
+}

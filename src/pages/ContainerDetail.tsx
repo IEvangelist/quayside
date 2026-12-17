@@ -1,0 +1,243 @@
+import { RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { ContainerArt } from "../components/art";
+import { Chart, JsonView } from "../components/Inspect";
+import { LogViewer } from "../components/LogViewer";
+import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
+import { Banner, Button, EmptyState, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
+import type { Container } from "../lib/api";
+import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
+import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, type StatsSample } from "../lib/queries";
+import { useUi } from "../lib/ui";
+
+const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
+
+function rates(samples: StatsSample[], key: "rx" | "tx") {
+  const out: number[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const seconds = (samples[i].t - samples[i - 1].t) / 1000;
+    out.push(seconds > 0 ? Math.max(0, (samples[i][key] - samples[i - 1][key]) / seconds) : 0);
+  }
+  return out;
+}
+
+function StatsPanel({ container }: { container: Container }) {
+  const running = container.state === "running";
+  const stats = useStats(running);
+  if (!running) {
+    return (
+      <EmptyState title="Not running" actions={null}>
+        Start the container to see live CPU, memory and network usage.
+      </EmptyState>
+    );
+  }
+  const current = stats.find(container.id);
+  const history = stats.historyFor(container.id);
+  if (!current) {
+    return stats.isError ? (
+      <Banner tone="warn" icon={TriangleExclamationPoint} title="Live usage is unavailable">
+        {stats.error?.message}
+      </Banner>
+    ) : (
+      <SkeletonRows rows={2} label="Loading usage" />
+    );
+  }
+  const rx = rates(history, "rx");
+  const tx = rates(history, "tx");
+  const memoryPeak = Math.max(...history.map((s) => s.memory), current.memoryUsedBytes);
+  const memoryNote =
+    current.memoryLimitBytes > 0
+      ? `Peak ${formatBytes(memoryPeak)} of ${formatBytes(current.memoryLimitBytes)} available`
+      : `Peak ${formatBytes(memoryPeak)}`;
+  const cpuPeak = Math.max(...history.map((s) => s.cpu), current.cpuPercent);
+  return (
+    <div style={{ display: "grid", gap: "var(--s3)" }}>
+      <div className="charts">
+        <Chart label="CPU" value={formatPercent(current.cpuPercent)} samples={history.map((s) => s.cpu)} max={1} note={`Peak ${formatPercent(cpuPeak)}`} formatScale={formatPercent} />
+        <Chart label="Memory" value={formatBytes(current.memoryUsedBytes)} samples={history.map((s) => s.memory)} note={memoryNote} formatScale={formatBytes} />
+        <Chart label="Network in" value={`${formatBytes(rx.at(-1) ?? 0)}/s`} samples={rx} note={`${formatBytes(current.netRxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
+        <Chart label="Network out" value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={`${formatBytes(current.netTxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
+      </div>
+      <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
+        Sampled every {STATS_INTERVAL / 1000} seconds while Berth is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
+      </p>
+    </div>
+  );
+}
+
+function InspectPanel({ id, name }: { id: string; name: string }) {
+  const inspect = useInspect("container", id);
+  if (inspect.isPending) return <SkeletonRows rows={8} label="Loading details" />;
+  if (inspect.error)
+    return (
+      <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load details" actions={<Button size="sm" onPress={() => void inspect.refetch()}>Try Again</Button>}>
+        {inspect.error.message}
+      </Banner>
+    );
+  return <JsonView value={inspect.data} label={`Details for ${name} as JSON`} />;
+}
+
+export function ContainerDetailPage() {
+  const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { data, isPending } = useContainers();
+  const action = useContainerAction();
+  const remove = useRemove("container");
+  const { confirm } = useUi();
+  const container = data?.find((c) => c.id === id || c.id.startsWith(id) || c.name === id);
+  const tab = params.get("tab") ?? "logs";
+
+  if (isPending) {
+    return (
+      <div className="page">
+        <SkeletonRows rows={3} label="Loading container" />
+      </div>
+    );
+  }
+
+  if (!container) {
+    return (
+      <div className="page">
+        <EmptyState
+          art={<ContainerArt />}
+          title="This container no longer exists"
+          actions={
+            <Button variant="primary" onPress={() => navigate("/containers")}>
+              Back to Containers
+            </Button>
+          }
+        >
+          It may have been removed from another window or the terminal.
+        </EmptyState>
+      </div>
+    );
+  }
+
+  const active = isActive(container);
+  const pending = action.isPending && action.variables?.id === container.id;
+
+  return (
+    <div className="page page-detail">
+      <Breadcrumbs className="breadcrumbs">
+        <Breadcrumb>
+          <Link href="/containers">Containers</Link>
+        </Breadcrumb>
+        <Breadcrumb>
+          <Link aria-current="page">{container.name}</Link>
+        </Breadcrumb>
+      </Breadcrumbs>
+
+      <header className="detail-head">
+        <div className="detail-title">
+          <h1 translate="no">{container.name}</h1>
+          <Lamp spec={containerLamp(container)} />
+        </div>
+        <Button
+          variant={active ? "default" : "primary"}
+          icon={active ? StopIcon : PlayIcon}
+          isPending={pending && (action.variables?.action === "stop" || action.variables?.action === "start")}
+          onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
+        >
+          {active ? "Stop" : "Start"}
+        </Button>
+        <Button
+          icon={RotateCw}
+          isDisabled={!active}
+          isPending={pending && action.variables?.action === "restart"}
+          onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
+        >
+          Restart
+        </Button>
+        <Button
+          icon={Trash}
+          variant="quiet"
+          onPress={async () => {
+            const ok = await confirm({
+              title: `Remove ${container.name}?`,
+              body: active
+                ? "It's running. Berth stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
+                : "The container and its writable layer are deleted. Named volumes and the image are kept.",
+              confirmLabel: active ? "Stop and Remove" : "Remove Container",
+            });
+            if (ok) {
+              remove.mutate({ id: container.id, name: container.name, force: active }, { onSuccess: () => navigate("/containers") });
+            }
+          }}
+        >
+          Remove
+        </Button>
+      </header>
+
+      <dl className="plate">
+        <div className="plate-field">
+          <dt className="stencil">Image</dt>
+          <dd className="mono" translate="no">
+            {container.image}
+          </dd>
+        </div>
+        <div className="plate-field">
+          <dt className="stencil">ID</dt>
+          <dd>
+            <IdCode id={container.id} />
+          </dd>
+        </div>
+        <div className="plate-field">
+          <dt className="stencil">Ports</dt>
+          <dd>
+            <Ports ports={container.ports} max={8} />
+          </dd>
+        </div>
+        <div className="plate-field">
+          <dt className="stencil">Created</dt>
+          <dd title={formatDateTime(container.createdAt)}>{formatRelative(container.createdAt)}</dd>
+        </div>
+        <div className="plate-field">
+          <dt className="stencil">Status</dt>
+          <dd>{statusText(container.status) || "—"}</dd>
+        </div>
+        {container.composeProject && (
+          <div className="plate-field">
+            <dt className="stencil">Compose</dt>
+            <dd translate="no">
+              {container.composeProject}
+              {container.composeService ? ` / ${container.composeService}` : ""}
+            </dd>
+          </div>
+        )}
+        {container.command && (
+          <div className="plate-field plate-field-wide">
+            <dt className="stencil">Command</dt>
+            <dd className="mono clamp-2" translate="no" title={container.command}>
+              {container.command}
+            </dd>
+          </div>
+        )}
+      </dl>
+
+      <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams({ tab: String(key) }, { replace: true })}>
+        <TabList className="tab-list" aria-label="Container views">
+          <Tab id="logs" className="tab">
+            Logs
+          </Tab>
+          <Tab id="stats" className="tab">
+            Stats
+          </Tab>
+          <Tab id="inspect" className="tab">
+            Inspect
+          </Tab>
+        </TabList>
+        <TabPanel id="logs" className="tab-panel">
+          <LogViewer containerId={container.id} containerName={container.name} state={container.state} />
+        </TabPanel>
+        <TabPanel id="stats" className="tab-panel">
+          <StatsPanel container={container} />
+        </TabPanel>
+        <TabPanel id="inspect" className="tab-panel">
+          <InspectPanel id={container.id} name={container.name} />
+        </TabPanel>
+      </Tabs>
+    </div>
+  );
+}

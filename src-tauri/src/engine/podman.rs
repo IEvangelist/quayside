@@ -1,0 +1,279 @@
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::{
+    cli, field, field_value, json_records,
+    model::*,
+    parse::{parse_percent, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
+    strings, Detection,
+};
+
+pub const MINIMUM_VERSION: &str = "5.0.0";
+const INSTALL_URL: &str = "https://podman.io/docs/installation#windows";
+
+pub async fn detect() -> Detection {
+    let kind = EngineKind::Podman;
+    let Some(exe) = cli::find_executable("podman", &[r"C:\Program Files\RedHat\Podman\podman.exe"]) else {
+        return Detection { kind, exe: None, state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+    };
+    let state = detect_state(&exe).await;
+    Detection { kind, exe: Some(exe), state }
+}
+
+async fn detect_state(exe: &std::path::Path) -> EngineState {
+    let version = match cli::run(exe, &strings(&["--version"]), Duration::from_secs(15)).await {
+        Ok(out) => parse_version(&out),
+        Err(e) => return EngineState::Unreachable { version: None, reason: e.to_string() },
+    };
+    let Some(version) = version else {
+        return EngineState::Unreachable { version: None, reason: "Podman didn't report its version.".into() };
+    };
+    if !version_at_least(&version, MINIMUM_VERSION) {
+        return EngineState::Outdated { version, minimum: MINIMUM_VERSION.into() };
+    }
+    let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await {
+        Ok(out) => machines(&out),
+        Err(e) => return EngineState::Unreachable { version: Some(version), reason: e.to_string() },
+    };
+    let Some(machine) = machines.iter().find(|m| m.running).or_else(|| machines.iter().find(|m| m.default)).or(machines.first()) else {
+        return EngineState::SetupRequired { version, reason: "Podman needs a machine to run Linux containers.".into() };
+    };
+    if !machine.running {
+        return EngineState::Stopped { version, machine: machine.name.clone() };
+    }
+    match cli::run(exe, &strings(&["info", "--format", "json"]), Duration::from_secs(30)).await {
+        Ok(_) => EngineState::Ready { version },
+        Err(e) => EngineState::Unreachable { version: Some(version), reason: e.to_string() },
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Machine {
+    pub name: String,
+    pub running: bool,
+    pub default: bool,
+}
+
+pub fn machines(out: &str) -> Vec<Machine> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            Some(Machine {
+                name: field(&r, "Name")?.trim_end_matches('*').to_string(),
+                running: field(&r, "Running").as_deref() == Some("true"),
+                default: field(&r, "Default").as_deref() == Some("true"),
+            })
+        })
+        .collect()
+}
+
+fn strings_of(value: Option<&Value>) -> Vec<String> {
+    match value {
+        Some(Value::Array(items)) => items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        Some(Value::String(s)) => vec![s.clone()],
+        _ => Vec::new(),
+    }
+}
+
+fn label(r: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    field_value(r, "Labels")
+        .and_then(Value::as_object)
+        .and_then(|l| l.get(key))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+fn ports(value: Option<&Value>) -> Vec<PortBinding> {
+    let Some(Value::Array(items)) = value else { return Vec::new() };
+    let mut out = Vec::new();
+    for p in items.iter().filter_map(Value::as_object) {
+        let container_port = field(p, "container_port").and_then(|v| v.parse::<u16>().ok());
+        let Some(container_port) = container_port else { continue };
+        let host_port = field(p, "host_port").and_then(|v| v.parse::<u16>().ok()).filter(|p| *p != 0);
+        let range = field(p, "range").and_then(|v| v.parse::<u16>().ok()).unwrap_or(1).clamp(1, 64);
+        for offset in 0..range {
+            out.push(PortBinding {
+                host_ip: field(p, "host_ip"),
+                host_port: host_port.map(|h| h.saturating_add(offset)),
+                container_port: container_port.saturating_add(offset),
+                protocol: field(p, "protocol").unwrap_or_else(|| "tcp".into()),
+            });
+        }
+    }
+    out
+}
+
+fn health_from_status(status: &str) -> Option<Health> {
+    let open = status.rfind('(')?;
+    Health::parse(status[open + 1..].trim_end_matches(')'))
+}
+
+fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_key: &str) -> Option<i64> {
+    field(r, number_key)
+        .and_then(|t| t.parse::<i64>().ok())
+        .or_else(|| field(r, text_key).and_then(|t| parse_time(&t)))
+}
+
+pub fn containers(out: &str) -> Vec<Container> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let status = field(&r, "Status").unwrap_or_default();
+            let command = strings_of(field_value(&r, "Command"));
+            Some(Container {
+                id: field(&r, "Id")?,
+                name: strings_of(field_value(&r, "Names")).into_iter().next().unwrap_or_default(),
+                image: field(&r, "Image").unwrap_or_default(),
+                command: (!command.is_empty()).then(|| command.join(" ")),
+                state: ContainerState::parse(&field(&r, "State").unwrap_or_default()),
+                health: health_from_status(&status),
+                status,
+                created_at: unix_or_text_time(&r, "Created", "CreatedAt"),
+                ports: ports(field_value(&r, "Ports")),
+                compose_project: label(&r, "com.docker.compose.project"),
+                compose_service: label(&r, "com.docker.compose.service"),
+            })
+        })
+        .collect()
+}
+
+pub fn images(out: &str) -> Vec<Image> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let name = strings_of(field_value(&r, "Names")).into_iter().next();
+            let (repository, tag) = match name.as_deref().map(split_reference) {
+                Some((repo, tag)) => (Some(repo), tag),
+                None => (None, None),
+            };
+            Some(Image {
+                id: field(&r, "Id")?,
+                repository,
+                tag,
+                size_bytes: field(&r, "Size").and_then(|s| s.parse().ok().or_else(|| parse_size(&s))),
+                created_at: unix_or_text_time(&r, "Created", "CreatedAt"),
+                containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
+            })
+        })
+        .collect()
+}
+
+/// Splits `registry:5000/ns/app:1.2` into `("registry:5000/ns/app", Some("1.2"))`.
+fn split_reference(reference: &str) -> (String, Option<String>) {
+    let name_start = reference.rfind('/').map_or(0, |i| i + 1);
+    match reference[name_start..].rfind(':') {
+        Some(colon) => {
+            let at = name_start + colon;
+            (reference[..at].to_string(), Some(reference[at + 1..].to_string()))
+        }
+        None => (reference.to_string(), None),
+    }
+}
+
+pub fn volumes(out: &str) -> Vec<Volume> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            Some(Volume {
+                name: field(&r, "Name")?,
+                driver: field(&r, "Driver").unwrap_or_else(|| "local".into()),
+                mountpoint: field(&r, "Mountpoint"),
+                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
+            })
+        })
+        .collect()
+}
+
+pub fn networks(out: &str) -> Vec<Network> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let name = field(&r, "name")?;
+            Some(Network {
+                id: field(&r, "id").unwrap_or_default(),
+                builtin: name == "podman",
+                name,
+                driver: field(&r, "driver").unwrap_or_default(),
+                internal: field(&r, "internal").as_deref() == Some("true"),
+                ipv6: field(&r, "ipv6_enabled").as_deref() == Some("true"),
+                created_at: field(&r, "created").and_then(|t| parse_time(&t)),
+            })
+        })
+        .collect()
+}
+
+pub fn stats(out: &str) -> Vec<ContainerStats> {
+    json_records(out)
+        .into_iter()
+        .filter_map(|r| {
+            let (memory_used_bytes, memory_limit_bytes) = parse_size_pair(&field(&r, "mem_usage").unwrap_or_default());
+            let (net_rx_bytes, net_tx_bytes) = parse_size_pair(&field(&r, "net_io").unwrap_or_default());
+            let (block_read_bytes, block_write_bytes) = parse_size_pair(&field(&r, "block_io").unwrap_or_default());
+            Some(ContainerStats {
+                id: field(&r, "id")?,
+                name: field(&r, "name").unwrap_or_default(),
+                cpu_percent: parse_percent(&field(&r, "cpu_percent").unwrap_or_default()),
+                memory_used_bytes,
+                memory_limit_bytes,
+                net_rx_bytes,
+                net_tx_bytes,
+                block_read_bytes,
+                block_write_bytes,
+                pids: field(&r, "pids").and_then(|p| p.parse().ok()).unwrap_or(0),
+            })
+        })
+        .collect()
+}
+
+pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
+    let r = json_records(line).into_iter().next()?;
+    Some(EngineEvent {
+        engine: EngineKind::Podman,
+        generation,
+        object_type: field(&r, "Type").unwrap_or_default(),
+        action: field(&r, "Status").unwrap_or_default(),
+        id: field(&r, "ID").or_else(|| field(&r, "Name"))?,
+        name: field(&r, "Name"),
+        time: field(&r, "Time").and_then(|t| t.parse::<i64>().ok().or_else(|| parse_time(&t))),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_documented_container_shape() {
+        let c = containers(r#"[{"Command":["sh","-c","sleep 1"],"Created":1797450804,"Id":"abc123","Image":"docker.io/library/alpine:3.21","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"},"Names":["shop-db-1"],"Ports":[{"host_ip":"","container_port":5432,"host_port":15432,"range":1,"protocol":"tcp"}],"State":"running","Status":"Up 2 minutes (healthy)"},{"Command":null,"Id":"def456","Image":"redis","Labels":null,"Names":["cache"],"Ports":null,"State":"exited","Status":"Exited (0) 1 minute ago"}]"#);
+        assert_eq!(c.len(), 2);
+        assert_eq!((c[0].name.as_str(), c[0].health, c[0].created_at), ("shop-db-1", Some(Health::Healthy), Some(1797450804)));
+        assert_eq!((c[0].ports[0].host_port, c[0].ports[0].host_ip.clone()), (Some(15432), None));
+        assert_eq!(c[0].compose_service.as_deref(), Some("db"));
+        assert_eq!(c[0].command.as_deref(), Some("sh -c sleep 1"));
+        assert!(c[1].ports.is_empty() && c[1].compose_project.is_none() && c[1].command.is_none());
+    }
+
+    #[test]
+    fn splits_references_with_registry_ports() {
+        assert_eq!(split_reference("localhost:5000/team/app:1.2"), ("localhost:5000/team/app".into(), Some("1.2".into())));
+        assert_eq!(split_reference("localhost:5000/team/app"), ("localhost:5000/team/app".into(), None));
+        let i = images(r#"[{"Id":"sha256:1","Names":["docker.io/library/alpine:3.21"],"Size":7800000,"Created":1797450804,"Containers":0}]"#);
+        assert_eq!((i[0].repository.as_deref(), i[0].tag.as_deref(), i[0].size_bytes), (Some("docker.io/library/alpine"), Some("3.21"), Some(7_800_000)));
+    }
+
+    #[test]
+    fn parses_machines_networks_stats_and_events() {
+        let m = machines(r#"[{"Name":"podman-machine-default*","Default":true,"Running":false}]"#);
+        assert_eq!(m, vec![Machine { name: "podman-machine-default".into(), running: false, default: true }]);
+
+        let n = networks(r#"[{"name":"podman","id":"2f25","driver":"bridge","created":"2026-12-16T19:52:05Z","ipv6_enabled":false,"internal":false}]"#);
+        assert!(n[0].builtin);
+
+        let s = stats(r#"[{"id":"abc","name":"web","cpu_percent":"1.50%","mem_usage":"1.2MB / 2.06GB","net_io":"1kB / 2kB","block_io":"0B / 0B","pids":"3"}]"#);
+        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids), (1.5, 1_200_000, 3));
+
+        let e = event(r#"{"ID":"abc","Image":"alpine","Name":"web","Status":"start","Time":"2026-12-17T04:09:20Z","Type":"container"}"#, 2).unwrap();
+        assert_eq!((e.action.as_str(), e.time), ("start", Some(1797480560)));
+    }
+}
