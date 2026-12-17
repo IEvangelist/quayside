@@ -311,9 +311,10 @@ export function EmptyState({ art, title, children, actions }: { art?: ReactNode;
   );
 }
 
-export function SkeletonRows({ rows = 6, label }: { rows?: number; label: string }) {
+export function SkeletonRows({ rows = 6, label, header = false }: { rows?: number; label: string; header?: boolean }) {
   return (
     <div className="table-frame" role="status" aria-label={label}>
+      {header && <div className="skeleton-header" />}
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} style={{ display: "flex", gap: "1rem", alignItems: "center", height: "var(--row)", padding: "0 0.75rem", borderTop: i ? "1px solid var(--line)" : 0 }}>
           <span className="skeleton" style={{ width: "6rem" }} />

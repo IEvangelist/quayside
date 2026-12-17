@@ -416,7 +416,7 @@ export function ContainersPage() {
 
       <div ref={frameRef} style={{ display: "grid", gap: "var(--s5)", minWidth: 0 }}>
         {isPending ? (
-          <SkeletonRows label="Loading containers" />
+          <SkeletonRows label="Loading containers" header />
         ) : error ? (
           <Banner
             tone="danger"

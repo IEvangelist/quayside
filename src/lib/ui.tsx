@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
 import { SignInDialog } from "../components/Registries";
 import { BuildDialog } from "../components/BuildDialog";
+import { PullDialog } from "../components/PullDialog";
 import { SIGN_IN_EVENT } from "./registry";
-import { ConfirmDialog, FormDialog, type ConfirmOptions } from "../components/ui";
+import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
 import { usePreferences } from "./preferences";
@@ -70,7 +70,6 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const { pull } = useActivity();
   const [pullOpen, setPullOpen] = useState(false);
   const [reference, setReference] = useState("");
-  const [pullError, setPullError] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
@@ -94,7 +93,6 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const openPull = useCallback((prefill = "") => {
     setReference(prefill);
-    setPullError(null);
     setPullOpen(true);
   }, []);
 
@@ -115,39 +113,17 @@ export function UiProvider({ children }: { children: ReactNode }) {
   return (
     <UiContext.Provider value={value}>
       {children}
-      <FormDialog
-        isOpen={pullOpen}
-        onOpenChange={setPullOpen}
-        title="Pull an Image"
-        submitLabel="Pull Image"
-        onSubmit={() => {
-          const error = validateReference(reference);
-          setPullError(error);
-          if (error || !active) return false;
-          pull(active.kind, reference.trim());
-          setActivityOpen(true);
-          return true;
-        }}
-      >
-        <TextField
-          className="field"
-          value={reference}
-          onChange={(v) => {
-            setReference(v);
-            if (pullError) setPullError(null);
+      {active && (
+        <PullDialog
+          isOpen={pullOpen}
+          initial={reference}
+          onClose={() => setPullOpen(false)}
+          onPull={(r) => {
+            pull(active.kind, r);
+            setActivityOpen(true);
           }}
-          isInvalid={!!pullError}
-          autoFocus
-          name="image-reference"
-        >
-          <Label className="field-label">Image reference</Label>
-          <Input className="input mono" placeholder="redis:8, ghcr.io/org/app:1.2…" spellCheck={false} autoComplete="off" />
-          <Text slot="description" className="field-description">
-            Leave off the tag to pull <span className="mono">latest</span>.
-          </Text>
-          <FieldError className="field-error">{pullError}</FieldError>
-        </TextField>
-      </FormDialog>
+        />
+      )}
       {active && <BuildDialog isOpen={buildOpen} onClose={() => setBuildOpen(false)} />}
       {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog

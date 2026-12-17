@@ -29,7 +29,7 @@ export function ListStates({
   children: ReactNode;
 }) {
   const { activeInfo } = useEngine();
-  if (isPending) return <SkeletonRows label={`Loading ${noun}`} />;
+  if (isPending) return <SkeletonRows label={`Loading ${noun}`} header />;
   if (error) {
     return (
       <Banner

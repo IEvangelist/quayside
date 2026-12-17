@@ -1,6 +1,7 @@
 mod chrome;
 mod commands;
 pub mod engine;
+mod hub;
 mod pty;
 mod state;
 mod streams;
@@ -43,6 +44,8 @@ pub fn run() {
             chrome::window_snap_layouts,
             commands::image_history,
             commands::disk_usage,
+            hub::hub_search,
+            hub::hub_tags,
             commands::image_push,
             commands::image_build,
             commands::image_tag,

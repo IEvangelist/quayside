@@ -221,6 +221,8 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+  hubSearch: (query: string) => call<HubRepository[]>("hub_search", { query }),
+  hubTags: (repository: string) => call<HubTag[]>("hub_tags", { repository }),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
@@ -254,6 +256,21 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export interface HubRepository {
+  name: string;
+  description: string;
+  stars: number;
+  pulls: number;
+  official: boolean;
+}
+
+export interface HubTag {
+  name: string;
+  updated: string | null;
+  sizeBytes: number | null;
+  platforms: string[];
+}
 
 export type UsageKind = "images" | "containers" | "volumes" | "buildCache";
 
