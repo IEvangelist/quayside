@@ -5153,8 +5153,8 @@ button.files-crumb[data-focus-visible] {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  margin-inline: calc(var(--s2) * -1);
-  padding-inline: var(--s2) var(--s1);
+  /* The tint stays inside the row (scroll areas would clip a bleed) and lines up with the card below. */
+  padding-inline: var(--s3) var(--s1);
   border-radius: var(--r2);
   cursor: pointer;
   user-select: none;
