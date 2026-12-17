@@ -387,9 +387,11 @@ export function ContainersPage() {
             </span>
           )}
         </div>
-        <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || prune.isPending} isPending={prune.isPending} onPress={cleanUp}>
-          Remove Stopped
-        </Button>
+        <div className="header-actions">
+          <Button icon={Eraser} variant="quiet" isDisabled={stopped === 0 || prune.isPending} isPending={prune.isPending} onPress={cleanUp}>
+            Remove Stopped
+          </Button>
+        </div>
       </header>
 
       {all.length > 0 && (

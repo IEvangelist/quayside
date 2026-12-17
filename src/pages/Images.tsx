@@ -6,7 +6,7 @@ import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
 import { RunDialog } from "../components/RunDialog";
 import { importMenu, useImageActions } from "../components/ImageActions";
-import { ActionMenu, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
+import { ActionMenu, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
 import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -181,37 +181,41 @@ export function ImagesPage() {
             </span>
           )}
         </div>
-        <ActionMenu
-          label="Clean up images"
-          actions={[
-            { id: "dangling", label: "Remove Untagged Images…", disabled: dangling === 0 },
-            { id: "unused", label: "Remove Unused Images…", danger: true },
-          ]}
-          onAction={(id) => void cleanUp(id as "dangling" | "unused")}
-          trigger={
-            <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
-              <Eraser size={16} aria-hidden="true" />
-              <span className="btn-label">Clean Up</span>
-            </AriaButton>
-          }
-        />
-        <ActionMenu
-          label="Import images"
-          actions={importMenu}
-          onAction={(id) => void (id === "load" ? imageActions.load() : imageActions.importFilesystem())}
-          trigger={
-            <AriaButton className="btn btn-quiet">
-              <FolderInput size={16} aria-hidden="true" />
-              <span className="btn-label">Import</span>
-            </AriaButton>
-          }
-        />
-        <Button icon={Hammer} onPress={openBuild}>
-          Build…
-        </Button>
-        <Button variant="primary" icon={Download} onPress={() => openPull()}>
-          Pull Image
-        </Button>
+        <div className="header-actions">
+          <ActionMenu
+            label="Clean up images"
+            actions={[
+              { id: "dangling", label: "Remove Untagged Images…", disabled: dangling === 0 },
+              { id: "unused", label: "Remove Unused Images…", danger: true },
+            ]}
+            onAction={(id) => void cleanUp(id as "dangling" | "unused")}
+            trigger={
+              <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
+                <Eraser size={16} aria-hidden="true" />
+                <span className="btn-label">Clean Up</span>
+              </AriaButton>
+            }
+          />
+          <ButtonGroup label="Get images">
+            <ActionMenu
+              label="Import images"
+              actions={importMenu}
+              onAction={(id) => void (id === "load" ? imageActions.load() : imageActions.importFilesystem())}
+              trigger={
+                <AriaButton className="btn">
+                  <FolderInput size={16} aria-hidden="true" />
+                  <span className="btn-label">Import</span>
+                </AriaButton>
+              }
+            />
+            <Button icon={Hammer} onPress={openBuild}>
+              Build…
+            </Button>
+          </ButtonGroup>
+          <Button variant="primary" icon={Download} onPress={() => openPull()}>
+            Pull Image
+          </Button>
+        </div>
       </header>
 
       {all.length > 0 && (

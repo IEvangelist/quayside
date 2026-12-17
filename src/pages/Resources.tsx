@@ -94,25 +94,27 @@ export function VolumesPage() {
           <h1>Volumes</h1>
           {data && <span className="page-meta">{pluralize(all.length, "volume")}</span>}
         </div>
-        <Button
-          variant="quiet"
-          icon={Eraser}
-          isDisabled={all.length === 0}
-          isPending={prune.isPending}
-          onPress={async () => {
-            const ok = await confirm({
-              title: "Remove unused volumes?",
-              body: "Volumes that no container uses are deleted with all of their data. This can't be undone.",
-              confirmLabel: "Delete Unused Volumes",
-            });
-            if (ok) prune.mutate();
-          }}
-        >
-          Remove Unused
-        </Button>
-        <Button variant="primary" icon={Plus} onPress={openCreate}>
-          Create Volume
-        </Button>
+        <div className="header-actions">
+          <Button
+            variant="quiet"
+            icon={Eraser}
+            isDisabled={all.length === 0}
+            isPending={prune.isPending}
+            onPress={async () => {
+              const ok = await confirm({
+                title: "Remove unused volumes?",
+                body: "Volumes that no container uses are deleted with all of their data. This can't be undone.",
+                confirmLabel: "Delete Unused Volumes",
+              });
+              if (ok) prune.mutate();
+            }}
+          >
+            Remove Unused
+          </Button>
+          <Button variant="primary" icon={Plus} onPress={openCreate}>
+            Create Volume
+          </Button>
+        </div>
       </header>
 
       {all.length > 0 && (
@@ -323,25 +325,27 @@ export function NetworksPage() {
             </span>
           )}
         </div>
-        <Button
-          variant="quiet"
-          icon={Eraser}
-          isDisabled={custom === 0}
-          isPending={prune.isPending}
-          onPress={async () => {
-            const ok = await confirm({
-              title: "Remove unused networks?",
-              body: "Custom networks that no container is connected to are removed. Built-in networks are kept.",
-              confirmLabel: "Remove Unused Networks",
-            });
-            if (ok) prune.mutate();
-          }}
-        >
-          Remove Unused
-        </Button>
-        <Button variant="primary" icon={Plus} onPress={openCreate}>
-          Create Network
-        </Button>
+        <div className="header-actions">
+          <Button
+            variant="quiet"
+            icon={Eraser}
+            isDisabled={custom === 0}
+            isPending={prune.isPending}
+            onPress={async () => {
+              const ok = await confirm({
+                title: "Remove unused networks?",
+                body: "Custom networks that no container is connected to are removed. Built-in networks are kept.",
+                confirmLabel: "Remove Unused Networks",
+              });
+              if (ok) prune.mutate();
+            }}
+          >
+            Remove Unused
+          </Button>
+          <Button variant="primary" icon={Plus} onPress={openCreate}>
+            Create Network
+          </Button>
+        </div>
       </header>
 
       {all.length > 0 && (

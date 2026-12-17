@@ -80,7 +80,7 @@ export function DiagnosticsPage() {
   const since = calls[0]?.at;
 
   return (
-    <div className="page page-measure diag">
+    <div className="page diag">
       <header className="page-header">
         <div className="page-title">
           <h1>Diagnostics</h1>
@@ -88,7 +88,7 @@ export function DiagnosticsPage() {
             {calls.length ? `${pluralize(calls.length, "call")} since ${formatDateTime(since / 1000)}${failures ? ` · ${formatCount(failures)} failed` : ""}` : "Recording"}
           </span>
         </div>
-        <div className="diag-actions">
+        <div className="header-actions">
           <Button variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
             Open Log Folder
           </Button>

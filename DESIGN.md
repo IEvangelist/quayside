@@ -165,6 +165,7 @@ Restrained: galvanized neutrals carry the whole surface; container orange is res
 **The Stencil Rule.** Uppercase tracked labels are reserved for things painted on a container: project bays, fact labels and summary sections. Never for headings, buttons or eyebrows.
 
 ## Layout
+Every page fills the content area at any width, with the sidebar expanded or collapsed; there are no fixed max widths on data pages (prose keeps a 72ch measure). Fact tiles balance their rows (3 + 2, not 4 + 1) and grow to fill each row.
 
 A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning the bottom. Pages use 20–24px gutters and a 16px vertical rhythm. Below 860px window width the sidebar collapses to a 56px icon rail with hover and focus labels. Tables drop low-priority columns (Created, then CPU/Memory, then Ports, then Image) by measured width rather than overflowing. Settings collapses its section index above the content under 44rem of page width.
 
@@ -184,6 +185,13 @@ Boxy, like the subject: 2px for micro marks (layer blocks, progress tracks, sear
 
 ### Buttons
 Default (plate with strong rule), Primary (container orange), Danger (signal red, confirmations only) and Quiet (transparent, for secondary toolbar actions). Height is 32px, or 26px for the small size. Icon-only buttons always carry an accessible name and a matching tooltip. Start and Stop glyphs are filled so they never read as checkboxes.
+
+### Header Actions
+Page and detail headers share one right-aligned cluster (`.header-actions`), with buttons 8px apart and all the same size. Left to right:
+1. Destructive actions (Remove, Delete) as quiet icon buttons with a tooltip.
+2. Secondary actions; related ones join into a `ButtonGroup` (Stop | Restart, Import | Build…, Export… | Import… | Clone…, Pull Again | More).
+3. The primary action, always rightmost, matching dialogs.
+A stopped container's primary is Start; a running one with a web port is Open in Browser.
 
 ### Chips
 **Port chips** link to `http://localhost:<port>`. Unpublished ports use a dashed border and tertiary ink.

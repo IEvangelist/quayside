@@ -81,7 +81,7 @@ export function StoragePage() {
   );
 
   return (
-    <div className="page page-measure">
+    <div className="page">
       <header className="page-header">
         <div className="page-title">
           <h1>Storage</h1>
@@ -91,9 +91,11 @@ export function StoragePage() {
             </span>
           )}
         </div>
-        <Button variant="quiet" icon={RefreshCw} isPending={usage.isRefetching} onPress={() => void usage.refetch()}>
-          Refresh
-        </Button>
+        <div className="header-actions">
+          <Button variant="quiet" icon={RefreshCw} isPending={usage.isRefetching} onPress={() => void usage.refetch()}>
+            Refresh
+          </Button>
+        </div>
       </header>
 
       {usage.isPending ? (

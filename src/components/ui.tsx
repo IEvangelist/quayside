@@ -125,6 +125,15 @@ export function ActionMenu({
   );
 }
 
+/** Related actions joined into one control, like Stop | Restart. */
+export function ButtonGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="btn-group">
+      {children}
+    </div>
+  );
+}
+
 export function SearchFilter({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <SearchField className="search" aria-label={label} value={value} onChange={onChange} data-empty={value === "" || undefined}>

@@ -1,5 +1,5 @@
 import { Check, Copy, ExternalLink, Globe, type LucideIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
@@ -29,9 +29,40 @@ export function MetaItem({ children, title }: { children: ReactNode; title?: str
   );
 }
 
+/** Smallest comfortable tile, in rem; wide tiles take two slots. */
+const FACT_MIN_REM = 14;
+
+/** How many slots each row should hold so rows come out even (3 + 2, not 4 + 1). */
+export function balancedSlots(slots: number, fit: number) {
+  if (slots <= 0 || fit <= 0) return 1;
+  const rows = Math.ceil(slots / Math.max(1, fit));
+  return Math.max(1, Math.ceil(slots / rows));
+}
+
 export function Facts({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDListElement>(null);
+  const [fit, setFit] = useState(0);
+  const slots = Children.toArray(children)
+    .filter(isValidElement)
+    .reduce((n, child) => n + ((child.props as { wide?: boolean }).wide ? 2 : 1), 0);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      setFit(Math.max(1, Math.floor((el.clientWidth + gap) / (FACT_MIN_REM * rem + gap))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const perRow = balancedSlots(slots, fit || slots);
   return (
-    <dl className="facts" aria-label={label}>
+    <dl ref={ref} className="facts" aria-label={label} style={{ "--fact-cols": perRow } as CSSProperties}>
       {children}
     </dl>
   );

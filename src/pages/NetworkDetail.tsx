@@ -8,7 +8,7 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { JsonView } from "../components/Inspect";
 import { Lamp } from "../components/status";
-import { Banner, Button, EmptyState, FormDialog, SkeletonRows } from "../components/ui";
+import { Banner, Button, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
@@ -182,12 +182,10 @@ export function NetworkDetailPage() {
           }
           actions={
             <>
-              <Button variant="primary" icon={Plug} isDisabled={fixed} onPress={() => setConnecting(true)}>
-                Connect a Container…
-              </Button>
-              <Button
+              <IconButton
                 icon={Trash}
-                variant="quiet"
+                label={`Remove network ${name}`}
+                tooltip={network.builtin ? "Built-in networks can't be removed" : "Remove network"}
                 isDisabled={network.builtin}
                 onPress={async () => {
                   const ok = await confirm({
@@ -197,8 +195,9 @@ export function NetworkDetailPage() {
                   });
                   if (ok) remove.mutate({ id: name, name }, { onSuccess: () => navigate("/networks") });
                 }}
-              >
-                Remove
+              />
+              <Button variant="primary" icon={Plug} isDisabled={fixed} onPress={() => setConnecting(true)}>
+                Connect a Container…
               </Button>
             </>
           }
@@ -207,9 +206,9 @@ export function NetworkDetailPage() {
           <Fact icon={Route} label="Subnet" wide={(summary?.subnets.length ?? 0) > 1}>
             {summary?.subnets.length ? (
               summary.subnets.map((s) => (
-                <span key={s.subnet} className="mono" style={{ display: "block" }}>
-                  {s.subnet}
-                  {s.gateway && <span className="subtle"> via {s.gateway}</span>}
+                <span key={s.subnet} className="mono subnet">
+                  <span>{s.subnet}</span>
+                  {s.gateway && <span className="subnet-gateway">via {s.gateway}</span>}
                 </span>
               ))
             ) : (

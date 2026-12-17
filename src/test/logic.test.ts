@@ -3,6 +3,7 @@ import { mergeLogLines } from "../components/LogViewer";
 import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
+import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
@@ -186,5 +187,14 @@ describe("operationStats", () => {
   });
   it("formats durations for scanning", () => {
     expect([formatDuration(68), formatDuration(2054), formatDuration(12_340), formatDuration(125_000)]).toEqual(["68 ms", "2.05 s", "12.3 s", "2m 05s"]);
+  });
+});
+describe("balancedSlots", () => {
+  it("evens out rows instead of leaving an orphan", () => {
+    expect(balancedSlots(5, 4)).toBe(3); // 3 + 2, not 4 + 1
+    expect(balancedSlots(5, 5)).toBe(5);
+    expect(balancedSlots(6, 4)).toBe(3); // 3 + 3
+    expect(balancedSlots(7, 3)).toBe(3); // 3 + 3 + 1 is unavoidable at this width
+    expect(balancedSlots(4, 10)).toBe(4);
   });
 });

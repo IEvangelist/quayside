@@ -11,7 +11,7 @@ import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/D
 import { FileBrowser } from "../components/Files";
 import { JsonView } from "../components/Inspect";
 import { Lamp } from "../components/status";
-import { Banner, Button, EmptyState, FormDialog, SkeletonRows } from "../components/ui";
+import { Banner, Button, ButtonGroup, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
@@ -167,18 +167,10 @@ export function VolumeDetailPage() {
           }
           actions={
             <>
-              <Button icon={Download} onPress={() => void exportVolume()}>
-                Export…
-              </Button>
-              <Button icon={Upload} onPress={() => void importVolume()}>
-                Import…
-              </Button>
-              <Button icon={Copy} onPress={() => setCloning(name)}>
-                Clone…
-              </Button>
-              <Button
+              <IconButton
                 icon={Trash}
-                variant="quiet"
+                label={`Delete volume ${name}`}
+                tooltip="Delete volume"
                 onPress={async () => {
                   const ok = await confirm({
                     title: `Delete volume ${name}?`,
@@ -189,9 +181,18 @@ export function VolumeDetailPage() {
                   });
                   if (ok) remove.mutate({ id: name, name }, { onSuccess: () => navigate("/volumes") });
                 }}
-              >
-                Delete
-              </Button>
+              />
+              <ButtonGroup label="Volume data">
+                <Button icon={Download} onPress={() => void exportVolume()}>
+                  Export…
+                </Button>
+                <Button icon={Upload} onPress={() => void importVolume()}>
+                  Import…
+                </Button>
+                <Button icon={Copy} onPress={() => setCloning(name)}>
+                  Clone…
+                </Button>
+              </ButtonGroup>
             </>
           }
         />

@@ -13,7 +13,7 @@ import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../c
 import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { restartPolicyLabel, specFromContainer, summarizeContainer } from "../lib/inspect";
 import { RunDialog, type EditTarget } from "../components/RunDialog";
-import { Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
 import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, type StatsSample } from "../lib/queries";
@@ -200,33 +200,10 @@ export function ContainerDetailPage() {
         }
         actions={
           <>
-            {browserUrl && (
-              <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
-                Open in Browser
-              </Button>
-            )}
-            <Button
-              variant={active || browserUrl ? "default" : "primary"}
-              icon={active ? StopIcon : PlayIcon}
-              isPending={pending && (action.variables?.action === "stop" || action.variables?.action === "start")}
-              onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
-            >
-              {active ? "Stop" : "Start"}
-            </Button>
-            <Button
-              icon={RotateCw}
-              isDisabled={!active}
-              isPending={pending && action.variables?.action === "restart"}
-              onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
-            >
-              Restart
-            </Button>
-            <Button icon={Pencil} variant="quiet" isDisabled={!canEdit} onPress={() => openEditor()}>
-              Edit…
-            </Button>
-            <Button
+            <IconButton
               icon={Trash}
-              variant="quiet"
+              label={`Remove ${container.name}`}
+              tooltip="Remove container"
               onPress={async () => {
                 const ok = await confirm({
                   title: `Remove ${container.name}?`,
@@ -239,9 +216,42 @@ export function ContainerDetailPage() {
                   remove.mutate({ id: container.id, name: container.name, force: active }, { onSuccess: () => navigate("/containers") });
                 }
               }}
-            >
-              Remove
+            />
+            <Button icon={Pencil} isDisabled={!canEdit} onPress={() => openEditor()}>
+              Edit…
             </Button>
+            {active ? (
+              <ButtonGroup label="Lifecycle">
+                <Button
+                  icon={StopIcon}
+                  isPending={pending && action.variables?.action === "stop"}
+                  onPress={() => action.mutate({ id: container.id, name: container.name, action: "stop" })}
+                >
+                  Stop
+                </Button>
+                <Button
+                  icon={RotateCw}
+                  isPending={pending && action.variables?.action === "restart"}
+                  onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
+                >
+                  Restart
+                </Button>
+              </ButtonGroup>
+            ) : (
+              <Button
+                variant="primary"
+                icon={PlayIcon}
+                isPending={pending && action.variables?.action === "start"}
+                onPress={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
+              >
+                Start
+              </Button>
+            )}
+            {active && browserUrl && (
+              <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
+                Open in Browser
+              </Button>
+            )}
           </>
         }
       />

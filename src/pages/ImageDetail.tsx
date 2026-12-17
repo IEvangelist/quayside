@@ -29,7 +29,7 @@ import { JsonView } from "../components/Inspect";
 import { RunDialog } from "../components/RunDialog";
 import { useImageActions } from "../components/ImageActions";
 import { containerLamp, IdCode, Lamp } from "../components/status";
-import { ActionMenu, Banner, Button, EmptyState, PlayIcon, SkeletonRows } from "../components/ui";
+import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows } from "../components/ui";
 import { api, supportOf, type Container, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -214,28 +214,10 @@ export function ImageDetailPage() {
           }
           actions={
             <>
-              <Button variant="primary" icon={PlayIcon} onPress={() => setRunning(reference)}>
-                Run…
-              </Button>
-              {tagged && (
-                <Button icon={RefreshCw} onPress={() => pull(engine, tagged)}>
-                  Pull Again
-                </Button>
-              )}
-              <ActionMenu
-                label="More image actions"
-                actions={imageActions.menuFor(tagged)}
-                onAction={(id) => imageActions.handle(id, tagged)}
-                trigger={
-                  <AriaButton className="btn btn-quiet" aria-label="More image actions">
-                    <Ellipsis size={16} aria-hidden="true" />
-                    <span className="btn-label">More</span>
-                  </AriaButton>
-                }
-              />
-              <Button
+              <IconButton
                 icon={Trash}
-                variant="quiet"
+                label={`Remove ${tagged ?? "this image"}`}
+                tooltip="Remove image"
                 onPress={async () => {
                   const ok = await confirm({
                     title: `Remove ${tagged ?? "this image"}?`,
@@ -246,8 +228,27 @@ export function ImageDetailPage() {
                   });
                   if (ok) remove.mutate({ id: reference, name: tagged ?? shortId(image.id) }, { onSuccess: () => navigate("/images") });
                 }}
-              >
-                Remove
+              />
+              <ButtonGroup label="Image actions">
+                {tagged && (
+                  <Button icon={RefreshCw} onPress={() => pull(engine, tagged)}>
+                    Pull Again
+                  </Button>
+                )}
+                <ActionMenu
+                  label="More image actions"
+                  actions={imageActions.menuFor(tagged)}
+                  onAction={(id) => imageActions.handle(id, tagged)}
+                  trigger={
+                    <AriaButton className="btn" aria-label="More image actions">
+                      <Ellipsis size={16} aria-hidden="true" />
+                      <span className="btn-label">More</span>
+                    </AriaButton>
+                  }
+                />
+              </ButtonGroup>
+              <Button variant="primary" icon={PlayIcon} onPress={() => setRunning(reference)}>
+                Run…
               </Button>
             </>
           }
