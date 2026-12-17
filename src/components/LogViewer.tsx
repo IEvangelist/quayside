@@ -98,6 +98,8 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
     setStream("connecting");
     setStreamError(null);
     const tail = session === 0 ? INITIAL_TAIL : 0;
+    // Streams only deliver batches when there's output, so a quiet container would look stuck.
+    const settle = window.setTimeout(() => !disposed && setStream((s) => (s === "connecting" ? "live" : s)), 1500);
     api
       .followLogs(engine, containerId, tail, jobId, (batch) => {
         if (disposed) return;
@@ -113,6 +115,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
       });
     return () => {
       disposed = true;
+      window.clearTimeout(settle);
       void api.cancelJob(jobId);
     };
   }, [engine, containerId, session]);

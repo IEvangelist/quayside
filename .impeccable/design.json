@@ -23,7 +23,7 @@
     },
     "shadows": [
       {
-        "purpose": "Tables, data plates, engine plate.",
+        "purpose": "Tables, fact tiles, engine plate.",
         "name": "plate",
         "value": "0 1px 2px light-dark(rgb(16 24 32 / 0.06), rgb(0 0 0 / 0.3))"
       },
@@ -109,7 +109,7 @@
       },
       {
         "name": "The Stencil Rule",
-        "body": "Uppercase tracked labels only for Compose bays and data-plate fields.",
+        "body": "Uppercase tracked labels only for Compose bays, fact-tile labels and summary sections.",
         "section": "typography"
       }
     ],

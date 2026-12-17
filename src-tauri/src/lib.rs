@@ -41,6 +41,7 @@ pub fn run() {
             commands::logs_follow,
             commands::job_cancel,
             chrome::window_snap_layouts,
+            commands::image_history,
             commands::container_files,
             commands::container_copy_from,
             commands::container_copy_to,

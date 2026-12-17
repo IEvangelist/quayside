@@ -1,0 +1,128 @@
+import { Check, Copy, ExternalLink, Globe, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Button as AriaButton } from "react-aria-components";
+import type { PortBinding } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { openPort, portUrl } from "./status";
+import { IconButton } from "./ui";
+
+/** Title, one-line status and actions for a detail page. */
+export function DetailHeader({ title, status, actions }: { title: ReactNode; status?: ReactNode; actions?: ReactNode }) {
+  return (
+    <header className="detail-hero">
+      <div className="detail-hero-text">
+        <h1 translate="no">{title}</h1>
+        {status && <div className="detail-meta">{status}</div>}
+      </div>
+      {actions && <div className="detail-actions">{actions}</div>}
+    </header>
+  );
+}
+
+/** Separates items in a `DetailHeader` status line. */
+export function MetaItem({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span className="meta-item" title={title}>
+      {children}
+    </span>
+  );
+}
+
+export function Facts({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <dl className="facts" aria-label={label}>
+      {children}
+    </dl>
+  );
+}
+
+export function Fact({ icon: Icon, label, children, wide = false, action }: { icon: LucideIcon; label: string; children: ReactNode; wide?: boolean; action?: ReactNode }) {
+  return (
+    <div className="fact" data-wide={wide || undefined} data-action={action ? true : undefined}>
+      <dt>
+        <span className="fact-icon" aria-hidden="true">
+          <Icon size={16} />
+        </span>
+        {label}
+      </dt>
+      <dd>
+        {children}
+        {action && <span className="fact-action">{action}</span>}
+      </dd>
+    </div>
+  );
+}
+
+export function CopyButton({ value, label }: { value: string; label: string }) {
+  const { notify } = useActivity();
+  const [copied, setCopied] = useState(false);
+  return (
+    <IconButton
+      size="sm"
+      icon={copied ? Check : Copy}
+      label={label}
+      onPress={async () => {
+        await navigator.clipboard.writeText(value);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1400);
+        notify({ tone: "ok", title: label.replace(/^Copy/, "Copied") }, "info");
+      }}
+    />
+  );
+}
+
+function hostLabel(p: PortBinding) {
+  const ip = p.hostIp;
+  const host = !ip || ip === "0.0.0.0" || ip === "::" || ip === "127.0.0.1" ? "localhost" : ip.includes(":") ? `[${ip}]` : ip;
+  return `${host}:${p.hostPort}`;
+}
+
+/**
+ * Published ports as single-line endpoint pills. Running TCP ports open in the browser; anything
+ * else explains why it can't.
+ */
+export function Endpoints({ ports, running }: { ports: PortBinding[]; running: boolean }) {
+  if (ports.length === 0) return <span className="subtle">No ports published</span>;
+  const unique = ports.filter((p, i) => ports.findIndex((q) => q.hostPort === p.hostPort && q.containerPort === p.containerPort && q.protocol === p.protocol) === i);
+  return (
+    <ul className="endpoints">
+      {unique.map((p) => {
+        const key = `${p.hostIp}-${p.hostPort}-${p.containerPort}-${p.protocol}`;
+        const target = `${p.containerPort}/${p.protocol}`;
+        const url = portUrl(p);
+        if (p.hostPort == null) {
+          return (
+            <li key={key} className="endpoint" data-state="unpublished" title="Exposed by the image but not published to this computer">
+              <span className="endpoint-host mono">{target}</span>
+              <span className="endpoint-target">not published</span>
+            </li>
+          );
+        }
+        const body = (
+          <>
+            <Globe size={14} className="endpoint-icon" aria-hidden="true" />
+            <span className="endpoint-host mono">{hostLabel(p)}</span>
+            <span className="endpoint-target mono" aria-label={`to container port ${target}`}>
+              → {target}
+            </span>
+          </>
+        );
+        if (!url || !running) {
+          return (
+            <li key={key} className="endpoint" data-state="idle" title={running ? `${p.protocol.toUpperCase()} port, not a web address` : "Start the container to open this port"}>
+              {body}
+            </li>
+          );
+        }
+        return (
+          <li key={key}>
+            <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)} aria-label={`Open ${url} in your browser (container port ${target})`}>
+              {body}
+              <ExternalLink size={14} className="endpoint-go" aria-hidden="true" />
+            </AriaButton>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

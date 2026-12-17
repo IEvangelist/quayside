@@ -2,6 +2,7 @@ pub mod cli;
 mod docker;
 pub mod error;
 pub mod files;
+pub mod images;
 pub mod model;
 pub mod parse;
 mod podman;
@@ -189,7 +190,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         }
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
-    vec![Capability { feature: "containers.pause", support: pause }]
+    vec![Capability { feature: "containers.pause", support: pause }, Capability { feature: "images.history", support: images::history_support(kind) }]
 }
 
 /// WSL Containers and Docker Engine share Docker's CLI shape and Go-template JSON output.

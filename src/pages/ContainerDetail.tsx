@@ -1,4 +1,5 @@
-import { ExternalLink, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Boxes, ExternalLink, Gauge, Hash, Layers, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { useMemo } from "react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -8,7 +9,9 @@ import { ContainerTerminal } from "../components/Terminal";
 import { ContainerFiles } from "../components/Files";
 import { ContainerSummary } from "../components/ContainerSummary";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
-import { containerLamp, IdCode, Lamp, openPort, Ports, portUrl, statusText } from "../components/status";
+import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../components/status";
+import { CopyButton, DetailHeader, Endpoints, Fact, Facts, MetaItem } from "../components/DetailLayout";
+import { restartPolicyLabel, summarizeContainer } from "../lib/inspect";
 import { Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -110,6 +113,8 @@ export function ContainerDetailPage() {
   const container = data?.find((c) => c.id === id || c.id.startsWith(id) || c.name === id);
   const tab = params.get("tab") ?? "logs";
   const focus = useDetailFocus();
+  const inspect = useInspect("container", container?.id);
+  const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
 
   if (isPending) {
     return (
@@ -168,97 +173,106 @@ export function ContainerDetailPage() {
 
       <Collapsible collapsed={focus.expanded}>
 
-      <header className="detail-head">
-        <div className="detail-title">
-          <h1 translate="no">{container.name}</h1>
-          <Lamp spec={containerLamp(container)} />
-        </div>
-        {browserUrl && (
-          <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
-            Open in Browser
-          </Button>
-        )}
-        <Button
-          variant={active || browserUrl ? "default" : "primary"}
-          icon={active ? StopIcon : PlayIcon}
-          isPending={pending && (action.variables?.action === "stop" || action.variables?.action === "start")}
-          onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
-        >
-          {active ? "Stop" : "Start"}
-        </Button>
-        <Button
-          icon={RotateCw}
-          isDisabled={!active}
-          isPending={pending && action.variables?.action === "restart"}
-          onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
-        >
-          Restart
-        </Button>
-        <Button
-          icon={Trash}
-          variant="quiet"
-          onPress={async () => {
-            const ok = await confirm({
-              title: `Remove ${container.name}?`,
-              body: active
-                ? "It's running. Berth stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
-                : "The container and its writable layer are deleted. Named volumes and the image are kept.",
-              confirmLabel: active ? "Stop and Remove" : "Remove Container",
-            });
-            if (ok) {
-              remove.mutate({ id: container.id, name: container.name, force: active }, { onSuccess: () => navigate("/containers") });
-            }
-          }}
-        >
-          Remove
-        </Button>
-      </header>
+      <DetailHeader
+        title={container.name}
+        status={
+          <>
+            <Lamp spec={containerLamp(container)} />
+            {statusText(container.status) && <MetaItem>{statusText(container.status)}</MetaItem>}
+            <MetaItem title={formatDateTime(container.createdAt)}>Created {formatRelative(container.createdAt)}</MetaItem>
+          </>
+        }
+        actions={
+          <>
+            {browserUrl && (
+              <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
+                Open in Browser
+              </Button>
+            )}
+            <Button
+              variant={active || browserUrl ? "default" : "primary"}
+              icon={active ? StopIcon : PlayIcon}
+              isPending={pending && (action.variables?.action === "stop" || action.variables?.action === "start")}
+              onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
+            >
+              {active ? "Stop" : "Start"}
+            </Button>
+            <Button
+              icon={RotateCw}
+              isDisabled={!active}
+              isPending={pending && action.variables?.action === "restart"}
+              onPress={() => action.mutate({ id: container.id, name: container.name, action: "restart" })}
+            >
+              Restart
+            </Button>
+            <Button
+              icon={Trash}
+              variant="quiet"
+              onPress={async () => {
+                const ok = await confirm({
+                  title: `Remove ${container.name}?`,
+                  body: active
+                    ? "It's running. Berth stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
+                    : "The container and its writable layer are deleted. Named volumes and the image are kept.",
+                  confirmLabel: active ? "Stop and Remove" : "Remove Container",
+                });
+                if (ok) {
+                  remove.mutate({ id: container.id, name: container.name, force: active }, { onSuccess: () => navigate("/containers") });
+                }
+              }}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      />
 
-      <dl className="plate">
-        <div className="plate-field">
-          <dt className="stencil">Image</dt>
-          <dd className="mono" translate="no">
+      <Facts label={`About ${container.name}`}>
+        <Fact icon={Layers} label="Image">
+          <Link className="link mono" href={`/images/${encodeURIComponent(container.image)}`}>
             {container.image}
-          </dd>
-        </div>
-        <div className="plate-field">
-          <dt className="stencil">ID</dt>
-          <dd>
-            <IdCode id={container.id} />
-          </dd>
-        </div>
-        <div className="plate-field plate-field-ports">
-          <dt className="stencil">Ports</dt>
-          <dd>
-            <Ports ports={container.ports} max={8} running={container.state === "running"} detailed />
-          </dd>
-        </div>
-        <div className="plate-field">
-          <dt className="stencil">Created</dt>
-          <dd title={formatDateTime(container.createdAt)}>{formatRelative(container.createdAt)}</dd>
-        </div>
-        <div className="plate-field">
-          <dt className="stencil">Status</dt>
-          <dd>{statusText(container.status) || "—"}</dd>
-        </div>
-        {container.composeProject && (
-          <div className="plate-field">
-            <dt className="stencil">Compose</dt>
-            <dd translate="no">
-              {container.composeProject}
-              {container.composeService ? ` / ${container.composeService}` : ""}
-            </dd>
-          </div>
-        )}
-        {container.command && (
-          <div className="plate-field plate-field-wide">
-            <dt className="stencil">Command</dt>
-            <dd className="mono clamp-2" translate="no" title={container.command}>
+          </Link>
+        </Fact>
+        <Fact icon={Plug} label="Endpoints" wide>
+          <Endpoints ports={container.ports} running={container.state === "running"} />
+        </Fact>
+        <Fact icon={SquareTerminal} label="Command" wide={(container.command?.length ?? 0) > 48}>
+          {container.command ? (
+            <code className="mono clamp-2" translate="no" title={container.command}>
               {container.command}
-            </dd>
-          </div>
+            </code>
+          ) : (
+            <span className="subtle">Image default</span>
+          )}
+        </Fact>
+        <Fact icon={Hash} label="Container ID" action={<CopyButton value={container.id} label="Copy container ID" />}>
+          <IdCode id={container.id} />
+        </Fact>
+        <Fact icon={RefreshCcw} label="Restart policy">
+          {summary ? (restartPolicyLabel[summary.restartPolicy] ?? summary.restartPolicy) : <span className="skeleton" style={{ width: "8rem" }} />}
+        </Fact>
+        <Fact icon={Gauge} label="Limits">
+          {summary ? (
+            summary.cpus || summary.memoryBytes ? (
+              [summary.cpus ? `${Number(summary.cpus.toFixed(2))} ${summary.cpus === 1 ? "CPU" : "CPUs"}` : null, summary.memoryBytes ? formatBytes(summary.memoryBytes) : null]
+                .filter(Boolean)
+                .join(" · ")
+            ) : (
+              <span className="subtle">No limits</span>
+            )
+          ) : (
+            <span className="skeleton" style={{ width: "6rem" }} />
+          )}
+        </Fact>
+        {container.composeProject && (
+          <Fact icon={Boxes} label="Compose">
+            <span translate="no">
+              {container.composeProject}
+              {container.composeService ? <span className="subtle"> / {container.composeService}</span> : null}
+            </span>
+          </Fact>
         )}
-      </dl>
+      </Facts>
       </Collapsible>
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams((p) => (p.set("tab", String(key)), p), { replace: true })}>

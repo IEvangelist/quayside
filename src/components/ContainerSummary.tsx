@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import { Link } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { restartPolicyLabel, summarizeContainer } from "../lib/inspect";
+import { restartPolicyLabel, summarizeContainer, type EnvEntry } from "../lib/inspect";
 import { Button, IconButton } from "./ui";
 
-function Section({ title, count, actions, children }: { title: string; count?: number; actions?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, count, actions, children }: { title: string; count?: number; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="summary-section" aria-label={title}>
       <header className="summary-head">
@@ -34,16 +34,8 @@ const MASK = "••••••••";
 
 export function ContainerSummary({ inspect }: { inspect: unknown }) {
   const s = useMemo(() => summarizeContainer(inspect), [inspect]);
-  const { notify } = useActivity();
-  const [reveal, setReveal] = useState(false);
-  const hasSensitive = s.env.some((e) => e.sensitive);
   const started = unixSeconds(s.startedAt);
   const finished = unixSeconds(s.finishedAt);
-
-  const copy = async (text: string, what: string) => {
-    await navigator.clipboard.writeText(text);
-    notify({ tone: "ok", title: `Copied ${what}` }, "info");
-  };
 
   const runtime: [string, React.ReactNode][] = [
     ["Command", s.command ? <code className="mono">{s.command}</code> : "Image default"],
@@ -77,39 +69,7 @@ export function ContainerSummary({ inspect }: { inspect: unknown }) {
         </dl>
       </Section>
 
-      <Section
-        title="Environment"
-        count={s.env.length}
-        actions={
-          hasSensitive && (
-            <Button size="sm" variant="quiet" icon={reveal ? EyeOff : Eye} onPress={() => setReveal((v) => !v)}>
-              {reveal ? "Hide Secrets" : "Show Secrets"}
-            </Button>
-          )
-        }
-      >
-        {s.env.length === 0 ? (
-          <Empty>No environment variables.</Empty>
-        ) : (
-          <table className="kv">
-            <tbody>
-              {s.env.map((e) => (
-                <tr key={e.key}>
-                  <th scope="row" className="mono" translate="no">
-                    {e.key}
-                  </th>
-                  <td className="mono" translate="no">
-                    {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
-                  </td>
-                  <td className="kv-action">
-                    <IconButton size="sm" icon={Copy} label={`Copy ${e.key}`} onPress={() => void copy(`${e.key}=${e.value}`, e.key)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
+      <EnvSection env={s.env} />
 
       <Section title="Mounts" count={s.mounts.length}>
         {s.mounts.length === 0 ? (
@@ -195,26 +155,77 @@ export function ContainerSummary({ inspect }: { inspect: unknown }) {
         )}
       </Section>
 
-      <Section title="Labels" count={s.labels.length}>
-        {s.labels.length === 0 ? (
-          <Empty>No labels.</Empty>
-        ) : (
-          <table className="kv">
-            <tbody>
-              {s.labels.map((l) => (
-                <tr key={l.key}>
-                  <th scope="row" className="mono" translate="no">
-                    {l.key}
-                  </th>
-                  <td className="mono" translate="no">
-                    {l.value || <span className="muted">(empty)</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
+      <LabelsSection labels={s.labels} />
     </div>
+  );
+}
+
+export function EnvSection({ env }: { env: EnvEntry[] }) {
+  const { notify } = useActivity();
+  const [reveal, setReveal] = useState(false);
+  const hasSensitive = env.some((e) => e.sensitive);
+  const copy = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text);
+    notify({ tone: "ok", title: `Copied ${what}` }, "info");
+  };
+  return (
+    <Section
+      title="Environment"
+      count={env.length}
+      actions={
+        hasSensitive && (
+          <Button size="sm" variant="quiet" icon={reveal ? EyeOff : Eye} onPress={() => setReveal((v) => !v)}>
+            {reveal ? "Hide Secrets" : "Show Secrets"}
+          </Button>
+        )
+      }
+    >
+      {env.length === 0 ? (
+        <Empty>No environment variables.</Empty>
+      ) : (
+        <table className="kv">
+          <tbody>
+            {env.map((e) => (
+              <tr key={e.key}>
+                <th scope="row" className="mono" translate="no">
+                  {e.key}
+                </th>
+                <td className="mono" translate="no">
+                  {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
+                </td>
+                <td className="kv-action">
+                  <IconButton size="sm" icon={Copy} label={`Copy ${e.key}`} onPress={() => void copy(`${e.key}=${e.value}`, e.key)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Section>
+  );
+}
+
+export function LabelsSection({ labels }: { labels: { key: string; value: string }[] }) {
+  return (
+    <Section title="Labels" count={labels.length}>
+      {labels.length === 0 ? (
+        <Empty>No labels.</Empty>
+      ) : (
+        <table className="kv">
+          <tbody>
+            {labels.map((l) => (
+              <tr key={l.key}>
+                <th scope="row" className="mono" translate="no">
+                  {l.key}
+                </th>
+                <td className="mono" translate="no">
+                  {l.value || <span className="muted">(empty)</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Section>
   );
 }

@@ -249,3 +249,8 @@ pub async fn container_copy_to(state: State<'_, AppState>, engine: EngineKind, i
 pub async fn container_file_delete(state: State<'_, AppState>, engine: EngineKind, id: String, path: String) -> EngineResult<()> {
     state.backend_for(engine)?.delete_file(&id, &path).await
 }
+
+#[tauri::command]
+pub async fn image_history(state: State<'_, AppState>, engine: EngineKind, reference: String) -> EngineResult<Vec<engine::images::HistoryEntry>> {
+    state.backend_for(engine)?.image_history(&reference).await
+}

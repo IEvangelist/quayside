@@ -193,6 +193,7 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+  imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
   listFiles: (engine: EngineKind, id: string, path: string) => call<FileEntry[]>("container_files", { engine, id, path }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
@@ -207,6 +208,13 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export interface HistoryEntry {
+  createdBy: string;
+  sizeBytes: number | null;
+  createdAt: string | null;
+  comment: string;
+}
 
 export interface FileEntry {
   name: string;

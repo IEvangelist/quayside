@@ -108,15 +108,14 @@ export function openPort(url: string) {
 
 /**
  * Published ports as links to `localhost`. Only a running container gets links; a stopped one
- * lists its ports as plain text because nothing is listening. `detailed` spells out the full URL
- * and the container port, for the container's data plate.
+ * lists its ports as plain text because nothing is listening.
  */
-export function Ports({ ports, max = 3, running = true, detailed = false }: { ports: PortBinding[]; max?: number; running?: boolean; detailed?: boolean }) {
+export function Ports({ ports, max = 3, running = true }: { ports: PortBinding[]; max?: number; running?: boolean }) {
   if (ports.length === 0) return <span className="subtle">—</span>;
   const shown = ports.slice(0, max);
   const rest = ports.length - shown.length;
   return (
-    <span className={detailed ? "port-list port-list-detailed" : "port-list"}>
+    <span className="port-list">
       {shown.map((p) => {
         const key = `${p.hostPort}-${p.containerPort}-${p.protocol}`;
         if (p.hostPort == null) {
@@ -132,7 +131,7 @@ export function Ports({ ports, max = 3, running = true, detailed = false }: { po
         if (!url || !running) {
           return (
             <span key={key} className="port" title={`Host port ${p.hostPort} → container port ${target}`}>
-              {detailed ? `${host} → ${target}` : `${p.hostPort}:${p.containerPort}${p.protocol === "tcp" ? "" : `/${p.protocol}`}`}
+              {`${p.hostPort}:${p.containerPort}${p.protocol === "tcp" ? "" : `/${p.protocol}`}`}
             </span>
           );
         }
@@ -148,8 +147,7 @@ export function Ports({ ports, max = 3, running = true, detailed = false }: { po
             aria-label={`Open ${url} in your browser (container port ${p.containerPort})`}
             title={`Open ${url} (container port ${target})`}
           >
-            <span>{detailed ? url : host}</span>
-            {detailed && <span className="port-target">→ {target}</span>}
+            <span>{host}</span>
             <ExternalLink size={12} aria-hidden="true" />
           </a>
         );

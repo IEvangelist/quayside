@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Column, type ColumnProps, type SortDescriptor } from "react-aria-components";
 import { useSearchParams } from "react-router";
@@ -72,8 +72,10 @@ export function SortableColumn({ children, className, ...props }: ColumnProps & 
           {allowsSorting &&
             (sortDirection === "descending" ? (
               <ArrowDown className="column-sort" size={12} aria-hidden="true" />
-            ) : (
+            ) : sortDirection === "ascending" ? (
               <ArrowUp className="column-sort" size={12} aria-hidden="true" />
+            ) : (
+              <ArrowUpDown className="column-sort" size={12} aria-hidden="true" />
             ))}
         </span>
       )}

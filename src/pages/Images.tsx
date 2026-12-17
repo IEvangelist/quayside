@@ -1,6 +1,6 @@
 import { Copy, Download, Ellipsis, Eraser, RefreshCw, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button as AriaButton, Cell, Row, Table, TableBody, TableHeader } from "react-aria-components";
+import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
@@ -12,12 +12,20 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
 import { useImages, usePrune, useRemove } from "../lib/queries";
+import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
 
 const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
 const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
 
-type ColumnId = "name" | "id" | "size" | "created" | "used" | "actions";
+type ColumnId = "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
+
+/** Splits a registry host (ghcr.io/, localhost:5000/) off a repository so the name scans first. */
+export function splitRegistry(repository: string): [string, string] {
+  const slash = repository.indexOf("/");
+  const first = slash > 0 ? repository.slice(0, slash) : "";
+  return first && (first.includes(".") || first.includes(":") || first === "localhost") ? [`${first}/`, repository.slice(slash + 1)] : ["", repository];
+}
 
 export function ImagesPage() {
   const { data, isPending, error, refetch, isRefetching } = useImages();
@@ -26,6 +34,7 @@ export function ImagesPage() {
   const { openPull, confirm } = useUi();
   const { pull, notify } = useActivity();
   const remove = useRemove("image");
+  const navigate = useNavigate();
   const pruneDangling = usePrune("danglingImages");
   const pruneUnused = usePrune("unusedImages");
   const list = useListState<ColumnId>({ sort: "name" });
@@ -41,7 +50,8 @@ export function ImagesPage() {
     () =>
       [
         { id: "name" as const, label: "Image", min: 0, className: "" },
-        { id: "id" as const, label: "ID", min: 720, className: "col-id" },
+        { id: "tag" as const, label: "Tag", min: 0, className: "col-tag" },
+        { id: "id" as const, label: "ID", min: 1000, className: "col-id" },
         { id: "size" as const, label: "Size", min: 0, className: "col-size" },
         { id: "created" as const, label: "Created", min: 860, className: "col-created" },
         { id: "used" as const, label: "In Use", min: 600, className: "col-size" },
@@ -57,7 +67,8 @@ export function ImagesPage() {
         matches(list.query, i.repository, i.tag, i.id),
     );
     return sortBy(filtered, list.sort, {
-      name: (i) => displayName(i),
+      name: (i) => i.repository ?? "\uffff",
+      tag: (i) => i.tag,
       id: (i) => i.id,
       size: (i) => i.sizeBytes,
       created: (i) => i.createdAt,
@@ -186,7 +197,16 @@ export function ImagesPage() {
           }
         >
           <div className="table-frame">
-            <Table aria-label="Images" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+            <Table
+              aria-label="Images"
+              className="table"
+              sortDescriptor={list.sort}
+              onSortChange={list.setSort}
+              onRowAction={(key) => {
+                const i = all.find((x) => x.id === key);
+                if (i) navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}`);
+              }}
+            >
               <TableHeader columns={columns}>
                 {(col) => (
                   <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
@@ -202,12 +222,33 @@ export function ImagesPage() {
                         case "name":
                           return (
                             <Cell textValue={displayName(i)}>
-                              <span className="cell-primary">
-                                <span className={i.repository ? "cell-title mono" : "cell-title subtle"} translate="no" title={displayName(i)}>
-                                  {i.repository ?? "Untagged"}
+                              <Link
+                                className={i.repository ? "cell-title cell-link image-name" : "cell-title cell-link subtle"}
+                                href={`/images/${encodeURIComponent(reference(i) ?? i.id)}`}
+                                translate="no"
+                                aria-label={`View details for ${displayName(i)}`}
+                              >
+                                {i.repository ? (
+                                  <>
+                                    <span className="image-registry" title={displayName(i)}>{splitRegistry(i.repository)[0]}</span>
+                                    {splitRegistry(i.repository)[1]}
+                                  </>
+                                ) : (
+                                  "Untagged"
+                                )}
+                              </Link>
+                            </Cell>
+                          );
+                        case "tag":
+                          return (
+                            <Cell textValue={i.tag ?? "none"}>
+                              {i.tag ? (
+                                <span className="tag-chip mono" translate="no" title={i.tag}>
+                                  {i.tag}
                                 </span>
-                                <span className="cell-sub mono">{i.tag ?? "no tag"}</span>
-                              </span>
+                              ) : (
+                                <span className="subtle">—</span>
+                              )}
                             </Cell>
                           );
                         case "id":

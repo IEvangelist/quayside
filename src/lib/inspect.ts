@@ -143,3 +143,72 @@ export const restartPolicyLabel: Record<string, string> = {
   "unless-stopped": "Restart unless stopped",
   "on-failure": "Restart on failure",
 };
+
+export interface ImageSummary {
+  id: string;
+  tags: string[];
+  digest: string | null;
+  platform: string | null;
+  createdAt: string | null;
+  sizeBytes: number | null;
+  entrypoint: string | null;
+  command: string | null;
+  workingDir: string | null;
+  user: string | null;
+  exposedPorts: string[];
+  volumes: string[];
+  env: EnvEntry[];
+  labels: { key: string; value: string }[];
+  layers: string[];
+  description: string | null;
+  version: string | null;
+  source: string | null;
+  authors: string | null;
+  baseImage: string | null;
+  license: string | null;
+}
+
+export function summarizeImage(raw: unknown): ImageSummary {
+  const root = obj(raw);
+  const config = obj(root.Config);
+  const labels = Object.entries(obj(config.Labels))
+    .map(([key, value]) => ({ key, value: String(value ?? "").trim() }))
+    .sort((a, b) => a.key.localeCompare(b.key));
+  const label = (...keys: string[]) => keys.map((k) => labels.find((l) => l.key === k)?.value).find((v) => v) ?? null;
+  const url = label("org.opencontainers.image.source", "org.opencontainers.image.url");
+  const arch = str(root.Architecture);
+  const variant = str(root.Variant);
+  const argvText = (v: unknown) => {
+    const a = strings(v);
+    return a.length ? a.map(quote).join(" ") : null;
+  };
+  return {
+    id: str(root.Id) ?? "",
+    tags: strings(root.RepoTags),
+    digest: strings(root.RepoDigests)[0]?.split("@")[1] ?? null,
+    platform: str(root.Os) && arch ? `${root.Os}/${arch}${variant ? `/${variant}` : ""}` : null,
+    createdAt: time(root.Created),
+    sizeBytes: num(root.Size),
+    entrypoint: argvText(config.Entrypoint),
+    command: argvText(config.Cmd),
+    workingDir: str(config.WorkingDir),
+    user: str(config.User),
+    exposedPorts: Object.keys(obj(config.ExposedPorts)).sort((a, b) => parseInt(a) - parseInt(b)),
+    volumes: Object.keys(obj(config.Volumes)),
+    env: strings(config.Env)
+      .map((line) => {
+        const i = line.indexOf("=");
+        const key = i === -1 ? line : line.slice(0, i);
+        return { key, value: i === -1 ? "" : line.slice(i + 1), sensitive: SENSITIVE.test(key) };
+      })
+      .sort((a, b) => a.key.localeCompare(b.key)),
+    labels,
+    layers: strings(obj(root.RootFS).Layers),
+    description: label("org.opencontainers.image.description", "description"),
+    version: label("org.opencontainers.image.version", "version"),
+    source: url && /^https?:\/\//.test(url) ? url : null,
+    authors: label("org.opencontainers.image.authors", "maintainer"),
+    baseImage: label("org.opencontainers.image.base.name"),
+    license: label("org.opencontainers.image.licenses"),
+  };
+}

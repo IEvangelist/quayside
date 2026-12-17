@@ -4,7 +4,7 @@ import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
 import type { LogLine, PullProgress } from "../lib/api";
 import { formatBytes, pluralize, shortId } from "../lib/format";
-import { summarizeContainer } from "../lib/inspect";
+import { summarizeContainer, summarizeImage } from "../lib/inspect";
 import { sortBy } from "../lib/list";
 import { validateReference } from "../lib/ui";
 
@@ -120,5 +120,29 @@ describe("summarizeContainer", () => {
     expect(s.mounts[0]).toMatchObject({ volume: null, readOnly: true });
     expect(s.command).toBeNull();
     expect(s.restartPolicy).toBe("no");
+  });
+});
+describe("summarizeImage", () => {
+  it("reads config, OCI labels and layers", () => {
+    const s = summarizeImage({
+      Id: "sha256:abc",
+      Architecture: "amd64",
+      Os: "linux",
+      RepoTags: ["ghcr.io/x/api:latest"],
+      RepoDigests: ["ghcr.io/x/api@sha256:def"],
+      Config: {
+        Entrypoint: ["dotnet", "/app/Api.dll"],
+        ExposedPorts: { "8080/tcp": {}, "443/tcp": {} },
+        Labels: { "org.opencontainers.image.url": "\n  https://github.com/x/api\n ", "org.opencontainers.image.description": "An API." },
+      },
+      RootFS: { Layers: ["sha256:1", "sha256:2"] },
+    });
+    expect(s.platform).toBe("linux/amd64");
+    expect(s.digest).toBe("sha256:def");
+    expect(s.entrypoint).toBe("dotnet /app/Api.dll");
+    expect(s.exposedPorts).toEqual(["443/tcp", "8080/tcp"]);
+    expect(s.source).toBe("https://github.com/x/api");
+    expect(s.description).toBe("An API.");
+    expect(s.layers).toHaveLength(2);
   });
 });

@@ -16,6 +16,7 @@ import { useShortcuts } from "./lib/shortcuts";
 import { useUi } from "./lib/ui";
 import { ContainerDetailPage } from "./pages/ContainerDetail";
 import { ContainersPage } from "./pages/Containers";
+import { ImageDetailPage } from "./pages/ImageDetail";
 import { ImagesPage } from "./pages/Images";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { SettingsPage } from "./pages/Settings";
@@ -24,6 +25,7 @@ import { WelcomePage } from "./pages/Welcome";
 const titles: [RegExp, string][] = [
   [/^\/containers\/.+/, "Container"],
   [/^\/containers/, "Containers"],
+  [/^\/images\/.+/, "Image"],
   [/^\/images/, "Images"],
   [/^\/volumes/, "Volumes"],
   [/^\/networks/, "Networks"],
@@ -155,6 +157,7 @@ function Workspace() {
           <Route path="/containers" element={<ContainersPage />} />
           <Route path="/containers/:id" element={<ContainerDetailPage />} />
           <Route path="/images" element={<ImagesPage />} />
+          <Route path="/images/:ref" element={<ImageDetailPage />} />
           <Route path="/volumes" element={<VolumesPage />} />
           <Route path="/networks" element={<NetworksPage />} />
           <Route path="/settings" element={<SettingsPage />} />

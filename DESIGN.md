@@ -120,7 +120,7 @@ components:
 
 ## Overview
 
-Berth is a working tool for developers who switch in from an editor, check what's running, act and leave. The world is a shipping yard, read quietly. Containers are marked so their state is legible at a glance. IDs are stenciled in grouped blocks, detail headers are ruled data plates, and the only illustration is a hairline elevation of an intermodal container. Everything else stays out of the way: one system UI family, galvanized cool neutrals, and a single container-stock accent.
+Berth is a working tool for developers who switch in from an editor, check what's running, act and leave. The world is a shipping yard, read quietly. Containers are marked so their state is legible at a glance. IDs are stenciled in grouped blocks, detail pages read like a manifest of fact tiles, and the only illustration is a hairline elevation of an intermodal container. Everything else stays out of the way: one system UI family, galvanized cool neutrals, and a single container-stock accent.
 
 The surface is Operate mode. Familiar affordances (sidebar, sortable tables, status bar, command palette) beat novelty. Brand lives in precise details: stencil labels, lamp shapes, grouped codes, the layer-block pull progress.
 
@@ -139,7 +139,7 @@ Restrained: galvanized neutrals carry the whole surface; container orange is res
 ### Neutral
 - **Galvanized Canvas** (`galvanized-canvas`): the main content field.
 - **Galvanized Chrome** (`galvanized-chrome`): the cooler second layer for the sidebar, status bar, table headers and toolbars.
-- **Plate** (`plate`): raised surfaces such as tables, data plates, popovers and dialogs.
+- **Plate** (`plate`): raised surfaces such as tables, fact tiles, popovers and dialogs.
 - **Ink, Ink Secondary, Ink Tertiary**: three text steps, all at 4.5:1 or better on every surface.
 
 ### Named Rules
@@ -158,11 +158,11 @@ Restrained: galvanized neutrals carry the whole surface; container orange is res
 - **Section title** (600, 1rem): settings sections, dialog titles, empty-state titles.
 - **Body** (400, 0.875rem, 1.45): everything else; tables use the same size.
 - **Label** (600, 0.8125rem): field labels.
-- **Stencil** (700, 0.75rem, 0.08em tracking, uppercase): Compose project names and data-plate field names only.
+- **Stencil** (700, 0.75rem, 0.08em tracking, uppercase): Compose project names, fact-tile labels and summary section names only.
 - **Code** (350, 0.8125rem, 0.02em): IDs are shown as 12 characters in groups of four.
 
 ### Named Rules
-**The Stencil Rule.** Uppercase tracked labels are reserved for things painted on a container: project bays and plate fields. Never for headings, buttons or eyebrows.
+**The Stencil Rule.** Uppercase tracked labels are reserved for things painted on a container: project bays, fact labels and summary sections. Never for headings, buttons or eyebrows.
 
 ## Layout
 
@@ -173,7 +173,7 @@ A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning
 Flat by default. Plates get a 1px hairline and a barely-there shadow; only floating layers (popovers, menus, dialogs, toasts) get a real offset shadow. Forced colors removes all shadows.
 
 ### Shadow Vocabulary
-- **Plate** (`0 1px 2px` at 6% ink): tables, data plates, engine plate.
+- **Plate** (`0 1px 2px` at 6% ink): tables, fact tiles, engine plate.
 - **Pop** (`0 10px 28px -8px` plus `0 2px 6px -2px`): popovers, menus, dialogs, toasts, the Jump to Latest button.
 
 ## Shapes
@@ -194,8 +194,8 @@ Default (plate with strong rule), Primary (container orange), Danger (signal red
 ### Navigation
 The sidebar holds the engine plate, nav links with counts, and Settings pinned at the bottom. The current nav link takes the accent tint, with an accent-colored icon.
 
-### Data Plate
-The container detail header is a ruled `dl` grid. Field names are set in stencil; values are body or code.
+### Detail Header and Fact Tiles
+Detail pages open with a hero: the name, one status line (lamp, then dot-separated facts such as uptime, size and age) and actions on the right. Below it, a dense, responsive `dl` grid of fact tiles: a neutral 32px icon well, a stencil label, and a body or code value, with an optional copy action. Long values truncate with the full text on hover, and wide facts (endpoints, long commands) span two columns. Published ports render as single-line endpoint pills (`localhost:18089 → 80/tcp`) that open in the browser while the container runs; exposed-but-unpublished ports are dashed. In focus mode the hero and tiles fold away so the active tab fills the page below the breadcrumb.
 
 ### Layer Blocks (signature)
 Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
