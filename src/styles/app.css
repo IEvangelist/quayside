@@ -2023,6 +2023,11 @@ a.port:hover {
   border-radius: var(--r1);
 }
 
+/* The tab set itself never shows a ring; its tabs and panel content have their own. */
+.tabs[data-focus-visible] {
+  outline: none;
+}
+
 .tab-panel:is([hidden], [data-inert]) {
   display: none;
 }
@@ -6367,4 +6372,153 @@ button.step-row[data-focus-visible] {
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
+}
+
+/* ───────────── Explore ───────────── */
+
+.explore-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+}
+
+.explore-search {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.explore-search .search {
+  width: min(36rem, 100%);
+}
+
+.explore-search .search .input {
+  height: 2.5rem;
+  font-size: var(--text-md);
+}
+
+.explore-status {
+  font-size: var(--text-xs);
+}
+
+.explore-heading {
+  margin: 0 0 var(--s3);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.explore-start {
+  display: grid;
+  gap: var(--s2);
+}
+
+.explore-start p {
+  margin: 0;
+}
+
+.repo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--s3);
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.repo-grid[data-stale] {
+  opacity: 0.6;
+}
+
+.repo-card {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+  outline: none;
+  transition: border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.repo-card[data-hovered] {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+
+.repo-card[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.repo-card.skeleton {
+  min-height: 6.5rem;
+}
+
+.repo-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.repo-card-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-official {
+  flex: none;
+  color: var(--accent);
+}
+
+.repo-card-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.repo-card-stats {
+  display: flex;
+  gap: var(--s3);
+  margin-top: auto;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.repo-card-stats svg {
+  vertical-align: -1px;
+}
+
+.repo-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.repo-lede {
+  max-width: 80ch;
+  margin: calc(-1 * var(--s2)) 0 var(--s4);
+  color: var(--ink-2);
+}
+
+.repo-readme {
+  padding: var(--s2) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.repo-readme .preview-markdown {
+  max-width: 88ch;
+}
+
+:root[data-motion="reduced"] .repo-card {
+  transition: none;
 }

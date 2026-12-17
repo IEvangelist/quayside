@@ -246,6 +246,7 @@ export const api = {
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
+  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
@@ -321,6 +322,20 @@ export interface EngineResources {
   hostCpus: number;
   hostMemoryBytes: number | null;
   location: string | null;
+}
+
+/** What a registry says about a repository. */
+export interface RepoInfo {
+  name: string;
+  registry: string;
+  description: string;
+  readme: string | null;
+  stars: number | null;
+  pulls: number | null;
+  updated: string | null;
+  publisher: string | null;
+  official: boolean;
+  url: string | null;
 }
 
 export interface GhcrListing {

@@ -234,6 +234,12 @@ A Compose project is an app. Apps come from Compose's container labels (so `dock
 - Actions run as Activity jobs without opening the panel. While one runs, the status line shows the action and its latest step, and the controls wait.
 - Remove takes containers and networks; volumes keep their data unless removed explicitly. Drop a compose.yaml or folder on the Apps page to open it.
 
+### Explore
+Explore (sidebar footer) browses public registries in the page; the Pull dialog stays the quick path.
+- Tabs for Docker Hub, Quay, Microsoft and GitHub. The search box has focus on arrival; before you type, each registry shows popular repositories as cards. GitHub has no search, so it takes a user or organization and explains the `gh` scope it needs when it can't list packages.
+- Results are cards: name, official badge, two lines of description, stars and pulls. Stale results dim while a new search runs.
+- A repository page shows its publisher, stars, pulls and last update, whether it's already pulled, a link to the registry's page, the README rendered safely, and a Tags table (size, platforms, updated) with Pull, Run and Copy Reference.
+
 ### Builds
 Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
 - The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.

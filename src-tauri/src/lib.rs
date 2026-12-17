@@ -57,6 +57,7 @@ pub fn run() {
             commands::engine_restart,
             hub::image_search,
             hub::image_tags,
+            hub::repository_info,
             hub::ghcr_browse,
             telemetry::diagnostics_calls,
             telemetry::diagnostics_export,

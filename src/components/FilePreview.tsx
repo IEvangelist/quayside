@@ -105,7 +105,8 @@ export function CodeView({ text, lang, mark }: { text: string; lang: string | un
   );
 }
 
-function MarkdownView({ text }: { text: string }) {
+/** Sanitized, rendered Markdown; links open in the browser. */
+export function MarkdownView({ text }: { text: string }) {
   const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false, gfm: true }) as string, { USE_PROFILES: { html: true } }), [text]);
   return (
     <div

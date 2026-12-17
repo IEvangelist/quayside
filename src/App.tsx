@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -20,6 +20,7 @@ import { ImageDetailPage } from "./pages/ImageDetail";
 import { ImagesPage } from "./pages/Images";
 import { BuildDetailPage, BuildsPage } from "./pages/Builds";
 import { AppDetailPage, AppsPage } from "./pages/Apps";
+import { ExplorePage, ExploreRepoPage } from "./pages/Explore";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { DiagnosticsPage } from "./pages/Diagnostics";
 import { SettingsPage } from "./pages/Settings";
@@ -118,6 +119,7 @@ function ShellSkeleton() {
         <ul className="nav">{skeletonNav.map(item)}</ul>
         <span className="nav-spacer" />
         <ul className="nav">
+          {item({ icon: Telescope, label: "Explore", to: "/explore" })}
           {item({ icon: Stethoscope, label: "Diagnostics", to: "/diagnostics" })}
           {item({ icon: Settings, label: "Settings", to: "/settings" })}
           <li>
@@ -173,6 +175,7 @@ function Sidebar() {
       </ul>
       <span className="nav-spacer" />
       <ul className="nav">
+        <NavItem to="/explore" icon={Telescope} label="Explore" />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
         <li>
@@ -289,6 +292,8 @@ function Workspace() {
           <Route path="/images/:ref" element={<ImageDetailPage />} />
           <Route path="/apps" element={<AppsPage />} />
           <Route path="/apps/:name" element={<AppDetailPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/explore/repo" element={<ExploreRepoPage />} />
           <Route path="/builds" element={<BuildsPage />} />
           <Route path="/builds/:id" element={<BuildDetailPage />} />
           <Route path="/volumes" element={<VolumesPage />} />

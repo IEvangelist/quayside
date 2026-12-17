@@ -134,9 +134,21 @@ export function ButtonGroup({ label, children }: { label: string; children: Reac
   );
 }
 
-export function SearchFilter({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder: string }) {
+export function SearchFilter({
+  label,
+  value,
+  onChange,
+  placeholder,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+}) {
   return (
-    <SearchField className="search" aria-label={label} value={value} onChange={onChange} data-empty={value === "" || undefined}>
+    <SearchField className="search" aria-label={label} value={value} onChange={onChange} autoFocus={autoFocus} data-empty={value === "" || undefined}>
       <Search className="search-icon" size={14} aria-hidden="true" />
       <Input className="input" placeholder={placeholder} spellCheck={false} autoComplete="off" />
       <AriaButton className="btn btn-icon btn-quiet btn-sm search-clear" aria-label="Clear search">

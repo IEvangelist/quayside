@@ -494,6 +494,162 @@ pub async fn ghcr_browse(owner: String) -> EngineResult<GhcrListing> {
         s => Err(EngineError::Command { message: format!("GitHub couldn't list packages ({s})."), detail: None }),
     }
 }
+// ───────────── Repository details ─────────────
+
+/// What a registry says about a repository, for its page in Explore.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoInfo {
+    pub name: String,
+    pub registry: String,
+    pub description: String,
+    /// The repository's README in Markdown, when the registry has one.
+    pub readme: Option<String>,
+    pub stars: Option<u64>,
+    pub pulls: Option<u64>,
+    pub updated: Option<String>,
+    pub publisher: Option<String>,
+    pub official: bool,
+    /// The repository's page on the registry's website.
+    pub url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct HubRepo {
+    #[serde(default)]
+    namespace: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    full_description: Option<String>,
+    #[serde(default)]
+    star_count: Option<u64>,
+    #[serde(default)]
+    pull_count: Option<u64>,
+    #[serde(default)]
+    last_updated: Option<String>,
+}
+
+pub fn hub_info(name: &str, page: &str) -> Option<RepoInfo> {
+    let r: HubRepo = serde_json::from_str(page).ok()?;
+    let official = r.namespace == "library";
+    let short = name.strip_prefix("library/").unwrap_or(name);
+    Some(RepoInfo {
+        name: short.to_string(),
+        registry: "Docker Hub".into(),
+        description: r.description.unwrap_or_default().trim().to_string(),
+        readme: r.full_description.filter(|d| !d.trim().is_empty()),
+        stars: r.star_count,
+        pulls: r.pull_count,
+        updated: r.last_updated,
+        publisher: Some(if official { "Docker Official Image".into() } else { r.namespace.clone() }),
+        official,
+        url: Some(if official { format!("https://hub.docker.com/_/{short}") } else { format!("https://hub.docker.com/r/{name}") }),
+    })
+}
+
+#[derive(Deserialize)]
+struct QuayRepoInfo {
+    #[serde(default)]
+    namespace: String,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+pub fn quay_info(name: &str, page: &str) -> Option<RepoInfo> {
+    let r: QuayRepoInfo = serde_json::from_str(page).ok()?;
+    let readme = r.description.filter(|d| !d.trim().is_empty());
+    // Quay keeps one Markdown description; its first line is the summary.
+    let description = readme
+        .as_deref()
+        .and_then(|d| d.lines().map(|l| l.trim().trim_start_matches('#').trim()).find(|l| !l.is_empty()))
+        .unwrap_or_default()
+        .to_string();
+    Some(RepoInfo {
+        name: format!("quay.io/{name}"),
+        registry: "Quay".into(),
+        description,
+        readme,
+        publisher: Some(r.namespace),
+        url: Some(format!("https://quay.io/repository/{name}")),
+        ..Default::default()
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct McrDetails {
+    #[serde(default)]
+    short_description: Option<String>,
+    #[serde(default)]
+    readme: Option<String>,
+    #[serde(default)]
+    publisher: Option<String>,
+    /// A number, or display text such as "106.4M+".
+    #[serde(default)]
+    total_pull_count: Option<serde_json::Value>,
+    #[serde(default)]
+    last_modified_date: Option<String>,
+}
+
+pub fn mcr_info(name: &str, page: &str) -> Option<RepoInfo> {
+    let r: McrDetails = serde_json::from_str(page).ok()?;
+    Some(RepoInfo {
+        name: format!("mcr.microsoft.com/{name}"),
+        registry: "Microsoft Artifact Registry".into(),
+        description: r.short_description.unwrap_or_default().trim().to_string(),
+        readme: r.readme.filter(|d| !d.trim().is_empty()),
+        pulls: r.total_pull_count.as_ref().and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(parse_compact))),
+        updated: r.last_modified_date,
+        publisher: r.publisher,
+        official: true,
+        url: Some(format!("https://mcr.microsoft.com/artifact/mar/{name}")),
+        ..Default::default()
+    })
+}
+
+/// "106.4M+" → 106400000.
+pub fn parse_compact(text: &str) -> Option<u64> {
+    let t = text.trim().trim_end_matches('+').replace(',', "");
+    let (number, factor) = match t.chars().last()? {
+        'K' | 'k' => (&t[..t.len() - 1], 1e3),
+        'M' | 'm' => (&t[..t.len() - 1], 1e6),
+        'B' | 'b' => (&t[..t.len() - 1], 1e9),
+        _ => (t.as_str(), 1.0),
+    };
+    number.trim().parse::<f64>().ok().map(|n| (n * factor).round() as u64)
+}
+
+/// Details for a repository on Docker Hub, Quay, Microsoft's registry or GHCR. Registries without a
+/// details API still get a page: their name, registry and a link.
+#[tauri::command]
+pub async fn repository_info(repository: String) -> EngineResult<RepoInfo> {
+    let repository = repository.trim().trim_end_matches('/');
+    if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:".contains(c)) {
+        return Err(EngineError::InvalidInput("That isn't a repository name.".into()));
+    }
+    let (host, path) = match repository.split_once('/') {
+        Some((first, rest)) if first.contains('.') || first.contains(':') || first == "localhost" => (first, rest.to_string()),
+        _ => ("docker.io", repository.to_string()),
+    };
+    let info = match host {
+        "docker.io" | "index.docker.io" => {
+            let path = if path.contains('/') { path.clone() } else { format!("library/{path}") };
+            fetch_text(format!("{HUB}/repositories/{path}/"), &[]).await.and_then(|p| hub_info(&path, &p))
+        }
+        "quay.io" => fetch_text(format!("{QUAY}/api/v1/repository/{path}"), &[]).await.and_then(|p| quay_info(&path, &p)),
+        "mcr.microsoft.com" => fetch_text(format!("{MCR}/api/v1/catalog/{path}/details"), &[("reg", "mar")]).await.and_then(|p| mcr_info(&path, &p)),
+        _ => None,
+    };
+    Ok(info.unwrap_or_else(|| {
+        let url = match host {
+            "ghcr.io" => path.split_once('/').map(|(owner, pkg)| format!("https://github.com/{owner}?tab=packages&q={pkg}")),
+            _ => None,
+        };
+        RepoInfo { name: repository.to_string(), registry: if host == "ghcr.io" { "GitHub".into() } else { host.to_string() }, url, ..Default::default() }
+    }))
+}
+
 // ───────────── Commands ─────────────
 
 fn client() -> EngineResult<reqwest::Client> {
@@ -710,5 +866,20 @@ mod tests {
         );
         assert_eq!(token_url(r#"Bearer realm="http://evil/token""#), None);
         assert_eq!(token_url("Basic realm=\"x\""), None);
+    }
+    #[test]
+    fn repository_details() {
+        let hub = hub_info("library/redis", r##"{"namespace":"library","description":" Fast. ","full_description":"# Redis","star_count":5,"pull_count":9,"last_updated":"2026-12-11T06:06:50Z"}"##).unwrap();
+        assert_eq!((hub.name.as_str(), hub.official, hub.url.as_deref()), ("redis", true, Some("https://hub.docker.com/_/redis")));
+        assert_eq!(hub.description, "Fast.");
+        let user = hub_info("bitnami/redis", r#"{"namespace":"bitnami","full_description":""}"#).unwrap();
+        assert_eq!((user.readme, user.url.as_deref()), (None, Some("https://hub.docker.com/r/bitnami/redis")));
+        let quay = quay_info("prometheus/prometheus", r##"{"namespace":"prometheus","description":"\n# Prometheus\n\nMonitoring."}"##).unwrap();
+        assert_eq!((quay.name.as_str(), quay.description.as_str()), ("quay.io/prometheus/prometheus", "Prometheus"));
+        let mcr = mcr_info("dotnet/sdk", r###"{"shortDescription":"SDK","readme":"## About","publisher":"Microsoft","totalPullCount":42}"###).unwrap();
+        assert_eq!((mcr.name.as_str(), mcr.pulls, mcr.publisher.as_deref()), ("mcr.microsoft.com/dotnet/sdk", Some(42), Some("Microsoft")));
+        let text = mcr_info("dotnet/sdk", r#"{"totalPullCount":"106.4M+"}"#).unwrap();
+        assert_eq!(text.pulls, Some(106_400_000));
+        assert_eq!(parse_compact("1,234"), Some(1234));
     }
 }
