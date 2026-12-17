@@ -193,6 +193,11 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+  listFiles: (engine: EngineKind, id: string, path: string) => call<FileEntry[]>("container_files", { engine, id, path }),
+  copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
+    call<void>("container_copy_from", { engine, id, path, destination, isDir }),
+  copyTo: (engine: EngineKind, id: string, source: string, directory: string) => call<void>("container_copy_to", { engine, id, source, directory }),
+  deleteFile: (engine: EngineKind, id: string, path: string) => call<void>("container_file_delete", { engine, id, path }),
   terminalOpen: (engine: EngineKind, id: string, sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => {
     const channel = new Channel<TerminalEvent>();
     channel.onmessage = onEvent;
@@ -202,6 +207,15 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export interface FileEntry {
+  name: string;
+  kind: "file" | "directory" | "link" | "other";
+  isDir: boolean;
+  size: number;
+  modified: number | null;
+  mode: string;
+}
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
 

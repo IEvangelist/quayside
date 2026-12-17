@@ -2,8 +2,8 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicU64, Ordering},
         Mutex, RwLock,
+        atomic::{AtomicU64, Ordering},
     },
 };
 
@@ -13,9 +13,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::{
+        Backend,
         error::{EngineError, EngineResult},
         model::EngineKind,
-        Backend,
     },
     streams,
 };
@@ -45,13 +45,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(settings_path: PathBuf) -> Self {
-        Self {
-            active: RwLock::new(None),
-            generation: AtomicU64::new(0),
-            jobs: Mutex::new(HashMap::new()),
-            events: Mutex::new(None),
-            settings_path,
-        }
+        Self { active: RwLock::new(None), generation: AtomicU64::new(0), jobs: Mutex::new(HashMap::new()), events: Mutex::new(None), settings_path }
     }
 
     pub fn active(&self) -> Option<ActiveEngine> {
@@ -86,10 +80,7 @@ impl AppState {
     }
 
     pub fn saved_engine(&self) -> Option<EngineKind> {
-        std::fs::read_to_string(&self.settings_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
-            .and_then(|s| s.engine)
+        std::fs::read_to_string(&self.settings_path).ok().and_then(|s| serde_json::from_str::<Settings>(&s).ok()).and_then(|s| s.engine)
     }
 
     fn save(&self, engine: Option<EngineKind>) {

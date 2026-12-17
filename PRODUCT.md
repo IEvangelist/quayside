@@ -6,15 +6,15 @@
 
 web
 
-Tauri 2 desktop app rendered in WebView2 on Windows. Native window chrome, system tray and Windows notifications; everything inside the window is web UI.
+Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux are planned ports.
 
 ## Users
 
-Developers on Windows who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. *(Assumed: individual developers on their own machines; team policy and enterprise fleet management are out of scope until confirmed.)*
+Developers on Windows, macOS and Linux who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. *(Assumed: individual developers on their own machines; team policy and enterprise fleet management are out of scope until confirmed.)*
 
 ## Product Purpose
 
-A Docker Desktop replacement for Windows that runs Linux containers on the user's choice of WSL Containers (`wslc`), Docker Engine (without Docker Desktop) or Podman Machine. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
+A cross-platform Docker Desktop replacement that runs Linux containers on the user's choice of engine: WSL Containers (`wslc`, Windows), Docker Engine (without Docker Desktop) or Podman. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
 
 ## Positioning
 
@@ -22,7 +22,7 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 
 ## Operating Context
 
-- Used alongside VS Code, Windows Terminal, the Docker/Podman CLIs, Compose files and browsers pointed at `localhost` ports.
+- Used alongside VS Code, the OS terminal, the Docker/Podman CLIs, Compose files and browsers pointed at `localhost` ports.
 - Sessions are short and frequent: glance at state, open logs, restart, open a port, clean up disk.
 - Long operations (pulls, builds, machine setup) run in the background while the user keeps working.
 - Keyboard-heavy users; many run multiple monitors, narrow side-docked windows and high-contrast or scaled displays.
@@ -37,7 +37,7 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 
 ## Brand Commitments
 
-None confirmed. "Berth" is a working name. *(Assumed: no affiliation styling; the product should feel at home on Windows 11 without imitating Microsoft or Docker branding.)*
+None confirmed. "Berth" is a working name. *(Assumed: no affiliation styling; the product should feel at home on each OS (Windows 11, macOS, GNOME/KDE) without imitating Microsoft, Apple or Docker branding.)*
 
 ## Evidence on Hand
 
@@ -53,4 +53,4 @@ Real engine output captured from WSL Containers 3.1.0 is in `src-tauri/src/engin
 
 ## Accessibility & Inclusion
 
-WCAG 2.2 AA minimum. Full keyboard operation, Narrator support, Windows high-contrast (forced colors), 200% text scaling, reduced motion, and status never conveyed by color alone.
+WCAG 2.2 AA minimum. Full keyboard operation, screen-reader support (Narrator, VoiceOver, Orca), high contrast (forced colors), 200% text scaling, reduced motion, and status never conveyed by color alone.

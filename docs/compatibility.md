@@ -25,7 +25,10 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Container DNS | Yes | Built | Unverified | `nslookup github.com` from a container |
 | Health checks | Yes | Built | Built | `--health-cmd` reported as healthy and starting |
 | `exec -d` returns immediately | No (blocks) | Unverified | Unverified | Spike: `wslc exec -d` didn't return within 15 s |
-| Interactive exec terminal | Not yet | Not yet | Not yet | The ConPTY plumbing exists (`src-tauri/src/pty.rs`); it needs an xterm.js view |
+| Interactive exec terminal | Yes | Built | Built | `exec -it <id> sh -c 'bash or sh'` in a pseudo-console with xterm.js; resize, exit codes and tab switching verified |
+| Browse container files | Yes | Built | Built | `exec` runs a POSIX `stat` listing; images without `sh` show an explanation |
+| Download and upload files and folders | Yes | Built | Built | `cp` both ways; folder downloads need a trailing separator on WSLc |
+| Delete container files | Yes | Built | Built | `exec rm -rf -- <path>`, confirmed by name; `/` is refused |
 | Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
 | Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 

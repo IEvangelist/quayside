@@ -11,6 +11,7 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -40,6 +41,10 @@ pub fn run() {
             commands::logs_follow,
             commands::job_cancel,
             chrome::window_snap_layouts,
+            commands::container_files,
+            commands::container_copy_from,
+            commands::container_copy_to,
+            commands::container_file_delete,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

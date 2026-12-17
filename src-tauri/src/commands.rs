@@ -1,17 +1,16 @@
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{AppHandle, State, ipc::Channel};
 
 use crate::{
     engine::{
-        self,
+        self, ContainerAction, ObjectType, PruneTarget, RunSpec,
         error::{EngineError, EngineResult},
         model::*,
         parse::{apply_pull_line, split_log_timestamp, strip_ansi},
-        ContainerAction, ObjectType, PruneTarget, RunSpec,
     },
-    state::{choose_engine, ActiveEngine, AppState},
-    streams::{stream_lines, Signal},
+    state::{ActiveEngine, AppState, choose_engine},
+    streams::{Signal, stream_lines},
 };
 
 #[derive(Serialize)]
@@ -22,11 +21,7 @@ pub struct Bootstrap {
 }
 
 async fn detect_all() -> Vec<engine::Detection> {
-    let (wslc, docker, podman) = tokio::join!(
-        engine::detect(EngineKind::Wslc),
-        engine::detect(EngineKind::Docker),
-        engine::detect(EngineKind::Podman)
-    );
+    let (wslc, docker, podman) = tokio::join!(engine::detect(EngineKind::Wslc), engine::detect(EngineKind::Docker), engine::detect(EngineKind::Podman));
     vec![wslc, docker, podman]
 }
 
@@ -61,22 +56,16 @@ pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: Eng
 
 /// Starts a stopped engine or creates its machine. Only ever invoked from an explicit user action.
 #[tauri::command]
-pub async fn engine_prepare(
-    state: State<'_, AppState>,
-    kind: EngineKind,
-    job_id: String,
-    on_output: Channel<String>,
-) -> EngineResult<EngineInfo> {
+pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id: String, on_output: Channel<String>) -> EngineResult<EngineInfo> {
     let detection = engine::detect(kind).await;
-    let backend = detection.backend().ok_or_else(|| EngineError::NotReady {
-        engine: kind.display_name().into(),
-        detail: "Not installed.".into(),
-    })?;
+    let backend = detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })?;
     let args = match &detection.state {
         EngineState::Stopped { machine, .. } => backend.args_start(machine)?,
         EngineState::SetupRequired { .. } => backend.args_setup()?,
         EngineState::Ready { .. } => return Ok(detection.info()),
-        _ => return Err(EngineError::Unsupported(format!("{} can't be prepared from here.", kind.display_name()))),
+        _ => {
+            return Err(EngineError::Unsupported(format!("{} can't be prepared from here.", kind.display_name())));
+        }
     };
     let token = state.start_job(&job_id)?;
     let result = stream_lines(&backend.exe, &args, token, |signal| {
@@ -232,4 +221,31 @@ pub async fn logs_follow(
 #[tauri::command]
 pub fn job_cancel(state: State<'_, AppState>, job_id: String) -> bool {
     state.cancel_job(&job_id)
+}
+
+#[tauri::command]
+pub async fn container_files(state: State<'_, AppState>, engine: EngineKind, id: String, path: String) -> EngineResult<Vec<engine::files::FileEntry>> {
+    state.backend_for(engine)?.list_files(&id, &path).await
+}
+
+#[tauri::command]
+pub async fn container_copy_from(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    id: String,
+    path: String,
+    destination: String,
+    is_dir: bool,
+) -> EngineResult<()> {
+    state.backend_for(engine)?.copy_from(&id, &path, &destination, is_dir).await
+}
+
+#[tauri::command]
+pub async fn container_copy_to(state: State<'_, AppState>, engine: EngineKind, id: String, source: String, directory: String) -> EngineResult<()> {
+    state.backend_for(engine)?.copy_to(&id, &source, &directory).await
+}
+
+#[tauri::command]
+pub async fn container_file_delete(state: State<'_, AppState>, engine: EngineKind, id: String, path: String) -> EngineResult<()> {
+    state.backend_for(engine)?.delete_file(&id, &path).await
 }

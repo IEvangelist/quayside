@@ -11,9 +11,7 @@ pub fn window_snap_layouts(window: tauri::WebviewWindow) {
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_LWIN,
-        };
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_LWIN};
         const VK_Z: u16 = b'Z' as u16;
         let key = |vk: u16, flags: u32| INPUT {
             r#type: INPUT_KEYBOARD,

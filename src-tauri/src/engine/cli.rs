@@ -14,11 +14,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Builds a child process that never shows a console window and dies with its owner.
 pub fn command(exe: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
@@ -32,9 +28,7 @@ pub struct Captured {
 
 pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Captured> {
     let child = command(exe, args).spawn()?;
-    let output = tokio::time::timeout(timeout, child.wait_with_output())
-        .await
-        .map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
+    let output = tokio::time::timeout(timeout, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
     Ok(Captured {
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
@@ -45,21 +39,13 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.
 pub async fn run(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<String> {
     let out = capture(exe, args, timeout).await?;
-    if out.success {
-        Ok(out.stdout)
-    } else {
-        Err(command_error(&out.stderr, &out.stdout))
-    }
+    if out.success { Ok(out.stdout) } else { Err(command_error(&out.stderr, &out.stdout)) }
 }
 
 /// Picks the most useful line from CLI error output, skipping banners and boilerplate.
 pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
     fn meaningful(text: &str) -> Vec<&str> {
-        text.lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .filter(|l| !l.starts_with("Copyright") && !l.starts_with("For privacy"))
-            .collect()
+        text.lines().map(str::trim).filter(|l| !l.is_empty()).filter(|l| !l.starts_with("Copyright") && !l.starts_with("For privacy")).collect()
     }
     let mut lines = meaningful(stderr);
     if lines.is_empty() {

@@ -1,6 +1,7 @@
 pub mod cli;
 mod docker;
 pub mod error;
+pub mod files;
 pub mod model;
 pub mod parse;
 mod podman;
@@ -183,10 +184,9 @@ pub async fn detect(kind: EngineKind) -> Detection {
 
 pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     let pause = match kind {
-        EngineKind::Wslc => Support::Unsupported {
-            reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Docker Engine or Podman."
-                .into(),
-        },
+        EngineKind::Wslc => {
+            Support::Unsupported { reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Docker Engine or Podman.".into() }
+        }
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
     vec![Capability { feature: "containers.pause", support: pause }]
@@ -390,11 +390,7 @@ impl Backend {
     }
 
     pub fn parse_event(&self, line: &str, generation: u64) -> Option<EngineEvent> {
-        if docker_style(self.kind) {
-            wslc::event(self.kind, line, generation)
-        } else {
-            podman::event(line, generation)
-        }
+        if docker_style(self.kind) { wslc::event(self.kind, line, generation) } else { podman::event(line, generation) }
     }
 
     /// Arguments that bring a stopped engine to the ready state, if the engine has that concept.
@@ -453,11 +449,7 @@ pub(crate) fn json_records(out: &str) -> Vec<serde_json::Map<String, Value>> {
             return items.into_iter().filter_map(|v| v.as_object().cloned()).collect();
         }
     }
-    trimmed
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok())
-        .filter_map(|v| v.as_object().cloned())
-        .collect()
+    trimmed.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| v.as_object().cloned()).collect()
 }
 
 /// Case-insensitive field access returning a string for string, number or bool values.
@@ -482,11 +474,7 @@ mod tests {
 
     #[test]
     fn wsl_hosted_docker_prefixes_every_command() {
-        let backend = Backend {
-            kind: EngineKind::Docker,
-            exe: "wsl.exe".into(),
-            prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]),
-        };
+        let backend = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
         assert_eq!(backend.args_pull("redis:8").unwrap(), strings(&["-d", "Ubuntu", "--exec", "docker", "pull", "redis:8"]));
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
@@ -508,8 +496,22 @@ mod tests {
         assert_eq!(
             wslc.args_run(&spec).unwrap(),
             strings(&[
-                "run", "--detach", "--name", "cache", "--publish", "16379:6379/tcp", "--env", "MODE=a b=c",
-                "--volume", r"C:\data:/data:ro", "--restart", "unless-stopped", "redis:8", "redis-server", "--save", "60 1",
+                "run",
+                "--detach",
+                "--name",
+                "cache",
+                "--publish",
+                "16379:6379/tcp",
+                "--env",
+                "MODE=a b=c",
+                "--volume",
+                r"C:\data:/data:ro",
+                "--restart",
+                "unless-stopped",
+                "redis:8",
+                "redis-server",
+                "--save",
+                "60 1",
             ])
         );
 

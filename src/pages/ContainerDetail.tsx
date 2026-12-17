@@ -5,6 +5,7 @@ import { ContainerArt } from "../components/art";
 import { Chart, JsonView } from "../components/Inspect";
 import { LogViewer } from "../components/LogViewer";
 import { ContainerTerminal } from "../components/Terminal";
+import { ContainerFiles } from "../components/Files";
 import { containerLamp, IdCode, Lamp, openPort, Ports, portUrl, statusText } from "../components/status";
 import { Banner, Button, EmptyState, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
@@ -223,13 +224,16 @@ export function ContainerDetailPage() {
         )}
       </dl>
 
-      <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams({ tab: String(key) }, { replace: true })}>
+      <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams((p) => (p.set("tab", String(key)), p), { replace: true })}>
         <TabList className="tab-list" aria-label="Container views">
           <Tab id="logs" className="tab">
             Logs
           </Tab>
           <Tab id="terminal" className="tab">
             Terminal
+          </Tab>
+          <Tab id="files" className="tab">
+            Files
           </Tab>
           <Tab id="stats" className="tab">
             Stats
@@ -247,6 +251,14 @@ export function ContainerDetailPage() {
             containerName={container.name}
             state={container.state}
             isVisible={tab === "terminal"}
+            onStart={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
+          />
+        </TabPanel>
+        <TabPanel id="files" className="tab-panel">
+          <ContainerFiles
+            containerId={container.id}
+            containerName={container.name}
+            state={container.state}
             onStart={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
           />
         </TabPanel>

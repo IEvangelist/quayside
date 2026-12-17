@@ -1,6 +1,6 @@
 ---
 name: Berth
-description: Engine-honest container desktop for Windows, marked like a shipping yard.
+description: Engine-honest cross-platform container desktop, marked like a shipping yard.
 colors:
   galvanized-canvas: "light-dark(#fbfbfc, #15181b)"
   galvanized-chrome: "light-dark(#f0f2f4, #1b1f23)"
@@ -131,7 +131,7 @@ Key characteristics:
 
 ## Colors
 
-Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a Windows system color.
+Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
 
 ### Primary
 - **Container Orange** (`container-orange`): primary buttons, current nav item tint, focus rings, active tab rule, chart lines, filled pull-layer blocks. Users can swap it for Ocean Blue, Maroon, Evergreen, Harbor Teal or Graphite; every option passes 4.5:1 on every surface in both themes.

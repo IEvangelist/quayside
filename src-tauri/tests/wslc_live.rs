@@ -1,5 +1,8 @@
 //! Live checks against an installed engine. Run with `cargo test -- --ignored`.
-use berth_lib::engine::{self, model::{ContainerState, EngineKind}, ContainerAction, ObjectType};
+use berth_lib::engine::{
+    self, ContainerAction, ObjectType,
+    model::{ContainerState, EngineKind},
+};
 
 #[tokio::test]
 #[ignore = "requires WSL Containers"]

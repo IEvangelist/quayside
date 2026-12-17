@@ -30,7 +30,9 @@ export function Toasts() {
                   <Button
                     size="sm"
                     onPress={() => {
-                      navigate(content.action!.href);
+                      const action = content.action!;
+                      if ("href" in action) navigate(action.href);
+                      else action.run();
                       toastQueue.close(toast.key);
                     }}
                   >

@@ -3,16 +3,15 @@ use std::{path::Path, time::Duration};
 use serde_json::Value;
 
 use super::{
-    cli,
+    Detection, cli,
     model::*,
     parse::{parse_version, version_at_least},
-    strings, Detection,
+    strings,
 };
 
 pub const MINIMUM_VERSION: &str = "24.0.0";
 const INSTALL_URL: &str = "https://docs.docker.com/engine/install/";
-pub const START_HINT: &str =
-    "Start the Docker service where it's installed (for example, `sudo service docker start` in its WSL distro), then check again.";
+pub const START_HINT: &str = "Start the Docker service where it's installed (for example, `sudo service docker start` in its WSL distro), then check again.";
 
 /// Finds Docker Engine without Docker Desktop: first a `docker` CLI on Windows (talking to any
 /// engine it's configured for), then the Docker CLI inside a running WSL distro. Stopped distros
@@ -84,12 +83,7 @@ pub fn version_state(stdout: &str, stderr: &str) -> Option<EngineState> {
     let client = json.pointer("/Client/Version").and_then(Value::as_str).map(str::to_string);
     let server = json.get("Server").filter(|s| !s.is_null());
     let Some(server) = server else {
-        let reason = stderr
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or("The Docker daemon isn't reachable.")
-            .to_string();
+        let reason = stderr.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("The Docker daemon isn't reachable.").to_string();
         return Some(EngineState::Unreachable { version: client, reason });
     };
     let version = server.get("Version").and_then(Value::as_str).and_then(parse_version)?;
@@ -116,10 +110,7 @@ mod tests {
     fn lists_running_distros_and_skips_docker_desktop() {
         let raw = "  NAME                   STATE           VERSION\r\n* Ubuntu                 Running         2\r\n  Debian                 Stopped         2\r\n  docker-desktop         Running         2\r\n";
         let utf16_like: String = raw.chars().flat_map(|c| [c, '\0']).collect();
-        assert_eq!(
-            parse_wsl_list(&utf16_like),
-            vec![("Ubuntu".to_string(), true), ("Debian".to_string(), false)]
-        );
+        assert_eq!(parse_wsl_list(&utf16_like), vec![("Ubuntu".to_string(), true), ("Debian".to_string(), false)]);
     }
 
     #[test]

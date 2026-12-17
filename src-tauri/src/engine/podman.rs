@@ -3,10 +3,10 @@ use std::time::Duration;
 use serde_json::Value;
 
 use super::{
-    cli, field, field_value, json_records,
+    Detection, cli, field, field_value, json_records,
     model::*,
     parse::{health_from_status, parse_percent, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
-    strings, Detection,
+    strings,
 };
 
 pub const MINIMUM_VERSION: &str = "5.0.0";
@@ -24,7 +24,9 @@ pub async fn detect() -> Detection {
 async fn detect_state(exe: &std::path::Path) -> EngineState {
     let version = match cli::run(exe, &strings(&["--version"]), Duration::from_secs(15)).await {
         Ok(out) => parse_version(&out),
-        Err(e) => return EngineState::Unreachable { version: None, reason: e.to_string() },
+        Err(e) => {
+            return EngineState::Unreachable { version: None, reason: e.to_string() };
+        }
     };
     let Some(version) = version else {
         return EngineState::Unreachable { version: None, reason: "Podman didn't report its version.".into() };
@@ -34,7 +36,9 @@ async fn detect_state(exe: &std::path::Path) -> EngineState {
     }
     let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await {
         Ok(out) => machines(&out),
-        Err(e) => return EngineState::Unreachable { version: Some(version), reason: e.to_string() },
+        Err(e) => {
+            return EngineState::Unreachable { version: Some(version), reason: e.to_string() };
+        }
     };
     let Some(machine) = machines.iter().find(|m| m.running).or_else(|| machines.iter().find(|m| m.default)).or(machines.first()) else {
         return EngineState::SetupRequired { version, reason: "Podman needs a machine to run Linux containers.".into() };
@@ -77,19 +81,19 @@ fn strings_of(value: Option<&Value>) -> Vec<String> {
 }
 
 fn label(r: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
-    field_value(r, "Labels")
-        .and_then(Value::as_object)
-        .and_then(|l| l.get(key))
-        .and_then(Value::as_str)
-        .map(str::to_string)
+    field_value(r, "Labels").and_then(Value::as_object).and_then(|l| l.get(key)).and_then(Value::as_str).map(str::to_string)
 }
 
 fn ports(value: Option<&Value>) -> Vec<PortBinding> {
-    let Some(Value::Array(items)) = value else { return Vec::new() };
+    let Some(Value::Array(items)) = value else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for p in items.iter().filter_map(Value::as_object) {
         let container_port = field(p, "container_port").and_then(|v| v.parse::<u16>().ok());
-        let Some(container_port) = container_port else { continue };
+        let Some(container_port) = container_port else {
+            continue;
+        };
         let host_port = field(p, "host_port").and_then(|v| v.parse::<u16>().ok()).filter(|p| *p != 0);
         let range = field(p, "range").and_then(|v| v.parse::<u16>().ok()).unwrap_or(1).clamp(1, 64);
         for offset in 0..range {
@@ -105,9 +109,7 @@ fn ports(value: Option<&Value>) -> Vec<PortBinding> {
 }
 
 fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_key: &str) -> Option<i64> {
-    field(r, number_key)
-        .and_then(|t| t.parse::<i64>().ok())
-        .or_else(|| field(r, text_key).and_then(|t| parse_time(&t)))
+    field(r, number_key).and_then(|t| t.parse::<i64>().ok()).or_else(|| field(r, text_key).and_then(|t| parse_time(&t)))
 }
 
 pub fn containers(out: &str) -> Vec<Container> {
@@ -240,7 +242,9 @@ mod tests {
 
     #[test]
     fn parses_documented_container_shape() {
-        let c = containers(r#"[{"Command":["sh","-c","sleep 1"],"Created":1797450804,"Id":"abc123","Image":"docker.io/library/alpine:3.21","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"},"Names":["shop-db-1"],"Ports":[{"host_ip":"","container_port":5432,"host_port":15432,"range":1,"protocol":"tcp"}],"State":"running","Status":"Up 2 minutes (healthy)"},{"Command":null,"Id":"def456","Image":"redis","Labels":null,"Names":["cache"],"Ports":null,"State":"exited","Status":"Exited (0) 1 minute ago"}]"#);
+        let c = containers(
+            r#"[{"Command":["sh","-c","sleep 1"],"Created":1797450804,"Id":"abc123","Image":"docker.io/library/alpine:3.21","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"},"Names":["shop-db-1"],"Ports":[{"host_ip":"","container_port":5432,"host_port":15432,"range":1,"protocol":"tcp"}],"State":"running","Status":"Up 2 minutes (healthy)"},{"Command":null,"Id":"def456","Image":"redis","Labels":null,"Names":["cache"],"Ports":null,"State":"exited","Status":"Exited (0) 1 minute ago"}]"#,
+        );
         assert_eq!(c.len(), 2);
         assert_eq!((c[0].name.as_str(), c[0].health, c[0].created_at), ("shop-db-1", Some(Health::Healthy), Some(1797450804)));
         assert_eq!((c[0].ports[0].host_port, c[0].ports[0].host_ip.clone()), (Some(15432), None));

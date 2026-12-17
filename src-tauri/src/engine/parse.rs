@@ -8,9 +8,7 @@ pub fn parse_size(input: &str) -> Option<u64> {
     if s.is_empty() || s.eq_ignore_ascii_case("n/a") || s == "--" {
         return None;
     }
-    let split = s
-        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-        .unwrap_or(s.len());
+    let split = s.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(s.len());
     let (number, unit) = s.split_at(split);
     let value: f64 = number.parse().ok()?;
     let multiplier: f64 = match unit.trim().to_ascii_lowercase().as_str() {
@@ -37,14 +35,7 @@ pub fn parse_size_pair(input: &str) -> (u64, u64) {
 }
 
 pub fn parse_percent(input: &str) -> f64 {
-    input
-        .trim()
-        .trim_end_matches('%')
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
-        .unwrap_or(0.0)
+    input.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0)
 }
 
 /// Parses timestamps in Docker's Go-template formats and RFC 3339 into Unix seconds.
@@ -65,9 +56,7 @@ pub fn parse_time(input: &str) -> Option<i64> {
             return Some(dt.timestamp());
         }
     }
-    NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H:%M:%S%.f")
-        .ok()
-        .map(|dt| dt.and_utc().timestamp())
+    NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H:%M:%S%.f").ok().map(|dt| dt.and_utc().timestamp())
 }
 
 fn split_port_proto(s: &str) -> (&str, String) {
@@ -121,11 +110,8 @@ pub fn parse_ports(input: &str) -> Vec<PortBinding> {
                 container_port: c_start.saturating_add(offset),
                 protocol: protocol.clone(),
             };
-            let duplicate = out.iter().any(|p| {
-                p.host_port == binding.host_port
-                    && p.container_port == binding.container_port
-                    && p.protocol == binding.protocol
-            });
+            let duplicate =
+                out.iter().any(|p| p.host_port == binding.host_port && p.container_port == binding.container_port && p.protocol == binding.protocol);
             if !duplicate {
                 out.push(binding);
             }
@@ -251,12 +237,7 @@ fn upsert_layer(progress: &mut PullProgress, id: &str, phase: LayerPhase, cur: O
                 layer.total_bytes = total;
             }
         }
-        None => progress.layers.push(LayerProgress {
-            id: id.to_string(),
-            phase,
-            current_bytes: cur,
-            total_bytes: total,
-        }),
+        None => progress.layers.push(LayerProgress { id: id.to_string(), phase, current_bytes: cur, total_bytes: total }),
     }
 }
 
@@ -275,11 +256,7 @@ pub fn apply_pull_line(progress: &mut PullProgress, raw: &str) -> bool {
         let digest = parts.next().unwrap_or_default();
         let id: String = digest.trim_start_matches("sha256:").chars().take(12).collect();
         let tail = parts.collect::<Vec<_>>().join(" ").to_ascii_lowercase();
-        let phase = if tail.contains("done") || tail.contains("already exists") {
-            LayerPhase::Done
-        } else {
-            LayerPhase::Downloading
-        };
+        let phase = if tail.contains("done") || tail.contains("already exists") { LayerPhase::Done } else { LayerPhase::Downloading };
         upsert_layer(progress, &id, phase, None, None);
         return true;
     }
@@ -288,11 +265,7 @@ pub fn apply_pull_line(progress: &mut PullProgress, raw: &str) -> bool {
         let is_layer_id = id.len() >= 12 && id.chars().all(|c| c.is_ascii_hexdigit());
         if is_layer_id {
             if let Some(phase) = phase_for(status) {
-                let (cur, total) = if matches!(phase, LayerPhase::Downloading | LayerPhase::Extracting) {
-                    parse_byte_progress(status)
-                } else {
-                    (None, None)
-                };
+                let (cur, total) = if matches!(phase, LayerPhase::Downloading | LayerPhase::Extracting) { parse_byte_progress(status) } else { (None, None) };
                 upsert_layer(progress, id, phase, cur, total);
                 return true;
             }
@@ -355,11 +328,7 @@ mod tests {
     #[test]
     fn pull_progress_tracks_wslc_and_podman_output() {
         let mut p = PullProgress::default();
-        for line in [
-            "1.37: Pulling from library/busybox\r",
-            "c69fcdba014d: Pulling fs layer\r",
-            "c69fcdba014d: Downloading [=====>    ]  1.2MB/2.4MB\r",
-        ] {
+        for line in ["1.37: Pulling from library/busybox\r", "c69fcdba014d: Pulling fs layer\r", "c69fcdba014d: Downloading [=====>    ]  1.2MB/2.4MB\r"] {
             apply_pull_line(&mut p, line);
         }
         assert_eq!(p.layers[0].phase, LayerPhase::Downloading);

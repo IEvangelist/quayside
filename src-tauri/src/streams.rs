@@ -9,10 +9,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio_util::sync::CancellationToken;
 
 use crate::engine::{
-    cli,
+    Backend, cli,
     error::{EngineError, EngineResult},
     model::EngineKind,
-    Backend,
 };
 
 pub const EVENT_ENGINE: &str = "engine://event";
@@ -73,11 +72,7 @@ where
         }
         status = child.wait() => status?,
     };
-    if status.success() {
-        Ok(())
-    } else {
-        Err(cli::command_error(&Vec::from(stderr_tail).join("\n"), ""))
-    }
+    if status.success() { Ok(()) } else { Err(cli::command_error(&Vec::from(stderr_tail).join("\n"), "")) }
 }
 
 #[derive(serde::Serialize, Clone)]
