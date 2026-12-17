@@ -10,6 +10,8 @@
   --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  /* Long-form reading: READMEs, markdown previews. Follows the interface font unless chosen. */
+  --font-prose: var(--font-ui);
   /* Cascadia sets darker than Segoe UI at the same size; a lighter instance keeps codes from shouting. */
   --mono-weight: 350;
 
@@ -44,17 +46,6 @@
   --dur-2: 200ms;
   --dur-3: 260ms;
 
-  /* Galvanized neutrals: canvas, a cooler second layer for chrome, and raised plates. */
-  --surface-0: light-dark(#fbfbfc, #15181b);
-  --surface-1: light-dark(#f0f2f4, #1b1f23);
-  --surface-2: light-dark(#ffffff, #22272c);
-  --surface-hover: light-dark(#e8ebee, #272d33);
-  --surface-pressed: light-dark(#dfe3e7, #2e353c);
-  --line: light-dark(#dce0e5, #2c3238);
-  --line-strong: light-dark(#c3c9d0, #3d454d);
-  --ink: light-dark(#15181c, #e9ecef);
-  --ink-2: light-dark(#49515a, #b4bcc4);
-  --ink-3: light-dark(#5f6872, #939da7);
   --term-bg: var(--surface-2);
   --term-fg: var(--ink);
   --term-selection: light-dark(#c9d4e0, #3a4652);
@@ -79,6 +70,115 @@
   --accent-ink: light-dark(#ffffff, #1d0c03);
   --accent-soft: light-dark(#fcebe2, #3b2115);
   --focus: var(--accent);
+}
+
+/*
+  Palettes: the neutrals (surfaces, lines, ink). Each also applies to [data-palette-preview], so
+  Settings can render a live thumbnail of any palette while another is active. light-dark() values
+  resolve where they're used, so one thumbnail can show a palette's light and dark halves at once.
+*/
+
+/* Galvanized (default): canvas, a cooler second layer for chrome, and raised plates. */
+:root,
+[data-palette-preview="galvanized"] {
+  --surface-0: light-dark(#fbfbfc, #15181b);
+  --surface-1: light-dark(#f0f2f4, #1b1f23);
+  --surface-2: light-dark(#ffffff, #22272c);
+  --surface-hover: light-dark(#e8ebee, #272d33);
+  --surface-pressed: light-dark(#dfe3e7, #2e353c);
+  --line: light-dark(#dce0e5, #2c3238);
+  --line-strong: light-dark(#c3c9d0, #3d454d);
+  --ink: light-dark(#15181c, #e9ecef);
+  --ink-2: light-dark(#49515a, #b4bcc4);
+  --ink-3: light-dark(#5f6872, #939da7);
+}
+
+/* Harbor: cool slate with a blue cast, like deep water at dusk. */
+:root[data-palette="harbor"],
+[data-palette-preview="harbor"] {
+  --surface-0: light-dark(#f6f8fb, #0f141c);
+  --surface-1: light-dark(#ebeff5, #141b25);
+  --surface-2: light-dark(#ffffff, #1a2330);
+  --surface-hover: light-dark(#e1e7ef, #212c3b);
+  --surface-pressed: light-dark(#d5dde8, #283547);
+  --line: light-dark(#d6dde7, #263241);
+  --line-strong: light-dark(#b9c3d0, #364456);
+  --ink: light-dark(#0f1726, #e6ecf4);
+  --ink-2: light-dark(#3f4b5e, #aab6c6);
+  --ink-3: light-dark(#536073, #8b98aa);
+}
+
+/* Graphite: true neutral grays with no tint. */
+:root[data-palette="graphite"],
+[data-palette-preview="graphite"] {
+  --surface-0: light-dark(#fafafa, #161616);
+  --surface-1: light-dark(#f0f0f0, #1c1c1c);
+  --surface-2: light-dark(#ffffff, #232323);
+  --surface-hover: light-dark(#e8e8e8, #2a2a2a);
+  --surface-pressed: light-dark(#dedede, #313131);
+  --line: light-dark(#dcdcdc, #2e2e2e);
+  --line-strong: light-dark(#c4c4c4, #404040);
+  --ink: light-dark(#171717, #ececec);
+  --ink-2: light-dark(#4a4a4a, #b8b8b8);
+  --ink-3: light-dark(#5e5e5e, #969696);
+}
+
+/* Linen: warm paper by day, warm charcoal by night. */
+:root[data-palette="linen"],
+[data-palette-preview="linen"] {
+  --surface-0: light-dark(#fbfaf7, #1a1714);
+  --surface-1: light-dark(#f2efe9, #201c18);
+  --surface-2: light-dark(#fffefb, #27221d);
+  --surface-hover: light-dark(#ebe6dd, #2e2822);
+  --surface-pressed: light-dark(#e1dbcf, #362f28);
+  --line: light-dark(#e0d9cc, #332d26);
+  --line-strong: light-dark(#c9bfae, #463e35);
+  --ink: light-dark(#1f1b16, #efe9e1);
+  --ink-2: light-dark(#514a40, #c3b9ad);
+  --ink-3: light-dark(#635b50, #a1968a);
+}
+
+/* Midnight: crisp white by day, near-black by night. */
+:root[data-palette="midnight"],
+[data-palette-preview="midnight"] {
+  --surface-0: light-dark(#ffffff, #0a0b0d);
+  --surface-1: light-dark(#f5f6f8, #0f1114);
+  --surface-2: light-dark(#ffffff, #15181c);
+  --surface-hover: light-dark(#eceef1, #1b1f24);
+  --surface-pressed: light-dark(#e2e5e9, #22272d);
+  --line: light-dark(#e4e7eb, #1f242a);
+  --line-strong: light-dark(#ccd1d7, #2f363e);
+  --ink: light-dark(#0b0d10, #f2f4f6);
+  --ink-2: light-dark(#3e454d, #b9c0c8);
+  --ink-3: light-dark(#545c66, #959ea8);
+}
+
+/* High contrast: strong rules and full-strength text for low vision and bright rooms. */
+:root[data-palette="contrast"],
+[data-palette-preview="contrast"] {
+  --surface-0: light-dark(#ffffff, #000000);
+  --surface-1: light-dark(#ffffff, #000000);
+  --surface-2: light-dark(#ffffff, #0d0d0d);
+  --surface-hover: light-dark(#e6e6e6, #262626);
+  --surface-pressed: light-dark(#d4d4d4, #333333);
+  --line: light-dark(#6b6b6b, #8a8a8a);
+  --line-strong: light-dark(#3d3d3d, #bdbdbd);
+  --ink: light-dark(#000000, #ffffff);
+  --ink-2: light-dark(#1f1f1f, #e6e6e6);
+  --ink-3: light-dark(#333333, #cccccc);
+}
+
+/* Text size scales everything sized in rem: type, spacing, rows and controls. */
+:root[data-scale="90"] {
+  font-size: 90%;
+}
+
+:root[data-scale="110"] {
+  font-size: 110%;
+}
+
+:root[data-scale="120"] {
+  font-size: 120%;
 }
 
 :root[data-accent="blue"] {

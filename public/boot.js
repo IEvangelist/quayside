@@ -1,11 +1,29 @@
 // Applies saved appearance before the first paint, so the window opens in the right theme,
-// accent, density and sidebar width instead of correcting itself once the app loads.
+// palette, accent, density, text size, fonts and sidebar width instead of correcting itself once
+// the app loads. Mirrors applyAppearance in src/lib/preferences.tsx.
 try {
   var p = JSON.parse(localStorage.getItem("berth.preferences.v1") || "{}");
   var root = document.documentElement;
-  ["theme", "accent", "density", "motion"].forEach(function (key) {
+  ["theme", "palette", "accent", "density", "motion"].forEach(function (key) {
     if (typeof p[key] === "string") root.dataset[key] = p[key];
   });
+  if (typeof p.textScale === "number") root.dataset.scale = String(p.textScale);
+  var stack = function (role, family) {
+    var generic = role === "mono" ? "ui-monospace, monospace" : role === "prose" && /georgia|charter|cambria|serif|merriweather|literata|palatino|iowan/i.test(family) ? "serif" : "system-ui, sans-serif";
+    return '"' + String(family).replace(/"/g, "") + '", ' + generic;
+  };
+  if (p.fontUi) {
+    root.style.setProperty("--font-ui", stack("ui", p.fontUi));
+    root.style.setProperty("--font-display", stack("ui", p.fontUi));
+  }
+  if (p.fontMono) {
+    root.style.setProperty("--font-mono", stack("mono", p.fontMono));
+    root.style.setProperty("--mono-weight", "400");
+  }
+  if (p.fontProse) root.style.setProperty("--font-prose", stack("prose", p.fontProse));
+  // The window's first color, before any stylesheet loads.
+  var canvas = { harbor: ["#ebeff5", "#141b25"], graphite: ["#f0f0f0", "#1c1c1c"], linen: ["#f2efe9", "#201c18"], midnight: ["#f5f6f8", "#0f1114"], contrast: ["#ffffff", "#000000"] }[p.palette];
+  if (canvas) root.style.background = "light-dark(" + canvas[0] + ", " + canvas[1] + ")";
   var narrow = window.matchMedia("(max-width: 860px)").matches;
   root.dataset.sidebar = narrow || p.sidebarCollapsed ? "rail" : "full";
 } catch (e) {}

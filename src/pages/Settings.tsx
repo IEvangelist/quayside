@@ -7,6 +7,7 @@ import { engineLamp, Lamp } from "../components/status";
 import { Button, EmptyState, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { FontPicker, PalettePicker } from "../components/Appearance";
 import { accents, usePreferences, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
@@ -166,7 +167,7 @@ export function SettingsPage() {
     {
       id: "appearance",
       title: "Appearance",
-      resetKeys: ["theme", "accent", "density", "motion"],
+      resetKeys: ["theme", "palette", "accent", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion"],
       rows: [
         {
           id: "theme",
@@ -188,6 +189,14 @@ export function SettingsPage() {
           ),
         },
         {
+          id: "palette",
+          label: "Palette",
+          hint: "The neutrals behind everything: surfaces, lines and text. Each has a light and a dark side.",
+          keywords: "theme colors scheme high contrast warm cool neutral",
+          wide: true,
+          render: () => <PalettePicker value={preferences.palette} onChange={(palette) => update({ palette })} />,
+        },
+        {
           id: "accent",
           label: "Accent color",
           hint: "Used for primary actions, selection and progress.",
@@ -201,6 +210,47 @@ export function SettingsPage() {
               options={accents.map((a) => ({ id: a.id, label: a.label, swatch: swatches[a.id] }))}
             />
           ),
+        },
+        {
+          id: "text-size",
+          label: "Text size",
+          hint: "Scales text, spacing and controls together, so layouts keep their proportions.",
+          keywords: "font size zoom bigger smaller scale accessibility",
+          wide: true,
+          render: () => (
+            <ChipGroup
+              label="Text size"
+              value={String(preferences.textScale)}
+              onChange={(v) => update({ textScale: Number(v) as Preferences["textScale"] })}
+              options={[
+                { id: "90", label: "Small" },
+                { id: "100", label: "Default" },
+                { id: "110", label: "Large" },
+                { id: "120", label: "Larger" },
+              ]}
+            />
+          ),
+        },
+        {
+          id: "font-ui",
+          label: "Interface font",
+          hint: "Menus, tables, buttons and headings.",
+          keywords: "typeface family font chrome",
+          render: () => <FontPicker role="ui" label="Interface font" value={preferences.fontUi} onChange={(fontUi) => update({ fontUi })} />,
+        },
+        {
+          id: "font-mono",
+          label: "Code font",
+          hint: "Logs, the terminal, files and identifiers. New terminals pick it up.",
+          keywords: "monospace typeface family font logs terminal ligatures",
+          render: () => <FontPicker role="mono" label="Code font" value={preferences.fontMono} onChange={(fontMono) => update({ fontMono })} />,
+        },
+        {
+          id: "font-prose",
+          label: "Reading font",
+          hint: "READMEs and markdown previews.",
+          keywords: "serif typeface family font prose readme markdown",
+          render: () => <FontPicker role="prose" label="Reading font" value={preferences.fontProse} onChange={(fontProse) => update({ fontProse })} />,
         },
         {
           id: "density",

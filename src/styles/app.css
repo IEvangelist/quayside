@@ -5817,6 +5817,7 @@ button.files-crumb[data-focus-visible] {
   max-width: 72ch;
   padding: var(--s4) var(--s5);
   color: var(--ink);
+  font-family: var(--font-prose);
   font-size: var(--text-md);
   line-height: 1.6;
 }
@@ -6803,4 +6804,175 @@ button.step-row[data-focus-visible] {
 
 .security-totals {
   margin: var(--s3) 0;
+}
+
+/* ───────────── Appearance ───────────── */
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  gap: var(--s3);
+  width: 100%;
+}
+
+.palette-card {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  outline: none;
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+
+.palette-card[data-hovered] {
+  border-color: var(--line-strong);
+}
+
+.palette-card[data-selected] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.palette-card[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.palette-thumb {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  overflow: hidden;
+  border-radius: var(--r2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.palette-half[data-scheme="light"] {
+  color-scheme: light;
+}
+
+.palette-half[data-scheme="dark"] {
+  color-scheme: dark;
+}
+
+.palette-label {
+  display: grid;
+  padding: 0 var(--s1);
+  font-size: var(--text-sm);
+}
+
+.palette-label .subtle {
+  font-size: var(--text-xs);
+}
+
+/* The mini window: sidebar, title, three rows with lamps, and an accent button. */
+.mini {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  height: 4.75rem;
+  background: var(--surface-0);
+}
+
+.mini i,
+.mini b {
+  display: block;
+  border-radius: 2px;
+}
+
+.mini-side {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 6px 4px;
+  background: var(--surface-1);
+  box-shadow: inset -1px 0 0 var(--line);
+}
+
+.mini-side i {
+  height: 4px;
+  background: var(--line-strong);
+}
+
+.mini-side i[data-on] {
+  background: var(--accent);
+}
+
+.mini-main {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 6px;
+}
+
+.mini-title {
+  width: 45%;
+  height: 5px;
+  margin-bottom: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.mini-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 9px;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mini-row b {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.mini-row b[data-tone="ok"] {
+  background: var(--ok);
+}
+
+.mini-row i {
+  width: 60%;
+  height: 3px;
+  background: var(--ink-2);
+}
+
+.mini-button {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 18%;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.font-picker {
+  display: grid;
+  gap: var(--s1);
+  width: min(20rem, 100%);
+}
+
+.font-picker .field {
+  margin: 0;
+}
+
+.font-sample {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.font-menu .menu-item-label {
+  font-size: var(--text-md);
+}
+
+:root[data-motion="reduced"] .palette-card {
+  transition: none;
 }

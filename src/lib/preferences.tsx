@@ -1,15 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { fontStack } from "./fonts";
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type Motion = "system" | "reduced";
 export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "graphite";
+export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "midnight" | "contrast";
+export type TextScale = 90 | 100 | 110 | 120;
 
 export interface Preferences {
   theme: Theme;
+  palette: Palette;
   accent: Accent;
   density: Density;
   motion: Motion;
+  textScale: TextScale;
+  /** Font families; "" keeps Berth's default. */
+  fontUi: string;
+  fontMono: string;
+  fontProse: string;
   desktopNotifications: boolean;
   notifyOnSuccess: boolean;
   notifyOnFailure: boolean;
@@ -32,9 +41,14 @@ export const LOG_LINE_LIMITS = { min: 1_000, max: 1_000_000 };
 
 export const defaultPreferences: Preferences = {
   theme: "system",
+  palette: "galvanized",
   accent: "orange",
   density: "comfortable",
   motion: "system",
+  textScale: 100,
+  fontUi: "",
+  fontMono: "",
+  fontProse: "",
   desktopNotifications: true,
   notifyOnSuccess: true,
   notifyOnFailure: true,
@@ -57,7 +71,36 @@ export const accents: { id: Accent; label: string }[] = [
   { id: "graphite", label: "Graphite" },
 ];
 
+export const palettes: { id: Palette; label: string; hint: string }[] = [
+  { id: "galvanized", label: "Galvanized", hint: "Cool neutral steel, the default" },
+  { id: "harbor", label: "Harbor", hint: "Slate with a blue cast" },
+  { id: "graphite", label: "Graphite", hint: "True neutral grays" },
+  { id: "linen", label: "Linen", hint: "Warm paper and charcoal" },
+  { id: "midnight", label: "Midnight", hint: "Crisp white, near-black" },
+  { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
+];
+
 const STORAGE_KEY = "berth.preferences.v1";
+
+/** Applies the appearance preferences to the document; boot.js mirrors this before first paint. */
+export function applyAppearance(p: Preferences) {
+  const root = document.documentElement;
+  // boot.js paints a first color inline; once the stylesheet is in, the palette owns it.
+  root.style.removeProperty("background");
+  root.dataset.theme = p.theme;
+  root.dataset.palette = p.palette;
+  root.dataset.accent = p.accent;
+  root.dataset.density = p.density;
+  root.dataset.motion = p.motion;
+  root.dataset.scale = String(p.textScale);
+  const font = (name: string, value: string) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name));
+  font("--font-ui", p.fontUi ? fontStack("ui", p.fontUi) : "");
+  font("--font-display", p.fontUi ? fontStack("ui", p.fontUi) : "");
+  font("--font-mono", p.fontMono ? fontStack("mono", p.fontMono) : "");
+  // Cascadia sets heavy, so the default mono runs lighter; other fonts use their regular weight.
+  font("--mono-weight", p.fontMono ? "400" : "");
+  font("--font-prose", p.fontProse ? fontStack("prose", p.fontProse) : "");
+}
 
 function load(): Preferences {
   try {
@@ -82,11 +125,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
-    const root = document.documentElement;
-    root.dataset.theme = preferences.theme;
-    root.dataset.accent = preferences.accent;
-    root.dataset.density = preferences.density;
-    root.dataset.motion = preferences.motion;
+    applyAppearance(preferences);
   }, [preferences]);
 
   const update = useCallback((patch: Partial<Preferences>) => setPreferences((p) => ({ ...p, ...patch })), []);
