@@ -500,3 +500,18 @@ pub async fn network_connect(state: State<'_, AppState>, engine: EngineKind, nam
 pub async fn network_disconnect(state: State<'_, AppState>, engine: EngineKind, name: String, container: String) -> EngineResult<()> {
     state.backend_for(engine)?.network_disconnect(&name, &container).await
 }
+
+#[tauri::command]
+pub async fn engine_resources(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<engine::resources::EngineResources> {
+    state.backend_for(engine)?.resources().await
+}
+
+#[tauri::command]
+pub async fn engine_set_resources(state: State<'_, AppState>, engine: EngineKind, values: engine::resources::ResourceValues) -> EngineResult<()> {
+    state.backend_for(engine)?.set_resources(&values).await
+}
+
+#[tauri::command]
+pub async fn engine_restart(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<()> {
+    state.backend_for(engine)?.restart_engine().await
+}

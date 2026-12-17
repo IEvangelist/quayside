@@ -10,6 +10,7 @@ pub mod networks;
 pub mod parse;
 mod podman;
 pub mod registry;
+pub mod resources;
 pub mod volumes;
 mod wslc;
 

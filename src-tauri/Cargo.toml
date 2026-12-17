@@ -44,4 +44,4 @@ strip = true
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }
