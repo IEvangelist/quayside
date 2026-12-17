@@ -1,0 +1,399 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  FolderOpen,
+  Globe,
+  Info,
+  Pause,
+  Play,
+  RefreshCw,
+  SquareTerminal,
+  TriangleExclamationPoint,
+  Waves,
+  type LucideIcon,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "react-aria-components";
+import { CopyButton } from "../components/DetailLayout";
+import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
+import { api } from "../lib/api";
+import { formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus, type Outcome } from "../lib/diagnostics";
+import { useEngine } from "../lib/engine";
+import { formatCount, formatDateTime, pluralize } from "../lib/format";
+import { matches, SortableColumn, sortBy } from "../lib/list";
+
+const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
+  command: { label: "Engine", icon: SquareTerminal },
+  stream: { label: "Stream", icon: Waves },
+  http: { label: "Network", icon: Globe },
+  ipc: { label: "App", icon: ArrowLeftRight },
+};
+
+const HEALTH: Record<HealthStatus, { icon: LucideIcon; tone: string; word: string }> = {
+  ok: { icon: CircleCheck, tone: "ok", word: "Healthy" },
+  warn: { icon: TriangleExclamationPoint, tone: "warn", word: "Needs attention" },
+  error: { icon: CircleX, tone: "danger", word: "Failing" },
+  info: { icon: Info, tone: "info", word: "Info" },
+};
+
+/** Streams run for as long as someone watches them, so their duration isn't latency. */
+const SLOW_MS = 1000;
+const LOG_LIMIT = 250;
+
+type KindFilter = "all" | CallKind;
+type Show = "all" | "failed" | "slow";
+
+const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
+
+function failed(c: Call) {
+  return c.outcome === "error" || c.outcome === "timedOut";
+}
+
+function slow(c: Call) {
+  return c.kind !== "stream" && c.durationMs >= SLOW_MS;
+}
+
+function outcomeLabel(c: Call): { tone: string; text: string; icon: LucideIcon } {
+  const map: Record<Outcome, { tone: string; text: string; icon: LucideIcon }> = {
+    ok: { tone: "ok", text: c.status ? (c.kind === "http" ? c.status : c.status === "0" ? "OK" : `Exit ${c.status}`) : "OK", icon: CircleCheck },
+    rejected: { tone: "warn", text: c.status ?? "Rejected", icon: TriangleExclamationPoint },
+    error: { tone: "danger", text: c.status ? (c.kind === "http" ? c.status : "Failed") : "Failed", icon: CircleX },
+    cancelled: { tone: "idle", text: "Cancelled", icon: CircleX },
+    timedOut: { tone: "danger", text: "Timed out", icon: CircleX },
+  };
+  return map[c.outcome];
+}
+
+export function DiagnosticsPage() {
+  const { activeInfo } = useEngine();
+  const [paused, setPaused] = useState(false);
+  const calls = useCalls(api.diagnosticsCalls, paused);
+  const health = useQuery({
+    queryKey: ["diagnostics", "health", activeInfo?.kind ?? null],
+    queryFn: () => api.diagnosticsHealth(activeInfo?.kind ?? null),
+    staleTime: Infinity,
+  });
+  const failures = useMemo(() => calls.filter(failed).length, [calls]);
+  const since = calls[0]?.at;
+
+  return (
+    <div className="page page-measure diag">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Diagnostics</h1>
+          <span className="page-meta">
+            {calls.length ? `${pluralize(calls.length, "call")} since ${formatDateTime(since / 1000)}${failures ? ` · ${formatCount(failures)} failed` : ""}` : "Recording"}
+          </span>
+        </div>
+        <div className="diag-actions">
+          <Button variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
+            Open Log Folder
+          </Button>
+          <Button icon={RefreshCw} isPending={health.isFetching} onPress={() => void health.refetch()}>
+            Run Checks
+          </Button>
+        </div>
+      </header>
+      <p className="diag-intro">What Berth is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It all stays on this computer.</p>
+
+      <section className="diag-section" aria-labelledby="diag-health">
+        <header className="summary-head">
+          <h2 id="diag-health" className="stencil">
+            Health
+          </h2>
+        </header>
+        {health.error ? (
+          <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't run the checks">
+            {health.error.message}
+          </Banner>
+        ) : (
+          <ul className="diag-checks" aria-busy={health.isFetching || undefined}>
+            {health.data
+              ? health.data.map((c) => <HealthTile key={c.id} check={c} stale={health.isFetching} />)
+              : Array.from({ length: 6 }, (_, i) => (
+                  <li key={i} className="diag-check" aria-hidden="true">
+                    <span className="skeleton" style={{ width: "40%" }} />
+                    <span className="skeleton" style={{ width: "75%" }} />
+                  </li>
+                ))}
+          </ul>
+        )}
+      </section>
+
+      <Performance calls={calls} />
+
+      <CallLog calls={calls} paused={paused} onPause={() => setPaused((p) => !p)} />
+    </div>
+  );
+}
+
+function HealthTile({ check, stale }: { check: HealthCheck; stale: boolean }) {
+  const h = HEALTH[check.status];
+  const Icon = h.icon;
+  return (
+    <li className="diag-check" data-status={check.status} data-stale={stale || undefined}>
+      <span className="diag-check-head">
+        <span className="lamp" data-tone={h.tone}>
+          <Icon className="lamp-icon" size={15} aria-hidden="true" />
+          <span className="diag-check-label">{check.label}</span>
+          <span className="visually-hidden">: {h.word}</span>
+        </span>
+        {check.durationMs != null && <span className="diag-check-ms num">{formatDuration(check.durationMs)}</span>}
+      </span>
+      <span className="diag-check-summary">{check.summary}</span>
+      {check.detail && (
+        <span className="diag-check-detail mono" title={check.detail}>
+          {check.detail}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function Performance({ calls }: { calls: Call[] }) {
+  const [sort, setSort] = useState<SortDescriptor>({ column: "p95", direction: "descending" });
+  const stats = useMemo(() => operationStats(calls.filter((c) => c.kind !== "stream")), [calls]);
+  const rows = useMemo(
+    () =>
+      sortBy(stats, sort, {
+        operation: (s) => s.operation,
+        count: (s) => s.count,
+        failed: (s) => s.failed,
+        median: (s) => s.median,
+        p95: (s) => s.p95,
+        slowest: (s) => s.slowest,
+      }),
+    [stats, sort],
+  );
+
+  return (
+    <section className="diag-section" aria-labelledby="diag-perf">
+      <header className="summary-head">
+        <h2 id="diag-perf" className="stencil">
+          Performance
+        </h2>
+        <span className="summary-count num">{stats.length}</span>
+        <span className="toolbar-spacer" />
+        <span className="subtle diag-hint">Streams are left out; they run as long as you watch them.</span>
+      </header>
+      {rows.length === 0 ? (
+        <p className="summary-empty">Timings appear here as Berth works.</p>
+      ) : (
+        <div className="table-frame diag-perf">
+          <Table aria-labelledby="diag-perf" className="table" sortDescriptor={sort} onSortChange={setSort}>
+            <TableHeader>
+              <SortableColumn id="operation" isRowHeader className="diag-col-operation">
+                Operation
+              </SortableColumn>
+              <SortableColumn id="count" className="diag-col-stat">
+                Calls
+              </SortableColumn>
+              <SortableColumn id="failed" className="diag-col-stat">
+                Failed
+              </SortableColumn>
+              <SortableColumn id="median" className="diag-col-stat">
+                Median
+              </SortableColumn>
+              <SortableColumn id="p95" className="diag-col-stat">
+                95th pct
+              </SortableColumn>
+              <SortableColumn id="slowest" className="diag-col-stat">
+                Slowest
+              </SortableColumn>
+            </TableHeader>
+            <TableBody items={rows.map((r) => ({ ...r, id: `${r.kind}:${r.operation}` }))}>
+              {(s) => {
+                const Icon = KIND[s.kind].icon;
+                return (
+                  <Row id={s.id}>
+                    <Cell textValue={s.operation}>
+                      <span className="diag-op">
+                        <Icon size={14} aria-label={KIND[s.kind].label} className="subtle" />
+                        <span className="mono truncate">{s.operation}</span>
+                      </span>
+                    </Cell>
+                    <Cell className="react-aria-Cell num">{formatCount(s.count)}</Cell>
+                    <Cell className="react-aria-Cell num">{s.failed ? <span className="diag-bad">{formatCount(s.failed)}</span> : <span className="subtle">0</span>}</Cell>
+                    <Cell className="react-aria-Cell num">{formatDuration(s.median)}</Cell>
+                    <Cell className="react-aria-Cell num">
+                      <span data-slow={s.p95 >= SLOW_MS || undefined} className="diag-ms">
+                        {formatDuration(s.p95)}
+                      </span>
+                    </Cell>
+                    <Cell className="react-aria-Cell num">
+                      <span data-slow={s.slowest >= SLOW_MS || undefined} className="diag-ms">
+                        {formatDuration(s.slowest)}
+                      </span>
+                    </Cell>
+                  </Row>
+                );
+              }}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; onPause: () => void }) {
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<KindFilter>("all");
+  const [show, setShow] = useState<Show>("all");
+  const [open, setOpen] = useState<Call["id"] | null>(null);
+
+  const matching = useMemo(
+    () =>
+      calls.filter(
+        (c) =>
+          (kind === "all" || c.kind === kind) &&
+          (show === "all" || (show === "failed" ? failed(c) : slow(c))) &&
+          matches(query, c.operation, c.detail, c.error, c.status),
+      ),
+    [calls, kind, show, query],
+  );
+  const shown = matching.slice(-LOG_LIMIT).reverse();
+  const longest = Math.max(SLOW_MS * 2, ...shown.filter((c) => c.kind !== "stream").map((c) => c.durationMs));
+
+  return (
+    <section className="diag-section" aria-labelledby="diag-log">
+      <header className="summary-head">
+        <h2 id="diag-log" className="stencil">
+          Call log
+        </h2>
+        <span className="summary-count num">{formatCount(matching.length)}</span>
+        <span className="toolbar-spacer" />
+        <Button size="sm" variant="quiet" icon={paused ? Play : Pause} onPress={onPause}>
+          {paused ? "Resume" : "Pause"}
+        </Button>
+      </header>
+      <div className="toolbar diag-toolbar">
+        <SearchFilter label="Filter calls" value={query} onChange={setQuery} placeholder="Filter by command, URL or error…" />
+        <Segmented<KindFilter>
+          label="Kind"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { id: "all", label: "All" },
+            { id: "command", label: "Engine" },
+            { id: "stream", label: "Streams" },
+            { id: "http", label: "Network" },
+            { id: "ipc", label: "App" },
+          ]}
+        />
+        <Segmented<Show>
+          label="Show"
+          value={show}
+          onChange={setShow}
+          options={[
+            { id: "all", label: "Everything" },
+            { id: "failed", label: "Failed" },
+            { id: "slow", label: "Slow" },
+          ]}
+        />
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="summary-empty">{calls.length ? "No calls match these filters." : "Calls appear here as Berth works."}</p>
+      ) : (
+        <div className="table-frame">
+          <table className="diag-log" aria-labelledby="diag-log">
+            <thead>
+              <tr>
+                <th scope="col" className="diag-col-time">
+                  Time
+                </th>
+                <th scope="col">Operation</th>
+                <th scope="col" className="diag-col-ms">
+                  Duration
+                </th>
+                <th scope="col" className="diag-col-result">
+                  Result
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((c) => (
+                <LogRow key={c.id} call={c} longest={longest} expanded={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />
+              ))}
+            </tbody>
+          </table>
+          {matching.length > LOG_LIMIT && (
+            <p className="diag-more subtle">
+              Showing the latest {formatCount(LOG_LIMIT)} of {formatCount(matching.length)}. Narrow the filters, or open the log folder for everything.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest: number; expanded: boolean; onToggle: () => void }) {
+  const k = KIND[c.kind];
+  const Icon = k.icon;
+  const result = outcomeLabel(c);
+  const ResultIcon = result.icon;
+  const detailId = `call-${c.id}`;
+  return (
+    <>
+      <tr className="diag-row" data-outcome={c.outcome} data-expanded={expanded || undefined}>
+        <td className="diag-col-time num">{time.format(c.at)}</td>
+        <td className="diag-col-op">
+          <button type="button" className="diag-toggle" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={onToggle}>
+            <ChevronRight size={14} className="diag-chevron" aria-hidden="true" />
+            <Icon size={14} aria-label={k.label} className="subtle" />
+            <span className="mono truncate">{c.operation}</span>
+          </button>
+        </td>
+        <td className="diag-col-ms num">
+          <span className="diag-ms" data-slow={slow(c) || undefined}>
+            {formatDuration(c.durationMs)}
+          </span>
+          {c.kind !== "stream" && (
+            <span className="diag-bar" aria-hidden="true">
+              <span style={{ inlineSize: `${Math.max(2, Math.min(100, (c.durationMs / longest) * 100))}%` }} data-slow={slow(c) || undefined} />
+            </span>
+          )}
+        </td>
+        <td className="diag-col-result">
+          <span className="lamp" data-tone={result.tone}>
+            <ResultIcon className="lamp-icon" size={14} aria-hidden="true" />
+            {result.text}
+          </span>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="diag-detail-row">
+          <td colSpan={4} id={detailId}>
+            <dl className="diag-detail">
+              <dt>{c.kind === "http" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
+              <dd className="diag-detail-code">
+                <code className="mono">{c.detail}</code>
+                <CopyButton value={c.detail} label="Copy" />
+              </dd>
+              {c.error && (
+                <>
+                  <dt>Error</dt>
+                  <dd className="diag-bad">{c.error}</dd>
+                </>
+              )}
+              <dt>Started</dt>
+              <dd className="num">
+                {formatDateTime(c.at / 1000)} ({time.format(c.at)})
+              </dd>
+              <dt>Took</dt>
+              <dd className="num">
+                {c.durationMs.toLocaleString()} ms{c.kind === "stream" ? ", the whole time the stream was open" : ""}
+              </dd>
+            </dl>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+

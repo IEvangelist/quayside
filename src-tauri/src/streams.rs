@@ -27,7 +27,17 @@ const TICK: Duration = Duration::from_millis(120);
 
 /// Runs a long-lived command, delivering lines from stdout and stderr as they arrive plus a
 /// periodic tick for batching. Cancelling the token kills the process.
-pub async fn stream_lines<F>(exe: &Path, args: &[String], cancel: CancellationToken, mut on_signal: F) -> EngineResult<()>
+pub async fn stream_lines<F>(exe: &Path, args: &[String], cancel: CancellationToken, on_signal: F) -> EngineResult<()>
+where
+    F: FnMut(Signal),
+{
+    let started = crate::telemetry::start();
+    let result = stream_lines_untimed(exe, args, cancel, on_signal).await;
+    crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
+    result
+}
+
+async fn stream_lines_untimed<F>(exe: &Path, args: &[String], cancel: CancellationToken, mut on_signal: F) -> EngineResult<()>
 where
     F: FnMut(Signal),
 {

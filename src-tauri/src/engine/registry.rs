@@ -99,12 +99,21 @@ impl Backend {
         if secret.is_empty() || secret.contains('\n') {
             return Err(EngineError::InvalidInput("Enter a password or access token.".into()));
         }
-        let mut child = command(&self.exe, &self.login_args(&server, &username)).stdin(Stdio::piped()).spawn()?;
+        let args = self.login_args(&server, &username);
+        let started = crate::telemetry::start();
+        let mut child = command(&self.exe, &args).stdin(Stdio::piped()).spawn()?;
         if let Some(mut stdin) = child.stdin.take() {
             stdin.write_all(secret.as_bytes()).await?;
             drop(stdin);
         }
         let output = tokio::time::timeout(ACTION_TIMEOUT, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(ACTION_TIMEOUT.as_secs()))??;
+        let kind = crate::telemetry::CallKind::Command;
+        if output.status.success() {
+            crate::telemetry::process(kind, &self.exe, &args, started, Ok(output.status.code()));
+        } else {
+            let failure = command_error(&String::from_utf8_lossy(&output.stderr), &String::from_utf8_lossy(&output.stdout));
+            crate::telemetry::process(kind, &self.exe, &args, started, Err(&failure));
+        }
         if output.status.success() {
             Ok(server)
         } else {

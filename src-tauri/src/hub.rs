@@ -11,7 +11,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::error::{EngineError, EngineResult};
+use crate::{
+    engine::error::{EngineError, EngineResult},
+    telemetry::TimedSend,
+};
 
 const HUB: &str = "https://hub.docker.com/v2";
 const QUAY: &str = "https://quay.io";
@@ -285,7 +288,7 @@ async fn mcr_catalog() -> EngineResult<Vec<String>> {
         }
     }
     let source = SearchSource::Mcr;
-    let response = client()?.get(format!("{MCR}/v2/_catalog")).send().await.map_err(|e| offline(source, e))?;
+    let response = client()?.get(format!("{MCR}/v2/_catalog")).send_timed().await.map_err(|e| offline(source, e))?;
     let body = response.error_for_status().map_err(|e| offline(source, e))?.text().await.map_err(|e| offline(source, e))?;
     let list = serde_json::from_str::<Catalog>(&body).map(|c| c.repositories).unwrap_or_default();
     *MCR_CATALOG.lock().unwrap() = Some((Instant::now(), list.clone()));
@@ -325,7 +328,7 @@ async fn with_latest(tags: Vec<HubTag>, lookup: impl std::future::Future<Output 
 }
 
 async fn fetch_text(url: String, params: &[(&str, &str)]) -> Option<String> {
-    let response = client().ok()?.get(url).query(params).send().await.ok()?;
+    let response = client().ok()?.get(url).query(params).send_timed().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -384,13 +387,13 @@ async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
     let unreachable = |e: reqwest::Error| EngineError::Command { message: format!("Couldn't reach {host}."), detail: Some(e.to_string()) };
     let http = client()?;
     let url = format!("https://{host}/v2/{path}/tags/list");
-    let mut response = http.get(&url).send().await.map_err(unreachable)?;
+    let mut response = http.get(&url).send_timed().await.map_err(unreachable)?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|h| h.to_str().ok()).and_then(token_url);
         if let Some(token_url) = challenge {
-            let token = http.get(&token_url).send().await.map_err(unreachable)?.json::<Token>().await.ok().and_then(|t| t.token.or(t.access_token));
+            let token = http.get(&token_url).send_timed().await.map_err(unreachable)?.json::<Token>().await.ok().and_then(|t| t.token.or(t.access_token));
             if let Some(token) = token {
-                response = http.get(&url).bearer_auth(token).send().await.map_err(unreachable)?;
+                response = http.get(&url).bearer_auth(token).send_timed().await.map_err(unreachable)?;
             }
         }
     }
@@ -475,18 +478,19 @@ pub async fn ghcr_browse(owner: String) -> EngineResult<GhcrListing> {
     let api = |path: String| http.get(format!("https://api.github.com{path}")).bearer_auth(&token).header("Accept", "application/vnd.github+json");
     let failed = |e: reqwest::Error| EngineError::Command { message: "Couldn't reach GitHub.".into(), detail: Some(e.to_string()) };
 
-    let who = api(format!("/users/{owner}")).send().await.map_err(failed)?;
+    let who = api(format!("/users/{owner}")).send_timed().await.map_err(failed)?;
     if who.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(unavailable(&format!("There's no GitHub user or organization named {owner}."), None));
     }
     let kind = who.json::<GhOwner>().await.map(|o| o.kind).unwrap_or_default();
     let scope = if kind == "Organization" { "orgs" } else { "users" };
-    let response = api(format!("/{scope}/{owner}/packages?package_type=container&per_page=100")).send().await.map_err(failed)?;
+    let response = api(format!("/{scope}/{owner}/packages?package_type=container&per_page=100")).send_timed().await.map_err(failed)?;
     match response.status() {
         s if s.is_success() => Ok(GhcrListing { packages: ghcr_packages(owner, &response.text().await.map_err(failed)?), unavailable: None, fix: None }),
-        reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::UNAUTHORIZED => {
-            Ok(unavailable("Your GitHub CLI sign-in can't list packages yet. Add the read:packages scope, then try again.", Some("gh auth refresh -s read:packages")))
-        }
+        reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::UNAUTHORIZED => Ok(unavailable(
+            "Your GitHub CLI sign-in can't list packages yet. Add the read:packages scope, then try again.",
+            Some("gh auth refresh -s read:packages"),
+        )),
         s => Err(EngineError::Command { message: format!("GitHub couldn't list packages ({s})."), detail: None }),
     }
 }
@@ -522,7 +526,7 @@ pub async fn image_search(source: SearchSource, query: String) -> EngineResult<V
         return Ok(Vec::new());
     }
     let get = |url: String, params: Vec<(&'static str, String)>| async move {
-        let response = client()?.get(url).query(&params).send().await.map_err(|e| offline(source, e))?;
+        let response = client()?.get(url).query(&params).send_timed().await.map_err(|e| offline(source, e))?;
         response.error_for_status().map_err(|e| offline(source, e))?.text().await.map_err(|e| offline(source, e))
     };
     let list = match source {
@@ -586,7 +590,8 @@ pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
         }
         "mcr.microsoft.com" => {
             let source = SearchSource::Mcr;
-            let response = client()?.get(format!("{MCR}/api/v1/catalog/{path}/tags")).query(&[("reg", "mar")]).send().await.map_err(|e| offline(source, e))?;
+            let response =
+                client()?.get(format!("{MCR}/api/v1/catalog/{path}/tags")).query(&[("reg", "mar")]).send_timed().await.map_err(|e| offline(source, e))?;
             if !response.status().is_success() {
                 return registry_tags(host, &path).await;
             }

@@ -27,13 +27,28 @@ pub struct Captured {
 }
 
 pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Captured> {
+    let started = crate::telemetry::start();
+    let result = capture_untimed(exe, args, timeout).await;
+    let kind = crate::telemetry::CallKind::Command;
+    match &result {
+        Ok((captured, _)) if !captured.success => crate::telemetry::process(kind, exe, args, started, Err(&command_error(&captured.stderr, &captured.stdout))),
+        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
+        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    }
+    result.map(|(captured, _)| captured)
+}
+
+async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
     let child = command(exe, args).spawn()?;
     let output = tokio::time::timeout(timeout, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
-    Ok(Captured {
-        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        success: output.status.success(),
-    })
+    Ok((
+        Captured {
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            success: output.status.success(),
+        },
+        output.status.code(),
+    ))
 }
 
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.

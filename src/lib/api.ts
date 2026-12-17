@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
 
 export type EngineKind = "wslc" | "docker" | "podman";
 
@@ -160,10 +161,16 @@ export function toEngineError(error: unknown): EngineErrorPayload {
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const at = Date.now();
+  const started = performance.now();
   try {
-    return await invoke<T>(command, args);
+    const result = await invoke<T>(command, args);
+    recordIpc(command, at, performance.now() - started, null);
+    return result;
   } catch (error) {
-    throw toEngineError(error);
+    const engineError = toEngineError(error);
+    recordIpc(command, at, performance.now() - started, engineError);
+    throw engineError;
   }
 }
 
@@ -224,6 +231,9 @@ export const api = {
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
+  diagnosticsCalls: (since: number) => call<Call[]>("diagnostics_calls", { since }),
+  diagnosticsHealth: (engine: EngineKind | null) => call<HealthCheck[]>("diagnostics_health", { engine }),
+  diagnosticsOpenLogs: () => call<void>("diagnostics_open_logs"),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),

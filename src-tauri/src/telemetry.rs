@@ -1,0 +1,563 @@
+//! Berth's own diagnostics: every engine command, stream and registry request is recorded with
+//! its duration and outcome, secrets redacted. Records live in a bounded in-memory buffer for the
+//! Diagnostics page and in a daily JSONL file in Berth's log folder (the last week is kept).
+//! Nothing leaves the machine.
+
+use std::{
+    collections::VecDeque,
+    future::Future,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use serde::Serialize;
+
+use crate::engine::{
+    error::{EngineError, EngineResult},
+    model::EngineKind,
+};
+
+const CAPACITY: usize = 3000;
+const KEEP_DAYS: usize = 7;
+const MAX_DETAIL: usize = 600;
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CallKind {
+    /// A short engine or tool command.
+    Command,
+    /// A long-lived process: logs, events, pulls, builds.
+    Stream,
+    /// A registry or API request.
+    Http,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Ok,
+    /// The server answered but declined (4xx): often expected, like an anonymous token challenge.
+    Rejected,
+    Error,
+    Cancelled,
+    TimedOut,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Call {
+    pub id: u64,
+    /// Unix milliseconds when the call started.
+    pub at: u64,
+    pub kind: CallKind,
+    /// A stable grouping such as `wslc container list` or `GET hub.docker.com`.
+    pub operation: String,
+    /// The full command line or URL, with secrets masked.
+    pub detail: String,
+    pub duration_ms: u64,
+    pub outcome: Outcome,
+    /// Exit code or HTTP status.
+    pub status: Option<String>,
+    pub error: Option<String>,
+}
+
+static CALLS: Mutex<VecDeque<Call>> = Mutex::new(VecDeque::new());
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static WRITER: OnceLock<mpsc::Sender<String>> = OnceLock::new();
+static LOG_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
+}
+
+/// Starts writing records to `dir`, pruning all but the most recent week of files.
+pub fn init(dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    prune(&dir);
+    let _ = LOG_DIR.set(dir.clone());
+    let (tx, rx) = mpsc::channel::<String>();
+    if WRITER.set(tx).is_err() {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("berth-log".into())
+        .spawn(move || {
+            let mut open: Option<(String, std::fs::File)> = None;
+            while let Ok(line) = rx.recv() {
+                let day = day_of(now_ms());
+                if open.as_ref().is_none_or(|(d, _)| *d != day) {
+                    open = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("berth-{day}.jsonl"))).ok().map(|f| (day, f));
+                }
+                if let Some((_, file)) = open.as_mut() {
+                    let _ = writeln!(file, "{line}");
+                }
+            }
+        })
+        .ok();
+}
+
+pub fn log_dir() -> Option<&'static PathBuf> {
+    LOG_DIR.get()
+}
+
+fn day_of(ms: u64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms as i64).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_else(|| "unknown".into())
+}
+
+fn prune(dir: &Path) {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("berth-") && n.ends_with(".jsonl")))
+        .collect();
+    files.sort();
+    let excess = files.len().saturating_sub(KEEP_DAYS);
+    for old in files.into_iter().take(excess) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+pub fn record(mut call: Call) {
+    call.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    if let (Some(tx), Ok(line)) = (WRITER.get(), serde_json::to_string(&call)) {
+        let _ = tx.send(line);
+    }
+    let mut calls = CALLS.lock().unwrap();
+    if calls.len() == CAPACITY {
+        calls.pop_front();
+    }
+    calls.push_back(call);
+}
+
+/// Records newer than `since`, oldest first.
+pub fn since(since: u64) -> Vec<Call> {
+    let calls = CALLS.lock().unwrap();
+    let start = calls.partition_point(|c| c.id <= since);
+    calls.range(start..).cloned().collect()
+}
+
+// ───────────── Processes ─────────────
+
+/// The program and leading subcommands: `wslc container list`, `docker ps`, `docker (WSL) ps`.
+pub fn operation(exe: &Path, args: &[String]) -> String {
+    let mut program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("process").to_lowercase();
+    let mut rest = args;
+    if program == "wsl" {
+        if let Some(at) = args.iter().position(|a| a == "--exec" || a == "-e") {
+            if let Some(inner) = args.get(at + 1) {
+                program = format!("{} (WSL)", Path::new(inner).file_stem().and_then(|s| s.to_str()).unwrap_or(inner));
+                rest = &args[at + 2..];
+            }
+        }
+    }
+    let words: Vec<&str> = rest
+        .iter()
+        .map(String::as_str)
+        .take_while(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_lowercase() || c == '-') && !a.starts_with('-'))
+        .take(2)
+        .collect();
+    if words.is_empty() { program } else { format!("{program} {}", words.join(" ")) }
+}
+
+const SECRET_FLAGS: [&str; 5] = ["--password", "--token", "--secret", "--registry-token", "--identity-token"];
+
+fn secretish(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    ["pass", "secret", "token", "key", "credential", "auth", "pwd", "connectionstring"].iter().any(|s| k.contains(s))
+}
+
+fn looks_like_token(value: &str) -> bool {
+    ["ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "eyJ"].iter().any(|p| value.starts_with(p))
+}
+
+fn redact_assignment(arg: &str) -> String {
+    match arg.split_once('=') {
+        Some((key, _)) if secretish(key.trim_start_matches('-')) => format!("{key}=••••"),
+        Some((key, value)) if looks_like_token(value) => format!("{key}=••••"),
+        _ if looks_like_token(arg) => "••••".into(),
+        _ => arg.to_string(),
+    }
+}
+
+/// The command line with secret values masked: `--password x`, `-e API_KEY=x`, `--env=TOKEN=x`, raw tokens.
+pub fn redact_command(exe: &Path, args: &[String]) -> String {
+    let mut out = vec![exe.file_name().and_then(|s| s.to_str()).unwrap_or("process").to_string()];
+    let mut mask_next = false;
+    for arg in args {
+        if mask_next {
+            out.push("••••".into());
+            mask_next = false;
+            continue;
+        }
+        if SECRET_FLAGS.contains(&arg.as_str()) {
+            mask_next = true;
+            out.push(arg.clone());
+            continue;
+        }
+        let shown = match arg.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") && value.contains('=') => format!("{flag}={}", redact_assignment(value)),
+            Some((flag, _)) if SECRET_FLAGS.contains(&flag) => format!("{flag}=••••"),
+            _ => redact_assignment(arg),
+        };
+        out.push(if shown.contains(' ') { format!("\"{shown}\"") } else { shown });
+    }
+    truncate(out.join(" "))
+}
+
+fn truncate(mut text: String) -> String {
+    if text.len() > MAX_DETAIL {
+        let mut end = MAX_DETAIL;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push('…');
+    }
+    text
+}
+
+/// Records a finished process run.
+pub fn process(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>) {
+    let (outcome, status, error) = match result {
+        Ok(code) => (Outcome::Ok, code.map(|c| c.to_string()), None),
+        Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
+        Err(EngineError::Timeout(_)) => (Outcome::TimedOut, None, Some("Timed out".to_string())),
+        Err(e) => (Outcome::Error, None, Some(e.to_string())),
+    };
+    record(Call {
+        id: 0,
+        at: started.0,
+        kind,
+        operation: operation(exe, args),
+        detail: redact_command(exe, args),
+        duration_ms: started.1.elapsed().as_millis() as u64,
+        outcome,
+        status,
+        error,
+    });
+}
+
+pub fn start() -> (u64, Instant) {
+    (now_ms(), Instant::now())
+}
+
+// ───────────── HTTP ─────────────
+
+fn redact_url(url: &reqwest::Url) -> String {
+    let mut clean = url.clone();
+    if url.query().is_some() {
+        let pairs: Vec<(String, String)> =
+            url.query_pairs().map(|(k, v)| (k.to_string(), if secretish(&k) || looks_like_token(&v) { "••••".to_string() } else { v.to_string() })).collect();
+        clean.query_pairs_mut().clear().extend_pairs(pairs);
+    }
+    let _ = clean.set_username("");
+    let _ = clean.set_password(None);
+    truncate(clean.to_string())
+}
+
+/// `send()` that records the request's duration and outcome.
+pub trait TimedSend {
+    fn send_timed(self) -> impl Future<Output = reqwest::Result<reqwest::Response>> + Send;
+}
+
+impl TimedSend for reqwest::RequestBuilder {
+    fn send_timed(self) -> impl Future<Output = reqwest::Result<reqwest::Response>> + Send {
+        async move {
+            let (client, request) = self.build_split();
+            let request = request?;
+            let method = request.method().to_string();
+            let url = request.url().clone();
+            let started = start();
+            let result = client.execute(request).await;
+            let (outcome, status, error) = match &result {
+                Ok(r) if r.status().is_success() || r.status().is_redirection() => (Outcome::Ok, Some(r.status().as_u16().to_string()), None),
+                Ok(r) if r.status().is_client_error() => (Outcome::Rejected, Some(r.status().as_u16().to_string()), None),
+                Ok(r) => (Outcome::Error, Some(r.status().as_u16().to_string()), None),
+                Err(e) if e.is_timeout() => (Outcome::TimedOut, None, Some("Timed out".into())),
+                Err(e) => (Outcome::Error, None, Some(e.to_string())),
+            };
+            record(Call {
+                id: 0,
+                at: started.0,
+                kind: CallKind::Http,
+                operation: format!("{method} {}", url.host_str().unwrap_or("?")),
+                detail: format!("{method} {}", redact_url(&url)),
+                duration_ms: started.1.elapsed().as_millis() as u64,
+                outcome,
+                status,
+                error,
+            });
+            result
+        }
+    }
+}
+
+// ───────────── Health ─────────────
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Health {
+    Ok,
+    Warn,
+    Error,
+    Info,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthCheck {
+    pub id: String,
+    pub label: String,
+    pub status: Health,
+    pub summary: String,
+    pub detail: Option<String>,
+    pub duration_ms: Option<u64>,
+}
+
+fn check(id: &str, label: &str, status: Health, summary: String) -> HealthCheck {
+    HealthCheck { id: id.into(), label: label.into(), status, summary, detail: None, duration_ms: None }
+}
+
+const SLOW_ENGINE_MS: u64 = 2000;
+const SLOW_REGISTRY_MS: u64 = 1500;
+const LOW_DISK_BYTES: u64 = 5 << 30;
+
+async fn engine_checks(kind: EngineKind) -> Vec<HealthCheck> {
+    let started = Instant::now();
+    let detection = crate::engine::detect(kind).await;
+    let name = kind.display_name();
+    let mut installed = check(
+        "engine",
+        name,
+        if detection.state.is_ready() { Health::Ok } else { Health::Error },
+        match &detection.state {
+            crate::engine::model::EngineState::Ready { version } => format!("Ready · version {version}"),
+            state => state.summary(),
+        },
+    );
+    installed.detail = detection.exe.as_ref().map(|p| p.display().to_string());
+    installed.duration_ms = Some(started.elapsed().as_millis() as u64);
+
+    let Some(backend) = detection.backend().filter(|_| detection.state.is_ready()) else {
+        return vec![installed];
+    };
+    let started = Instant::now();
+    let listed = backend.containers().await;
+    let ms = started.elapsed().as_millis() as u64;
+    let mut responds = match listed {
+        Ok(list) => check(
+            "engine-response",
+            "Engine response",
+            if ms > SLOW_ENGINE_MS { Health::Warn } else { Health::Ok },
+            format!(
+                "Listed {} {} in {ms} ms{}",
+                list.len(),
+                if list.len() == 1 { "container" } else { "containers" },
+                if ms > SLOW_ENGINE_MS { ", which is slow" } else { "" }
+            ),
+        ),
+        Err(e) => check("engine-response", "Engine response", Health::Error, e.to_string()),
+    };
+    responds.duration_ms = Some(ms);
+    vec![installed, responds]
+}
+
+async fn registry_check(id: &str, label: &str, host: &str) -> HealthCheck {
+    let client = match reqwest::Client::builder().timeout(Duration::from_secs(6)).user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION"))).build() {
+        Ok(c) => c,
+        Err(e) => return check(id, label, Health::Error, e.to_string()),
+    };
+    let started = Instant::now();
+    let result = client.get(format!("https://{host}/v2/")).send_timed().await;
+    let ms = started.elapsed().as_millis() as u64;
+    let mut c = match result {
+        // 401 is the normal answer to an anonymous ping: the registry is up and wants a token.
+        Ok(r) if r.status().is_success() || r.status() == reqwest::StatusCode::UNAUTHORIZED => {
+            check(id, label, if ms > SLOW_REGISTRY_MS { Health::Warn } else { Health::Ok }, format!("Reachable in {ms} ms"))
+        }
+        Ok(r) => check(id, label, Health::Warn, format!("Answered {} in {ms} ms", r.status())),
+        Err(e) if e.is_timeout() => check(id, label, Health::Error, "Didn't answer within 6 seconds".into()),
+        Err(_) => check(id, label, Health::Error, "Unreachable. Check your connection, proxy or VPN.".into()),
+    };
+    c.detail = Some(host.into());
+    c.duration_ms = Some(ms);
+    c
+}
+
+#[cfg(windows)]
+fn free_space(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut free = 0u64;
+    // SAFETY: `wide` is NUL-terminated and `free` outlives the call; unused outputs are null.
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(free)
+}
+
+#[cfg(not(windows))]
+fn free_space(_path: &Path) -> Option<u64> {
+    None
+}
+
+fn human_bytes(bytes: u64) -> String {
+    match bytes {
+        b if b < 1 << 10 => format!("{b} B"),
+        b if b < 1 << 20 => format!("{:.0} KB", b as f64 / 1024.0),
+        b => format!("{:.1} MB", b as f64 / (1 << 20) as f64),
+    }
+}
+
+fn folder_size(dir: &Path) -> (u64, usize) {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .fold((0, 0), |(b, n), m| (b + m.len(), n + 1))
+}
+
+fn storage_checks(data_dir: &Path) -> Vec<HealthCheck> {
+    let probe = data_dir.join(".berth-write-check");
+    let writable = std::fs::create_dir_all(data_dir).and_then(|_| std::fs::write(&probe, b"ok")).and_then(|_| std::fs::remove_file(&probe));
+    let mut folder = match writable {
+        Ok(()) => check("data-folder", "Berth data folder", Health::Ok, "Writable".into()),
+        Err(e) => check("data-folder", "Berth data folder", Health::Error, format!("Berth can't save settings here: {e}")),
+    };
+    folder.detail = Some(data_dir.display().to_string());
+
+    let mut checks = vec![folder];
+    if let Some(free) = free_space(data_dir) {
+        let gb = free as f64 / (1u64 << 30) as f64;
+        checks.push(check(
+            "disk",
+            "Free disk space",
+            if free < LOW_DISK_BYTES { Health::Warn } else { Health::Ok },
+            if free < LOW_DISK_BYTES { format!("{gb:.1} GB free. Pulls and builds may fail; clean up in Storage.") } else { format!("{gb:.0} GB free") },
+        ));
+    }
+    if let Some(dir) = log_dir() {
+        let (bytes, files) = folder_size(dir);
+        let mut logs = check(
+            "logs",
+            "Berth logs",
+            Health::Info,
+            format!("{files} {} · {} · last {KEEP_DAYS} days kept", if files == 1 { "file" } else { "files" }, human_bytes(bytes)),
+        );
+        logs.detail = Some(dir.display().to_string());
+        checks.push(logs);
+    }
+    checks
+}
+
+#[tauri::command]
+pub fn diagnostics_calls(since: u64) -> Vec<Call> {
+    self::since(since)
+}
+
+#[tauri::command]
+pub async fn diagnostics_health(state: tauri::State<'_, crate::state::AppState>, engine: Option<EngineKind>) -> EngineResult<Vec<HealthCheck>> {
+    let data_dir = state.data_dir();
+    let engine = async {
+        match engine {
+            Some(kind) => engine_checks(kind).await,
+            None => vec![check("engine", "Engine", Health::Warn, "No engine is selected.".into())],
+        }
+    };
+    let (engine, hub, ghcr, quay, mcr) = tokio::join!(
+        engine,
+        registry_check("registry-hub", "Docker Hub", "registry-1.docker.io"),
+        registry_check("registry-ghcr", "GitHub Container Registry", "ghcr.io"),
+        registry_check("registry-quay", "Quay", "quay.io"),
+        registry_check("registry-mcr", "Microsoft Artifact Registry", "mcr.microsoft.com"),
+    );
+    let mut checks = engine;
+    checks.extend([hub, ghcr, quay, mcr]);
+    checks.extend(storage_checks(&data_dir));
+    Ok(checks)
+}
+
+#[tauri::command]
+pub fn diagnostics_open_logs() -> EngineResult<()> {
+    let dir = log_dir().ok_or_else(|| EngineError::Io("Berth's log folder isn't set up yet.".into()))?;
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn operations_group_by_program_and_subcommands() {
+        assert_eq!(operation(Path::new(r"C:\bin\wslc.exe"), &s(&["container", "list", "--format", "json"])), "wslc container list");
+        assert_eq!(operation(Path::new("docker"), &s(&["inspect", "--type", "container", "abc123"])), "docker inspect");
+        assert_eq!(operation(Path::new("docker"), &s(&["logs", "web-1"])), "docker logs");
+        assert_eq!(operation(Path::new("wsl.exe"), &s(&["-d", "Ubuntu", "--exec", "docker", "ps", "-a"])), "docker (WSL) ps");
+        assert_eq!(operation(Path::new("podman"), &[]), "podman");
+    }
+
+    #[test]
+    fn commands_mask_secrets_but_keep_the_shape() {
+        let line = redact_command(
+            Path::new("wslc.exe"),
+            &s(&[
+                "run",
+                "-e",
+                "API_KEY=abc",
+                "-e",
+                "MODE=prod",
+                "--env=DB_PASSWORD=hunter2",
+                "--password",
+                "p4ss",
+                "-e",
+                "X=ghp_abcdef",
+                "--label",
+                "a b=c",
+                "alpine",
+            ]),
+        );
+        assert_eq!(line, "wslc.exe run -e API_KEY=•••• -e MODE=prod --env=DB_PASSWORD=•••• --password •••• -e X=•••• --label \"a b=c\" alpine");
+    }
+
+    #[test]
+    fn urls_mask_secret_query_values_and_credentials() {
+        let url = reqwest::Url::parse("https://user:pw@ghcr.io/token?scope=repository:a/b:pull&access_token=xyz&page=2").unwrap();
+        let clean = redact_url(&url);
+        assert!(!clean.contains("xyz") && !clean.contains("pw@"));
+        assert!(clean.contains("page=2") && clean.contains("access_token=%E2%80%A2"));
+    }
+
+    #[test]
+    fn the_buffer_is_bounded_and_read_incrementally() {
+        let first = NEXT_ID.load(Ordering::Relaxed);
+        for _ in 0..(CAPACITY + 5) {
+            record(Call {
+                id: 0,
+                at: 0,
+                kind: CallKind::Command,
+                operation: "x".into(),
+                detail: "x".into(),
+                duration_ms: 1,
+                outcome: Outcome::Ok,
+                status: None,
+                error: None,
+            });
+        }
+        assert!(since(0).len() <= CAPACITY);
+        let tail = since(first + CAPACITY as u64);
+        assert!(tail.iter().all(|c| c.id > first + CAPACITY as u64));
+    }
+}

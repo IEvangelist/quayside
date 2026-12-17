@@ -5,6 +5,7 @@ mod hub;
 mod pty;
 mod state;
 mod streams;
+mod telemetry;
 mod terminal;
 
 use tauri::Manager;
@@ -16,6 +17,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            telemetry::init(app.path().app_log_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -50,6 +52,9 @@ pub fn run() {
             hub::image_search,
             hub::image_tags,
             hub::ghcr_browse,
+            telemetry::diagnostics_calls,
+            telemetry::diagnostics_health,
+            telemetry::diagnostics_open_logs,
             commands::image_push,
             commands::image_build,
             commands::image_tag,

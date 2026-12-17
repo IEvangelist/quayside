@@ -68,7 +68,17 @@ const DSR_REQUEST: &[u8] = b"\x1b[6n";
 const DSR_REPLY: &[u8] = b"\x1b[1;1R";
 
 /// Runs a command in a pseudo-console, delivering logical lines as they render.
-pub async fn stream_pty<F>(exe: &Path, args: &[String], cancel: CancellationToken, mut on_line: F) -> EngineResult<()>
+pub async fn stream_pty<F>(exe: &Path, args: &[String], cancel: CancellationToken, on_line: F) -> EngineResult<()>
+where
+    F: FnMut(String),
+{
+    let started = crate::telemetry::start();
+    let result = stream_pty_untimed(exe, args, cancel, on_line).await;
+    crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
+    result
+}
+
+async fn stream_pty_untimed<F>(exe: &Path, args: &[String], cancel: CancellationToken, mut on_line: F) -> EngineResult<()>
 where
     F: FnMut(String),
 {

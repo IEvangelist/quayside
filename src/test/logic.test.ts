@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mergeLogLines } from "../components/LogViewer";
 import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
+import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import type { LogLine, PullProgress } from "../lib/api";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
@@ -174,5 +175,16 @@ describe("validateReference", () => {
     expect(validateReference("redis:")).toBe("Finish the image name.");
     expect(validateReference("ghcr.io//app")).toBe("Finish the image name.");
     expect(validateReference("ghcr.io/ievangelist/app:1.2")).toBeNull();
+  });
+});
+describe("operationStats", () => {
+  const call = (operation: string, durationMs: number, outcome: Call["outcome"] = "ok"): Call => ({ id: Math.random(), at: 0, kind: "command", operation, detail: operation, durationMs, outcome, status: null, error: null });
+  it("groups by operation with nearest-rank percentiles and counts only real failures", () => {
+    const durations = Array.from({ length: 20 }, (_, i) => (i + 1) * 10);
+    const [stats] = operationStats([...durations.map((d) => call("wslc list", d)), call("wslc list", 5, "cancelled"), call("wslc list", 7, "timedOut")]);
+    expect(stats).toMatchObject({ operation: "wslc list", count: 22, failed: 1, median: 90, p95: 190, slowest: 200 });
+  });
+  it("formats durations for scanning", () => {
+    expect([formatDuration(68), formatDuration(2054), formatDuration(12_340), formatDuration(125_000)]).toEqual(["68 ms", "2.05 s", "12.3 s", "2m 05s"]);
   });
 });

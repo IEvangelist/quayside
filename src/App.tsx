@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, ChevronDown, Database, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Unplug, type LucideIcon } from "lucide-react";
+import { Boxes, ChevronDown, Database, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -19,6 +19,7 @@ import { ContainersPage } from "./pages/Containers";
 import { ImageDetailPage } from "./pages/ImageDetail";
 import { ImagesPage } from "./pages/Images";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
+import { DiagnosticsPage } from "./pages/Diagnostics";
 import { SettingsPage } from "./pages/Settings";
 import { StoragePage } from "./pages/Storage";
 import { VolumeDetailPage } from "./pages/VolumeDetail";
@@ -36,6 +37,7 @@ const titles: [RegExp, string][] = [
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
   [/^\/settings/, "Settings"],
+  [/^\/diagnostics/, "Diagnostics"],
 ];
 
 function NavItem({ to, icon: Icon, label, count }: { to: string; icon: LucideIcon; label: string; count?: number }) {
@@ -86,7 +88,7 @@ const skeletonNav: { icon: LucideIcon; label: string; to: string; count: boolean
 function ShellSkeleton() {
   const location = useLocation();
   const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1] ?? "Containers";
-  const current = skeletonNav.find((n) => location.pathname.startsWith(n.to))?.to ?? (location.pathname.startsWith("/settings") ? "/settings" : "/containers");
+  const current = skeletonNav.find((n) => location.pathname.startsWith(n.to))?.to ?? (["/settings", "/diagnostics"].find((p) => location.pathname.startsWith(p)) ?? "/containers");
   const item = (n: { icon: LucideIcon; label: string; to: string; count?: boolean }) => (
     <li key={n.to}>
       <span className="nav-link" aria-current={current === n.to ? "page" : undefined} data-label={n.label}>
@@ -110,6 +112,7 @@ function ShellSkeleton() {
         <ul className="nav">{skeletonNav.map(item)}</ul>
         <span className="nav-spacer" />
         <ul className="nav">
+          {item({ icon: Stethoscope, label: "Diagnostics", to: "/diagnostics" })}
           {item({ icon: Settings, label: "Settings", to: "/settings" })}
           <li>
             <span className="nav-link">
@@ -162,6 +165,7 @@ function Sidebar() {
       </ul>
       <span className="nav-spacer" />
       <ul className="nav">
+        <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
         <li>
           <SidebarToggle />
@@ -248,6 +252,7 @@ function Workspace() {
           <Route path="/networks/:name" element={<NetworkDetailPage />} />
           <Route path="/storage" element={<StoragePage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/diagnostics" element={<DiagnosticsPage />} />
           <Route path="*" element={<Navigate to="/containers" replace />} />
         </Routes>
       </main>
