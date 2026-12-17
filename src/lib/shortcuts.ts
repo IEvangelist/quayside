@@ -149,7 +149,9 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
       if (handler || blockReload) event.preventDefault();
       handler?.();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    // Capture: tables and lists handle printable keys for type-to-select and stop them, which
+    // would swallow ? (and anything else) before a bubbling listener saw it.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 }
