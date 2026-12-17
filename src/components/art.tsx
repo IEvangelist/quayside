@@ -22,12 +22,21 @@ export function ContainerArt({ stacked = false }: { stacked?: boolean }) {
   );
 }
 
+/** The Berth mark: a container docked in its slip. Same artwork as public/logo.svg and the app icons. */
 export function BrandMark({ size = 20 }: { size?: number }) {
   return (
-    <svg className="brand-mark" width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <rect x="2" y="5" width="16" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M6 8v4M9 8v4M12 8v4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      <path d="M15 7.5v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="15" fill="#C2410C" />
+      <rect x="16" y="17" width="32" height="19" rx="2.5" fill="#FFFFFF" />
+      <path d="M24 21.5v10M32 21.5v10M40 21.5v10" stroke="#C2410C" strokeWidth="3" strokeLinecap="round" />
+      <path
+        d="M9.5 26v14a4 4 0 0 0 4 4h37a4 4 0 0 0 4-4V26"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

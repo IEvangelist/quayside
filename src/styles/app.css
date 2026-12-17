@@ -178,7 +178,8 @@ textarea {
 
 .brand-mark {
   flex: none;
-  color: var(--accent);
+  border-radius: 22%;
+  forced-color-adjust: none;
 }
 
 .nav {

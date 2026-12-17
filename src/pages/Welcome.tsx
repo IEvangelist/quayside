@@ -21,7 +21,7 @@ export function WelcomePage() {
     <main className="welcome" id="main" tabIndex={-1}>
       <div className="welcome-inner">
         <div style={{ display: "flex", alignItems: "center", gap: "var(--s2)" }}>
-          <BrandMark size={24} />
+          <BrandMark size={28} />
           <span className="brand-name" style={{ fontWeight: 650 }}>
             Berth
           </span>
