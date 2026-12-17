@@ -1,5 +1,6 @@
 import { Play, Search, Square, X, type LucideIcon, type LucideProps } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { registerMenu } from "../lib/contextMenu";
 import {
   Button as AriaButton,
   Dialog,
@@ -100,9 +101,14 @@ export function ActionMenu({
   trigger: ReactNode;
 }) {
   const disabledKeys = actions.filter((a) => a.disabled).map((a) => a.id);
+  // The same actions open on right-click anywhere in the surrounding row.
+  const anchor = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => registerMenu(anchor.current, { label, actions, onAction }));
   return (
     <MenuTrigger>
-      {trigger}
+      <span ref={anchor} className="action-menu-anchor" data-action-menu="">
+        {trigger}
+      </span>
       <Popover className="popover" placement="bottom end" offset={4}>
         <Menu className="menu" aria-label={label} disabledKeys={disabledKeys} onAction={(key: Key) => onAction(String(key))}>
           {actions.flatMap((action) => [

@@ -7,6 +7,7 @@ import { engineNames } from "./lib/api";
 import { ActivityProvider, useActivity } from "./lib/activity";
 import { EngineProvider } from "./lib/engine";
 import { PreferencesProvider } from "./lib/preferences";
+import { ContextMenuProvider } from "./lib/contextMenu";
 import { UiProvider } from "./lib/ui";
 import "./styles/app.css";
 
@@ -47,7 +48,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
           <ActivityProvider>
             <EngineWithNotifications>
               <UiProvider>
-                <App />
+                <ContextMenuProvider>
+                  <App />
+                </ContextMenuProvider>
               </UiProvider>
             </EngineWithNotifications>
           </ActivityProvider>

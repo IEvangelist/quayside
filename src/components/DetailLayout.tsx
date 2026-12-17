@@ -1,5 +1,6 @@
 import { Check, Copy, ExternalLink, Globe, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
 import { useActivity } from "../lib/activity";
@@ -56,18 +57,46 @@ export function Fact({ icon: Icon, label, children, wide = false, action }: { ic
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const { notify } = useActivity();
   const [copied, setCopied] = useState(false);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const copy = async () => {
+    await navigator.clipboard.writeText(value);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+    notify({ tone: "ok", title: label.replace(/^Copy/, "Copied") }, "info");
+  };
+  // Right-clicking the row or tile this button belongs to offers the same copy, unless the row
+  // already has its own actions menu.
+  useLayoutEffect(() => {
+    const host = anchor.current?.closest("tr, .fact, [data-copy-scope]");
+    if (host && !host.querySelector("[data-action-menu]")) registerMenu(host, { label, actions: [{ id: "copy", label, icon: Copy }], onAction: () => void copy() });
+  });
   return (
-    <IconButton
-      size="sm"
-      icon={copied ? Check : Copy}
-      label={label}
-      onPress={async () => {
-        await navigator.clipboard.writeText(value);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1400);
-        notify({ tone: "ok", title: label.replace(/^Copy/, "Copied") }, "info");
-      }}
-    />
+    <span ref={anchor} className="action-menu-anchor">
+      <IconButton size="sm" icon={copied ? Check : Copy} label={label} onPress={copy} />
+    </span>
+  );
+}
+
+function LiveEndpoint({ url, target, children }: { url: string; target: string; children: ReactNode }) {
+  const { notify } = useActivity();
+  const scope = useMenuScope({
+    label: url,
+    actions: [
+      { id: "open", label: "Open in Browser", icon: ExternalLink },
+      { id: "copy", label: "Copy Address", icon: Copy, separatorBefore: true },
+    ],
+    onAction: (id) => {
+      if (id === "open") openPort(url);
+      else void navigator.clipboard.writeText(url).then(() => notify({ tone: "ok", title: "Copied address" }, "info"));
+    },
+  });
+  return (
+    <li ref={scope}>
+      <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)} aria-label={`Open ${url} in your browser (container port ${target})`}>
+        {children}
+        <ExternalLink size={14} className="endpoint-go" aria-hidden="true" />
+      </AriaButton>
+    </li>
   );
 }
 
@@ -115,12 +144,9 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
           );
         }
         return (
-          <li key={key}>
-            <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)} aria-label={`Open ${url} in your browser (container port ${target})`}>
-              {body}
-              <ExternalLink size={14} className="endpoint-go" aria-hidden="true" />
-            </AriaButton>
-          </li>
+          <LiveEndpoint key={key} url={url} target={target}>
+            {body}
+          </LiveEndpoint>
         );
       })}
     </ul>

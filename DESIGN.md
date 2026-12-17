@@ -197,6 +197,14 @@ The sidebar holds the engine plate, nav links with counts, and Settings pinned a
 ### Detail Header and Fact Tiles
 Detail pages open with a hero: the name, one status line (lamp, then dot-separated facts such as uptime, size and age) and actions on the right. Below it, a dense, responsive `dl` grid of fact tiles: a neutral 32px icon well, a stencil label, and a body or code value, with an optional copy action. Long values truncate with the full text on hover, and wide facts (endpoints, long commands) span two columns. Published ports render as single-line endpoint pills (`localhost:18089 → 80/tcp`) that open in the browser while the container runs; exposed-but-unpublished ports are dashed. In focus mode the hero and tiles fold away so the active tab fills the page below the breadcrumb.
 
+### Context Menus
+The browser's context menu never appears. Right-click, Shift+F10 or the Menu key opens Berth's own menu, styled like the "More actions" menus, at the pointer (or the focused element):
+- Text fields get Cut, Copy, Paste and Select All; selected text gets Copy.
+- A row's menu is its "More actions" menu: `ActionMenu` registers itself, so rows never drift from their ellipsis menu.
+- Copy buttons offer their copy on their row or tile; endpoints offer Open and Copy Address; log lines offer Copy Line and the log view's toggles.
+- Anything else shows nothing. Right-clicking elsewhere while a menu is open opens a new one there.
+New surfaces register with `useMenuScope` or `useMenuResolver` (`src/lib/contextMenu.tsx`).
+
 ### Layer Blocks (signature)
 Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
 
@@ -207,6 +215,7 @@ Image pulls render each layer as a 24x12 block that fills left-to-right by phase
 - **Do** keep monospace for identifiers, references, ports, commands, logs and JSON.
 - **Do** confirm destructive actions by naming the object and what is lost.
 - **Do** keep tables dense and sortable; use the URL for filter, sort and tab state.
+- **Do** give every interactive surface a context menu with its real actions.
 
 ### Don't:
 - **Don't** use cards as page structure or show hero metrics.

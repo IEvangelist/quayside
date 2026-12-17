@@ -1,7 +1,8 @@
 import { Copy, Eye, EyeOff, HardDrive, Network } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Children, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-aria-components";
 import { useActivity } from "../lib/activity";
+import { useMenuScope } from "../lib/contextMenu";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { restartPolicyLabel, summarizeContainer, type EnvEntry } from "../lib/inspect";
 import { Button, IconButton } from "./ui";
@@ -188,19 +189,12 @@ export function EnvSection({ env }: { env: EnvEntry[] }) {
         <table className="kv">
           <tbody>
             {env.map((e) => (
-              <tr key={e.key}>
-                <th scope="row" className="mono" translate="no">
-                  <span className="kv-key" title={e.key}>
-                    {e.key}
-                  </span>
-                </th>
-                <td className="mono" translate="no">
-                  {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
-                </td>
+              <KvRow key={e.key} name={e.key} value={e.value} copy={copy}>
+                {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
                 <td className="kv-action">
                   <IconButton size="sm" icon={Copy} label={`Copy ${e.key}`} onPress={() => void copy(`${e.key}=${e.value}`, e.key)} />
                 </td>
-              </tr>
+              </KvRow>
             ))}
           </tbody>
         </table>
@@ -209,7 +203,39 @@ export function EnvSection({ env }: { env: EnvEntry[] }) {
   );
 }
 
+/** A name/value row whose context menu copies the value, the name, or both. */
+function KvRow({ name, value, copy, children }: { name: string; value: string; copy: (text: string, what: string) => Promise<void>; children: ReactNode }) {
+  const [display, ...rest] = Children.toArray(children);
+  const scope = useMenuScope({
+    label: name,
+    actions: [
+      { id: "value", label: "Copy Value", icon: Copy, disabled: !value },
+      { id: "name", label: "Copy Name", icon: Copy },
+      { id: "pair", label: `Copy ${name}=…`, icon: Copy },
+    ],
+    onAction: (id) => void (id === "value" ? copy(value, `${name}'s value`) : id === "name" ? copy(name, name) : copy(`${name}=${value}`, `${name}=…`)),
+  });
+  return (
+    <tr ref={scope}>
+      <th scope="row" className="mono" translate="no">
+        <span className="kv-key" title={name}>
+          {name}
+        </span>
+      </th>
+      <td className="mono" translate="no">
+        {display}
+      </td>
+      {rest}
+    </tr>
+  );
+}
+
 export function LabelsSection({ labels }: { labels: { key: string; value: string }[] }) {
+  const { notify } = useActivity();
+  const copy = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text);
+    notify({ tone: "ok", title: `Copied ${what}` }, "info");
+  };
   return (
     <Section title="Labels" count={labels.length}>
       {labels.length === 0 ? (
@@ -218,16 +244,9 @@ export function LabelsSection({ labels }: { labels: { key: string; value: string
         <table className="kv">
           <tbody>
             {labels.map((l) => (
-              <tr key={l.key}>
-                <th scope="row" className="mono" translate="no">
-                  <span className="kv-key" title={l.key}>
-                    {l.key}
-                  </span>
-                </th>
-                <td className="mono" translate="no">
-                  {l.value || <span className="muted">(empty)</span>}
-                </td>
-              </tr>
+              <KvRow key={l.key} name={l.key} value={l.value} copy={copy}>
+                {l.value || <span className="muted">(empty)</span>}
+              </KvRow>
             ))}
           </tbody>
         </table>

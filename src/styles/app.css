@@ -4759,3 +4759,20 @@ button.files-crumb[data-focus-visible] {
   animation-duration: var(--dur-2, 180ms);
   animation-timing-function: var(--ease-out, ease-out);
 }
+
+/* ───────────── Context menus ───────────── */
+
+.action-menu-anchor {
+  display: contents;
+}
+
+.context-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.context-menu {
+  min-width: 12rem;
+}

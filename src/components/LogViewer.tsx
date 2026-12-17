@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Copy, Eraser } from "lucide-react";
+import { ArrowDown, Clock, Copy, Eraser, WrapText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Switch, ToggleButton } from "react-aria-components";
 import { api, type ContainerState, type LogLine } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
 import { formatCount } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
@@ -146,6 +147,37 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
     if (atBottom !== follow) setFollow(atBottom);
   };
 
+  const copyLines = async (list: LogLine[], what: string) => {
+    await navigator.clipboard.writeText(list.map((l) => (preferences.logTimestamps && l.timestamp ? `${l.timestamp} ${l.text}` : l.text)).join("\n"));
+    notify({ tone: "ok", title: `Copied ${what}` }, "info");
+  };
+  const logMenu = useMenuResolver((target) => {
+    const index = Number(target.closest(".log-line")?.getAttribute("data-index"));
+    const line = Number.isNaN(index) ? undefined : filtered[index];
+    return {
+      label: "Logs",
+      actions: [
+        ...(line ? [{ id: "line", label: "Copy Line", icon: Copy }] : []),
+        { id: "all", label: query ? `Copy ${formatCount(filtered.length)} Matching Lines` : "Copy All Lines", icon: Copy, disabled: filtered.length === 0 },
+        { id: "follow", label: follow ? "Stop Following" : "Follow Latest", icon: ArrowDown, separatorBefore: true },
+        { id: "time", label: preferences.logTimestamps ? "Hide Timestamps" : "Show Timestamps", icon: Clock },
+        { id: "wrap", label: preferences.logWrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText },
+        { id: "clear", label: "Clear", icon: Eraser, separatorBefore: true, disabled: lines.length === 0 },
+      ],
+      onAction: (id) => {
+        if (id === "line" && line) void copyLines([line], "log line");
+        else if (id === "all") void copyLines(filtered, `${formatCount(filtered.length)} log lines`);
+        else if (id === "follow") setFollow(!follow);
+        else if (id === "time") update({ logTimestamps: !preferences.logTimestamps });
+        else if (id === "wrap") update({ logWrap: !preferences.logWrap });
+        else if (id === "clear") {
+          buffer.current = [];
+          setLines([]);
+        }
+      },
+    };
+  });
+
   const status =
     stream === "connecting"
       ? "Connecting…"
@@ -160,7 +192,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
           : `Logs unavailable: ${streamError}`;
 
   return (
-    <div className="logs" data-wrap={preferences.logWrap}>
+    <div className="logs" data-wrap={preferences.logWrap} ref={logMenu}>
       <div className="logs-toolbar">
         <SearchFilter label={`Search logs for ${containerName}`} value={query} onChange={setQuery} placeholder="Search logs…" />
         <InlineSwitch label="Timestamps" isSelected={preferences.logTimestamps} onChange={(v) => update({ logTimestamps: v })} />
@@ -174,10 +206,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
           variant="quiet"
           icon={Copy}
           isDisabled={filtered.length === 0}
-          onPress={async () => {
-            await navigator.clipboard.writeText(filtered.map((l) => (preferences.logTimestamps && l.timestamp ? `${l.timestamp} ${l.text}` : l.text)).join("\n"));
-            notify({ tone: "ok", title: `Copied ${formatCount(filtered.length)} log lines` }, "info");
-          }}
+          onPress={() => copyLines(filtered, `${formatCount(filtered.length)} log lines`)}
         >
           Copy
         </Button>
