@@ -260,6 +260,8 @@ export const api = {
     return call<void>("volume_job", { engine, op, jobId, onOutput: channel });
   },
   listFiles: (engine: EngineKind, id: string, path: string) => call<FileEntry[]>("container_files", { engine, id, path }),
+  readFile: (engine: EngineKind, source: FileSource, path: string, limit: number) => call<ArrayBuffer>("file_read", { engine, source, path, limit }),
+  openFileExternally: (engine: EngineKind, source: FileSource, path: string) => call<void>("file_open_external", { engine, source, path }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
   copyTo: (engine: EngineKind, id: string, source: string, directory: string) => call<void>("container_copy_to", { engine, id, source, directory }),
@@ -396,10 +398,15 @@ export interface FileEntry {
   name: string;
   kind: "file" | "directory" | "link" | "other";
   isDir: boolean;
+  /** For folders: whether there's anything inside, known before opening one. */
+  contents: "some" | "empty" | "unreadable";
   size: number;
   modified: number | null;
   mode: string;
 }
+
+/** Where a file lives: inside a container, or inside a volume. */
+export type FileSource = { kind: "container"; id: string } | { kind: "volume"; name: string };
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
 

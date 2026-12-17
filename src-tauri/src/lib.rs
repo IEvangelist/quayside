@@ -88,6 +88,8 @@ pub fn run() {
             commands::container_copy_from,
             commands::container_copy_to,
             commands::container_file_delete,
+            commands::file_read,
+            commands::file_open_external,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

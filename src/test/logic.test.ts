@@ -5,6 +5,7 @@ import { layerFill, pullFraction } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
+import { describeAccess } from "../lib/fileTypes";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
@@ -196,5 +197,24 @@ describe("balancedSlots", () => {
     expect(balancedSlots(6, 4)).toBe(3); // 3 + 3
     expect(balancedSlots(7, 3)).toBe(3); // 3 + 3 + 1 is unavoidable at this width
     expect(balancedSlots(4, 10)).toBe(4);
+  });
+});
+describe("describeAccess", () => {
+  it("names common modes in plain language", () => {
+    expect(describeAccess("-rw-r--r--", false).label).toBe("Others can read");
+    expect(describeAccess("-rw-------", false).label).toBe("Owner only");
+    expect(describeAccess("-rw-rw-rw-", false).label).toBe("Anyone can edit");
+    expect(describeAccess("-r--r--r--", false).label).toBe("Read-only");
+    expect(describeAccess("-rwxr-xr-x", false).label).toBe("Runnable · others can read");
+    expect(describeAccess("drwxrwxrwt", true).label).toBe("Anyone can add files");
+    expect(describeAccess("d---------", true).label).toBe("No access");
+  });
+
+  it("breaks access down per audience", () => {
+    expect(describeAccess("-rwxr-x---", false).rows).toEqual([
+      { who: "Owner", can: "Read, edit, run" },
+      { who: "Group", can: "Read, run" },
+      { who: "Everyone else", can: "No access" },
+    ]);
   });
 });

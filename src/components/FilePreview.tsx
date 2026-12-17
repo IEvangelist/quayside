@@ -1,0 +1,272 @@
+import { useQuery } from "@tanstack/react-query";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import DOMPurify from "dompurify";
+import { Copy, Download, ExternalLink, FileWarning } from "lucide-react";
+import { marked } from "marked";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type FileEntry, type FileSource } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { useActiveKind } from "../lib/engine";
+import { fileType, looksBinary, previewLimit, type FileType } from "../lib/fileTypes";
+import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
+import { canHighlight, highlight } from "../lib/highlight";
+import { Button, IconButton, Segmented } from "./ui";
+
+/** Highlighting very large files freezes the UI for seconds; past this, show plain text. */
+const HIGHLIGHT_LIMIT = 256 << 10;
+
+function prettyJson(text: string) {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return null;
+  }
+}
+
+/** Indents XML one tag per line. Good enough to read config; not a validating formatter. */
+function prettyXml(text: string) {
+  if (!/^\s*</.test(text) || text.length > 1 << 20) return null;
+  let depth = 0;
+  return text
+    .replace(/>\s*</g, ">\n<")
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (/^<\/[^>]+>$/.test(trimmed)) depth = Math.max(0, depth - 1);
+      const out = "  ".repeat(depth) + trimmed;
+      if (/^<[^!?/][^>]*[^/]>$/.test(trimmed) && !/^<([^\s>]+)[^>]*>.*<\/\1>$/.test(trimmed)) depth++;
+      return out;
+    })
+    .join("\n");
+}
+
+function hexDump(bytes: Uint8Array) {
+  const rows: { offset: string; hex: string; ascii: string }[] = [];
+  for (let i = 0; i < bytes.length; i += 16) {
+    const chunk = bytes.subarray(i, i + 16);
+    rows.push({
+      offset: i.toString(16).padStart(8, "0"),
+      hex: Array.from(chunk, (b) => b.toString(16).padStart(2, "0")).join(" "),
+      ascii: Array.from(chunk, (b) => (b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : "·")).join(""),
+    });
+  }
+  return rows;
+}
+
+function useObjectUrl(bytes: Uint8Array | undefined, mime: string | undefined) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bytes || !mime) return;
+    const next = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [bytes, mime]);
+  return url;
+}
+
+function CodeView({ text, lang }: { text: string; lang: string | undefined }) {
+  const highlightable = canHighlight(lang) && text.length <= HIGHLIGHT_LIMIT;
+  const html = useQuery({
+    queryKey: ["highlight", lang, text.length, text.slice(0, 64), text.slice(-64)],
+    queryFn: () => highlight(text, lang!),
+    enabled: highlightable,
+    staleTime: Infinity,
+    gcTime: 60_000,
+  });
+  const lines = useMemo(() => text.split("\n").length, [text]);
+  return (
+    <div className="preview-code" style={{ "--gutter": `${String(lines).length + 1}ch` } as React.CSSProperties}>
+      {highlightable && html.data ? (
+        // Shiki escapes the file's text; the markup is its own spans.
+        <div className="preview-shiki" dangerouslySetInnerHTML={{ __html: html.data }} />
+      ) : (
+        <pre className="preview-plain">
+          <code>
+            {text.split("\n").map((line, i) => (
+              <span key={i} className="line">
+                {line}
+                {"\n"}
+              </span>
+            ))}
+          </code>
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function MarkdownView({ text }: { text: string }) {
+  const html = useMemo(() => DOMPurify.sanitize(marked.parse(text, { async: false, gfm: true }) as string, { USE_PROFILES: { html: true } }), [text]);
+  return (
+    <div
+      className="preview-markdown"
+      onClick={(e) => {
+        const a = (e.target as Element).closest("a");
+        if (!a) return;
+        e.preventDefault();
+        const href = a.getAttribute("href") ?? "";
+        if (/^https?:\/\//.test(href)) void openUrl(href);
+      }}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+function HexView({ bytes }: { bytes: Uint8Array }) {
+  const rows = useMemo(() => hexDump(bytes), [bytes]);
+  return (
+    <div className="preview-hex mono" role="table" aria-label="Hex view">
+      {rows.map((r) => (
+        <div key={r.offset} role="row" className="preview-hex-row">
+          <span role="cell" className="preview-hex-offset">
+            {r.offset}
+          </span>
+          <span role="cell">{r.hex}</span>
+          <span role="cell" className="preview-hex-ascii">
+            {r.ascii}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type View = "preview" | "source" | "hex";
+
+/**
+ * Shows a file from a container or volume: highlighted code and config, formatted JSON and XML,
+ * rendered Markdown, images, audio and video, or a hex view for anything binary. Reads are capped,
+ * so a huge file shows its beginning rather than stalling the app.
+ */
+export function FilePreview({
+  source,
+  dir,
+  entry,
+  onDownload,
+  nav,
+}: {
+  source: FileSource;
+  dir: string;
+  entry: FileEntry;
+  onDownload: () => void;
+  /** Previous/next controls, shown at the end of the header. */
+  nav?: ReactNode;
+}) {
+  const engine = useActiveKind();
+  const { notify } = useActivity();
+  const type: FileType = fileType(entry);
+  const path = dir === "/" ? `/${entry.name}` : `${dir}/${entry.name}`;
+  const limit = previewLimit(type.preview);
+  const tooBig = (type.preview === "image" || type.preview === "audio" || type.preview === "video" || type.preview === "svg") && entry.size > limit;
+  const read = useQuery({
+    queryKey: [engine, "file-bytes", source, path, entry.modified, entry.size, limit],
+    queryFn: async () => new Uint8Array(await api.readFile(engine, source, path, limit)),
+    enabled: !tooBig && entry.kind !== "other",
+    staleTime: 30_000,
+    gcTime: 60_000,
+    retry: false,
+  });
+
+  const bytes = read.data;
+  const binary = useMemo(() => (bytes && (type.preview === "text" || type.preview === "markdown") ? looksBinary(bytes) : false), [bytes, type.preview]);
+  const text = useMemo(() => (bytes && !binary && (type.preview === "text" || type.preview === "markdown" || type.preview === "svg") ? new TextDecoder().decode(bytes) : ""), [bytes, binary, type.preview]);
+  const formatted = useMemo(() => (type.lang === "json" ? prettyJson(text) : type.lang === "xml" && type.preview !== "svg" ? prettyXml(text) : null), [text, type]);
+  const mediaUrl = useObjectUrl(bytes, type.mime);
+
+  const rich = type.preview === "markdown" || type.preview === "svg" || formatted !== null;
+  const [view, setView] = useState<View>("preview");
+  useEffect(() => setView("preview"), [path]);
+  const truncated = !!bytes && entry.size > bytes.length;
+
+  const body = () => {
+    if (tooBig) return <PreviewNote>This {type.label.toLowerCase()} is {formatBytes(entry.size)}, too large to preview here. Open it or download it instead.</PreviewNote>;
+    if (entry.kind === "other") return <PreviewNote>This is a special file (a device, socket or pipe), so it has no contents to show.</PreviewNote>;
+    if (read.isPending) return <div className="preview-loading skeleton" aria-label="Loading preview" />;
+    if (read.error) return <PreviewNote tone="warn">{read.error.message}</PreviewNote>;
+    if (!bytes) return null;
+    if (bytes.length === 0) return <PreviewNote>This file is empty.</PreviewNote>;
+    if (view === "hex" || type.preview === "binary" || binary) return <HexView bytes={bytes.subarray(0, 16 << 10)} />;
+    switch (type.preview) {
+      case "image":
+        return mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} />;
+      case "svg":
+        // An <img> renders SVG without running any script it contains.
+        return view === "source" ? <CodeView text={text} lang="xml" /> : mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} />;
+      case "audio":
+        return mediaUrl && <audio className="preview-audio" src={mediaUrl} controls aria-label={entry.name} />;
+      case "video":
+        return mediaUrl && <video className="preview-video" src={mediaUrl} controls aria-label={entry.name} />;
+      case "markdown":
+        return view === "source" ? <CodeView text={text} lang="markdown" /> : <MarkdownView text={text} />;
+      default:
+        return <CodeView text={view === "preview" && formatted ? formatted : text} lang={type.lang} />;
+    }
+  };
+
+  const Icon = type.icon;
+  return (
+    <section className="preview" tabIndex={-1} aria-label={`Preview of ${entry.name}`}>
+      <header className="preview-head">
+        <Icon size={18} className="files-icon" data-tone={type.tone} aria-hidden="true" />
+        <span className="preview-title">
+          <span className="preview-name truncate" title={path}>
+            {entry.name}
+          </span>
+          <span className="preview-meta">
+            {type.label} · {formatBytes(entry.size)} · <span title={formatDateTime(entry.modified)}>modified {formatRelative(entry.modified)}</span>
+          </span>
+        </span>
+        <span className="toolbar-spacer" />
+        {!tooBig && bytes && bytes.length > 0 && !(type.preview === "binary" || binary) && (
+          <Segmented<View>
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[
+              { id: "preview", label: rich ? (formatted !== null ? "Formatted" : "Preview") : "Text" },
+              ...(rich ? [{ id: "source" as View, label: formatted !== null ? "Raw" : "Source" }] : []),
+              { id: "hex", label: "Hex" },
+            ]}
+          />
+        )}
+        <span className="preview-divider" aria-hidden="true" />
+        <IconButton
+          size="sm"
+          icon={Copy}
+          label="Copy path"
+          onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: "Copied path" }, "info"))}
+        />
+        <IconButton size="sm" icon={Download} label="Download…" onPress={onDownload} />
+        <Button
+          size="sm"
+          icon={ExternalLink}
+          onPress={() =>
+            void api
+              .openFileExternally(engine, source, path)
+              .catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't open ${entry.name}`, description: e.message }, "failure"))
+          }
+        >
+          Open
+        </Button>
+        {nav}
+      </header>
+      {truncated && view !== "hex" && type.preview !== "image" && (
+        <p className="preview-truncated">
+          Showing the first {formatBytes(bytes!.length)} of {formatBytes(entry.size)}. Open or download the file for all of it.
+        </p>
+      )}
+      <div className="preview-body" tabIndex={0} aria-label={`Contents of ${entry.name}`}>
+        {body()}
+      </div>
+    </section>
+  );
+}
+
+function PreviewNote({ children, tone }: { children: React.ReactNode; tone?: "warn" }) {
+  return (
+    <p className="preview-note" data-tone={tone}>
+      <FileWarning size={16} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  );
+}

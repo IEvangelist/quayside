@@ -51,6 +51,23 @@ async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> Engi
     ))
 }
 
+/// Runs a command and returns stdout as raw bytes (file contents, images), recorded like any call.
+pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Vec<u8>> {
+    let started = crate::telemetry::start();
+    let result = async {
+        let child = command(exe, args).spawn()?;
+        let output = tokio::time::timeout(timeout, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
+        if output.status.success() { Ok((output.stdout, output.status.code())) } else { Err(command_error(&String::from_utf8_lossy(&output.stderr), "")) }
+    }
+    .await;
+    let kind = crate::telemetry::CallKind::Command;
+    match &result {
+        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
+        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    }
+    result.map(|(bytes, _)| bytes)
+}
+
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.
 pub async fn run(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<String> {
     let out = capture(exe, args, timeout).await?;

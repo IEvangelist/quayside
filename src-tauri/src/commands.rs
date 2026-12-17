@@ -515,3 +515,39 @@ pub async fn engine_set_resources(state: State<'_, AppState>, engine: EngineKind
 pub async fn engine_restart(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<()> {
     state.backend_for(engine)?.restart_engine().await
 }
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum FileSource {
+    Container { id: String },
+    Volume { name: String },
+}
+
+/// A file's first bytes as raw binary, so images and media reach the UI without base64.
+#[tauri::command]
+pub async fn file_read(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String, limit: u64) -> EngineResult<tauri::ipc::Response> {
+    let backend = state.backend_for(engine)?;
+    let bytes = match source {
+        FileSource::Container { id } => backend.read_file(&id, &path, limit).await?,
+        FileSource::Volume { name } => backend.volume_read_file(&name, &path, limit).await?,
+    };
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Copies a file out to a temporary folder and opens it with the app Windows associates with it.
+#[tauri::command]
+pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("file").replace(|c: char| "<>:\"\\|?*".contains(c), "_");
+    let dir = std::env::temp_dir()
+        .join("berth-open")
+        .join(format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
+    std::fs::create_dir_all(&dir)?;
+    let local = dir.join(&name);
+    let destination = local.to_string_lossy().into_owned();
+    match source {
+        FileSource::Container { id } => backend.copy_from(&id, &path, &destination, false).await?,
+        FileSource::Volume { name } => backend.volume_copy_from(&name, &path, &destination, false).await?,
+    }
+    tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
+}

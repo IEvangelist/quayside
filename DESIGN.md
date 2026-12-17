@@ -216,6 +216,15 @@ The browser's context menu never appears. Right-click, Shift+F10 or the Menu key
 - Anything else shows nothing. Right-clicking elsewhere while a menu is open opens a new one there.
 New surfaces register with `useMenuScope` or `useMenuResolver` (`src/lib/contextMenu.tsx`).
 
+### File Explorer
+One view at a time, like a single-pane Explorer: a folder's list, or one file open in place at full width. There is no folder tree and no Up button.
+- The bar is Back plus a breadcrumb. It starts at the container or volume name, every crumb is clickable, and an open file is the last crumb. Clicking empty bar space (or Ctrl+L) edits the path, which can point at a file.
+- Back returns to wherever you just were, folder or file. Previous/Next (`[` `]`) flip files without adding history, and Esc closes back to the folder.
+- Focus always lands somewhere useful: the first row of a folder you enter, the row you came out of, or the open file.
+- Clicking a folder opens it. Empty folders are muted, tagged "Empty", and inert.
+- The list's header stays put while its rows scroll; the page itself never scrolls.
+- Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
+
 ### Layer Blocks (signature)
 Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
 

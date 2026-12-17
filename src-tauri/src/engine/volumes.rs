@@ -120,6 +120,17 @@ impl Backend {
         }
     }
 
+    /// Reads at most `limit` bytes from a file in a volume, through a read-only helper.
+    pub async fn volume_read_file(&self, volume: &str, path: &str, limit: u64) -> EngineResult<Vec<u8>> {
+        let volume = operand(volume, "volume")?;
+        let inner = container_path(path)?;
+        let image = self.helper_image().await?;
+        let target = format!("/volume{inner}");
+        let count = limit.min(super::files::MAX_PREVIEW_BYTES).to_string();
+        let args = self.helper_run(&[format!("{volume}:/volume:ro")], &image, &["head", "-c", &count, "--", &target]);
+        super::cli::run_bytes(&self.exe, &self.argv(args), QUERY_TIMEOUT).await.map_err(|e| super::files::read_error(e, &inner))
+    }
+
     /// Runs `work` against a created (never started) helper with the volume mounted, then removes it.
     async fn with_helper<F, Fut, T>(&self, volume: &str, read_only: bool, work: F) -> EngineResult<T>
     where

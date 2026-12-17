@@ -10,13 +10,17 @@ use super::{
     strings, wsl_path,
 };
 
-/// Prints one `isDir/type/size/mtime/mode/name` record per entry. `/` can't appear in a file
-/// name, so it's a safe separator; only the name may contain anything else.
+/// Prints one `isDir/contents/type/size/mtime/mode/name` record per entry. `/` can't appear in a
+/// file name, so it's a safe separator; only the name may contain anything else. `contents` is 1
+/// when a folder has anything in it, 0 when it's empty, 2 when it can't be read; globbing keeps
+/// that check inside the shell rather than a process per folder.
 pub const LIST_SCRIPT: &str = r#"cd -- "$1" || exit 2
+has() { for c in "$1"/* "$1"/.[!.]* "$1"/..?*; do { [ -e "$c" ] || [ -L "$c" ]; } && return 0; done; return 1; }
 for f in .[!.]* ..?* *; do
   [ -e "$f" ] || [ -L "$f" ] || continue
-  d=0; [ -d "$f" ] && d=1
-  printf '%s/' "$d"; stat -c '%F/%s/%Y/%A/%n' -- "$f"
+  d=0; e=0
+  if [ -d "$f" ]; then d=1; if [ ! -r "$f" ] || [ ! -x "$f" ]; then e=2; elif has "$f"; then e=1; fi; fi
+  printf '%s/%s/' "$d" "$e"; stat -c '%F/%s/%Y/%A/%n' -- "$f"
 done"#;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -26,9 +30,19 @@ pub struct FileEntry {
     pub kind: FileKind,
     /// True for directories and for links that point at one.
     pub is_dir: bool,
+    /// For folders: whether they're empty, or unreadable, so the UI can say so before opening one.
+    pub contents: FolderContents,
     pub size: u64,
     pub modified: Option<i64>,
     pub mode: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderContents {
+    Some,
+    Empty,
+    Unreadable,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -44,8 +58,13 @@ pub fn parse_listing(out: &str) -> Vec<FileEntry> {
     let mut entries: Vec<FileEntry> = out
         .lines()
         .filter_map(|line| {
-            let mut parts = line.splitn(6, '/');
+            let mut parts = line.splitn(7, '/');
             let is_dir = parts.next()? == "1";
+            let contents = match parts.next()? {
+                "0" if is_dir => FolderContents::Empty,
+                "2" => FolderContents::Unreadable,
+                _ => FolderContents::Some,
+            };
             let kind = match parts.next()? {
                 "directory" => FileKind::Directory,
                 "symbolic link" => FileKind::Link,
@@ -56,11 +75,29 @@ pub fn parse_listing(out: &str) -> Vec<FileEntry> {
             let modified = parts.next()?.parse().ok();
             let mode = parts.next()?.to_string();
             let name = parts.next()?.to_string();
-            (!name.is_empty()).then_some(FileEntry { name, kind, is_dir, size, modified, mode })
+            (!name.is_empty()).then_some(FileEntry { name, kind, is_dir, contents, size, modified, mode })
         })
         .collect();
     entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     entries
+}
+
+/// The most any preview reads, whatever the UI asks for.
+pub const MAX_PREVIEW_BYTES: u64 = 32 << 20;
+
+pub fn read_error(e: EngineError, path: &str) -> EngineError {
+    let text = e.to_string().to_lowercase();
+    if text.contains("is a directory") {
+        EngineError::InvalidInput(format!("{path} is a folder."))
+    } else if text.contains("no such file") {
+        EngineError::InvalidInput(format!("{path} no longer exists."))
+    } else if text.contains("permission denied") {
+        EngineError::InvalidInput(format!("The container doesn't allow reading {path}."))
+    } else if text.contains("executable file not found") {
+        EngineError::Unsupported("This image has no `head` command, so Berth can't preview its files. Download the file instead.".into())
+    } else {
+        e
+    }
 }
 
 /// Accepts absolute container paths only; normalizes `.`/`..` so the UI can't escape `/`.
@@ -129,6 +166,14 @@ impl Backend {
         self.run(vec!["cp".into(), source, format!("{id}:{target}")], ACTION_TIMEOUT).await.map(drop)
     }
 
+    /// Reads at most `limit` bytes from the start of a container file, for previews.
+    pub async fn read_file(&self, id: &str, path: &str, limit: u64) -> EngineResult<Vec<u8>> {
+        let id = operand(id, "container")?;
+        let path = container_path(path)?;
+        let args = vec!["exec".into(), id, "head".into(), "-c".into(), limit.min(MAX_PREVIEW_BYTES).to_string(), "--".into(), path.clone()];
+        super::cli::run_bytes(&self.exe, &self.argv(args), QUERY_TIMEOUT).await.map_err(|e| read_error(e, &path))
+    }
+
     pub async fn delete_file(&self, id: &str, path: &str) -> EngineResult<()> {
         let id = operand(id, "container")?;
         let path = container_path(path)?;
@@ -147,14 +192,18 @@ mod tests {
 
     #[test]
     fn listing_parses_names_with_spaces_and_sorts_folders_first() {
-        let out = "0/regular file/8/1776231666/-rw-r--r--/b file.txt\n1/directory/4096/1776269392/drwxr-xr-x/apk\n1/symbolic link/7/1/lrwxrwxrwx/lib64\n0/regular empty file/0/1/-rw-r--r--/A\n";
+        let out = "0/0/regular file/8/1776231666/-rw-r--r--/b file.txt\n1/1/directory/4096/1776269392/drwxr-xr-x/apk\n1/1/symbolic link/7/1/lrwxrwxrwx/lib64\n0/0/regular empty file/0/1/-rw-r--r--/A\n1/0/directory/4096/1/drwxr-xr-x/empty\n1/2/directory/4096/1/drwx------/root\n";
         let entries = parse_listing(out);
         let names: Vec<_> = entries.iter().map(|e| e.name.as_str()).collect();
-        assert_eq!(names, ["apk", "lib64", "A", "b file.txt"]);
-        assert_eq!(entries[1].kind, FileKind::Link);
-        assert!(entries[1].is_dir);
-        assert_eq!(entries[2].kind, FileKind::File);
-        assert_eq!(entries[3].size, 8);
+        assert_eq!(names, ["apk", "empty", "lib64", "root", "A", "b file.txt"]);
+        assert_eq!(entries[0].contents, FolderContents::Some);
+        assert_eq!(entries[1].contents, FolderContents::Empty);
+        assert_eq!(entries[3].contents, FolderContents::Unreadable);
+        assert_eq!(entries[4].contents, FolderContents::Some);
+        assert_eq!(entries[2].kind, FileKind::Link);
+        assert!(entries[2].is_dir);
+        assert_eq!(entries[4].kind, FileKind::File);
+        assert_eq!(entries[5].size, 8);
     }
 
     #[test]

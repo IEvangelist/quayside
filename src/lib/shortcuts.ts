@@ -76,6 +76,19 @@ export function contextShortcuts(pathname: string, search: string): ShortcutGrou
         { label: "Leave the terminal", keys: ["F6"] },
       ],
     });
+  if ((section === "containers" || section === "volumes") && id && tab === "files")
+    groups.push({
+      title: "Files",
+      items: [
+        { label: "Open a folder or file", keys: ["Enter"] },
+        { label: "Up one level", keys: ["Backspace"] },
+        { label: "Back", keys: ["Alt", "←"] },
+        { label: "Forward", keys: ["Alt", "→"] },
+        { label: "Type a path", keys: ["Ctrl", "L"] },
+        { label: "Previous or next file", keys: ["[", "]"] },
+        { label: "Close the file", keys: ["Esc"] },
+      ],
+    });
   if (section === "diagnostics" || section === "settings" || section === "storage")
     groups.push({ title: section === "settings" ? "Settings" : "This page", items: [{ label: section === "settings" ? "Search settings" : "Filter", keys: ["Ctrl", "F"] }, contextMenu] });
   groups.push({
