@@ -2791,8 +2791,24 @@ input[type="search"]::-webkit-search-cancel-button {
   overscroll-behavior: contain;
 }
 
-.terminal-host:focus-within {
-  box-shadow: inset 0 0 0 1px var(--focus);
+/* The ring is an overlay: xterm's canvas and scrollbar reach the right edge and would cover an
+   inset shadow drawn on the host itself. */
+.terminal-host {
+  position: relative;
+}
+
+.terminal-host::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  border: 1px solid transparent;
+  pointer-events: none;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.terminal-host:focus-within::after {
+  border-color: var(--focus);
 }
 
 @media (forced-colors: active) {
