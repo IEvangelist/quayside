@@ -4394,3 +4394,25 @@ button.files-crumb[data-focus-visible] {
   background: var(--surface-1);
 }
 
+
+.pull-group-fix {
+  flex-wrap: wrap;
+  row-gap: var(--s1);
+}
+
+.pull-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-basis: 100%;
+  padding-left: calc(13px + var(--s2));
+}
+
+.pull-fix code {
+  padding: 2px var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}

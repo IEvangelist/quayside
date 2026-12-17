@@ -168,3 +168,11 @@ describe("formatAge", () => {
     expect(formatAge(null)).toBe("");
   });
 });
+describe("validateReference", () => {
+  it("treats names that end mid-reference as unfinished", () => {
+    expect(validateReference("ghcr.io/ievangelist/")).toBe("Finish the image name.");
+    expect(validateReference("redis:")).toBe("Finish the image name.");
+    expect(validateReference("ghcr.io//app")).toBe("Finish the image name.");
+    expect(validateReference("ghcr.io/ievangelist/app:1.2")).toBeNull();
+  });
+});

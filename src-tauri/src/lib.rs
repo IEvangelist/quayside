@@ -49,6 +49,7 @@ pub fn run() {
             commands::engine_restart,
             hub::image_search,
             hub::image_tags,
+            hub::ghcr_browse,
             commands::image_push,
             commands::image_build,
             commands::image_tag,

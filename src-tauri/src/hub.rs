@@ -401,6 +401,95 @@ async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
     }
 }
 
+// ───────────── GitHub Container Registry ─────────────
+
+/// GHCR has no search, but GitHub lists an owner's container packages to anyone signed in with
+/// `read:packages`. Berth borrows the GitHub CLI's token for the request and never stores it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GhcrListing {
+    pub packages: Vec<SearchHit>,
+    /// Why browsing isn't available, when it isn't.
+    pub unavailable: Option<String>,
+    /// A command that fixes it.
+    pub fix: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GhPackage {
+    name: String,
+    #[serde(default)]
+    repository: Option<GhRepository>,
+}
+
+#[derive(Deserialize)]
+struct GhRepository {
+    #[serde(default)]
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GhOwner {
+    #[serde(rename = "type", default)]
+    kind: String,
+}
+
+pub fn ghcr_packages(owner: &str, page: &str) -> Vec<SearchHit> {
+    let mut list: Vec<SearchHit> = serde_json::from_str::<Vec<GhPackage>>(page)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| SearchHit {
+            name: format!("ghcr.io/{}/{}", owner.to_lowercase(), p.name.to_lowercase()),
+            description: p.repository.and_then(|r| r.description).unwrap_or_default().trim().to_string(),
+            stars: None,
+            pulls: None,
+            official: false,
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    list
+}
+
+fn unavailable(reason: &str, fix: Option<&str>) -> GhcrListing {
+    GhcrListing { packages: Vec::new(), unavailable: Some(reason.into()), fix: fix.map(String::from) }
+}
+
+async fn github_token() -> Option<String> {
+    let gh = crate::engine::cli::find_executable("gh", &[])?;
+    let args = ["auth", "token", "--hostname", "github.com"].map(String::from);
+    let token = crate::engine::cli::run(&gh, &args, Duration::from_secs(5)).await.ok()?;
+    let token = token.trim().to_string();
+    (!token.is_empty()).then_some(token)
+}
+
+#[tauri::command]
+pub async fn ghcr_browse(owner: String) -> EngineResult<GhcrListing> {
+    let owner = owner.trim();
+    if owner.is_empty() || owner.len() > 39 || !owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(EngineError::InvalidInput("That isn't a GitHub user or organization name.".into()));
+    }
+    let Some(token) = github_token().await else {
+        return Ok(unavailable("Sign in with the GitHub CLI to browse GitHub packages.", Some("gh auth login -s read:packages")));
+    };
+    let http = client()?;
+    let api = |path: String| http.get(format!("https://api.github.com{path}")).bearer_auth(&token).header("Accept", "application/vnd.github+json");
+    let failed = |e: reqwest::Error| EngineError::Command { message: "Couldn't reach GitHub.".into(), detail: Some(e.to_string()) };
+
+    let who = api(format!("/users/{owner}")).send().await.map_err(failed)?;
+    if who.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(unavailable(&format!("There's no GitHub user or organization named {owner}."), None));
+    }
+    let kind = who.json::<GhOwner>().await.map(|o| o.kind).unwrap_or_default();
+    let scope = if kind == "Organization" { "orgs" } else { "users" };
+    let response = api(format!("/{scope}/{owner}/packages?package_type=container&per_page=100")).send().await.map_err(failed)?;
+    match response.status() {
+        s if s.is_success() => Ok(GhcrListing { packages: ghcr_packages(owner, &response.text().await.map_err(failed)?), unavailable: None, fix: None }),
+        reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::UNAUTHORIZED => {
+            Ok(unavailable("Your GitHub CLI sign-in can't list packages yet. Add the read:packages scope, then try again.", Some("gh auth refresh -s read:packages")))
+        }
+        s => Err(EngineError::Command { message: format!("GitHub couldn't list packages ({s})."), detail: None }),
+    }
+}
 // ───────────── Commands ─────────────
 
 fn client() -> EngineResult<reqwest::Client> {
@@ -558,10 +647,18 @@ mod tests {
 
     #[test]
     fn catalog_matches_whole_segments_before_substrings_and_samples_last() {
-        let catalog: Vec<String> =
-            ["azure-functions/dotnet", "dotnet/samples", "dotnet/nightly/sdk", "dotnet/sdk", "azure-sql-edge", "dotnet/runtime", "mssql/server", "dotnet-buildtools/prereqs"]
-                .map(String::from)
-                .to_vec();
+        let catalog: Vec<String> = [
+            "azure-functions/dotnet",
+            "dotnet/samples",
+            "dotnet/nightly/sdk",
+            "dotnet/sdk",
+            "azure-sql-edge",
+            "dotnet/runtime",
+            "mssql/server",
+            "dotnet-buildtools/prereqs",
+        ]
+        .map(String::from)
+        .to_vec();
         let names: Vec<_> = match_catalog(&catalog, "dotnet").into_iter().map(|h| h.name).collect();
         assert_eq!(names[..3], ["mcr.microsoft.com/dotnet/sdk", "mcr.microsoft.com/dotnet/runtime", "mcr.microsoft.com/azure-functions/dotnet"]);
         assert!(names[names.len() - 2..].iter().all(|n| n.contains("samples") || n.contains("nightly")));
@@ -589,6 +686,15 @@ mod tests {
     fn oci_tags_put_latest_first_then_newest() {
         let t: Vec<_> = oci_tags(r#"{"name":"x","tags":["latest","1.0","1.1","sha256-abc.sig","2.0"]}"#).into_iter().map(|t| t.name).collect();
         assert_eq!(t, ["latest", "2.0", "1.1", "1.0"]);
+    }
+
+    #[test]
+    fn ghcr_packages_are_lowercased_full_references() {
+        let page = r#"[{"name":"Profanity-Filter-API","repository":{"description":" A filter "}},{"name":"app","repository":null}]"#;
+        let hits = ghcr_packages("IEvangelist", page);
+        assert_eq!(hits[0].name, "ghcr.io/ievangelist/app");
+        assert_eq!(hits[1].name, "ghcr.io/ievangelist/profanity-filter-api");
+        assert_eq!(hits[1].description, "A filter");
     }
 
     #[test]

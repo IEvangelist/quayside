@@ -31,6 +31,7 @@ export function validateReference(value: string): string | null {
   if (!v) return "Enter an image reference.";
   if (/\s/.test(v)) return "Image references can't contain spaces.";
   if (!referencePattern.test(v)) return "Use letters, numbers, and . _ - / : @ only, starting with a letter or number.";
+  if (/[/:@]$/.test(v) || v.includes("//")) return "Finish the image name.";
   return null;
 }
 

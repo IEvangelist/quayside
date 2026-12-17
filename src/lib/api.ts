@@ -223,6 +223,7 @@ export const api = {
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
+  ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
@@ -265,6 +266,12 @@ export interface SearchHit {
   stars: number | null;
   pulls: number | null;
   official: boolean;
+}
+
+export interface GhcrListing {
+  packages: SearchHit[];
+  unavailable: string | null;
+  fix: string | null;
 }
 
 export interface HubTag {

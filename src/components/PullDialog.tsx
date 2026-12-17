@@ -2,10 +2,11 @@ import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react
 import { BadgeCheck, Download, LoaderCircle, Search, Star, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal, ModalOverlay, Radio, RadioGroup, SearchField, Text, TextField } from "react-aria-components";
-import { api, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
+import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { registryOf } from "../lib/registry";
 import { validateReference } from "../lib/ui";
+import { CopyButton } from "./DetailLayout";
 import { Button, IconButton } from "./ui";
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
@@ -85,18 +86,28 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
   const mcr = useSourceSearch("mcr", searchTerm, isOpen && (filter === "all" || filter === "mcr"));
   const searches: Record<SearchSource, UseQueryResult<SearchHit[]>> = { hub, quay, mcr };
   const fetching = Object.values(searches).some((s) => s.isFetching);
-  const busy = searchable && (debouncing || fetching);
   const showResults = searchable && searchTerm.length >= 2;
 
-  // A fully qualified name (any registry) lists its tags as soon as typing settles.
+  // GHCR can't be searched, but `ghcr.io/<owner>/` lists that owner's packages, narrowed by what follows.
+  const ghcrMatch = /^ghcr\.io\/([a-z0-9-]+)\/([^:@]*)$/i.exec(term);
+  const browsing = !!ghcrMatch && term !== repository;
+  const typedOwner = browsing ? ghcrMatch[1].toLowerCase() : "";
+  const ghcrOwner = useDebounced(typedOwner, DEBOUNCE_MS);
+  const ghcr = useQuery({ queryKey: ["registry", "ghcr", ghcrOwner], queryFn: () => api.ghcrBrowse(ghcrOwner), enabled: isOpen && !!ghcrOwner, staleTime: 5 * 60_000, retry: false });
+  const ghcrPackages = ghcr.data && !ghcr.data.unavailable ? ghcr.data.packages : null;
+
+  // A fully qualified name (any registry) lists its tags as soon as typing settles; while browsing
+  // an owner's packages, only once the name matches one of them.
   const typedRepository = useDebounced(isQualified(term) ? repositoryOf(term) : null, DEBOUNCE_MS);
-  const tagRepository = repository ?? typedRepository;
+  const typedKnown = !browsing || !ghcrPackages || ghcrPackages.some((p) => p.name === typedRepository?.toLowerCase());
+  const tagRepository = repository ?? (typedKnown ? typedRepository : null);
+  const busy = (searchable && (debouncing || fetching)) || (browsing && (ghcrOwner !== typedOwner || ghcr.isFetching));
   const tags = useQuery({ queryKey: ["registry", "tags", tagRepository], queryFn: () => api.imageTags(tagRepository!), enabled: isOpen && !!tagRepository, staleTime: 60_000 });
   const selectedTag = tagRepository && term.startsWith(`${tagRepository}:`) ? term.slice(tagRepository.length + 1) : null;
   // Some repositories (most of MCR) don't publish `latest`; default to the newest tag instead of a pull that fails.
   const untagged = !!term && !term.includes("@") && repositoryOf(term) === term;
   const fallbackTag = untagged && tagRepository === term && tags.data?.length && !tags.data.some((t) => t.name === "latest") ? tags.data[0].name : null;
-  const target = !term ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
+  const target = !term || validateReference(term) ? "" : !untagged ? term : `${term}:${fallbackTag ?? "latest"}`;
 
   const visible = SOURCES.filter((s) => filter === "all" || filter === s.id);
   const total = visible.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0);
@@ -187,25 +198,33 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 </span>
               </div>
               <Text slot="description" className="field-description">
-                Searches Docker Hub, Quay and Microsoft. Images on other registries pull by full name. Leave off the tag to pull <span className="mono">latest</span>.
+                Searches Docker Hub, Quay and Microsoft; type <span className="mono">ghcr.io/owner/</span> to browse GitHub packages. Other registries pull by full name.
               </Text>
               <FieldError className="field-error">{error}</FieldError>
             </TextField>
 
-            <RadioGroup className="pull-sources" aria-label="Search in" orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
-              <Radio value="all" className="radio-chip pull-source">
-                All
-                {showResults && <SourceStatus busy={debouncing || fetching} count={SOURCES.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0)} />}
-              </Radio>
-              {SOURCES.map((s) => (
-                <Radio key={s.id} value={s.id} className="radio-chip pull-source">
-                  {s.label}
-                  {showResults && (filter === "all" || filter === s.id) && (
-                    <SourceStatus busy={debouncing || searches[s.id].isFetching} count={searches[s.id].data?.length} failed={!!searches[s.id].error} />
-                  )}
+            {!browsing && (
+              <RadioGroup className="pull-sources" aria-label="Search in" orientation="horizontal" value={filter} onChange={(v) => setFilter(v as Filter)}>
+                <Radio value="all" className="radio-chip pull-source">
+                  All
+                  {showResults && <SourceStatus busy={debouncing || fetching} count={SOURCES.reduce((n, s) => n + (searches[s.id].data?.length ?? 0), 0)} />}
                 </Radio>
-              ))}
-            </RadioGroup>
+                {SOURCES.map((s) => (
+                  <Radio key={s.id} value={s.id} className="radio-chip pull-source">
+                    {s.label}
+                    {showResults && (filter === "all" || filter === s.id) && (
+                      <SourceStatus busy={debouncing || searches[s.id].isFetching} count={searches[s.id].data?.length} failed={!!searches[s.id].error} />
+                    )}
+                  </Radio>
+                ))}
+              </RadioGroup>
+            )}
+
+            {browsing && ghcrOwner && (
+              <div ref={results} className="pull-results" onKeyDown={onResultsKeyDown}>
+                <GhcrResults owner={ghcrOwner} listing={ghcr} narrow={ghcrMatch[2]} stale={ghcrOwner !== typedOwner} onChoose={choose} />
+              </div>
+            )}
 
             <p className="visually-hidden" aria-live="polite">
               {settled ? `${total} ${total === 1 ? "result" : "results"} for ${searchTerm}` : ""}
@@ -240,7 +259,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
             )}
             <div className="dialog-actions">
               <Button onPress={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" icon={Download} isDisabled={!term}>
+              <Button type="submit" variant="primary" icon={Download} isDisabled={!target}>
                 {target ? `Pull ${target}` : "Pull"}
               </Button>
             </div>
@@ -334,7 +353,7 @@ function SourceResults({
   );
 }
 
-function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource }) {
+function ResultItem({ hit, source }: { hit: SearchHit; source: SearchSource | "ghcr" }) {
   const { host, path } = splitHost(hit.name);
   const slash = path.lastIndexOf("/");
   return (
@@ -468,5 +487,69 @@ function TagPicker({
         )
       )}
     </div>
+  );
+}
+function GhcrResults({
+  owner,
+  listing,
+  narrow,
+  stale,
+  onChoose,
+}: {
+  owner: string;
+  listing: UseQueryResult<GhcrListing>;
+  narrow: string;
+  stale: boolean;
+  onChoose: (name: string) => void;
+}) {
+  const needle = narrow.trim().toLowerCase();
+  const all = listing.data?.packages ?? [];
+  const shown = needle ? all.filter((p) => p.name.slice(`ghcr.io/${owner}/`.length).includes(needle)) : all;
+  const problem = listing.error?.message ?? listing.data?.unavailable;
+  const fix = listing.data?.fix;
+
+  return (
+    <section className="pull-group" aria-labelledby="pull-results-ghcr" data-stale={stale || (listing.isFetching && !!listing.data) || undefined}>
+      <header className="pull-group-head">
+        <h3 id="pull-results-ghcr" className="pull-group-title">
+          GitHub packages
+        </h3>
+        <span className="pull-group-host mono">ghcr.io/{owner}</span>
+        <span className="toolbar-spacer" />
+        {listing.isFetching ? (
+          <LoaderCircle className="pull-spinner" size={13} aria-hidden="true" />
+        ) : (
+          listing.data && !problem && <span className="pull-source-count num">{shown.length}</span>
+        )}
+      </header>
+      {listing.isFetching && !listing.data ? (
+        <div className="pull-skeleton" aria-hidden="true">
+          {[0, 1].map((i) => (
+            <span key={i} className="pull-skeleton-row">
+              <span className="skeleton" style={{ width: `${45 - i * 12}%` }} />
+            </span>
+          ))}
+        </div>
+      ) : problem ? (
+        <div className="pull-group-note pull-group-fix">
+          <TriangleExclamationPoint size={13} aria-hidden="true" />
+          <span>{problem}</span>
+          {fix && (
+            <span className="pull-fix">
+              <code className="mono">{fix}</code>
+              <CopyButton value={fix} label="Copy command" />
+            </span>
+          )}
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="pull-group-note">{all.length === 0 ? `${owner} has no container packages you can see.` : `No packages match “${narrow.trim()}”.`}</p>
+      ) : (
+        <ListBox aria-labelledby="pull-results-ghcr" className="hub-list" onAction={(key) => onChoose(String(key))} selectionMode="none">
+          {shown.map((r) => (
+            <ResultItem key={r.name} hit={r} source="ghcr" />
+          ))}
+        </ListBox>
+      )}
+    </section>
   );
 }
