@@ -14,7 +14,7 @@ Developers on Windows who build, run and debug Linux containers as part of daily
 
 ## Product Purpose
 
-A Docker Desktop replacement for Windows that runs Linux containers on the user's choice of WSL Containers (`wslc`) or Podman Machine. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
+A Docker Desktop replacement for Windows that runs Linux containers on the user's choice of WSL Containers (`wslc`), Docker Engine (without Docker Desktop) or Podman Machine. Success means a developer can see what's running, act on it, and diagnose failures without opening a terminal, and always knows which engine they're using and what it can and can't do.
 
 ## Positioning
 
@@ -29,7 +29,7 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 
 ## Capabilities and Constraints
 
-- Engines: WSL Containers 2.9.3+ (verified on 3.1.0) and Podman 5.0+ (adapter written, not yet verified on hardware).
+- Engines: WSL Containers 2.9.3+ (verified on 3.1.0), Docker Engine 24+ through a Windows `docker` CLI or `docker` inside a running WSL distro, and Podman 5.0+. The Docker and Podman adapters are unit-tested but not yet verified on hardware.
 - Verified on WSLc: container list, start, stop, restart, kill and remove; logs (follow); stats snapshots; inspect; events stream; images, volumes and networks (list, create, remove, prune); pull with per-layer phases; named volumes; Windows bind mounts; localhost port publishing.
 - WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker-compatible API socket.
 - Terminology: "engine" (WSL Containers, Podman), "container", "image", "volume", "network", "Compose project", "machine" (Podman only).

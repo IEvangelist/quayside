@@ -1,4 +1,5 @@
 pub mod cli;
+mod docker;
 pub mod error;
 pub mod model;
 pub mod parse;
@@ -18,12 +19,15 @@ use self::{
 pub const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
 pub const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// A detected, runnable engine. All engine-specific knowledge lives in the `wslc` and
+/// A detected, runnable engine. Engine-specific knowledge lives in the `wslc`, `docker` and
 /// `podman` modules; this type only routes to them.
 #[derive(Clone, Debug)]
 pub struct Backend {
     pub kind: EngineKind,
     pub exe: PathBuf,
+    /// Arguments placed before every engine command, e.g. `-d Ubuntu --exec docker` when the
+    /// Docker CLI lives inside a WSL distro and is reached through `wsl.exe`.
+    pub prefix: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -59,6 +63,7 @@ pub enum PruneTarget {
 pub struct Detection {
     pub kind: EngineKind,
     pub exe: Option<PathBuf>,
+    pub prefix: Vec<String>,
     pub state: EngineState,
 }
 
@@ -68,19 +73,27 @@ impl Detection {
             kind: self.kind,
             display_name: self.kind.display_name(),
             state: self.state.clone(),
-            executable: self.exe.as_ref().map(|p| p.display().to_string()),
+            executable: self.exe.as_ref().map(|p| {
+                let mut shown = p.display().to_string();
+                for arg in &self.prefix {
+                    shown.push(' ');
+                    shown.push_str(arg);
+                }
+                shown
+            }),
             capabilities: capabilities(self.kind),
         }
     }
 
     pub fn backend(&self) -> Option<Backend> {
-        self.exe.clone().map(|exe| Backend { kind: self.kind, exe })
+        self.exe.clone().map(|exe| Backend { kind: self.kind, exe, prefix: self.prefix.clone() })
     }
 }
 
 pub async fn detect(kind: EngineKind) -> Detection {
     match kind {
         EngineKind::Wslc => wslc::detect().await,
+        EngineKind::Docker => docker::detect().await,
         EngineKind::Podman => podman::detect().await,
     }
 }
@@ -88,71 +101,65 @@ pub async fn detect(kind: EngineKind) -> Detection {
 pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     let pause = match kind {
         EngineKind::Wslc => Support::Unsupported {
-            reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Podman."
+            reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Docker Engine or Podman."
                 .into(),
         },
-        EngineKind::Podman => Support::Available,
+        EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
     vec![Capability { feature: "containers.pause", support: pause }]
 }
 
+/// WSL Containers and Docker Engine share Docker's CLI shape and Go-template JSON output.
+fn docker_style(kind: EngineKind) -> bool {
+    matches!(kind, EngineKind::Wslc | EngineKind::Docker)
+}
+
 impl Backend {
+    /// The full argument list for an engine command, including any launcher prefix.
+    pub fn argv(&self, args: Vec<String>) -> Vec<String> {
+        self.prefix.iter().cloned().chain(args).collect()
+    }
+
     async fn run(&self, args: Vec<String>, timeout: Duration) -> EngineResult<String> {
-        cli::run(&self.exe, &args, timeout).await
+        cli::run(&self.exe, &self.argv(args), timeout).await
     }
 
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
-        Ok(match self.kind {
-            EngineKind::Wslc => wslc::containers(&out),
-            EngineKind::Podman => podman::containers(&out),
-        })
+        Ok(if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) })
     }
 
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
         let out = self.run(self.args_list(ObjectType::Image), QUERY_TIMEOUT).await?;
-        Ok(match self.kind {
-            EngineKind::Wslc => wslc::images(&out),
-            EngineKind::Podman => podman::images(&out),
-        })
+        Ok(if docker_style(self.kind) { wslc::images(&out) } else { podman::images(&out) })
     }
 
     pub async fn volumes(&self) -> EngineResult<Vec<Volume>> {
         let out = self.run(self.args_list(ObjectType::Volume), QUERY_TIMEOUT).await?;
-        Ok(match self.kind {
-            EngineKind::Wslc => wslc::volumes(&out),
-            EngineKind::Podman => podman::volumes(&out),
-        })
+        Ok(if docker_style(self.kind) { wslc::volumes(&out) } else { podman::volumes(&out) })
     }
 
     pub async fn networks(&self) -> EngineResult<Vec<Network>> {
         let out = self.run(self.args_list(ObjectType::Network), QUERY_TIMEOUT).await?;
-        Ok(match self.kind {
-            EngineKind::Wslc => wslc::networks(&out),
-            EngineKind::Podman => podman::networks(&out),
-        })
+        Ok(if docker_style(self.kind) { wslc::networks(&out) } else { podman::networks(&out) })
     }
 
     pub async fn stats(&self) -> EngineResult<Vec<ContainerStats>> {
         let args = match self.kind {
             EngineKind::Wslc => strings(&["stats", "--no-trunc", "--format", "json"]),
+            EngineKind::Docker => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         let out = self.run(args, QUERY_TIMEOUT).await?;
-        Ok(match self.kind {
-            EngineKind::Wslc => wslc::stats(&out),
-            EngineKind::Podman => podman::stats(&out),
-        })
+        Ok(if docker_style(self.kind) { wslc::stats(&out) } else { podman::stats(&out) })
     }
 
     pub async fn inspect(&self, object: ObjectType, id: &str) -> EngineResult<Value> {
         let id = operand(id, "name or ID")?;
-        let args = match (self.kind, object) {
-            (EngineKind::Wslc, _) => vec!["inspect".into(), "--type".into(), object_name(object).into(), id],
-            (EngineKind::Podman, ObjectType::Container) => strings(&["container", "inspect"]).into_iter().chain([id]).collect(),
-            (EngineKind::Podman, ObjectType::Image) => strings(&["image", "inspect"]).into_iter().chain([id]).collect(),
-            (EngineKind::Podman, ObjectType::Volume) => strings(&["volume", "inspect"]).into_iter().chain([id]).collect(),
-            (EngineKind::Podman, ObjectType::Network) => strings(&["network", "inspect"]).into_iter().chain([id]).collect(),
+        let args = if docker_style(self.kind) {
+            vec!["inspect".into(), "--type".into(), object_name(object).into(), id]
+        } else {
+            vec![object_name(object).into(), "inspect".into(), id]
         };
         let out = self.run(args, QUERY_TIMEOUT).await?;
         let value: Value = serde_json::from_str(out.trim())
@@ -170,27 +177,24 @@ impl Backend {
             ContainerAction::Stop => "stop",
             ContainerAction::Restart => "restart",
             ContainerAction::Kill => "kill",
-            ContainerAction::Pause | ContainerAction::Unpause if self.kind == EngineKind::Wslc => {
-                let Support::Unsupported { reason } = &capabilities(self.kind)[0].support else { unreachable!() };
-                return Err(EngineError::Unsupported(reason.clone()));
+            ContainerAction::Pause | ContainerAction::Unpause => {
+                if let Support::Unsupported { reason } = &capabilities(self.kind)[0].support {
+                    return Err(EngineError::Unsupported(reason.clone()));
+                }
+                if action == ContainerAction::Pause { "pause" } else { "unpause" }
             }
-            ContainerAction::Pause => "pause",
-            ContainerAction::Unpause => "unpause",
         };
         self.run(vec![verb.into(), id], ACTION_TIMEOUT).await.map(drop)
     }
 
     pub async fn remove(&self, object: ObjectType, id: &str, force: bool) -> EngineResult<()> {
         let id = operand(id, "name or ID")?;
-        let mut args: Vec<String> = match (self.kind, object) {
-            (EngineKind::Wslc, ObjectType::Container) => strings(&["remove"]),
-            (EngineKind::Podman, ObjectType::Container) => strings(&["rm"]),
-            (EngineKind::Wslc, ObjectType::Image) => strings(&["rmi"]),
-            (EngineKind::Podman, ObjectType::Image) => strings(&["rmi"]),
-            (EngineKind::Wslc, ObjectType::Volume) => strings(&["volume", "remove"]),
-            (EngineKind::Podman, ObjectType::Volume) => strings(&["volume", "rm"]),
-            (EngineKind::Wslc, ObjectType::Network) => strings(&["network", "remove"]),
-            (EngineKind::Podman, ObjectType::Network) => strings(&["network", "rm"]),
+        let wslc = self.kind == EngineKind::Wslc;
+        let mut args: Vec<String> = match object {
+            ObjectType::Container => strings(&[if wslc { "remove" } else { "rm" }]),
+            ObjectType::Image => strings(&["rmi"]),
+            ObjectType::Volume => strings(&["volume", if wslc { "remove" } else { "rm" }]),
+            ObjectType::Network => strings(&["network", if wslc { "remove" } else { "rm" }]),
         };
         if force && object == ObjectType::Container {
             args.push("--force".into());
@@ -228,39 +232,40 @@ impl Backend {
     pub fn args_logs(&self, id: &str, tail: u32) -> EngineResult<Vec<String>> {
         let id = operand(id, "container")?;
         let tail = tail.min(10_000).to_string();
-        Ok(match self.kind {
-            EngineKind::Wslc => vec!["logs".into(), "--follow".into(), "--timestamps".into(), "--tail".into(), tail, id],
-            EngineKind::Podman => vec!["logs".into(), "--follow".into(), "--timestamps".into(), "--tail".into(), tail, id],
-        })
+        Ok(self.argv(vec!["logs".into(), "--follow".into(), "--timestamps".into(), "--tail".into(), tail, id]))
     }
 
     pub fn args_pull(&self, reference: &str) -> EngineResult<Vec<String>> {
-        Ok(vec!["pull".into(), operand(reference, "image reference")?])
+        Ok(self.argv(vec!["pull".into(), operand(reference, "image reference")?]))
     }
 
     pub fn args_events(&self) -> Vec<String> {
-        strings(&["events", "--format", "json"])
+        let format = if self.kind == EngineKind::Docker { "{{json .}}" } else { "json" };
+        self.argv(strings(&["events", "--format", format]))
     }
 
     pub fn parse_event(&self, line: &str, generation: u64) -> Option<EngineEvent> {
-        match self.kind {
-            EngineKind::Wslc => wslc::event(line, generation),
-            EngineKind::Podman => podman::event(line, generation),
+        if docker_style(self.kind) {
+            wslc::event(self.kind, line, generation)
+        } else {
+            podman::event(line, generation)
         }
     }
 
     /// Arguments that bring a stopped engine to the ready state, if the engine has that concept.
     pub fn args_start(&self, machine: &str) -> EngineResult<Vec<String>> {
         match self.kind {
-            EngineKind::Podman => Ok(vec!["machine".into(), "start".into(), operand(machine, "machine name")?]),
+            EngineKind::Podman => Ok(self.argv(vec!["machine".into(), "start".into(), operand(machine, "machine name")?])),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers starts automatically when it's used.".into())),
+            EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
         }
     }
 
     pub fn args_setup(&self) -> EngineResult<Vec<String>> {
         match self.kind {
-            EngineKind::Podman => Ok(strings(&["machine", "init", "--now"])),
+            EngineKind::Podman => Ok(self.argv(strings(&["machine", "init", "--now"]))),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers doesn't need a machine.".into())),
+            EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
         }
     }
 
@@ -270,6 +275,10 @@ impl Backend {
             (EngineKind::Wslc, ObjectType::Image) => &["images", "--no-trunc", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Volume) => &["volume", "list", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Network) => &["network", "list", "--format", "json"],
+            (EngineKind::Docker, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
+            (EngineKind::Docker, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
             (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--format", "json"],
             (EngineKind::Podman, ObjectType::Image) => &["images", "--format", "json"],
             (EngineKind::Podman, ObjectType::Volume) => &["volume", "ls", "--format", "json"],
@@ -320,4 +329,30 @@ pub(crate) fn field(map: &serde_json::Map<String, Value>, key: &str) -> Option<S
 
 pub(crate) fn field_value<'a>(map: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a Value> {
     map.get(key).or_else(|| map.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wsl_hosted_docker_prefixes_every_command() {
+        let backend = Backend {
+            kind: EngineKind::Docker,
+            exe: "wsl.exe".into(),
+            prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]),
+        };
+        assert_eq!(backend.args_pull("redis:8").unwrap(), strings(&["-d", "Ubuntu", "--exec", "docker", "pull", "redis:8"]));
+        assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
+        assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
+        assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn only_wslc_lacks_pause() {
+        let unsupported = |k| matches!(capabilities(k)[0].support, Support::Unsupported { .. });
+        assert!(unsupported(EngineKind::Wslc));
+        assert!(!unsupported(EngineKind::Docker));
+        assert!(!unsupported(EngineKind::Podman));
+    }
 }

@@ -1,12 +1,12 @@
 # Berth
 
-A Docker Desktop replacement for Windows that runs Linux containers on **WSL Containers** or **Podman**. It's built with Tauri 2 (Rust), React, TypeScript and Vite.
+A Docker Desktop replacement for Windows that runs Linux containers on **WSL Containers**, **Docker Engine** (no Docker Desktop required) or **Podman**. It's built with Tauri 2 (Rust), React, TypeScript and Vite.
 
 Berth is engine-honest. You choose the engine, and it never switches silently. Each feature says whether the active engine supports it and, if not, why. See [docs/compatibility.md](docs/compatibility.md) for the verified matrix.
 
 ## What works today
 
-- **First run and engines:** detects WSL Containers and Podman, picks the one that's ready, and asks when both are. You can start, set up or get each engine from the engine plate or Settings.
+- **First run and engines:** detects WSL Containers, Docker Engine (a Windows `docker` CLI, or `docker` inside a running WSL distro) and Podman, picks the one that's ready, and asks when more than one is. You can start, set up or get each engine from the engine plate or Settings.
 - **Containers:** grouped by Compose project, with health-aware status lamps, published ports as `localhost` links, and live CPU and memory. Start, stop, restart, kill and remove are available, with pause where the engine supports it.
 - **Container detail:** live logs with search, follow, timestamps, wrap and copy, merged by timestamp across stdout and stderr. Also live CPU, memory and network charts, and formatted inspect JSON.
 - **Images, volumes and networks:** list, filter, sort, create, remove and clean up, with confirmations that name exactly what's lost.
@@ -34,7 +34,7 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 
 | Path | What |
 |---|---|
-| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `podman.rs`), parsers, models, hidden process runner |
+| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `docker.rs`, `podman.rs`), parsers, models, hidden process runner |
 | `src-tauri/src/pty.rs` | ConPTY streaming for commands that buffer output when piped |
 | `src-tauri/src/streams.rs` | Cancellable streaming and the reconnecting event watcher |
 | `src-tauri/src/state.rs`, `commands.rs` | Engine selection, request scoping and typed Tauri commands |

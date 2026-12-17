@@ -13,10 +13,11 @@ body,
   margin: 0;
 }
 
-/* The shell owns scrolling; the document itself never scrolls. */
+/* The shell owns scrolling; the document itself can never scroll, even programmatically. */
 html,
-body {
-  overflow: hidden;
+body,
+#root {
+  overflow: clip;
 }
 
 html {
@@ -339,7 +340,7 @@ textarea {
   background: transparent;
   color: var(--ink-2);
   font-size: var(--text-xs);
-  cursor: default;
+  cursor: pointer;
 }
 
 .statusbar-button[data-hovered] {
@@ -360,7 +361,7 @@ textarea {
   background: var(--surface-2);
   box-shadow: var(--shadow-plate);
   text-align: start;
-  cursor: default;
+  cursor: pointer;
   transition-property: background-color, border-color;
   transition-duration: var(--dur-1);
 }
@@ -532,7 +533,7 @@ textarea {
   color: var(--ink);
   font-weight: 500;
   white-space: nowrap;
-  cursor: default;
+  cursor: pointer;
   user-select: none;
   touch-action: manipulation;
   transition-property: background-color, border-color, color, transform;
@@ -712,7 +713,7 @@ textarea {
   color: var(--ink-2);
   font-weight: 500;
   font-size: var(--text-sm);
-  cursor: default;
+  cursor: pointer;
   transition-property: background-color, color, box-shadow;
   transition-duration: var(--dur-1);
 }
@@ -799,7 +800,7 @@ textarea {
   border: 1px solid var(--line-strong);
   border-radius: var(--r2);
   background: var(--surface-2);
-  cursor: default;
+  cursor: pointer;
   transition-property: border-color, background-color;
   transition-duration: var(--dur-1);
 }
@@ -823,7 +824,7 @@ textarea {
   display: flex;
   align-items: flex-start;
   gap: var(--s3);
-  cursor: default;
+  cursor: pointer;
 }
 
 .checkbox-box {
@@ -1174,7 +1175,7 @@ a.port:hover {
   background: transparent;
   color: var(--ink);
   font-weight: 600;
-  cursor: default;
+  cursor: pointer;
 }
 
 .group-toggle[data-hovered] {
@@ -1284,7 +1285,7 @@ a.port:hover {
   border-radius: var(--r1);
   color: var(--ink);
   outline: none;
-  cursor: default;
+  cursor: pointer;
 }
 
 .menu-item[data-focused] {
@@ -1650,7 +1651,7 @@ a.port:hover {
   color: var(--ink-2);
   font-weight: 500;
   outline: none;
-  cursor: default;
+  cursor: pointer;
   transition: color var(--dur-1);
 }
 
@@ -2179,7 +2180,7 @@ input[type="search"]::-webkit-search-cancel-button {
   border: 0;
   background: transparent;
   text-align: start;
-  cursor: default;
+  cursor: pointer;
 }
 
 .settings-link[aria-current="location"] {
@@ -2286,7 +2287,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .welcome-inner {
   display: grid;
   gap: var(--s6);
-  width: min(44rem, 100%);
+  width: min(58rem, 100%);
 }
 
 .welcome h1 {
@@ -2385,4 +2386,21 @@ input[type="search"]::-webkit-search-cancel-button {
   padding: var(--s6) var(--s4);
   color: var(--ink-2);
   text-align: center;
+}
+
+/* Everything clickable shows the pointer; disabled controls fall back to the arrow. */
+.switch,
+.nav-link,
+.port[href],
+.react-aria-Link[href],
+.table .react-aria-Column[data-allows-sorting],
+.search-clear {
+  cursor: pointer;
+}
+
+[data-disabled],
+[data-disabled] *,
+:disabled,
+[aria-disabled="true"] {
+  cursor: default;
 }

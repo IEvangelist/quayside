@@ -22,8 +22,12 @@ pub struct Bootstrap {
 }
 
 async fn detect_all() -> Vec<engine::Detection> {
-    let (wslc, podman) = tokio::join!(engine::detect(EngineKind::Wslc), engine::detect(EngineKind::Podman));
-    vec![wslc, podman]
+    let (wslc, docker, podman) = tokio::join!(
+        engine::detect(EngineKind::Wslc),
+        engine::detect(EngineKind::Docker),
+        engine::detect(EngineKind::Podman)
+    );
+    vec![wslc, docker, podman]
 }
 
 #[tauri::command]

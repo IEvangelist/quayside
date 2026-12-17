@@ -151,6 +151,12 @@ pub fn label_value(labels: &str, key: &str) -> Option<String> {
     None
 }
 
+/// Reads the health suffix Docker-style CLIs append to status text: `Up 2 minutes (healthy)`.
+pub fn health_from_status(status: &str) -> Option<super::model::Health> {
+    let open = status.rfind('(')?;
+    super::model::Health::parse(status[open + 1..].trim_end_matches(')'))
+}
+
 /// Extracts the first dotted version number from text like `wslc 3.1.0.0` or `podman version 5.4.2`.
 pub fn parse_version(text: &str) -> Option<String> {
     text.split_whitespace()

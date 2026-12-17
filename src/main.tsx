@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router";
 import { App } from "./App";
+import { engineNames } from "./lib/api";
 import { ActivityProvider, useActivity } from "./lib/activity";
 import { EngineProvider } from "./lib/engine";
 import { PreferencesProvider } from "./lib/preferences";
@@ -26,7 +27,7 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
         notify(
           {
             tone: "warn",
-            title: `Lost contact with ${engine === "wslc" ? "WSL Containers" : "Podman"}`,
+            title: `Lost contact with ${engineNames[engine]}`,
             description: reason ? `${reason} Berth is reconnecting.` : "Berth is reconnecting.",
           },
           "disconnect",

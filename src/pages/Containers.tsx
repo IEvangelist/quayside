@@ -5,7 +5,7 @@ import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
-import { supportOf, type Container, type ContainerAction, type ContainerStats } from "../lib/api";
+import { engineCli, supportOf, type Container, type ContainerAction, type ContainerStats } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative, pluralize } from "../lib/format";
@@ -380,7 +380,7 @@ export function ContainersPage() {
               </Button>
             }
           >
-            Containers you run with <span className="mono">{activeInfo?.kind === "podman" ? "podman run" : "wslc run"}</span> or Compose appear here with their state, ports and live usage.
+            Containers you run with <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} run</span> or Compose appear here with their state, ports and live usage.
           </EmptyState>
         ) : visible.length === 0 ? (
           <EmptyState title="No containers match">

@@ -8,6 +8,7 @@ import { useEngine } from "../lib/engine";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
+  docker: "The open-source Docker Engine, without Docker Desktop. Berth uses the docker CLI on Windows or inside a running WSL distro.",
   podman: "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
 };
 
@@ -28,7 +29,7 @@ export function WelcomePage() {
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">
-            Berth runs Linux containers on WSL Containers or Podman. You can switch any time; each engine keeps its own containers, images and volumes.
+            Berth runs Linux containers on WSL Containers, Docker Engine or Podman. You can switch any time; each engine keeps its own containers, images and volumes.
           </p>
         </div>
 

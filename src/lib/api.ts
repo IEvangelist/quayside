@@ -1,6 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type EngineKind = "wslc" | "podman";
+export type EngineKind = "wslc" | "docker" | "podman";
+
+export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman" };
+
+/** The engine's own CLI, for hints like `"docker run`". */
+export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman" };
 
 export type EngineState =
   | { kind: "missing"; installUrl: string }

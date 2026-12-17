@@ -5,7 +5,7 @@ import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
 import { ActionMenu, Button, EmptyState, SearchFilter, Segmented } from "../components/ui";
-import type { Image } from "../lib/api";
+import { engineCli, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
@@ -177,7 +177,7 @@ export function ImagesPage() {
               }
             >
               Pull an image from Docker Hub or any registry, or build one with{" "}
-              <span className="mono">{activeInfo?.kind === "podman" ? "podman build" : "wslc build"}</span>.
+              <span className="mono">{engineCli[activeInfo?.kind ?? "wslc"]} build</span>.
             </EmptyState>
           }
         >

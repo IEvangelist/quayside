@@ -8,6 +8,12 @@ import { useEngine } from "../lib/engine";
 import { engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
+const updateUrls: Record<EngineInfo["kind"], string> = {
+  wslc: "https://learn.microsoft.com/windows/wsl/install",
+  docker: "https://docs.docker.com/engine/install/",
+  podman: "https://podman.io/docs/installation#windows",
+};
+
 export function engineSentence(info: EngineInfo): string {
   const s = info.state;
   switch (s.kind) {
@@ -20,7 +26,9 @@ export function engineSentence(info: EngineInfo): string {
     case "outdated":
       return `Version ${s.version} is installed. Berth needs ${s.minimum} or later.`;
     case "missing":
-      return "Not installed on this PC.";
+      return info.kind === "docker"
+        ? "Not found. If Docker Engine is installed in a WSL distro, start that distro, then check again."
+        : "Not installed on this PC.";
     case "unreachable":
       return s.reason;
   }
@@ -89,7 +97,7 @@ export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; is
       );
     case "outdated":
       return (
-        <Button size="sm" onPress={() => void openUrl(info.kind === "wslc" ? "https://learn.microsoft.com/windows/wsl/install" : "https://podman.io/docs/installation#windows")}>
+        <Button size="sm" onPress={() => void openUrl(updateUrls[info.kind])}>
           Update
         </Button>
       );

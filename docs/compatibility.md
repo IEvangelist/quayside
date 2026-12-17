@@ -1,34 +1,35 @@
 # Engine compatibility matrix
 
-Evidence gathered on Windows 10.0.26300 (x64) with WSL 3.1.0.0, WSL Containers (`wslc`) 3.1.0.0 and kernel 6.18.64.2-1. Podman isn't installed on the test machine yet, so its column reflects the adapter design and documented output, not a verified run.
+Evidence gathered on Windows 10.0.26300 (x64) with WSL 3.1.0.0, WSL Containers (`wslc`) 3.1.0.0 and kernel 6.18.64.2-1. Docker Engine and Podman aren't installed on the test machine yet, so their columns reflect the adapter design and documented output, not a verified run. Docker Engine shares WSL Containers' Docker-format JSON, so it reuses the parsers verified on real `wslc` output.
 
 Legend: **Yes**: verified on a real engine. **Built**: implemented against documented output and covered by unit tests, but not yet run on hardware. **No**: the engine can't do it, and Berth disables it with a reason. **Not yet**: planned and not built.
 
-| Workflow | WSL Containers | Podman | Evidence |
-|---|---|---|---|
-| Detect engine, version and readiness | Yes | Built | `wslc version`, `wslc info --format json`; `podman --version`, `podman machine list --format json` |
-| Start a stopped engine or create its machine | Not needed (on demand) | Built | `podman machine start` / `podman machine init --now`, run only from a user action |
-| List containers with state, health, ports and Compose labels | Yes | Built | `src-tauri/tests/wslc_live.rs` |
-| Start, stop, restart, kill, remove | Yes | Built | `src-tauri/tests/wslc_live.rs` |
-| Pause and resume | No | Built | `wslc pause` → "Unrecognized command"; the UI disables Pause with the reason |
-| Follow logs with timestamps | Yes | Built | `logs --follow --timestamps --tail N`; stdout and stderr are merged by timestamp |
-| Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Built | `wslc stats --no-trunc --format json`; polled every 3 s while visible |
-| Inspect containers, images, volumes and networks | Yes | Built | `wslc inspect --type <t>` |
-| Event stream (create, start, die, stop and so on) | Yes | Built | `wslc events --format json`; reconnects with backoff |
-| Health transitions | Polled | Polled | Berth polls every 2 s while anything is starting, and every 15 s otherwise |
-| Image pull with live per-layer bytes | Yes (through ConPTY) | Built | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
-| Image list, remove, prune | Yes | Built | |
-| Volume list, create, remove, prune | Yes | Built | Named volumes persist across container restarts |
-| Network list, create (internal), remove, prune | Yes | Built | `bridge`, `host` and `none` are built in |
-| Publish ports to `localhost` and `127.0.0.1` | Yes | Unverified | `-p 18081:80` reachable from Windows |
-| Bind mounts from Windows paths | Yes | Unverified | `-v %TEMP%\dir:/w` |
-| Container DNS | Yes | Unverified | `nslookup github.com` from a container |
-| Health checks | Yes | Built | `--health-cmd` reported as healthy and starting |
-| `exec -d` returns immediately | No (blocks) | Unverified | Spike: `wslc exec -d` didn't return within 15 s |
-| Interactive exec terminal | Not yet | Not yet | The ConPTY plumbing exists (`src-tauri/src/pty.rs`); it needs an xterm.js view |
-| Docker-compatible API and Docker context | No (no API socket) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
-| Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Phases 4 and 5 |
+| Workflow | WSL Containers | Docker Engine | Podman | Evidence |
+|---|---|---|---|---|
+| Detect engine, version and readiness | Yes | Built | Built | `wslc version`, `wslc info --format json`; `podman --version`, `podman machine list --format json` |
+| Start a stopped engine or create its machine | Not needed (on demand) | No (start the service yourself) | Built | `podman machine start` / `podman machine init --now`, run only from a user action |
+| List containers with state, health, ports and Compose labels | Yes | Built | Built | `src-tauri/tests/wslc_live.rs` |
+| Start, stop, restart, kill, remove | Yes | Built | Built | `src-tauri/tests/wslc_live.rs` |
+| Pause and resume | No | Built | Built | `wslc pause` → "Unrecognized command"; the UI disables Pause with the reason |
+| Follow logs with timestamps | Yes | Built | Built | `logs --follow --timestamps --tail N`; stdout and stderr are merged by timestamp |
+| Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Built | Built | `wslc stats --no-trunc --format json`; polled every 3 s while visible |
+| Inspect containers, images, volumes and networks | Yes | Built | Built | `wslc inspect --type <t>` |
+| Event stream (create, start, die, stop and so on) | Yes | Built | Built | `wslc events --format json`; reconnects with backoff |
+| Health transitions | Polled | Polled | Polled | Berth polls every 2 s while anything is starting, and every 15 s otherwise |
+| Image pull with live per-layer bytes | Yes (through ConPTY) | Built | Built | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
+| Image list, remove, prune | Yes | Built | Built |  |
+| Volume list, create, remove, prune | Yes | Built | Built | Named volumes persist across container restarts |
+| Network list, create (internal), remove, prune | Yes | Built | Built | `bridge`, `host` and `none` are built in |
+| Publish ports to `localhost` and `127.0.0.1` | Yes | Built | Unverified | `-p 18081:80` reachable from Windows |
+| Bind mounts from Windows paths | Yes | Built | Unverified | `-v %TEMP%\dir:/w` |
+| Container DNS | Yes | Built | Unverified | `nslookup github.com` from a container |
+| Health checks | Yes | Built | Built | `--health-cmd` reported as healthy and starting |
+| `exec -d` returns immediately | No (blocks) | Unverified | Unverified | Spike: `wslc exec -d` didn't return within 15 s |
+| Interactive exec terminal | Not yet | Not yet | Not yet | The ConPTY plumbing exists (`src-tauri/src/pty.rs`); it needs an xterm.js view |
+| Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
+| Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## WSL Containers SDK
 
 `Microsoft.WSL.Containers` 3.1.0 on NuGet ships `wslcsdk.dll` for x64 and ARM64 with a C header. It manages app-owned sessions (create, start and stop containers, pull with callbacks, process I/O), but it doesn't list containers, volumes, logs, stats or events in the CLI's user session. Berth therefore uses the CLI's JSON output for the user's session, and reserves the SDK for setup (`WslcGetMissingComponents`, `WslcInstallWithDependencies`).
+

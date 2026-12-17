@@ -155,7 +155,7 @@ mod tests {
     fn requests_are_scoped_to_the_active_engine() {
         let state = AppState::new(std::env::temp_dir().join("berth-test-settings.json"));
         assert!(matches!(state.backend_for(Wslc), Err(EngineError::NoEngine)));
-        *state.active.write().unwrap() = Some((Backend { kind: Wslc, exe: "wslc.exe".into() }, 1));
+        *state.active.write().unwrap() = Some((Backend { kind: Wslc, exe: "wslc.exe".into(), prefix: Vec::new() }, 1));
         assert!(state.backend_for(Wslc).is_ok());
         assert!(matches!(state.backend_for(Podman), Err(EngineError::EngineChanged)));
     }

@@ -3,7 +3,7 @@ use std::time::Duration;
 use super::{
     cli, field, json_records,
     model::*,
-    parse::{label_value, parse_percent, parse_ports, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
+    parse::{health_from_status, label_value, parse_percent, parse_ports, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
     strings, Detection,
 };
 
@@ -13,7 +13,7 @@ const INSTALL_URL: &str = "https://learn.microsoft.com/windows/wsl/wsl-container
 pub async fn detect() -> Detection {
     let kind = EngineKind::Wslc;
     let Some(exe) = cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]) else {
-        return Detection { kind, exe: None, state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() } };
     };
     let version = cli::run(&exe, &strings(&["version"]), Duration::from_secs(15))
         .await
@@ -28,7 +28,7 @@ pub async fn detect() -> Detection {
             Err(e) => EngineState::Unreachable { version: version.clone(), reason: e.to_string() },
         },
     };
-    Detection { kind, exe: Some(exe), state }
+    Detection { kind, exe: Some(exe), prefix: Vec::new(), state }
 }
 
 fn optional(value: Option<String>) -> Option<String> {
@@ -46,7 +46,7 @@ pub fn containers(out: &str) -> Vec<Container> {
                 image: field(&r, "Image").unwrap_or_default(),
                 command: field(&r, "Command").map(|c| c.trim_matches('"').to_string()),
                 state: ContainerState::parse(&field(&r, "State").unwrap_or_default()),
-                health: field(&r, "HealthStatus").and_then(|h| Health::parse(&h)),
+                health: field(&r, "HealthStatus").and_then(|h| Health::parse(&h)).or_else(|| health_from_status(&field(&r, "Status").unwrap_or_default())),
                 status: field(&r, "Status").unwrap_or_default(),
                 created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
                 ports: parse_ports(&field(&r, "Ports").unwrap_or_default()),
@@ -128,7 +128,8 @@ pub fn stats(out: &str) -> Vec<ContainerStats> {
         .collect()
 }
 
-pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
+/// Parses a Docker-format event line; shared by WSL Containers and Docker Engine.
+pub fn event(engine: EngineKind, line: &str, generation: u64) -> Option<EngineEvent> {
     let r = json_records(line).into_iter().next()?;
     let actor = r.get("Actor").and_then(|a| a.as_object());
     let id = actor.and_then(|a| field(a, "ID")).or_else(|| field(&r, "id"))?;
@@ -137,7 +138,7 @@ pub fn event(line: &str, generation: u64) -> Option<EngineEvent> {
         .and_then(|a| a.as_object())
         .and_then(|a| field(a, "name"));
     Some(EngineEvent {
-        engine: EngineKind::Wslc,
+        engine,
         generation,
         object_type: field(&r, "Type").unwrap_or_default(),
         action: field(&r, "Action").or_else(|| field(&r, "status")).unwrap_or_default(),
@@ -186,9 +187,19 @@ mod tests {
     }
 
     #[test]
+    fn parses_docker_engine_rows_with_health_in_status() {
+        // `docker ps --all --no-trunc --format '{{json .}}'` has no HealthStatus field.
+        let c = containers(r#"{"Command":"\"docker-entrypoint.sh redis-server\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","ID":"4f2c9d1e8a7b","Image":"redis:8","Labels":"com.docker.compose.project=shop,com.docker.compose.service=cache","LocalVolumes":"1","Mounts":"data","Names":"shop-cache-1","Networks":"shop_default","Ports":"0.0.0.0:6379->6379/tcp, [::]:6379->6379/tcp","RunningFor":"3 minutes ago","Size":"0B","State":"running","Status":"Up 3 minutes (healthy)"}"#);
+        assert_eq!(c[0].health, Some(Health::Healthy));
+        assert_eq!(c[0].ports.len(), 1);
+        let e = event(EngineKind::Docker, r#"{"status":"start","id":"4f2c","from":"redis:8","Type":"container","Action":"start","Actor":{"ID":"4f2c","Attributes":{"name":"shop-cache-1"}},"scope":"local","time":1797480585,"timeNano":1797480585816243463}"#, 3).unwrap();
+        assert_eq!((e.engine, e.action.as_str()), (EngineKind::Docker, "start"));
+    }
+
+    #[test]
     fn parses_real_events() {
-        let e = event(r#"{"Action":"die","Actor":{"Attributes":{"exitCode":"137","image":"alpine:3.21","name":"berth-spike-1"},"ID":"5fff471dbb7e"},"Type":"container","from":"alpine:3.21","id":"5fff471dbb7e","scope":"local","status":"die","time":1797480585,"timeNano":1797480585816243463}"#, 7).unwrap();
+        let e = event(EngineKind::Wslc, r#"{"Action":"die","Actor":{"Attributes":{"exitCode":"137","image":"alpine:3.21","name":"berth-spike-1"},"ID":"5fff471dbb7e"},"Type":"container","from":"alpine:3.21","id":"5fff471dbb7e","scope":"local","status":"die","time":1797480585,"timeNano":1797480585816243463}"#, 7).unwrap();
         assert_eq!((e.object_type.as_str(), e.action.as_str(), e.name.as_deref(), e.generation, e.time), ("container", "die", Some("berth-spike-1"), 7, Some(1797480585)));
-        assert!(event("not json", 1).is_none());
+        assert!(event(EngineKind::Wslc, "not json", 1).is_none());
     }
 }

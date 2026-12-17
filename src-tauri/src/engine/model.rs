@@ -4,15 +4,17 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum EngineKind {
     Wslc,
+    Docker,
     Podman,
 }
 
 impl EngineKind {
-    pub const ALL: [EngineKind; 2] = [EngineKind::Wslc, EngineKind::Podman];
+    pub const ALL: [EngineKind; 3] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman];
 
     pub fn display_name(self) -> &'static str {
         match self {
             EngineKind::Wslc => "WSL Containers",
+            EngineKind::Docker => "Docker Engine",
             EngineKind::Podman => "Podman",
         }
     }

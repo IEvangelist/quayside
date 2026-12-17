@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{
     cli, field, field_value, json_records,
     model::*,
-    parse::{parse_percent, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
+    parse::{health_from_status, parse_percent, parse_size, parse_size_pair, parse_time, parse_version, version_at_least},
     strings, Detection,
 };
 
@@ -15,10 +15,10 @@ const INSTALL_URL: &str = "https://podman.io/docs/installation#windows";
 pub async fn detect() -> Detection {
     let kind = EngineKind::Podman;
     let Some(exe) = cli::find_executable("podman", &[r"C:\Program Files\RedHat\Podman\podman.exe"]) else {
-        return Detection { kind, exe: None, state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() } };
     };
     let state = detect_state(&exe).await;
-    Detection { kind, exe: Some(exe), state }
+    Detection { kind, exe: Some(exe), prefix: Vec::new(), state }
 }
 
 async fn detect_state(exe: &std::path::Path) -> EngineState {
@@ -102,11 +102,6 @@ fn ports(value: Option<&Value>) -> Vec<PortBinding> {
         }
     }
     out
-}
-
-fn health_from_status(status: &str) -> Option<Health> {
-    let open = status.rfind('(')?;
-    Health::parse(status[open + 1..].trim_end_matches(')'))
 }
 
 fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_key: &str) -> Option<i64> {

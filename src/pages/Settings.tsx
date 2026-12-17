@@ -1,5 +1,5 @@
 import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { engineLamp, Lamp } from "../components/status";
@@ -149,7 +149,7 @@ export function SettingsPage() {
           id: `engine-${info.kind}`,
           label: info.displayName,
           hint: engineSentence(info),
-          keywords: "engine wsl podman machine default",
+          keywords: "engine wsl docker podman machine default",
           render: () => (
             <span style={{ display: "inline-flex", gap: "var(--s3)", alignItems: "center" }}>
               <Lamp spec={engineLamp(info.state, active?.kind === info.kind ? connected : true)} />
@@ -245,18 +245,55 @@ export function SettingsPage() {
     }))
     .filter((s) => s.rows.length > 0);
   const sectionKey = filtered.map((s) => s.id).join(",");
+  const pinned = useRef<string | null>(null);
 
+  // Track the section at the top of the scroll area. A section picked from the index stays
+  // current even when it's too short to reach the top, until the user scrolls on their own.
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (top) setCurrentSection(top.target.id.replace("settings-", ""));
-      },
-      { root: document.getElementById("main"), rootMargin: "0px 0px -65% 0px" },
-    );
-    document.querySelectorAll(".settings-section").forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+    const main = document.getElementById("main");
+    if (!main) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (pinned.current) return;
+      const sections = [...main.querySelectorAll<HTMLElement>(".settings-section")];
+      if (sections.length === 0) return;
+      const atBottom = main.scrollTop + main.clientHeight >= main.scrollHeight - 2;
+      const line = main.getBoundingClientRect().top + 96;
+      let current = sections[0];
+      for (const section of sections) if (section.getBoundingClientRect().top <= line) current = section;
+      if (atBottom) current = sections[sections.length - 1];
+      setCurrentSection(current.id.replace("settings-", ""));
+    };
+    const onScroll = () => (frame ||= requestAnimationFrame(update));
+    const release = () => {
+      pinned.current = null;
+    };
+    main.addEventListener("scroll", onScroll, { passive: true });
+    main.addEventListener("wheel", release, { passive: true });
+    main.addEventListener("touchmove", release, { passive: true });
+    main.addEventListener("keydown", release);
+    update();
+    return () => {
+      cancelAnimationFrame(frame);
+      main.removeEventListener("scroll", onScroll);
+      main.removeEventListener("wheel", release);
+      main.removeEventListener("touchmove", release);
+      main.removeEventListener("keydown", release);
+    };
   }, [sectionKey]);
+
+  const goToSection = (id: string) => {
+    pinned.current = id;
+    setCurrentSection(id);
+    // Scroll only the content pane; scrollIntoView would also scroll the window itself.
+    const main = document.getElementById("main");
+    const section = document.getElementById(`settings-${id}`);
+    if (main && section) {
+      const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 20;
+      main.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+  };
 
   return (
     <div className="page">
@@ -273,7 +310,7 @@ export function SettingsPage() {
               key={s.id}
               className="nav-link settings-link"
               aria-current={currentSection === s.id ? "location" : undefined}
-              onPress={() => document.getElementById(`settings-${s.id}`)?.scrollIntoView({ block: "start" })}
+              onPress={() => goToSection(s.id)}
             >
               {s.title}
             </AriaButton>
