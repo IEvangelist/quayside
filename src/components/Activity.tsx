@@ -266,7 +266,9 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
           <Keyboard size={14} aria-hidden="true" />
         </AriaButton>
         <Tooltip className="tooltip" offset={6}>
-          Keyboard shortcuts <Kbd keys={["?"]} />
+          <span className="tooltip-keys">
+            Keyboard shortcuts <Kbd keys={["?"]} />
+          </span>
         </Tooltip>
       </TooltipTrigger>
       <DialogTrigger isOpen={activityOpen} onOpenChange={onActivityOpenChange}>

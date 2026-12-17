@@ -26,8 +26,11 @@ export function ShortcutsSheet({ isOpen, onClose }: { isOpen: boolean; onClose: 
   const where = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
 
   const groups = useMemo<ShortcutGroup[]>(() => {
-    const everywhere: ShortcutGroup = { title: "Everywhere", items: shortcutList.map((s) => ({ label: s.label, keys: s.keys })) };
-    const all = [...contextShortcuts(location.pathname, location.search), everywhere];
+    const toItem = (s: (typeof shortcutList)[number]) => ({ label: s.label, keys: s.keys });
+    const isNav = (id: string) => ["palette", "containers", "images", "volumes", "networks", "storage", "settings", "sidebar"].includes(id);
+    const goTo: ShortcutGroup = { title: "Go to", items: shortcutList.filter((s) => isNav(s.id)).map(toItem) };
+    const actions: ShortcutGroup = { title: "Anywhere", items: shortcutList.filter((s) => !isNav(s.id)).map(toItem) };
+    const all = [...contextShortcuts(location.pathname, location.search), goTo, actions];
     const q = query.trim().toLowerCase();
     if (!q) return all;
     return all

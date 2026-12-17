@@ -1784,6 +1784,20 @@ a.port:hover {
   box-shadow: var(--shadow-pop);
 }
 
+/* Key caps inside a tooltip take the tooltip's colors instead of a dark plate. */
+.tooltip .kbd {
+  min-height: 1.125rem;
+  border-color: color-mix(in oklab, currentColor, transparent 55%);
+  background: transparent;
+  color: inherit;
+}
+
+.tooltip-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
 .tooltip[data-entering] {
   animation: fade-in var(--dur-1) var(--ease-out);
 }
@@ -5242,20 +5256,29 @@ button.files-crumb[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+/* Wide enough for three balanced columns, so every shortcut is visible without scrolling. */
+.modal.shortcuts-modal {
+  width: min(64rem, 100%);
+}
+
 .shortcuts-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
-  gap: var(--s5) var(--s6);
-  max-height: min(28rem, 60vh);
+  columns: 3 17rem;
+  column-gap: var(--s6);
+  max-height: calc(100vh - 16rem);
   overflow: auto;
   overscroll-behavior: contain;
-  padding-right: var(--s1);
 }
 
 .shortcuts-group {
   display: grid;
   align-content: start;
-  gap: var(--s2);
+  gap: var(--s1);
+  margin-bottom: var(--s4);
+  break-inside: avoid;
+}
+
+.shortcuts-row {
+  min-height: 1.75rem !important;
 }
 
 .shortcuts-group-title {
@@ -5300,4 +5323,24 @@ button.files-crumb[data-focus-visible] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--r2);
+}
+
+/* Marks where the log window starts once older lines have rolled off. */
+.logs-trimmed {
+  position: absolute;
+  top: var(--s2);
+  left: 50%;
+  z-index: 2;
+  margin: 0;
+  padding: 2px var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: fade-in var(--dur-2) var(--ease-out);
 }
