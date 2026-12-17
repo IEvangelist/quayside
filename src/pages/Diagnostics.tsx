@@ -32,6 +32,7 @@ import { usePreferences } from "../lib/preferences";
 import { useUi } from "../lib/ui";
 import { formatCount, formatDateTime, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy } from "../lib/list";
+import { Section } from "../components/Section";
 
 const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
   command: { label: "Engine", icon: SquareTerminal },
@@ -107,12 +108,7 @@ export function DiagnosticsPage() {
       </header>
       <p className="diag-intro">What Berth is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It all stays on this computer.</p>
 
-      <section className="diag-section" aria-labelledby="diag-health">
-        <header className="summary-head">
-          <h2 id="diag-health" className="stencil">
-            Health
-          </h2>
-        </header>
+      <Section className="diag-section" id="health" titleId="diag-health" title="Health">
         {health.error ? (
           <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't run the checks">
             {health.error.message}
@@ -129,7 +125,7 @@ export function DiagnosticsPage() {
                 ))}
           </ul>
         )}
-      </section>
+      </Section>
 
       <Troubleshoot
         onCleared={() => {
@@ -185,15 +181,14 @@ function Performance({ calls }: { calls: Call[] }) {
   );
 
   return (
-    <section className="diag-section" aria-labelledby="diag-perf">
-      <header className="summary-head">
-        <h2 id="diag-perf" className="stencil">
-          Performance
-        </h2>
-        <span className="summary-count num">{stats.length}</span>
-        <span className="toolbar-spacer" />
-        <span className="subtle diag-hint">Streams are left out; they run as long as you watch them.</span>
-      </header>
+    <Section
+      className="diag-section"
+      id="performance"
+      titleId="diag-perf"
+      title="Performance"
+      count={stats.length}
+      actions={<span className="subtle diag-hint">Streams are left out; they run as long as you watch them.</span>}
+    >
       {rows.length === 0 ? (
         <p className="summary-empty">Timings appear here as Berth works.</p>
       ) : (
@@ -250,7 +245,7 @@ function Performance({ calls }: { calls: Call[] }) {
           </Table>
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -274,17 +269,18 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
   const longest = Math.max(SLOW_MS * 2, ...shown.filter((c) => c.kind !== "stream").map((c) => c.durationMs));
 
   return (
-    <section className="diag-section" aria-labelledby="diag-log">
-      <header className="summary-head">
-        <h2 id="diag-log" className="stencil">
-          Call log
-        </h2>
-        <span className="summary-count num">{formatCount(matching.length)}</span>
-        <span className="toolbar-spacer" />
+    <Section
+      className="diag-section"
+      id="call-log"
+      titleId="diag-log"
+      title="Call log"
+      count={formatCount(matching.length)}
+      actions={
         <Button size="sm" variant="quiet" icon={paused ? Play : Pause} onPress={onPause}>
           {paused ? "Resume" : "Pause"}
         </Button>
-      </header>
+      }
+    >
       <div className="toolbar diag-toolbar">
         <SearchFilter label="Filter calls" value={query} onChange={setQuery} placeholder="Filter by command, URL or error…" />
         <Segmented<KindFilter>
@@ -343,7 +339,7 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
           )}
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -471,12 +467,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
   };
 
   return (
-    <section className="diag-section" aria-labelledby="diag-troubleshoot">
-      <header className="summary-head">
-        <h2 id="diag-troubleshoot" className="stencil">
-          Troubleshoot
-        </h2>
-      </header>
+    <Section className="diag-section" id="troubleshoot" titleId="diag-troubleshoot" title="Troubleshoot">
       <ul className="diag-tools">
         <li className="diag-tool">
           <span className="diag-tool-text">
@@ -506,6 +497,6 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
           </Button>
         </li>
       </ul>
-    </section>
+    </Section>
   );
 }

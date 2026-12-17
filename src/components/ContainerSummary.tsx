@@ -2,24 +2,13 @@ import { Copy, Eye, EyeOff, HardDrive, Network } from "lucide-react";
 import { Children, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-aria-components";
 import { useActivity } from "../lib/activity";
+import { Section } from "./Section";
 import { useMenuScope } from "../lib/contextMenu";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { restartPolicyLabel, summarizeContainer, type EnvEntry } from "../lib/inspect";
 import { Button, IconButton } from "./ui";
 
-export function Section({ title, count, actions, children }: { title: string; count?: number; actions?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="summary-section" aria-label={title}>
-      <header className="summary-head">
-        <h2 className="stencil">{title}</h2>
-        {count != null && <span className="summary-count num">{count}</span>}
-        <span className="toolbar-spacer" />
-        {actions}
-      </header>
-      {children}
-    </section>
-  );
-}
+export { Section } from "./Section";
 
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="summary-empty">{children}</p>;

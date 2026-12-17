@@ -5,7 +5,7 @@ import { Label, Slider, SliderOutput, SliderThumb, SliderTrack, Switch } from "r
 import { api, type EngineKind, type EngineResources, type ResourceField, type ResourceValues } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
+import { pluralize } from "../lib/format";
 import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { Banner, Button } from "./ui";
@@ -14,6 +14,11 @@ const GB = 1024 ** 3;
 
 function same(a: ResourceValues, b: ResourceValues) {
   return a.cpus === b.cpus && a.memoryBytes === b.memoryBytes && a.diskBytes === b.diskBytes && a.idleSeconds === b.idleSeconds && a.exposePorts === b.exposePorts;
+}
+
+/** Sizes as Windows and WSL write them: binary units labelled GB and TB. */
+function sizeLabel(bytes: number) {
+  return bytes >= 1024 * GB ? `${Math.round((bytes / (1024 * GB)) * 10) / 10} TB` : `${Math.round(bytes / GB)} GB`;
 }
 
 function idleLabel(seconds: number) {
@@ -198,7 +203,7 @@ export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKin
             min={GB}
             max={Math.max(2 * GB, Math.floor(hostMemory / GB) * GB)}
             step={GB}
-            format={(v) => formatBytes(v)}
+            format={sizeLabel}
             defaultLabel={`Half of this PC (default)`}
             onChange={(v) => set({ memoryBytes: v })}
           />
@@ -212,7 +217,7 @@ export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKin
             min={32 * GB}
             max={2048 * GB}
             step={32 * GB}
-            format={(v) => formatBytes(v)}
+            format={sizeLabel}
             defaultLabel="1 TB (default)"
             onChange={(v) => set({ diskBytes: v })}
           />

@@ -205,6 +205,9 @@ The sidebar holds the engine plate, nav links with counts, and Settings pinned a
 ### Detail Header and Fact Tiles
 Detail pages open with a hero: the name, one status line (lamp, then dot-separated facts such as uptime, size and age) and actions on the right. Below it, a dense, responsive `dl` grid of fact tiles: a neutral 32px icon well, a stencil label, and a body or code value, with an optional copy action. Long values truncate with the full text on hover, and wide facts (endpoints, long commands) span two columns. Published ports render as single-line endpoint pills (`localhost:18089 → 80/tcp`) that open in the browser while the container runs; exposed-but-unpublished ports are dashed. In focus mode the hero and tiles fold away so the active tab fills the page below the breadcrumb.
 
+### Sections
+Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
+
 ### Context Menus
 The browser's context menu never appears. Right-click, Shift+F10 or the Menu key opens Berth's own menu, styled like the "More actions" menus, at the pointer (or the focused element):
 - Text fields get Cut, Copy, Paste and Select All; selected text gets Copy.

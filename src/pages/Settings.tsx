@@ -12,6 +12,7 @@ import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
+import { Section } from "../components/Section";
 
 interface SettingRow {
   id: string;
@@ -402,15 +403,23 @@ export function SettingsPage() {
         <div className="settings-sections">
           {filtered.length === 0 && <EmptyState title="No settings match">Try a different word, like “theme” or “notifications”.</EmptyState>}
           {filtered.map((section) => (
-            <section key={section.id} id={`settings-${section.id}`} className="settings-section" aria-labelledby={`settings-${section.id}-title`}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--s3)" }}>
-                <h2 id={`settings-${section.id}-title`}>{section.title}</h2>
-                {section.resetKeys && (
+            <Section
+              key={section.id}
+              id={section.id}
+              elementId={`settings-${section.id}`}
+              titleId={`settings-${section.id}-title`}
+              title={section.title}
+              className="settings-section"
+              headClassName="settings-head"
+              titleClassName=""
+              actions={
+                section.resetKeys && (
                   <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(section.resetKeys)}>
                     Reset {section.title}
                   </Button>
-                )}
-              </div>
+                )
+              }
+            >
               <div className="settings-rows">
                 {section.rows.map((row) =>
                   row.isSwitch ? (
@@ -439,7 +448,7 @@ export function SettingsPage() {
                   ),
                 )}
               </div>
-            </section>
+            </Section>
           ))}
         </div>
       </div>

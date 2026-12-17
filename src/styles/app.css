@@ -5145,3 +5145,65 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-2);
   font-size: var(--text-sm);
 }
+
+/* ───────────── Collapsible sections ───────────── */
+
+/* The whole header row folds its section: it tints on hover, and the chevron reads as the handle. */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-inline: calc(var(--s2) * -1);
+  padding-inline: var(--s2) var(--s1);
+  border-radius: var(--r2);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.section-head:hover {
+  background: var(--surface-hover);
+}
+
+.section-title {
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.section-head:hover .section-title,
+.section-head:hover h2 {
+  color: var(--ink);
+}
+
+.section-head > .btn-icon:last-child {
+  color: var(--ink-2);
+}
+
+.section-head:hover > .btn-icon:last-child {
+  color: var(--ink);
+}
+
+.section-head > .btn-icon:last-child svg {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+[data-collapsed] > .section-head > .btn-icon:last-child svg {
+  transform: rotate(-90deg);
+}
+
+.section-body > .collapsible > .collapsible-inner {
+  gap: var(--s3);
+}
+
+/* Folded sections close up the space their content used. */
+.summary-section[data-collapsed] > .summary-head {
+  margin-bottom: 0;
+}
+
+.diag-section[data-collapsed],
+.settings-section[data-collapsed] {
+  gap: 0;
+}
+
+.settings-head {
+  min-height: 2rem;
+}
