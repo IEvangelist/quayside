@@ -1,0 +1,218 @@
+import { useQuery } from "@tanstack/react-query";
+import { Ellipsis, ShieldCheck, ShieldAlert } from "lucide-react";
+import { useMemo } from "react";
+import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
+import { useNavigate } from "react-router";
+import { ContainerArt } from "../components/art";
+import { ListStates } from "../components/ListStates";
+import { ScannerCard, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
+import { ActionMenu, Button, EmptyState, SearchFilter } from "../components/ui";
+import { api, type Image, type ScanReport } from "../lib/api";
+import { useActiveKind } from "../lib/engine";
+import { formatBytes, pluralize } from "../lib/format";
+import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { useImages } from "../lib/queries";
+import { imageReference } from "./ImageDetail";
+
+/** A ranking key: critical first, then high, medium, low; unscanned last. */
+const risk = (r: ScanReport | undefined) => (r ? r.summary.critical * 1e9 + r.summary.high * 1e6 + r.summary.medium * 1e3 + r.summary.low : -1);
+
+/** Every image on the engine with its latest scan, riskiest first. */
+export function SecurityPage() {
+  const engine = useActiveKind();
+  const navigate = useNavigate();
+  const images = useImages();
+  const scanners = useScanners();
+  const reports = useQuery({ queryKey: [engine, "security"], queryFn: () => api.securityReports(engine), staleTime: 0 });
+  const { scan, scanning } = useSecurityActions();
+  const list = useListState<"image" | "risk" | "scanned" | "size">({ sort: "risk", direction: "descending" });
+  const [frameRef, width] = useWidth<HTMLDivElement>();
+  const canScan = !!scanners.data?.length;
+
+  const rows = useMemo(() => {
+    const byImage = new Map((reports.data ?? []).map((r) => [r.image, r]));
+    return (images.data ?? [])
+      .map((i) => ({ image: i, reference: imageReference(i), report: undefined as ScanReport | undefined }))
+      .filter((x): x is { image: Image; reference: string; report: ScanReport | undefined } => !!x.reference && !x.reference.includes("<none>"))
+      .map((x) => ({ ...x, report: byImage.get(x.reference) }));
+  }, [images.data, reports.data]);
+
+  const visible = useMemo(
+    () =>
+      sortBy(
+        rows.filter((r) => matches(list.query, r.reference)),
+        list.sort,
+        { image: (r) => r.reference, risk: (r) => risk(r.report), scanned: (r) => r.report?.scannedMs ?? null, size: (r) => r.image.sizeBytes },
+      ),
+    [rows, list.query, list.sort],
+  );
+
+  const scanned = rows.filter((r) => r.report);
+  const totals = scanned.reduce(
+    (t, r) => ({
+      critical: t.critical + r.report!.summary.critical,
+      high: t.high + r.report!.summary.high,
+      medium: t.medium + r.report!.summary.medium,
+      low: t.low + r.report!.summary.low,
+      unknown: t.unknown + r.report!.summary.unknown,
+      fixable: t.fixable + r.report!.summary.fixable,
+    }),
+    { critical: 0, high: 0, medium: 0, low: 0, unknown: 0, fixable: 0 },
+  );
+
+  const columns = useMemo(
+    () =>
+      [
+        { id: "image", label: "Image", min: 0, className: "" },
+        { id: "risk", label: "Vulnerabilities", min: 0, className: "col-risk" },
+        { id: "scanned", label: "Scanned", min: 620, className: "col-created" },
+        { id: "size", label: "Size", min: 760, className: "col-size" },
+        { id: "actions", label: "Actions", min: 0, className: "col-actions-wide" },
+      ].filter((c) => width >= c.min),
+    [width],
+  );
+
+  const scanAll = () => {
+    for (const r of rows) if (!scanning(r.reference)) scan(r.reference, r.image.id);
+  };
+
+  return (
+    <div className="page">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Security</h1>
+          {images.data && (
+            <span className="page-meta">
+              {scanned.length} of {pluralize(rows.length, "image")} scanned
+            </span>
+          )}
+        </div>
+        <div className="header-actions">
+          <Button variant="primary" icon={ShieldCheck} isDisabled={!canScan || rows.length === 0} onPress={scanAll}>
+            Scan All
+          </Button>
+        </div>
+      </header>
+
+      <ScannerCard />
+
+      {scanned.length > 0 && (
+        <section className="security-totals" aria-label="Across scanned images">
+          <SeverityCounts summary={totals} />
+          {totals.fixable > 0 && <span className="subtle">{pluralize(totals.fixable, "fix", "fixes")} available across {pluralize(scanned.length, "image")}</span>}
+        </section>
+      )}
+
+      {rows.length > 0 && (
+        <div className="toolbar" role="search">
+          <SearchFilter label="Filter images" value={list.query} onChange={list.setQuery} placeholder="Filter images…" />
+        </div>
+      )}
+
+      <div ref={frameRef} style={{ minWidth: 0 }}>
+        <ListStates
+          noun="images"
+          isPending={images.isPending}
+          error={images.error}
+          refetch={() => void images.refetch()}
+          isRefetching={images.isRefetching}
+          total={rows.length}
+          shown={visible.length}
+          onClearFilters={list.clear}
+          empty={
+            <EmptyState art={<ContainerArt />} title="No images to scan">
+              Pull or build an image, then scan it here for known vulnerabilities.
+            </EmptyState>
+          }
+        >
+          <div className="table-frame">
+            <Table
+              aria-label="Images and their vulnerabilities"
+              className="table"
+              sortDescriptor={list.sort}
+              onSortChange={list.setSort}
+              onRowAction={(key) => navigate(`/images/${encodeURIComponent(String(key))}?tab=security`)}
+            >
+              <TableHeader columns={columns}>
+                {(col) => (
+                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "image"}>
+                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                  </SortableColumn>
+                )}
+              </TableHeader>
+              <TableBody items={visible.map((r) => ({ ...r, id: r.reference }))} dependencies={[columns, reports.data]}>
+                {(r) => {
+                  const busy = scanning(r.reference);
+                  return (
+                    <Row id={r.reference} columns={columns} className="react-aria-Row">
+                      {(col) => {
+                        switch (col.id) {
+                          case "image":
+                            return (
+                              <Cell textValue={r.reference}>
+                                <Link className="cell-title cell-link mono" href={`/images/${encodeURIComponent(r.reference)}?tab=security`} translate="no">
+                                  {r.reference}
+                                </Link>
+                              </Cell>
+                            );
+                          case "risk":
+                            return (
+                              <Cell textValue={r.report ? "scanned" : "not scanned"}>
+                                {busy ? (
+                                  <span className="subtle">Scanning…</span>
+                                ) : r.report ? (
+                                  <SeverityCounts summary={r.report.summary} compact />
+                                ) : (
+                                  <span className="subtle">
+                                    <ShieldAlert size={13} aria-hidden="true" /> Not scanned
+                                  </span>
+                                )}
+                              </Cell>
+                            );
+                          case "scanned":
+                            return (
+                              <Cell>
+                                <span className="muted num" title={r.report ? new Date(r.report.scannedMs).toLocaleString() : undefined}>
+                                  {r.report ? new Date(r.report.scannedMs).toLocaleDateString() : "—"}
+                                </span>
+                              </Cell>
+                            );
+                          case "size":
+                            return (
+                              <Cell>
+                                <span className="muted num">{formatBytes(r.image.sizeBytes)}</span>
+                              </Cell>
+                            );
+                          default:
+                            return (
+                              <Cell>
+                                <span className="cell-actions">
+                                  <Button size="sm" variant="quiet" isDisabled={!canScan || busy} onPress={() => scan(r.reference, r.image.id)}>
+                                    {r.report ? "Rescan" : "Scan"}
+                                  </Button>
+                                  <ActionMenu
+                                    label={`Actions for ${r.reference}`}
+                                    actions={[{ id: "open", label: "View Report", icon: ShieldCheck }]}
+                                    onAction={() => navigate(`/images/${encodeURIComponent(r.reference)}?tab=security`)}
+                                    trigger={
+                                      <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${r.reference}`}>
+                                        <Ellipsis size={16} aria-hidden="true" />
+                                      </AriaButton>
+                                    }
+                                  />
+                                </span>
+                              </Cell>
+                            );
+                        }
+                      }}
+                    </Row>
+                  );
+                }}
+              </TableBody>
+            </Table>
+          </div>
+        </ListStates>
+      </div>
+    </div>
+  );
+}

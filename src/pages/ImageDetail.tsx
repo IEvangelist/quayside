@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { ImageSecurity } from "../components/Security";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { EnvSection, LabelsSection } from "../components/ContainerSummary";
@@ -352,6 +353,9 @@ export function ImageDetailPage() {
             <Tab id="containers" className="tab">
               Containers{usedBy.length ? ` (${usedBy.length})` : ""}
             </Tab>
+            <Tab id="security" className="tab">
+              Security
+            </Tab>
             <Tab id="inspect" className="tab">
               Inspect
             </Tab>
@@ -373,6 +377,9 @@ export function ImageDetailPage() {
         </TabPanel>
         <TabPanel id="containers" className="tab-panel">
           <UsedByPanel containers={usedBy} />
+        </TabPanel>
+        <TabPanel id="security" className="tab-panel">
+          <ImageSecurity reference={reference} imageId={image.id} />
         </TabPanel>
         <TabPanel id="inspect" className="tab-panel">
           {inspect.error ? (

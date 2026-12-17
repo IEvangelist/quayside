@@ -454,6 +454,65 @@ pub async fn aspire_info() -> AspireInfo {
     AspireInfo { path: Some(exe.to_string_lossy().into_owned()), version }
 }
 
+#[tauri::command]
+pub async fn security_scanners(state: State<'_, AppState>) -> Result<Vec<crate::security::Scanner>, EngineError> {
+    Ok(crate::security::detect(&state.data_dir()).await)
+}
+
+/// Downloads Trivy into Berth's own folder, verified against the release checksum.
+#[tauri::command]
+pub async fn security_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| {
+        let _ = on_output.send(line);
+    };
+    let result = crate::security::install_trivy(&state.data_dir(), &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
+#[tauri::command]
+pub fn security_uninstall(state: State<'_, AppState>, scanner: crate::security::ScannerKind) -> EngineResult<()> {
+    crate::security::uninstall(&state.data_dir(), scanner)
+}
+
+/// Scans an image with the first available scanner (or the one asked for) and saves the report.
+#[tauri::command]
+pub async fn security_scan(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    image: String,
+    image_id: Option<String>,
+    scanner: Option<crate::security::ScannerKind>,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<crate::security::ScanReport> {
+    let backend = state.backend_for(engine)?;
+    let found = crate::security::detect(&state.data_dir()).await;
+    let chosen = found
+        .iter()
+        .find(|s| scanner.is_none_or(|k| s.kind == k))
+        .cloned()
+        .ok_or_else(|| EngineError::InvalidInput("Install Trivy or Grype to scan images.".into()))?;
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| {
+        let _ = on_output.send(line);
+    };
+    let result = crate::security::scan(&backend, &state.data_dir(), &chosen, &image, image_id, &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
+#[tauri::command]
+pub fn security_report(state: State<'_, AppState>, engine: EngineKind, image: String) -> Option<crate::security::ScanReport> {
+    crate::security::report(&state.data_dir(), engine, &image)
+}
+
+#[tauri::command]
+pub fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> Vec<crate::security::ScanReport> {
+    crate::security::reports(&state.data_dir(), engine)
+}
+
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
 #[tauri::command]
 pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::apps::AppSummary>> {

@@ -240,6 +240,12 @@ Explore (sidebar footer) browses public registries in the page; the Pull dialog 
 - Results are cards: name, official badge, two lines of description, stars and pulls. Stale results dim while a new search runs.
 - A repository page shows its publisher, stars, pulls and last update, whether it's already pulled, a link to the registry's page, the README rendered safely, and a Tags table (size, platforms, updated) with Pull, Run and Copy Reference.
 
+### Security
+Vulnerability scanning uses Trivy or Grype. Images are exported with the engine's own `save`, so scans work on every engine, including WSL Containers.
+- No scanner? Berth offers to download Trivy from its official release into Berth's own folder, verified against the published SHA-256; nothing is installed system-wide and it can be removed from the same card. A WinGet command is offered as an alternative.
+- Severity has one hue each (critical, high, medium, low), used for pills, chips and totals. Zero counts stay readable but drop their fill, so the eye lands on what matters; a clean image says "No known vulnerabilities" in green.
+- The Security page lists every image riskiest first with its counts and last scan, totals across the fleet, and Scan or Rescan per image (Scan All in the header). Each image's Security tab has the counts, which fixes exist, a stale-report warning when the image changed, and every finding with a filter and severity chips.
+
 ### Deploy
 Berth doesn't deploy; Aspire does. The Deploy page (sidebar footer) explains the handoff in one hero, shows whether the Aspire CLI is installed (version, copyable `aspire deploy` and `aspire publish`) or how to install it for this OS, lists the targets Aspire deploys to with links to aspire.dev, and shows the local loop: publish to Docker Compose, open the file in Apps, start it here.
 

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -22,6 +22,7 @@ import { BuildDetailPage, BuildsPage } from "./pages/Builds";
 import { AppDetailPage, AppsPage } from "./pages/Apps";
 import { ExplorePage, ExploreRepoPage } from "./pages/Explore";
 import { DeployPage } from "./pages/Deploy";
+import { SecurityPage } from "./pages/Security";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { DiagnosticsPage } from "./pages/Diagnostics";
 import { SettingsPage } from "./pages/Settings";
@@ -87,6 +88,7 @@ const skeletonNav: { icon: LucideIcon; label: string; to: string; count: boolean
   { icon: HardDrive, label: "Volumes", to: "/volumes", count: true },
   { icon: Network, label: "Networks", to: "/networks", count: true },
   { icon: Database, label: "Storage", to: "/storage", count: false },
+  { icon: ShieldCheck, label: "Security", to: "/security", count: false },
 ];
 
 /**
@@ -174,6 +176,7 @@ function Sidebar() {
         <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
         <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
         <NavItem to="/storage" icon={Database} label="Storage" />
+        <NavItem to="/security" icon={ShieldCheck} label="Security" />
       </ul>
       <span className="nav-spacer" />
       <ul className="nav">
@@ -305,6 +308,7 @@ function Workspace() {
           <Route path="/networks" element={<NetworksPage />} />
           <Route path="/networks/:name" element={<NetworkDetailPage />} />
           <Route path="/storage" element={<StoragePage />} />
+          <Route path="/security" element={<SecurityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/diagnostics" element={<DiagnosticsPage />} />
           <Route path="*" element={<Navigate to="/containers" replace />} />

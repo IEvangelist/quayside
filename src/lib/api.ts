@@ -246,6 +246,20 @@ export const api = {
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
+  securityScanners: () => call<Scanner[]>("security_scanners"),
+  securityInstall: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("security_install", { jobId, onOutput: channel });
+  },
+  securityUninstall: (scanner: ScannerKind) => call<void>("security_uninstall", { scanner }),
+  securityScan: (engine: EngineKind, image: string, imageId: string | null, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<ScanReport>("security_scan", { engine, image, imageId, scanner: null, jobId, onOutput: channel });
+  },
+  securityReport: (engine: EngineKind, image: string) => call<ScanReport | null>("security_report", { engine, image }),
+  securityReports: (engine: EngineKind) => call<ScanReport[]>("security_reports", { engine }),
   aspireInfo: () => call<{ path: string | null; version: string | null }>("aspire_info"),
   repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
@@ -323,6 +337,49 @@ export interface EngineResources {
   hostCpus: number;
   hostMemoryBytes: number | null;
   location: string | null;
+}
+
+export type ScannerKind = "trivy" | "grype";
+
+export interface Scanner {
+  kind: ScannerKind;
+  path: string;
+  version: string | null;
+  /** Installed by Berth into its own data folder. */
+  managed: boolean;
+}
+
+export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
+
+export interface Vulnerability {
+  id: string;
+  severity: Severity;
+  package: string;
+  installed: string;
+  fixed: string | null;
+  title: string | null;
+  url: string | null;
+}
+
+export interface SeveritySummary {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  unknown: number;
+  fixable: number;
+}
+
+export interface ScanReport {
+  image: string;
+  imageId: string | null;
+  engine: EngineKind;
+  scanner: ScannerKind;
+  scannerVersion: string | null;
+  scannedMs: number;
+  summary: SeveritySummary;
+  /** Empty in fleet listings; full on a single image's report. */
+  vulnerabilities: Vulnerability[];
 }
 
 /** What a registry says about a repository. */

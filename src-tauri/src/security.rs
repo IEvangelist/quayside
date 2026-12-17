@@ -1,0 +1,546 @@
+//! Image vulnerability scanning with Trivy or Grype. Images are exported with the engine's own
+//! `save`, so scanning works the same on every engine, including WSL Containers. Reports are kept
+//! per image so the fleet view can show what's known without rescanning.
+//!
+//! Berth can also fetch Trivy for you: it downloads the official release into its own data folder
+//! (nothing system-wide), verifies the SHA-256 from the release's checksum file, and uses it from
+//! there.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    engine::{
+        Backend,
+        build::now_ms,
+        cli::find_executable,
+        error::{EngineError, EngineResult},
+        images::ImageFileOp,
+        model::EngineKind,
+    },
+    streams::{Signal, stream_lines},
+};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ScannerKind {
+    Trivy,
+    Grype,
+}
+
+impl ScannerKind {
+    fn exe(self) -> &'static str {
+        match self {
+            Self::Trivy => "trivy",
+            Self::Grype => "grype",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scanner {
+    pub kind: ScannerKind,
+    pub path: String,
+    pub version: Option<String>,
+    /// Installed by Berth into its data folder.
+    pub managed: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+    Unknown,
+}
+
+impl Severity {
+    fn parse(s: &str) -> Self {
+        match s.to_ascii_lowercase().as_str() {
+            "critical" => Self::Critical,
+            "high" => Self::High,
+            "medium" => Self::Medium,
+            "low" | "negligible" => Self::Low,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Vulnerability {
+    pub id: String,
+    pub severity: Severity,
+    pub package: String,
+    pub installed: String,
+    pub fixed: Option<String>,
+    pub title: Option<String>,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Summary {
+    pub critical: usize,
+    pub high: usize,
+    pub medium: usize,
+    pub low: usize,
+    pub unknown: usize,
+    /// How many have a fixed version available.
+    pub fixable: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    pub image: String,
+    pub image_id: Option<String>,
+    pub engine: EngineKind,
+    pub scanner: ScannerKind,
+    pub scanner_version: Option<String>,
+    pub scanned_ms: u64,
+    pub summary: Summary,
+    pub vulnerabilities: Vec<Vulnerability>,
+}
+
+// ───────────── Parsing ─────────────
+
+fn summarize(list: &[Vulnerability]) -> Summary {
+    let mut s = Summary::default();
+    for v in list {
+        match v.severity {
+            Severity::Critical => s.critical += 1,
+            Severity::High => s.high += 1,
+            Severity::Medium => s.medium += 1,
+            Severity::Low => s.low += 1,
+            Severity::Unknown => s.unknown += 1,
+        }
+        if v.fixed.is_some() {
+            s.fixable += 1;
+        }
+    }
+    s
+}
+
+/// Most severe first, fixable before unfixable, then by ID; duplicates (the same CVE in the same
+/// package reported by several layers) collapse to one.
+fn tidy(mut list: Vec<Vulnerability>) -> Vec<Vulnerability> {
+    list.sort_by(|a, b| a.severity.cmp(&b.severity).then(b.fixed.is_some().cmp(&a.fixed.is_some())).then(a.id.cmp(&b.id)).then(a.package.cmp(&b.package)));
+    list.dedup_by(|a, b| a.id == b.id && a.package == b.package && a.installed == b.installed);
+    list
+}
+
+#[derive(Deserialize)]
+struct TrivyReport {
+    #[serde(rename = "Results", default)]
+    results: Vec<TrivyResult>,
+}
+
+#[derive(Deserialize)]
+struct TrivyResult {
+    #[serde(rename = "Vulnerabilities", default)]
+    vulnerabilities: Option<Vec<TrivyVuln>>,
+}
+
+#[derive(Deserialize)]
+struct TrivyVuln {
+    #[serde(rename = "VulnerabilityID")]
+    id: String,
+    #[serde(rename = "PkgName", default)]
+    package: String,
+    #[serde(rename = "InstalledVersion", default)]
+    installed: String,
+    #[serde(rename = "FixedVersion", default)]
+    fixed: Option<String>,
+    #[serde(rename = "Severity", default)]
+    severity: String,
+    #[serde(rename = "Title", default)]
+    title: Option<String>,
+    #[serde(rename = "PrimaryURL", default)]
+    url: Option<String>,
+}
+
+pub fn parse_trivy(json: &str) -> EngineResult<Vec<Vulnerability>> {
+    let report: TrivyReport = serde_json::from_str(json).map_err(|e| EngineError::Command { message: "Trivy's report couldn't be read.".into(), detail: Some(e.to_string()) })?;
+    Ok(tidy(
+        report
+            .results
+            .into_iter()
+            .flat_map(|r| r.vulnerabilities.unwrap_or_default())
+            .map(|v| Vulnerability {
+                id: v.id,
+                severity: Severity::parse(&v.severity),
+                package: v.package,
+                installed: v.installed,
+                fixed: v.fixed.filter(|f| !f.trim().is_empty()),
+                title: v.title.filter(|t| !t.trim().is_empty()),
+                url: v.url,
+            })
+            .collect(),
+    ))
+}
+
+#[derive(Deserialize)]
+struct GrypeReport {
+    #[serde(default)]
+    matches: Vec<GrypeMatch>,
+}
+
+#[derive(Deserialize)]
+struct GrypeMatch {
+    vulnerability: GrypeVuln,
+    artifact: GrypeArtifact,
+}
+
+#[derive(Deserialize)]
+struct GrypeVuln {
+    id: String,
+    #[serde(default)]
+    severity: String,
+    #[serde(rename = "dataSource", default)]
+    data_source: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    fix: Option<GrypeFix>,
+}
+
+#[derive(Deserialize)]
+struct GrypeFix {
+    #[serde(default)]
+    versions: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct GrypeArtifact {
+    name: String,
+    #[serde(default)]
+    version: String,
+}
+
+pub fn parse_grype(json: &str) -> EngineResult<Vec<Vulnerability>> {
+    let report: GrypeReport = serde_json::from_str(json).map_err(|e| EngineError::Command { message: "Grype's report couldn't be read.".into(), detail: Some(e.to_string()) })?;
+    Ok(tidy(
+        report
+            .matches
+            .into_iter()
+            .map(|m| Vulnerability {
+                id: m.vulnerability.id,
+                severity: Severity::parse(&m.vulnerability.severity),
+                package: m.artifact.name,
+                installed: m.artifact.version,
+                fixed: m.vulnerability.fix.and_then(|f| f.versions.into_iter().next()),
+                title: m.vulnerability.description.map(|d| d.lines().next().unwrap_or_default().chars().take(160).collect()),
+                url: m.vulnerability.data_source,
+            })
+            .collect(),
+    ))
+}
+
+// ───────────── Scanners ─────────────
+
+fn tools_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("tools")
+}
+
+fn exe_name(name: &str) -> String {
+    if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
+}
+
+/// `Version: 0.77.0` (Trivy) or `Version:  0.124.0` (Grype) → the number.
+pub fn parse_version(output: &str) -> Option<String> {
+    output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("Version:").map(|v| v.trim().to_string()))
+        .or_else(|| output.split_whitespace().find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()) && w.contains('.')).map(str::to_string))
+        .map(|v| v.trim_start_matches('v').to_string())
+}
+
+/// Installed scanners, Berth's own copy first.
+pub async fn detect(data_dir: &Path) -> Vec<Scanner> {
+    let mut found = Vec::new();
+    for kind in [ScannerKind::Trivy, ScannerKind::Grype] {
+        let managed = tools_dir(data_dir).join(exe_name(kind.exe()));
+        let winget = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft").join("WinGet").join("Links").join(exe_name(kind.exe())));
+        let fallbacks: Vec<String> = winget.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let fallback_refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+        let (path, is_managed) = if managed.is_file() { (Some(managed), true) } else { (find_executable(kind.exe(), &fallback_refs), false) };
+        let Some(path) = path else { continue };
+        let version = crate::engine::cli::run(&path, &["--version".to_string()], Duration::from_secs(20)).await.ok().and_then(|o| parse_version(&o));
+        found.push(Scanner { kind, path: path.to_string_lossy().into_owned(), version, managed: is_managed });
+    }
+    found
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+}
+
+fn http() -> EngineResult<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(600))
+        .user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| EngineError::Io(e.to_string()))
+}
+
+fn net(e: reqwest::Error) -> EngineError {
+    EngineError::Command { message: "Couldn't download Trivy.".into(), detail: Some(e.to_string()) }
+}
+
+/// The expected SHA-256 for `file` from a `checksums.txt` (`<hex>  <name>` per line).
+pub fn expected_sha256(checksums: &str, file: &str) -> Option<String> {
+    checksums.lines().find_map(|l| {
+        let mut parts = l.split_whitespace();
+        let (hash, name) = (parts.next()?, parts.next()?);
+        (name.trim_start_matches('*') == file && hash.len() == 64).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// Downloads the latest Trivy release into Berth's tools folder, verified against its checksum.
+pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    if !cfg!(windows) {
+        return Err(EngineError::Unsupported("Install Trivy with your package manager, like `brew install trivy`, then check again.".into()));
+    }
+    let client = http()?;
+    log("Finding the latest Trivy release…".into());
+    let release: Release = client
+        .get("https://api.github.com/repos/aquasecurity/trivy/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(net)?
+        .error_for_status()
+        .map_err(net)?
+        .json()
+        .await
+        .map_err(net)?;
+    let version = release.tag_name.trim_start_matches('v').to_string();
+    let zip_name = format!("trivy_{version}_windows-64bit.zip");
+    let sums_name = format!("trivy_{version}_checksums.txt");
+    let url = |name: &str| release.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone());
+    let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
+        return Err(EngineError::Command { message: format!("Trivy {version} has no Windows download."), detail: None });
+    };
+    let sums = client.get(sums_url).send().await.map_err(net)?.error_for_status().map_err(net)?.text().await.map_err(net)?;
+    let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: "Trivy's checksum file doesn't list the download.".into(), detail: None })?;
+
+    log(format!("Downloading Trivy {version}…"));
+    let mut response = client.get(zip_url).send().await.map_err(net)?.error_for_status().map_err(net)?;
+    let total = response.content_length();
+    let mut bytes: Vec<u8> = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut last_tenth = 0;
+    while let Some(chunk) = response.chunk().await.map_err(net)? {
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        bytes.extend_from_slice(&chunk);
+        if let Some(total) = total.filter(|t| *t > 0) {
+            let tenth = bytes.len() as u64 * 10 / total;
+            if tenth > last_tenth {
+                last_tenth = tenth;
+                log(format!("Downloaded {}%", tenth * 10));
+            }
+        }
+    }
+
+    let actual = format!("{:x}", Sha256::digest(&bytes));
+    if actual != expected {
+        return Err(EngineError::Command { message: "The Trivy download didn't match its published checksum, so Berth discarded it.".into(), detail: Some(format!("expected {expected}, got {actual}")) });
+    }
+    log("Checksum verified".into());
+
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
+    let mut entry = archive.by_name("trivy.exe").map_err(|_| EngineError::Command { message: "The Trivy download didn't contain trivy.exe.".into(), detail: None })?;
+    let dir = tools_dir(data_dir);
+    fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
+    let tmp = dir.join("trivy.exe.download");
+    {
+        let mut out = fs::File::create(&tmp).map_err(|e| EngineError::Io(e.to_string()))?;
+        std::io::copy(&mut entry, &mut out).map_err(|e| EngineError::Io(e.to_string()))?;
+    }
+    fs::rename(&tmp, dir.join("trivy.exe")).map_err(|e| EngineError::Io(e.to_string()))?;
+    log(format!("Trivy {version} is ready"));
+    Ok(())
+}
+
+/// Removes Berth's own copy of a scanner (never one installed another way).
+pub fn uninstall(data_dir: &Path, kind: ScannerKind) -> EngineResult<()> {
+    let path = tools_dir(data_dir).join(exe_name(kind.exe()));
+    if path.is_file() {
+        fs::remove_file(path).map_err(|e| EngineError::Io(e.to_string()))?;
+    }
+    Ok(())
+}
+
+// ───────────── Scanning and reports ─────────────
+
+fn reports_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("scans")
+}
+
+/// A file name for an image reference: `ghcr.io/a/b:1` → `ghcr.io_a_b_1`.
+fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
+    let safe: String = image.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect();
+    let engine = match engine {
+        EngineKind::Wslc => "wslc",
+        EngineKind::Docker => "docker",
+        EngineKind::Podman => "podman",
+    };
+    reports_dir(data_dir).join(format!("{engine}-{safe}.json"))
+}
+
+pub fn report(data_dir: &Path, engine: EngineKind, image: &str) -> Option<ScanReport> {
+    fs::read(report_file(data_dir, engine, image)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+}
+
+/// Every saved report for an engine, without the full vulnerability lists.
+pub fn reports(data_dir: &Path, engine: EngineKind) -> Vec<ScanReport> {
+    let Ok(entries) = fs::read_dir(reports_dir(data_dir)) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|e| fs::read(e.path()).ok())
+        .filter_map(|b| serde_json::from_slice::<ScanReport>(&b).ok())
+        .filter(|r| r.engine == engine)
+        .map(|mut r| {
+            r.vulnerabilities.clear();
+            r
+        })
+        .collect()
+}
+
+pub async fn scan(
+    backend: &Backend,
+    data_dir: &Path,
+    scanner: &Scanner,
+    image: &str,
+    image_id: Option<String>,
+    token: &CancellationToken,
+    log: &mut (dyn FnMut(String) + Send),
+) -> EngineResult<ScanReport> {
+    let work = std::env::temp_dir().join(format!("berth-scan-{}", now_ms()));
+    fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
+    let tar = work.join("image.tar");
+    let result = async {
+        log(format!("Exporting {image}…"));
+        let save = backend.args_file_op(&ImageFileOp::Save { references: vec![image.to_string()], path: tar.to_string_lossy().into_owned() })?;
+        stream_lines(&backend.exe, &save, token.clone(), |_| {}).await?;
+
+        log(format!("Scanning with {}…", if scanner.kind == ScannerKind::Trivy { "Trivy" } else { "Grype" }));
+        let out = work.join("report.json");
+        let args: Vec<String> = match scanner.kind {
+            // The first run downloads Trivy's vulnerability database into its cache.
+            ScannerKind::Trivy => vec![
+                "image".into(),
+                "--input".into(),
+                tar.to_string_lossy().into_owned(),
+                "--scanners".into(),
+                "vuln".into(),
+                "--format".into(),
+                "json".into(),
+                "--output".into(),
+                out.to_string_lossy().into_owned(),
+                "--quiet".into(),
+            ],
+            ScannerKind::Grype => vec![format!("docker-archive:{}", tar.to_string_lossy()), "-o".into(), "json".into(), "--file".into(), out.to_string_lossy().into_owned(), "-q".into()],
+        };
+        let mut last_error = String::new();
+        stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
+            if let Signal::Line { text, .. } = signal {
+                let text = crate::engine::parse::strip_ansi(&text).trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                if text.contains("Downloading") || text.contains("DB") {
+                    log("Updating the vulnerability database…".into());
+                }
+                if text.to_ascii_lowercase().contains("error") || text.contains("FATAL") {
+                    last_error = text;
+                }
+            }
+        })
+        .await
+        .map_err(|e| match e {
+            EngineError::Command { detail, .. } if !last_error.is_empty() => EngineError::Command { message: last_error.clone(), detail },
+            other => other,
+        })?;
+        let json = fs::read_to_string(&out).map_err(|e| EngineError::Io(e.to_string()))?;
+        let vulnerabilities = match scanner.kind {
+            ScannerKind::Trivy => parse_trivy(&json)?,
+            ScannerKind::Grype => parse_grype(&json)?,
+        };
+        let report = ScanReport {
+            image: image.to_string(),
+            image_id,
+            engine: backend.kind,
+            scanner: scanner.kind,
+            scanner_version: scanner.version.clone(),
+            scanned_ms: now_ms(),
+            summary: summarize(&vulnerabilities),
+            vulnerabilities,
+        };
+        fs::create_dir_all(reports_dir(data_dir)).map_err(|e| EngineError::Io(e.to_string()))?;
+        fs::write(report_file(data_dir, backend.kind, image), serde_json::to_vec(&report).unwrap_or_default()).map_err(|e| EngineError::Io(e.to_string()))?;
+        let s = &report.summary;
+        log(format!("{} critical, {} high, {} medium, {} low", s.critical, s.high, s.medium, s.low));
+        Ok(report)
+    }
+    .await;
+    let _ = fs::remove_dir_all(&work);
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_trivy() {
+        let json = r#"{"Results":[{"Target":"alpine","Vulnerabilities":[
+            {"VulnerabilityID":"CVE-2",  "PkgName":"musl","InstalledVersion":"1.2","FixedVersion":"","Severity":"LOW"},
+            {"VulnerabilityID":"CVE-1","PkgName":"openssl","InstalledVersion":"3.0","FixedVersion":"3.1","Severity":"CRITICAL","Title":"Bad","PrimaryURL":"https://x"},
+            {"VulnerabilityID":"CVE-1","PkgName":"openssl","InstalledVersion":"3.0","FixedVersion":"3.1","Severity":"CRITICAL"}
+        ]},{"Target":"node","Vulnerabilities":null}]}"#;
+        let v = parse_trivy(json).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!((v[0].id.as_str(), v[0].severity, v[0].fixed.as_deref()), ("CVE-1", Severity::Critical, Some("3.1")));
+        assert_eq!(v[1].fixed, None);
+        let s = summarize(&v);
+        assert_eq!((s.critical, s.low, s.fixable), (1, 1, 1));
+    }
+
+    #[test]
+    fn parses_grype() {
+        let json = r#"{"matches":[{"vulnerability":{"id":"GHSA-1","severity":"Negligible","fix":{"versions":[],"state":"not-fixed"}},"artifact":{"name":"zlib","version":"1"}},
+            {"vulnerability":{"id":"CVE-9","severity":"High","dataSource":"https://nvd","description":"Overflow in parser.\nMore.","fix":{"versions":["2.0"]}},"artifact":{"name":"libx","version":"1.9"}}]}"#;
+        let v = parse_grype(json).unwrap();
+        assert_eq!((v[0].id.as_str(), v[0].severity, v[0].fixed.as_deref(), v[0].title.as_deref()), ("CVE-9", Severity::High, Some("2.0"), Some("Overflow in parser.")));
+        assert_eq!(v[1].severity, Severity::Low);
+    }
+
+    #[test]
+    fn versions_and_checksums() {
+        assert_eq!(parse_version("Version: 0.77.0\nVulnerability DB:\n").as_deref(), Some("0.77.0"));
+        assert_eq!(parse_version("Application: grype\nVersion:    0.124.0\n").as_deref(), Some("0.124.0"));
+        let sums = format!("{}  trivy_0.77.0_windows-64bit.zip\n{}  other.zip\n", "a".repeat(64), "b".repeat(64));
+        assert_eq!(expected_sha256(&sums, "trivy_0.77.0_windows-64bit.zip"), Some("a".repeat(64)));
+        assert_eq!(expected_sha256(&sums, "missing.zip"), None);
+    }
+}

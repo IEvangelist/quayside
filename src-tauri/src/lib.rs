@@ -1,6 +1,7 @@
 mod chrome;
 mod apps;
 mod builds;
+mod security;
 mod commands;
 pub mod engine;
 mod hub;
@@ -72,6 +73,12 @@ pub fn run() {
             commands::image_push,
             commands::image_build,
             commands::aspire_info,
+            commands::security_scanners,
+            commands::security_install,
+            commands::security_uninstall,
+            commands::security_scan,
+            commands::security_report,
+            commands::security_reports,
             commands::apps_list,
             commands::app_open,
             commands::app_load,
