@@ -42,6 +42,7 @@ pub fn run() {
             commands::job_cancel,
             chrome::window_snap_layouts,
             commands::image_history,
+            commands::disk_usage,
             commands::image_push,
             commands::image_build,
             commands::image_tag,

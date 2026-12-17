@@ -191,12 +191,18 @@ const pruneLabels: Record<PruneTarget, { done: string; failed: string; keys: str
   unusedImages: { done: "Removed unused images", failed: "Couldn't remove unused images", keys: ["images"] },
   volumes: { done: "Removed unused volumes", failed: "Couldn't remove unused volumes", keys: ["volumes"] },
   networks: { done: "Removed unused networks", failed: "Couldn't remove unused networks", keys: ["networks"] },
+  buildCache: { done: "Cleared the build cache", failed: "Couldn't clear the build cache", keys: [] },
 };
 
 export function usePrune(target: PruneTarget) {
   return useEngineMutation((engine) => api.prune(engine, target), {
-    invalidate: pruneLabels[target].keys,
+    invalidate: [...pruneLabels[target].keys, "disk"],
     failure: () => pruneLabels[target].failed,
     success: () => pruneLabels[target].done,
   });
+}
+
+export function useDiskUsage() {
+  const engine = useActiveKind();
+  return useQuery({ queryKey: [engine, "disk"], queryFn: () => api.diskUsage(engine), staleTime: 10_000 });
 }

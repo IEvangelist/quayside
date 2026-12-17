@@ -1,5 +1,6 @@
 pub mod build;
 pub mod cli;
+pub mod disk;
 mod docker;
 pub mod error;
 pub mod files;
@@ -62,6 +63,7 @@ pub enum PruneTarget {
     UnusedImages,
     Volumes,
     Networks,
+    BuildCache,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -488,6 +490,10 @@ impl Backend {
             PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
             PruneTarget::Volumes => strings(&["volume", "prune", "--force"]),
             PruneTarget::Networks => strings(&["network", "prune", "--force"]),
+            PruneTarget::BuildCache => match self.kind {
+                EngineKind::Docker => strings(&["builder", "prune", "--force"]),
+                _ => return Err(EngineError::Unsupported(format!("{} doesn't expose its build cache to clean up.", self.kind.display_name()))),
+            },
         };
         Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
     }

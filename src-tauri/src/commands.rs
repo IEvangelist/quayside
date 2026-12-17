@@ -411,3 +411,8 @@ pub async fn image_build(
         (other, _) => other,
     }
 }
+
+#[tauri::command]
+pub async fn disk_usage(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<engine::disk::DiskUsage> {
+    state.backend_for(engine)?.disk_usage().await
+}

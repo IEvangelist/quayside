@@ -143,7 +143,7 @@ export interface RunSpec {
   workdir?: string | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
-export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks";
+export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
 
 export interface EngineErrorPayload {
   code: "noEngine" | "notReady" | "engineChanged" | "unsupported" | "command" | "timeout" | "cancelled" | "invalidInput" | "io";
@@ -221,6 +221,7 @@ export const api = {
     return call<void>("logs_follow", { engine, id, tail, jobId, onLines: channel });
   },
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
+  diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
@@ -239,6 +240,13 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export type UsageKind = "images" | "containers" | "volumes" | "buildCache";
+
+export interface DiskUsage {
+  categories: { kind: UsageKind; count: number; active: number; sizeBytes: number | null; reclaimableBytes: number | null }[];
+  diskFile: { path: string; sizeBytes: number } | null;
+}
 
 export interface BuildSpec {
   context: string;

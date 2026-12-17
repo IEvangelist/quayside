@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Unplug, type LucideIcon } from "lucide-react";
+import { Boxes, Database, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -20,6 +20,7 @@ import { ImageDetailPage } from "./pages/ImageDetail";
 import { ImagesPage } from "./pages/Images";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { SettingsPage } from "./pages/Settings";
+import { StoragePage } from "./pages/Storage";
 import { WelcomePage } from "./pages/Welcome";
 
 const titles: [RegExp, string][] = [
@@ -29,6 +30,7 @@ const titles: [RegExp, string][] = [
   [/^\/images/, "Images"],
   [/^\/volumes/, "Volumes"],
   [/^\/networks/, "Networks"],
+  [/^\/storage/, "Storage"],
   [/^\/settings/, "Settings"],
 ];
 
@@ -76,6 +78,7 @@ function Sidebar() {
         <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
         <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
         <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
+        <NavItem to="/storage" icon={Database} label="Storage" />
       </ul>
       <span className="nav-spacer" />
       <ul className="nav">
@@ -136,6 +139,7 @@ function Workspace() {
     images: () => navigate("/images"),
     volumes: () => navigate("/volumes"),
     networks: () => navigate("/networks"),
+    storage: () => navigate("/storage"),
     settings: () => navigate("/settings"),
     pull: () => openPull(),
     activity: () => setActivityOpen(true),
@@ -160,6 +164,7 @@ function Workspace() {
           <Route path="/images/:ref" element={<ImageDetailPage />} />
           <Route path="/volumes" element={<VolumesPage />} />
           <Route path="/networks" element={<NetworksPage />} />
+          <Route path="/storage" element={<StoragePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/containers" replace />} />
         </Routes>

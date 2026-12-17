@@ -1,0 +1,174 @@
+import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, RefreshCw, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
+import { useMemo } from "react";
+import { Banner, Button, SkeletonRows } from "../components/ui";
+import type { PruneTarget, UsageKind } from "../lib/api";
+import { useEngine } from "../lib/engine";
+import { formatBytes, formatCount, pluralize } from "../lib/format";
+import { useDiskUsage, usePrune } from "../lib/queries";
+import { useUi } from "../lib/ui";
+
+const meta: Record<UsageKind, { label: string; noun: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
+  images: {
+    label: "Images",
+    noun: "image",
+    activeWord: "in use",
+    icon: Layers,
+    prune: "unusedImages",
+    pruneLabel: "Remove Unused",
+    confirm: { title: "Remove every unused image?", body: "Images no container uses are deleted, including tagged ones. You'll need to pull or build them again." },
+  },
+  containers: {
+    label: "Containers",
+    noun: "container",
+    activeWord: "running",
+    icon: Boxes,
+    prune: "containers",
+    pruneLabel: "Remove Stopped",
+    confirm: { title: "Remove every stopped container?", body: "Each stopped container and its writable layer are deleted. Named volumes and images are kept." },
+  },
+  volumes: {
+    label: "Volumes",
+    noun: "volume",
+    activeWord: "in use",
+    icon: HardDrive,
+    prune: "volumes",
+    pruneLabel: "Remove Unused",
+    confirm: { title: "Remove every unused volume?", body: "Volumes no container uses are deleted with all of their data. This can't be undone." },
+  },
+  buildCache: {
+    label: "Build cache",
+    noun: "cache entry",
+    activeWord: "in use",
+    icon: Hammer,
+    prune: "buildCache",
+    pruneLabel: "Clear Cache",
+    confirm: { title: "Clear the build cache?", body: "Cached build steps are deleted, so your next builds run every step again." },
+  },
+};
+
+function PruneButton({ kind, disabled }: { kind: UsageKind; disabled: boolean }) {
+  const m = meta[kind];
+  const prune = usePrune(m.prune);
+  const { confirm } = useUi();
+  return (
+    <Button
+      size="sm"
+      variant="quiet"
+      icon={Eraser}
+      isDisabled={disabled}
+      isPending={prune.isPending}
+      onPress={async () => {
+        if (await confirm({ ...m.confirm, confirmLabel: m.pruneLabel })) prune.mutate();
+      }}
+    >
+      {m.pruneLabel}
+    </Button>
+  );
+}
+
+export function StoragePage() {
+  const usage = useDiskUsage();
+  const { activeInfo } = useEngine();
+  const categories = usage.data?.categories ?? [];
+  const known = categories.filter((c) => c.sizeBytes != null);
+  const total = known.reduce((sum, c) => sum + (c.sizeBytes ?? 0), 0);
+  const reclaimable = known.reduce((sum, c) => sum + (c.reclaimableBytes ?? 0), 0);
+  const scale = Math.max(total, 1);
+
+  const summary = useMemo(
+    () => known.map((c) => `${meta[c.kind].label} ${formatBytes(c.sizeBytes)}`).join(", ") + (reclaimable ? `; ${formatBytes(reclaimable)} reclaimable` : ""),
+    [known, reclaimable],
+  );
+
+  return (
+    <div className="page page-measure">
+      <header className="page-header">
+        <div className="page-title">
+          <h1>Storage</h1>
+          {usage.data && (
+            <span className="page-meta">
+              {formatBytes(total)} used{reclaimable > 0 ? ` · ${formatBytes(reclaimable)} reclaimable` : ""}
+            </span>
+          )}
+        </div>
+        <Button variant="quiet" icon={RefreshCw} isPending={usage.isRefetching} onPress={() => void usage.refetch()}>
+          Refresh
+        </Button>
+      </header>
+
+      {usage.isPending ? (
+        <SkeletonRows rows={4} label="Measuring disk usage" />
+      ) : usage.error ? (
+        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't measure disk usage" actions={<Button size="sm" onPress={() => void usage.refetch()}>Try Again</Button>}>
+          {usage.error.message}
+        </Banner>
+      ) : (
+        <>
+          <section className="storage-overview" aria-label="Disk usage overview">
+            <div className="storage-bar" role="img" aria-label={summary || "Nothing stored yet"}>
+              {known.map((c) => {
+                const size = c.sizeBytes ?? 0;
+                const share = size / scale;
+                if (share <= 0) return null;
+                return (
+                  <span key={c.kind} className="storage-seg" data-kind={c.kind} style={{ flexGrow: share, minWidth: "6px" }}>
+                    <span className="storage-seg-reclaim" style={{ inlineSize: `${Math.min(100, ((c.reclaimableBytes ?? 0) / Math.max(size, 1)) * 100)}%` }} />
+                  </span>
+                );
+              })}
+              {total === 0 && <span className="storage-empty">Nothing stored yet</span>}
+            </div>
+            <ul className="storage-legend" aria-hidden="true">
+              {known.map((c) => (
+                <li key={c.kind}>
+                  <span className="storage-swatch" data-kind={c.kind} />
+                  {meta[c.kind].label} <span className="num">{formatBytes(c.sizeBytes)}</span>
+                </li>
+              ))}
+              {reclaimable > 0 && (
+                <li>
+                  <span className="storage-swatch storage-swatch-reclaim" />
+                  Reclaimable <span className="num">{formatBytes(reclaimable)}</span>
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <ul className="storage-rows">
+            {categories.map((c) => {
+              const m = meta[c.kind];
+              const Icon = m.icon;
+              const reclaim = c.reclaimableBytes ?? 0;
+              const canPrune = c.kind === "buildCache" ? activeInfo?.kind === "docker" && (c.sizeBytes ?? 0) > 0 : c.count > c.active && c.count > 0;
+              return (
+                <li key={c.kind} className="storage-row">
+                  <span className="fact-icon" aria-hidden="true">
+                    <Icon size={16} />
+                  </span>
+                  <span className="storage-row-text">
+                    <span className="storage-row-title">{m.label}</span>
+                    <span className="subtle">
+                      {c.kind === "buildCache" ? pluralize(c.count, m.noun) : `${pluralize(c.count, m.noun)}${c.active ? ` · ${formatCount(c.active)} ${m.activeWord}` : ""}`}
+                    </span>
+                  </span>
+                  <span className="storage-row-size num">
+                    {c.sizeBytes == null ? <span className="subtle">Size not reported</span> : formatBytes(c.sizeBytes)}
+                    {reclaim > 0 && <span className="storage-row-reclaim">{formatBytes(reclaim)} reclaimable</span>}
+                  </span>
+                  <PruneButton kind={c.kind} disabled={!canPrune} />
+                </li>
+              );
+            })}
+          </ul>
+
+          {usage.data?.diskFile && (
+            <Banner tone="info" icon={Info} title={`${activeInfo?.displayName ?? "The engine"} keeps ${formatBytes(usage.data.diskFile.sizeBytes)} on disk`}>
+              Everything lives in one virtual disk, <span className="mono">{usage.data.diskFile.path}</span>. Cleaning up frees space inside it for new images and
+              containers; the file itself doesn't shrink on its own.
+            </Banner>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
