@@ -485,3 +485,18 @@ pub async fn volume_job(
     }
     result
 }
+
+#[tauri::command]
+pub async fn network_members(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<Vec<engine::networks::NetworkMember>> {
+    state.backend_for(engine)?.network_members(&name).await
+}
+
+#[tauri::command]
+pub async fn network_connect(state: State<'_, AppState>, engine: EngineKind, name: String, container: String, alias: Option<String>) -> EngineResult<()> {
+    state.backend_for(engine)?.network_connect(&name, &container, alias.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn network_disconnect(state: State<'_, AppState>, engine: EngineKind, name: String, container: String) -> EngineResult<()> {
+    state.backend_for(engine)?.network_disconnect(&name, &container).await
+}

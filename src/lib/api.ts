@@ -226,6 +226,9 @@ export const api = {
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
   imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
+  networkMembers: (engine: EngineKind, name: string) => call<NetworkMember[]>("network_members", { engine, name }),
+  networkConnect: (engine: EngineKind, name: string, container: string, alias?: string) => call<void>("network_connect", { engine, name, container, alias }),
+  networkDisconnect: (engine: EngineKind, name: string, container: string) => call<void>("network_disconnect", { engine, name, container }),
   volumeFiles: (engine: EngineKind, name: string, path: string) => call<FileEntry[]>("volume_files", { engine, name, path }),
   volumeCopyFrom: (engine: EngineKind, name: string, path: string, destination: string, isDir: boolean) =>
     call<void>("volume_copy_from", { engine, name, path, destination, isDir }),
@@ -281,6 +284,15 @@ export interface BuildProgress {
   steps: BuildStep[];
   exporting: boolean;
   error: string | null;
+}
+
+export interface NetworkMember {
+  id: string;
+  name: string;
+  running: boolean;
+  ip: string | null;
+  mac: string | null;
+  aliases: string[];
 }
 
 export interface VolumeUser {

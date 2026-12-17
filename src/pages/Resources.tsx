@@ -266,6 +266,7 @@ export function VolumesPage() {
 }
 
 export function NetworksPage() {
+  const navigate = useNavigate();
   const { data, isPending, error, refetch, isRefetching } = useNetworks();
   const { confirm } = useUi();
   const { notify } = useActivity();
@@ -362,7 +363,16 @@ export function NetworksPage() {
           empty={<EmptyState title="No networks">The engine didn't report any networks, not even its built-in ones. Check the engine's status.</EmptyState>}
         >
           <div className="table-frame">
-            <Table aria-label="Networks" className="table" sortDescriptor={list.sort} onSortChange={list.setSort}>
+            <Table
+              aria-label="Networks"
+              className="table"
+              sortDescriptor={list.sort}
+              onSortChange={list.setSort}
+              onRowAction={(key) => {
+                const n = all.find((x) => x.id === key || x.name === key);
+                if (n) navigate(`/networks/${encodeURIComponent(n.name)}`);
+              }}
+            >
               <TableHeader columns={columns}>
                 {(col) => (
                   <SortableColumn
@@ -384,9 +394,9 @@ export function NetworksPage() {
                           return (
                             <Cell textValue={n.name}>
                               <span className="cell-primary">
-                                <span className="cell-title mono" translate="no">
+                                <Link className="cell-title cell-link mono" href={`/networks/${encodeURIComponent(n.name)}`} translate="no" aria-label={`View details for ${n.name}`}>
                                   {n.name}
-                                </span>
+                                </Link>
                                 {n.builtin && <span className="cell-sub">Built-in</span>}
                               </span>
                             </Cell>

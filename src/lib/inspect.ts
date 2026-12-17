@@ -265,3 +265,25 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
   };
 }
+
+export interface NetworkSummary {
+  driver: string | null;
+  subnets: { subnet: string; gateway: string | null }[];
+  internal: boolean;
+  ipv6: boolean;
+  createdAt: string | null;
+}
+
+/** Reads Docker-shaped (`IPAM.Config`) or Podman-shaped (`subnets`) network inspect output. */
+export function summarizeNetwork(raw: unknown): NetworkSummary {
+  const root = obj(raw);
+  const ipam = (Array.isArray(obj(root.IPAM).Config) ? (obj(root.IPAM).Config as unknown[]) : []).map((c) => ({ subnet: str(obj(c).Subnet) ?? "", gateway: str(obj(c).Gateway) }));
+  const podman = (Array.isArray(root.subnets) ? (root.subnets as unknown[]) : []).map((c) => ({ subnet: str(obj(c).subnet) ?? "", gateway: str(obj(c).gateway) }));
+  return {
+    driver: str(root.Driver) ?? str(root.driver),
+    subnets: [...ipam, ...podman].filter((s) => s.subnet),
+    internal: root.Internal === true || root.internal === true,
+    ipv6: root.EnableIPv6 === true || root.ipv6_enabled === true,
+    createdAt: time(root.Created ?? root.created),
+  };
+}

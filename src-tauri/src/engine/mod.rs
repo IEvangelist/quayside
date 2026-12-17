@@ -6,6 +6,7 @@ pub mod error;
 pub mod files;
 pub mod images;
 pub mod model;
+pub mod networks;
 pub mod parse;
 mod podman;
 pub mod registry;

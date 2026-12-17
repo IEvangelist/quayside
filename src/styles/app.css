@@ -3981,3 +3981,29 @@ button.files-crumb[data-focus-visible] {
   max-width: 64rem;
 }
 
+
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 100%;
+  text-align: start;
+  cursor: pointer;
+}
+
+.select-trigger .react-aria-SelectValue[data-placeholder] {
+  color: var(--ink-3);
+}
+
+.usedby-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-right: var(--s3);
+}
+
+.usedby-item .usedby-row {
+  flex: 1;
+  min-width: 0;
+}

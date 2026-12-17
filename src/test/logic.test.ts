@@ -4,7 +4,7 @@ import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
 import type { LogLine, PullProgress } from "../lib/api";
 import { formatBytes, pluralize, shortId } from "../lib/format";
-import { summarizeContainer, summarizeImage } from "../lib/inspect";
+import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
 import { validateReference } from "../lib/ui";
 
@@ -144,5 +144,15 @@ describe("summarizeImage", () => {
     expect(s.source).toBe("https://github.com/x/api");
     expect(s.description).toBe("An API.");
     expect(s.layers).toHaveLength(2);
+  });
+});
+describe("summarizeNetwork", () => {
+  it("reads Docker and Podman shapes", () => {
+    const docker = summarizeNetwork({ Driver: "bridge", IPAM: { Config: [{ Subnet: "172.17.0.0/16", Gateway: "172.17.0.1" }] }, Internal: false, Created: "2026-12-16T19:52:05Z" });
+    expect(docker.subnets).toEqual([{ subnet: "172.17.0.0/16", gateway: "172.17.0.1" }]);
+    expect(docker.createdAt).toBe("2026-12-16T19:52:05Z");
+    const podman = summarizeNetwork({ driver: "bridge", subnets: [{ subnet: "10.89.0.0/24", gateway: "10.89.0.1" }], internal: true });
+    expect(podman.internal).toBe(true);
+    expect(podman.subnets[0].gateway).toBe("10.89.0.1");
   });
 });

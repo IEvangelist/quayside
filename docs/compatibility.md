@@ -39,6 +39,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Build images with step progress | Yes (ConPTY) | Built (BuildKit plain) | Built | Verified success, cached steps and a failing RUN; one parser handles all three output formats |
 | Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Built (`system df`) | Built (`system df`) | WSLc has no `system df`: Berth sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
 | Volume browse, export, import, clone, used by | Yes | Built | Built | A short-lived helper (`busybox`/`alpine` already present, else `busybox:1.37`) mounts the volume; verified browse, clone and export, and that no helper is left behind |
+| Network details, connect and disconnect | Yes | Built | Built | Members come from container inspect on every engine; the alias flag is `--network-alias` on WSLc and `--alias` elsewhere. Verified connect with alias, IP shown, disconnect |
 | Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## WSL Containers SDK
