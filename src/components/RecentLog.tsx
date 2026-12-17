@@ -1,0 +1,136 @@
+import { FolderOpen, ScrollText } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
+import { api } from "../lib/api";
+import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
+import { formatCount, pluralize } from "../lib/format";
+import { failed, KIND, outcomeLabel, slow } from "./calls";
+import { Button, Segmented } from "./ui";
+
+const SHOWN = 80;
+
+/**
+ * Failures as someone would count them: an app call that failed because the engine command under
+ * it did shows up twice in the log, but it's one thing that went wrong.
+ */
+export function countFailures(calls: Call[]) {
+  let count = 0;
+  let last: Call | null = null;
+  for (const c of calls.filter(failed).sort((a, b) => a.at - b.at)) {
+    const echo: boolean = !!last && (last.kind === "ipc") !== (c.kind === "ipc") && Math.abs(c.at + c.durationMs - (last.at + last.durationMs)) < 2000;
+    if (!echo) count++;
+    last = echo ? null : c;
+  }
+  return count;
+}
+const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+
+function LedgerRow({ call: c }: { call: Call }) {
+  const kind = KIND[c.kind];
+  const KindIcon = kind.icon;
+  const result = outcomeLabel(c);
+  const ResultIcon = result.icon;
+  return (
+    <li className="ledger-row" data-outcome={c.outcome}>
+      <span className="ledger-time num">{clock.format(c.at)}</span>
+      <KindIcon size={13} className="subtle" aria-label={kind.label} />
+      <span className="ledger-op mono" title={c.detail} translate="no">
+        {c.operation}
+      </span>
+      <span className="ledger-ms num" data-slow={slow(c) || undefined}>
+        {formatDuration(c.durationMs)}
+      </span>
+      <span className="lamp ledger-result" data-tone={result.tone}>
+        <ResultIcon className="lamp-icon" size={13} aria-hidden="true" />
+        {result.text}
+      </span>
+      {c.error && (
+        <span className="ledger-error" title={c.error}>
+          {c.error}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void }) {
+  const [show, setShow] = useState<"all" | "failed">("all");
+  const failures = useMemo(() => calls.filter(failed), [calls]);
+  const source = show === "failed" ? failures : calls;
+  const rows = source.slice(-SHOWN).reverse();
+
+  return (
+    <Dialog className="ledger" aria-label="Recent log">
+      <div className="ledger-head">
+        <Heading slot="title" className="ledger-title">
+          Recent log
+        </Heading>
+        <Segmented<"all" | "failed">
+          label="Show"
+          value={show}
+          onChange={setShow}
+          options={[
+            { id: "all", label: "Everything" },
+            { id: "failed", label: failures.length ? `Failed · ${formatCount(failures.length)}` : "Failed" },
+          ]}
+        />
+      </div>
+      {rows.length === 0 ? (
+        <p className="ledger-empty">
+          {show === "failed"
+            ? "No failures. Everything Berth ran recently went through."
+            : "Nothing yet. Every engine command, registry request and app call Berth makes is logged here as it happens."}
+        </p>
+      ) : (
+        <ol className="ledger-list" tabIndex={0} aria-label={show === "failed" ? "Recent failures, newest first" : "Recent calls, newest first"}>
+          {rows.map((c) => (
+            <LedgerRow key={c.id} call={c} />
+          ))}
+        </ol>
+      )}
+      <div className="ledger-foot">
+        <span className="subtle num">{source.length > SHOWN ? `Latest ${SHOWN} of ${formatCount(source.length)}` : pluralize(source.length, "entry", "entries")}</span>
+        <span className="toolbar-spacer" />
+        <Button size="sm" variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
+          Open Log Folder
+        </Button>
+        <Link className="btn btn-sm" href="/diagnostics" onPress={onClose}>
+          Open Diagnostics
+        </Link>
+      </div>
+    </Dialog>
+  );
+}
+
+/** The status bar's ledger: Berth's own recent calls, a click away, with a count of new failures. */
+export function RecentLog() {
+  const [open, setOpen] = useState(false);
+  const { calls } = useCalls(api.diagnosticsCalls, false, open ? 1000 : 4000);
+  const [seen, setSeen] = useState(() => Date.now());
+  const unseen = useMemo(() => countFailures(calls.filter((c) => c.at > seen)), [calls, seen]);
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    setSeen(Date.now());
+  };
+
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={onOpenChange}>
+      <TooltipTrigger delay={500}>
+        <AriaButton className="statusbar-button statusbar-icon" aria-label={unseen ? `Recent log, ${pluralize(unseen, "new failure")}` : "Recent log"}>
+          <ScrollText size={14} aria-hidden="true" />
+          {unseen > 0 && (
+            <span className="statusbar-badge num" aria-hidden="true">
+              {unseen > 9 ? "9+" : unseen}
+            </span>
+          )}
+        </AriaButton>
+        <Tooltip className="tooltip" offset={6}>
+          Recent log
+        </Tooltip>
+      </TooltipTrigger>
+      <Popover className="popover popover-ledger" placement="top end" offset={6}>
+        <LedgerPanel calls={calls} onClose={() => onOpenChange(false)} />
+      </Popover>
+    </DialogTrigger>
+  );
+}

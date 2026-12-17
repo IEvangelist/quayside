@@ -5292,9 +5292,155 @@ button.files-crumb[data-focus-visible] {
 /* ───────────── Keyboard shortcuts sheet ───────────── */
 
 .statusbar-icon {
+  position: relative;
   width: 1.75rem;
   justify-content: center;
   padding: 0;
+}
+
+.statusbar-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.statusbar-divider {
+  align-self: center;
+  width: 1px;
+  height: 0.875rem;
+  margin-inline: calc(var(--s2) * -1);
+  background: var(--line-strong);
+}
+
+.statusbar-badge {
+  position: absolute;
+  top: 1px;
+  inset-inline-end: 0;
+  min-width: 0.875rem;
+  height: 0.875rem;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--surface-1);
+  color: var(--surface-0);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 0.875rem;
+  text-align: center;
+}
+
+/* ───────────── Recent log (status bar ledger) ───────────── */
+
+.popover.popover-ledger {
+  max-width: min(40rem, 92vw);
+  overflow: hidden;
+}
+
+.ledger {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(40rem, 92vw);
+  max-height: min(32rem, 72vh);
+  outline: none;
+}
+
+.ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.ledger-list {
+  margin: 0;
+  padding: var(--s1) 0;
+  list-style: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.ledger-list[data-focus-visible],
+.ledger-list:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto 6.5rem;
+  align-items: center;
+  gap: 2px var(--s3);
+  padding: 5px var(--s4);
+  font-size: var(--text-sm);
+}
+
+.ledger-row:hover {
+  background: var(--surface-hover);
+}
+
+.ledger-row[data-outcome="error"],
+.ledger-row[data-outcome="timedOut"] {
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+
+.ledger-time {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ledger-op {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-ms {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  text-align: end;
+}
+
+.ledger-ms[data-slow] {
+  color: var(--warn);
+}
+
+.ledger-result {
+  font-size: var(--text-xs);
+}
+
+.ledger-error {
+  grid-column: 3 / -1;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-empty {
+  margin: 0;
+  padding: var(--s6) var(--s5);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.ledger-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
 }
 
 .shortcuts-head {

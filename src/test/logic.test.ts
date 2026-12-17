@@ -13,6 +13,7 @@ import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
+import { countFailures } from "../components/RecentLog";
 import { validateReference } from "../lib/ui";
 
 const line = (timestamp: string, text: string, stream: LogLine["stream"] = "stdout"): LogLine => ({ timestamp, text, stream });
@@ -308,5 +309,16 @@ describe("layoutColumns", () => {
   it("scales minimums with the text size", () => {
     const { widths } = layoutColumns([{ id: "a", min: 100 }], {}, {}, Infinity, 1.25);
     expect(widths.a).toBe(125);
+  });
+});
+describe("countFailures", () => {
+  const call = (id: string, kind: Call["kind"], at: number, outcome: Call["outcome"] = "error"): Call => ({ id, kind, at, durationMs: 50, outcome, operation: id, detail: id, status: null, error: null });
+
+  it("counts an app call and the engine command it failed on once", () => {
+    expect(countFailures([call("cmd", "command", 1000), call("ipc", "ipc", 990)])).toBe(1);
+  });
+
+  it("counts separate failures and ignores successes", () => {
+    expect(countFailures([call("a", "command", 1000), call("b", "command", 9000), call("c", "ipc", 20000), call("d", "ipc", 21000, "ok")])).toBe(3);
   });
 });

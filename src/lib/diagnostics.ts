@@ -65,8 +65,8 @@ function ipcSince(seq: number) {
 const CAPACITY = 4000;
 const POLL_MS = 1000;
 
-/** Live calls: everything buffered so far, then new ones each second until paused. */
-export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused: boolean) {
+/** Live calls: everything buffered so far, then new ones every `intervalMs` until paused. */
+export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused: boolean, intervalMs = POLL_MS) {
   const [calls, setCalls] = useState<Call[]>([]);
   const cursor = useRef({ backend: 0, ipc: 0 });
 
@@ -91,12 +91,12 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
       }
     };
     void tick();
-    const id = window.setInterval(tick, POLL_MS);
+    const id = window.setInterval(tick, intervalMs);
     return () => {
       alive = false;
       window.clearInterval(id);
     };
-  }, [fetchSince, paused]);
+  }, [fetchSince, paused, intervalMs]);
 
   const clear = useCallback(() => {
     clearIpc();

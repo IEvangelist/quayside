@@ -3,22 +3,18 @@ import { useQuery } from "@tanstack/react-query";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
-  ArrowLeftRight,
   ChevronRight,
   Eraser,
   CircleCheck,
   CircleX,
   FolderOpen,
-  Globe,
   Info,
   PackageOpen,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
-  SquareTerminal,
   TriangleExclamationPoint,
-  Waves,
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -26,7 +22,7 @@ import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "r
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
 import { api } from "../lib/api";
-import { formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus, type Outcome } from "../lib/diagnostics";
+import { formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
@@ -35,18 +31,12 @@ import { formatCount, formatDateTime, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
 import { Section } from "../components/Section";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { callTime, failed, KIND, outcomeLabel, slow, SLOW_MS } from "../components/calls";
 
 const PERF_COLUMNS: ColumnSpec[] = [
   { id: "operation", min: 200, max: 520, grow: 1 },
   ...["count", "failed", "median", "p95", "slowest"].map((id) => ({ id, min: 64, max: 140 })),
 ];
-
-const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
-  command: { label: "Engine", icon: SquareTerminal },
-  stream: { label: "Stream", icon: Waves },
-  http: { label: "Network", icon: Globe },
-  ipc: { label: "App", icon: ArrowLeftRight },
-};
 
 const HEALTH: Record<HealthStatus, { icon: LucideIcon; tone: string; word: string }> = {
   ok: { icon: CircleCheck, tone: "ok", word: "Healthy" },
@@ -55,33 +45,12 @@ const HEALTH: Record<HealthStatus, { icon: LucideIcon; tone: string; word: strin
   info: { icon: Info, tone: "info", word: "Info" },
 };
 
-/** Streams run for as long as someone watches them, so their duration isn't latency. */
-const SLOW_MS = 1000;
 const LOG_LIMIT = 250;
 
 type KindFilter = "all" | CallKind;
 type Show = "all" | "failed" | "slow";
 
-const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
-
-function failed(c: Call) {
-  return c.outcome === "error" || c.outcome === "timedOut";
-}
-
-function slow(c: Call) {
-  return c.kind !== "stream" && c.durationMs >= SLOW_MS;
-}
-
-function outcomeLabel(c: Call): { tone: string; text: string; icon: LucideIcon } {
-  const map: Record<Outcome, { tone: string; text: string; icon: LucideIcon }> = {
-    ok: { tone: "ok", text: c.status ? (c.kind === "http" ? c.status : c.status === "0" ? "OK" : `Exit ${c.status}`) : "OK", icon: CircleCheck },
-    rejected: { tone: "warn", text: c.status ?? "Rejected", icon: TriangleExclamationPoint },
-    error: { tone: "danger", text: c.status ? (c.kind === "http" ? c.status : "Failed") : "Failed", icon: CircleX },
-    cancelled: { tone: "idle", text: "Cancelled", icon: CircleX },
-    timedOut: { tone: "danger", text: "Timed out", icon: CircleX },
-  };
-  return map[c.outcome];
-}
+const time = callTime;
 
 export function DiagnosticsPage() {
   const { activeInfo } = useEngine();

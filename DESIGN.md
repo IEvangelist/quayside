@@ -214,6 +214,9 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 ### Sections
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
 
+### Status Bar
+Engine lamp and version on the left. On the right, quiet tools, then a hairline divider, then Activity: the **recent log** (Berth's own engine commands, registry requests and app calls, newest first, with an Everything/Failed filter and links to the log folder and Diagnostics) and **keyboard shortcuts**. A red count on the log marks failures since you last looked; an app call and the engine command it failed on count once.
+
 ### Tables
 Every data table sizes its columns from what's in them (`useColumnLayout` in `lib/columns.ts`), so the space goes where the values are.
 - **Fit:** each column is measured at its natural width in the real DOM (fonts, lamps, chips and two-line cells included), then clamped to its `min` and `max`. Checkbox and row-action columns are `fixed` to their content.

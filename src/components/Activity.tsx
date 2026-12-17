@@ -7,6 +7,7 @@ import { useUi } from "../lib/ui";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
 import { engineLamp, Lamp } from "./status";
 import { Button, IconButton, Kbd } from "./ui";
+import { RecentLog } from "./RecentLog";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -261,6 +262,8 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </span>
       </span>
       <span className="statusbar-spacer" />
+      <span className="statusbar-tools">
+      <RecentLog />
       <TooltipTrigger delay={500}>
         <AriaButton className="statusbar-button statusbar-icon" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+? Control+/" onPress={() => setShortcutsOpen(true)}>
           <Keyboard size={14} aria-hidden="true" />
@@ -271,6 +274,8 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
           </span>
         </Tooltip>
       </TooltipTrigger>
+      </span>
+      <span className="statusbar-divider" aria-hidden="true" />
       <DialogTrigger isOpen={activityOpen} onOpenChange={onActivityOpenChange}>
         <AriaButton className="statusbar-button" aria-label={runningCount > 0 ? `Activity, ${pluralize(runningCount, "job")} running` : "Activity and notifications"}>
           {current ? (
