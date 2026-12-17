@@ -214,6 +214,13 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 ### Sections
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
 
+### Graphs
+Graphs appear only where they explain something a table can't, each beside the table that says the same thing in text. No graph library: absolutely positioned HTML nodes (real links, so Tab and Enter work) over an SVG edge layer, on a faint dot grid.
+- **App graph** (Apps → Graph): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes and colored network dots, with a legend.
+- **Network map** (Networks → Map): networks on the left, containers on the right ordered to minimize crossings. Containers on more than one network are marked "Bridges N".
+- Hovering or focusing a node dims everything it isn't connected to.
+- Considered and left as tables: image lineage, volume usage (Used By is clearer as a list) and resource history (Stats already charts it).
+
 ### No Results
 Every search or filter that comes back empty uses `NoResults` (`src/components/NoResults.tsx`): list filters, Explore, files, logs (container, app and build), tags, findings, settings, shortcuts, diagnostics, the Pull dialog and the command palette.
 - A dashed box sits where results would be, with a hairline empty crate and a magnifier that bobs gently (still under reduced motion).

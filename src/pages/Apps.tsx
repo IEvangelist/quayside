@@ -1,3 +1,4 @@
+import { ServiceGraph } from "../components/Graphs";
 import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -722,6 +723,9 @@ export function AppDetailPage() {
             <Tab id="services" className="tab">
               Services ({app.services.length})
             </Tab>
+            <Tab id="graph" className="tab">
+              Graph
+            </Tab>
             <Tab id="logs" className="tab">
               Logs
             </Tab>
@@ -735,6 +739,9 @@ export function AppDetailPage() {
         </div>
         <TabPanel id="services" className="tab-panel">
           <ServicesTable app={app} project={p} />
+        </TabPanel>
+        <TabPanel id="graph" className="tab-panel">
+          <ServiceGraph app={app} project={p} />
         </TabPanel>
         <TabPanel id="logs" className="tab-panel">
           <AppLogs services={app.services} />

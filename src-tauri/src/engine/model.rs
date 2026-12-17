@@ -150,6 +150,9 @@ pub struct Container {
     pub compose_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compose_file: Option<String>,
+    /// Networks the container is attached to, by name.
+    #[serde(default)]
+    pub networks: Vec<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]

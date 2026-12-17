@@ -47,8 +47,9 @@ pub fn containers(out: &str) -> Vec<Container> {
                 ports: parse_ports(&field(&r, "Ports").unwrap_or_default()),
                 compose_project: label_value(&labels, "com.docker.compose.project"),
                 compose_service: label_value(&labels, "com.docker.compose.service"),
-        compose_dir: label_value(&labels, "com.docker.compose.project.working_dir"),
-        compose_file: label_value(&labels, "com.docker.compose.project.config_files"),
+                compose_dir: label_value(&labels, "com.docker.compose.project.working_dir"),
+                compose_file: label_value(&labels, "com.docker.compose.project.config_files"),
+                networks: field(&r, "Networks").map(|n| n.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default(),
             })
         })
         .collect()
@@ -159,6 +160,7 @@ mod tests {
         assert_eq!(c[0].ports[0].host_port, Some(18080));
         assert_eq!(c[0].compose_project.as_deref(), Some("shop"));
         assert_eq!(c[0].compose_service.as_deref(), Some("web"));
+        assert_eq!(c[0].networks, ["bridge"]);
         assert_eq!(c[0].command.as_deref(), Some("sh -c 'echo hi'"));
         assert_eq!(c[1].state, ContainerState::Exited);
         assert_eq!(c[1].health, None);

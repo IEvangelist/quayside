@@ -7,6 +7,7 @@ import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
+import { barycenterOrder, depthColumns } from "../lib/graph";
 import { failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
@@ -247,5 +248,23 @@ describe("quipFor", () => {
     expect(quipFor("images:redis")).toBe(quipFor("images:redis"));
     const lines = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((q) => quipFor(`images:${q}`)));
     expect(lines.size).toBeGreaterThan(2);
+  });
+});
+
+describe("graph layout", () => {
+  it("puts dependents to the right of what they wait on", () => {
+    const d = depthColumns([
+      { id: "web", deps: ["api"] },
+      { id: "api", deps: ["db", "cache"] },
+      { id: "db", deps: [] },
+      { id: "cache", deps: ["ghost"] },
+    ]);
+    expect([d.get("db"), d.get("cache"), d.get("api"), d.get("web")]).toEqual([0, 0, 1, 2]);
+    expect(depthColumns([{ id: "a", deps: ["b"] }, { id: "b", deps: ["a"] }]).get("a")).toBeTypeOf("number");
+  });
+
+  it("orders linked items by where their links sit", () => {
+    const order = barycenterOrder(["x", "y", "z"], (i) => ({ x: [2], y: [0], z: [] })[i]!, (a, b) => a.localeCompare(b));
+    expect(order).toEqual(["y", "x", "z"]);
   });
 });

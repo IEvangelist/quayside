@@ -55,6 +55,8 @@ export interface Container {
   ports: PortBinding[];
   composeProject: string | null;
   composeService: string | null;
+  /** Networks the container is attached to. */
+  networks: string[];
 }
 
 export interface Image {

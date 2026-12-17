@@ -7102,3 +7102,208 @@ button.step-row[data-focus-visible] {
   padding: var(--s4);
   font-family: var(--font-ui);
 }
+
+/* ───────────── Graphs ───────────── */
+
+.graph {
+  display: grid;
+  gap: var(--s3);
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  font-size: var(--text-xs);
+}
+
+.graph-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+}
+
+.graph-chip .app-dot,
+.graph-dot {
+  background: var(--svc);
+}
+
+.graph-scroll {
+  overflow: auto;
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--ink-3), transparent 75%) 1px, transparent 0) 0 0 / 16px 16px,
+    var(--surface-1);
+  overscroll-behavior: contain;
+}
+
+.graph-canvas {
+  position: relative;
+}
+
+.graph-edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.graph-edge path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  transition: stroke var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out);
+}
+
+.graph-edge[data-gated] path {
+  stroke: var(--accent);
+  stroke-dasharray: 5 4;
+}
+
+.graph-edge text {
+  fill: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--surface-1);
+  stroke-width: 4px;
+}
+
+.graph-edge[data-dim] {
+  opacity: 0.15;
+}
+
+.graph-node {
+  position: absolute;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: center;
+  gap: 3px;
+  line-height: 1.35;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  text-decoration: none;
+  outline: none;
+  transition: opacity var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+
+a.graph-node[data-hovered] {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.graph-node[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.graph-node[data-dim] {
+  opacity: 0.35;
+}
+
+.graph-node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.graph-node-name {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-node-image {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-node-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.graph-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.graph-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-lamp {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.graph-lamp[data-tone="ok"] {
+  background: var(--ok);
+}
+
+.graph-lamp[data-tone="warn"] {
+  background: var(--warn);
+}
+
+.graph-lamp[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.graph-lamp[data-tone="idle"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+
+.graph-net {
+  border-left: 3px solid var(--accent);
+}
+
+.graph-net[data-empty] {
+  border-left-color: var(--line-strong);
+  color: var(--ink-2);
+}
+
+.graph-box[data-bridge] {
+  border-color: color-mix(in oklab, var(--accent), var(--line) 50%);
+}
+
+.graph-bridge {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+:root[data-motion="reduced"] :is(.graph-node, .graph-edge path) {
+  transition: none;
+}

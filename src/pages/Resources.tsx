@@ -1,17 +1,18 @@
 import { Check, Copy, Ellipsis, Eraser, Plus, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
-import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter } from "../components/ui";
+import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter, Segmented } from "../components/ui";
+import { NetworkMap } from "../components/Graphs";
 import type { Network } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
-import { useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
+import { useContainers, useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
@@ -270,6 +271,9 @@ export function VolumesPage() {
 
 export function NetworksPage() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "map" ? "map" : "list";
+  const containers = useContainers();
   const { data, isPending, error, refetch, isRefetching } = useNetworks();
   const { confirm } = useUi();
   const { notify } = useActivity();
@@ -352,6 +356,15 @@ export function NetworksPage() {
       {all.length > 0 && (
         <div className="toolbar" role="search">
           <SearchFilter label="Filter networks" value={list.query} onChange={list.setQuery} placeholder="Filter by name, driver or ID…" />
+          <Segmented<"list" | "map">
+            label="View"
+            value={view}
+            onChange={(v) => setParams((p) => (v === "map" ? p.set("view", "map") : p.delete("view"), p), { replace: true })}
+            options={[
+              { id: "list", label: "List" },
+              { id: "map", label: "Map" },
+            ]}
+          />
         </div>
       )}
 
@@ -368,6 +381,9 @@ export function NetworksPage() {
           query={list.query}
           empty={<EmptyState title="No networks">The engine didn't report any networks, not even its built-in ones. Check the engine's status.</EmptyState>}
         >
+          {view === "map" ? (
+            <NetworkMap networks={visible} containers={containers.data ?? []} />
+          ) : (
           <div className="table-frame">
             <Table
               aria-label="Networks"
@@ -475,6 +491,7 @@ export function NetworksPage() {
               </TableBody>
             </Table>
           </div>
+          )}
         </ListStates>
       </div>
 
