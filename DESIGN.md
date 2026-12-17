@@ -223,6 +223,7 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - Focus always lands somewhere useful: the first row of a folder you enter, the row you came out of, or the open file.
 - Clicking a folder opens it. Empty folders are muted, tagged "Empty", and inert.
 - The list's header stays put while its rows scroll; the page itself never scrolls.
+- An open file's header is one 26px row: icon and name, the view toggle, Copy/Download/Open, and a boxed pager (`‹ │ 3 of 9 │ ›`). Facts live in an editor-style footer: type, lines (as shown) or image size on the left; access, size and modified on the right.
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
 ### Layer Blocks (signature)
@@ -233,6 +234,8 @@ Image pulls render each layer as a 24x12 block that fills left-to-right by phase
 ### Do:
 - **Do** pair every status color with a lamp shape and a word.
 - **Do** keep monospace for identifiers, references, ports, commands, logs and JSON.
+- **Do** show a pointer on everything clickable. A zero-specificity `:where()` rule in `app.css` covers buttons, links, tabs, menu items, options, toggles, sortable columns and any React Aria pressable (including actionable rows). Only override it on purpose: `text` for fields, `help` for explanations, `default` for disabled or inert items.
+- **Do** keep controls in one bar the same height: 32px in toolbars, 26px inside compact headers.
 - **Do** confirm destructive actions by naming the object and what is lost.
 - **Do** keep tables dense and sortable; use the URL for filter, sort and tab state.
 - **Do** give every interactive surface a context menu with its real actions.

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type FileEntry, type FileSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
-import { fileType, looksBinary, previewLimit, type FileType } from "../lib/fileTypes";
+import { describeAccess, fileType, looksBinary, previewLimit, type FileType } from "../lib/fileTypes";
 import { formatBytes, formatDateTime, formatRelative } from "../lib/format";
 import { canHighlight, highlight } from "../lib/highlight";
 import { Button, IconButton, Segmented } from "./ui";
@@ -177,6 +177,12 @@ export function FilePreview({
   const [view, setView] = useState<View>("preview");
   useEffect(() => setView("preview"), [path]);
   const truncated = !!bytes && entry.size > bytes.length;
+  // Count what's on screen: a one-line JSON file formatted into 40 lines has 40.
+  const shown = view === "preview" && formatted !== null ? formatted : text;
+  const lines = useMemo(() => (shown && view !== "hex" ? shown.split("\n").length - (shown.endsWith("\n") ? 1 : 0) : 0), [shown, view]);
+  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => setDims(null), [path]);
+  const measure = (e: React.SyntheticEvent<HTMLImageElement>) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
 
   const body = () => {
     if (tooBig) return <PreviewNote>This {type.label.toLowerCase()} is {formatBytes(entry.size)}, too large to preview here. Open it or download it instead.</PreviewNote>;
@@ -188,10 +194,10 @@ export function FilePreview({
     if (view === "hex" || type.preview === "binary" || binary) return <HexView bytes={bytes.subarray(0, 16 << 10)} />;
     switch (type.preview) {
       case "image":
-        return mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} />;
+        return mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} onLoad={measure} />;
       case "svg":
         // An <img> renders SVG without running any script it contains.
-        return view === "source" ? <CodeView text={text} lang="xml" /> : mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} />;
+        return view === "source" ? <CodeView text={text} lang="xml" /> : mediaUrl && <img className="preview-image" src={mediaUrl} alt={entry.name} onLoad={measure} />;
       case "audio":
         return mediaUrl && <audio className="preview-audio" src={mediaUrl} controls aria-label={entry.name} />;
       case "video":
@@ -208,14 +214,9 @@ export function FilePreview({
     <section className="preview" tabIndex={-1} aria-label={`Preview of ${entry.name}`}>
       <header className="preview-head">
         <Icon size={18} className="files-icon" data-tone={type.tone} aria-hidden="true" />
-        <span className="preview-title">
-          <span className="preview-name truncate" title={path}>
-            {entry.name}
-          </span>
-          <span className="preview-meta">
-            {type.label} · {formatBytes(entry.size)} · <span title={formatDateTime(entry.modified)}>modified {formatRelative(entry.modified)}</span>
-          </span>
-        </span>
+        <h3 className="preview-name truncate" title={path} translate="no">
+          {entry.name}
+        </h3>
         <span className="toolbar-spacer" />
         {!tooBig && bytes && bytes.length > 0 && !(type.preview === "binary" || binary) && (
           <Segmented<View>
@@ -258,6 +259,15 @@ export function FilePreview({
       <div className="preview-body" tabIndex={0} aria-label={`Contents of ${entry.name}`}>
         {body()}
       </div>
+      <footer className="preview-foot">
+        <span>{type.label}</span>
+        {lines > 0 && <span className="num">{`${lines.toLocaleString()}${truncated ? "+" : ""} ${lines === 1 && !truncated ? "line" : "lines"}`}</span>}
+        {dims && <span className="num">{`${dims.w.toLocaleString()} × ${dims.h.toLocaleString()} px`}</span>}
+        <span className="toolbar-spacer" />
+        <span>{describeAccess(entry.mode, false).label}</span>
+        <span className="num">{formatBytes(entry.size)}</span>
+        <span title={formatDateTime(entry.modified)}>Modified {formatRelative(entry.modified)}</span>
+      </footer>
     </section>
   );
 }

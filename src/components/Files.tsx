@@ -404,7 +404,6 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     <div className="files explorer" ref={frameRef} tabIndex={-1} data-view={viewingFile ? "file" : "folder"}>
       <div className="files-toolbar">
         <IconButton
-          size="sm"
           variant="default"
           icon={ArrowLeft}
           label="Back"
@@ -471,7 +470,6 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
           <>
             <SearchFilter label="Filter this folder" value={filter} onChange={setFilter} placeholder="Filter…" />
             <IconButton
-              size="sm"
               icon={RefreshCw}
               label="Refresh"
               isDisabled={files.isRefetching}
@@ -485,7 +483,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
               ]}
               onAction={(id) => void upload(id === "folder")}
               trigger={
-                <AriaButton className="btn btn-sm" isDisabled={busy !== null}>
+                <AriaButton className="btn" isDisabled={busy !== null}>
                   <Upload size={16} aria-hidden="true" />
                   Upload
                 </AriaButton>
@@ -526,12 +524,13 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
             onDownload={() => void download(openEntry)}
             nav={
               siblings.length > 1 && (
-                <span className="btn-group preview-nav" role="group" aria-label="Other files in this folder">
-                  <IconButton size="sm" variant="default" icon={ChevronLeft} label="Previous file" tooltip={prevFile ? `${prevFile.name} ([)` : "Previous file ([)"} isDisabled={!prevFile} onPress={() => flip(prevFile)} />
-                  <span className="preview-count num" aria-live="polite">
-                    {index + 1} of {siblings.length}
+                <span className="pager" role="group" aria-label="Files in this folder">
+                  <IconButton size="sm" icon={ChevronLeft} label="Previous file" tooltip={prevFile ? `${prevFile.name} ([)` : "Previous file ([)"} isDisabled={!prevFile} onPress={() => flip(prevFile)} />
+                  <span className="pager-count" aria-live="polite">
+                    <span className="visually-hidden">File </span>
+                    <b>{index + 1}</b> of {siblings.length}
                   </span>
-                  <IconButton size="sm" variant="default" icon={ChevronRight} label="Next file" tooltip={nextFile ? `${nextFile.name} (])` : "Next file (])"} isDisabled={!nextFile} onPress={() => flip(nextFile)} />
+                  <IconButton size="sm" icon={ChevronRight} label="Next file" tooltip={nextFile ? `${nextFile.name} (])` : "Next file (])"} isDisabled={!nextFile} onPress={() => flip(nextFile)} />
                 </span>
               )
             }
