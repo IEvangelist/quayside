@@ -43,6 +43,7 @@ pub fn run() {
             chrome::window_snap_layouts,
             commands::image_history,
             commands::image_push,
+            commands::image_build,
             commands::image_tag,
             commands::image_file_job,
             commands::registries_list,

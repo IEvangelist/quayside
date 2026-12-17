@@ -3765,3 +3765,64 @@ button.files-crumb[data-focus-visible] {
   color: var(--accent-ink);
 }
 
+
+/* ───────────── Build steps ───────────── */
+
+.build-step[data-status="queued"] {
+  --fill: 0;
+}
+
+.build-step[data-status="running"] {
+  --fill: 0.5;
+  animation: build-pulse 1.1s var(--ease-in-out) infinite;
+}
+
+.build-step[data-status="done"],
+.build-step[data-status="cached"] {
+  --fill: 1;
+}
+
+.build-step[data-status="cached"] {
+  opacity: 0.55;
+}
+
+.build-step[data-status="failed"] {
+  --fill: 1;
+  border-color: var(--danger);
+}
+
+.build-step[data-status="failed"]::after {
+  background: var(--danger);
+}
+
+@keyframes build-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.build-output {
+  margin-top: var(--s2);
+  max-height: 6.5rem;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .build-step[data-status="running"] {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .build-step[data-status="running"] {
+  animation: none;
+}
+
+.run-row-picker {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.build-toggles {
+  display: grid;
+  gap: var(--s2);
+}
+

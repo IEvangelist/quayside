@@ -36,7 +36,8 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Tag and push with live progress | Yes | Built | Built | Verified pushing to a local `registry:2`; Docker Hub pushes without a namespace are caught before they fail |
 | Save, load and import image archives | Yes | Built | Built | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
 | Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
-| Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
+| Build images with step progress | Yes (ConPTY) | Built (BuildKit plain) | Built | Verified success, cached steps and a failing RUN; one parser handles all three output formats |
+| Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## WSL Containers SDK
 

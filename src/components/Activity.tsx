@@ -1,4 +1,4 @@
-import { Bell, CircleCheck, CircleX, Download, Upload, LoaderCircle, Wrench, X } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
@@ -42,7 +42,21 @@ function pullSummary(job: Job): string {
   return `${formatCount(done)} of ${pluralize(layers.length, "layer")} · ${phase}`;
 }
 
+function buildSummary(job: Job): string {
+  const steps = job.build?.steps ?? [];
+  if (job.status === "succeeded") {
+    const cached = steps.filter((s) => s.status === "cached").length;
+    return `Built in ${pluralize(steps.length, "step")}${cached ? ` (${cached} cached)` : ""}.`;
+  }
+  if (job.build?.exporting) return "Writing the image…";
+  const current = [...steps].reverse().find((s) => s.status === "running") ?? steps.at(-1);
+  if (!current) return "Reading the Dockerfile…";
+  return `Step ${current.index} of ${current.total} · ${current.instruction}`;
+}
+
 export function jobSummary(job: Job): string {
+  if (job.kind === "build" && job.status === "failed") return job.error?.message ?? "Failed.";
+  if (job.kind === "build") return buildSummary(job);
   if (job.status === "failed") return job.error?.message ?? "Failed.";
   if (job.status === "cancelled") return "Cancelled.";
   if (job.kind === "pull" && job.status === "succeeded") {
@@ -62,7 +76,34 @@ function JobIcon({ job }: { job: Job }) {
   if (job.status === "failed") return <CircleX size={16} aria-hidden="true" style={{ color: "var(--danger)" }} />;
   if (job.kind === "pull") return <Download size={16} aria-hidden="true" className="subtle" />;
   if (job.kind === "push") return <Upload size={16} aria-hidden="true" className="subtle" />;
+  if (job.kind === "build") return <Hammer size={16} aria-hidden="true" className="subtle" />;
   return <Wrench size={16} aria-hidden="true" className="subtle" />;
+}
+
+export function BuildSteps({ job }: { job: Job }) {
+  const steps = job.build?.steps ?? [];
+  const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "failed");
+  const total = steps[0]?.total ?? 0;
+  const finished = steps.filter((s) => s.status === "done" || s.status === "cached").length;
+  return (
+    <>
+      <div
+        className="layers build-steps"
+        role="progressbar"
+        aria-label={` progress`}
+        aria-valuemin={0}
+        aria-valuemax={total || 1}
+        aria-valuenow={finished}
+        aria-valuetext={buildSummary(job)}
+      >
+        {Array.from({ length: total }, (_, n) => {
+          const step = steps.find((s) => s.index === n + 1);
+          return <span key={n} className="layer build-step" data-status={step?.status ?? "queued"} title={step ? `Step ${n + 1}: ${step.instruction} (${step.status})` : `Step ${n + 1}: waiting`} />;
+        })}
+      </div>
+      {current && current.output.length > 0 && <pre className="detail-block output build-output">{current.output.slice(-4).join("\n")}</pre>}
+    </>
+  );
 }
 
 export function LayerBlocks({ job }: { job: Job }) {
@@ -115,6 +156,11 @@ function JobRow({ job, now }: { job: Job; now: number }) {
       {running && (job.kind === "pull" || job.kind === "push") && (
         <div className="job-progress">
           <LayerBlocks job={job} />
+        </div>
+      )}
+      {job.kind === "build" && (running || job.status === "failed") && (
+        <div className="job-progress">
+          <BuildSteps job={job} />
         </div>
       )}
       {(job.kind === "prepare" || job.kind === "task") && job.output.length > 0 && (running || job.status === "failed") && (

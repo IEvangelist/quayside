@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
-import { api, type EngineErrorPayload, type EngineInfo, type EngineKind, type ImageFileOp, type PullProgress } from "./api";
+import { api, type EngineErrorPayload, type BuildProgress, type BuildSpec, type EngineInfo, type EngineKind, type ImageFileOp, type PullProgress } from "./api";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -33,11 +33,12 @@ export type JobStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 export interface Job {
   id: string;
-  kind: "pull" | "push" | "prepare" | "task";
+  kind: "pull" | "push" | "prepare" | "task" | "build";
   title: string;
   engine: EngineKind;
   status: JobStatus;
   progress?: PullProgress;
+  build?: BuildProgress;
   output: string[];
   error?: EngineErrorPayload;
   startedAt: number;
@@ -60,6 +61,7 @@ interface ActivityContextValue {
   runningCount: number;
   pull: (engine: EngineKind, reference: string) => void;
   push: (engine: EngineKind, reference: string) => void;
+  build: (engine: EngineKind, spec: BuildSpec) => void;
   runTask: (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
@@ -160,6 +162,40 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const pull = useCallback((engine: EngineKind, reference: string) => transfer("pull", engine, reference), [transfer]);
   const push = useCallback((engine: EngineKind, reference: string) => transfer("push", engine, reference), [transfer]);
 
+  const build = useCallback(
+    (engine: EngineKind, spec: BuildSpec) => {
+      const id = crypto.randomUUID();
+      const name = spec.tags[0] || spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
+      setJobs((list) => [
+        { id, kind: "build", title: `Build ${name}`, engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } },
+        ...list,
+      ]);
+      api
+        .build(engine, spec, id, (progress) => patchJob(id, { build: progress }))
+        .then(() => {
+          finish(id, "succeeded");
+          void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
+          notify(
+            {
+              tone: "ok",
+              title: `Built ${name}`,
+              action: spec.tags[0] ? { label: "View Image", href: `/images/${encodeURIComponent(spec.tags[0])}` } : { label: "View Images", href: "/images" },
+            },
+            "success",
+          );
+        })
+        .catch((error: EngineErrorPayload) => {
+          if (error.code === "cancelled") {
+            finish(id, "cancelled");
+            return;
+          }
+          finish(id, "failed", error);
+          notify({ tone: "danger", title: `Couldn't build ${name}`, description: error.message }, "failure");
+        });
+    },
+    [finish, notify, patchJob, queryClient],
+  );
+
   const runTask = useCallback(
     (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => {
       const id = crypto.randomUUID();
@@ -218,6 +254,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       runningCount: jobs.filter((j) => j.status === "running").length,
       pull,
       push,
+      build,
       runTask,
       prepare,
       cancel,
@@ -225,7 +262,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       clearNotices,
       notify,
     }),
-    [jobs, notices, pull, push, runTask, prepare, cancel, clearFinished, clearNotices, notify],
+    [jobs, notices, pull, push, build, runTask, prepare, cancel, clearFinished, clearNotices, notify],
   );
 
   return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;

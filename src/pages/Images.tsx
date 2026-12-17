@@ -1,4 +1,4 @@
-import { Copy, Download, Ellipsis, Eraser, FolderInput, RefreshCw, Trash } from "lucide-react";
+import { Copy, Download, Ellipsis, Eraser, FolderInput, Hammer, RefreshCw, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { ContainerArt } from "../components/art";
@@ -36,7 +36,7 @@ export function ImagesPage() {
   const { data, isPending, error, refetch, isRefetching } = useImages();
   const engine = useActiveKind();
   const { activeInfo } = useEngine();
-  const { openPull, confirm } = useUi();
+  const { openPull, confirm, openBuild } = useUi();
   const { pull, notify } = useActivity();
   const remove = useRemove("image");
   const navigate = useNavigate();
@@ -206,6 +206,9 @@ export function ImagesPage() {
             </AriaButton>
           }
         />
+        <Button icon={Hammer} onPress={openBuild}>
+          Build…
+        </Button>
         <Button variant="primary" icon={Download} onPress={() => openPull()}>
           Pull Image
         </Button>

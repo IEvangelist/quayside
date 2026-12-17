@@ -1,3 +1,4 @@
+pub mod build;
 pub mod cli;
 mod docker;
 pub mod error;

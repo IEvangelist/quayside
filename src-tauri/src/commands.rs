@@ -360,3 +360,54 @@ pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, ser
     engine::registry::forget(&state.data_dir(), engine, &server);
     Ok(())
 }
+
+/// Builds an image, streaming step-by-step progress. Failures report the build's own error.
+#[tauri::command]
+pub async fn image_build(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    spec: engine::build::BuildSpec,
+    job_id: String,
+    on_progress: Channel<engine::build::BuildProgress>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let args = backend.args_build(&spec)?;
+    let token = state.start_job(&job_id)?;
+    let mut progress = engine::build::BuildProgress::default();
+    let mut received = false;
+    let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
+        received = true;
+        if progress.apply(&line) {
+            let _ = on_progress.send(progress.clone());
+        }
+    })
+    .await;
+    let result = match pty_result {
+        Err(EngineError::Io(_)) if !received => {
+            let mut dirty = false;
+            stream_lines(&backend.exe, &args, token, |signal| match signal {
+                Signal::Line { text, .. } => dirty |= progress.apply(&text),
+                Signal::Tick if dirty => {
+                    let _ = on_progress.send(progress.clone());
+                    dirty = false;
+                }
+                _ => {}
+            })
+            .await
+        }
+        other => other,
+    };
+    if result.is_ok() {
+        progress.complete();
+    }
+    let _ = on_progress.send(progress.clone());
+    state.finish_job(&job_id);
+    match (result, progress.error) {
+        (Err(EngineError::Command { .. }), Some(message)) => {
+            let detail =
+                progress.steps.iter().find(|s| s.status == engine::build::StepStatus::Failed).map(|s| format!("{}\n{}", s.instruction, s.output.join("\n")));
+            Err(EngineError::Command { message, detail })
+        }
+        (other, _) => other,
+    }
+}

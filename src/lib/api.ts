@@ -204,6 +204,11 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("image_push", { engine, reference, jobId, onProgress: channel });
   },
+  build: (engine: EngineKind, spec: BuildSpec, jobId: string, onProgress: (p: BuildProgress) => void) => {
+    const channel = new Channel<BuildProgress>();
+    channel.onmessage = onProgress;
+    return call<void>("image_build", { engine, spec, jobId, onProgress: channel });
+  },
   tagImage: (engine: EngineKind, source: string, target: string) => call<void>("image_tag", { engine, source, target }),
   imageFileJob: (engine: EngineKind, op: ImageFileOp, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
@@ -234,6 +239,30 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export interface BuildSpec {
+  context: string;
+  dockerfile?: string;
+  tags: string[];
+  buildArgs: { key: string; value: string }[];
+  target?: string;
+  noCache: boolean;
+  pull: boolean;
+}
+
+export interface BuildStep {
+  index: number;
+  total: number;
+  instruction: string;
+  status: "running" | "done" | "cached" | "failed";
+  output: string[];
+}
+
+export interface BuildProgress {
+  steps: BuildStep[];
+  exporting: boolean;
+  error: string | null;
+}
 
 export type ImageFileOp =
   | { op: "save"; references: string[]; path: string }
