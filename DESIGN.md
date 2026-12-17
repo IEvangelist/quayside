@@ -235,7 +235,7 @@ Graphs appear only where they explain something a table can't, each beside the t
 
 ### No Results
 Every search or filter that comes back empty uses `NoResults` (`src/components/NoResults.tsx`): list filters, Explore, files, logs (container, app and build), tags, findings, settings, shortcuts, diagnostics, the Pull dialog and the command palette.
-- A dashed box sits where results would be, with a hairline empty crate and a magnifier that bobs gently (still under reduced motion).
+- A dashed "yard" sits where results would be: a faint dot grid fading out from behind a three-quarter shipping container drawn in the accent, doors swung wide on a shadowed, empty interior. A tumbleweed rolls out of it across the yard, then a long pause before the next; under reduced motion it just sits outside the doors. Everything is drawn from palette tokens, so it follows the theme and accent.
 - A good-natured line first ("No cargo matches that manifest."), always followed by the plain fact: No images match “query”. The same query keeps the same line. Humor never replaces the fact.
 - Then the way out: Clear Filter, plus context actions such as Try Quay.
 - Narrow panes and menus fold it to one line (a container query, or `compact`). It's a status region, so the result is announced.

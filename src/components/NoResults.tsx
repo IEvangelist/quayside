@@ -21,27 +21,40 @@ export function quipFor(seed: string) {
   return LINES[Math.abs(h) % LINES.length];
 }
 
-/** An empty shipping container with its doors open and a magnifier having a look. */
-function EmptyCrate() {
+/** Corrugation ribs along the container's side, following its top edge back into the yard. */
+const RIBS = [78, 84, 90, 96, 102, 108, 114].map((x) => {
+  const top = 30 - ((x - 58) * 14) / 60;
+  return `M${x} ${top.toFixed(2)}v36`;
+}).join("");
+
+/** A shipping container, doors swung wide on nothing at all, and a tumbleweed rolling out of it. */
+function EmptyContainer() {
   return (
-    <svg className="no-results-art" viewBox="0 0 96 64" width="96" height="64" aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">
-        <path className="crate" d="M10 22h50v30H10z" />
-        <path className="crate" d="M18 22v30M26 22v30M34 22v30M42 22v30M50 22v30" opacity="0.45" />
-        <path className="crate-door" d="M60 22l10 4v30l-10-4" />
-        <path className="crate-floor" d="M6 56h60" opacity="0.35" />
-        <g className="magnifier">
-          <circle cx="72" cy="28" r="8.5" />
-          <path d="M78 34l9 9" strokeWidth="2.5" />
-          <path className="glint" d="M68 25a4.5 4.5 0 0 1 4-2" opacity="0.7" />
-        </g>
+    <svg className="no-results-art" viewBox="2 10 136 66" width="136" height="66" aria-hidden="true" focusable="false">
+      <ellipse className="nr-shadow" cx="70" cy="71" rx="58" ry="4" />
+      <g className="nr-box" strokeLinejoin="round" strokeLinecap="round">
+        <path className="nr-top" d="M22 30h36l60-14H82z" />
+        <path className="nr-side" d="M58 30l60-14v36l-60 14z" />
+        <path className="nr-rib" d={RIBS} />
+        <path className="nr-door nr-door-back" d="M58 30l14-3.27v36l-14 3.27z" />
+        <path className="nr-rod" d="M62 29.07v36M67 27.9v36" />
+        <path className="nr-front" d="M22 30h36v36H22z" />
+        <path className="nr-wall" d="M24.5 32.5h19v26.5l-19 4.5z" />
+        <path className="nr-back" d="M43.5 32.5h12v26.5h-12z" />
+        <path className="nr-floor" d="M24.5 63.5l19-4.5h12v4.5z" />
+        <path className="nr-door nr-door-open" d="M22 30l-14 3v36l14-3z" />
+        <path className="nr-rod" d="M12.5 32.04v36M17.5 30.96v36" />
+        <path className="nr-corner" d="M22 30h3v3h-3zM55 30h3v3h-3zM22 63h3v3h-3zM55 63h3v3h-3zM115 16h3v3h-3z" />
+      </g>
+      <g className="nr-weed">
+        <path transform="scale(1.25)" d="M-5.8 1.6c-.9-3.4 1.2-6.6 4.6-7.4M1.2-6.2c3.2.2 5.6 2.8 5.4 6.2M6.2 1.8c-.8 2.8-3.4 4.8-6.4 4.8M-1.6 6.4c-2.2-.4-3.8-1.8-4.6-3.6M-4.2-2.8c2.6-.4 6.2.6 7.8 3.4M-3.6 3.6c1.2-2.4 4-4.6 7.4-4.8M-1-4.4c-.8 2.6.2 6.2 2.6 8M-2.2-1.2c1.6-1.6 4.2-.8 4.4 1.2s-2 3.2-3.6 2.2M4.4-3.6c1 1.4 1.2 3.2.6 4.8" />
       </g>
     </svg>
   );
 }
 
 /**
- * The shared "nothing matched" state: a dashed box where results would be, a friendly line, the
+ * The shared "nothing matched" state: a dashed yard where results would be, a friendly line, the
  * plain fact, and what to do next. In narrow panes it folds to a single line.
  */
 export function NoResults({
@@ -70,7 +83,7 @@ export function NoResults({
   return (
     <div className="no-results" data-compact={compact || undefined} role="status">
       <div className="no-results-box">
-      <EmptyCrate />
+      <EmptyContainer />
       <div className="no-results-copy">
         <p className="no-results-quip">{quip}</p>
         <p className="no-results-fact">

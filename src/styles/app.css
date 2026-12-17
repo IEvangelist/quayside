@@ -7167,36 +7167,136 @@ button.step-row[data-focus-visible] {
 }
 
 .no-results-box {
+  position: relative;
   display: grid;
   justify-items: center;
-  gap: var(--s3);
-  padding: var(--s6) var(--s5);
-  border: 1.5px dashed var(--line-strong);
+  gap: var(--s2);
+  padding: var(--s5) var(--s5) var(--s6);
+  border: 1px dashed color-mix(in oklab, var(--line-strong), var(--ink-3) 30%);
   border-radius: var(--r3);
-  background: color-mix(in oklab, var(--surface-2), transparent 55%);
+  background: color-mix(in oklab, var(--surface-1), transparent 40%);
   text-align: center;
+  isolation: isolate;
+}
+
+/* The yard: a dot grid that fades out from behind the container. */
+.no-results-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle, color-mix(in oklab, var(--ink-3), transparent 55%) 1px, transparent 1.4px) 0 0 / 14px 14px;
+  mask-image: radial-gradient(closest-side at 50% 36%, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
+  mask-size: min(36rem, 100%) 100%;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  pointer-events: none;
 }
 
 .no-results-art {
-  color: var(--ink-3);
+  width: 11.5rem;
+  height: auto;
+  margin-bottom: var(--s1);
+  overflow: visible;
 }
 
-.no-results-art .magnifier {
-  color: var(--accent);
-  transform-box: fill-box;
-  transform-origin: 30% 30%;
-  animation: magnify 2.8s var(--ease-in-out) infinite alternate;
+.nr-shadow {
+  fill: color-mix(in oklab, var(--ink), transparent 88%);
 }
 
-@keyframes magnify {
-  from {
-    transform: translate(0, 0) rotate(0deg);
+.nr-box path {
+  stroke: color-mix(in oklab, var(--accent), var(--ink-3) 35%);
+  stroke-width: 1.25;
+}
+
+.nr-top {
+  fill: color-mix(in oklab, var(--accent), var(--surface-2) 72%);
+}
+
+.nr-side {
+  fill: color-mix(in oklab, var(--accent), var(--surface-2) 80%);
+}
+
+.nr-front {
+  fill: color-mix(in oklab, var(--accent), var(--surface-2) 76%);
+}
+
+.nr-box .nr-rib {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.nr-door {
+  fill: color-mix(in oklab, var(--accent), var(--surface-2) 66%);
+}
+
+.nr-box .nr-rod {
+  fill: none;
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+/* The inside: three planes of shade so the empty reads as depth, not a flat hole. */
+.nr-box :is(.nr-wall, .nr-back, .nr-floor) {
+  stroke: none;
+}
+
+.nr-wall {
+  fill: rgb(0 0 0 / 0.5);
+}
+
+.nr-back {
+  fill: rgb(0 0 0 / 0.64);
+}
+
+.nr-floor {
+  fill: rgb(0 0 0 / 0.32);
+}
+
+.nr-box .nr-corner {
+  fill: color-mix(in oklab, var(--accent), var(--ink-3) 35%);
+  stroke: none;
+}
+
+.nr-weed {
+  fill: none;
+  stroke: color-mix(in oklab, var(--warn), var(--ink-3) 45%);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  transform: translate(40px, 64px);
+  animation: tumble 7s linear infinite;
+}
+
+/* Out of the doors, across the yard, and gone; then a long pause before the next one. */
+@keyframes tumble {
+  0% {
+    opacity: 0;
+    transform: translate(40px, 64px) rotate(0deg);
   }
-  to {
-    transform: translate(-10px, 3px) rotate(-12deg);
+  8% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate(62px, 61px) rotate(220deg);
+  }
+  30% {
+    transform: translate(80px, 64px) rotate(400deg);
+  }
+  40% {
+    transform: translate(96px, 62px) rotate(560deg);
+  }
+  52% {
+    opacity: 1;
+    transform: translate(124px, 64px) rotate(800deg);
+  }
+  58%,
+  100% {
+    opacity: 0;
+    transform: translate(134px, 64px) rotate(880deg);
   }
 }
-
 .no-results-copy {
   display: grid;
   gap: 2px;
@@ -7245,7 +7345,8 @@ button.step-row[data-focus-visible] {
 
   .no-results-art,
   .no-results-quip,
-  .no-results-hint {
+  .no-results-hint,
+  .no-results-box::before {
     display: none;
   }
 
@@ -7263,17 +7364,29 @@ button.step-row[data-focus-visible] {
   text-align: start;
 }
 
-.no-results[data-compact] :is(.no-results-art, .no-results-quip, .no-results-hint) {
+.no-results[data-compact] :is(.no-results-art, .no-results-quip, .no-results-hint),
+.no-results[data-compact] .no-results-box::before {
   display: none;
 }
 
-:root[data-motion="reduced"] .no-results-art .magnifier,
+:root[data-motion="reduced"] .nr-weed,
 :root[data-motion="reduced"] .no-results {
   animation: none;
 }
 
+/* Without motion, the tumbleweed simply sits outside the doors. */
+:root[data-motion="reduced"] .nr-weed {
+  transform: translate(92px, 64px) rotate(30deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .no-results-art .magnifier,
+  .nr-weed {
+    transform: translate(92px, 64px) rotate(30deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nr-weed,
   .no-results {
     animation: none;
   }
