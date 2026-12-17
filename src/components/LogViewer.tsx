@@ -10,7 +10,6 @@ import { formatCount } from "../lib/format";
 import { usePreferences } from "../lib/preferences";
 import { Button, SearchFilter } from "./ui";
 
-const MAX_LINES = 10_000;
 const INITIAL_TAIL = 1_000;
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
@@ -90,6 +89,11 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
   const [follow, setFollow] = useState(true);
   const [session, setSession] = useState(0);
   const buffer = useRef<LogLine[]>([]);
+  /** Lines that rolled out of the window since the view started or was cleared. */
+  const [trimmed, setTrimmed] = useState(0);
+  const maxLines = preferences.logMaxLines;
+  const maxRef = useRef(maxLines);
+  maxRef.current = maxLines;
   const scroller = useRef<HTMLDivElement>(null);
   const isRunning = state === "running" || state === "restarting";
 
@@ -105,7 +109,9 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
       .followLogs(engine, containerId, tail, jobId, (batch) => {
         if (disposed) return;
         setStream("live");
-        buffer.current = mergeLogLines(buffer.current, batch, MAX_LINES);
+        const before = buffer.current.length + batch.length;
+        buffer.current = mergeLogLines(buffer.current, batch, maxRef.current);
+        if (before > buffer.current.length) setTrimmed((n) => n + before - buffer.current.length);
         setLines(buffer.current);
       })
       .then(() => !disposed && setStream("ended"))
@@ -140,11 +146,22 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
     if (follow && filtered.length > 0) virtualizer.scrollToIndex(filtered.length - 1, { align: "end" });
   }, [filtered.length, follow, virtualizer]);
 
+  // Lowering the cap applies to what's already on screen, not just to new lines.
+  useEffect(() => {
+    if (buffer.current.length <= maxLines) return;
+    const extra = buffer.current.length - maxLines;
+    buffer.current = buffer.current.slice(extra);
+    setTrimmed((n) => n + extra);
+    setLines(buffer.current);
+  }, [maxLines]);
+
+  const [atTop, setAtTop] = useState(false);
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
     if (atBottom !== follow) setFollow(atBottom);
+    setAtTop(el.scrollTop < 8 && el.scrollHeight > el.clientHeight);
   };
 
   const copyLines = async (list: LogLine[], what: string) => {
@@ -172,6 +189,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
         else if (id === "wrap") update({ logWrap: !preferences.logWrap });
         else if (id === "clear") {
           buffer.current = [];
+          setTrimmed(0);
           setLines([]);
         }
       },
@@ -217,6 +235,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
           isDisabled={lines.length === 0}
           onPress={() => {
             buffer.current = [];
+            setTrimmed(0);
             setLines([]);
           }}
         >
@@ -260,6 +279,11 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
           </div>
         )}
       </div>
+        {trimmed > 0 && atTop && !query && (
+          <p className="logs-trimmed" role="status">
+            {formatCount(trimmed)} earlier {trimmed === 1 ? "line" : "lines"} trimmed · keeping the newest {formatCount(maxLines)}
+          </p>
+        )}
         {!follow && filtered.length > 0 && (
           <Button className="logs-jump" size="sm" variant="primary" icon={ArrowDown} onPress={() => setFollow(true)}>
             Jump to Latest
@@ -269,7 +293,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
       <div className="logs-foot" role="status">
         <span className="num">
           {query ? `${formatCount(filtered.length)} of ${formatCount(lines.length)} lines` : `${formatCount(lines.length)} lines`}
-          {lines.length >= MAX_LINES && " (oldest dropped)"}
+          {trimmed > 0 && ` · ${formatCount(trimmed)} earlier trimmed`}
         </span>
         <span>{status}</span>
       </div>

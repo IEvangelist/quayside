@@ -5344,3 +5344,38 @@ button.files-crumb[data-focus-visible] {
   transform: translateX(-50%);
   animation: fade-in var(--dur-2) var(--ease-out);
 }
+
+/* ───────────── Number choices (presets + custom) ───────────── */
+
+.number-choices {
+  display: grid;
+  gap: var(--s3);
+}
+
+.number-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.number-choice-label {
+  min-width: 5.5rem;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.number-choice-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.number-choice-field .input {
+  width: 8rem;
+}
+
+.number-choice .radio-row {
+  align-items: center;
+}

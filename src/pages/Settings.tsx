@@ -1,18 +1,19 @@
 import { ClipboardPaste, Copy, KeyRound, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button as AriaButton, Radio, RadioGroup, Switch } from "react-aria-components";
+import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
 import { Button, EmptyState, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { accents, usePreferences, type Preferences } from "../lib/preferences";
+import { accents, usePreferences, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { Section } from "../components/Section";
+import { formatCount } from "../lib/format";
 
 interface SettingRow {
   id: string;
@@ -52,6 +53,73 @@ const swatches: Record<string, string> = {
   teal: "#0f8794",
   graphite: "#4a535d",
 };
+
+/**
+ * Presets as chips plus a Custom field for anything else; values outside the bounds are clamped
+ * rather than refused, and the clamp is shown.
+ */
+function NumberChoice({
+  label,
+  value,
+  presets,
+  min,
+  max,
+  unit,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  presets: { value: number; label: string }[];
+  min: number;
+  max: number;
+  unit: string;
+  onChange: (v: number) => void;
+}) {
+  const isPreset = presets.some((p) => p.value === value);
+  const [custom, setCustom] = useState(!isPreset);
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => {
+    const n = Math.round(Number(draft.replace(/[,\s_]/g, "")));
+    if (!Number.isFinite(n) || n <= 0) return setDraft(String(value));
+    const clamped = Math.min(max, Math.max(min, n));
+    setDraft(String(clamped));
+    onChange(clamped);
+  };
+  return (
+    <div className="number-choice">
+      <RadioGroup
+        className="radio-row"
+        aria-label={label}
+        orientation="horizontal"
+        value={custom ? "custom" : String(value)}
+        onChange={(v) => {
+          if (v === "custom") return setCustom(true);
+          setCustom(false);
+          onChange(Number(v));
+        }}
+      >
+        <span className="number-choice-label">{label}</span>
+        {presets.map((p) => (
+          <Radio key={p.value} value={String(p.value)} className="radio-chip">
+            {p.label}
+          </Radio>
+        ))}
+        <Radio value="custom" className="radio-chip">
+          Custom
+        </Radio>
+      </RadioGroup>
+      {custom && (
+        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()}>
+          <Input className="input num" inputMode="numeric" />
+          <span className="subtle">
+            {unit} · {formatCount(min)}–{formatCount(max)}
+          </span>
+        </TextField>
+      )}
+    </div>
+  );
+}
 
 /** Reflects and changes whether Windows starts Berth at sign-in; the OS owns this setting. */
 function StartAtLogin() {
@@ -264,8 +332,58 @@ export function SettingsPage() {
     {
       id: "logs",
       title: "Logs",
-      resetKeys: ["logTimestamps", "logWrap"],
-      rows: [switchRow("logTimestamps", "Show timestamps", "Prefix each log line with the time it was written."), switchRow("logWrap", "Wrap long lines", "Turn off to scroll long lines horizontally.")],
+      resetKeys: ["logTimestamps", "logWrap", "logMaxLines", "diagnosticsDays", "diagnosticsMaxMb"],
+      rows: [
+        switchRow("logTimestamps", "Show timestamps", "Prefix each log line with the time it was written."),
+        switchRow("logWrap", "Wrap long lines", "Turn off to scroll long lines horizontally."),
+        {
+          id: "log-max-lines",
+          label: "Container log history",
+          hint: "Berth keeps the newest lines and trims older ones as new lines arrive, so long-running containers stay fast. The engine still has the full log.",
+          keywords: "log logs cap limit lines history window trim buffer",
+          wide: true,
+          render: () => (
+            <NumberChoice
+              label="Lines kept"
+              value={preferences.logMaxLines}
+              presets={LOG_LINE_PRESETS.map((n) => ({ value: n, label: `${formatCount(n)} lines` }))}
+              min={LOG_LINE_LIMITS.min}
+              max={LOG_LINE_LIMITS.max}
+              unit="lines"
+              onChange={(v) => update({ logMaxLines: v })}
+            />
+          ),
+        },
+        {
+          id: "diagnostics-retention",
+          label: "Berth's own logs",
+          hint: "The Diagnostics call log on disk. Older days are removed first, and today's log is always kept.",
+          keywords: "diagnostics logs retention days size disk cap",
+          wide: true,
+          render: () => (
+            <div className="number-choices">
+              <NumberChoice
+                label="Days kept"
+                value={preferences.diagnosticsDays}
+                presets={[3, 7, 14, 30].map((d) => ({ value: d, label: `${d} days` }))}
+                min={1}
+                max={365}
+                unit="days"
+                onChange={(v) => update({ diagnosticsDays: v })}
+              />
+              <NumberChoice
+                label="Up to"
+                value={preferences.diagnosticsMaxMb}
+                presets={[50, 100, 250, 500].map((m) => ({ value: m, label: `${m} MB` }))}
+                min={10}
+                max={10_240}
+                unit="MB"
+                onChange={(v) => update({ diagnosticsMaxMb: v })}
+              />
+            </div>
+          ),
+        },
+      ],
     },
     {
       id: "keyboard",

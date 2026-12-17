@@ -19,7 +19,16 @@ export interface Preferences {
   sidebarCollapsed: boolean;
   /** Closing the window keeps Berth running in the notification area. */
   closeToTray: boolean;
+  /** Container logs keep this many of the newest lines; older ones are trimmed as new ones arrive. */
+  logMaxLines: number;
+  /** Days of Berth's own call logs to keep on disk. */
+  diagnosticsDays: number;
+  /** Total size Berth's own call logs may use on disk, in MB. */
+  diagnosticsMaxMb: number;
 }
+
+export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
+export const LOG_LINE_LIMITS = { min: 1_000, max: 1_000_000 };
 
 export const defaultPreferences: Preferences = {
   theme: "system",
@@ -34,6 +43,9 @@ export const defaultPreferences: Preferences = {
   logWrap: true,
   sidebarCollapsed: false,
   closeToTray: true,
+  logMaxLines: 50_000,
+  diagnosticsDays: 7,
+  diagnosticsMaxMb: 100,
 };
 
 export const accents: { id: Accent; label: string }[] = [

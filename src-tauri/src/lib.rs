@@ -59,6 +59,7 @@ pub fn run() {
             telemetry::diagnostics_calls,
             telemetry::diagnostics_export,
             telemetry::diagnostics_clear_logs,
+            telemetry::diagnostics_set_retention,
             telemetry::berth_reset,
             tray::tray_set_close_to_tray,
             tray::tray_set_status,

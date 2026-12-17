@@ -25,6 +25,10 @@ export function useTrayBridge() {
   }, [preferences.closeToTray]);
 
   useEffect(() => {
+    void invoke("diagnostics_set_retention", { days: preferences.diagnosticsDays, maxMb: preferences.diagnosticsMaxMb });
+  }, [preferences.diagnosticsDays, preferences.diagnosticsMaxMb]);
+
+  useEffect(() => {
     const text = !activeInfo ? "No engine selected" : `${activeInfo.displayName} · ${restarting ? "Restarting…" : engineLamp(activeInfo.state, connected).label}`;
     void invoke("tray_set_status", { text });
   }, [activeInfo, connected, restarting]);

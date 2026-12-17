@@ -24,7 +24,9 @@ use crate::engine::{
 };
 
 const CAPACITY: usize = 3000;
-const KEEP_DAYS: usize = 7;
+/// How much of Berth's own log history to keep; set from Settings > Logs.
+static KEEP_DAYS: AtomicU64 = AtomicU64::new(7);
+static MAX_BYTES: AtomicU64 = AtomicU64::new(100 << 20);
 const MAX_DETAIL: usize = 600;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -113,18 +115,48 @@ fn day_of(ms: u64) -> String {
     chrono::DateTime::from_timestamp_millis(ms as i64).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_else(|| "unknown".into())
 }
 
+/// Removes the oldest daily files beyond the days kept, then oldest-first until the total fits.
+/// Today's file is never removed.
 fn prune(dir: &Path) {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut files: Vec<(PathBuf, u64)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("berth-") && n.ends_with(".jsonl")))
+        .map(|p| {
+            let len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            (p, len)
+        })
         .collect();
     files.sort();
-    let excess = files.len().saturating_sub(KEEP_DAYS);
-    for old in files.into_iter().take(excess) {
-        let _ = std::fs::remove_file(old);
+    for path in plan_prune(&files, KEEP_DAYS.load(Ordering::Relaxed) as usize, MAX_BYTES.load(Ordering::Relaxed)) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Which files (sorted oldest first) to delete so at most `days` remain and their total stays
+/// within `max_bytes`, always keeping the newest.
+pub fn plan_prune(files: &[(PathBuf, u64)], days: usize, max_bytes: u64) -> Vec<PathBuf> {
+    let keep_from = files.len().saturating_sub(days.max(1));
+    let mut remove: Vec<PathBuf> = files[..keep_from].iter().map(|(p, _)| p.clone()).collect();
+    let mut total: u64 = files[keep_from..].iter().map(|(_, n)| n).sum();
+    for (path, len) in &files[keep_from..files.len().saturating_sub(1)] {
+        if total <= max_bytes {
+            break;
+        }
+        total -= len;
+        remove.push(path.clone());
+    }
+    remove
+}
+
+#[tauri::command]
+pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
+    KEEP_DAYS.store(days.clamp(1, 365), Ordering::Relaxed);
+    MAX_BYTES.store(max_mb.clamp(10, 10_240) << 20, Ordering::Relaxed);
+    if let Some(dir) = log_dir() {
+        prune(dir);
     }
 }
 
@@ -454,7 +486,13 @@ fn storage_checks(data_dir: &Path) -> Vec<HealthCheck> {
             "logs",
             "Berth logs",
             Health::Info,
-            format!("{files} {} · {} · last {KEEP_DAYS} days kept", if files == 1 { "file" } else { "files" }, human_bytes(bytes)),
+            format!(
+                "{files} {} · {} · keeping {} days, up to {}",
+                if files == 1 { "file" } else { "files" },
+                human_bytes(bytes),
+                KEEP_DAYS.load(Ordering::Relaxed),
+                human_bytes(MAX_BYTES.load(Ordering::Relaxed))
+            ),
         );
         logs.detail = Some(dir.display().to_string());
         checks.push(logs);
@@ -642,6 +680,16 @@ mod tests {
         let clean = redact_url(&url);
         assert!(!clean.contains("xyz") && !clean.contains("pw@"));
         assert!(clean.contains("page=2") && clean.contains("access_token=%E2%80%A2"));
+    }
+
+    #[test]
+    fn pruning_keeps_the_newest_days_within_the_size_cap() {
+        let files: Vec<(PathBuf, u64)> = (1..=5).map(|d| (PathBuf::from(format!("berth-2026-12-0{d}.jsonl")), 40)).collect();
+        let names = |v: Vec<PathBuf>| v.into_iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        assert_eq!(names(plan_prune(&files, 3, 1_000)), ["berth-2026-12-01.jsonl", "berth-2026-12-02.jsonl"]);
+        assert_eq!(names(plan_prune(&files, 5, 100)), ["berth-2026-12-01.jsonl", "berth-2026-12-02.jsonl", "berth-2026-12-03.jsonl"]);
+        // Today's file stays even when it alone is over the cap.
+        assert!(plan_prune(&files[4..], 7, 10).is_empty());
     }
 
     #[test]
