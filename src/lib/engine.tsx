@@ -13,7 +13,13 @@ interface EngineContextValue {
   activeInfo: EngineInfo | undefined;
   connected: boolean;
   disconnectReason: string | null;
+  /** True while Berth itself is restarting the engine, so losing contact is expected. */
+  restarting: boolean;
   select: (kind: EngineKind) => Promise<void>;
+  /** Reconnects to the active engine now instead of waiting for the next automatic retry. */
+  reconnect: () => Promise<void>;
+  /** Restarts the active engine and reconnects once it answers. */
+  restart: () => Promise<void>;
   refresh: () => Promise<EngineInfo[]>;
   retryBoot: () => void;
   replaceInfo: (info: EngineInfo) => void;
@@ -36,6 +42,8 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   const [active, setActive] = useState<ActiveEngine | null>(null);
   const [connected, setConnected] = useState(true);
   const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const restartingRef = useRef(false);
   const [bootAttempt, setBootAttempt] = useState(0);
   const activeRef = useRef<ActiveEngine | null>(null);
   activeRef.current = active;
@@ -86,7 +94,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
         if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
         const was = connectedRef.current;
         connectedRef.current = payload.connected;
-        if (was && !payload.connected) onDisconnectRef.current?.(payload.engine, payload.reason);
+        if (was && !payload.connected && !restartingRef.current) onDisconnectRef.current?.(payload.engine, payload.reason);
         if (!was && payload.connected) void queryClient.invalidateQueries({ queryKey: [payload.engine] });
         setConnected(payload.connected);
         setDisconnectReason(payload.connected ? null : payload.reason);
@@ -122,6 +130,27 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     [refresh],
   );
 
+  const reconnect = useCallback(async () => {
+    const current = activeRef.current;
+    if (current) await select(current.kind);
+  }, [select]);
+
+  const restart = useCallback(async () => {
+    const current = activeRef.current;
+    if (!current) return;
+    restartingRef.current = true;
+    setRestarting(true);
+    try {
+      await api.engineRestart(current.kind);
+      // A fresh generation re-attaches the event stream right away rather than after its backoff.
+      await select(current.kind);
+      await queryClient.invalidateQueries();
+    } finally {
+      restartingRef.current = false;
+      setRestarting(false);
+    }
+  }, [select, queryClient]);
+
   const replaceInfo = useCallback((info: EngineInfo) => {
     setEngines((list) => list.map((e) => (e.kind === info.kind ? info : e)));
   }, []);
@@ -135,12 +164,15 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       activeInfo: engines.find((e) => e.kind === active?.kind),
       connected,
       disconnectReason,
+      restarting,
       select,
+      reconnect,
+      restart,
       refresh,
       retryBoot: () => setBootAttempt((n) => n + 1),
       replaceInfo,
     }),
-    [phase, bootError, engines, active, connected, disconnectReason, select, refresh, replaceInfo],
+    [phase, bootError, engines, active, connected, disconnectReason, restarting, select, reconnect, restart, refresh, replaceInfo],
   );
 
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;

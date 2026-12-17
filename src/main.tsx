@@ -28,8 +28,8 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
         notify(
           {
             tone: "warn",
-            title: `Lost contact with ${engineNames[engine]}`,
-            description: reason ? `${reason} Berth is reconnecting.` : "Berth is reconnecting.",
+            title: `Can't reach ${engineNames[engine]}`,
+            description: reason ?? "Berth keeps trying to reconnect.",
           },
           "disconnect",
         )

@@ -86,8 +86,14 @@ fn is_noise(line: &str) -> bool {
         || lower.contains("does not support swap limit")
 }
 
+/// The message WSL gives when its container session is wedged; a restart clears it.
+pub const STUCK_SESSION: &str = "The engine's session is stuck. Restarting the engine usually fixes it.";
+
 /// Runtime errors arrive as a chain of `layer: layer: cause`; people need the cause.
 fn plain_error(line: &str) -> String {
+    if line.contains("not in the correct state to perform the requested operation") || line.contains("ERROR_INVALID_STATE") {
+        return STUCK_SESSION.to_string();
+    }
     if let Some(rest) = line.split("exec: \"").nth(1) {
         if let Some((command, tail)) = rest.split_once('"') {
             if tail.contains("not found") {
@@ -149,6 +155,12 @@ mod tests {
         assert!(operand("  ", "container").is_err());
         assert!(operand("a\nb", "container").is_err());
         assert_eq!(operand(" web-1 ", "container").unwrap(), "web-1");
+    }
+
+    #[test]
+    fn a_stuck_wsl_session_reads_as_plain_language() {
+        let stderr = "The group or resource is not in the correct state to perform the requested operation. \nError code: ERROR_INVALID_STATE\nIf this error was unexpected, please consider searching for existing issues";
+        assert_eq!(command_error(stderr, "").to_string(), STUCK_SESSION);
     }
 
     #[test]

@@ -3,11 +3,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button as AriaButton } from "react-aria-components";
+import { Button as AriaButton, Tooltip, TooltipTrigger } from "react-aria-components";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePreferences, useReducedMotion, type Theme } from "../lib/preferences";
 import { useUi } from "../lib/ui";
-import { BrandMark } from "./art";
+import { BrandMark, GitHubMark } from "./art";
 import { IconButton, Kbd } from "./ui";
+
+/** The project's home. The repository doesn't exist yet; this is where it will live. */
+export const REPO_URL = "https://github.com/IEvangelist/berth";
 
 const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = {
   system: { label: "System", icon: Monitor, next: "light" },
@@ -87,6 +91,14 @@ export function TitleBar() {
       </div>
       <div className="titlebar-end">
         <div className="titlebar-tools">
+          <TooltipTrigger delay={500}>
+            <AriaButton className="btn btn-icon btn-quiet" aria-label="Berth on GitHub" onPress={() => void openUrl(REPO_URL)}>
+              <GitHubMark size={16} />
+            </AriaButton>
+            <Tooltip className="tooltip" offset={6}>
+              Berth on GitHub
+            </Tooltip>
+          </TooltipTrigger>
           <ThemeToggle />
         </div>
         <div className="caption-buttons">

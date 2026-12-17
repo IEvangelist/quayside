@@ -10,6 +10,7 @@ import { useEngine } from "../lib/engine";
 import { accents, usePreferences, type Preferences } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
+import { EngineResourcesPanel } from "../components/EngineResources";
 
 interface SettingRow {
   id: string;
@@ -161,6 +162,18 @@ export function SettingsPage() {
             </span>
           ),
         })),
+        ...(active
+          ? [
+              {
+                id: "engine-resources",
+                label: `${engines.find((e) => e.kind === active.kind)?.displayName ?? "Engine"} resources`,
+                hint: "Processors, memory and disk the engine may use. Changes apply when the engine restarts.",
+                keywords: "resources cpu cpus memory ram disk idle timeout restart engine ports network",
+                wide: true,
+                render: () => <EngineResourcesPanel engine={active.kind} engineName={engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine"} />,
+              } satisfies SettingRow,
+            ]
+          : []),
         {
           id: "engine-default",
           label: "Startup",

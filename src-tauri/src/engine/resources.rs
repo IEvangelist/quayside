@@ -2,7 +2,10 @@
 //! session starts; Podman sizes its machine with `podman machine set`; Docker Engine's resources
 //! belong to whatever hosts it, so Berth only reports them.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -260,8 +263,27 @@ impl Backend {
         }
     }
 
-    /// Restarts the engine's VM or service. Running containers stop; ones with a restart policy come back.
+    /// Restarts the engine's VM or service and returns once it answers again. Running containers
+    /// stop; ones with a restart policy come back.
     pub async fn restart_engine(&self) -> EngineResult<()> {
+        self.stop_and_start().await?;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut retried = false;
+        loop {
+            match self.containers().await {
+                Ok(_) => return Ok(()),
+                // A session caught mid-start can wedge; one more restart clears it.
+                Err(e) if !retried && e.to_string() == super::cli::STUCK_SESSION => {
+                    retried = true;
+                    self.stop_and_start().await?;
+                }
+                Err(e) if Instant::now() >= deadline => return Err(e),
+                Err(_) => tokio::time::sleep(Duration::from_millis(750)).await,
+            }
+        }
+    }
+
+    async fn stop_and_start(&self) -> EngineResult<()> {
         match self.kind {
             EngineKind::Wslc => self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await.map(drop),
             EngineKind::Podman => {

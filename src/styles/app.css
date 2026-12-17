@@ -13,11 +13,18 @@ body,
   margin: 0;
 }
 
-/* The shell owns scrolling; the document itself can never scroll, even programmatically. */
+/* The shell owns scrolling; the document itself can never scroll, even programmatically.
+   overflow on <html> becomes the viewport's, which can't clip, so the body is also pinned to
+   the viewport: nothing inside it (portals included) can make the document taller. */
 html,
 body,
 #root {
   overflow: clip;
+}
+
+body {
+  position: fixed;
+  inset: 0;
 }
 
 html {
@@ -4935,4 +4942,55 @@ button.files-crumb[data-focus-visible] {
 .resources-where {
   color: var(--ink-3);
   font-size: var(--text-xs);
+}
+
+/* ───────────── Connection bar ───────────── */
+
+.connection-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s6);
+  border-bottom: 1px solid color-mix(in oklab, var(--warn), var(--line) 60%);
+  background: color-mix(in oklab, var(--warn-soft, var(--surface-1)), var(--surface-1) 30%);
+  font-size: var(--text-sm);
+  animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+.connection-bar[data-tone="info"] {
+  border-bottom-color: color-mix(in oklab, var(--info), var(--line) 60%);
+  background: color-mix(in oklab, var(--info-soft), var(--surface-1) 30%);
+}
+
+.connection-bar-icon {
+  flex: none;
+  color: var(--warn);
+}
+
+.connection-bar[data-tone="info"] .connection-bar-icon {
+  color: var(--info);
+}
+
+.connection-bar-text {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.connection-bar-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.connection-bar-actions {
+  display: flex;
+  gap: var(--s2);
 }

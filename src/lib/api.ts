@@ -231,6 +231,9 @@ export const api = {
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
+  engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
+  engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
+  engineRestart: (engine: EngineKind) => call<void>("engine_restart", { engine }),
   diagnosticsCalls: (since: number) => call<Call[]>("diagnostics_calls", { since }),
   diagnosticsHealth: (engine: EngineKind | null) => call<HealthCheck[]>("diagnostics_health", { engine }),
   diagnosticsOpenLogs: () => call<void>("diagnostics_open_logs"),
@@ -276,6 +279,27 @@ export interface SearchHit {
   stars: number | null;
   pulls: number | null;
   official: boolean;
+}
+
+export interface ResourceValues {
+  /** null means the engine's default. */
+  cpus: number | null;
+  memoryBytes: number | null;
+  diskBytes: number | null;
+  idleSeconds: number | null;
+  exposePorts: boolean | null;
+}
+
+export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts";
+
+export interface EngineResources {
+  editable: boolean;
+  reason: string | null;
+  fields: ResourceField[];
+  values: ResourceValues;
+  hostCpus: number;
+  hostMemoryBytes: number | null;
+  location: string | null;
 }
 
 export interface GhcrListing {

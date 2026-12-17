@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, ChevronDown, Database, HardDrive, Layers, Network, PanelLeftClose, PanelLeftOpen, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
+import { Boxes, ChevronDown, Database, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -8,7 +8,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EngineSwitcher } from "./components/EngineSwitcher";
 import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
-import { Banner, Button, SkeletonRows } from "./components/ui";
+import { Button, SkeletonRows } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { formatCount } from "./lib/format";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
@@ -25,6 +25,7 @@ import { StoragePage } from "./pages/Storage";
 import { VolumeDetailPage } from "./pages/VolumeDetail";
 import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
+import { useRestartEngine } from "./components/EngineResources";
 
 const titles: [RegExp, string][] = [
   [/^\/containers\/.+/, "Container"],
@@ -175,24 +176,55 @@ function Sidebar() {
   );
 }
 
+/** A slim bar pinned above the page while the engine is unreachable or restarting. */
 function ConnectionBanner() {
-  const { connected, activeInfo, disconnectReason, refresh } = useEngine();
+  const { connected, restarting, activeInfo, disconnectReason, reconnect } = useEngine();
+  const restartEngine = useRestartEngine();
+  const [trying, setTrying] = useState(false);
+  const name = activeInfo?.displayName ?? "the engine";
+
+  if (restarting) {
+    return (
+      <div className="connection-bar" data-tone="info" role="status">
+        <LoaderCircle className="connection-bar-icon pull-spinner" size={16} aria-hidden="true" />
+        <span className="connection-bar-text">
+          <strong>Restarting {name}…</strong>
+          <span>Containers with a restart policy come back on their own.</span>
+        </span>
+      </div>
+    );
+  }
   if (connected) return null;
+
+  // The backend turns WSL's "not in the correct state" into this sentence; a restart is the fix.
+  const stuck = disconnectReason?.includes("Restarting the engine usually fixes it") ?? false;
   return (
-    <div style={{ padding: "var(--s4) var(--s6) 0" }}>
-      <Banner
-        tone="warn"
-        icon={Unplug}
-        title={`Lost contact with ${activeInfo?.displayName ?? "the engine"}`}
-        actions={
-          <Button size="sm" onPress={() => void refresh()}>
-            Check Engine
-          </Button>
-        }
-      >
-        Berth is reconnecting automatically, so lists may be out of date until it's back.
-        {disconnectReason ? ` ${disconnectReason}` : ""}
-      </Banner>
+    <div className="connection-bar" data-tone="warn" role="status">
+      <Unplug className="connection-bar-icon" size={16} aria-hidden="true" />
+      <span className="connection-bar-text">
+        <strong>Can't reach {name}</strong>
+        <span>{stuck ? disconnectReason : `${disconnectReason ? `${disconnectReason} ` : ""}Lists may be out of date; Berth keeps trying.`}</span>
+      </span>
+      <span className="connection-bar-actions">
+        <Button
+          size="sm"
+          variant={stuck ? "default" : "primary"}
+          isPending={trying}
+          onPress={async () => {
+            setTrying(true);
+            try {
+              await reconnect();
+            } finally {
+              setTrying(false);
+            }
+          }}
+        >
+          Try Again
+        </Button>
+        <Button size="sm" variant={stuck ? "primary" : "default"} icon={RotateCw} onPress={() => void restartEngine()}>
+          Restart Engine
+        </Button>
+      </span>
     </div>
   );
 }
