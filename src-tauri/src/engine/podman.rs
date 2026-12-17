@@ -130,6 +130,8 @@ pub fn containers(out: &str) -> Vec<Container> {
                 ports: ports(field_value(&r, "Ports")),
                 compose_project: label(&r, "com.docker.compose.project"),
                 compose_service: label(&r, "com.docker.compose.service"),
+            compose_dir: label(&r, "com.docker.compose.project.working_dir"),
+            compose_file: label(&r, "com.docker.compose.project.config_files"),
             })
         })
         .collect()

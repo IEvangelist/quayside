@@ -39,7 +39,7 @@ import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/
 import { useUi } from "../lib/ui";
 import { CodeView } from "../components/FilePreview";
 import { suggestTag } from "../components/BuildDialog";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { useFileDrop } from "../lib/drop";
 
 const LAMPS: Record<BuildStatus, LampSpec> = {
   running: { tone: "info", label: "Building", icon: LoaderCircle, spin: true },
@@ -144,32 +144,6 @@ function CacheMeter({ total, cached }: { total: number; cached: number }) {
       </span>
     </span>
   );
-}
-
-/** Files dragged over the window: `true` while something hovers, and the first path on drop. */
-function useFileDrop(onDrop: (path: string) => void) {
-  const [over, setOver] = useState(false);
-  const latest = useRef(onDrop);
-  latest.current = onDrop;
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let gone = false;
-    void getCurrentWebview()
-      .onDragDropEvent(({ payload }) => {
-        if (payload.type === "enter" || payload.type === "over") setOver(true);
-        else if (payload.type === "leave") setOver(false);
-        else {
-          setOver(false);
-          if (payload.paths[0]) latest.current(payload.paths[0]);
-        }
-      })
-      .then((u) => (gone ? u() : (unlisten = u)));
-    return () => {
-      gone = true;
-      unlisten?.();
-    };
-  }, []);
-  return over;
 }
 
 export function BuildsPage() {

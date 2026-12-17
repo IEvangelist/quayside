@@ -47,6 +47,8 @@ pub fn containers(out: &str) -> Vec<Container> {
                 ports: parse_ports(&field(&r, "Ports").unwrap_or_default()),
                 compose_project: label_value(&labels, "com.docker.compose.project"),
                 compose_service: label_value(&labels, "com.docker.compose.service"),
+        compose_dir: label_value(&labels, "com.docker.compose.project.working_dir"),
+        compose_file: label_value(&labels, "com.docker.compose.project.config_files"),
             })
         })
         .collect()

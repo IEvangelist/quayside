@@ -145,6 +145,11 @@ pub struct Container {
     pub ports: Vec<PortBinding>,
     pub compose_project: Option<String>,
     pub compose_service: Option<String>,
+    /// Where the app's compose file lives, from Compose's own labels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compose_dir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compose_file: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]

@@ -1,5 +1,6 @@
 pub mod build;
 pub mod cli;
+pub mod compose;
 pub mod disk;
 mod docker;
 pub mod error;
@@ -89,11 +90,40 @@ pub struct RunSpec {
     pub network: Option<String>,
     pub user: Option<String>,
     pub workdir: Option<String>,
+    /// Replaces the image's entrypoint executable.
+    #[serde(default)]
+    pub entrypoint: Option<String>,
+    /// The command as separate arguments; used instead of `command` when set.
+    #[serde(default)]
+    pub args: Option<Vec<String>>,
+    /// Extra names the container answers to on its network.
+    #[serde(default)]
+    pub network_aliases: Vec<String>,
+    #[serde(default)]
+    pub hostname: Option<String>,
+    #[serde(default)]
+    pub health: Option<HealthSpec>,
+    #[serde(default)]
+    pub tmpfs: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthSpec {
+    #[serde(default)]
+    pub disable: bool,
+    pub command: Option<String>,
+    pub interval: Option<String>,
+    pub timeout: Option<String>,
+    pub retries: Option<u32>,
+    pub start_period: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PortSpec {
+    #[serde(default)]
+    pub host_ip: Option<String>,
     pub host_port: Option<u16>,
     pub container_port: u16,
     pub protocol: String,
@@ -233,7 +263,7 @@ impl Backend {
         self.prefix.iter().cloned().chain(args).collect()
     }
 
-    async fn run(&self, args: Vec<String>, timeout: Duration) -> EngineResult<String> {
+    pub(crate) async fn run(&self, args: Vec<String>, timeout: Duration) -> EngineResult<String> {
         cli::run(&self.exe, &self.argv(args), timeout).await
     }
 
@@ -339,9 +369,16 @@ impl Backend {
             if port.container_port == 0 || port.host_port == Some(0) {
                 return Err(EngineError::InvalidInput("Port numbers run from 1 to 65535.".into()));
             }
-            let mapping = match port.host_port {
-                Some(host) => format!("{host}:{}/{protocol}", port.container_port),
-                None => format!("{}/{protocol}", port.container_port),
+            let mapping = match (port.host_ip.as_deref().map(str::trim).filter(|ip| !ip.is_empty()), port.host_port) {
+                (Some(ip), host) => {
+                    if !ip.chars().all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':') {
+                        return Err(EngineError::InvalidInput(format!("“{ip}” isn't an IP address.")));
+                    }
+                    let ip = if ip.contains(':') { format!("[{ip}]") } else { ip.to_string() };
+                    format!("{ip}:{}:{}/{protocol}", host.map(|h| h.to_string()).unwrap_or_default(), port.container_port)
+                }
+                (None, Some(host)) => format!("{host}:{}/{protocol}", port.container_port),
+                (None, None) => format!("{}/{protocol}", port.container_port),
             };
             args.extend(["--publish".into(), mapping]);
         }
@@ -356,11 +393,16 @@ impl Backend {
             args.extend(["--env".into(), format!("{key}={}", var.value)]);
         }
         for volume in &spec.volumes {
-            let source = operand(&volume.source, "volume or folder")?;
             let target = volume.target.trim();
             if !target.starts_with('/') || target.contains(':') {
                 return Err(EngineError::InvalidInput(format!("“{target}” must be an absolute path inside the container, like /data.")));
             }
+            // No source: an anonymous volume the engine creates for this container.
+            if volume.source.trim().is_empty() {
+                args.extend(["--volume".into(), target.to_string()]);
+                continue;
+            }
+            let source = operand(&volume.source, "volume or folder")?;
             let source = if self.prefix.is_empty() { source } else { wsl_path(&source) };
             let mode = if volume.read_only { ":ro" } else { "" };
             args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
@@ -402,9 +444,46 @@ impl Backend {
             }
             args.extend(["--workdir".into(), workdir.into()]);
         }
+        for alias in &spec.network_aliases {
+            args.extend(["--network-alias".into(), operand(alias, "network alias")?]);
+        }
+        if let Some(hostname) = spec.hostname.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+            args.extend(["--hostname".into(), operand(hostname, "host name")?]);
+        }
+        for path in &spec.tmpfs {
+            if !path.starts_with('/') {
+                return Err(EngineError::InvalidInput(format!("“{path}” must be an absolute path inside the container.")));
+            }
+            args.extend(["--tmpfs".into(), path.clone()]);
+        }
+        if let Some(health) = &spec.health {
+            if health.disable {
+                args.push("--no-healthcheck".into());
+            } else {
+                if let Some(cmd) = health.command.as_deref().filter(|c| !c.trim().is_empty()) {
+                    args.extend(["--health-cmd".into(), cmd.into()]);
+                }
+                for (flag, value) in [("--health-interval", &health.interval), ("--health-timeout", &health.timeout), ("--health-start-period", &health.start_period)] {
+                    if let Some(v) = value.as_deref().filter(|v| !v.trim().is_empty()) {
+                        args.extend([flag.into(), operand(v, "duration")?]);
+                    }
+                }
+                if let Some(retries) = health.retries {
+                    args.extend(["--health-retries".into(), retries.to_string()]);
+                }
+            }
+        }
+        if let Some(entrypoint) = spec.entrypoint.as_deref() {
+            args.extend(["--entrypoint".into(), entrypoint.to_string()]);
+        }
         args.push(operand(&spec.image, "image")?);
-        if let Some(command) = spec.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-            args.extend(split_command(command)?);
+        match &spec.args {
+            Some(list) => args.extend(list.iter().cloned()),
+            None => {
+                if let Some(command) = spec.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+                    args.extend(split_command(command)?);
+                }
+            }
         }
         Ok(args)
     }
@@ -614,7 +693,7 @@ mod tests {
         let spec = RunSpec {
             image: "redis:8".into(),
             name: Some("cache".into()),
-            ports: vec![PortSpec { host_port: Some(16379), container_port: 6379, protocol: "tcp".into() }],
+            ports: vec![PortSpec { host_ip: None, host_port: Some(16379), container_port: 6379, protocol: "tcp".into() }],
             env: vec![EnvVar { key: "MODE".into(), value: "a b=c".into() }],
             volumes: vec![VolumeSpec { source: r"C:\data".into(), target: "/data".into(), read_only: true }],
             command: Some(r#"redis-server --save "60 1""#.into()),

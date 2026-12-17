@@ -216,6 +216,15 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("image_build", { engine, spec, jobId, onProgress: channel });
   },
+  apps: (engine: EngineKind) => call<AppSummary[]>("apps_list", { engine }),
+  appOpen: (engine: EngineKind, path: string) => call<ComposeProject>("app_open", { engine, path }),
+  appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
+  appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
+  appJob: (engine: EngineKind, op: AppOp, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("app_job", { engine, op, jobId, onOutput: channel });
+  },
   builds: (engine: EngineKind) => call<BuildRecord[]>("builds_list", { engine }),
   buildGet: (id: string) => call<BuildRecord>("build_get", { id }),
   buildLog: (id: string) => call<string>("build_log", { id }),
@@ -359,6 +368,60 @@ export interface DropTarget {
   context: string;
   dockerfile: string | null;
   info: { stages: string[]; args: { key: string; value: string | null }[]; from_count: number };
+}
+
+export interface AppService {
+  name: string;
+  containerId: string | null;
+  containerName: string | null;
+  state: ContainerState | null;
+  health: Container["health"];
+  image: string | null;
+  ports: PortBinding[];
+}
+
+/** A Compose app: from its containers' labels, from a compose file you opened, or both. */
+export interface AppSummary {
+  name: string;
+  file: string | null;
+  dir: string | null;
+  services: AppService[];
+  running: number;
+  openedMs: number | null;
+  missing: boolean;
+}
+
+export type AppAction = "up" | "down" | "stop" | "start" | "restart" | "pull" | "build";
+
+export interface AppOp {
+  action: AppAction;
+  name: string;
+  file?: string | null;
+  removeVolumes?: boolean;
+}
+
+export interface ComposeService {
+  name: string;
+  image: string | null;
+  build: { context: string; dockerfile: string | null; args: [string, string][]; target: string | null } | null;
+  ports: { hostIp: string | null; host: number | null; container: number; protocol: string }[];
+  mounts: { kind: "bind" | "volume" | "tmpfs"; source: string | null; target: string; readOnly: boolean }[];
+  networks: { key: string; aliases: string[] }[];
+  dependsOn: { service: string; condition: string }[];
+  environment: [string, string][];
+  healthcheck: { disable: boolean; test: string | null } | null;
+}
+
+export interface ComposeProject {
+  name: string;
+  dir: string;
+  file: string;
+  services: ComposeService[];
+  networks: { key: string; name: string; external: boolean }[];
+  volumes: { key: string; name: string; external: boolean }[];
+  skipped: string[];
+  warnings: string[];
+  source: string;
 }
 
 export type BuildStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";

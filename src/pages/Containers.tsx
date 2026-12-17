@@ -478,6 +478,9 @@ export function ContainersPage() {
                     <Button size="sm" variant="quiet" icon={StopIcon} isDisabled={up === 0} onPress={() => groupAction(project, members, "stop")}>
                       Stop All
                     </Button>
+                    <Link className="btn btn-sm btn-quiet" href={`/apps/${encodeURIComponent(project)}`}>
+                      View App
+                    </Link>
                   </div>
                   <div id={panelId} hidden={!isOpen}>
                     {isOpen && <ContainerTable label={`${project} containers`} containers={members} {...tableProps} />}

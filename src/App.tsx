@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -19,6 +19,7 @@ import { ContainersPage } from "./pages/Containers";
 import { ImageDetailPage } from "./pages/ImageDetail";
 import { ImagesPage } from "./pages/Images";
 import { BuildDetailPage, BuildsPage } from "./pages/Builds";
+import { AppDetailPage, AppsPage } from "./pages/Apps";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { DiagnosticsPage } from "./pages/Diagnostics";
 import { SettingsPage } from "./pages/Settings";
@@ -78,6 +79,7 @@ const ENGINE_HINT = "berth.hasEngine.v1";
 
 const skeletonNav: { icon: LucideIcon; label: string; to: string; count: boolean }[] = [
   { icon: Boxes, label: "Containers", to: "/containers", count: true },
+  { icon: Blocks, label: "Apps", to: "/apps", count: false },
   { icon: Layers, label: "Images", to: "/images", count: true },
   { icon: Hammer, label: "Builds", to: "/builds", count: false },
   { icon: HardDrive, label: "Volumes", to: "/volumes", count: true },
@@ -162,6 +164,7 @@ function Sidebar() {
       <EngineSwitcher />
       <ul className="nav">
         <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
+        <NavItem to="/apps" icon={Blocks} label="Apps" />
         <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
         <NavItem to="/builds" icon={Hammer} label="Builds" />
         <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
@@ -284,6 +287,8 @@ function Workspace() {
           <Route path="/containers/:id" element={<ContainerDetailPage />} />
           <Route path="/images" element={<ImagesPage />} />
           <Route path="/images/:ref" element={<ImageDetailPage />} />
+          <Route path="/apps" element={<AppsPage />} />
+          <Route path="/apps/:name" element={<AppDetailPage />} />
           <Route path="/builds" element={<BuildsPage />} />
           <Route path="/builds/:id" element={<BuildDetailPage />} />
           <Route path="/volumes" element={<VolumesPage />} />

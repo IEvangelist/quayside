@@ -226,6 +226,14 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - An open file's header is one 26px row: icon and name, the view toggle, Copy/Download/Open, and a boxed pager (`‹ │ 3 of 9 │ ›`). Facts live in an editor-style footer: type, lines (as shown) or image size on the left; access, size and modified on the right.
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
+### Apps
+A Compose project is an app. Apps come from Compose's container labels (so `docker compose` apps show up too) and from compose files opened in Berth, which stay listed while stopped.
+- Berth runs apps itself with the engine's own commands, so they work on WSL Containers, which has no `compose`. It covers the everyday subset: image or build, ports, environment and env_file, volumes, networks with aliases, depends_on with health conditions, healthcheck, restart, resource limits, `.env` interpolation and profiles (skipped). Anything else is listed on the app as a skipped setting, never silently dropped.
+- Containers, networks and volumes carry Compose's labels and names (`shop-web-1`, `shop_default`). Unchanged services are reused; a changed setting or a rebuilt image recreates the container.
+- The list shows a status lamp for the whole app and a dot per service. Opening an app shows its services, all logs merged in time order with a color per service, and its compose file.
+- Actions run as Activity jobs without opening the panel. While one runs, the status line shows the action and its latest step, and the controls wait.
+- Remove takes containers and networks; volumes keep their data unless removed explicitly. Drop a compose.yaml or folder on the Apps page to open it.
+
 ### Builds
 Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
 - The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.

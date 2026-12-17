@@ -426,6 +426,46 @@ pub async fn image_build(
     }
 }
 
+/// Every Compose app on the engine: running ones from their labels, plus files you've opened.
+#[tauri::command]
+pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::apps::AppSummary>> {
+    let backend = state.backend_for(engine)?;
+    let containers = crate::apps::containers(&backend).await?;
+    Ok(crate::apps::summarize(&containers, &state.data_dir(), engine))
+}
+
+/// Reads a compose file (or a folder's compose.yaml) and remembers it as an app.
+#[tauri::command]
+pub fn app_open(state: State<'_, AppState>, engine: EngineKind, path: String) -> EngineResult<engine::compose::Project> {
+    let project = engine::compose::load(std::path::Path::new(&path))?;
+    crate::apps::remember(&state.data_dir(), engine, &project);
+    Ok(project)
+}
+
+/// Reads an app's compose file without changing what Berth remembers.
+#[tauri::command]
+pub fn app_load(path: String) -> EngineResult<engine::compose::Project> {
+    engine::compose::load(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn app_forget(state: State<'_, AppState>, engine: EngineKind, name: String) {
+    crate::apps::forget(&state.data_dir(), engine, &name);
+}
+
+/// Runs an app action (up, down, start, stop, restart, pull, build), streaming what happens.
+#[tauri::command]
+pub async fn app_job(state: State<'_, AppState>, engine: EngineKind, op: crate::apps::AppOp, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| {
+        let _ = on_output.send(line);
+    };
+    let result = crate::apps::run(&backend, &op, &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
 /// Builds Berth has run on an engine (or all engines), newest first.
 #[tauri::command]
 pub fn builds_list(state: State<'_, AppState>, engine: Option<EngineKind>) -> Vec<crate::builds::BuildRecord> {

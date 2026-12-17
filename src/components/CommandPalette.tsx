@@ -1,4 +1,4 @@
-import { Bell, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Stethoscope } from "lucide-react";
+import { Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Stethoscope } from "lucide-react";
 import { useMemo } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -32,6 +32,7 @@ export function CommandPalette() {
     const go: Command[] = [
       { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
       { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
+      { id: "go-apps", label: "Go to Apps", icon: Blocks, run: () => navigate("/apps") },
       { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
