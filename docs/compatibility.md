@@ -43,6 +43,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Image search in Pull (Docker Hub, Quay, Microsoft) and tags for any registry | Yes | Yes | Yes | Registry APIs, the same for every engine: Hub search, Quay v1 search, MCR catalog (cached, matched locally); tags via Hub/Quay/MCR APIs or OCI `tags/list` with an anonymous token (GHCR, ECR, others). GHCR has no search API, so `ghcr.io/<owner>/` lists that owner's packages through GitHub's REST API with the GitHub CLI's token (needs `read:packages`; Berth stores no token) |
 | Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Berth's log folder, last 7 days kept |
 | Tray icon, close to tray, start at sign-in | Yes | Yes | Yes | Tauri tray with engine status and quick actions; autostart through the OS (Windows Run key, macOS launch agent, Linux autostart entry) launching to the tray; verified on Windows |
+| Troubleshooting: diagnostics bundle, clear logs, reset Berth | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Berth's own settings |
 | Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## WSL Containers SDK

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** What Berth itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. Nothing leaves the machine. */
@@ -53,6 +53,11 @@ export function recordIpc(command: string, at: number, durationMs: number, error
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
 }
 
+/** Forgets the UI's own call records, alongside clearing the backend's. */
+export function clearIpc() {
+  ipc.length = 0;
+}
+
 function ipcSince(seq: number) {
   return ipc.filter((c) => Number(String(c.id).slice(4)) > seq);
 }
@@ -93,7 +98,12 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
     };
   }, [fetchSince, paused]);
 
-  return calls;
+  const clear = useCallback(() => {
+    clearIpc();
+    setCalls([]);
+  }, []);
+
+  return { calls, clear };
 }
 
 /** Nearest-rank percentile of already-sorted values. */

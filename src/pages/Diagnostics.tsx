@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   ArrowLeftRight,
   ChevronRight,
+  Eraser,
   CircleCheck,
   CircleX,
   FolderOpen,
   Globe,
   Info,
+  PackageOpen,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   SquareTerminal,
   TriangleExclamationPoint,
   Waves,
@@ -21,7 +26,10 @@ import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
 import { api } from "../lib/api";
 import { formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus, type Outcome } from "../lib/diagnostics";
+import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { usePreferences } from "../lib/preferences";
+import { useUi } from "../lib/ui";
 import { formatCount, formatDateTime, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy } from "../lib/list";
 
@@ -70,7 +78,7 @@ function outcomeLabel(c: Call): { tone: string; text: string; icon: LucideIcon }
 export function DiagnosticsPage() {
   const { activeInfo } = useEngine();
   const [paused, setPaused] = useState(false);
-  const calls = useCalls(api.diagnosticsCalls, paused);
+  const { calls, clear } = useCalls(api.diagnosticsCalls, paused);
   const health = useQuery({
     queryKey: ["diagnostics", "health", activeInfo?.kind ?? null],
     queryFn: () => api.diagnosticsHealth(activeInfo?.kind ?? null),
@@ -122,6 +130,13 @@ export function DiagnosticsPage() {
           </ul>
         )}
       </section>
+
+      <Troubleshoot
+        onCleared={() => {
+          clear();
+          void health.refetch();
+        }}
+      />
 
       <Performance calls={calls} />
 
@@ -397,3 +412,100 @@ function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest:
   );
 }
 
+
+/** Getting help: a shareable bundle, a clean log, or Berth's own settings back to defaults. */
+function Troubleshoot({ onCleared }: { onCleared: () => void }) {
+  const { activeInfo } = useEngine();
+  const { preferences } = usePreferences();
+  const { notify } = useActivity();
+  const { confirm } = useUi();
+  const [busy, setBusy] = useState<"export" | "clear" | "reset" | null>(null);
+
+  const exportBundle = async () => {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
+    const path = await save({ title: "Save diagnostics", defaultPath: `berth-diagnostics-${stamp}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+    if (!path) return;
+    setBusy("export");
+    try {
+      const saved = await api.diagnosticsExport(path, activeInfo?.kind ?? null, { preferences, userAgent: navigator.userAgent, screen: `${screen.width}x${screen.height}@${devicePixelRatio}` });
+      notify(
+        { tone: "ok", title: "Diagnostics saved", description: "Secrets are masked. Attach it to a bug report or share it with someone helping you.", action: { label: "Show in Folder", run: () => void revealItemInDir(saved) } },
+        "success",
+      );
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't save diagnostics", description: (e as Error).message }, "failure");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const clearLogs = async () => {
+    const ok = await confirm({ title: "Clear Berth's logs?", body: "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected.", confirmLabel: "Clear Logs" });
+    if (!ok) return;
+    setBusy("clear");
+    try {
+      await api.diagnosticsClearLogs();
+      notify({ tone: "ok", title: "Logs cleared" }, "info");
+      onCleared();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reset = async () => {
+    const ok = await confirm({
+      title: "Reset Berth?",
+      body: "Berth's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched.",
+      confirmLabel: "Reset Berth",
+    });
+    if (!ok) return;
+    setBusy("reset");
+    try {
+      await api.resetBerth();
+      for (const key of Object.keys(localStorage)) if (key.startsWith("berth.")) localStorage.removeItem(key);
+      window.location.reload();
+    } catch (e) {
+      setBusy(null);
+      notify({ tone: "danger", title: "Couldn't reset Berth", description: (e as Error).message }, "failure");
+    }
+  };
+
+  return (
+    <section className="diag-section" aria-labelledby="diag-troubleshoot">
+      <header className="summary-head">
+        <h2 id="diag-troubleshoot" className="stencil">
+          Troubleshoot
+        </h2>
+      </header>
+      <ul className="diag-tools">
+        <li className="diag-tool">
+          <span className="diag-tool-text">
+            <strong>Diagnostics bundle</strong>
+            <span>A zip with versions, engine details, health checks and recent calls, secrets masked, for a bug report.</span>
+          </span>
+          <Button icon={PackageOpen} isPending={busy === "export"} isDisabled={busy !== null} onPress={() => void exportBundle()}>
+            Export…
+          </Button>
+        </li>
+        <li className="diag-tool">
+          <span className="diag-tool-text">
+            <strong>Berth's logs</strong>
+            <span>Start fresh before reproducing a problem.</span>
+          </span>
+          <Button icon={Eraser} isPending={busy === "clear"} isDisabled={busy !== null} onPress={() => void clearLogs()}>
+            Clear Logs
+          </Button>
+        </li>
+        <li className="diag-tool">
+          <span className="diag-tool-text">
+            <strong>Reset Berth</strong>
+            <span>Settings and remembered choices back to defaults. Your containers and data stay put.</span>
+          </span>
+          <Button icon={RotateCcw} isPending={busy === "reset"} isDisabled={busy !== null} onPress={() => void reset()}>
+            Reset…
+          </Button>
+        </li>
+      </ul>
+    </section>
+  );
+}

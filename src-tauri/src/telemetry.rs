@@ -91,8 +91,11 @@ pub fn init(dir: PathBuf) {
             let mut open: Option<(String, std::fs::File)> = None;
             while let Ok(line) = rx.recv() {
                 let day = day_of(now_ms());
-                if open.as_ref().is_none_or(|(d, _)| *d != day) {
-                    open = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("berth-{day}.jsonl"))).ok().map(|f| (day, f));
+                let path = dir.join(format!("berth-{day}.jsonl"));
+                // Reopen on a new day, or when the file was deleted (Clear Logs) while open; Windows
+                // lets an open file be deleted, and writes would otherwise vanish with it.
+                if open.as_ref().is_none_or(|(d, _)| *d != day) || !path.exists() {
+                    open = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok().map(|f| (day, f));
                 }
                 if let Some((_, file)) = open.as_mut() {
                     let _ = writeln!(file, "{line}");
@@ -466,7 +469,10 @@ pub fn diagnostics_calls(since: u64) -> Vec<Call> {
 
 #[tauri::command]
 pub async fn diagnostics_health(state: tauri::State<'_, crate::state::AppState>, engine: Option<EngineKind>) -> EngineResult<Vec<HealthCheck>> {
-    let data_dir = state.data_dir();
+    Ok(health(&state.data_dir(), engine).await)
+}
+
+async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck> {
     let engine = async {
         match engine {
             Some(kind) => engine_checks(kind).await,
@@ -482,8 +488,106 @@ pub async fn diagnostics_health(state: tauri::State<'_, crate::state::AppState>,
     );
     let mut checks = engine;
     checks.extend([hub, ghcr, quay, mcr]);
-    checks.extend(storage_checks(&data_dir));
-    Ok(checks)
+    checks.extend(storage_checks(data_dir));
+    checks
+}
+
+// ───────────── Troubleshooting ─────────────
+
+const BUNDLE_README: &str = "Berth diagnostics bundle
+
+summary.json   Berth and OS versions, every engine Berth can find, and the health checks.
+calls.json     Recent engine commands, streams and registry requests, with timings.
+logs/          Berth's daily call logs (the last week).
+
+Passwords, tokens and secret-looking environment values and URL parameters are masked
+before they're recorded. Nothing was uploaded: share this file only with people you trust.
+";
+
+/// Writes a zip with everything needed to understand a problem, secrets already masked.
+#[tauri::command]
+pub async fn diagnostics_export(
+    state: tauri::State<'_, crate::state::AppState>,
+    path: String,
+    engine: Option<EngineKind>,
+    client: serde_json::Value,
+) -> EngineResult<String> {
+    use std::io::Write as _;
+    use zip::write::SimpleFileOptions;
+
+    let data_dir = state.data_dir();
+    let (checks, detections) = tokio::join!(health(&data_dir, engine), async {
+        let mut list = Vec::new();
+        for kind in [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman] {
+            list.push(crate::engine::detect(kind).await.info());
+        }
+        list
+    });
+    let summary = serde_json::json!({
+        "berth": env!("CARGO_PKG_VERSION"),
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "createdAt": now_ms(),
+        "activeEngine": engine,
+        "engines": detections,
+        "health": checks,
+        "app": client,
+    });
+
+    let file = std::fs::File::create(&path).map_err(|e| EngineError::Io(format!("Couldn't create {path}: {e}")))?;
+    let mut zip = zip::ZipWriter::new(file);
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let io = |e: std::io::Error| EngineError::Io(e.to_string());
+    let zipped = |e: zip::result::ZipError| EngineError::Io(e.to_string());
+    let mut add = |name: &str, bytes: &[u8]| -> EngineResult<()> {
+        zip.start_file(name, options).map_err(zipped)?;
+        zip.write_all(bytes).map_err(io)
+    };
+    add("README.txt", BUNDLE_README.as_bytes())?;
+    add("summary.json", serde_json::to_string_pretty(&summary).unwrap_or_default().as_bytes())?;
+    add("calls.json", serde_json::to_string_pretty(&since(0)).unwrap_or_default().as_bytes())?;
+    if let Some(dir) = log_dir() {
+        let mut files: Vec<PathBuf> =
+            std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl")).collect();
+        files.sort();
+        for file in files {
+            if let (Some(name), Ok(bytes)) = (file.file_name().and_then(|n| n.to_str()), std::fs::read(&file)) {
+                add(&format!("logs/{name}"), &bytes)?;
+            }
+        }
+    }
+    zip.finish().map_err(zipped)?;
+    Ok(path)
+}
+
+/// Empties Berth's call logs and the live buffer.
+#[tauri::command]
+pub fn diagnostics_clear_logs() -> EngineResult<()> {
+    CALLS.lock().unwrap().clear();
+    if let Some(dir) = log_dir() {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_some_and(|x| x == "jsonl") && std::fs::remove_file(&path).is_err() {
+                // Today's file is open for writing; empty it instead.
+                let _ = std::fs::OpenOptions::new().write(true).open(&path).and_then(|f| f.set_len(0));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Forgets Berth's own state: the chosen engine and remembered registries. Engines, containers,
+/// images and volumes are untouched, and so are registry credentials, which the engines keep.
+#[tauri::command]
+pub fn berth_reset(state: tauri::State<'_, crate::state::AppState>) -> EngineResult<()> {
+    let dir = state.data_dir();
+    for name in ["settings.json", "registries.json"] {
+        let path = dir.join(name);
+        if path.exists() {
+            std::fs::remove_file(&path).map_err(|e| EngineError::Io(format!("Couldn't remove {}: {e}", path.display())))?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
