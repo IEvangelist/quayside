@@ -3681,3 +3681,87 @@ button.files-crumb[data-focus-visible] {
     background: CanvasText;
   }
 }
+
+/* ───────────── Selection ───────────── */
+
+.col-select {
+  width: 2.75rem;
+}
+
+.table .react-aria-Column.col-select,
+.table .react-aria-Cell:has(> .table-check) {
+  padding-right: 0;
+}
+
+.table-check {
+  min-height: 0;
+}
+
+.table .react-aria-Row[data-selected] {
+  background: color-mix(in oklab, var(--accent-soft), transparent 35%);
+}
+
+.table .react-aria-Row[data-selected][data-hovered] {
+  background: var(--accent-soft);
+}
+
+.table .react-aria-Row[data-href],
+.table:has([slot="selection"]) .react-aria-Row {
+  cursor: pointer;
+}
+
+.selection-bar {
+  position: sticky;
+  bottom: var(--s4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--s3);
+  margin-top: auto;
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  animation: selection-in var(--dur-3) var(--ease-out);
+}
+
+.selection-count {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding-left: var(--s3);
+  border-left: 1px solid var(--line);
+}
+
+@keyframes selection-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] .selection-bar {
+  animation: none;
+}
+
+.checkbox[data-indeterminate] .checkbox-box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+

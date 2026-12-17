@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Minus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Column, type ColumnProps, type SortDescriptor } from "react-aria-components";
+import { Checkbox, Column, type ColumnProps, type Selection, type SortDescriptor } from "react-aria-components";
 import { useSearchParams } from "react-router";
 
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
@@ -100,4 +100,59 @@ export function useWidth<T extends HTMLElement>() {
     return () => observer.disconnect();
   }, []);
   return [ref, width] as const;
+}
+
+/**
+ * A selection shared by several tables (Compose bays render one table each). Keys that leave the
+ * list, for example after a removal, drop out automatically.
+ */
+export function useSelection(allIds: string[]) {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const idsKey = allIds.join("\u0000");
+  useEffect(() => {
+    const present = new Set(allIds);
+    setSelected((current) => {
+      const next = new Set([...current].filter((id) => present.has(id)));
+      return next.size === current.size ? current : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey]);
+
+  const clear = useCallback(() => setSelected(new Set()), []);
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !(e.target as HTMLElement | null)?.closest("input, textarea, [role=dialog], [role=menu]")) clear();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected.size, clear]);
+
+  /** Props for one table that owns `ids`. */
+  const tableProps = (ids: string[]) => ({
+    selectionMode: "multiple" as const,
+    selectionBehavior: "toggle" as const,
+    selectedKeys: new Set(ids.filter((id) => selected.has(id))),
+    onSelectionChange: (keys: Selection) =>
+      setSelected((current) => {
+        const next = new Set([...current].filter((id) => !ids.includes(id)));
+        for (const id of keys === "all" ? ids : [...keys].map(String)) next.add(id);
+        return next;
+      }),
+  });
+
+  return { selected, count: selected.size, clear, tableProps };
+}
+
+/** The checkbox RAC tables render in their selection column and cells. */
+export function SelectCheckbox({ label }: { label?: string }) {
+  return (
+    <Checkbox slot="selection" className="checkbox table-check" aria-label={label}>
+      {({ isSelected, isIndeterminate }) => (
+        <span className="checkbox-box" aria-hidden="true">
+          {isIndeterminate ? <Minus size={12} strokeWidth={3} /> : isSelected ? <Check size={12} strokeWidth={3} /> : null}
+        </span>
+      )}
+    </Checkbox>
+  );
 }

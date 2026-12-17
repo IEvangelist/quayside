@@ -5,17 +5,20 @@ import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
-import { engineCli, supportOf, type Container, type ContainerAction, type ContainerStats } from "../lib/api";
+import { api, engineCli, supportOf, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, useWidth } from "../lib/list";
+import { SelectionBar } from "../components/SelectionBar";
+import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
-type ColumnId = "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
+type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
 const columnOrder: { id: ColumnId; label: string; minWidth: number; className: string; sortable: boolean }[] = [
+  { id: "select", label: "Select", minWidth: 0, className: "col-select", sortable: false },
   { id: "state", label: "State", minWidth: 0, className: "col-state", sortable: true },
   { id: "name", label: "Name", minWidth: 0, className: "col-name", sortable: true },
   { id: "image", label: "Image", minWidth: 500, className: "col-image", sortable: true },
@@ -107,6 +110,7 @@ function ContainerTable({
   commands,
   sort,
   onSortChange,
+  selection,
 }: {
   label: string;
   containers: Container[];
@@ -115,14 +119,27 @@ function ContainerTable({
   commands: ReturnType<typeof useContainerCommands>;
   sort: ReturnType<typeof useListState>["sort"];
   onSortChange: ReturnType<typeof useListState>["setSort"];
+  selection: ReturnType<typeof useSelection>;
 }) {
   const [now] = useState(() => Date.now());
+  const navigate = useNavigate();
   return (
     <div className="table-frame">
-      <Table aria-label={label} className="table" sortDescriptor={sort} onSortChange={onSortChange}>
+      <Table
+        aria-label={label}
+        className="table"
+        sortDescriptor={sort}
+        onSortChange={onSortChange}
+        {...selection.tableProps(containers.map((c) => c.id))}
+        onRowAction={(key) => navigate(`/containers/${encodeURIComponent(String(key))}`)}
+      >
         <TableHeader columns={columns}>
           {(col) =>
-            col.id === "actions" ? (
+            col.id === "select" ? (
+              <SortableColumn id={col.id} className={col.className}>
+                <SelectCheckbox label={`Select all in ${label}`} />
+              </SortableColumn>
+            ) : col.id === "actions" ? (
               <SortableColumn id={col.id} className={col.className}>
                 <span className="visually-hidden">{col.label}</span>
               </SortableColumn>
@@ -143,6 +160,12 @@ function ContainerTable({
               <Row id={c.id} columns={columns} className="react-aria-Row row-enter">
                 {(col) => {
                   switch (col.id) {
+                    case "select":
+                      return (
+                        <Cell>
+                          <SelectCheckbox label={`Select ${c.name}`} />
+                        </Cell>
+                      );
                     case "state":
                       return (
                         <Cell>
@@ -266,6 +289,10 @@ export function ContainersPage() {
   const list = useListState<ColumnId>({ sort: "state" });
   const { collapsed, toggle } = useCollapsed();
   const [frameRef, width] = useWidth<HTMLDivElement>();
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const selection = useSelection((data ?? []).map((c) => c.id));
+  const [bulkPending, setBulkPending] = useState<string | null>(null);
 
   const columns = useMemo(() => columnOrder.filter((c) => width >= c.minWidth), [width]);
 
@@ -314,7 +341,40 @@ export function ContainersPage() {
     if (ok) prune.mutate();
   };
 
-  const tableProps = { columns, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort };
+  const tableProps = { columns, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection };
+
+  const bulk = async (verb: "start" | "stop" | "restart" | "remove") => {
+    const chosen = all.filter((c) => selection.selected.has(c.id));
+    const targets = chosen.filter((c) => (verb === "start" ? !isActive(c) : verb === "remove" ? true : isActive(c)));
+    if (targets.length === 0) {
+      notify({ tone: "info", title: verb === "start" ? "They're all running already" : "None of them are running" }, "info");
+      return;
+    }
+    if (verb === "remove") {
+      const names = targets.slice(0, 4).map((c) => c.name).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
+      const ok = await confirm({
+        title: `Remove ${pluralize(targets.length, "container")}?`,
+        body: `${names}. Running ones are stopped first. Each container's writable layer is deleted; named volumes and images are kept.`,
+        confirmLabel: `Remove ${pluralize(targets.length, "Container")}`,
+      });
+      if (!ok) return;
+    }
+    setBulkPending(verb);
+    const results = await Promise.allSettled(
+      targets.map((c) => (verb === "remove" ? api.remove(engine, "container", c.id, isActive(c)) : api.containerAction(engine, c.id, verb))),
+    );
+    setBulkPending(null);
+    void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+    const past = { start: "Started", stop: "Stopped", restart: "Restarted", remove: "Removed" }[verb];
+    const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${targets[i].name}: ${(r.reason as EngineErrorPayload).message}`] : []));
+    if (failed.length === 0) notify({ tone: "ok", title: `${past} ${pluralize(targets.length, "container")}` }, "success");
+    else
+      notify(
+        { tone: "danger", title: `${past} ${targets.length - failed.length} of ${pluralize(targets.length, "container")}`, description: failed.join("\n") },
+        "failure",
+      );
+    if (verb === "remove" && failed.length === 0) selection.clear();
+  };
 
   return (
     <div className="page">
@@ -439,6 +499,20 @@ export function ContainersPage() {
           </>
         )}
       </div>
+      <SelectionBar count={selection.count} noun="container" onClear={selection.clear}>
+        <Button size="sm" icon={PlayIcon} isPending={bulkPending === "start"} isDisabled={!!bulkPending} onPress={() => void bulk("start")}>
+          Start
+        </Button>
+        <Button size="sm" icon={StopIcon} isPending={bulkPending === "stop"} isDisabled={!!bulkPending} onPress={() => void bulk("stop")}>
+          Stop
+        </Button>
+        <Button size="sm" icon={RotateCw} isPending={bulkPending === "restart"} isDisabled={!!bulkPending} onPress={() => void bulk("restart")}>
+          Restart
+        </Button>
+        <Button size="sm" icon={Trash} isPending={bulkPending === "remove"} isDisabled={!!bulkPending} onPress={() => void bulk("remove")}>
+          Remove…
+        </Button>
+      </SelectionBar>
     </div>
   );
 }

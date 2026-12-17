@@ -7,11 +7,15 @@ import { IdCode } from "../components/status";
 import { RunDialog } from "../components/RunDialog";
 import { importMenu, useImageActions } from "../components/ImageActions";
 import { ActionMenu, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
-import { engineCli, type Image } from "../lib/api";
+import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, useWidth } from "../lib/list";
+import { SelectionBar } from "../components/SelectionBar";
+import { useQueryClient } from "@tanstack/react-query";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useImages, usePrune, useRemove } from "../lib/queries";
 import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
@@ -19,7 +23,7 @@ import { useUi } from "../lib/ui";
 const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
 const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
 
-type ColumnId = "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
+type ColumnId = "select" | "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
 
 /** Splits a registry host (ghcr.io/, localhost:5000/) off a repository so the name scans first. */
 export function splitRegistry(repository: string): [string, string] {
@@ -37,7 +41,43 @@ export function ImagesPage() {
   const remove = useRemove("image");
   const navigate = useNavigate();
   const imageActions = useImageActions();
-  const pruneDangling = usePrune("danglingImages");
+  const queryClient = useQueryClient();
+  const selection = useSelection((data ?? []).map((i) => i.id));
+  const [bulkPending, setBulkPending] = useState<string | null>(null);
+  const { runTask } = useActivity();
+  const { setActivityOpen } = useUi();
+
+  const chosen = () => (data ?? []).filter((i) => selection.selected.has(i.id));
+
+  const bulkRemove = async () => {
+    const targets = chosen();
+    const inUse = targets.filter((i) => (i.containers ?? 0) > 0);
+    const names = targets.slice(0, 4).map(displayName).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
+    const ok = await confirm({
+      title: `Remove ${pluralize(targets.length, "image")}?`,
+      body: `${names}.${inUse.length ? ` ${pluralize(inUse.length, "image")} still in use will be refused by the engine.` : ""} You can pull them again later.`,
+      confirmLabel: `Remove ${pluralize(targets.length, "Image")}`,
+    });
+    if (!ok) return;
+    setBulkPending("remove");
+    const results = await Promise.allSettled(targets.map((i) => api.remove(engine, "image", reference(i) ?? i.id)));
+    setBulkPending(null);
+    void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
+    const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${displayName(targets[n])}: ${(r.reason as EngineErrorPayload).message}`] : []));
+    if (failed.length === 0) {
+      notify({ tone: "ok", title: `Removed ${pluralize(targets.length, "image")}` }, "success");
+      selection.clear();
+    } else notify({ tone: "danger", title: `Removed ${targets.length - failed.length} of ${pluralize(targets.length, "image")}`, description: failed.join("\n") }, "failure");
+  };
+
+  const bulkSave = async () => {
+    const refs = chosen().map((i) => reference(i)).filter((r): r is string => !!r);
+    if (refs.length === 0) return;
+    const path = await saveDialog({ title: `Save ${pluralize(refs.length, "image")}`, defaultPath: "images.tar", filters: [{ name: "Image archive", extensions: ["tar"] }] });
+    if (!path) return;
+    runTask(engine, `Save ${pluralize(refs.length, "image")}`, { op: "save", references: refs, path }, { title: `Saved ${pluralize(refs.length, "image")}`, action: { label: "Show in Folder", run: () => void revealItemInDir(path) } });
+    setActivityOpen(true);
+  };  const pruneDangling = usePrune("danglingImages");
   const pruneUnused = usePrune("unusedImages");
   const list = useListState<ColumnId>({ sort: "name" });
   const [frameRef, width] = useWidth<HTMLDivElement>();
@@ -51,6 +91,7 @@ export function ImagesPage() {
   const columns = useMemo(
     () =>
       [
+        { id: "select" as const, label: "Select", min: 0, className: "col-select" },
         { id: "name" as const, label: "Image", min: 0, className: "" },
         { id: "tag" as const, label: "Tag", min: 0, className: "col-tag" },
         { id: "id" as const, label: "ID", min: 1000, className: "col-id" },
@@ -217,23 +258,36 @@ export function ImagesPage() {
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
+              {...selection.tableProps(visible.map((i) => i.id))}
               onRowAction={(key) => {
                 const i = all.find((x) => x.id === key);
                 if (i) navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}`);
               }}
             >
               <TableHeader columns={columns}>
-                {(col) => (
+                {(col) =>
+                  col.id === "select" ? (
+                    <SortableColumn id={col.id} className={col.className}>
+                      <SelectCheckbox label="Select all images" />
+                    </SortableColumn>
+                  ) : (
                   <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
-                )}
+                  )
+                }
               </TableHeader>
               <TableBody items={visible} dependencies={[columns]}>
                 {(i) => (
                   <Row id={i.id} columns={columns} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
+                        case "select":
+                          return (
+                            <Cell>
+                              <SelectCheckbox label={`Select ${displayName(i)}`} />
+                            </Cell>
+                          );
                         case "name":
                           return (
                             <Cell textValue={displayName(i)}>
@@ -315,6 +369,14 @@ export function ImagesPage() {
           </div>
         </ListStates>
       </div>
+      <SelectionBar count={selection.count} noun="image" onClear={selection.clear}>
+        <Button size="sm" icon={Download} isDisabled={!!bulkPending || chosen().every((i) => !reference(i))} onPress={() => void bulkSave()}>
+          Save to File…
+        </Button>
+        <Button size="sm" icon={Trash} isPending={bulkPending === "remove"} isDisabled={!!bulkPending} onPress={() => void bulkRemove()}>
+          Remove…
+        </Button>
+      </SelectionBar>
       <RunDialog image={runImage} onClose={() => setRunImage(null)} />
       {imageActions.dialogs}
     </div>
