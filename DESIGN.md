@@ -134,7 +134,7 @@ Key characteristics:
 Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
 
 ### Palettes
-The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately and works with every palette. Palettes are scoped token blocks that also apply to `[data-palette-preview]`, so Settings renders each as a live mini window, light half and dark half side by side. Every palette passes WCAG AA text contrast in both themes.
+The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately and works with every palette. Palettes are scoped token blocks that also apply to `[data-palette-preview]`, so Settings renders each as a live mini window in whichever theme is showing; switching between light and dark redraws them all. Every palette passes WCAG AA text contrast in both themes.
 
 ### Type and size
 Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mono`, `--font-prose`); pickers list only installed fonts, each shown in its own face. Text size (Small 90%, Default, Large 110%, Larger 120%) scales the root, so everything in rem keeps its proportions. All appearance choices apply live and before first paint (`public/boot.js` mirrors `applyAppearance`).

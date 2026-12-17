@@ -15,17 +15,32 @@ function MiniWindow() {
       </span>
       <span className="mini-main">
         <span className="mini-title" />
-        <span className="mini-row">
-          <b data-tone="ok" />
-          <i />
-        </span>
-        <span className="mini-row">
-          <b data-tone="ok" />
-          <i />
-        </span>
-        <span className="mini-row">
-          <b />
-          <i />
+        <span className="mini-search" />
+        <span className="mini-table">
+          <span className="mini-row mini-head">
+            <i />
+            <i />
+          </span>
+          <span className="mini-row">
+            <b data-tone="ok" />
+            <i />
+            <u />
+          </span>
+          <span className="mini-row">
+            <b data-tone="ok" />
+            <i />
+            <u />
+          </span>
+          <span className="mini-row">
+            <b data-tone="warn" />
+            <i />
+            <u />
+          </span>
+          <span className="mini-row">
+            <b />
+            <i />
+            <u />
+          </span>
         </span>
         <span className="mini-button" />
       </span>
@@ -33,19 +48,14 @@ function MiniWindow() {
   );
 }
 
-/** Palettes as live thumbnails: each shows its light half and dark half side by side. */
+/** Palettes as live thumbnails, drawn in whichever theme (light or dark) is showing now. */
 export function PalettePicker({ value, onChange }: { value: Palette; onChange: (p: Palette) => void }) {
   return (
     <RadioGroup className="palette-grid" aria-label="Palette" value={value} onChange={(v) => onChange(v as Palette)} orientation="horizontal">
       {palettes.map((p) => (
         <Radio key={p.id} value={p.id} className="palette-card" aria-label={`${p.label}: ${p.hint}`}>
           <span className="palette-thumb" data-palette-preview={p.id}>
-            <span className="palette-half" data-scheme="light">
-              <MiniWindow />
-            </span>
-            <span className="palette-half" data-scheme="dark">
-              <MiniWindow />
-            </span>
+            <MiniWindow />
           </span>
           <span className="palette-label">
             <strong>{p.label}</strong>
