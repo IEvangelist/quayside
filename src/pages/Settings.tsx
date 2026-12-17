@@ -256,18 +256,6 @@ export function SettingsPage() {
             </span>
           ),
         })),
-        ...(active
-          ? [
-              {
-                id: "engine-resources",
-                label: `${engines.find((e) => e.kind === active.kind)?.displayName ?? "Engine"} resources`,
-                hint: "Processors, memory and disk the engine may use. Changes apply when the engine restarts.",
-                keywords: "resources cpu cpus memory ram disk idle timeout restart engine ports network",
-                wide: true,
-                render: () => <EngineResourcesPanel engine={active.kind} engineName={engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine"} />,
-              } satisfies SettingRow,
-            ]
-          : []),
         {
           id: "engine-default",
           label: "Startup",
@@ -277,6 +265,24 @@ export function SettingsPage() {
         },
       ],
     },
+    ...(active
+      ? [
+          {
+            id: "resources",
+            title: "Engine resources",
+            rows: [
+              {
+                id: "engine-resources",
+                label: `${engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine"} · in use`,
+                hint: "The processors, memory and disk the engine in use may use. Changes apply when it restarts.",
+                keywords: "resources cpu cpus memory ram disk idle timeout restart engine ports network",
+                wide: true,
+                render: () => <EngineResourcesPanel engine={active.kind} engineName={engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine"} />,
+              } satisfies SettingRow,
+            ],
+          } satisfies Section,
+        ]
+      : []),
     {
       id: "registries",
       title: "Registries",
