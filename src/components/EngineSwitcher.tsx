@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { EngineGlyph } from "./art";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import type { EngineInfo } from "../lib/api";
@@ -35,13 +35,21 @@ export function engineSentence(info: EngineInfo): string {
   }
 }
 
-/** One action per engine state, so the next step is never ambiguous. */
-export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; isCurrent: boolean; onDone?: () => void }) {
+export interface EngineNextStep {
+  /** The button's words: "Use Podman", "Get Docker Engine", "Start", "Update"… */
+  label: string;
+  primary: boolean;
+  pending: boolean;
+  run: () => void;
+}
+
+/** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
+export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
   const { prepare, notify } = useActivity();
   const [pending, setPending] = useState(false);
 
-  const run = async (work: () => Promise<unknown>) => {
+  const run = (work: () => Promise<unknown>) => async () => {
     setPending(true);
     try {
       await work();
@@ -51,72 +59,58 @@ export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; is
     }
   };
 
-  if (isCurrent) return <span className="subtle">In use</span>;
+  if (isCurrent) return null;
   const s = info.state;
   switch (s.kind) {
     case "ready":
-      return (
-        <Button
-          size="sm"
-          variant="primary"
-          isPending={pending}
-          onPress={() =>
-            run(() =>
-              select(info.kind).catch((e: { message: string }) =>
-                notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.message }, "failure"),
-              ),
-            )
-          }
-        >
-          Use {info.displayName}
-        </Button>
-      );
+      return {
+        label: `Use ${info.displayName}`,
+        primary: true,
+        pending,
+        run: run(() =>
+          select(info.kind).catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.message }, "failure")),
+        ),
+      };
     case "stopped":
     case "setupRequired": {
       const title = s.kind === "stopped" ? `Start ${info.displayName}` : `Set Up ${info.displayName}`;
-      return (
-        <Button
-          size="sm"
-          isPending={pending}
-          onPress={() =>
-            run(async () => {
-              const next = await prepare(info.kind, title);
-              if (next) replaceInfo(next);
-              await refresh();
-            })
-          }
-        >
-          {s.kind === "stopped" ? "Start" : "Set Up"}
-        </Button>
-      );
+      return {
+        label: s.kind === "stopped" ? "Start" : "Set Up",
+        primary: false,
+        pending,
+        run: run(async () => {
+          const next = await prepare(info.kind, title);
+          if (next) replaceInfo(next);
+          await refresh();
+        }),
+      };
     }
     case "missing":
-      return (
-        <Button size="sm" onPress={() => void openUrl(s.installUrl)}>
-          Get {info.displayName}
-        </Button>
-      );
+      return { label: `Get ${info.displayName}`, primary: false, pending: false, run: () => void openUrl(s.installUrl) };
     case "outdated":
-      return (
-        <Button size="sm" onPress={() => void openUrl(updateUrls[info.kind])}>
-          Update
-        </Button>
-      );
+      return { label: "Update", primary: false, pending: false, run: () => void openUrl(updateUrls[info.kind]) };
     case "unreachable":
-      return (
-        <Button size="sm" isPending={pending} onPress={() => run(refresh)}>
-          Check Again
-        </Button>
-      );
+      return { label: "Check Again", primary: false, pending, run: run(refresh) };
   }
 }
 
-/** An engine's logo with a small status badge in its corner. */
+/** The engine's next step as a button, for Settings and the welcome page. */
+export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; isCurrent: boolean; onDone?: () => void }) {
+  const step = useEngineAction(info, isCurrent, onDone);
+  if (!step) return <span className="subtle">In use</span>;
+  return (
+    <Button size="sm" variant={step.primary ? "primary" : "default"} isPending={step.pending} onPress={step.run}>
+      {step.label}
+    </Button>
+  );
+}
+
+/** An engine's logo. A status badge appears only when something needs attention. */
 export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; tone: string; size: number }) {
   return (
     <span className="engine-mark" aria-hidden="true">
       <EngineGlyph kind={kind} size={size} />
-      <span className="engine-plate-badge" data-tone={tone} />
+      {tone !== "ok" && <span className="engine-plate-badge" data-tone={tone} />}
     </span>
   );
 }
@@ -135,7 +129,7 @@ export function EngineSwitcher() {
         aria-label={`Engine: ${activeInfo?.displayName ?? "none"}, ${lamp.label}. Change engine`}
       >
         {activeInfo ? (
-          <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={22} />
+          <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={18} />
         ) : (
           <span className="engine-plate-lamp">
             <Lamp spec={lamp} hideLabel size={12} />
@@ -147,14 +141,16 @@ export function EngineSwitcher() {
         </span>
         <ChevronDown size={14} className="subtle" aria-hidden="true" />
       </AriaButton>
-      <Popover className="popover" placement="bottom start" offset={6}>
+      <Popover className="popover engine-popover" placement="bottom start" offset={6}>
         <Dialog className="engine-list" aria-label="Container engines">
-          <Heading slot="title" className="visually-hidden">
+          <Heading slot="title" className="engine-list-title">
             Container engines
           </Heading>
-          {engines.map((info) => (
-            <EngineRow key={info.kind} info={info} isCurrent={active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
-          ))}
+          <ul className="engine-cards-list">
+            {engines.map((info) => (
+              <EngineCard key={info.kind} info={info} isCurrent={active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
+            ))}
+          </ul>
           <div className="engine-list-foot">
             <span className="subtle">Each engine keeps its own containers and images.</span>
             <Button
@@ -180,17 +176,52 @@ export function EngineSwitcher() {
   );
 }
 
-function EngineRow({ info, isCurrent, connected, onDone }: { info: EngineInfo; isCurrent: boolean; connected: boolean; onDone: () => void }) {
+/**
+ * One engine as a large card. The whole card is the button for its next step; engines that aren't
+ * ready stay muted until you point at them.
+ */
+function EngineCard({ info, isCurrent, connected, onDone }: { info: EngineInfo; isCurrent: boolean; connected: boolean; onDone: () => void }) {
+  const lamp = engineLamp(info.state, isCurrent ? connected : true);
+  const step = useEngineAction(info, isCurrent, onDone);
+  const ready = info.state.kind === "ready";
+  const body = (
+    <>
+      <EngineGlyph kind={info.kind} size={40} />
+      <span className="engine-card2-text">
+        <span className="engine-card2-name">{info.displayName}</span>
+        <span className="engine-card2-state">
+          <Lamp spec={lamp} size={10} />
+        </span>
+        <span className="engine-card2-detail">{engineSentence(info)}</span>
+      </span>
+    </>
+  );
+
+  if (!step) {
+    return (
+      <li className="engine-card2" data-current="" data-ready="">
+        {body}
+        <span className="engine-card2-action engine-card2-inuse">
+          <Check size={14} aria-hidden="true" /> In use
+        </span>
+      </li>
+    );
+  }
   return (
-    <div className="engine-option" data-current={isCurrent || undefined}>
-      <EngineMark kind={info.kind} tone={engineLamp(info.state, isCurrent ? connected : true).tone} size={20} />
-      <span className="engine-option-name">
-        {info.displayName} <span className="subtle" style={{ fontWeight: 400 }}>· {engineLamp(info.state, isCurrent ? connected : true).label}</span>
-      </span>
-      <span className="engine-option-detail">{engineSentence(info)}</span>
-      <span className="engine-option-action">
-        <EngineAction info={info} isCurrent={isCurrent} onDone={onDone} />
-      </span>
-    </div>
+    <li>
+      <AriaButton
+        className="engine-card2"
+        data-ready={ready || undefined}
+        isPending={step.pending}
+        onPress={step.run}
+        aria-label={`${step.label}. ${info.displayName}, ${lamp.label}. ${engineSentence(info)}`}
+      >
+        {body}
+        <span className="engine-card2-action btn btn-sm" data-primary={step.primary || undefined} aria-hidden="true">
+          {step.pending ? <LoaderCircle size={14} className="pull-spinner" /> : null}
+          {step.label}
+        </span>
+      </AriaButton>
+    </li>
   );
 }
