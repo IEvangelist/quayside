@@ -1,0 +1,220 @@
+import { Copy, Eye, EyeOff, HardDrive, Network } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link } from "react-aria-components";
+import { useActivity } from "../lib/activity";
+import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
+import { restartPolicyLabel, summarizeContainer } from "../lib/inspect";
+import { Button, IconButton } from "./ui";
+
+function Section({ title, count, actions, children }: { title: string; count?: number; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="summary-section" aria-label={title}>
+      <header className="summary-head">
+        <h2 className="stencil">{title}</h2>
+        {count != null && <span className="summary-count num">{count}</span>}
+        <span className="toolbar-spacer" />
+        {actions}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="summary-empty">{children}</p>;
+}
+
+function unixSeconds(iso: string | null) {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? null : ms / 1000;
+}
+
+const MASK = "••••••••";
+
+export function ContainerSummary({ inspect }: { inspect: unknown }) {
+  const s = useMemo(() => summarizeContainer(inspect), [inspect]);
+  const { notify } = useActivity();
+  const [reveal, setReveal] = useState(false);
+  const hasSensitive = s.env.some((e) => e.sensitive);
+  const started = unixSeconds(s.startedAt);
+  const finished = unixSeconds(s.finishedAt);
+
+  const copy = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text);
+    notify({ tone: "ok", title: `Copied ${what}` }, "info");
+  };
+
+  const runtime: [string, React.ReactNode][] = [
+    ["Command", s.command ? <code className="mono">{s.command}</code> : "Image default"],
+    ["Working directory", s.workingDir ? <code className="mono">{s.workingDir}</code> : "Image default"],
+    ["User", s.user ? <code className="mono">{s.user}</code> : "Image default (usually root)"],
+    ["Restart policy", `${restartPolicyLabel[s.restartPolicy] ?? s.restartPolicy}${s.restartCount ? ` · restarted ${pluralize(s.restartCount, "time")}` : ""}`],
+    ["CPU limit", s.cpus ? `${Number(s.cpus.toFixed(2))} ${s.cpus === 1 ? "CPU" : "CPUs"}` : "No limit"],
+    ["Memory limit", s.memoryBytes ? formatBytes(s.memoryBytes) : "No limit"],
+    ["Health check", s.healthcheck ? <code className="mono">{s.healthcheck}</code> : "None"],
+    [
+      "Last started",
+      started ? (
+        <span title={formatDateTime(started)}>{formatRelative(started)}</span>
+      ) : (
+        "Never"
+      ),
+    ],
+  ];
+  if (finished) runtime.push(["Last exited", <span title={formatDateTime(finished)}>{`${formatRelative(finished)} with code ${s.exitCode ?? "unknown"}`}</span>]);
+
+  return (
+    <div className="summary">
+      <Section title="Runtime">
+        <dl className="summary-grid">
+          {runtime.map(([label, value]) => (
+            <div key={label} className="summary-field">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
+      <Section
+        title="Environment"
+        count={s.env.length}
+        actions={
+          hasSensitive && (
+            <Button size="sm" variant="quiet" icon={reveal ? EyeOff : Eye} onPress={() => setReveal((v) => !v)}>
+              {reveal ? "Hide Secrets" : "Show Secrets"}
+            </Button>
+          )
+        }
+      >
+        {s.env.length === 0 ? (
+          <Empty>No environment variables.</Empty>
+        ) : (
+          <table className="kv">
+            <tbody>
+              {s.env.map((e) => (
+                <tr key={e.key}>
+                  <th scope="row" className="mono" translate="no">
+                    {e.key}
+                  </th>
+                  <td className="mono" translate="no">
+                    {e.sensitive && !reveal ? <span aria-label="Hidden value">{MASK}</span> : e.value || <span className="muted">(empty)</span>}
+                  </td>
+                  <td className="kv-action">
+                    <IconButton size="sm" icon={Copy} label={`Copy ${e.key}`} onPress={() => void copy(`${e.key}=${e.value}`, e.key)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
+
+      <Section title="Mounts" count={s.mounts.length}>
+        {s.mounts.length === 0 ? (
+          <Empty>Nothing is mounted. Data written inside the container is lost when it's removed.</Empty>
+        ) : (
+          <table className="kv">
+            <thead className="visually-hidden">
+              <tr>
+                <th>Path in container</th>
+                <th>Source</th>
+                <th>Access</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.mounts.map((m) => (
+                <tr key={m.destination}>
+                  <th scope="row" className="mono" translate="no">
+                    {m.destination}
+                  </th>
+                  <td>
+                    <span className="kv-source">
+                      {m.volume ? (
+                        <>
+                          <HardDrive size={14} aria-hidden="true" className="subtle" />
+                          <Link className="link mono" href={`/volumes?q=${encodeURIComponent(m.volume)}`}>
+                            {m.volume}
+                          </Link>
+                        </>
+                      ) : (
+                        <>
+                          <span className="tag">{m.type}</span>
+                          <span className="mono" translate="no" title={m.source}>
+                            {m.source}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </td>
+                  <td className="kv-action">
+                    <span className="tag" data-tone={m.readOnly ? "warn" : undefined}>
+                      {m.readOnly ? "Read-only" : "Read-write"}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
+
+      <Section title="Networks" count={s.networks.length}>
+        {s.networks.length === 0 ? (
+          <Empty>Not connected to any network.</Empty>
+        ) : (
+          <table className="kv">
+            <thead className="visually-hidden">
+              <tr>
+                <th>Network</th>
+                <th>Address</th>
+                <th>Gateway</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.networks.map((n) => (
+                <tr key={n.name}>
+                  <th scope="row">
+                    <span className="kv-source">
+                      <Network size={14} aria-hidden="true" className="subtle" />
+                      <Link className="link" href={`/networks?q=${encodeURIComponent(n.name)}`}>
+                        {n.name}
+                      </Link>
+                    </span>
+                  </th>
+                  <td className="mono">
+                    {n.ip ?? <span className="muted">No address while stopped</span>}
+                    {n.aliases.length > 0 && <span className="muted"> · aka {n.aliases.join(", ")}</span>}
+                  </td>
+                  <td className="mono muted">{n.gateway ? `via ${n.gateway}` : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
+
+      <Section title="Labels" count={s.labels.length}>
+        {s.labels.length === 0 ? (
+          <Empty>No labels.</Empty>
+        ) : (
+          <table className="kv">
+            <tbody>
+              {s.labels.map((l) => (
+                <tr key={l.key}>
+                  <th scope="row" className="mono" translate="no">
+                    {l.key}
+                  </th>
+                  <td className="mono" translate="no">
+                    {l.value || <span className="muted">(empty)</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Section>
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import { statusText } from "../components/status";
 import { layerFill, pullFraction } from "../lib/activity";
 import type { LogLine, PullProgress } from "../lib/api";
 import { formatBytes, pluralize, shortId } from "../lib/format";
+import { summarizeContainer } from "../lib/inspect";
 import { sortBy } from "../lib/list";
 import { validateReference } from "../lib/ui";
 
@@ -79,5 +80,45 @@ describe("sortBy", () => {
     const desc = sortBy(items, { column: "n", direction: "descending" }, { n: (i) => i.n });
     expect(asc.map((i) => i.n)).toEqual(["web-2", "web-10", null]);
     expect(desc.map((i) => i.n)).toEqual(["web-10", "web-2", null]);
+  });
+});
+
+describe("summarizeContainer", () => {
+  it("reads wslc/Docker inspect output and masks secret-looking variables", () => {
+    const s = summarizeContainer({
+      Config: {
+        Cmd: ["sh", "-c", "echo hi"],
+        Entrypoint: null,
+        Env: ["HELLO=world", "DB_PASSWORD=hunter2", "EMPTY="],
+        Healthcheck: { Test: ["CMD-SHELL", "wget -q localhost"] },
+        Labels: { "com.example.team": "platform" },
+        WorkingDir: "/",
+      },
+      HostConfig: { NanoCpus: 500000000, Memory: 268435456, RestartPolicy: { Name: "unless-stopped" } },
+      Mounts: [{ Type: "volume", Name: "data", Source: "data", Destination: "/data", ReadWrite: true }],
+      NetworkSettings: { Networks: { bridge: { IPAddress: "172.17.0.3", IPPrefixLen: 16, Gateway: "172.17.0.1", Aliases: [] } } },
+      State: { StartedAt: "2026-12-17T16:22:49Z", FinishedAt: "0001-01-01T00:00:00Z", ExitCode: 0 },
+    });
+    expect(s.command).toBe('sh -c "echo hi"');
+    expect(s.cpus).toBe(0.5);
+    expect(s.memoryBytes).toBe(268435456);
+    expect(s.healthcheck).toBe("wget -q localhost");
+    expect(s.env.find((e) => e.key === "DB_PASSWORD")?.sensitive).toBe(true);
+    expect(s.env.find((e) => e.key === "HELLO")?.sensitive).toBe(false);
+    expect(s.mounts[0]).toMatchObject({ volume: "data", destination: "/data", readOnly: false });
+    expect(s.networks[0]).toMatchObject({ name: "bridge", ip: "172.17.0.3/16" });
+    expect(s.finishedAt).toBeNull();
+    expect(s.restartPolicy).toBe("unless-stopped");
+  });
+
+  it("reads Podman-style read-only binds and CPU quotas", () => {
+    const s = summarizeContainer({
+      HostConfig: { CpuQuota: 150000, CpuPeriod: 100000 },
+      Mounts: [{ Type: "bind", Source: "/home/me/src", Destination: "/src", RW: false }],
+    });
+    expect(s.cpus).toBe(1.5);
+    expect(s.mounts[0]).toMatchObject({ volume: null, readOnly: true });
+    expect(s.command).toBeNull();
+    expect(s.restartPolicy).toBe("no");
   });
 });

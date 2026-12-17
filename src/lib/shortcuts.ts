@@ -14,6 +14,7 @@ export const shortcutList: Shortcut[] = [
   { id: "networks", label: "Go to Networks", keys: ["Ctrl", "4"] },
   { id: "settings", label: "Open Settings", keys: ["Ctrl", ","] },
   { id: "sidebar", label: "Collapse or expand the sidebar", keys: ["Ctrl", "B"] },
+  { id: "expand", label: "Focus on the current detail panel", keys: ["Ctrl", "Shift", "F"] },
   { id: "pull", label: "Pull an image", keys: ["Ctrl", "Shift", "D"] },
   { id: "activity", label: "Show activity", keys: ["Ctrl", "Shift", "A"] },
   { id: "search", label: "Filter the current list", keys: ["Ctrl", "F"] },
@@ -30,6 +31,7 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
   if (event.shiftKey) {
     if (key === "d") return "pull";
     if (key === "a") return "activity";
+    if (key === "f") return "expand";
     return null;
   }
   switch (key) {

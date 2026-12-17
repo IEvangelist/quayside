@@ -2929,12 +2929,17 @@ button.files-crumb[data-focus-visible] {
   display: none;
 }
 
+/* Gutters sit 20% off the surface they scroll: lighter in dark themes, darker in light ones. */
+::-webkit-scrollbar-track {
+  --scroll-gutter: light-dark(color-mix(in oklab, var(--scroll-bg), black 20%), color-mix(in oklab, var(--scroll-bg), white 20%));
+}
+
 ::-webkit-scrollbar-track:vertical {
   background: linear-gradient(
     to bottom,
     transparent,
-    color-mix(in oklab, var(--scroll-bg), white 30%) 7%,
-    color-mix(in oklab, var(--scroll-bg), white 30%) 93%,
+    var(--scroll-gutter) 10%,
+    var(--scroll-gutter) 90%,
     transparent
   );
 }
@@ -2943,8 +2948,8 @@ button.files-crumb[data-focus-visible] {
   background: linear-gradient(
     to right,
     transparent,
-    color-mix(in oklab, var(--scroll-bg), white 30%) 7%,
-    color-mix(in oklab, var(--scroll-bg), white 30%) 93%,
+    var(--scroll-gutter) 10%,
+    var(--scroll-gutter) 90%,
     transparent
   );
 }
@@ -2977,4 +2982,259 @@ button.files-crumb[data-focus-visible] {
   ::-webkit-scrollbar-thumb:hover {
     background: CanvasText padding-box;
   }
+}
+
+/* ───────────── Detail focus mode ───────────── */
+
+.detail-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 1.75rem;
+}
+
+.detail-crumbs-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Grid rows animate between the content's height and zero without measuring it. */
+.collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--dur-3) var(--ease-out),
+    opacity var(--dur-2) var(--ease-out),
+    margin var(--dur-3) var(--ease-out);
+}
+
+.collapsible-inner {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.collapsible[data-collapsed] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* The page's flex gap would leave an empty band where the folded content was. */
+.page-detail[data-focus] > .collapsible {
+  margin-bottom: calc(-1 * var(--s4));
+}
+
+.page-detail > .collapsible > .collapsible-inner {
+  gap: var(--s4);
+}
+
+.page-detail[data-focus] {
+  min-height: 24rem;
+}
+
+.tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs-bar .tab-list {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+/* ───────────── Inspect summary ───────────── */
+
+.inspect {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s3);
+  min-height: 0;
+}
+
+.inspect-bar {
+  display: flex;
+  align-items: center;
+}
+
+.summary {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--s5);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--s2) var(--s4) 0;
+  scrollbar-gutter: stable;
+}
+
+.summary-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 2rem;
+  margin-bottom: var(--s2);
+}
+
+.summary-head h2 {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.summary-count {
+  min-width: 1.25rem;
+  padding: 0 var(--s1);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.summary-empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.summary-field {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin: 0 -1px -1px 0;
+}
+
+.summary-field dt {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.summary-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kv {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  overflow: hidden;
+}
+
+.kv :is(th, td) {
+  padding: var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.kv tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.kv th {
+  width: 32%;
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.kv td {
+  color: var(--ink-2);
+}
+
+.kv-action {
+  width: 1%;
+  padding-block: calc(var(--s2) - 4px) !important;
+  white-space: nowrap;
+  text-align: end !important;
+}
+
+.kv tbody tr:hover > * {
+  background: var(--surface-hover);
+}
+
+.kv-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.tag[data-tone="warn"] {
+  border-color: color-mix(in oklab, var(--warn), transparent 55%);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.link {
+  border-radius: var(--r1);
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link[data-hovered] {
+  text-decoration: underline;
+}
+
+.link[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapsible,
+  .detail-crumbs-status {
+    transition: none;
+    animation: none;
+  }
+}
+
+:root[data-motion="reduced"] :is(.collapsible, .detail-crumbs-status) {
+  transition: none;
+  animation: none;
 }

@@ -6,8 +6,10 @@ import { Chart, JsonView } from "../components/Inspect";
 import { LogViewer } from "../components/LogViewer";
 import { ContainerTerminal } from "../components/Terminal";
 import { ContainerFiles } from "../components/Files";
+import { ContainerSummary } from "../components/ContainerSummary";
+import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { containerLamp, IdCode, Lamp, openPort, Ports, portUrl, statusText } from "../components/status";
-import { Banner, Button, EmptyState, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
+import { Banner, Button, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
 import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, type StatsSample } from "../lib/queries";
@@ -70,6 +72,8 @@ function StatsPanel({ container }: { container: Container }) {
 
 function InspectPanel({ id, name }: { id: string; name: string }) {
   const inspect = useInspect("container", id);
+  const [params, setParams] = useSearchParams();
+  const view = params.get("view") === "json" ? "json" : "summary";
   if (inspect.isPending) return <SkeletonRows rows={8} label="Loading details" />;
   if (inspect.error)
     return (
@@ -77,7 +81,22 @@ function InspectPanel({ id, name }: { id: string; name: string }) {
         {inspect.error.message}
       </Banner>
     );
-  return <JsonView value={inspect.data} label={`Details for ${name} as JSON`} />;
+  return (
+    <div className="inspect">
+      <div className="inspect-bar">
+        <Segmented
+          label="Show details as"
+          value={view}
+          onChange={(v) => setParams((p) => (p.set("view", v), p), { replace: true })}
+          options={[
+            { id: "summary", label: "Summary" },
+            { id: "json", label: "JSON" },
+          ]}
+        />
+      </div>
+      {view === "summary" ? <ContainerSummary inspect={inspect.data} /> : <JsonView value={inspect.data} label={`Details for ${name} as JSON`} />}
+    </div>
+  );
 }
 
 export function ContainerDetailPage() {
@@ -90,6 +109,7 @@ export function ContainerDetailPage() {
   const { confirm } = useUi();
   const container = data?.find((c) => c.id === id || c.id.startsWith(id) || c.name === id);
   const tab = params.get("tab") ?? "logs";
+  const focus = useDetailFocus();
 
   if (isPending) {
     return (
@@ -122,7 +142,8 @@ export function ContainerDetailPage() {
   const browserUrl = container.state === "running" ? (container.ports.map(portUrl).find(Boolean) ?? null) : null;
 
   return (
-    <div className="page page-detail">
+    <div className="page page-detail" data-focus={focus.expanded || undefined}>
+      <div className="detail-crumbs">
       <Breadcrumbs className="breadcrumbs">
         <Breadcrumb>
           <Link href="/containers">Containers</Link>
@@ -131,6 +152,21 @@ export function ContainerDetailPage() {
           <Link aria-current="page">{container.name}</Link>
         </Breadcrumb>
       </Breadcrumbs>
+        {focus.expanded && (
+          <span className="detail-crumbs-status">
+            <Lamp spec={containerLamp(container)} size={12} />
+            <IconButton
+              size="sm"
+              icon={active ? StopIcon : PlayIcon}
+              label={active ? `Stop ${container.name}` : `Start ${container.name}`}
+              isDisabled={pending}
+              onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
+            />
+          </span>
+        )}
+      </div>
+
+      <Collapsible collapsed={focus.expanded}>
 
       <header className="detail-head">
         <div className="detail-title">
@@ -223,8 +259,10 @@ export function ContainerDetailPage() {
           </div>
         )}
       </dl>
+      </Collapsible>
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(key: Key) => setParams((p) => (p.set("tab", String(key)), p), { replace: true })}>
+        <div className="tabs-bar">
         <TabList className="tab-list" aria-label="Container views">
           <Tab id="logs" className="tab">
             Logs
@@ -242,6 +280,8 @@ export function ContainerDetailPage() {
             Inspect
           </Tab>
         </TabList>
+          <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
+        </div>
         <TabPanel id="logs" className="tab-panel">
           <LogViewer containerId={container.id} containerName={container.name} state={container.state} />
         </TabPanel>
