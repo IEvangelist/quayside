@@ -1,0 +1,49 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+import { useEffect } from "react";
+import { useNavigate } from "react-router";
+import { engineLamp } from "../components/status";
+import { useEngine } from "./engine";
+import { usePreferences } from "./preferences";
+import { useUi } from "./ui";
+
+const HIDDEN_NOTICE_KEY = "berth.trayNotice.v1";
+
+/**
+ * Keeps the tray in step with the app: close-to-tray preference, engine status text, and menu
+ * actions that open a page or the Pull dialog.
+ */
+export function useTrayBridge() {
+  const navigate = useNavigate();
+  const { openPull } = useUi();
+  const { preferences } = usePreferences();
+  const { activeInfo, connected, restarting } = useEngine();
+
+  useEffect(() => {
+    void invoke("tray_set_close_to_tray", { enabled: preferences.closeToTray });
+  }, [preferences.closeToTray]);
+
+  useEffect(() => {
+    const text = !activeInfo ? "No engine selected" : `${activeInfo.displayName} · ${restarting ? "Restarting…" : engineLamp(activeInfo.state, connected).label}`;
+    void invoke("tray_set_status", { text });
+  }, [activeInfo, connected, restarting]);
+
+  useEffect(() => {
+    const unlisten = listen<string>("berth://tray", async ({ payload }) => {
+      if (payload === "containers" || payload === "images" || payload === "settings") navigate(`/${payload}`);
+      else if (payload === "pull") openPull();
+      else if (payload === "hidden" && !localStorage.getItem(HIDDEN_NOTICE_KEY)) {
+        // The window is gone, so a toast wouldn't be seen; say it once where people will notice.
+        localStorage.setItem(HIDDEN_NOTICE_KEY, "1");
+        if (await isPermissionGranted()) {
+          sendNotification({
+            title: "Berth is still running",
+            body: "It's in the notification area, keeping an eye on your containers. Choose Quit Berth there to exit, or turn this off in Settings.",
+          });
+        }
+      }
+    });
+    return () => void unlisten.then((off) => off());
+  }, [navigate, openPull]);
+}

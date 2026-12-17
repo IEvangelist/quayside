@@ -26,6 +26,7 @@ import { VolumeDetailPage } from "./pages/VolumeDetail";
 import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
+import { useTrayBridge } from "./lib/tray";
 
 const titles: [RegExp, string][] = [
   [/^\/containers\/.+/, "Container"],
@@ -249,6 +250,7 @@ function Workspace() {
     main.current?.focus({ preventScroll: true });
   }, [location.pathname]);
 
+  useTrayBridge();
   useShortcuts({
     palette: () => setPaletteOpen(true),
     containers: () => navigate("/containers"),

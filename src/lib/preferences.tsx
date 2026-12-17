@@ -17,6 +17,8 @@ export interface Preferences {
   logTimestamps: boolean;
   logWrap: boolean;
   sidebarCollapsed: boolean;
+  /** Closing the window keeps Berth running in the notification area. */
+  closeToTray: boolean;
 }
 
 export const defaultPreferences: Preferences = {
@@ -31,6 +33,7 @@ export const defaultPreferences: Preferences = {
   logTimestamps: false,
   logWrap: true,
   sidebarCollapsed: false,
+  closeToTray: true,
 };
 
 export const accents: { id: Accent; label: string }[] = [

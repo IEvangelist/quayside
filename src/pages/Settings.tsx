@@ -4,13 +4,14 @@ import { Button as AriaButton, Radio, RadioGroup, Switch } from "react-aria-comp
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
-import { Button, EmptyState, Kbd, SearchFilter } from "../components/ui";
+import { Button, EmptyState, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { accents, usePreferences, type Preferences } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
+import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 
 interface SettingRow {
   id: string;
@@ -50,6 +51,30 @@ const swatches: Record<string, string> = {
   teal: "#0f8794",
   graphite: "#4a535d",
 };
+
+/** Reflects and changes whether Windows starts Berth at sign-in; the OS owns this setting. */
+function StartAtLogin() {
+  const { notify } = useActivity();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    void isAutostartEnabled().then(setEnabled, () => setEnabled(false));
+  }, []);
+  return (
+    <SwitchControl
+      label="Start Berth when you sign in"
+      isSelected={enabled ?? false}
+      onChange={async (next) => {
+        setEnabled(next);
+        try {
+          await (next ? enableAutostart() : disableAutostart());
+        } catch (e) {
+          setEnabled(!next);
+          notify({ tone: "danger", title: "Couldn't change startup", description: (e as Error).message }, "failure");
+        }
+      }}
+    />
+  );
+}
 
 export function SettingsPage() {
   const { preferences, update, reset, replace } = usePreferences();
@@ -207,6 +232,21 @@ export function SettingsPage() {
             </Button>
           ),
         },
+      ],
+    },
+    {
+      id: "startup",
+      title: "Startup",
+      resetKeys: ["closeToTray"],
+      rows: [
+        {
+          id: "start-at-login",
+          label: "Start Berth when you sign in",
+          hint: "Berth opens in the notification area, so your engine and containers are ready without a window in the way.",
+          keywords: "startup login sign in autostart boot launch windows",
+          render: () => <StartAtLogin />,
+        },
+        switchRow("closeToTray", "Keep running when the window closes", "Closing the window leaves Berth in the notification area, watching your containers. Quit from its menu there."),
       ],
     },
     {

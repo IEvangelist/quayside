@@ -7,12 +7,14 @@ mod state;
 mod streams;
 mod telemetry;
 mod terminal;
+mod tray;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::Builder::new().args([tray::MINIMIZED_FLAG]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -21,8 +23,10 @@ pub fn run() {
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
+            tray::setup(app)?;
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::engines_bootstrap,
             commands::engines_detect,
@@ -53,6 +57,9 @@ pub fn run() {
             hub::image_tags,
             hub::ghcr_browse,
             telemetry::diagnostics_calls,
+            tray::tray_set_close_to_tray,
+            tray::tray_set_status,
+            tray::launched_minimized,
             telemetry::diagnostics_health,
             telemetry::diagnostics_open_logs,
             commands::image_push,
