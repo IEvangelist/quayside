@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Boxes,
   Code,
+  Ellipsis,
   Fingerprint,
   Folder,
   Hash,
@@ -18,7 +19,7 @@ import {
   User,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { EnvSection, LabelsSection } from "../components/ContainerSummary";
@@ -26,8 +27,9 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { JsonView } from "../components/Inspect";
 import { RunDialog } from "../components/RunDialog";
+import { useImageActions } from "../components/ImageActions";
 import { containerLamp, IdCode, Lamp } from "../components/status";
-import { Banner, Button, EmptyState, PlayIcon, SkeletonRows } from "../components/ui";
+import { ActionMenu, Banner, Button, EmptyState, PlayIcon, SkeletonRows } from "../components/ui";
 import { api, supportOf, type Container, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -134,6 +136,7 @@ export function ImageDetailPage() {
   const { confirm } = useUi();
   const remove = useRemove("image");
   const focus = useDetailFocus();
+  const imageActions = useImageActions();
   const [running, setRunning] = useState<string | null>(null);
   const image = images.data?.find((i) => matchesImage(i, key));
   const reference = image ? (imageReference(image) ?? image.id) : key;
@@ -219,6 +222,17 @@ export function ImageDetailPage() {
                   Pull Again
                 </Button>
               )}
+              <ActionMenu
+                label="More image actions"
+                actions={imageActions.menuFor(tagged)}
+                onAction={(id) => imageActions.handle(id, tagged)}
+                trigger={
+                  <AriaButton className="btn btn-quiet" aria-label="More image actions">
+                    <Ellipsis size={16} aria-hidden="true" />
+                    <span className="btn-label">More</span>
+                  </AriaButton>
+                }
+              />
               <Button
                 icon={Trash}
                 variant="quiet"
@@ -372,6 +386,7 @@ export function ImageDetailPage() {
         </TabPanel>
       </Tabs>
       <RunDialog image={running} onClose={() => setRunning(null)} />
+      {imageActions.dialogs}
     </div>
   );
 }

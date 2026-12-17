@@ -1,4 +1,4 @@
-import { Bell, CircleCheck, CircleX, Download, LoaderCircle, Wrench, X } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Upload, LoaderCircle, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
@@ -26,12 +26,14 @@ function formatElapsed(ms: number) {
 
 function pullSummary(job: Job): string {
   const layers = job.progress?.layers ?? [];
-  if (layers.length === 0) return job.progress?.message ?? "Resolving image…";
+  if (layers.length === 0) return job.progress?.message ?? (job.kind === "push" ? "Preparing layers…" : "Resolving image…");
   const done = layers.filter((l) => l.phase === "done").length;
   const phase = layers.some((l) => l.phase === "extracting")
     ? "Extracting"
     : layers.some((l) => l.phase === "downloading")
-      ? "Downloading"
+      ? job.kind === "push"
+        ? "Uploading"
+        : "Downloading"
       : layers.some((l) => l.phase === "verifying")
         ? "Verifying"
         : done === layers.length
@@ -48,7 +50,8 @@ export function jobSummary(job: Job): string {
     if (count === 0 || /up to date/i.test(job.progress?.message ?? "")) return "Already up to date.";
     return `${pluralize(count, "layer")} pulled.`;
   }
-  if (job.kind === "pull") return pullSummary(job);
+  if (job.kind === "push" && job.status === "succeeded") return `Pushed ${pluralize(job.progress?.layers.length ?? 0, "layer")}.`;
+  if (job.kind === "pull" || job.kind === "push") return pullSummary(job);
   if (job.status === "succeeded") return "Done.";
   return job.output.at(-1) ?? "Working…";
 }
@@ -57,7 +60,9 @@ function JobIcon({ job }: { job: Job }) {
   if (job.status === "running") return <LoaderCircle className="lamp-spin" size={16} aria-hidden="true" style={{ color: "var(--accent)" }} />;
   if (job.status === "succeeded") return <CircleCheck size={16} aria-hidden="true" style={{ color: "var(--ok)" }} />;
   if (job.status === "failed") return <CircleX size={16} aria-hidden="true" style={{ color: "var(--danger)" }} />;
-  return job.kind === "pull" ? <Download size={16} aria-hidden="true" className="subtle" /> : <Wrench size={16} aria-hidden="true" className="subtle" />;
+  if (job.kind === "pull") return <Download size={16} aria-hidden="true" className="subtle" />;
+  if (job.kind === "push") return <Upload size={16} aria-hidden="true" className="subtle" />;
+  return <Wrench size={16} aria-hidden="true" className="subtle" />;
 }
 
 export function LayerBlocks({ job }: { job: Job }) {
@@ -107,12 +112,12 @@ function JobRow({ job, now }: { job: Job; now: number }) {
         {jobSummary(job)}
         {running && <span className="subtle num"> · {formatElapsed(now - job.startedAt)}</span>}
       </span>
-      {running && job.kind === "pull" && (
+      {running && (job.kind === "pull" || job.kind === "push") && (
         <div className="job-progress">
           <LayerBlocks job={job} />
         </div>
       )}
-      {job.kind === "prepare" && job.output.length > 0 && (running || job.status === "failed") && (
+      {(job.kind === "prepare" || job.kind === "task") && job.output.length > 0 && (running || job.status === "failed") && (
         <pre className="detail-block output job-progress">{job.output.slice(-6).join("\n")}</pre>
       )}
     </li>

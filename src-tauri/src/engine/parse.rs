@@ -197,15 +197,20 @@ pub fn split_log_timestamp(line: &str) -> (Option<String>, String) {
 
 fn phase_for(status: &str) -> Option<LayerPhase> {
     let s = status.to_ascii_lowercase();
-    Some(if s.starts_with("pulling fs layer") || s.starts_with("waiting") {
+    Some(if s.starts_with("pulling fs layer") || s.starts_with("waiting") || s.starts_with("preparing") {
         LayerPhase::Queued
-    } else if s.starts_with("downloading") || s.starts_with("copying blob") {
+    } else if s.starts_with("downloading") || s.starts_with("copying blob") || s.starts_with("pushing") {
         LayerPhase::Downloading
     } else if s.starts_with("verifying") || s.starts_with("download complete") {
         LayerPhase::Verifying
     } else if s.starts_with("extracting") {
         LayerPhase::Extracting
-    } else if s.starts_with("pull complete") || s.starts_with("already exists") {
+    } else if s.starts_with("pull complete")
+        || s.starts_with("already exists")
+        || s.starts_with("pushed")
+        || s.starts_with("layer already exists")
+        || s.starts_with("mounted from")
+    {
         LayerPhase::Done
     } else {
         return None;

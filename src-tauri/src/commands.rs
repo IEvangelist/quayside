@@ -152,10 +152,34 @@ pub async fn image_pull(
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let args = backend.args_pull(&reference)?;
+    stream_transfer(&state, &backend, args, job_id, on_progress).await
+}
+
+#[tauri::command]
+pub async fn image_push(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    reference: String,
+    job_id: String,
+    on_progress: Channel<PullProgress>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let args = backend.args_push(&reference)?;
+    stream_transfer(&state, &backend, args, job_id, on_progress).await
+}
+
+/// Streams per-layer progress for a pull or push as a cancellable job.
+async fn stream_transfer(
+    state: &AppState,
+    backend: &engine::Backend,
+    args: Vec<String>,
+    job_id: String,
+    on_progress: Channel<PullProgress>,
+) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let mut progress = PullProgress::default();
     let mut received = false;
-    // Prefer a pseudo-console: piped engine CLIs hold all pull output until they exit.
+    // Prefer a pseudo-console: piped engine CLIs hold all transfer output until they exit.
     let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
         received = true;
         if apply_pull_line(&mut progress, &line) {
@@ -182,6 +206,35 @@ pub async fn image_pull(
     result
 }
 
+#[tauri::command]
+pub async fn image_tag(state: State<'_, AppState>, engine: EngineKind, source: String, target: String) -> EngineResult<()> {
+    state.backend_for(engine)?.tag_image(&source, &target).await
+}
+
+/// Saves, loads or imports image archives, streaming the engine's output lines.
+#[tauri::command]
+pub async fn image_file_job(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    op: engine::images::ImageFileOp,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<()> {
+    let backend = state.backend_for(engine)?;
+    let args = backend.args_file_op(&op)?;
+    let token = state.start_job(&job_id)?;
+    let result = stream_lines(&backend.exe, &args, token, |signal| {
+        if let Signal::Line { text, .. } = signal {
+            let line = strip_ansi(&text).trim().to_string();
+            if !line.is_empty() {
+                let _ = on_output.send(line);
+            }
+        }
+    })
+    .await;
+    state.finish_job(&job_id);
+    result
+}
 const LOG_BATCH: usize = 500;
 
 #[tauri::command]

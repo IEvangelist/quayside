@@ -33,6 +33,8 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Change restart policy in place | No (recreate) | Built (`update --restart`) | No (recreate) | `wslc` has no `update` or `rename` |
 | Image details: config, OCI labels, layers | Yes (layer digests) | Built (build steps via `history`) | Built (build steps via `history`) | `wslc` has no `image history`; Berth lists RootFS layer digests instead |
 | Registry sign-in and sign-out | Yes | Built | Built | `registry login --password-stdin` (WSLc) or `login --password-stdin`; verified a rejected token is reported plainly. Berth remembers servers, never secrets |
+| Tag and push with live progress | Yes | Built | Built | Verified pushing to a local `registry:2`; Docker Hub pushes without a namespace are caught before they fail |
+| Save, load and import image archives | Yes | Built | Built | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
 | Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
 | Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 

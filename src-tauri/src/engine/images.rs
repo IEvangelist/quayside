@@ -1,15 +1,24 @@
-//! Image operations beyond listing: history, and (later) tag, push, save, load and import.
+//! Image operations beyond listing: history, tag, push, save, load and import.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    Backend, QUERY_TIMEOUT,
+    ACTION_TIMEOUT, Backend, QUERY_TIMEOUT,
     cli::operand,
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
-    strings,
+    strings, wsl_path,
 };
+
+/// Long-running image file operations, run as cancellable jobs that stream their output.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum ImageFileOp {
+    Save { references: Vec<String>, path: String },
+    Load { path: String },
+    Import { path: String, reference: Option<String> },
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +87,48 @@ pub fn parse_history(out: &str) -> Vec<HistoryEntry> {
 }
 
 impl Backend {
+    fn host_path(&self, path: &str) -> EngineResult<String> {
+        let path = operand(path, "file")?;
+        Ok(if self.prefix.is_empty() { path } else { wsl_path(&path) })
+    }
+
+    pub fn args_push(&self, reference: &str) -> EngineResult<Vec<String>> {
+        Ok(self.argv(vec!["push".into(), operand(reference, "image")?]))
+    }
+
+    pub async fn tag_image(&self, source: &str, target: &str) -> EngineResult<()> {
+        let target = operand(target, "new name")?;
+        if target.chars().any(char::is_whitespace) || target.starts_with(['.', '/', ':']) || target.ends_with([':', '/']) {
+            return Err(EngineError::InvalidInput("Use a name like registry/name:tag, without spaces.".into()));
+        }
+        self.run(vec!["tag".into(), operand(source, "image")?, target], ACTION_TIMEOUT).await.map(drop)
+    }
+
+    /// Full argument list for a save, load or import job.
+    pub fn args_file_op(&self, op: &ImageFileOp) -> EngineResult<Vec<String>> {
+        let args = match op {
+            ImageFileOp::Save { references, path } => {
+                if references.is_empty() {
+                    return Err(EngineError::InvalidInput("Choose at least one image to save.".into()));
+                }
+                let mut args = vec!["save".into(), "--output".into(), self.host_path(path)?];
+                for r in references {
+                    args.push(operand(r, "image")?);
+                }
+                args
+            }
+            ImageFileOp::Load { path } => vec!["load".into(), "--input".into(), self.host_path(path)?],
+            ImageFileOp::Import { path, reference } => {
+                let mut args = vec!["import".into(), self.host_path(path)?];
+                if let Some(r) = reference.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+                    args.push(operand(r, "image name")?);
+                }
+                args
+            }
+        };
+        Ok(self.argv(args))
+    }
+
     pub async fn image_history(&self, reference: &str) -> EngineResult<Vec<HistoryEntry>> {
         if let Support::Unsupported { reason } = history_support(self.kind) {
             return Err(EngineError::Unsupported(reason));
@@ -106,6 +157,18 @@ mod tests {
         assert_eq!(h[0].size_bytes, Some(0));
         assert_eq!(h[1].created_by, "ADD file:abc in /");
         assert_eq!(h[1].size_bytes, Some(7807582));
+    }
+
+    #[test]
+    fn file_ops_build_safe_arguments() {
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let save = ImageFileOp::Save { references: vec!["alpine:3.20".into()], path: r"C:\out\alpine.tar".into() };
+        assert_eq!(wslc.args_file_op(&save).unwrap(), ["save", "--output", r"C:\out\alpine.tar", "alpine:3.20"]);
+        let docker_wsl = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        let load = ImageFileOp::Load { path: r"C:\in\a.tar".into() };
+        assert_eq!(docker_wsl.args_file_op(&load).unwrap()[4..], ["load", "--input", "/mnt/c/in/a.tar"]);
+        assert!(wslc.args_file_op(&ImageFileOp::Save { references: vec![], path: "x".into() }).is_err());
+        assert!(wslc.args_file_op(&ImageFileOp::Import { path: "--x".into(), reference: None }).is_err());
     }
 
     #[test]

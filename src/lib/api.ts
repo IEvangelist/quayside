@@ -199,6 +199,17 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("image_pull", { engine, reference, jobId, onProgress: channel });
   },
+  push: (engine: EngineKind, reference: string, jobId: string, onProgress: (p: PullProgress) => void) => {
+    const channel = new Channel<PullProgress>();
+    channel.onmessage = onProgress;
+    return call<void>("image_push", { engine, reference, jobId, onProgress: channel });
+  },
+  tagImage: (engine: EngineKind, source: string, target: string) => call<void>("image_tag", { engine, source, target }),
+  imageFileJob: (engine: EngineKind, op: ImageFileOp, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("image_file_job", { engine, op, jobId, onOutput: channel });
+  },
   followLogs: (engine: EngineKind, id: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => {
     const channel = new Channel<LogLine[]>();
     channel.onmessage = onLines;
@@ -223,6 +234,11 @@ export const api = {
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
 };
+
+export type ImageFileOp =
+  | { op: "save"; references: string[]; path: string }
+  | { op: "load"; path: string }
+  | { op: "import"; path: string; reference?: string };
 
 export interface Registry {
   engine: EngineKind;

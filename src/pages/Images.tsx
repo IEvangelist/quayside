@@ -1,10 +1,11 @@
-import { Copy, Download, Ellipsis, Eraser, RefreshCw, Trash } from "lucide-react";
+import { Copy, Download, Ellipsis, Eraser, FolderInput, RefreshCw, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
 import { RunDialog } from "../components/RunDialog";
+import { importMenu, useImageActions } from "../components/ImageActions";
 import { ActionMenu, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
 import { engineCli, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
@@ -35,6 +36,7 @@ export function ImagesPage() {
   const { pull, notify } = useActivity();
   const remove = useRemove("image");
   const navigate = useNavigate();
+  const imageActions = useImageActions();
   const pruneDangling = usePrune("danglingImages");
   const pruneUnused = usePrune("unusedImages");
   const list = useListState<ColumnId>({ sort: "name" });
@@ -80,6 +82,7 @@ export function ImagesPage() {
     { id: "run", label: "Run…", icon: PlayIcon },
     { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
     { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
+    ...imageActions.menuFor(reference(i)).map((a, n) => (n === 0 ? { ...a, separatorBefore: true } : a)),
     {
       id: "remove",
       label: "Remove…",
@@ -92,6 +95,7 @@ export function ImagesPage() {
   ];
 
   const onAction = async (i: Image, id: string) => {
+    if (imageActions.handle(id, reference(i))) return;
     if (id === "run") setRunImage(reference(i) ?? i.id);
     if (id === "pull" && reference(i)) pull(engine, reference(i)!);
     if (id === "copy") {
@@ -147,6 +151,17 @@ export function ImagesPage() {
             <AriaButton className="btn btn-quiet" isDisabled={all.length === 0}>
               <Eraser size={16} aria-hidden="true" />
               <span className="btn-label">Clean Up</span>
+            </AriaButton>
+          }
+        />
+        <ActionMenu
+          label="Import images"
+          actions={importMenu}
+          onAction={(id) => void (id === "load" ? imageActions.load() : imageActions.importFilesystem())}
+          trigger={
+            <AriaButton className="btn btn-quiet">
+              <FolderInput size={16} aria-hidden="true" />
+              <span className="btn-label">Import</span>
             </AriaButton>
           }
         />
@@ -301,6 +316,7 @@ export function ImagesPage() {
         </ListStates>
       </div>
       <RunDialog image={runImage} onClose={() => setRunImage(null)} />
+      {imageActions.dialogs}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
-import { api, type EngineErrorPayload, type EngineInfo, type EngineKind, type PullProgress } from "./api";
+import { api, type EngineErrorPayload, type EngineInfo, type EngineKind, type ImageFileOp, type PullProgress } from "./api";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -33,7 +33,7 @@ export type JobStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 export interface Job {
   id: string;
-  kind: "pull" | "prepare";
+  kind: "pull" | "push" | "prepare" | "task";
   title: string;
   engine: EngineKind;
   status: JobStatus;
@@ -59,6 +59,8 @@ interface ActivityContextValue {
   notices: Notice[];
   runningCount: number;
   pull: (engine: EngineKind, reference: string) => void;
+  push: (engine: EngineKind, reference: string) => void;
+  runTask: (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
   clearFinished: () => void;
@@ -112,19 +114,24 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     [patchJob],
   );
 
-  const pull = useCallback(
-    (engine: EngineKind, reference: string) => {
+  const transfer = useCallback(
+    (kind: "pull" | "push", engine: EngineKind, reference: string) => {
       const id = crypto.randomUUID();
+      const verb = kind === "pull" ? "Pull" : "Push";
       setJobs((list) => [
-        { id, kind: "pull", title: `Pull ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } },
+        { id, kind, title: `${verb} ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } },
         ...list,
       ]);
-      api
-        .pull(engine, reference, id, (progress) => patchJob(id, { progress }))
+      (kind === "pull" ? api.pull : api.push)(engine, reference, id, (progress) => patchJob(id, { progress }))
         .then(() => {
           finish(id, "succeeded");
           void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
-          notify({ tone: "ok", title: `Pulled ${reference}`, action: { label: "View Images", href: "/images" } }, "success");
+          notify(
+            kind === "pull"
+              ? { tone: "ok", title: `Pulled ${reference}`, action: { label: "View Images", href: "/images" } }
+              : { tone: "ok", title: `Pushed ${reference}`, description: `It's now available from ${registryOf(reference)}.` },
+            "success",
+          );
         })
         .catch((error: EngineErrorPayload) => {
           if (error.code === "cancelled") {
@@ -132,14 +139,17 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
+          const auth = isAuthError(error.message);
           notify(
             {
               tone: "danger",
-              title: `Couldn't pull ${reference}`,
-              description: isAuthError(error.message)
-                ? `${registryOf(reference)} turned the request down. Sign in if the image is private, and check the name and tag.`
+              title: `Couldn't ${verb.toLowerCase()} ${reference}`,
+              description: auth
+                ? kind === "pull"
+                  ? `${registryOf(reference)} turned the request down. Sign in if the image is private, and check the name and tag.`
+                  : `${registryOf(reference)} turned the push down. Sign in with an account that can write to this repository.`
                 : error.message,
-              action: isAuthError(error.message) ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) } : undefined,
+              action: auth ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) } : undefined,
             },
             "failure",
           );
@@ -147,7 +157,31 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     },
     [finish, notify, patchJob, queryClient],
   );
+  const pull = useCallback((engine: EngineKind, reference: string) => transfer("pull", engine, reference), [transfer]);
+  const push = useCallback((engine: EngineKind, reference: string) => transfer("push", engine, reference), [transfer]);
 
+  const runTask = useCallback(
+    (engine: EngineKind, title: string, op: ImageFileOp, done: { title: string; action?: ToastContent["action"] }) => {
+      const id = crypto.randomUUID();
+      setJobs((list) => [{ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() }, ...list]);
+      api
+        .imageFileJob(engine, op, id, (line) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })))
+        .then(() => {
+          finish(id, "succeeded");
+          void queryClient.invalidateQueries({ queryKey: [engine, "images"] });
+          notify({ tone: "ok", title: done.title, action: done.action }, "success");
+        })
+        .catch((error: EngineErrorPayload) => {
+          if (error.code === "cancelled") {
+            finish(id, "cancelled");
+            return;
+          }
+          finish(id, "failed", error);
+          notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
+        });
+    },
+    [finish, notify, patchJob, queryClient],
+  );
   const prepare = useCallback(
     async (engine: EngineKind, title: string) => {
       const id = crypto.randomUUID();
@@ -183,13 +217,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       notices,
       runningCount: jobs.filter((j) => j.status === "running").length,
       pull,
+      push,
+      runTask,
       prepare,
       cancel,
       clearFinished,
       clearNotices,
       notify,
     }),
-    [jobs, notices, pull, prepare, cancel, clearFinished, clearNotices, notify],
+    [jobs, notices, pull, push, runTask, prepare, cancel, clearFinished, clearNotices, notify],
   );
 
   return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;
