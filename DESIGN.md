@@ -240,6 +240,9 @@ Explore (sidebar footer) browses public registries in the page; the Pull dialog 
 - Results are cards: name, official badge, two lines of description, stars and pulls. Stale results dim while a new search runs.
 - A repository page shows its publisher, stars, pulls and last update, whether it's already pulled, a link to the registry's page, the README rendered safely, and a Tags table (size, platforms, updated) with Pull, Run and Copy Reference.
 
+### Deploy
+Berth doesn't deploy; Aspire does. The Deploy page (sidebar footer) explains the handoff in one hero, shows whether the Aspire CLI is installed (version, copyable `aspire deploy` and `aspire publish`) or how to install it for this OS, lists the targets Aspire deploys to with links to aspire.dev, and shows the local loop: publish to Docker Compose, open the file in Apps, start it here.
+
 ### Builds
 Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
 - The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.

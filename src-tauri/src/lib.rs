@@ -71,6 +71,7 @@ pub fn run() {
             telemetry::diagnostics_open_logs,
             commands::image_push,
             commands::image_build,
+            commands::aspire_info,
             commands::apps_list,
             commands::app_open,
             commands::app_load,

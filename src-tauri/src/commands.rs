@@ -426,6 +426,34 @@ pub async fn image_build(
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AspireInfo {
+    pub path: Option<String>,
+    pub version: Option<String>,
+}
+
+/// "17.0.2+5c94a63…" → "17.0.2".
+pub fn aspire_version(output: &str) -> Option<String> {
+    let line = output.lines().map(str::trim).find(|l| l.chars().next().is_some_and(|c| c.is_ascii_digit()))?;
+    Some(line.split('+').next().unwrap_or(line).to_string())
+}
+
+/// Whether the Aspire CLI is installed, and which version, for the Deploy page.
+#[tauri::command]
+pub async fn aspire_info() -> AspireInfo {
+    let home_bin = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(|h| std::path::PathBuf::from(h).join(".aspire").join("bin").join(if cfg!(windows) { "aspire.exe" } else { "aspire" }));
+    let fallback = home_bin.as_ref().map(|p| p.to_string_lossy().into_owned());
+    let fallbacks: Vec<&str> = fallback.iter().map(String::as_str).collect();
+    let Some(exe) = engine::cli::find_executable("aspire", &fallbacks) else {
+        return AspireInfo { path: None, version: None };
+    };
+    let version = engine::cli::run(&exe, &["--version".to_string()], std::time::Duration::from_secs(15)).await.ok().and_then(|o| aspire_version(&o));
+    AspireInfo { path: Some(exe.to_string_lossy().into_owned()), version }
+}
+
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
 #[tauri::command]
 pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::apps::AppSummary>> {
@@ -644,4 +672,14 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
         FileSource::Volume { name } => backend.volume_copy_from(&name, &path, &destination, false).await?,
     }
     tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn aspire_versions() {
+        assert_eq!(super::aspire_version("17.0.2+5c94a6324b8e\n").as_deref(), Some("17.0.2"));
+        assert_eq!(super::aspire_version("Welcome!\n13.1.0-preview.1+abc").as_deref(), Some("13.1.0-preview.1"));
+        assert_eq!(super::aspire_version("command not found"), None);
+    }
 }

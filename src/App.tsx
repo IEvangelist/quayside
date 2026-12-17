@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -21,6 +21,7 @@ import { ImagesPage } from "./pages/Images";
 import { BuildDetailPage, BuildsPage } from "./pages/Builds";
 import { AppDetailPage, AppsPage } from "./pages/Apps";
 import { ExplorePage, ExploreRepoPage } from "./pages/Explore";
+import { DeployPage } from "./pages/Deploy";
 import { NetworksPage, VolumesPage } from "./pages/Resources";
 import { DiagnosticsPage } from "./pages/Diagnostics";
 import { SettingsPage } from "./pages/Settings";
@@ -120,6 +121,7 @@ function ShellSkeleton() {
         <span className="nav-spacer" />
         <ul className="nav">
           {item({ icon: Telescope, label: "Explore", to: "/explore" })}
+          {item({ icon: Rocket, label: "Deploy", to: "/deploy" })}
           {item({ icon: Stethoscope, label: "Diagnostics", to: "/diagnostics" })}
           {item({ icon: Settings, label: "Settings", to: "/settings" })}
           <li>
@@ -176,6 +178,7 @@ function Sidebar() {
       <span className="nav-spacer" />
       <ul className="nav">
         <NavItem to="/explore" icon={Telescope} label="Explore" />
+        <NavItem to="/deploy" icon={Rocket} label="Deploy" />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
         <li>
@@ -292,6 +295,7 @@ function Workspace() {
           <Route path="/images/:ref" element={<ImageDetailPage />} />
           <Route path="/apps" element={<AppsPage />} />
           <Route path="/apps/:name" element={<AppDetailPage />} />
+          <Route path="/deploy" element={<DeployPage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/explore/repo" element={<ExploreRepoPage />} />
           <Route path="/builds" element={<BuildsPage />} />

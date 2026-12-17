@@ -246,6 +246,7 @@ export const api = {
   cancelJob: (jobId: string) => call<boolean>("job_cancel", { jobId }),
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
+  aspireInfo: () => call<{ path: string | null; version: string | null }>("aspire_info"),
   repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
