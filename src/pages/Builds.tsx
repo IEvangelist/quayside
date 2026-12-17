@@ -36,11 +36,21 @@ import { api, type BuildProgress, type BuildRecord, type BuildSpec, type BuildSt
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CodeView } from "../components/FilePreview";
 import { suggestTag } from "../components/BuildDialog";
 import { useFileDrop } from "../lib/drop";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "steps", label: "Steps", className: "col-steps", min: 120, max: 260, hide: 2 },
+  { id: "duration", label: "Duration", className: "col-duration", min: 72, hide: 1 },
+  { id: "started", label: "Started", className: "col-created", min: 96, hide: 3 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
 
 const LAMPS: Record<BuildStatus, LampSpec> = {
   running: { tone: "info", label: "Building", icon: LoaderCircle, spin: true },
@@ -158,7 +168,6 @@ export function BuildsPage() {
   const all = data ?? [];
   const now = useNow(all.some((b) => b.status === "running"));
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
   // Drop a Dockerfile or a project folder anywhere on the page to set up a build from it.
@@ -168,19 +177,6 @@ export function BuildsPage() {
       (e: { message: string }) => notify({ tone: "danger", title: "That can't be built", description: e.message }, "failure"),
     );
   });
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "Image", min: 0, className: "" },
-        { id: "status", label: "Status", min: 0, className: "col-status" },
-        { id: "steps", label: "Steps", min: 620, className: "col-steps" },
-        { id: "duration", label: "Duration", min: 480, className: "col-duration" },
-        { id: "started", label: "Started", min: 760, className: "col-created" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
 
   const visible = useMemo(
     () =>
@@ -210,6 +206,8 @@ export function BuildsPage() {
     notify({ tone: "ok", title: `Cleared ${pluralize(removed, "build")}` }, "info");
   };
 
+  const layout = useColumnLayout("builds", BUILD_COLUMNS, visible);
+  const columns = layout.columns;
   return (
     <div className="page builds-page">
       {dragging && (
@@ -242,7 +240,7 @@ export function BuildsPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="builds"
           isPending={isPending}
@@ -267,11 +265,11 @@ export function BuildsPage() {
             </EmptyState>
           }
         >
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table aria-label="Builds" className="table builds-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/builds/${key}`)}>
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                 )}
@@ -363,7 +361,7 @@ export function BuildsPage() {
                 }}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </ListStates>
       </div>
     </div>

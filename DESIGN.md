@@ -173,7 +173,7 @@ Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mon
 ## Layout
 Every page fills the content area at any width, with the sidebar expanded or collapsed; there are no fixed max widths on data pages (prose keeps a 72ch measure). Fact tiles balance their rows (3 + 2, not 4 + 1) and grow to fill each row.
 
-A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning the bottom. Pages use 20–24px gutters and a 16px vertical rhythm. Below 860px window width the sidebar collapses to a 56px icon rail with hover and focus labels. Tables drop low-priority columns (Created, then CPU/Memory, then Ports, then Image) by measured width rather than overflowing. Settings collapses its section index above the content under 44rem of page width.
+A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning the bottom. Pages use 20–24px gutters and a 16px vertical rhythm. Below 860px window width the sidebar collapses to a 56px icon rail with hover and focus labels. Tables fit their columns to the content they hold, then drop low-priority columns (Created, then CPU, Ports, Memory, Image on Containers) when even their minimum widths don't fit, rather than overflowing. Settings collapses its section index above the content under 44rem of page width.
 
 ## Elevation & Depth
 
@@ -213,6 +213,15 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 
 ### Sections
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
+
+### Tables
+Every data table sizes its columns from what's in them (`useColumnLayout` in `lib/columns.ts`), so the space goes where the values are.
+- **Fit:** each column is measured at its natural width in the real DOM (fonts, lamps, chips and two-line cells included), then clamped to its `min` and `max`. Checkbox and row-action columns are `fixed` to their content.
+- **Fill:** spare room first lets clipped values show in full, then goes to the column that carries the row (Name, Image, Summary).
+- **Shrink, then hide:** when space is short, flexible columns give way in proportion to their excess, and columns hide by `hide` rank only once their minimums can't fit. Hidden columns come back at the width they left.
+- **Resize:** drag a column's trailing edge (a hairline shows while the header is hovered; the accent line while dragging), or with the keyboard press Enter on a header's resizer, use the arrow keys, then Enter or Escape to finish. Space sorts. Double-click an edge to fit it again. Dragged widths persist per table; dragging wider than the frame scrolls sideways rather than squeezing others below their minimums.
+- Live values (CPU, memory, ages) only ever widen a column while the same rows are showing, so the layout never twitches. Compose groups on Containers share one layout so their columns line up.
+- Key-value tables (container summary) size the key column to the longest key and wrap values; the Diagnostics call log keeps fixed columns because its rows expand into full-width details.
 
 ### Graphs
 Graphs appear only where they explain something a table can't, each beside the table that says the same thing in text. No graph library: absolutely positioned HTML nodes (real links, so Tab and Enter work) over an SVG edge layer, on a faint dot grid.

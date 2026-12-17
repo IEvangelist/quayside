@@ -8,11 +8,20 @@ import { api, type Severity, type SeveritySummary } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
-import { SortableColumn, useWidth } from "../lib/list";
+import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
 import { Lamp } from "./status";
 import { Banner, Button, EmptyState, IconButton, SearchFilter, SkeletonRows } from "./ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const VULN_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "id", label: "Vulnerability", className: "", min: 120, max: 220 },
+  { id: "severity", label: "Severity", className: "col-sev", min: 88, max: 140 },
+  { id: "package", label: "Package", className: "", min: 120, max: 300, hide: 2 },
+  { id: "fixed", label: "Fixed In", className: "col-size", min: 72, max: 200, hide: 3 },
+  { id: "title", label: "Summary", className: "", min: 160, max: 640, grow: 1, hide: 4 },
+];
 
 export const SEVERITIES: { id: Exclude<Severity, "unknown">; label: string; short: string }[] = [
   { id: "critical", label: "Critical", short: "C" },
@@ -146,25 +155,15 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
   const report = useQuery({ queryKey: [engine, "security", reference], queryFn: () => api.securityReport(engine, reference), staleTime: 0 });
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<Severity | null>(null);
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const busy = scanning(reference);
   const r = report.data;
-  const columns = useMemo(
-    () =>
-      [
-        { id: "id", label: "Vulnerability", min: 0, className: "" },
-        { id: "severity", label: "Severity", min: 0, className: "col-sev" },
-        { id: "package", label: "Package", min: 520, className: "" },
-        { id: "fixed", label: "Fixed In", min: 680, className: "col-size" },
-        { id: "title", label: "Summary", min: 900, className: "" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (r?.vulnerabilities ?? []).filter((v) => (!only || v.severity === only) && (!q || `${v.id} ${v.package} ${v.title ?? ""}`.toLowerCase().includes(q)));
   }, [r, query, only]);
 
+  const layout = useColumnLayout("vulnerabilities", VULN_COLUMNS, rows);
+  const columns = layout.columns;
   if (report.isPending) return <SkeletonRows rows={4} label="Loading the security report" />;
   if (!r) {
     return (
@@ -226,11 +225,11 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
               clearLabel="Clear Filters"
             />
           ) : (
-          <div ref={frameRef} className="table-frame">
+          <TableFrame ref={layout.ref} {...layout.containerProps}>
             <Table aria-label={`Vulnerabilities in ${reference}`} className="table">
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={false} isRowHeader={col.id === "id"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "id"}>
                     {col.label}
                   </SortableColumn>
                 )}
@@ -288,7 +287,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
           )}
         </>
       )}

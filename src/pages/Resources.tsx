@@ -11,9 +11,27 @@ import type { Network } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useContainers, useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "Name", className: "", min: 140, max: 360, grow: 1 },
+  { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
+  { id: "mountpoint", label: "Mount Point", className: "", min: 140, max: 420, grow: 1, hide: 3 },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 4 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
+
+const NETWORK_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "Name", className: "", min: 140, max: 320, grow: 1 },
+  { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
+  { id: "flags", label: "Access", className: "col-flags", min: 96, max: 220, hide: 3 },
+  { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 5 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 
@@ -53,24 +71,11 @@ export function VolumesPage() {
   const create = useCreateVolume();
   const prune = usePrune("volumes");
   const list = useListState<"name" | "driver" | "mountpoint" | "created">({ sort: "name" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const all = data ?? [];
   const hasCreated = all.some((v) => v.createdAt != null);
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "Name", min: 0, className: "" },
-        { id: "driver", label: "Driver", min: 560, className: "col-driver" },
-        { id: "mountpoint", label: "Mount Point", min: 760, className: "" },
-        ...(hasCreated ? [{ id: "created", label: "Created", min: 900, className: "col-created" }] : []),
-        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width, hasCreated],
-  );
 
   const visible = useMemo(
     () =>
@@ -88,6 +93,9 @@ export function VolumesPage() {
     setCreating(true);
   };
 
+  const volumeColumns = useMemo(() => VOLUME_COLUMNS.filter((c) => c.id !== "created" || hasCreated), [hasCreated]);
+  const layout = useColumnLayout("volumes", volumeColumns, visible);
+  const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
@@ -124,7 +132,7 @@ export function VolumesPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="volumes"
           isPending={isPending}
@@ -150,7 +158,7 @@ export function VolumesPage() {
             </EmptyState>
           }
         >
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table
               aria-label="Volumes"
               className="table"
@@ -158,9 +166,9 @@ export function VolumesPage() {
               onSortChange={list.setSort}
               onRowAction={(key) => navigate(`/volumes/${encodeURIComponent(String(key))}`)}
             >
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                 )}
@@ -232,7 +240,7 @@ export function VolumesPage() {
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </ListStates>
       </div>
 
@@ -281,26 +289,12 @@ export function NetworksPage() {
   const create = useCreateNetwork();
   const prune = usePrune("networks");
   const list = useListState<"name" | "driver" | "id" | "created">({ sort: "name" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [internal, setInternal] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const all = data ?? [];
   const custom = all.filter((n) => !n.builtin).length;
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "Name", min: 0, className: "" },
-        { id: "driver", label: "Driver", min: 520, className: "col-driver" },
-        { id: "flags", label: "Access", min: 640, className: "col-flags" },
-        { id: "id", label: "ID", min: 780, className: "col-id" },
-        { id: "created", label: "Created", min: 920, className: "col-created" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
 
   const visible = useMemo(
     () =>
@@ -319,6 +313,8 @@ export function NetworksPage() {
     setCreating(true);
   };
 
+  const layout = useColumnLayout("networks", NETWORK_COLUMNS, visible);
+  const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
@@ -368,7 +364,7 @@ export function NetworksPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="networks"
           isPending={isPending}
@@ -384,7 +380,7 @@ export function NetworksPage() {
           {view === "map" ? (
             <NetworkMap networks={visible} containers={containers.data ?? []} />
           ) : (
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table
               aria-label="Networks"
               className="table"
@@ -395,10 +391,10 @@ export function NetworksPage() {
                 if (n) navigate(`/networks/${encodeURIComponent(n.name)}`);
               }}
             >
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
                   <SortableColumn
-                    id={col.id}
+                    id={col.id} {...layout.columnProps(col.id)}
                     className={col.className}
                     allowsSorting={col.id !== "actions" && col.id !== "flags"}
                     isRowHeader={col.id === "name"}
@@ -490,7 +486,7 @@ export function NetworksPage() {
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
           )}
         </ListStates>
       </div>

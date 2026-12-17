@@ -11,7 +11,7 @@ import { api, engineCli, type EngineErrorPayload, type Image } from "../lib/api"
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, useWidth } from "../lib/list";
+import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
@@ -19,6 +19,18 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useImages, usePrune, useRemove } from "../lib/queries";
 import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "select", label: "Select", className: "col-select", fixed: true },
+  { id: "name", label: "Image", className: "", min: 140, max: 360, grow: 1 },
+  { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200 },
+  { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
+  { id: "size", label: "Size", className: "col-size", min: 72 },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 3 },
+  { id: "used", label: "In Use", className: "col-size", min: 72, hide: 2 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
 
 const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
 const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
@@ -80,28 +92,12 @@ export function ImagesPage() {
   };  const pruneDangling = usePrune("danglingImages");
   const pruneUnused = usePrune("unusedImages");
   const list = useListState<ColumnId>({ sort: "name" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const [now] = useState(() => Date.now());
   const [runImage, setRunImage] = useState<string | null>(null);
 
   const all = data ?? [];
   const totalSize = all.reduce((sum, i) => sum + (i.sizeBytes ?? 0), 0);
   const dangling = all.filter((i) => !i.repository).length;
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "select" as const, label: "Select", min: 0, className: "col-select" },
-        { id: "name" as const, label: "Image", min: 0, className: "" },
-        { id: "tag" as const, label: "Tag", min: 0, className: "col-tag" },
-        { id: "id" as const, label: "ID", min: 1000, className: "col-id" },
-        { id: "size" as const, label: "Size", min: 0, className: "col-size" },
-        { id: "created" as const, label: "Created", min: 860, className: "col-created" },
-        { id: "used" as const, label: "In Use", min: 600, className: "col-size" },
-        { id: "actions" as const, label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
 
   const visible = useMemo(() => {
     const filtered = all.filter(
@@ -170,6 +166,8 @@ export function ImagesPage() {
     if (ok) (kind === "dangling" ? pruneDangling : pruneUnused).mutate();
   };
 
+  const layout = useColumnLayout("images", IMAGE_COLUMNS, visible);
+  const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
@@ -234,7 +232,7 @@ export function ImagesPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="images"
           isPending={isPending}
@@ -260,7 +258,7 @@ export function ImagesPage() {
             </EmptyState>
           }
         >
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table
               aria-label="Images"
               className="table"
@@ -272,14 +270,14 @@ export function ImagesPage() {
                 if (i) navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}`);
               }}
             >
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) =>
                   col.id === "select" ? (
-                    <SortableColumn id={col.id} className={col.className}>
+                    <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className}>
                       <SelectCheckbox label="Select all images" />
                     </SortableColumn>
                   ) : (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                   )
@@ -374,7 +372,7 @@ export function ImagesPage() {
                 )}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </ListStates>
       </div>
       <SelectionBar count={selection.count} noun="image" onClear={selection.clear}>

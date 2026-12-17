@@ -113,7 +113,7 @@ export function TitleBar() {
         </span>
       </div>
       <div className="titlebar-center" data-tauri-drag-region>
-        <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-label="Search or run a command (Ctrl+K)">
+        <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
           <Search size={14} aria-hidden="true" />
           <span className="titlebar-search-text">Search or run a command…</span>
           <span className="titlebar-search-kbd" aria-hidden="true">

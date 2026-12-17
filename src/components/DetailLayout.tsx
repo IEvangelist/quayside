@@ -108,7 +108,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function LiveEndpoint({ url, target, children }: { url: string; target: string; children: ReactNode }) {
+function LiveEndpoint({ url, children }: { url: string; children: ReactNode }) {
   const { notify } = useActivity();
   const scope = useMenuScope({
     label: url,
@@ -123,8 +123,9 @@ function LiveEndpoint({ url, target, children }: { url: string; target: string; 
   });
   return (
     <li ref={scope}>
-      <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)} aria-label={`Open ${url} in your browser (container port ${target})`}>
+      <AriaButton className="endpoint" data-state="live" onPress={() => openPort(url)}>
         {children}
+        <span className="visually-hidden">, open in your browser</span>
         <ExternalLink size={14} className="endpoint-go" aria-hidden="true" />
       </AriaButton>
     </li>
@@ -162,8 +163,10 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
           <>
             <Globe size={14} className="endpoint-icon" aria-hidden="true" />
             <span className="endpoint-host mono">{hostLabel(p)}</span>
-            <span className="endpoint-target mono" aria-label={`to container port ${target}`}>
-              → {target}
+            <span className="endpoint-target mono">
+              <span aria-hidden="true">→ </span>
+              <span className="visually-hidden"> to container port </span>
+              {target}
             </span>
           </>
         );
@@ -175,7 +178,7 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
           );
         }
         return (
-          <LiveEndpoint key={key} url={url} target={target}>
+          <LiveEndpoint key={key} url={url}>
             {body}
           </LiveEndpoint>
         );

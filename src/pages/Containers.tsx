@@ -10,7 +10,8 @@ import { api, engineCli, supportOf, type Container, type ContainerAction, type C
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative, pluralize } from "../lib/format";
-import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, useWidth } from "../lib/list";
+import { matches, SelectCheckbox, SortableColumn, sortBy, TableFrame, useListState, useSelection } from "../lib/list";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
@@ -18,16 +19,16 @@ import { useUi } from "../lib/ui";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
-const columnOrder: { id: ColumnId; label: string; minWidth: number; className: string; sortable: boolean }[] = [
-  { id: "select", label: "Select", minWidth: 0, className: "col-select", sortable: false },
-  { id: "state", label: "State", minWidth: 0, className: "col-state", sortable: true },
-  { id: "name", label: "Name", minWidth: 0, className: "col-name", sortable: true },
-  { id: "image", label: "Image", minWidth: 500, className: "col-image", sortable: true },
-  { id: "ports", label: "Ports", minWidth: 700, className: "col-ports", sortable: false },
-  { id: "cpu", label: "CPU", minWidth: 780, className: "col-cpu", sortable: true },
-  { id: "memory", label: "Memory", minWidth: 560, className: "col-memory", sortable: true },
-  { id: "created", label: "Created", minWidth: 1000, className: "col-created", sortable: true },
-  { id: "actions", label: "Actions", minWidth: 0, className: "col-actions", sortable: false },
+const columnOrder: (ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean })[] = [
+  { id: "select", label: "Select", className: "col-select", sortable: false, fixed: true },
+  { id: "state", label: "State", className: "col-state", sortable: true, min: 96, max: 180 },
+  { id: "name", label: "Name", className: "col-name", sortable: true, min: 136, max: 320, grow: 1 },
+  { id: "image", label: "Image", className: "col-image", sortable: true, min: 120, max: 340, grow: 1, hide: 1 },
+  { id: "ports", label: "Ports", className: "col-ports", sortable: false, min: 96, max: 240, hide: 3 },
+  { id: "cpu", label: "CPU", className: "col-cpu", sortable: true, min: 64, hide: 4 },
+  { id: "memory", label: "Memory", className: "col-memory", sortable: true, min: 80, hide: 2 },
+  { id: "created", label: "Created", className: "col-created", sortable: true, min: 96, hide: 5 },
+  { id: "actions", label: "Actions", className: "col-actions", sortable: false, fixed: true },
 ];
 
 const stateRank: Record<Container["state"], number> = { running: 0, restarting: 1, paused: 2, created: 3, removing: 4, exited: 5, dead: 6, unknown: 7 };
@@ -106,7 +107,7 @@ function useContainerCommands() {
 function ContainerTable({
   label,
   containers,
-  columns,
+  layout,
   stats,
   commands,
   sort,
@@ -115,7 +116,7 @@ function ContainerTable({
 }: {
   label: string;
   containers: Container[];
-  columns: typeof columnOrder;
+  layout: ReturnType<typeof useColumnLayout<(typeof columnOrder)[number]>>;
   stats: (id: string) => ContainerStats | undefined;
   commands: ReturnType<typeof useContainerCommands>;
   sort: ReturnType<typeof useListState>["sort"];
@@ -124,8 +125,9 @@ function ContainerTable({
 }) {
   const [now] = useState(() => Date.now());
   const navigate = useNavigate();
+  const columns = layout.columns;
   return (
-    <div className="table-frame">
+    <TableFrame {...layout.containerProps}>
       <Table
         aria-label={label}
         className="table"
@@ -134,18 +136,18 @@ function ContainerTable({
         {...selection.tableProps(containers.map((c) => c.id))}
         onRowAction={(key) => navigate(`/containers/${encodeURIComponent(String(key))}`)}
       >
-        <TableHeader columns={columns}>
+        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
           {(col) =>
             col.id === "select" ? (
-              <SortableColumn id={col.id} className={col.className}>
+              <SortableColumn id={col.id} className={col.className} {...layout.columnProps(col.id)}>
                 <SelectCheckbox label={`Select all in ${label}`} />
               </SortableColumn>
             ) : col.id === "actions" ? (
-              <SortableColumn id={col.id} className={col.className}>
+              <SortableColumn id={col.id} className={col.className} {...layout.columnProps(col.id)}>
                 <span className="visually-hidden">{col.label}</span>
               </SortableColumn>
             ) : (
-              <SortableColumn id={col.id} className={col.className} allowsSorting={col.sortable} isRowHeader={col.id === "name"}>
+              <SortableColumn id={col.id} className={col.className} allowsSorting={col.sortable} isRowHeader={col.id === "name"} {...layout.columnProps(col.id)}>
                 {col.label}
               </SortableColumn>
             )
@@ -252,7 +254,7 @@ function ContainerTable({
           }}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   );
 }
 
@@ -289,13 +291,10 @@ export function ContainersPage() {
   const { notify } = useActivity();
   const list = useListState<ColumnId>({ sort: "state" });
   const { collapsed, toggle } = useCollapsed();
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const selection = useSelection((data ?? []).map((c) => c.id));
   const [bulkPending, setBulkPending] = useState<string | null>(null);
-
-  const columns = useMemo(() => columnOrder.filter((c) => width >= c.minWidth), [width]);
 
   const all = data ?? [];
   const running = all.filter((c) => c.state === "running").length;
@@ -342,7 +341,9 @@ export function ContainersPage() {
     if (ok) prune.mutate();
   };
 
-  const tableProps = { columns, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection };
+  const measured = useMemo(() => [visible, stats.find], [visible, stats.find]);
+  const layout = useColumnLayout("containers", columnOrder, measured, visible.map((c) => c.id).join(","));
+  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection };
 
   const bulk = async (verb: "start" | "stop" | "restart" | "remove") => {
     const chosen = all.filter((c) => selection.selected.has(c.id));
@@ -417,7 +418,7 @@ export function ContainersPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ display: "grid", gap: "var(--s5)", minWidth: 0 }}>
+      <div ref={layout.ref} style={{ display: "grid", gap: "var(--s5)", minWidth: 0 }}>
         {isPending ? (
           <SkeletonRows label="Loading containers" header />
         ) : error ? (

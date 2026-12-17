@@ -12,6 +12,7 @@ import { failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
+import { layoutColumns } from "../lib/columns";
 import { validateReference } from "../lib/ui";
 
 const line = (timestamp: string, text: string, stream: LogLine["stream"] = "stdout"): LogLine => ({ timestamp, text, stream });
@@ -266,5 +267,46 @@ describe("graph layout", () => {
   it("orders linked items by where their links sit", () => {
     const order = barycenterOrder(["x", "y", "z"], (i) => ({ x: [2], y: [0], z: [] })[i]!, (a, b) => a.localeCompare(b));
     expect(order).toEqual(["y", "x", "z"]);
+  });
+});
+
+describe("layoutColumns", () => {
+  const specs = [
+    { id: "select", fixed: true },
+    { id: "name", min: 120, max: 300, grow: 1 },
+    { id: "image", min: 100, max: 200, hide: 1 },
+    { id: "created", min: 90, hide: 2 },
+    { id: "actions", fixed: true },
+  ];
+  const natural = { select: 30, name: 140, image: 260, created: 95, actions: 78 };
+  const total = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + b, 0);
+
+  it("lets clipped values show in full before growing, and fills the frame exactly", () => {
+    const { widths } = layoutColumns(specs, natural, {}, 800);
+    expect(widths.image).toBe(260);
+    expect(widths.created).toBe(95);
+    expect(widths.name).toBe(800 - 30 - 260 - 95 - 78);
+    expect(total(widths)).toBe(800);
+  });
+
+  it("shrinks toward minimums, then hides the most expendable columns", () => {
+    const tight = layoutColumns(specs, natural, {}, 500);
+    expect(tight.visible.map((c) => c.id)).toEqual(["select", "name", "image", "created", "actions"]);
+    expect(total(tight.widths)).toBeLessThanOrEqual(500);
+    expect(tight.widths.image).toBeGreaterThanOrEqual(100);
+
+    const narrow = layoutColumns(specs, natural, {}, 400);
+    expect(narrow.visible.map((c) => c.id)).toEqual(["select", "name", "image", "actions"]);
+  });
+
+  it("keeps a dragged width and takes the difference from the growing column", () => {
+    const { widths } = layoutColumns(specs, natural, { created: 180 }, 800);
+    expect(widths.created).toBe(180);
+    expect(widths.name).toBe(800 - 30 - 260 - 180 - 78);
+  });
+
+  it("scales minimums with the text size", () => {
+    const { widths } = layoutColumns([{ id: "a", min: 100 }], {}, {}, Infinity, 1.25);
+    expect(widths.a).toBe(125);
   });
 });

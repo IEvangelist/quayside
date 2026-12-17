@@ -1291,6 +1291,14 @@ a.port:hover {
   overflow: hidden;
 }
 
+/* Columns wider than the frame (only when someone drags them so) scroll sideways. */
+.table-frame.react-aria-ResizableTableContainer {
+  contain: inline-size;
+  overflow-x: auto;
+  overflow-y: hidden;
+  --scroll-bg: var(--surface-2);
+}
+
 .table {
   width: 100%;
   border-collapse: separate;
@@ -1304,6 +1312,7 @@ a.port:hover {
 }
 
 .table .react-aria-Column {
+  position: relative;
   height: 2rem;
   padding: 0 var(--s3);
   border-bottom: 1px solid var(--line);
@@ -1326,6 +1335,77 @@ a.port:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* A wide, invisible grab strip on each column's trailing edge; its hairline shows while the header is hovered. */
+.column-resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -5px;
+  z-index: 2;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.column-resizer::after {
+  content: "";
+  position: absolute;
+  inset-block: 25%;
+  inset-inline-start: 4.5px;
+  width: 1px;
+  border-radius: 1px;
+  background: var(--line-strong, var(--line));
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out), inset var(--dur-1) var(--ease-out), background-color var(--dur-1);
+}
+
+.column-resizer-slot {
+  display: contents;
+}
+
+.react-aria-Column:last-child .column-resizer {
+  inset-inline-end: 0;
+}
+
+.react-aria-TableHeader:hover .column-resizer::after {
+  opacity: 1;
+}
+
+.column-resizer[data-hovered]::after,
+.column-resizer[data-resizing]::after,
+.column-resizer[data-focus-visible]::after {
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 2px;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.column-resizer[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 2px;
+}
+
+.table:has(.column-resizer[data-resizing]) {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Content measuring pass: columns take their natural width for one synchronous layout, then snap back. */
+.table[data-measuring] {
+  width: max-content !important;
+  table-layout: auto !important;
+}
+
+.table[data-measuring] :is(th, td) {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
 }
 
 .column-sort {
@@ -1408,50 +1488,6 @@ a.port:hover {
 
 .cell-actions .btn-quiet {
   color: var(--ink);
-}
-
-.col-state {
-  width: 9.5rem;
-}
-
-.col-image {
-  width: 24%;
-}
-
-.col-ports {
-  width: 11rem;
-}
-
-.col-cpu {
-  width: 5.25rem;
-}
-
-.col-memory {
-  width: 6.5rem;
-}
-
-.col-created {
-  width: 8.5rem;
-}
-
-.col-actions {
-  width: 4.75rem;
-}
-
-.col-size {
-  width: 7rem;
-}
-
-.col-id {
-  width: 9.5rem;
-}
-
-.col-flags {
-  width: 10rem;
-}
-
-.col-driver {
-  width: 7rem;
 }
 
 .row-enter {
@@ -3779,10 +3815,6 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-3);
 }
 
-.col-tag {
-  width: 7rem;
-}
-
 .tag-chip {
   display: inline-block;
   max-width: 100%;
@@ -3895,10 +3927,6 @@ button.files-crumb[data-focus-visible] {
 }
 
 /* ───────────── Selection ───────────── */
-
-.col-select {
-  width: 2.75rem;
-}
 
 .table .react-aria-Column.col-select,
 .table .react-aria-Cell:has(> .table-check) {
@@ -4712,12 +4740,7 @@ button.files-crumb[data-focus-visible] {
   min-width: 0;
 }
 
-.diag-col-operation {
-  width: auto;
-}
-
 .diag-col-stat {
-  width: 6.5rem;
   text-align: end !important;
 }
 
@@ -5936,18 +5959,6 @@ button.files-crumb[data-focus-visible] {
 
 /* ───────────── Builds ───────────── */
 
-.col-status {
-  width: 8.5rem;
-}
-
-.col-steps {
-  width: 12rem;
-}
-
-.col-duration {
-  width: 6.5rem;
-}
-
 .build-cell {
   display: grid;
   min-width: 0;
@@ -6269,10 +6280,6 @@ button.step-row[data-focus-visible] {
 
 .apps-page {
   position: relative;
-}
-
-.col-actions-wide {
-  width: 6.5rem;
 }
 
 .app-services {
@@ -6693,14 +6700,6 @@ button.step-row[data-focus-visible] {
 }
 
 /* ───────────── Security ───────────── */
-
-.col-sev {
-  width: 7rem;
-}
-
-.col-risk {
-  width: 16rem;
-}
 
 /* One hue per severity, used for pills, chips and counts alike. */
 [data-sev="critical"] { --sev: light-dark(#a40e26, #ff6b81); --sev-bg: light-dark(#ffe3e8, #4a1420); }

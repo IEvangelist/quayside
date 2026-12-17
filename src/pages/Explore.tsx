@@ -2,7 +2,7 @@ import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { BadgeCheck, Copy, Download, Ellipsis, ExternalLink, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
@@ -14,9 +14,18 @@ import { api, type HubTag, type SearchHit, type SearchSource } from "../lib/api"
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes } from "../lib/format";
-import { SortableColumn, useWidth } from "../lib/list";
+import { SortableColumn, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "tag", label: "Tag", className: "", min: 120, max: 360, grow: 1 },
+  { id: "updated", label: "Updated", className: "col-created", min: 96, hide: 2 },
+  { id: "size", label: "Size", className: "col-size", min: 72, hide: 1 },
+  { id: "platforms", label: "Platforms", className: "", min: 120, max: 420, grow: 1, hide: 3 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
 
 type Registry = SearchSource | "ghcr";
 
@@ -252,19 +261,9 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
   const { setActivityOpen } = useUi();
   const tags = useQuery({ queryKey: ["explore", "tags", name], queryFn: () => api.imageTags(name), staleTime: 60_000, retry: false });
   const [filter, setFilter] = useState("");
-  const [frameRef, width] = useWidth<HTMLDivElement>();
-  const columns = useMemo(
-    () =>
-      [
-        { id: "tag", label: "Tag", min: 0, className: "" },
-        { id: "updated", label: "Updated", min: 520, className: "col-created" },
-        { id: "size", label: "Size", min: 420, className: "col-size" },
-        { id: "platforms", label: "Platforms", min: 760, className: "" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
   const shown = (tags.data ?? []).filter((t) => !filter || t.name.toLowerCase().includes(filter.toLowerCase()));
+  const layout = useColumnLayout("explore-tags", TAG_COLUMNS, shown);
+  const columns = layout.columns;
   const ref = (t: HubTag) => `${display(name)}:${t.name}`;
 
   if (tags.isPending) return <SkeletonRows rows={6} label="Loading tags" />;
@@ -278,11 +277,11 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
       {shown.length === 0 ? (
         <NoResults what="tags" query={filter} onClear={() => setFilter("")} />
       ) : (
-      <div ref={frameRef} className="table-frame">
+      <TableFrame ref={layout.ref} {...layout.containerProps}>
         <Table aria-label={`Tags for ${display(name)}`} className="table" onRowAction={(key) => (pull(engine, `${display(name)}:${key}`), setActivityOpen(true))}>
-          <TableHeader columns={columns}>
+          <TableHeader columns={columns} dependencies={[layout.columnProps]}>
             {(col) => (
-              <SortableColumn id={col.id} className={col.className} allowsSorting={false} isRowHeader={col.id === "tag"}>
+              <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "tag"}>
                 {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
               </SortableColumn>
             )}
@@ -353,7 +352,7 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
             )}
           </TableBody>
         </Table>
-      </div>
+      </TableFrame>
       )}
     </div>
   );

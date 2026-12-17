@@ -1,6 +1,17 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Minus } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Checkbox, Column, type ColumnProps, type Selection, type SortDescriptor } from "react-aria-components";
+import { forwardRef, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  Checkbox,
+  Column,
+  ColumnResizer,
+  ResizableTableContainer,
+  TableStateContext,
+  type ColumnProps,
+  type Key,
+  type ResizableTableContainerProps,
+  type Selection,
+  type SortDescriptor,
+} from "react-aria-components";
 import { useSearchParams } from "react-router";
 
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
@@ -63,44 +74,70 @@ export function matches(query: string, ...fields: (string | null | undefined)[])
   return fields.some((f) => f?.toLowerCase().includes(q));
 }
 
-export function SortableColumn({ children, className, ...props }: ColumnProps & { children: ReactNode; className?: string }) {
+export function SortableColumn({
+  children,
+  className,
+  resizable,
+  onResetWidth,
+  ...props
+}: ColumnProps & { children: ReactNode; className?: string; resizable?: boolean; onResetWidth?: () => void }) {
   return (
     <Column {...props} className={`react-aria-Column ${className ?? ""}`}>
       {({ allowsSorting, sortDirection }) => (
-        <span className="column-head">
-          {children}
-          {allowsSorting &&
-            (sortDirection === "descending" ? (
-              <ArrowDown className="column-sort" size={12} aria-hidden="true" />
-            ) : sortDirection === "ascending" ? (
-              <ArrowUp className="column-sort" size={12} aria-hidden="true" />
-            ) : (
-              <ArrowUpDown className="column-sort" size={12} aria-hidden="true" />
-            ))}
-        </span>
+        <>
+          <span className="column-head">
+            {children}
+            {allowsSorting &&
+              (sortDirection === "descending" ? (
+                <ArrowDown className="column-sort" size={12} aria-hidden="true" />
+              ) : sortDirection === "ascending" ? (
+                <ArrowUp className="column-sort" size={12} aria-hidden="true" />
+              ) : (
+                <ArrowUpDown className="column-sort" size={12} aria-hidden="true" />
+              ))}
+          </span>
+          {resizable && (
+            <ResizerSlot columnKey={props.id} sortable={allowsSorting}>
+              <ColumnResizer
+                className="column-resizer"
+                aria-label={typeof children === "string" ? `Resize ${children}` : "Resize column"}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  onResetWidth?.();
+                }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            </ResizerSlot>
+          )}
+        </>
       )}
     </Column>
   );
 }
 
-/** Measures an element's inline size so tables can drop low-priority columns instead of overflowing. */
-export function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(Number.POSITIVE_INFINITY);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.getBoundingClientRect().width);
-  }, []);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
+/** Keyboard focus on a header lands on its resizer, where Enter starts resizing; Space sorts instead. */
+function ResizerSlot({ columnKey, sortable, children }: { columnKey: Key | undefined; sortable: boolean; children: ReactNode }) {
+  const table = useContext(TableStateContext);
+  return (
+    <span
+      className="column-resizer-slot"
+      onKeyDownCapture={(e) => {
+        if (e.key === " " && sortable && columnKey != null && table) {
+          e.preventDefault();
+          e.stopPropagation();
+          table.sort(columnKey);
+        }
+      }}
+    >
+      {children}
+    </span>
+  );
 }
+
+/** The bordered frame around a table; resizable so its columns can be dragged. */
+export const TableFrame = forwardRef<HTMLDivElement, ResizableTableContainerProps & { className?: string }>(function TableFrame({ className, ...props }, ref) {
+  return <ResizableTableContainer ref={ref} {...props} className={`table-frame ${className ?? ""}`} />;
+});
 
 /**
  * A selection shared by several tables (Compose bays render one table each). Keys that leave the

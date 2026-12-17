@@ -10,9 +10,18 @@ import { ActionMenu, Button, EmptyState, SearchFilter } from "../components/ui";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "image", label: "Image", className: "", min: 160, max: 400, grow: 1 },
+  { id: "risk", label: "Vulnerabilities", className: "col-risk", min: 160, max: 320 },
+  { id: "scanned", label: "Scanned", className: "col-created", min: 96, hide: 1 },
+  { id: "size", label: "Size", className: "col-size", min: 72, hide: 2 },
+  { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
+];
 
 /** A ranking key: critical first, then high, medium, low; unscanned last. */
 const risk = (r: ScanReport | undefined) => (r ? r.summary.critical * 1e9 + r.summary.high * 1e6 + r.summary.medium * 1e3 + r.summary.low : -1);
@@ -26,7 +35,6 @@ export function SecurityPage() {
   const reports = useQuery({ queryKey: [engine, "security"], queryFn: () => api.securityReports(engine), staleTime: 0 });
   const { scan, scanning } = useSecurityActions();
   const list = useListState<"image" | "risk" | "scanned" | "size">({ sort: "risk", direction: "descending" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const canScan = !!scanners.data?.length;
 
   const rows = useMemo(() => {
@@ -60,22 +68,12 @@ export function SecurityPage() {
     { critical: 0, high: 0, medium: 0, low: 0, unknown: 0, fixable: 0 },
   );
 
-  const columns = useMemo(
-    () =>
-      [
-        { id: "image", label: "Image", min: 0, className: "" },
-        { id: "risk", label: "Vulnerabilities", min: 0, className: "col-risk" },
-        { id: "scanned", label: "Scanned", min: 620, className: "col-created" },
-        { id: "size", label: "Size", min: 760, className: "col-size" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions-wide" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
-
   const scanAll = () => {
     for (const r of rows) if (!scanning(r.reference)) scan(r.reference, r.image.id);
   };
 
+  const layout = useColumnLayout("security", SECURITY_COLUMNS, visible);
+  const columns = layout.columns;
   return (
     <div className="page">
       <header className="page-header">
@@ -109,7 +107,7 @@ export function SecurityPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="images"
           isPending={images.isPending}
@@ -126,7 +124,7 @@ export function SecurityPage() {
             </EmptyState>
           }
         >
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table
               aria-label="Images and their vulnerabilities"
               className="table"
@@ -134,9 +132,9 @@ export function SecurityPage() {
               onSortChange={list.setSort}
               onRowAction={(key) => navigate(`/images/${encodeURIComponent(String(key))}?tab=security`)}
             >
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "image"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "image"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                 )}
@@ -211,7 +209,7 @@ export function SecurityPage() {
                 }}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </ListStates>
       </div>
     </div>

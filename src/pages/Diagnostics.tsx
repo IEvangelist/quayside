@@ -32,8 +32,14 @@ import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
 import { useUi } from "../lib/ui";
 import { formatCount, formatDateTime, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy } from "../lib/list";
+import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
 import { Section } from "../components/Section";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const PERF_COLUMNS: ColumnSpec[] = [
+  { id: "operation", min: 200, max: 520, grow: 1 },
+  ...["count", "failed", "median", "p95", "slowest"].map((id) => ({ id, min: 64, max: 140 })),
+];
 
 const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
   command: { label: "Engine", icon: SquareTerminal },
@@ -180,6 +186,7 @@ function Performance({ calls }: { calls: Call[] }) {
       }),
     [stats, sort],
   );
+  const layout = useColumnLayout("diagnostics-performance", PERF_COLUMNS, rows);
 
   return (
     <Section
@@ -193,25 +200,25 @@ function Performance({ calls }: { calls: Call[] }) {
       {rows.length === 0 ? (
         <p className="summary-empty">Timings appear here as Berth works.</p>
       ) : (
-        <div className="table-frame diag-perf">
+        <TableFrame ref={layout.ref} className="diag-perf" {...layout.containerProps}>
           <Table aria-labelledby="diag-perf" className="table" sortDescriptor={sort} onSortChange={setSort}>
             <TableHeader>
-              <SortableColumn id="operation" isRowHeader className="diag-col-operation">
+              <SortableColumn id="operation" isRowHeader {...layout.columnProps("operation")} className="diag-col-operation">
                 Operation
               </SortableColumn>
-              <SortableColumn id="count" className="diag-col-stat">
+              <SortableColumn id="count" {...layout.columnProps("count")} className="diag-col-stat">
                 Calls
               </SortableColumn>
-              <SortableColumn id="failed" className="diag-col-stat">
+              <SortableColumn id="failed" {...layout.columnProps("failed")} className="diag-col-stat">
                 Failed
               </SortableColumn>
-              <SortableColumn id="median" className="diag-col-stat">
+              <SortableColumn id="median" {...layout.columnProps("median")} className="diag-col-stat">
                 Median
               </SortableColumn>
-              <SortableColumn id="p95" className="diag-col-stat">
+              <SortableColumn id="p95" {...layout.columnProps("p95")} className="diag-col-stat">
                 95th pct
               </SortableColumn>
-              <SortableColumn id="slowest" className="diag-col-stat">
+              <SortableColumn id="slowest" {...layout.columnProps("slowest")} className="diag-col-stat">
                 Slowest
               </SortableColumn>
             </TableHeader>
@@ -244,7 +251,7 @@ function Performance({ calls }: { calls: Call[] }) {
               }}
             </TableBody>
           </Table>
-        </div>
+        </TableFrame>
       )}
     </Section>
   );

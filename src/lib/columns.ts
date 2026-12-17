@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ResizableTableContainerProps } from "react-aria-components";
+
+type ResizeMap = Parameters<NonNullable<ResizableTableContainerProps["onResize"]>>[0];
+
+/**
+ * How a column sizes itself. Widths are in CSS pixels at a 16px root and scale with the text size.
+ * - `min`: never narrower than this (also the width a column needs before it's worth showing).
+ * - `max`: content fitting stops here; longer values truncate unless there's room to spare.
+ * - `grow`: share of leftover space once every column fits its content.
+ * - `fixed`: sized to its content and not resizable (checkboxes, row actions).
+ * - `hide`: when space runs out, columns hide in descending `hide` order. Omit to always show.
+ */
+export type ColumnSpec = { id: string; min?: number; max?: number; grow?: number; fixed?: boolean; hide?: number };
+
+const DEFAULT_MIN = 64;
+
+export function layoutColumns<T extends ColumnSpec>(
+  specs: readonly T[],
+  natural: Readonly<Record<string, number | undefined>>,
+  overrides: Readonly<Record<string, number | undefined>>,
+  available: number,
+  scale = 1,
+): { visible: T[]; widths: Record<string, number> } {
+  const min = (c: T) => (c.fixed ? (natural[c.id] ?? (c.min ?? 40) * scale) : (c.min ?? DEFAULT_MIN) * scale);
+  const userSet = (c: T) => !c.fixed && overrides[c.id] != null;
+  const base = (c: T) => (userSet(c) ? Math.max(min(c), overrides[c.id]!) : min(c));
+
+  let visible = [...specs];
+  const sum = (f: (c: T) => number) => visible.reduce((n, c) => n + f(c), 0);
+  while (sum(base) > available) {
+    const next = visible.filter((c) => c.hide != null).sort((a, b) => b.hide! - a.hide!)[0];
+    if (!next) break;
+    visible = visible.filter((c) => c !== next);
+  }
+
+  const widths: Record<string, number> = {};
+  const fit = (c: T) => Math.max(min(c), natural[c.id] ?? min(c));
+  for (const c of visible) {
+    widths[c.id] = c.fixed ? min(c) : userSet(c) ? base(c) : Math.min(fit(c), Math.max(min(c), (c.max ?? Infinity) * scale));
+  }
+
+  const total = () => visible.reduce((n, c) => n + widths[c.id], 0);
+  const flexible = visible.filter((c) => !c.fixed && !userSet(c));
+
+  if (Number.isFinite(available) && total() > available) {
+    // Too wide: shrink each flexible column toward its minimum, in proportion to how much it has to give.
+    const deficit = total() - available;
+    const slack = flexible.map((c) => widths[c.id] - min(c));
+    const room = slack.reduce((a, b) => a + b, 0);
+    if (room > 0) flexible.forEach((c, i) => (widths[c.id] -= Math.min(slack[i], (deficit * slack[i]) / room)));
+  } else if (Number.isFinite(available)) {
+    // Room to spare: first let clipped values show in full, then hand the rest to the growing columns.
+    let extra = available - total();
+    const clipped = flexible.map((c) => Math.max(0, fit(c) - widths[c.id]));
+    const wanted = clipped.reduce((a, b) => a + b, 0);
+    if (wanted > 0) {
+      const give = Math.min(extra, wanted);
+      flexible.forEach((c, i) => (widths[c.id] += (give * clipped[i]) / wanted));
+      extra -= give;
+    }
+    const growers = visible.filter((c) => !c.fixed && c.grow);
+    const weight = growers.reduce((n, c) => n + c.grow!, 0);
+    if (extra > 0 && weight > 0) growers.forEach((c) => (widths[c.id] += (extra * c.grow!) / weight));
+  }
+
+  // Whole pixels, never wider than the frame (a stray half pixel would summon a scrollbar).
+  let spare = Number.isFinite(available) ? available : Infinity;
+  for (const c of visible) {
+    widths[c.id] = Math.floor(widths[c.id]);
+    spare -= widths[c.id];
+  }
+  const filler = visible.find((c) => !c.fixed && c.grow);
+  if (filler && spare > 0 && spare < visible.length) widths[filler.id] += spare;
+
+  return { visible, widths };
+}
+
+const STORE = "berth.columnWidths.v1";
+
+function loadOverrides(table: string): Record<string, number> {
+  try {
+    return (JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, Record<string, number>>)[table] ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function saveOverrides(table: string, widths: Record<string, number>) {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, Record<string, number>>;
+    if (Object.keys(widths).length) all[table] = widths;
+    else delete all[table];
+    localStorage.setItem(STORE, JSON.stringify(all));
+  } catch {
+    // Storage is a nicety; widths still work for this session.
+  }
+}
+
+const sameNumbers = (a: Record<string, number>, b: Record<string, number>) => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+/** Bumps whenever text size, fonts or density change, since all of them change how wide content renders. */
+function useAppearanceVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setVersion((v) => v + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-density"] });
+    void document.fonts?.ready.then(() => setVersion((v) => v + 1));
+    return () => observer.disconnect();
+  }, []);
+  return version;
+}
+
+/**
+ * Column widths that fit their content, fill the frame, hide low-priority columns when space runs
+ * out, and remember what the user dragged. Attach `ref` to the table frame, or to an element that
+ * wraps several frames sharing one layout (Compose groups on the Containers page).
+ *
+ * `content` should change whenever rendered values might (pass the rows). When `rows` is given and
+ * unchanged, columns only ever widen, so live numbers don't make the layout twitch.
+ */
+export function useColumnLayout<T extends ColumnSpec>(table: string, specs: readonly T[], content: unknown, rows?: string) {
+  // A callback ref: frames often appear only once data loads, and observers must follow them.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
+  ref.current = root;
+  const [available, setAvailable] = useState(Number.POSITIVE_INFINITY);
+  const [scale, setScale] = useState(1);
+  const [natural, setNatural] = useState<Record<string, number>>({});
+  const [overrides, setOverrides] = useState<Record<string, number>>(() => loadOverrides(table));
+  const version = useAppearanceVersion();
+  const lastRows = useRef<string | undefined>(undefined);
+
+  const { visible, widths } = useMemo(() => layoutColumns(specs, natural, overrides, available, scale), [specs, natural, overrides, available, scale]);
+  const visibleKey = visible.map((c) => c.id).join(",");
+  const widthsRef = useRef(widths);
+  widthsRef.current = widths;
+
+  useLayoutEffect(() => {
+    if (!root) return;
+    const read = () => readAvailable(root);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [root]);
+
+  const readAvailable = (root: HTMLElement) => {
+    const frames = root.matches(".table-frame") ? [root] : [...root.querySelectorAll<HTMLElement>(".table-frame")];
+    if (frames.length) setAvailable(Math.min(...frames.map((f) => f.clientWidth)));
+  };
+
+  const measure = useRef(() => {});
+  measure.current = () => {
+    const root = ref.current;
+    if (!root) return;
+    const tables = [...root.querySelectorAll<HTMLTableElement>("table.table")];
+    if (tables.length === 0) return;
+    const known = new Set(specs.map((c) => c.id));
+    const measured: Record<string, number> = {};
+    for (const t of tables) t.setAttribute("data-measuring", "");
+    for (const t of tables) {
+      for (const th of t.querySelectorAll<HTMLElement>(":scope > thead > tr > th[data-key]")) {
+        const id = th.dataset.key!;
+        if (known.has(id)) measured[id] = Math.max(measured[id] ?? 0, Math.ceil(th.getBoundingClientRect().width));
+      }
+    }
+    for (const t of tables) t.removeAttribute("data-measuring");
+
+    const keep = rows !== undefined && rows === lastRows.current;
+    lastRows.current = rows;
+    setNatural((prev) => {
+      // Hidden columns keep their last width so they come back the size they left.
+      const next = { ...prev };
+      for (const [id, w] of Object.entries(measured)) next[id] = keep ? Math.max(prev[id] ?? 0, w) : w;
+      return sameNumbers(prev, next) ? prev : next;
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (!root) return;
+    setScale(parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
+    readAvailable(root);
+    measure.current();
+  }, [root, content, visibleKey, version, rows]);
+
+  // Tables render their cells a beat after their data arrives, and live values change text without
+  // a React update here; both show up as DOM mutations.
+  useEffect(() => {
+    if (!root) return;
+    const observer = new MutationObserver(() => {
+      readAvailable(root);
+      measure.current();
+    });
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [root]);
+
+  const overridesRef = useRef(overrides);
+  overridesRef.current = overrides;
+
+  const onResize = useCallback((map: ResizeMap) => {
+    for (const [key, size] of map) {
+      const id = String(key);
+      const current = widthsRef.current[id];
+      if (typeof size === "number" && current != null && Math.abs(size - current) > 0.5) {
+        setOverrides((o) => ({ ...o, [id]: Math.round(size) }));
+        return;
+      }
+    }
+  }, []);
+  const onResizeEnd = useCallback(() => saveOverrides(table, overridesRef.current), [table]);
+
+  const reset = useCallback(
+    (id: string) =>
+      setOverrides((o) => {
+        if (o[id] == null) return o;
+        const { [id]: _gone, ...rest } = o;
+        saveOverrides(table, rest);
+        return rest;
+      }),
+    [table],
+  );
+
+  const columnProps = useCallback(
+    (id: string) => {
+      const spec = specs.find((c) => c.id === id);
+      const width = widths[id];
+      if (!spec || width == null) return {};
+      if (spec.fixed) return { width, minWidth: width, maxWidth: width };
+      return { width, minWidth: Math.round((spec.min ?? DEFAULT_MIN) * scale), resizable: true as const, onResetWidth: () => reset(id) };
+    },
+    [specs, widths, scale, reset],
+  );
+
+  return { ref: setRoot, columns: visible, columnProps, containerProps: { onResize, onResizeEnd }, reset };
+}

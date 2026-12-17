@@ -36,8 +36,23 @@ import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "services", label: "Services", className: "", min: 140, max: 480, grow: 1, hide: 1 },
+  { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
+];
+
+const SERVICE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "Service", className: "", min: 120, max: 280, grow: 1 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "image", label: "Image", className: "", min: 120, max: 360, grow: 1, hide: 2 },
+  { id: "ports", label: "Ports", className: "col-ports", min: 96, max: 260, hide: 1 },
+];
 
 const NOT_STARTED: LampSpec = { tone: "idle", label: "Not started", icon: CircleDashed };
 
@@ -162,19 +177,7 @@ export function AppsPage() {
   const actions = useAppActions();
   const all = data ?? [];
   const list = useListState<"name" | "status" | "services">({ sort: "name" });
-  const [frameRef, width] = useWidth<HTMLDivElement>();
   const dragging = useFileDrop((path) => void actions.openFile(path));
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "App", min: 0, className: "" },
-        { id: "status", label: "Status", min: 0, className: "col-status" },
-        { id: "services", label: "Services", min: 640, className: "" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions-wide" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
 
   const visible = useMemo(
     () =>
@@ -186,6 +189,8 @@ export function AppsPage() {
     [all, list.query, list.sort],
   );
 
+  const layout = useColumnLayout("apps", APP_COLUMNS, visible);
+  const columns = layout.columns;
   return (
     <div className="page apps-page">
       {dragging && (
@@ -215,7 +220,7 @@ export function AppsPage() {
         </div>
       )}
 
-      <div ref={frameRef} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
           noun="apps"
           isPending={isPending}
@@ -240,11 +245,11 @@ export function AppsPage() {
             </EmptyState>
           }
         >
-          <div className="table-frame">
+          <TableFrame {...layout.containerProps}>
             <Table aria-label="Apps" className="table apps-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/apps/${encodeURIComponent(String(key))}`)}>
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                 )}
@@ -338,7 +343,7 @@ export function AppsPage() {
                 }}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
         </ListStates>
       </div>
     </div>
@@ -475,19 +480,10 @@ function AppLogs({ services }: { services: AppService[] }) {
 
 function ServicesTable({ app, project }: { app: AppSummary; project: ComposeProject | undefined }) {
   const navigate = useNavigate();
-  const [frameRef, width] = useWidth<HTMLDivElement>();
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "Service", min: 0, className: "" },
-        { id: "status", label: "Status", min: 0, className: "col-status" },
-        { id: "image", label: "Image", min: 620, className: "" },
-        { id: "ports", label: "Ports", min: 460, className: "col-ports" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
+  const layout = useColumnLayout("app-services", SERVICE_COLUMNS, app.services);
+  const columns = layout.columns;
   return (
-    <div ref={frameRef} className="table-frame">
+    <TableFrame ref={layout.ref} {...layout.containerProps}>
       <Table
         aria-label={`Services in ${app.name}`}
         className="table"
@@ -496,9 +492,9 @@ function ServicesTable({ app, project }: { app: AppSummary; project: ComposeProj
           if (s?.containerId) navigate(`/containers/${encodeURIComponent(s.containerId)}`);
         }}
       >
-        <TableHeader columns={columns}>
+        <TableHeader columns={columns} dependencies={[layout.columnProps]}>
           {(col) => (
-            <SortableColumn id={col.id} className={col.className} allowsSorting={false} isRowHeader={col.id === "name"}>
+            <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={false} isRowHeader={col.id === "name"}>
               {col.label}
             </SortableColumn>
           )}
@@ -562,7 +558,7 @@ function ServicesTable({ app, project }: { app: AppSummary; project: ComposeProj
           }}
         </TableBody>
       </Table>
-    </div>
+    </TableFrame>
   );
 }
 

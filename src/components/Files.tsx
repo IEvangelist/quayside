@@ -24,10 +24,19 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, useWidth } from "../lib/list";
+import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { FilePreview } from "./FilePreview";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows } from "./ui";
+import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+
+const FILE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "name", label: "Name", className: "", min: 160, max: 480, grow: 1 },
+  { id: "size", label: "Size", className: "col-size", min: 64, hide: 1 },
+  { id: "modified", label: "Modified", className: "col-created", min: 96, hide: 2 },
+  { id: "mode", label: "Access", className: "col-access", min: 96, max: 220, hide: 3 },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
+];
 
 function join(dir: string, name: string) {
   return dir === "/" ? `/${name}` : `${dir}/${name}`;
@@ -206,7 +215,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const list = useListState<"name" | "size" | "modified" | "mode">({ sort: "name" });
   const [filter, setFilter] = useState("");
   useEffect(() => setFilter(""), [path]);
-  const [frameRef, width] = useWidth<HTMLDivElement>();
+  const frameRef = useRef<HTMLDivElement>(null);
   const entries = useMemo(() => {
     const sorted = sortBy(
       (files.data ?? []).filter((e) => matches(filter, e.name)),
@@ -258,18 +267,6 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     attempt(0);
     return () => cancelAnimationFrame(frame);
   }, [path, selected, files.data, entries]);
-
-  const columns = useMemo(
-    () =>
-      [
-        { id: "name", label: "Name", min: 0, className: "" },
-        { id: "size", label: "Size", min: 420, className: "col-size" },
-        { id: "modified", label: "Modified", min: 560, className: "col-created" },
-        { id: "mode", label: "Access", min: 720, className: "col-access" },
-        { id: "actions", label: "Actions", min: 0, className: "col-actions" },
-      ].filter((c) => width >= c.min),
-    [width],
-  );
 
   const transfer = async (label: string, work: () => Promise<void>) => {
     setBusy(label);
@@ -401,6 +398,8 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const current = crumbs.at(-1)?.path ?? "/";
   const folderCount = entries.filter((e) => e.isDir).length;
   const viewingFile = selected !== null && (openEntry !== undefined || files.isPending);
+  const layout = useColumnLayout("files", FILE_COLUMNS, entries);
+  const columns = layout.columns;
   return (
     <div className="files explorer" ref={frameRef} tabIndex={-1} data-view={viewingFile ? "file" : "folder"}>
       <div className="files-toolbar">
@@ -544,14 +543,14 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
           )
         ) : (
           <div className="explorer-list" ref={listRef}>
-          <div className="table-frame">
+          <TableFrame ref={layout.ref} {...layout.containerProps}>
             <Table aria-label={`Contents of ${path}`} className="table files-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => {
               const entry = entries.find((e) => e.name === key);
               if (entry) activate(entry);
             }}>
-              <TableHeader columns={columns}>
+              <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
-                  <SortableColumn id={col.id} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
                     {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
                   </SortableColumn>
                 )}
@@ -629,7 +628,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                 }}
               </TableBody>
             </Table>
-          </div>
+          </TableFrame>
           </div>
         )}
       </div>
