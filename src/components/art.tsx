@@ -54,36 +54,37 @@ export function GitHubMark({ size = 16, ...props }: React.SVGProps<SVGSVGElement
   );
 }
 
+/**
+ * Each engine's official mark, so people recognize it at a glance. Docker's is its 2025 symbol in
+ * an approved colorway (Ether on light surfaces, Zero on dark); Podman's is the circular mark from
+ * containers/common (Apache-2.0); WSL's is the icon from microsoft/WSL (MIT). Marks are never
+ * recolored or distorted; see public/brands/NOTICE.md.
+ */
 export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman"; size?: number }) {
-  const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  const box = { width: size, height: size };
   switch (kind) {
-    case "wslc":
-      // A container inside a window frame.
-      return (
-        <svg {...common}>
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <path d="M3 8h18" />
-          <rect x="7" y="11.5" width="10" height="6" rx="0.5" />
-          <path d="M10.5 11.5v6M13.5 11.5v6" />
-        </svg>
-      );
     case "docker":
-      // A whale carrying containers.
       return (
-        <svg {...common}>
-          <path d="M2 13h17.5c1.4 0 2.3-.7 2.8-1.8-1-.3-1.7-1.1-1.7-2.2-1.2.5-1.9 1.5-2.1 2.8" />
-          <path d="M2 13c.4 4.6 3.8 7.5 9.3 7.5 4.8 0 8.1-2.5 9.4-7" />
-          <path d="M4.5 13V9H8v4M8 13V9h3.5v4M11.5 13V9H15v4M8 9V5h3.5v4" />
-        </svg>
+        <span className="engine-logo" data-engine="docker" style={box} aria-hidden="true">
+          <svg viewBox="0 0 1251.74 754.67" width="100%" xmlns="http://www.w3.org/2000/svg">
+            <path
+              fill="var(--docker-mark)"
+              d="m1077.76 0c-75.81 0-137.27 61.46-137.27 137.27-.01-75.81-61.47-137.27-137.28-137.27h-173.98v110.51c0 84.77 68.72 153.49 153.49 153.49h86.97v82.26h-84.37c-131.59 0-238.28-106.66-238.28-238.25v-108.01h-323.58c-123.42 0-223.46 100.03-223.46 223.43v307.8c0 123.4 100.04 223.43 223.46 223.43h561.87c123.42 0 223.46-100.03 223.46-223.43v-267.23h89.46c84.77 0 153.49-68.72 153.49-153.49v-110.51z"
+            />
+          </svg>
+        </span>
       );
     case "podman":
-      // A pod: containers held together in a rounded shell.
       return (
-        <svg {...common}>
-          <rect x="2.5" y="5" width="19" height="14" rx="7" />
-          <rect x="6.5" y="9" width="4" height="6" rx="0.5" />
-          <rect x="13.5" y="9" width="4" height="6" rx="0.5" />
-        </svg>
+        <span className="engine-logo" data-engine="podman" style={box} aria-hidden="true">
+          <img src="/brands/podman.png" alt="" draggable={false} />
+        </span>
+      );
+    case "wslc":
+      return (
+        <span className="engine-logo" data-engine="wslc" style={box} aria-hidden="true">
+          <img src="/brands/wsl.png" alt="" draggable={false} />
+        </span>
       );
   }
 }

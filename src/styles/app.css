@@ -596,7 +596,7 @@ textarea {
 .engine-list {
   display: grid;
   gap: var(--s1);
-  width: min(23rem, 90vw);
+  width: min(30rem, calc(100vw - 2rem));
   padding: var(--s2);
 }
 
@@ -615,6 +615,11 @@ textarea {
 
 .engine-option-name {
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.engine-option-name .subtle {
+  white-space: nowrap;
 }
 
 .engine-option-detail {
@@ -1462,6 +1467,11 @@ a.port:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
+}
+
+/* The engine switcher lists three engines with sentences; it needs more room than a menu. */
+.popover:has(> .engine-list) {
+  max-width: calc(100vw - 2rem);
 }
 
 .popover[data-entering] {
@@ -3681,10 +3691,10 @@ button.files-crumb[data-focus-visible] {
   display: inline-flex;
 }
 
-.engine-plate-glyph {
+.engine-mark {
   position: relative;
-  display: none;
-  color: var(--ink-2);
+  display: inline-grid;
+  flex: none;
 }
 
 .engine-plate-badge {
@@ -3721,16 +3731,17 @@ button.files-crumb[data-focus-visible] {
   padding: 0;
 }
 
-:root[data-sidebar="rail"] .engine-plate:has(.engine-plate-glyph) :is(.engine-plate-lamp, .engine-plate > svg) {
+:root[data-sidebar="rail"] .engine-plate > svg {
   display: none;
 }
 
-:root[data-sidebar="rail"] .engine-plate-glyph {
-  display: inline-flex;
+.engine-mark .engine-plate-badge {
+  top: -2px;
+  right: -3px;
 }
 
-:root[data-sidebar="rail"] .engine-plate[data-hovered] .engine-plate-glyph {
-  color: var(--ink);
+.engine-option .engine-mark {
+  margin-top: 1px;
 }
 
 @media (forced-colors: active) {
@@ -4993,4 +5004,26 @@ button.files-crumb[data-focus-visible] {
 .connection-bar-actions {
   display: flex;
   gap: var(--s2);
+}
+
+/* ───────────── Engine logos ───────────── */
+
+.engine-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.engine-logo :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+@media (forced-colors: active) {
+  .engine-logo[data-engine="docker"] path {
+    fill: CanvasText;
+  }
 }

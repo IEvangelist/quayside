@@ -111,6 +111,16 @@ export function EngineAction({ info, isCurrent, onDone }: { info: EngineInfo; is
   }
 }
 
+/** An engine's logo with a small status badge in its corner. */
+export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; tone: string; size: number }) {
+  return (
+    <span className="engine-mark" aria-hidden="true">
+      <EngineGlyph kind={kind} size={size} />
+      <span className="engine-plate-badge" data-tone={tone} />
+    </span>
+  );
+}
+
 export function EngineSwitcher() {
   const { engines, active, activeInfo, connected, refresh } = useEngine();
   const lamp = engineLamp(activeInfo?.state, connected);
@@ -124,13 +134,11 @@ export function EngineSwitcher() {
         data-label={`${activeInfo?.displayName ?? "No engine"} · ${lamp.label}`}
         aria-label={`Engine: ${activeInfo?.displayName ?? "none"}, ${lamp.label}. Change engine`}
       >
-        <span className="engine-plate-lamp">
-          <Lamp spec={lamp} hideLabel size={12} />
-        </span>
-        {activeInfo && (
-          <span className="engine-plate-glyph" aria-hidden="true">
-            <EngineGlyph kind={activeInfo.kind} size={18} />
-            <span className="engine-plate-badge" data-tone={lamp.tone} />
+        {activeInfo ? (
+          <EngineMark kind={activeInfo.kind} tone={lamp.tone} size={22} />
+        ) : (
+          <span className="engine-plate-lamp">
+            <Lamp spec={lamp} hideLabel size={12} />
           </span>
         )}
         <span className="engine-plate-text">
@@ -175,7 +183,7 @@ export function EngineSwitcher() {
 function EngineRow({ info, isCurrent, connected, onDone }: { info: EngineInfo; isCurrent: boolean; connected: boolean; onDone: () => void }) {
   return (
     <div className="engine-option" data-current={isCurrent || undefined}>
-      <Lamp spec={engineLamp(info.state, isCurrent ? connected : true)} hideLabel />
+      <EngineMark kind={info.kind} tone={engineLamp(info.state, isCurrent ? connected : true).tone} size={20} />
       <span className="engine-option-name">
         {info.displayName} <span className="subtle" style={{ fontWeight: 400 }}>· {engineLamp(info.state, isCurrent ? connected : true).label}</span>
       </span>

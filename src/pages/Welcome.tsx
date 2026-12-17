@@ -4,6 +4,7 @@ import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
 import { useEngine } from "../lib/engine";
+import { EngineGlyph } from "../components/art";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
@@ -43,8 +44,11 @@ export function WelcomePage() {
               ))
             : engines.map((info) => (
                 <section key={info.kind} className="engine-card" aria-labelledby={`engine-${info.kind}`}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--s3)" }}>
-                    <h2 id={`engine-${info.kind}`}>{info.displayName}</h2>
+                  <div style={{ display: "flex", alignItems: "center", gap: "var(--s3)" }}>
+                    <EngineGlyph kind={info.kind} size={32} />
+                    <h2 id={`engine-${info.kind}`} style={{ marginRight: "auto" }}>
+                      {info.displayName}
+                    </h2>
                     <Lamp spec={engineLamp(info.state)} />
                   </div>
                   <p className="engine-card-body">{about[info.kind]}</p>

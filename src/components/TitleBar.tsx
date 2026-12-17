@@ -1,17 +1,49 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
+import { Bug, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, Tooltip, TooltipTrigger } from "react-aria-components";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePreferences, useReducedMotion, type Theme } from "../lib/preferences";
+import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { BrandMark, GitHubMark } from "./art";
 import { IconButton, Kbd } from "./ui";
 
 /** The project's home. The repository doesn't exist yet; this is where it will live. */
 export const REPO_URL = "https://github.com/IEvangelist/berth";
+
+/** Opens a new issue with the environment already filled in, so reports arrive with context. */
+function ReportBug() {
+  const { activeInfo } = useEngine();
+  return (
+    <IconButton
+      label="Report a bug"
+      tooltip="Report a bug on GitHub"
+      icon={Bug}
+      onPress={async () => {
+        const version = await getVersion().catch(() => "unknown");
+        const engine = activeInfo ? `${activeInfo.displayName}${"version" in activeInfo.state && activeInfo.state.version ? ` ${activeInfo.state.version}` : ""}` : "no engine selected";
+        const body = [
+          "**What happened?**",
+          "",
+          "",
+          "**What did you expect to happen?**",
+          "",
+          "",
+          "**Steps to reproduce**",
+          "1. ",
+          "",
+          "---",
+          `Berth ${version} · ${engine} · ${navigator.platform || "unknown OS"}`,
+        ].join("\n");
+        void openUrl(`${REPO_URL}/issues/new?${new URLSearchParams({ body })}`);
+      }}
+    />
+  );
+}
 
 const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = {
   system: { label: "System", icon: Monitor, next: "light" },
@@ -91,6 +123,7 @@ export function TitleBar() {
       </div>
       <div className="titlebar-end">
         <div className="titlebar-tools">
+          <ReportBug />
           <TooltipTrigger delay={500}>
             <AriaButton className="btn btn-icon btn-quiet" aria-label="Berth on GitHub" onPress={() => void openUrl(REPO_URL)}>
               <GitHubMark size={16} />

@@ -173,3 +173,8 @@
     --shadow-plate: none;
   }
 }
+
+:root {
+  /* Docker's approved colorways: Ether on light surfaces, Zero on dark. */
+  --docker-mark: light-dark(#101010, #fffdfa);
+}
