@@ -1,11 +1,12 @@
-import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Wrench, X } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { useUi } from "../lib/ui";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
 import { engineLamp, Lamp } from "./status";
-import { Button, IconButton } from "./ui";
+import { Button, IconButton, Kbd } from "./ui";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -246,6 +247,7 @@ export function ActivityPanel() {
 export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen: boolean; onActivityOpenChange: (open: boolean) => void }) {
   const { activeInfo, connected, disconnectReason } = useEngine();
   const { jobs, runningCount } = useActivity();
+  const { setShortcutsOpen } = useUi();
   const lamp = engineLamp(activeInfo?.state, connected);
   const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
@@ -259,6 +261,14 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </span>
       </span>
       <span className="statusbar-spacer" />
+      <TooltipTrigger delay={500}>
+        <AriaButton className="statusbar-button statusbar-icon" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+? Control+/" onPress={() => setShortcutsOpen(true)}>
+          <Keyboard size={14} aria-hidden="true" />
+        </AriaButton>
+        <Tooltip className="tooltip" offset={6}>
+          Keyboard shortcuts <Kbd keys={["?"]} />
+        </Tooltip>
+      </TooltipTrigger>
       <DialogTrigger isOpen={activityOpen} onOpenChange={onActivityOpenChange}>
         <AriaButton className="statusbar-button" aria-label={runningCount > 0 ? `Activity, ${pluralize(runningCount, "job")} running` : "Activity and notifications"}>
           {current ? (

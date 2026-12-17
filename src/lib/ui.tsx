@@ -7,6 +7,7 @@ import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
 import { usePreferences } from "./preferences";
+import { ShortcutsSheet } from "../components/ShortcutsSheet";
 
 interface UiContextValue {
   openPull: (prefill?: string) => void;
@@ -20,6 +21,8 @@ interface UiContextValue {
   toggleSidebar: () => void;
   openSignIn: (server?: string) => void;
   openBuild: () => void;
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (open: boolean) => void;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -76,6 +79,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
   const [signIn, setSignIn] = useState<string | null>(null);
   const [buildOpen, setBuildOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const openBuild = useCallback(() => setBuildOpen(true), []);
   const openSignIn = useCallback((server = "") => setSignIn(server), []);
 
@@ -107,8 +111,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild }),
-    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild],
+    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild, shortcutsOpen, setShortcutsOpen }),
+    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild, shortcutsOpen],
   );
 
   return (
@@ -126,6 +130,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
         />
       )}
       {active && <BuildDialog isOpen={buildOpen} onClose={() => setBuildOpen(false)} />}
+      <ShortcutsSheet isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog
         isOpen={confirmState !== null}

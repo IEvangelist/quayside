@@ -235,7 +235,7 @@ function Workspace() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { active } = useEngine();
-  const { setPaletteOpen, openPull, setActivityOpen, activityOpen, toggleSidebar } = useUi();
+  const { setPaletteOpen, openPull, setActivityOpen, activityOpen, toggleSidebar, setShortcutsOpen } = useUi();
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
@@ -261,6 +261,7 @@ function Workspace() {
     settings: () => navigate("/settings"),
     pull: () => openPull(),
     activity: () => setActivityOpen(true),
+    help: () => setShortcutsOpen(true),
     sidebar: toggleSidebar,
     search: () => main.current?.querySelector<HTMLInputElement>(".search input")?.focus(),
     refresh: () => void queryClient.invalidateQueries({ queryKey: [active?.kind] }),

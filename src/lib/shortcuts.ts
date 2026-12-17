@@ -20,7 +20,78 @@ export const shortcutList: Shortcut[] = [
   { id: "activity", label: "Show activity", keys: ["Ctrl", "Shift", "A"] },
   { id: "search", label: "Filter the current list", keys: ["Ctrl", "F"] },
   { id: "refresh", label: "Refresh", keys: ["F5"] },
+  { id: "help", label: "Show keyboard shortcuts", keys: ["?"] },
 ];
+
+export interface ShortcutGroup {
+  title: string;
+  items: { label: string; keys: string[] }[];
+}
+
+const contextMenu = { label: "Open the context menu", keys: ["Shift", "F10"] };
+
+/**
+ * Shortcuts that only apply where you are, for the shortcuts sheet. Global ones come from
+ * `shortcutList`.
+ */
+export function contextShortcuts(pathname: string, search: string): ShortcutGroup[] {
+  const tab = new URLSearchParams(search).get("tab");
+  const [section, id] = pathname.split("/").filter(Boolean);
+  const list: ShortcutGroup = {
+    title: "Lists",
+    items: [
+      { label: "Filter the list", keys: ["Ctrl", "F"] },
+      { label: "Move between rows", keys: ["↑", "↓"] },
+      { label: "Open the focused row", keys: ["Enter"] },
+      { label: "Select the focused row", keys: ["Space"] },
+      { label: "Clear the selection", keys: ["Esc"] },
+      contextMenu,
+    ],
+  };
+  const detail: ShortcutGroup = {
+    title: "Details",
+    items: [
+      { label: "Focus on the tab content", keys: ["Ctrl", "Shift", "F"] },
+      { label: "Leave focus mode", keys: ["Esc"] },
+      { label: "Switch tabs (with a tab focused)", keys: ["←", "→"] },
+      contextMenu,
+    ],
+  };
+  const groups: ShortcutGroup[] = [];
+  if (["containers", "images", "volumes", "networks"].includes(section ?? "")) groups.push(id ? detail : list);
+  if (section === "containers" && id && tab === "logs")
+    groups.push({
+      title: "Logs",
+      items: [
+        { label: "Search the logs", keys: ["Ctrl", "F"] },
+        { label: "Copy a line or the logs", keys: ["Shift", "F10"] },
+      ],
+    });
+  if (section === "containers" && id && tab === "terminal")
+    groups.push({
+      title: "Terminal",
+      items: [
+        { label: "Copy the selection", keys: ["Ctrl", "Shift", "C"] },
+        { label: "Paste", keys: ["Ctrl", "Shift", "V"] },
+        { label: "Leave the terminal", keys: ["F6"] },
+      ],
+    });
+  if (section === "diagnostics" || section === "settings" || section === "storage")
+    groups.push({ title: section === "settings" ? "Settings" : "This page", items: [{ label: section === "settings" ? "Search settings" : "Filter", keys: ["Ctrl", "F"] }, contextMenu] });
+  groups.push({
+    title: "Text and menus",
+    items: [
+      { label: "Edit menu in a text field", keys: ["Shift", "F10"] },
+      { label: "Close a dialog or menu", keys: ["Esc"] },
+    ],
+  });
+  return groups;
+}
+
+function isTyping(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return !!el?.closest?.("input, textarea, select, [contenteditable=true], .xterm");
+}
 
 export type ShortcutId = (typeof shortcutList)[number]["id"];
 
@@ -28,6 +99,7 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
   const ctrl = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (event.key === "F5" && !ctrl) return "refresh";
+  if (event.key === "?" && !ctrl && !event.altKey && !isTyping(event.target)) return "help";
   if (!ctrl || event.altKey) return null;
   if (event.shiftKey) {
     if (key === "d") return "pull";
@@ -50,6 +122,8 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
       return "storage";
     case ",":
       return "settings";
+    case "/":
+      return "help";
     case "f":
       return "search";
     case "b":
