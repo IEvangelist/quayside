@@ -79,6 +79,11 @@ impl AppState {
         active
     }
 
+    /// Berth's own data folder, next to its settings file.
+    pub fn data_dir(&self) -> PathBuf {
+        self.settings_path.parent().map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+    }
+
     pub fn saved_engine(&self) -> Option<EngineKind> {
         std::fs::read_to_string(&self.settings_path).ok().and_then(|s| serde_json::from_str::<Settings>(&s).ok()).and_then(|s| s.engine)
     }

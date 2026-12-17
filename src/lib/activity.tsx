@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
 import { api, type EngineErrorPayload, type EngineInfo, type EngineKind, type PullProgress } from "./api";
 import { usePreferences } from "./preferences";
+import { isAuthError, registryOf, requestSignIn } from "./registry";
 
 export type Tone = "ok" | "danger" | "info" | "warn";
 
@@ -131,7 +132,17 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             return;
           }
           finish(id, "failed", error);
-          notify({ tone: "danger", title: `Couldn't pull ${reference}`, description: error.message }, "failure");
+          notify(
+            {
+              tone: "danger",
+              title: `Couldn't pull ${reference}`,
+              description: isAuthError(error.message)
+                ? `${registryOf(reference)} turned the request down. Sign in if the image is private, and check the name and tag.`
+                : error.message,
+              action: isAuthError(error.message) ? { label: "Sign In…", run: () => requestSignIn(registryOf(reference)) } : undefined,
+            },
+            "failure",
+          );
         });
     },
     [finish, notify, patchJob, queryClient],

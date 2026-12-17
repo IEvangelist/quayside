@@ -1,0 +1,17 @@
+/** Fired to open the sign-in dialog from places outside the UI provider, such as a failed pull. */
+export const SIGN_IN_EVENT = "berth:sign-in";
+
+export function requestSignIn(server?: string) {
+  window.dispatchEvent(new CustomEvent(SIGN_IN_EVENT, { detail: server ?? "" }));
+}
+
+/** The registry host in an image reference, or Docker Hub when there isn't one. */
+export function registryOf(reference: string): string {
+  const first = reference.split("/")[0];
+  return reference.includes("/") && (first.includes(".") || first.includes(":") || first === "localhost") ? first : "docker.io";
+}
+
+/** Engine errors that mean "sign in first" rather than "this image doesn't exist". */
+export function isAuthError(message: string) {
+  return /unauthori[sz]ed|authentication required|denied|requested access to the resource is denied|401|403/i.test(message);
+}

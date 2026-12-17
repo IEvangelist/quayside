@@ -3603,3 +3603,15 @@ button.files-crumb[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+
+:root[data-activity="open"] .toast-region {
+  right: calc(var(--s4) + min(26rem, 92vw) + var(--s3));
+  transition: right var(--dur-2) var(--ease-out);
+}
+
+/* Too narrow to sit side by side; the panel's Notifications tab already shows them. */
+@media (max-width: 56rem) {
+  :root[data-activity="open"] .toast-region {
+    display: none;
+  }
+}

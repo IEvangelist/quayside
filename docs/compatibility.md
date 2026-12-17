@@ -29,6 +29,10 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Browse container files | Yes | Built | Built | `exec` runs a POSIX `stat` listing; images without `sh` show an explanation |
 | Download and upload files and folders | Yes | Built | Built | `cp` both ways; folder downloads need a trailing separator on WSLc |
 | Delete container files | Yes | Built | Built | `exec rm -rf -- <path>`, confirmed by name; `/` is refused |
+| Edit ports, env, volumes, command and limits | Yes (recreate) | Built (recreate) | Built (recreate) | Stop, remove, then `run` with the same name; on failure the previous spec is recreated. Verified: data in a named volume survives, rollback restores the old container |
+| Change restart policy in place | No (recreate) | Built (`update --restart`) | No (recreate) | `wslc` has no `update` or `rename` |
+| Image details: config, OCI labels, layers | Yes (layer digests) | Built (build steps via `history`) | Built (build steps via `history`) | `wslc` has no `image history`; Berth lists RootFS layer digests instead |
+| Registry sign-in and sign-out | Yes | Built | Built | `registry login --password-stdin` (WSLc) or `login --password-stdin`; verified a rejected token is reported plainly. Berth remembers servers, never secrets |
 | Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
 | Compose up and down, builds, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 

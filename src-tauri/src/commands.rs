@@ -272,3 +272,38 @@ pub async fn container_recreate(
 ) -> EngineResult<String> {
     state.backend_for(engine)?.recreate_container(&id, &next, &previous, start, |phase| drop(on_progress.send(phase.to_string()))).await
 }
+
+#[tauri::command]
+pub async fn registries_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<engine::registry::Registry>> {
+    let backend = state.backend_for(engine)?;
+    let mut list: Vec<_> = engine::registry::load(&state.data_dir()).into_iter().filter(|r| r.engine == engine).collect();
+    if engine == EngineKind::Docker && backend.prefix.is_empty() {
+        let config = std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join(".docker").join("config.json"));
+        if let Some(text) = config.and_then(|p| std::fs::read_to_string(p).ok()) {
+            for server in engine::registry::docker_config_servers(&text) {
+                if !list.iter().any(|r| r.server == server) {
+                    list.push(engine::registry::Registry { engine, server, username: String::new(), source: "docker-config".into() });
+                }
+            }
+        }
+    }
+    list.sort_by(|a, b| a.server.cmp(&b.server));
+    Ok(list)
+}
+
+#[tauri::command]
+pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, server: String, username: String, secret: String) -> EngineResult<String> {
+    let server = state.backend_for(engine)?.login(&server, &username, &secret).await?;
+    engine::registry::remember(
+        &state.data_dir(),
+        engine::registry::Registry { engine, server: server.clone(), username: username.trim().into(), source: "berth".into() },
+    );
+    Ok(server)
+}
+
+#[tauri::command]
+pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
+    let server = state.backend_for(engine)?.logout(&server).await?;
+    engine::registry::forget(&state.data_dir(), engine, &server);
+    Ok(())
+}

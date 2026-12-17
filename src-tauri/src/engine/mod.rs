@@ -6,6 +6,7 @@ pub mod images;
 pub mod model;
 pub mod parse;
 mod podman;
+pub mod registry;
 mod wslc;
 
 use std::{path::PathBuf, time::Duration};

@@ -1,13 +1,15 @@
-import { ClipboardPaste, Copy, RotateCcw } from "lucide-react";
+import { ClipboardPaste, Copy, KeyRound, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
+import { SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
 import { Button, EmptyState, Kbd, SearchFilter } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { accents, usePreferences, type Preferences } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
+import { useUi } from "../lib/ui";
 
 interface SettingRow {
   id: string;
@@ -54,6 +56,8 @@ export function SettingsPage() {
   const { notify } = useActivity();
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("appearance");
+  const registries = useRegistries();
+  const { openSignIn } = useUi();
 
   const switchRow = (key: keyof Preferences, label: string, hint?: string): SettingRow => ({
     id: key,
@@ -163,6 +167,32 @@ export function SettingsPage() {
           hint: "Berth opens with the engine you last used. If it isn't ready, Berth asks you instead of switching on its own.",
           keywords: "default engine startup",
           render: () => null,
+        },
+      ],
+    },
+    {
+      id: "registries",
+      title: "Registries",
+      rows: [
+        ...(registries.data ?? []).map<SettingRow>((r) => ({
+          id: `registry-${r.server}`,
+          label: r.server,
+          hint: r.source === "docker-config" ? "Signed in with the docker CLI." : `Signed in as ${r.username}.`,
+          keywords: "registry sign in login logout docker hub ghcr acr credentials",
+          render: () => <SignOutButton server={r.server} />,
+        })),
+        {
+          id: "registry-add",
+          label: registries.data?.length ? "Another registry" : "Sign in to a registry",
+          hint: active
+            ? "Private images and pushes need you to be signed in. The engine keeps your token; Berth only remembers which registries you used."
+            : "Choose an engine first. Each engine keeps its own sign-ins.",
+          keywords: "registry sign in login docker hub ghcr acr credentials token",
+          render: () => (
+            <Button size="sm" icon={KeyRound} isDisabled={!active} onPress={() => openSignIn()}>
+              Sign In…
+            </Button>
+          ),
         },
       ],
     },

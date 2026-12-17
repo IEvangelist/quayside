@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
+import { SignInDialog } from "../components/Registries";
+import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, FormDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
@@ -15,6 +17,7 @@ interface UiContextValue {
   /** True when the sidebar shows icons only. */
   sidebarRail: boolean;
   toggleSidebar: () => void;
+  openSignIn: (server?: string) => void;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -69,6 +72,19 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
+  const [signIn, setSignIn] = useState<string | null>(null);
+  const openSignIn = useCallback((server = "") => setSignIn(server), []);
+
+  // Toasts step aside while the Activity panel occupies their corner.
+  useEffect(() => {
+    document.documentElement.dataset.activity = activityOpen ? "open" : "closed";
+  }, [activityOpen]);
+
+  useEffect(() => {
+    const onRequest = (e: Event) => setSignIn((e as CustomEvent<string>).detail ?? "");
+    window.addEventListener(SIGN_IN_EVENT, onRequest);
+    return () => window.removeEventListener(SIGN_IN_EVENT, onRequest);
+  }, []);
   const resolver = useRef<((value: boolean) => void) | null>(null);
   const lastConfirm = useRef<ConfirmOptions | null>(null);
 
@@ -88,8 +104,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar }),
-    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar],
+    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar, openSignIn }),
+    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar, openSignIn],
   );
 
   return (
@@ -128,6 +144,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           <FieldError className="field-error">{pullError}</FieldError>
         </TextField>
       </FormDialog>
+      {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog
         isOpen={confirmState !== null}
         options={confirmState ?? lastConfirm.current}
