@@ -60,6 +60,89 @@ pub enum PruneTarget {
     Networks,
 }
 
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunSpec {
+    pub image: String,
+    pub name: Option<String>,
+    #[serde(default)]
+    pub ports: Vec<PortSpec>,
+    #[serde(default)]
+    pub env: Vec<EnvVar>,
+    #[serde(default)]
+    pub volumes: Vec<VolumeSpec>,
+    pub command: Option<String>,
+    pub restart: Option<String>,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortSpec {
+    pub host_port: Option<u16>,
+    pub container_port: u16,
+    pub protocol: String,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct EnvVar {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeSpec {
+    pub source: String,
+    pub target: String,
+    #[serde(default)]
+    pub read_only: bool,
+}
+
+/// Splits a command line into arguments, honoring single and double quotes.
+pub fn split_command(input: &str) -> EngineResult<Vec<String>> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut started = false;
+    for c in input.chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => current.push(c),
+            (None, '"' | '\'') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started {
+                    args.push(std::mem::take(&mut current));
+                    started = false;
+                }
+            }
+            (None, c) => {
+                current.push(c);
+                started = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err(EngineError::InvalidInput("The command has an unclosed quote.".into()));
+    }
+    if started {
+        args.push(current);
+    }
+    Ok(args)
+}
+
+/// Converts `C:\data\app` to `/mnt/c/data/app` for engines that run inside a WSL distro.
+fn wsl_path(path: &str) -> String {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        format!("/mnt/{}{}", (bytes[0] as char).to_ascii_lowercase(), path[2..].replace('\\', "/"))
+    } else {
+        path.to_string()
+    }
+}
+
 pub struct Detection {
     pub kind: EngineKind,
     pub exe: Option<PathBuf>,
@@ -201,6 +284,68 @@ impl Backend {
         }
         args.push(id);
         self.run(args, ACTION_TIMEOUT).await.map(drop)
+    }
+
+    /// Builds `run --detach` arguments from a validated spec.
+    pub fn args_run(&self, spec: &RunSpec) -> EngineResult<Vec<String>> {
+        let mut args = strings(&["run", "--detach"]);
+        if let Some(name) = spec.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            let name = operand(name, "container name")?;
+            if !name.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)) {
+                return Err(EngineError::InvalidInput("Container names can use letters, numbers, _ . and - only.".into()));
+            }
+            args.extend(["--name".into(), name]);
+        }
+        for port in &spec.ports {
+            let protocol = match port.protocol.as_str() {
+                "tcp" | "udp" => port.protocol.as_str(),
+                _ => return Err(EngineError::InvalidInput("Ports use tcp or udp.".into())),
+            };
+            if port.container_port == 0 || port.host_port == Some(0) {
+                return Err(EngineError::InvalidInput("Port numbers run from 1 to 65535.".into()));
+            }
+            let mapping = match port.host_port {
+                Some(host) => format!("{host}:{}/{protocol}", port.container_port),
+                None => format!("{}/{protocol}", port.container_port),
+            };
+            args.extend(["--publish".into(), mapping]);
+        }
+        for var in &spec.env {
+            let key = var.key.trim();
+            if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || key.starts_with(|c: char| c.is_ascii_digit()) {
+                return Err(EngineError::InvalidInput(format!("“{key}” isn't a valid variable name.")));
+            }
+            if var.value.chars().any(|c| c == '\n' || c == '\0') {
+                return Err(EngineError::InvalidInput(format!("The value for {key} can't contain line breaks.")));
+            }
+            args.extend(["--env".into(), format!("{key}={}", var.value)]);
+        }
+        for volume in &spec.volumes {
+            let source = operand(&volume.source, "volume or folder")?;
+            let target = volume.target.trim();
+            if !target.starts_with('/') || target.contains(':') {
+                return Err(EngineError::InvalidInput(format!("“{target}” must be an absolute path inside the container, like /data.")));
+            }
+            let source = if self.prefix.is_empty() { source } else { wsl_path(&source) };
+            let mode = if volume.read_only { ":ro" } else { "" };
+            args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
+        }
+        if let Some(restart) = spec.restart.as_deref().filter(|r| *r != "no") {
+            if !matches!(restart, "on-failure" | "always" | "unless-stopped") {
+                return Err(EngineError::InvalidInput("That restart policy isn't supported.".into()));
+            }
+            args.extend(["--restart".into(), restart.into()]);
+        }
+        args.push(operand(&spec.image, "image")?);
+        if let Some(command) = spec.command.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+            args.extend(split_command(command)?);
+        }
+        Ok(args)
+    }
+
+    pub async fn run_container(&self, spec: &RunSpec) -> EngineResult<String> {
+        let args = self.args_run(spec)?;
+        Ok(self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string())
     }
 
     pub async fn create_volume(&self, name: &str) -> EngineResult<String> {
@@ -346,6 +491,42 @@ mod tests {
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
         assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn run_spec_builds_safe_arguments() {
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let spec = RunSpec {
+            image: "redis:8".into(),
+            name: Some("cache".into()),
+            ports: vec![PortSpec { host_port: Some(16379), container_port: 6379, protocol: "tcp".into() }],
+            env: vec![EnvVar { key: "MODE".into(), value: "a b=c".into() }],
+            volumes: vec![VolumeSpec { source: r"C:\data".into(), target: "/data".into(), read_only: true }],
+            command: Some(r#"redis-server --save "60 1""#.into()),
+            restart: Some("unless-stopped".into()),
+        };
+        assert_eq!(
+            wslc.args_run(&spec).unwrap(),
+            strings(&[
+                "run", "--detach", "--name", "cache", "--publish", "16379:6379/tcp", "--env", "MODE=a b=c",
+                "--volume", r"C:\data:/data:ro", "--restart", "unless-stopped", "redis:8", "redis-server", "--save", "60 1",
+            ])
+        );
+
+        let docker_in_wsl = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        assert!(docker_in_wsl.args_run(&spec).unwrap().contains(&"/mnt/c/data:/data:ro".to_string()));
+
+        let bad = |f: fn(&mut RunSpec)| {
+            let mut s = RunSpec { image: "redis".into(), ..Default::default() };
+            f(&mut s);
+            wslc.args_run(&s).is_err()
+        };
+        assert!(bad(|s| s.image = "--privileged".into()));
+        assert!(bad(|s| s.name = Some("bad name".into())));
+        assert!(bad(|s| s.env = vec![EnvVar { key: "1X".into(), value: String::new() }]));
+        assert!(bad(|s| s.volumes = vec![VolumeSpec { source: "data".into(), target: "relative".into(), read_only: false }]));
+        assert!(bad(|s| s.restart = Some("sometimes".into())));
+        assert!(bad(|s| s.command = Some("echo \"unclosed".into())));
     }
 
     #[test]

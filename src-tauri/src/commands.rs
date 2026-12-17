@@ -8,7 +8,7 @@ use crate::{
         error::{EngineError, EngineResult},
         model::*,
         parse::{apply_pull_line, split_log_timestamp, strip_ansi},
-        ContainerAction, ObjectType, PruneTarget,
+        ContainerAction, ObjectType, PruneTarget, RunSpec,
     },
     state::{choose_engine, ActiveEngine, AppState},
     streams::{stream_lines, Signal},
@@ -126,6 +126,11 @@ pub async fn object_inspect(state: State<'_, AppState>, engine: EngineKind, obje
 #[tauri::command]
 pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id: String, action: ContainerAction) -> EngineResult<()> {
     state.backend_for(engine)?.container_action(&id, action).await
+}
+
+#[tauri::command]
+pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, spec: RunSpec) -> EngineResult<String> {
+    state.backend_for(engine)?.run_container(&spec).await
 }
 
 #[tauri::command]

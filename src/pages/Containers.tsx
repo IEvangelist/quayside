@@ -177,7 +177,7 @@ function ContainerTable({
                     case "ports":
                       return (
                         <Cell>
-                          <Ports ports={c.ports} max={2} />
+                          <Ports ports={c.ports} max={2} running={c.state === "running"} />
                         </Cell>
                       );
                     case "cpu":

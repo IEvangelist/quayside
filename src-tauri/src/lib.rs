@@ -1,3 +1,4 @@
+mod chrome;
 mod commands;
 pub mod engine;
 mod pty;
@@ -28,6 +29,7 @@ pub fn run() {
             commands::containers_stats,
             commands::object_inspect,
             commands::container_action,
+            commands::container_run,
             commands::object_remove,
             commands::volume_create,
             commands::network_create,
@@ -35,6 +37,7 @@ pub fn run() {
             commands::image_pull,
             commands::logs_follow,
             commands::job_cancel,
+            chrome::window_snap_layouts,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Berth");

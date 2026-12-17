@@ -4,7 +4,8 @@ import { Button as AriaButton, Cell, Row, Table, TableBody, TableHeader } from "
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
-import { ActionMenu, Button, EmptyState, SearchFilter, Segmented } from "../components/ui";
+import { RunDialog } from "../components/RunDialog";
+import { ActionMenu, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented } from "../components/ui";
 import { engineCli, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -30,6 +31,7 @@ export function ImagesPage() {
   const list = useListState<ColumnId>({ sort: "name" });
   const [frameRef, width] = useWidth<HTMLDivElement>();
   const [now] = useState(() => Date.now());
+  const [runImage, setRunImage] = useState<string | null>(null);
 
   const all = data ?? [];
   const totalSize = all.reduce((sum, i) => sum + (i.sizeBytes ?? 0), 0);
@@ -64,6 +66,7 @@ export function ImagesPage() {
   }, [all, list.filter, list.query, list.sort]);
 
   const menuFor = (i: Image) => [
+    { id: "run", label: "Run…", icon: PlayIcon },
     { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
     { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
     {
@@ -78,6 +81,7 @@ export function ImagesPage() {
   ];
 
   const onAction = async (i: Image, id: string) => {
+    if (id === "run") setRunImage(reference(i) ?? i.id);
     if (id === "pull" && reference(i)) pull(engine, reference(i)!);
     if (id === "copy") {
       await navigator.clipboard.writeText(reference(i) ?? i.id);
@@ -232,6 +236,7 @@ export function ImagesPage() {
                           return (
                             <Cell>
                               <span className="cell-actions">
+                                <IconButton size="sm" label={`Run ${displayName(i)}`} tooltip="Run" icon={PlayIcon} onPress={() => setRunImage(reference(i) ?? i.id)} />
                                 <ActionMenu
                                   label={`Actions for ${displayName(i)}`}
                                   actions={menuFor(i)}
@@ -254,6 +259,7 @@ export function ImagesPage() {
           </div>
         </ListStates>
       </div>
+      <RunDialog image={runImage} onClose={() => setRunImage(null)} />
     </div>
   );
 }

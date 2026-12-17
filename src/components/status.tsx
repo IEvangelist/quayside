@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Circle, CircleCheck, CircleDashed, CircleX, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
+import { Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
 import type { Container, EngineState, PortBinding } from "../lib/api";
 import { shortId } from "../lib/format";
 
@@ -97,12 +97,26 @@ function hostFor(p: PortBinding): string {
   return p.hostIp.includes(":") ? `[${p.hostIp}]` : p.hostIp;
 }
 
-export function Ports({ ports, max = 3 }: { ports: PortBinding[]; max?: number }) {
+/** The browser URL for a published TCP port, or null when the port can't be opened in a browser. */
+export function portUrl(p: PortBinding): string | null {
+  return p.hostPort != null && p.protocol === "tcp" ? `http://${hostFor(p)}:${p.hostPort}` : null;
+}
+
+export function openPort(url: string) {
+  void openUrl(url);
+}
+
+/**
+ * Published ports as links to `localhost`. Only a running container gets links; a stopped one
+ * lists its ports as plain text because nothing is listening. `detailed` spells out the full URL
+ * and the container port, for the container's data plate.
+ */
+export function Ports({ ports, max = 3, running = true, detailed = false }: { ports: PortBinding[]; max?: number; running?: boolean; detailed?: boolean }) {
   if (ports.length === 0) return <span className="subtle">—</span>;
   const shown = ports.slice(0, max);
   const rest = ports.length - shown.length;
   return (
-    <span className="port-list">
+    <span className={detailed ? "port-list port-list-detailed" : "port-list"}>
       {shown.map((p) => {
         const key = `${p.hostPort}-${p.containerPort}-${p.protocol}`;
         if (p.hostPort == null) {
@@ -112,28 +126,31 @@ export function Ports({ ports, max = 3 }: { ports: PortBinding[]; max?: number }
             </span>
           );
         }
-        const url = `http://${hostFor(p)}:${p.hostPort}`;
-        const label = `${p.hostPort}:${p.containerPort}`;
-        if (p.protocol !== "tcp") {
+        const url = portUrl(p);
+        const host = `${hostFor(p)}:${p.hostPort}`;
+        const target = `${p.containerPort}/${p.protocol}`;
+        if (!url || !running) {
           return (
-            <span key={key} className="port">
-              {label}/{p.protocol}
+            <span key={key} className="port" title={`Host port ${p.hostPort} → container port ${target}`}>
+              {detailed ? `${host} → ${target}` : `${p.hostPort}:${p.containerPort}${p.protocol === "tcp" ? "" : `/${p.protocol}`}`}
             </span>
           );
         }
         return (
           <a
             key={key}
-            className="port"
+            className="port port-link"
             href={url}
             onClick={(event) => {
               event.preventDefault();
-              void openUrl(url);
+              openPort(url);
             }}
             aria-label={`Open ${url} in your browser (container port ${p.containerPort})`}
-            title={`Open ${url}`}
+            title={`Open ${url} (container port ${target})`}
           >
-            {label}
+            <span>{detailed ? url : host}</span>
+            {detailed && <span className="port-target">→ {target}</span>}
+            <ExternalLink size={12} aria-hidden="true" />
           </a>
         );
       })}

@@ -1,6 +1,5 @@
 import { RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
-import { BrandMark } from "../components/art";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
@@ -20,12 +19,6 @@ export function WelcomePage() {
   return (
     <main className="welcome" id="main" tabIndex={-1}>
       <div className="welcome-inner">
-        <div style={{ display: "flex", alignItems: "center", gap: "var(--s2)" }}>
-          <BrandMark size={28} />
-          <span className="brand-name" style={{ fontWeight: 650 }}>
-            Berth
-          </span>
-        </div>
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">

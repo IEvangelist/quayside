@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import { RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
-import { BrandMark } from "./components/art";
 import { CommandPalette } from "./components/CommandPalette";
 import { EngineSwitcher } from "./components/EngineSwitcher";
+import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { Banner, Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
@@ -53,10 +53,6 @@ function Sidebar() {
   const networks = useNetworks();
   return (
     <nav className="sidebar" aria-label="Primary">
-      <div className="brand">
-        <BrandMark />
-        <span className="brand-name">Berth</span>
-      </div>
       <EngineSwitcher />
       <ul className="nav">
         <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
@@ -159,7 +155,10 @@ export function App() {
 
   return (
     <RouterProvider navigate={navigate} useHref={useHref}>
-      {phase === "ready" && active ? <Workspace key={active.kind} /> : <WelcomePage />}
+      <div className="window">
+        <TitleBar />
+        <div className="window-body">{phase === "ready" && active ? <Workspace key={active.kind} /> : <WelcomePage />}</div>
+      </div>
       <CommandPalette />
       <Toasts />
     </RouterProvider>

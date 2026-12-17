@@ -1,10 +1,10 @@
-import { RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { ExternalLink, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
 import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { Chart, JsonView } from "../components/Inspect";
 import { LogViewer } from "../components/LogViewer";
-import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
+import { containerLamp, IdCode, Lamp, openPort, Ports, portUrl, statusText } from "../components/status";
 import { Banner, Button, EmptyState, PlayIcon, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -117,6 +117,7 @@ export function ContainerDetailPage() {
 
   const active = isActive(container);
   const pending = action.isPending && action.variables?.id === container.id;
+  const browserUrl = container.state === "running" ? (container.ports.map(portUrl).find(Boolean) ?? null) : null;
 
   return (
     <div className="page page-detail">
@@ -134,8 +135,13 @@ export function ContainerDetailPage() {
           <h1 translate="no">{container.name}</h1>
           <Lamp spec={containerLamp(container)} />
         </div>
+        {browserUrl && (
+          <Button variant="primary" icon={ExternalLink} onPress={() => openPort(browserUrl)}>
+            Open in Browser
+          </Button>
+        )}
         <Button
-          variant={active ? "default" : "primary"}
+          variant={active || browserUrl ? "default" : "primary"}
           icon={active ? StopIcon : PlayIcon}
           isPending={pending && (action.variables?.action === "stop" || action.variables?.action === "start")}
           onPress={() => action.mutate({ id: container.id, name: container.name, action: active ? "stop" : "start" })}
@@ -183,10 +189,10 @@ export function ContainerDetailPage() {
             <IdCode id={container.id} />
           </dd>
         </div>
-        <div className="plate-field">
+        <div className="plate-field plate-field-ports">
           <dt className="stencil">Ports</dt>
           <dd>
-            <Ports ports={container.ports} max={8} />
+            <Ports ports={container.ports} max={8} running={container.state === "running"} detailed />
           </dd>
         </div>
         <div className="plate-field">

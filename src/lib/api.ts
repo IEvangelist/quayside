@@ -126,6 +126,16 @@ export interface LogLine {
 }
 
 export type ObjectType = "container" | "image" | "volume" | "network";
+
+export interface RunSpec {
+  image: string;
+  name?: string;
+  ports: { hostPort: number | null; containerPort: number; protocol: "tcp" | "udp" }[];
+  env: { key: string; value: string }[];
+  volumes: { source: string; target: string; readOnly: boolean }[];
+  command?: string;
+  restart?: "no" | "on-failure" | "always" | "unless-stopped";
+}
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks";
 
@@ -167,6 +177,7 @@ export const api = {
   stats: (engine: EngineKind) => call<ContainerStats[]>("containers_stats", { engine }),
   inspect: (engine: EngineKind, object: ObjectType, id: string) => call<unknown>("object_inspect", { engine, object, id }),
   containerAction: (engine: EngineKind, id: string, action: ContainerAction) => call<void>("container_action", { engine, id, action }),
+  runContainer: (engine: EngineKind, spec: RunSpec) => call<string>("container_run", { engine, spec }),
   remove: (engine: EngineKind, object: ObjectType, id: string, force = false) => call<void>("object_remove", { engine, object, id, force }),
   createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
   createNetwork: (engine: EngineKind, name: string, internal: boolean) => call<string>("network_create", { engine, name, internal }),
