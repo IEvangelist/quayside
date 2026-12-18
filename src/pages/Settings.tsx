@@ -1,5 +1,5 @@
 import { NoResults } from "../components/NoResults";
-import { ClipboardPaste, Copy, KeyRound, RotateCcw } from "lucide-react";
+import { Check, ClipboardPaste, Copy, KeyRound, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
@@ -8,8 +8,8 @@ import { engineLamp, Lamp } from "../components/status";
 import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
-import { FontPicker, PalettePicker } from "../components/Appearance";
-import { accents, usePreferences, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
+import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
+import { accents, defaultPreferences, usePreferences, type Accent, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
@@ -25,6 +25,12 @@ interface SettingRow {
   render: () => ReactNode;
   wide?: boolean;
   isSwitch?: { key: keyof Preferences };
+  /** A small tag after the label, such as "In use". */
+  tag?: string;
+  /** Extra content under the hint, such as a font sample. */
+  preview?: () => ReactNode;
+  /** A plain note with no control; the hint is all there is. */
+  note?: boolean;
 }
 
 interface Section {
@@ -32,18 +38,72 @@ interface Section {
   title: string;
   resetKeys?: (keyof Preferences)[];
   rows: SettingRow[];
+  /** Short label-and-value rows flow into columns when there's room. */
+  grid?: boolean;
 }
 
-function ChipGroup<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; swatch?: string }[]; onChange: (v: T) => void }) {
+/** Marks each case-insensitive occurrence of the search in a label or hint. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  const lower = text.toLowerCase();
+  let at = 0;
+  for (let i = lower.indexOf(needle); i >= 0; i = lower.indexOf(needle, i + needle.length)) {
+    if (i > at) parts.push(text.slice(at, i));
+    parts.push(
+      <mark key={i} className="search-hit">
+        {text.slice(i, i + needle.length)}
+      </mark>,
+    );
+    at = i + needle.length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return <>{parts}</>;
+}
+
+/** One of a few mutually exclusive choices, as a joined segmented control. */
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; icon?: LucideIcon }[]; onChange: (v: T) => void }) {
   return (
-    <RadioGroup className="radio-row" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
-      {options.map((o) => (
-        <Radio key={o.id} value={o.id} className="radio-chip">
-          {o.swatch && <span className="swatch" style={{ "--swatch": o.swatch } as React.CSSProperties} aria-hidden="true" />}
-          {o.label}
-        </Radio>
-      ))}
+    <RadioGroup className="segmented choice" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
+      {options.map((o) => {
+        const Icon = o.icon;
+        return (
+          <Radio key={o.id} value={o.id} className="segment">
+            {Icon && <Icon size={14} aria-hidden="true" />}
+            {o.label}
+          </Radio>
+        );
+      })}
     </RadioGroup>
+  );
+}
+
+/** Accent colors as swatches: the color is the choice, and the current name is spelled out beside them. */
+function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent) => void }) {
+  const current = accents.find((a) => a.id === value);
+  return (
+    <div className="accent-picker">
+      <RadioGroup className="accent-swatches" aria-label="Accent color" value={value} onChange={(v) => onChange(v as Accent)} orientation="horizontal">
+        {accents.map((a) => (
+          <Radio key={a.id} value={a.id} className="accent-swatch" aria-label={a.label} style={{ "--swatch": swatches[a.id] } as React.CSSProperties}>
+            {({ isSelected }) => (
+              <>
+                <span className="accent-dot" aria-hidden="true">
+                  {isSelected && <Check size={14} strokeWidth={3} />}
+                </span>
+                <span className="accent-tip" aria-hidden="true">
+                  {a.label}
+                </span>
+              </>
+            )}
+          </Radio>
+        ))}
+      </RadioGroup>
+      <span className="accent-name" aria-hidden="true">
+        {current?.label}
+      </span>
+    </div>
   );
 }
 
@@ -90,8 +150,11 @@ function NumberChoice({
   };
   return (
     <div className="number-choice">
+      <span className="number-choice-label" aria-hidden="true">
+        {label}
+      </span>
       <RadioGroup
-        className="radio-row"
+        className="segmented choice"
         aria-label={label}
         orientation="horizontal"
         value={custom ? "custom" : String(value)}
@@ -101,13 +164,12 @@ function NumberChoice({
           onChange(Number(v));
         }}
       >
-        <span className="number-choice-label">{label}</span>
         {presets.map((p) => (
-          <Radio key={p.value} value={String(p.value)} className="radio-chip">
+          <Radio key={p.value} value={String(p.value)} className="segment">
             {p.label}
           </Radio>
         ))}
-        <Radio value="custom" className="radio-chip">
+        <Radio value="custom" className="segment">
           Custom
         </Radio>
       </RadioGroup>
@@ -175,16 +237,15 @@ export function SettingsPage() {
           label: "Theme",
           hint: "System follows your Windows light or dark setting, including high contrast.",
           keywords: "dark light mode color scheme",
-          wide: true,
           render: () => (
-            <ChipGroup
+            <Choice
               label="Theme"
               value={preferences.theme}
               onChange={(theme) => update({ theme })}
               options={[
-                { id: "system", label: "System" },
-                { id: "light", label: "Light" },
-                { id: "dark", label: "Dark" },
+                { id: "system", label: "System", icon: Monitor },
+                { id: "light", label: "Light", icon: Sun },
+                { id: "dark", label: "Dark", icon: Moon },
               ]}
             />
           ),
@@ -202,24 +263,15 @@ export function SettingsPage() {
           label: "Accent color",
           hint: "Used for primary actions, selection and progress.",
           keywords: "colour highlight",
-          wide: true,
-          render: () => (
-            <ChipGroup
-              label="Accent color"
-              value={preferences.accent}
-              onChange={(accent) => update({ accent })}
-              options={accents.map((a) => ({ id: a.id, label: a.label, swatch: swatches[a.id] }))}
-            />
-          ),
+          render: () => <AccentPicker value={preferences.accent} onChange={(accent) => update({ accent })} />,
         },
         {
           id: "text-size",
           label: "Text size",
           hint: "Scales text, spacing and controls together, so layouts keep their proportions.",
           keywords: "font size zoom bigger smaller scale accessibility",
-          wide: true,
           render: () => (
-            <ChipGroup
+            <Choice
               label="Text size"
               value={String(preferences.textScale)}
               onChange={(v) => update({ textScale: Number(v) as Preferences["textScale"] })}
@@ -237,6 +289,7 @@ export function SettingsPage() {
           label: "Interface font",
           hint: "Menus, tables, buttons and headings.",
           keywords: "typeface family font chrome",
+          preview: () => <FontSample role="ui" value={preferences.fontUi} />,
           render: () => <FontPicker role="ui" label="Interface font" value={preferences.fontUi} onChange={(fontUi) => update({ fontUi })} />,
         },
         {
@@ -244,6 +297,7 @@ export function SettingsPage() {
           label: "Code font",
           hint: "Logs, the terminal, files and identifiers. New terminals pick it up.",
           keywords: "monospace typeface family font logs terminal ligatures",
+          preview: () => <FontSample role="mono" value={preferences.fontMono} />,
           render: () => <FontPicker role="mono" label="Code font" value={preferences.fontMono} onChange={(fontMono) => update({ fontMono })} />,
         },
         {
@@ -251,6 +305,7 @@ export function SettingsPage() {
           label: "Reading font",
           hint: "READMEs and markdown previews.",
           keywords: "serif typeface family font prose readme markdown",
+          preview: () => <FontSample role="prose" value={preferences.fontProse} />,
           render: () => <FontPicker role="prose" label="Reading font" value={preferences.fontProse} onChange={(fontProse) => update({ fontProse })} />,
         },
         {
@@ -258,9 +313,8 @@ export function SettingsPage() {
           label: "Density",
           hint: "Compact fits more rows on screen and hides secondary row details.",
           keywords: "compact comfortable rows spacing",
-          wide: true,
           render: () => (
-            <ChipGroup
+            <Choice
               label="Density"
               value={preferences.density}
               onChange={(density) => update({ density })}
@@ -276,9 +330,8 @@ export function SettingsPage() {
           label: "Motion",
           hint: "Reduce turns off transitions and spinners. System follows the Windows animation effects setting.",
           keywords: "animation reduce accessibility",
-          wide: true,
           render: () => (
-            <ChipGroup
+            <Choice
               label="Motion"
               value={preferences.motion}
               onChange={(motion) => update({ motion })}
@@ -309,9 +362,10 @@ export function SettingsPage() {
         })),
         {
           id: "engine-default",
-          label: "Startup",
+          label: "Which engine opens",
           hint: "Berth opens with the engine you last used. If it isn't ready, Berth asks you instead of switching on its own.",
           keywords: "default engine startup",
+          note: true,
           render: () => null,
         },
       ],
@@ -324,7 +378,8 @@ export function SettingsPage() {
             rows: [
               {
                 id: "engine-resources",
-                label: `${engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine"} · in use`,
+                label: engines.find((e) => e.kind === active.kind)?.displayName ?? "The engine",
+                tag: "In use",
                 hint: "The processors, memory and disk the engine in use may use. Changes apply when it restarts.",
                 keywords: "resources cpu cpus memory ram disk idle timeout restart engine ports network",
                 wide: true,
@@ -445,6 +500,7 @@ export function SettingsPage() {
     {
       id: "keyboard",
       title: "Keyboard",
+      grid: true,
       rows: shortcutList.map((s) => ({
         id: `kbd-${s.id}`,
         label: s.label,
@@ -581,54 +637,71 @@ export function SettingsPage() {
               Try a different word, like “theme”, “font” or “notifications”.
             </NoResults>
           )}
-          {filtered.map((section) => (
-            <Section
-              key={section.id}
-              id={section.id}
-              elementId={`settings-${section.id}`}
-              titleId={`settings-${section.id}-title`}
-              title={section.title}
-              className="settings-section"
-              headClassName="settings-head"
-              titleClassName=""
-              actions={
-                section.resetKeys && (
-                  <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(section.resetKeys)}>
-                    Reset {section.title}
-                  </Button>
-                )
-              }
-            >
-              <div className="settings-rows">
-                {section.rows.map((row) =>
-                  row.isSwitch ? (
-                    <Switch
-                      key={row.id}
-                      className="setting switch"
-                      isSelected={Boolean(preferences[row.isSwitch.key])}
-                      onChange={(v) => update({ [row.isSwitch!.key]: v } as Partial<Preferences>)}
-                    >
-                      <span className="setting-text">
-                        <span className="setting-label">{row.label}</span>
-                        {row.hint && <span className="setting-hint">{row.hint}</span>}
-                      </span>
-                      <span className="switch-track" aria-hidden="true">
-                        <span className="switch-thumb" />
-                      </span>
-                    </Switch>
-                  ) : (
-                    <div key={row.id} className={row.wide ? "setting setting-wide" : "setting"}>
-                      <span className="setting-text">
-                        <span className="setting-label">{row.label}</span>
-                        {row.hint && <span className="setting-hint">{row.hint}</span>}
-                      </span>
-                      {row.render()}
-                    </div>
-                  ),
+          {filtered.map((section) => {
+            const modified = section.resetKeys?.some((k) => JSON.stringify(preferences[k]) !== JSON.stringify(defaultPreferences[k])) ?? false;
+            const text = (row: SettingRow) => (
+              <span className="setting-text">
+                <span className="setting-label">
+                  <span>
+                    <Highlight text={row.label} query={query} />
+                  </span>
+                  {row.tag && <span className="setting-tag">{row.tag}</span>}
+                </span>
+                {row.hint && (
+                  <span className="setting-hint">
+                    <Highlight text={row.hint} query={query} />
+                  </span>
                 )}
-              </div>
-            </Section>
-          ))}
+                {row.preview?.()}
+              </span>
+            );
+            return (
+              <Section
+                key={section.id}
+                id={section.id}
+                elementId={`settings-${section.id}`}
+                titleId={`settings-${section.id}-title`}
+                title={section.title}
+                className="settings-section"
+                headClassName="settings-head"
+                titleClassName=""
+                actions={
+                  modified && (
+                    <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(section.resetKeys)}>
+                      Reset {section.title}
+                    </Button>
+                  )
+                }
+              >
+                <div className="settings-rows" data-layout={section.grid ? "grid" : undefined}>
+                  {section.rows.map((row) =>
+                    row.isSwitch ? (
+                      <Switch
+                        key={row.id}
+                        className="setting switch"
+                        isSelected={Boolean(preferences[row.isSwitch.key])}
+                        onChange={(v) => update({ [row.isSwitch!.key]: v } as Partial<Preferences>)}
+                      >
+                        {text(row)}
+                        <span className="switch-track" aria-hidden="true">
+                          <span className="switch-thumb" />
+                        </span>
+                      </Switch>
+                    ) : row.note ? (
+                      <p key={row.id} className="setting setting-note">
+                        <Highlight text={row.hint ?? row.label} query={query} />
+                      </p>
+                    ) : (
+                      <div key={row.id} className={row.wide ? "setting setting-wide" : "setting"}>
+                        {text(row)}
+                        {row.render()}
+                      </div>
+                    ),
+                  )}
+                </div>
+              </Section>
+            );
+          })}
         </div>
       </div>
     </div>

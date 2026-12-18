@@ -223,6 +223,9 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 ### Sections
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
 
+### Settings
+Rows read text on the left, control on the right; under 34rem of row width the control drops below. Few-option choices (theme, text size, density, motion, retention presets) are joined segmented controls, the same as toolbar filters; accent is a row of round swatches with the current name beside them. Font rows preview the chosen face under their hint. Search highlights matches in labels and hints. A section's Reset only appears once something in it differs from the default. Keyboard shortcuts flow into columns.
+
 ### Status Bar
 Engine lamp and version on the left. On the right, quiet tools, then a hairline divider, then Activity: the **recent log** (Berth's own engine commands, registry requests and app calls, newest first, with an Everything/Failed filter and links to the log folder and Diagnostics) and **keyboard shortcuts**. A red count on the log marks failures since you last looked; an app call and the engine command it failed on count once.
 

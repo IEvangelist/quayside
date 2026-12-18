@@ -7766,3 +7766,164 @@ a.graph-node[data-hovered] {
     animation: none;
   }
 }
+
+/* ───────────── Settings polish ───────────── */
+
+.settings-rows {
+  container-type: inline-size;
+}
+
+/* Segmented choices built from radios: same look as toolbar segments, sized like controls. */
+.segmented.choice {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.segmented.choice .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+
+.segmented.choice .segment[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.setting-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.setting-tag {
+  padding: 0 var(--s2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--ink));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.setting-text .font-sample {
+  margin-top: var(--s1);
+  color: var(--ink);
+  font-size: var(--text-md);
+}
+
+.setting-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  background: var(--surface-1);
+}
+
+.search-hit {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--warn), transparent 70%);
+  color: inherit;
+}
+
+/* Accent swatches */
+.accent-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.accent-swatches {
+  display: flex;
+  gap: var(--s2);
+}
+
+.accent-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border-radius: 50%;
+  outline: none;
+}
+
+.accent-dot {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--swatch), white 22%), var(--swatch) 70%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 1px 2px rgb(0 0 0 / 0.25);
+  color: #fff;
+  forced-color-adjust: none;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.accent-swatch[data-hovered] .accent-dot {
+  transform: scale(1.1);
+}
+
+.accent-swatch[data-selected] {
+  box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--swatch);
+}
+
+.accent-swatch[data-focus-visible] {
+  box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--focus);
+}
+
+.accent-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  padding: 2px var(--s2);
+  border-radius: var(--r1);
+  background: var(--ink);
+  color: var(--surface-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 2px);
+  pointer-events: none;
+  transition: opacity var(--dur-1), transform var(--dur-1) var(--ease-out);
+}
+
+.accent-swatch[data-hovered] .accent-tip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.accent-name {
+  min-width: 7.5rem;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Keyboard: short rows flow into columns. Rows overlap by a hairline so borders never double. */
+.settings-rows[data-layout="grid"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
+  overflow: hidden;
+}
+
+.settings-rows[data-layout="grid"] .setting {
+  margin: 0 -1px -1px 0;
+  padding-block: var(--s2);
+  border-top: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-rows[data-layout="grid"] .setting-label {
+  font-weight: 500;
+}
+
+/* Narrow panes: controls drop below their text. */
+@container (max-width: 34rem) {
+  .setting:not(.switch) {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}

@@ -73,10 +73,21 @@ const SAMPLES: Record<FontRole, string> = {
   prose: "Redis is an in-memory data store.",
 };
 
+const fontStyle = (role: FontRole, family: string) => (family ? { fontFamily: fontStack(role, family) } : { fontFamily: role === "mono" ? "var(--font-mono)" : "var(--font-ui)" });
+
+/** A line of typical text set in the chosen font, so the choice is visible before you look elsewhere. */
+export function FontSample({ role, value }: { role: FontRole; value: string }) {
+  return (
+    <span className="font-sample" data-role={role} style={fontStyle(role, value)} aria-hidden="true">
+      {SAMPLES[role]}
+    </span>
+  );
+}
+
 /** A font picker whose options are shown in their own typeface. Only installed fonts are listed. */
 export function FontPicker({ role, label, value, onChange }: { role: FontRole; label: string; value: string; onChange: (family: string) => void }) {
   const choices = fontChoices(role, value);
-  const style = (family: string) => (family ? { fontFamily: fontStack(role, family) } : { fontFamily: role === "mono" ? "var(--font-mono)" : "var(--font-ui)" });
+  const style = (family: string) => fontStyle(role, family);
   return (
     <div className="font-picker">
       <Select className="field" aria-label={label} selectedKey={value || "default"} onSelectionChange={(k) => onChange(k === "default" ? "" : String(k))}>
@@ -97,9 +108,6 @@ export function FontPicker({ role, label, value, onChange }: { role: FontRole; l
           </ListBox>
         </Popover>
       </Select>
-      <span className="font-sample" style={style(value)} aria-hidden="true">
-        {SAMPLES[role]}
-      </span>
     </div>
   );
 }
