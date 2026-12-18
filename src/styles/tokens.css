@@ -408,6 +408,19 @@
   --r-tile: 22%;
   --r-tile-lg: 24%;
 
+  /* Opacity, faintest to strongest: grain, dimmed edges, dimmed nodes, disabled icons, disabled
+     controls, stale lists, inactive marks, pending labels, quiet tips, active sheens */
+  --opacity-trace: 0.07;
+  --opacity-ghost: 0.15;
+  --opacity-dim: 0.35;
+  --opacity-faint: 0.45;
+  --opacity-half: 0.5;
+  --opacity-muted: 0.55;
+  --opacity-soft: 0.6;
+  --opacity-quiet: 0.7;
+  --opacity-subdued: 0.72;
+  --opacity-strong: 0.75;
+
   /* Layers, lowest to highest */
   --z-under: -1;
   --z-base: 0;

@@ -130,6 +130,15 @@ describe("design tokens", () => {
       .filter((d) => [...literal(d.value).matchAll(LENGTH)].some((m) => NON_ZERO(m) && !m[0].endsWith("%")));
     expect(report(bad)).toEqual([]);
   });
+  it("draws lines and fades only from tokens", () => {
+    const lines = /^(?:border(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?(?:-width)?|outline(?:-width|-offset)?|column-rule(?:-width)?|text-decoration-thickness|text-underline-offset|stroke-width)$/;
+    const bad = [
+      ...live.filter((d) => lines.test(d.prop)).filter((d) => [...literal(d.value).matchAll(LENGTH)].some(NON_ZERO)),
+      ...live.filter(typed(["opacity", "fill-opacity", "stroke-opacity"])).filter((d) => !/^(?:0|1)$/.test(literal(d.value).trim()) && literal(d.value).trim() !== ""),
+    ];
+    expect(report(bad)).toEqual([]);
+  });
+
   it("keeps colors and spacing out of components", () => {
     // Inline styles and SVG presentation attributes in TS/TSX use tokens too.
     const sources = import.meta.glob(["../**/*.{ts,tsx}", "!../test/**"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;

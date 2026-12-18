@@ -166,13 +166,13 @@ Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mon
 **The One Accent Rule.** Accent never decorates. If it isn't a primary action, the current place, focus or progress, it's neutral.
 
 ### Tokens Are the Only Source
-Every value in `app.css` comes from `tokens.css`: colors, type (size, weight, leading, tracking, family), radii, shadows and rings, z-layers, timings and loops, and spacing. Nothing is written raw.
-- **Scales:** text `--text-4xs`…`--text-title-lg`; weights `--weight-regular`…`--weight-bold`; leading `--leading-none`…`--leading-loose`; tracking `--tracking-display`…`--tracking-stencil`; spacing `--s0` (2px) through `--s16`, with `--hairline`, `--stroke`, `--ring`, `--stripe` and `--ring-wide` for lines; radii `--r0`…`--r3`, `--r-pill`, `--r-round`, `--r-tile`; layers `--z-under`…`--z-skip`; one-shot timings `--dur-*` (zeroed under reduced motion) and loops `--loop-*`.
+Every value in `app.css` comes from `tokens.css`: colors, type (size, weight, leading, tracking, family), radii, shadows and rings, line widths (borders, outlines, strokes), opacity, z-layers, timings and loops, and spacing. Nothing is written raw.
+- **Scales:** text `--text-4xs`…`--text-title-lg`; weights `--weight-regular`…`--weight-bold`; leading `--leading-none`…`--leading-loose`; tracking `--tracking-display`…`--tracking-stencil`; spacing `--s0` (2px) through `--s16`, with `--hairline`, `--stroke`, `--ring`, `--stripe` and `--ring-wide` for lines; radii `--r0`…`--r3`, `--r-pill`, `--r-round`, `--r-tile`; opacity `--opacity-trace` (0.07)…`--opacity-strong` (0.75), with 0 and 1 written plainly; layers `--z-under`…`--z-skip`; one-shot timings `--dur-*` (zeroed under reduced motion) and loops `--loop-*`.
 - **Roles, not values:** single-purpose colors get a role name (`--danger-ink`, `--syntax-keyword`, `--caption-close`, `--brand-container`), and composite shadows get one too (`--shadow-raised`, `--shadow-float`, `--focus-ring`). Mixing token colors with `color-mix()` is a derivation and is fine.
 - **Palettes live in tokens.css:** the eight service colors (`[data-color]`), severities (`[data-sev]`) and accent swatches (`[data-swatch]`).
 - **Components too:** inline styles and SVG fills in TS/TSX use `var(--…)`. Code that needs numbers, like xterm's font size, reads them from the tokens at runtime. The brand mark draws from `--brand-*`.
 - **What stays literal:** component geometry (a popover's width, an icon's box, a drawing's coordinates), percentages, and `em`, `ch`, `vw` and `vh`, which track text or the window. A rare exception carries a `token-exempt: <reason>` comment on its line. Treat each one as a smell to remove, not a pattern to copy.
-- **Enforced:** `src/test/tokens.test.ts` runs with `npm test` and fails on any raw color, type value, radius, shadow, layer, timing or off-scale spacing in `app.css`, and on raw colors or lengths in component styles.
+- **Enforced:** `src/test/tokens.test.ts` runs with `npm test` and fails on any raw color, type value, radius, shadow, line width, opacity, layer, timing or off-scale spacing in `app.css`, and on raw colors or lengths in component styles.
 ## Typography
 
 **UI:** Segoe UI Variable (Text for body, Display for titles), falling back to Segoe UI and system-ui.
