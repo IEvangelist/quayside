@@ -1,6 +1,6 @@
 [package]
 name = "quayside"
-version = "0.1.0"
+version = "0.1.1"
 description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
 authors = ["David Pine"]
 license = "MIT"
@@ -49,8 +49,9 @@ strip = true
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"

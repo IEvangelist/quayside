@@ -3,6 +3,7 @@ mod apps;
 mod builds;
 mod security;
 mod commands;
+mod crash;
 pub mod engine;
 mod hub;
 mod pty;
@@ -17,7 +18,17 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    crash::install();
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // Debug builds get their own identity, so they never share the installed app's data,
+    // WebView2 profile or single-instance lock.
+    #[cfg(debug_assertions)]
+    {
+        context.config_mut().identifier = "dev.quayside.debug".into();
+    }
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         .plugin(tauri_plugin_autostart::Builder::new().args([tray::MINIMIZED_FLAG]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -126,6 +137,6 @@ pub fn run() {
             terminal::terminal_resize,
             terminal::terminal_close,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running Quayside");
 }
