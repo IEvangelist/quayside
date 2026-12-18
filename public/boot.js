@@ -23,7 +23,7 @@ try {
   }
   if (p.fontProse) root.style.setProperty("--font-prose", stack("prose", p.fontProse));
   // The window's first color, before any stylesheet loads.
-  var canvas = { harbor: ["#ebeff5", "#141b25"], graphite: ["#f0f0f0", "#1c1c1c"], linen: ["#f2efe9", "#201c18"], sage: ["#edf1ec", "#191e1a"], dusk: ["#f0eef5", "#1c1922"], midnight: ["#f5f6f8", "#0f1114"], contrast: ["#ffffff", "#000000"] }[p.palette];
+  var canvas = { harbor: ["#ebeff5", "#141b25"], graphite: ["#f0f0f0", "#1c1c1c"], linen: ["#f2efe9", "#201c18"], sage: ["#edf1ec", "#191e1a"], dusk: ["#f0eef5", "#1c1922"], ink: ["#edf2f7", "#0c090e"], mondrian: ["#f0f0f6", "#17172a"], midnight: ["#f5f6f8", "#0f1114"], contrast: ["#ffffff", "#000000"] }[p.palette];
   if (canvas) root.style.background = "light-dark(" + canvas[0] + ", " + canvas[1] + ")";
   var narrow = window.matchMedia("(max-width: 860px)").matches;
   root.dataset.sidebar = narrow || p.sidebarCollapsed ? "rail" : "full";

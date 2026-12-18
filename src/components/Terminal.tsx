@@ -21,7 +21,7 @@ function themeFrom(el: HTMLElement): ITheme {
   const theme = {
     background: v("--term-bg"),
     foreground: v("--term-fg"),
-    cursor: v("--accent"),
+    cursor: v("--accent-2"),
     cursorAccent: v("--term-bg"),
     selectionBackground: v("--term-selection"),
   };

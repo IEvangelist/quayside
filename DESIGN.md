@@ -134,7 +134,13 @@ Key characteristics:
 Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
 
 ### Palettes
-The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately from nine (Container Orange, Ocean Blue, Maroon, Evergreen, Harbor Teal, Violet, Rose, Amber, Graphite); every one passes 4.5:1 as text on every palette's surfaces in both themes, and its ink passes on it.
+The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately from eleven (Container Orange, Ocean Blue, Maroon, Evergreen, Harbor Teal, Violet, Rose, Pink Ink, Mondrian, Amber, Graphite); every one passes 4.5:1 as text on every palette's surfaces in both themes, and its ink passes on it.
+
+### Theme pairings
+Two palette and accent pairs recreate themes people already love. **Ink + Pink Ink** follows PinkInk for VS Code: blackened-plum surfaces with darker chrome (or crisp white with cool-gray chrome), neon pink for actions and selection, and its cyan for links, the caret and the terminal cursor. **Mondrian + Mondrian** follows the GitHub Copilot app's Mondrian: deep indigo layers (`#1a1a2e`, `#1e1f35`, `#28283b`), its purple for actions (lifted slightly in dark to pass contrast) and its blue for links. The light side of Mondrian is our own: white canvas, indigo ink. Accents with a partner color set `--accent-2`; for every other accent it equals `--accent`. Their swatches show both colors (Pink Ink split diagonally, Mondrian in four primary blocks).
+
+### Density
+Comfortable is the default. Compact tightens everything, not just rows: table rows and headers, nav links, the status bar, controls, page gutters, section and Settings spacing, fact tiles, and fits more palette cards per row. It also hides secondary row details.
 
 ### Accent Reach
 The accent always marks text selection, the caret, native controls, the sorted column's arrow, the current page's count and hovered row links, on top of buttons, switches, tabs, sliders, progress and focus. How much further it goes is a setting:
@@ -230,7 +236,7 @@ Detail pages open with a hero: the name, one status line (lamp, then dot-separat
 Every content section uses the shared `Section` component (`src/components/Section.tsx`). Its header row tints on hover, and clicking anywhere on the row (except its own buttons) folds the section. A right-aligned chevron is always visible and is the accessible control (`aria-expanded`); it turns to point right when folded. Height animates unless motion is reduced. Folded state is remembered per kind of page, so folding Mounts on one container folds it on all of them. Header actions hide while folded.
 
 ### Settings
-Rows read text on the left, control on the right; under 34rem of row width the control drops below. Few-option choices (theme, text size, density, motion, retention presets) are joined segmented controls, the same as toolbar filters; accent is a row of round swatches with the current name beside them. Font rows preview the chosen face under their hint. Search highlights matches in labels and hints. A section's Reset only appears once something in it differs from the default. Keyboard shortcuts flow into columns.
+Rows read text on the left, control on the right (the accent row too, with the current accent named in a tag after its label); under 34rem of row width the control drops below. Few-option choices (theme, text size, density, motion, retention presets) are joined segmented controls, the same as toolbar filters; accent is a row of round swatches with the current name beside them. Font rows preview the chosen face under their hint. Search highlights matches in labels and hints. A section's Reset only appears once something in it differs from the default. Keyboard shortcuts flow into columns.
 
 ### Status Bar
 Engine lamp and version on the left. On the right, quiet tools, then a hairline divider, then Activity: the **recent log** (Berth's own engine commands, registry requests and app calls, newest first, with an Everything/Failed filter and links to the log folder and Diagnostics) and **keyboard shortcuts**. A red count on the log marks failures since you last looked; an app call and the engine command it failed on count once.

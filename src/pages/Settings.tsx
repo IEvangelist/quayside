@@ -79,14 +79,13 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   );
 }
 
-/** Accent colors as swatches: the color is the choice, and the current name is spelled out beside them. */
+/** Accent colors as swatches: the color is the choice; the row's tag names the current one. */
 function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent) => void }) {
-  const current = accents.find((a) => a.id === value);
   return (
     <div className="accent-picker">
       <RadioGroup className="accent-swatches" aria-label="Accent color" value={value} onChange={(v) => onChange(v as Accent)} orientation="horizontal">
         {accents.map((a) => (
-          <Radio key={a.id} value={a.id} className="accent-swatch" aria-label={a.label} style={{ "--swatch": swatches[a.id] } as React.CSSProperties}>
+          <Radio key={a.id} value={a.id} className="accent-swatch" data-swatch={a.id} aria-label={a.label} style={{ "--swatch": swatches[a.id] } as React.CSSProperties}>
             {({ isSelected }) => (
               <>
                 <span className="accent-dot" aria-hidden="true">
@@ -100,9 +99,6 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
           </Radio>
         ))}
       </RadioGroup>
-      <span className="accent-name" aria-hidden="true">
-        {current?.label}
-      </span>
     </div>
   );
 }
@@ -115,6 +111,8 @@ const swatches: Record<string, string> = {
   teal: "#0f8794",
   violet: "#7c4ddb",
   rose: "#c73a72",
+  pinkink: "#ff4fa3",
+  mondrian: "#9c27b0",
   amber: "#c98a12",
   graphite: "#4a535d",
 };
@@ -266,7 +264,7 @@ export function SettingsPage() {
           label: "Accent color",
           hint: "Used for primary actions, selection and progress.",
           keywords: "colour highlight",
-          wide: true,
+          tag: accents.find((a) => a.id === preferences.accent)?.label,
           render: () => <AccentPicker value={preferences.accent} onChange={(accent) => update({ accent })} />,
         },
         {

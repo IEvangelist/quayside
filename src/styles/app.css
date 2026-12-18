@@ -3349,7 +3349,7 @@ button.files-crumb[data-focus-visible] {
 
 .link {
   border-radius: var(--r1);
-  color: var(--accent);
+  color: var(--accent-2);
   text-decoration: none;
   cursor: pointer;
 }
@@ -7896,12 +7896,6 @@ a.graph-node[data-hovered] {
   transform: translate(-50%, 0);
 }
 
-.accent-name {
-  min-width: 7.5rem;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
 /* Keyboard: short rows flow into columns. Rows overlap by a hairline so borders never double. */
 .settings-rows[data-layout="grid"] {
   grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
@@ -7939,7 +7933,7 @@ a.graph-node[data-hovered] {
 }
 
 :is(input, textarea, [contenteditable]) {
-  caret-color: var(--accent);
+  caret-color: var(--accent-2);
 }
 
 .table .react-aria-Column:is([aria-sort="ascending"], [aria-sort="descending"]) {
@@ -8031,4 +8025,72 @@ a.graph-node[data-hovered] {
     background: Canvas;
     color: CanvasText;
   }
+}
+/* ───────────── Compact density: tighter everywhere, not just table rows ───────────── */
+
+:root[data-density="compact"] .page {
+  gap: var(--s3);
+  padding: var(--s4) var(--s5) var(--s5);
+}
+
+:root[data-density="compact"] .sidebar {
+  gap: var(--s3);
+  padding-block: var(--s2);
+}
+
+:root[data-density="compact"] .nav-link {
+  min-height: 1.75rem;
+}
+
+:root[data-density="compact"] .table .react-aria-Column {
+  height: 1.75rem;
+}
+
+:root[data-density="compact"] .statusbar {
+  min-height: 1.625rem;
+}
+
+:root[data-density="compact"] .setting {
+  padding-block: var(--s2);
+}
+
+:root[data-density="compact"] :is(.settings, .settings-sections) {
+  gap: var(--s5);
+}
+
+:root[data-density="compact"] .settings-section {
+  gap: var(--s2);
+}
+
+:root[data-density="compact"] .facts {
+  gap: var(--s2);
+}
+
+:root[data-density="compact"] .fact {
+  padding-block: var(--s2);
+}
+
+:root[data-density="compact"] .fact .fact-icon {
+  top: var(--s2);
+}
+
+:root[data-density="compact"] .settings-rows[data-layout="grid"] .setting {
+  padding-block: var(--s1);
+}
+:root[data-density="compact"] .palette-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
+  gap: var(--s2);
+}
+
+:root[data-density="compact"] .palette-card {
+  gap: var(--s1);
+  padding: var(--s1);
+}
+/* Pink Ink's swatch carries both of its colors. */
+.accent-swatch[data-swatch="pinkink"] .accent-dot {
+  background: linear-gradient(135deg, #ff4fa3 0 50%, #55e6e6 50% 100%);
+}
+/* Mondrian's swatch: its primaries in four blocks. */
+.accent-swatch[data-swatch="mondrian"] .accent-dot {
+  background: conic-gradient(#ea4335 0 25%, #fbbc04 0 50%, #4285f4 0 75%, #9c27b0 0);
 }

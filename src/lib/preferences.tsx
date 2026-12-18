@@ -4,8 +4,8 @@ import { fontStack } from "./fonts";
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type Motion = "system" | "reduced";
-export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "violet" | "rose" | "amber" | "graphite";
-export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | "dusk" | "midnight" | "contrast";
+export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "violet" | "rose" | "pinkink" | "mondrian" | "amber" | "graphite";
+export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | "dusk" | "ink" | "mondrian" | "midnight" | "contrast";
 /** How far the accent reaches: controls only, a tint through the chrome, or a filled status bar too. */
 export type AccentReach = "subtle" | "tinted" | "vivid";
 export type TextScale = 90 | 100 | 110 | 120;
@@ -74,6 +74,8 @@ export const accents: { id: Accent; label: string }[] = [
   { id: "teal", label: "Harbor Teal" },
   { id: "violet", label: "Violet" },
   { id: "rose", label: "Rose" },
+  { id: "pinkink", label: "Pink Ink" },
+  { id: "mondrian", label: "Mondrian" },
   { id: "amber", label: "Amber" },
   { id: "graphite", label: "Graphite" },
 ];
@@ -85,6 +87,8 @@ export const palettes: { id: Palette; label: string; hint: string }[] = [
   { id: "linen", label: "Linen", hint: "Warm paper and charcoal" },
   { id: "sage", label: "Sage", hint: "Soft green-gray, easy on the eyes" },
   { id: "dusk", label: "Dusk", hint: "Muted plum-gray" },
+  { id: "ink", label: "Ink", hint: "Blackened plum and crisp white, from PinkInk" },
+  { id: "mondrian", label: "Mondrian", hint: "Deep indigo, after the GitHub Copilot app's theme" },
   { id: "midnight", label: "Midnight", hint: "Crisp white, near-black" },
   { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
 ];

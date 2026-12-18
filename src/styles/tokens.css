@@ -70,6 +70,8 @@
   --accent-ink: light-dark(#ffffff, #1d0c03);
   --accent-soft: light-dark(#fcebe2, #3b2115);
   --focus: var(--accent);
+  /* The accent's partner for links, the caret and the terminal cursor; most accents are their own. */
+  --accent-2: var(--accent);
 }
 
 /*
@@ -168,6 +170,36 @@
   --ink-3: light-dark(#605a6e, #978fa4);
 }
 
+/* Ink: from PinkInk. Blackened plum by night with darker chrome; crisp white with cool-gray chrome by day. */
+:root[data-palette="ink"],
+[data-palette-preview="ink"] {
+  --surface-0: light-dark(#fafcff, #100c12);
+  --surface-1: light-dark(#edf2f7, #0c090e);
+  --surface-2: light-dark(#ffffff, #1c141d);
+  --surface-hover: light-dark(#e3e9f0, #241824);
+  --surface-pressed: light-dark(#d7dfe8, #2d1f2d);
+  --line: light-dark(#dbe2ea, #2a1e29);
+  --line-strong: light-dark(#cbd5e1, #3f2d3c);
+  --ink: light-dark(#24101f, #f2e8ef);
+  --ink-2: light-dark(#4f4652, #cbb6c4);
+  --ink-3: light-dark(#655b69, #a994a2);
+}
+
+/* Mondrian: deep indigo by night (after the GitHub Copilot app's Mondrian theme); white canvas with indigo ink by day. */
+:root[data-palette="mondrian"],
+[data-palette-preview="mondrian"] {
+  --surface-0: light-dark(#fbfbfd, #1a1a2e);
+  --surface-1: light-dark(#f0f0f6, #17172a);
+  --surface-2: light-dark(#ffffff, #1e1f35);
+  --surface-hover: light-dark(#e6e6ef, #28283b);
+  --surface-pressed: light-dark(#dadae6, #303048);
+  --line: light-dark(#dcdce8, #2c2c44);
+  --line-strong: light-dark(#c2c2d4, #3a3a52);
+  --ink: light-dark(#1a1a2e, #ececf5);
+  --ink-2: light-dark(#45465e, #b3b4cc);
+  --ink-3: light-dark(#5d5e78, #9192ad);
+}
+
 /* Midnight: crisp white by day, near-black by night. */
 :root[data-palette="midnight"],
 [data-palette-preview="midnight"] {
@@ -251,6 +283,24 @@
   --accent-hover: light-dark(#941c4f, #f597bb);
   --accent-ink: light-dark(#ffffff, #2e0716);
   --accent-soft: light-dark(#fbe5ee, #3d1a28);
+}
+
+/* Pink Ink: PinkInk's neon pink, with its cyan for links, the caret and the terminal cursor. */
+:root[data-accent="pinkink"] {
+  --accent: light-dark(#ca0065, #ff4fa3);
+  --accent-hover: light-dark(#9e1453, #ff6fb5);
+  --accent-ink: light-dark(#ffffff, #1f0512);
+  --accent-soft: light-dark(#fde4ef, #3a1428);
+  --accent-2: light-dark(#006e7c, #55e6e6);
+}
+
+/* Mondrian: its purple for actions and its blue for links, the caret and the terminal cursor. */
+:root[data-accent="mondrian"] {
+  --accent: light-dark(#9c27b0, #c278cf);
+  --accent-hover: light-dark(#7f1f90, #cf90da);
+  --accent-ink: light-dark(#ffffff, #1d0622);
+  --accent-soft: light-dark(#f5e6f8, #34213f);
+  --accent-2: light-dark(#1967d2, #669df6);
 }
 
 :root[data-accent="amber"] {
