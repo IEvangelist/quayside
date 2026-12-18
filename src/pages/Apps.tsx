@@ -73,7 +73,8 @@ export function appLamp(app: Pick<AppSummary, "services" | "running" | "missing"
 
 function useApps() {
   const engine = useActiveKind();
-  return useQuery({ queryKey: [engine, "apps"], queryFn: () => api.apps(engine), refetchInterval: 5000, staleTime: 0 });
+  // Container events refresh apps; the slow poll only catches what the engine doesn't report.
+  return useQuery({ queryKey: [engine, "apps"], queryFn: () => api.apps(engine), refetchInterval: 30_000, staleTime: 5_000 });
 }
 
 const VERBS: Record<AppAction, [string, string]> = {

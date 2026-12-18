@@ -312,7 +312,7 @@ export function ContainersPage() {
       memory: (c) => stats.find(c.id)?.memoryUsedBytes ?? -1,
       created: (c) => c.createdAt,
     });
-  }, [all, list.filter, list.query, list.sort, stats]);
+  }, [all, list.filter, list.query, list.sort, stats.find]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Container[]>();

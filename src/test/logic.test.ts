@@ -11,7 +11,7 @@ import { describeAccess, fileType } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
 import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
-import { failingLine, stepSummary } from "../pages/Builds";
+import { appendLog, failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
 import { sortBy } from "../lib/list";
@@ -451,5 +451,21 @@ describe("ErrorBoundary", () => {
     expect(report).toContain("Route: /containers");
     expect(report).toContain("Error: boom");
     expect(report).toContain("Component stack:\n    at Page");
+  });
+});
+
+describe("appendLog", () => {
+  it("keeps whole lines and counts what it drops", () => {
+    const line = "x".repeat(1023) + "\n";
+    let log = { text: "", dropped: 0, next: 0 };
+    for (let i = 0; i < 5000; i++) log = appendLog(log, { text: line, next: log.next + line.length });
+    expect(log.text.length).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(log.text.startsWith("x")).toBe(true);
+    expect(log.dropped + log.text.split("\n").length - 1).toBe(5000);
+  });
+
+  it("starts over when the log was replaced", () => {
+    const log = appendLog({ text: "old\n", dropped: 3, next: 100 }, { text: "new\n", next: 4 });
+    expect(log).toEqual({ text: "new\n", dropped: 0, next: 4 });
   });
 });

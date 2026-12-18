@@ -1,12 +1,14 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowRight, Download, RotateCw, TriangleExclamationPoint } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { formatBytes, pluralize } from "../lib/format";
 import { useUpdates } from "../lib/updates";
-import { MarkdownView } from "./FilePreview";
 import { Banner, Button } from "./ui";
+
+// Markdown rendering (marked and DOMPurify) isn't needed until there are notes to show.
+const MarkdownView = lazy(() => import("./FilePreview").then((m) => ({ default: m.MarkdownView })));
 
 const RELEASES = "https://github.com/IEvangelist/quayside/releases";
 
@@ -57,7 +59,9 @@ export function UpdateDialog() {
 
                 {info.notes ? (
                   <div className="update-notes" tabIndex={0} aria-label="Release notes">
-                    <MarkdownView text={info.notes} />
+                    <Suspense fallback={null}>
+                      <MarkdownView text={info.notes} />
+                    </Suspense>
                   </div>
                 ) : (
                   <p className="muted">

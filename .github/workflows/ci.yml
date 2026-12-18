@@ -25,6 +25,8 @@ jobs:
       - run: npm test
       - name: Type check and build
         run: npm run build
+      - name: Startup bundle budget
+        run: node scripts/check-bundle.mjs
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 

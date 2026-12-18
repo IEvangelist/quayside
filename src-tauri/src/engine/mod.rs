@@ -257,6 +257,15 @@ fn docker_style(kind: EngineKind) -> bool {
     matches!(kind, EngineKind::Wslc | EngineKind::Docker)
 }
 
+/// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
+/// probe, and file browsing emits archive events; refreshing on those re-lists everything every
+/// few seconds for nothing.
+fn changes_state(action: &str) -> bool {
+    let verb = action.split([':', ' ']).next().unwrap_or_default();
+    !(verb.starts_with("exec")
+        || matches!(verb, "attach" | "detach" | "resize" | "top" | "archive-path" | "extract-to-dir" | "copy" | "export" | "mount" | "unmount" | "save"))
+}
+
 impl Backend {
     /// The full argument list for an engine command, including any launcher prefix.
     pub fn argv(&self, args: Vec<String>) -> Vec<String> {
@@ -596,7 +605,8 @@ impl Backend {
     }
 
     pub fn parse_event(&self, line: &str, generation: u64) -> Option<EngineEvent> {
-        if docker_style(self.kind) { wslc::event(self.kind, line, generation) } else { podman::event(line, generation) }
+        let event = if docker_style(self.kind) { wslc::event(self.kind, line, generation) } else { podman::event(line, generation) }?;
+        changes_state(&event.action).then_some(event)
     }
 
     /// Arguments that bring a stopped engine to the ready state, if the engine has that concept.
@@ -675,6 +685,18 @@ pub(crate) fn field_value<'a>(map: &'a serde_json::Map<String, Value>, key: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn healthcheck_and_copy_events_are_not_state_changes() {
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let event = |action: &str| format!(r#"{{"Type":"container","Action":"{action}","Actor":{{"ID":"abc","Attributes":{{"name":"db"}}}}}}"#);
+        for noise in ["exec_create: /bin/sh -c pg_isready", "exec_start: /bin/sh -c pg_isready", "exec_die", "archive-path", "resize"] {
+            assert!(wslc.parse_event(&event(noise), 1).is_none(), "{noise}");
+        }
+        for change in ["start", "die", "health_status: unhealthy", "destroy"] {
+            assert!(wslc.parse_event(&event(change), 1).is_some(), "{change}");
+        }
+    }
 
     #[test]
     fn wsl_hosted_docker_prefixes_every_command() {

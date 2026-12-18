@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
@@ -16,25 +16,62 @@ import { formatCount } from "./lib/format";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { useShortcuts } from "./lib/shortcuts";
 import { useUi } from "./lib/ui";
-import { ContainerDetailPage } from "./pages/ContainerDetail";
 import { ContainersPage } from "./pages/Containers";
-import { ImageDetailPage } from "./pages/ImageDetail";
-import { ImagesPage } from "./pages/Images";
-import { BuildDetailPage, BuildsPage } from "./pages/Builds";
-import { AppDetailPage, AppsPage } from "./pages/Apps";
-import { ExplorePage, ExploreRepoPage } from "./pages/Explore";
-import { DeployPage } from "./pages/Deploy";
-import { SecurityPage } from "./pages/Security";
-import { NetworksPage, VolumesPage } from "./pages/Resources";
-import { DiagnosticsPage } from "./pages/Diagnostics";
-import { SettingsPage } from "./pages/Settings";
-import { StoragePage } from "./pages/Storage";
-import { VolumeDetailPage } from "./pages/VolumeDetail";
-import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
 import { Splash } from "./components/Splash";
+
+/** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
+const pages = {
+  containerDetail: () => import("./pages/ContainerDetail"),
+  imageDetail: () => import("./pages/ImageDetail"),
+  images: () => import("./pages/Images"),
+  builds: () => import("./pages/Builds"),
+  apps: () => import("./pages/Apps"),
+  explore: () => import("./pages/Explore"),
+  deploy: () => import("./pages/Deploy"),
+  security: () => import("./pages/Security"),
+  resources: () => import("./pages/Resources"),
+  diagnostics: () => import("./pages/Diagnostics"),
+  settings: () => import("./pages/Settings"),
+  storage: () => import("./pages/Storage"),
+  volumeDetail: () => import("./pages/VolumeDetail"),
+  networkDetail: () => import("./pages/NetworkDetail"),
+};
+
+function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
+  return lazy(() => load().then((module) => ({ default: pick(module) })));
+}
+
+const ContainerDetailPage = page(pages.containerDetail, (m) => m.ContainerDetailPage);
+const ImageDetailPage = page(pages.imageDetail, (m) => m.ImageDetailPage);
+const ImagesPage = page(pages.images, (m) => m.ImagesPage);
+const BuildsPage = page(pages.builds, (m) => m.BuildsPage);
+const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
+const AppsPage = page(pages.apps, (m) => m.AppsPage);
+const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
+const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
+const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
+const DeployPage = page(pages.deploy, (m) => m.DeployPage);
+const SecurityPage = page(pages.security, (m) => m.SecurityPage);
+const NetworksPage = page(pages.resources, (m) => m.NetworksPage);
+const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
+const DiagnosticsPage = page(pages.diagnostics, (m) => m.DiagnosticsPage);
+const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
+const StoragePage = page(pages.storage, (m) => m.StoragePage);
+const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
+const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
+
+/** Fetches the other pages once the first one is up, so moving between them never waits. */
+function usePreloadPages() {
+  useEffect(() => {
+    const id = requestIdleCallback(() => {
+      for (const load of Object.values(pages)) void load().catch(() => undefined);
+    });
+    return () => cancelIdleCallback(id);
+  }, []);
+}
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
 let pressedRow: { row: Element; at: number } | null = null;
@@ -238,6 +275,7 @@ function Workspace() {
   }, [location.pathname]);
 
   useTrayBridge();
+  usePreloadPages();
   useShortcuts({
     palette: () => setPaletteOpen(true),
     back: () => canGoBack() && navigate(-1),
@@ -265,29 +303,31 @@ function Workspace() {
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />
         <ErrorBoundary scope="view" resetKey={shown.pathname} fallback={(props) => <ViewCrash {...props} />}>
-          <Routes location={shown}>
-            <Route path="/" element={<Navigate to="/containers" replace />} />
-            <Route path="/containers" element={<ContainersPage />} />
-            <Route path="/containers/:id" element={<ContainerDetailPage />} />
-            <Route path="/images" element={<ImagesPage />} />
-            <Route path="/images/:ref" element={<ImageDetailPage />} />
-            <Route path="/apps" element={<AppsPage />} />
-            <Route path="/apps/:name" element={<AppDetailPage />} />
-            <Route path="/deploy" element={<DeployPage />} />
-            <Route path="/explore" element={<ExplorePage />} />
-            <Route path="/explore/repo" element={<ExploreRepoPage />} />
-            <Route path="/builds" element={<BuildsPage />} />
-            <Route path="/builds/:id" element={<BuildDetailPage />} />
-            <Route path="/volumes" element={<VolumesPage />} />
-            <Route path="/volumes/:name" element={<VolumeDetailPage />} />
-            <Route path="/networks" element={<NetworksPage />} />
-            <Route path="/networks/:name" element={<NetworkDetailPage />} />
-            <Route path="/storage" element={<StoragePage />} />
-            <Route path="/security" element={<SecurityPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/diagnostics" element={<DiagnosticsPage />} />
-            <Route path="*" element={<Navigate to="/containers" replace />} />
-          </Routes>
+          <Suspense fallback={null}>
+            <Routes location={shown}>
+              <Route path="/" element={<Navigate to="/containers" replace />} />
+              <Route path="/containers" element={<ContainersPage />} />
+              <Route path="/containers/:id" element={<ContainerDetailPage />} />
+              <Route path="/images" element={<ImagesPage />} />
+              <Route path="/images/:ref" element={<ImageDetailPage />} />
+              <Route path="/apps" element={<AppsPage />} />
+              <Route path="/apps/:name" element={<AppDetailPage />} />
+              <Route path="/deploy" element={<DeployPage />} />
+              <Route path="/explore" element={<ExplorePage />} />
+              <Route path="/explore/repo" element={<ExploreRepoPage />} />
+              <Route path="/builds" element={<BuildsPage />} />
+              <Route path="/builds/:id" element={<BuildDetailPage />} />
+              <Route path="/volumes" element={<VolumesPage />} />
+              <Route path="/volumes/:name" element={<VolumeDetailPage />} />
+              <Route path="/networks" element={<NetworksPage />} />
+              <Route path="/networks/:name" element={<NetworkDetailPage />} />
+              <Route path="/storage" element={<StoragePage />} />
+              <Route path="/security" element={<SecurityPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/diagnostics" element={<DiagnosticsPage />} />
+              <Route path="*" element={<Navigate to="/containers" replace />} />
+            </Routes>
+          </Suspense>
         </ErrorBoundary>
       </main>
       <StatusBar activityOpen={activityOpen} onActivityOpenChange={setActivityOpen} />

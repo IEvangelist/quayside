@@ -488,18 +488,71 @@ function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; 
 }
 
 const LOG_LINES = 10_000;
+/** How much log text the viewer keeps; older text is dropped and counted so line numbers stay right. */
+const LOG_KEEP = 4 * 1024 * 1024;
+
+interface FollowedLog {
+  text: string;
+  /** Lines dropped from the front to stay under LOG_KEEP. */
+  dropped: number;
+  next: number;
+}
+
+/** Appends a newly read chunk, trimming whole lines from the front once the text gets too long. */
+export function appendLog(log: FollowedLog, chunk: { text: string; next: number }): FollowedLog {
+  // The file shrank, so it was replaced and this chunk starts it again.
+  if (chunk.next < log.next) return { text: chunk.text, dropped: 0, next: chunk.next };
+  let text = log.text + chunk.text;
+  let dropped = log.dropped;
+  if (text.length > LOG_KEEP) {
+    const cut = text.indexOf("\n", text.length - LOG_KEEP);
+    if (cut >= 0) {
+      for (let i = text.indexOf("\n"); i >= 0 && i <= cut; i = text.indexOf("\n", i + 1)) dropped++;
+      text = text.slice(cut + 1);
+    }
+  }
+  return { text, dropped, next: chunk.next };
+}
+
+/** Follows a build's log: each poll reads only what was written since the last one. */
+function useBuildLog(id: string, running: boolean) {
+  const [log, setLog] = useState<FollowedLog>({ text: "", dropped: 0, next: 0 });
+  const next = useRef(0);
+  useEffect(() => {
+    next.current = 0;
+    setLog({ text: "", dropped: 0, next: 0 });
+  }, [id]);
+  const query = useQuery({
+    queryKey: ["builds", "log", id],
+    queryFn: async () => {
+      // A long log arrives in a few chunks; read until caught up.
+      for (let i = 0; i < 16; i++) {
+        const chunk = await api.buildLog(id, next.current);
+        const done = chunk.next === next.current || chunk.text === "";
+        if (chunk.next !== next.current || chunk.text) setLog((current) => appendLog(current, chunk));
+        next.current = chunk.next;
+        if (done) break;
+      }
+      return next.current;
+    },
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: running ? 1000 : false,
+  });
+  return { ...log, isPending: query.isPending, error: query.error };
+}
 
 function BuildLogView({ id, running }: { id: string; running: boolean }) {
   const { notify } = useActivity();
   const [query, setQuery] = useState("");
-  const log = useQuery({ queryKey: ["builds", "log", id], queryFn: () => api.buildLog(id), staleTime: 0, refetchInterval: running ? 1000 : false });
-  const lines = useMemo(() => (log.data ?? "").replace(/\n$/, "").split("\n"), [log.data]);
+  const log = useBuildLog(id, running);
+  const lines = useMemo(() => (log.text ?? "").replace(/\n$/, "").split("\n"), [log.text]);
   const offset = Math.max(0, lines.length - LOG_LINES);
   const shown = useMemo(() => {
-    const tail = lines.slice(offset).map((text, i) => ({ n: offset + i + 1, text }));
+    const tail = lines.slice(offset).map((text, i) => ({ n: log.dropped + offset + i + 1, text }));
     const q = query.trim().toLowerCase();
     return q ? tail.filter((l) => l.text.toLowerCase().includes(q)) : tail;
-  }, [lines, offset, query]);
+  }, [lines, offset, query, log.dropped]);
 
   // Follow the end of the log while the build runs, unless you've scrolled up to read.
   const ref = useRef<HTMLDivElement>(null);
@@ -511,17 +564,17 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
 
   if (log.isPending) return <SkeletonRows rows={6} label="Loading the log" />;
   if (log.error) return <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't read the log">{log.error.message}</Banner>;
-  if (!log.data) return <EmptyState title="No output yet">{running ? "The log fills in as the build prints." : "This build didn't print anything."}</EmptyState>;
+  if (!log.text) return <EmptyState title="No output yet">{running ? "The log fills in as the build prints." : "This build didn't print anything."}</EmptyState>;
   return (
     <div className="build-log">
       <div className="build-log-bar">
         <SearchFilter label="Filter the log" value={query} onChange={setQuery} placeholder="Filter lines…" />
         <span className="subtle num">
-          {query ? `${pluralize(shown.length, "line")} match` : pluralize(lines.length, "line")}
-          {offset > 0 && !query && ` · showing the last ${LOG_LINES.toLocaleString()}`}
+          {query ? `${pluralize(shown.length, "line")} match` : pluralize(log.dropped + lines.length, "line")}
+          {log.dropped + offset > 0 && !query && ` · showing the last ${Math.min(lines.length, LOG_LINES).toLocaleString()}`}
         </span>
         <span className="toolbar-spacer" />
-        <Button size="sm" icon={Copy} onPress={() => void navigator.clipboard.writeText(log.data).then(() => notify({ tone: "ok", title: "Copied the build log" }, "info"))}>
+        <Button size="sm" icon={Copy} onPress={() => void navigator.clipboard.writeText(log.text).then(() => notify({ tone: "ok", title: "Copied the build log" }, "info"))}>
           Copy Log
         </Button>
       </div>

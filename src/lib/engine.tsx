@@ -28,12 +28,24 @@ interface EngineContextValue {
 
 const EngineContext = createContext<EngineContextValue | null>(null);
 
-const objectKeys: Record<string, string[]> = {
-  container: ["containers", "images", "volumes", "networks"],
-  image: ["images", "containers"],
-  volume: ["volumes"],
-  network: ["networks"],
-};
+/** Which lists an engine event makes stale. Only creating or removing a container changes what
+ * images, volumes and networks show (in use, anonymous volumes, members); starts, stops and health
+ * changes only touch containers and the apps built from them. */
+export function staleKeys(objectType: string, action: string): string[] {
+  const verb = action.split(/[: ]/, 1)[0];
+  switch (objectType) {
+    case "container":
+      return ["create", "destroy", "remove", "rename"].includes(verb) ? ["containers", "apps", "images", "volumes", "networks"] : ["containers", "apps"];
+    case "image":
+      return ["images", "containers"];
+    case "volume":
+      return ["volumes"];
+    case "network":
+      return ["networks", "containers"];
+    default:
+      return [];
+  }
+}
 
 export function EngineProvider({ children, onDisconnect }: { children: ReactNode; onDisconnect?: (engine: EngineKind, reason: string | null) => void }) {
   const queryClient = useQueryClient();
@@ -110,7 +122,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
         listen<EngineEvent>("engine://event", ({ payload }) => {
           const current = activeRef.current;
           if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
-          for (const key of objectKeys[payload.objectType] ?? []) pending.add(key);
+          for (const key of staleKeys(payload.objectType, payload.action)) pending.add(key);
           timer ??= window.setTimeout(flush, 150);
         }),
         "engine://event",

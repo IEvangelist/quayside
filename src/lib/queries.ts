@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
@@ -104,22 +104,30 @@ export function useStats(enabled = true) {
     staleTime: STATS_INTERVAL - 500,
   });
 
-  const byId = new Map<string, ContainerStats>();
-  for (const s of query.data ?? []) byId.set(s.id, s);
-  const lookup = (id: string) => byId.get(id) ?? [...byId.values()].find((s) => s.id.startsWith(id) || id.startsWith(s.id));
-  // A single sample occasionally omits a running container; hold its last reading briefly rather than flash "—".
-  const find = (id: string) => {
-    const fresh = lookup(id);
-    if (fresh) {
-      lastSeen.current.set(id, { stats: fresh, at: Date.now() });
-      return fresh;
-    }
-    const held = lastSeen.current.get(id);
-    return held && Date.now() - held.at < STATS_INTERVAL * 3 ? held.stats : undefined;
-  };
-  const historyFor = (id: string) =>
-    history.current.get(id) ?? [...history.current.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [];
-  return { ...query, find, historyFor };
+  // Built once per sample, so the lookups are stable between samples and tables can skip re-rendering.
+  const data = query.data;
+  const find = useMemo(() => {
+    const byId = new Map<string, ContainerStats>();
+    for (const s of data ?? []) byId.set(s.id, s);
+    const lookup = (id: string) => byId.get(id) ?? [...byId.values()].find((s) => s.id.startsWith(id) || id.startsWith(s.id));
+    // A single sample occasionally omits a running container; hold its last reading briefly rather than flash "—".
+    return (id: string) => {
+      const fresh = lookup(id);
+      if (fresh) {
+        lastSeen.current.set(id, { stats: fresh, at: Date.now() });
+        return fresh;
+      }
+      const held = lastSeen.current.get(id);
+      return held && Date.now() - held.at < STATS_INTERVAL * 3 ? held.stats : undefined;
+    };
+  }, [data]);
+  const historyFor = useCallback(
+    (id: string) => history.current.get(id) ?? [...history.current.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [],
+    // History is a ref that grows with each sample, so a new sample is what makes this stale.
+    [data],
+  );
+  // Only what callers use: spreading the query would also re-render them whenever a fetch starts or ends.
+  return { data, error: query.error, isError: query.isError, find, historyFor };
 }
 
 function useEngineMutation<TVars>(

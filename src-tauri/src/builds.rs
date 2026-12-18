@@ -183,10 +183,42 @@ pub fn get(data_dir: &Path, id: &str, is_live: impl Fn(&str) -> bool) -> EngineR
     Ok(record)
 }
 
-pub fn log(data_dir: &Path, id: &str) -> EngineResult<String> {
+/// Part of a build log, from the byte offset asked for up to `next`, where the following read starts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogChunk {
+    pub text: String,
+    pub next: u64,
+}
+
+const LOG_CHUNK: u64 = 4 * 1024 * 1024;
+
+/// Reads the build log from byte `from`, so a running build's log can be followed without
+/// re-sending what the viewer already has. A chunk ends on a line break when there's more to come,
+/// and never inside a UTF-8 character.
+pub fn log(data_dir: &Path, id: &str, from: u64) -> EngineResult<LogChunk> {
+    use std::io::{Read, Seek, SeekFrom};
     let id = checked(id)?;
-    let bytes = fs::read(dir(data_dir).join(format!("{id}.log"))).unwrap_or_default();
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    let Ok(mut file) = fs::File::open(dir(data_dir).join(format!("{id}.log"))) else {
+        return Ok(LogChunk { text: String::new(), next: 0 });
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    // A log that shrank was replaced; start over.
+    let from = if from > len { 0 } else { from };
+    file.seek(SeekFrom::Start(from)).map_err(|e| EngineError::Io(e.to_string()))?;
+    let mut bytes = Vec::new();
+    file.take(LOG_CHUNK).read_to_end(&mut bytes).map_err(|e| EngineError::Io(e.to_string()))?;
+    let more = from + (bytes.len() as u64) < len;
+    let mut end = match std::str::from_utf8(&bytes) {
+        Ok(_) => bytes.len(),
+        Err(e) => e.valid_up_to(),
+    };
+    if more && let Some(newline) = bytes[..end].iter().rposition(|&b| b == b'\n') {
+        end = newline + 1;
+    }
+    bytes.truncate(end);
+    let next = from + end as u64;
+    Ok(LogChunk { text: String::from_utf8(bytes).unwrap_or_default(), next })
 }
 
 fn remove_files(data_dir: &Path, id: &str) {
@@ -367,8 +399,27 @@ mod tests {
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].status, BuildStatus::Failed);
         assert_eq!(all[0].error.as_deref(), Some("boom"));
-        assert_eq!(super::log(&data, "a-1").unwrap(), "[1/1] RUN echo hi\n");
+        assert_eq!(super::log(&data, "a-1", 0).unwrap().text, "[1/1] RUN echo hi\n");
         assert!(list(&data, Some(EngineKind::Podman), |_| false).is_empty());
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn log_reads_continue_where_the_last_one_ended() {
+        let data = temp("follow");
+        fs::create_dir_all(dir(&data)).unwrap();
+        let path = dir(&data).join("f-1.log");
+        // "é" is two bytes; the file ends halfway through it, as a log can while it's being written.
+        fs::write(&path, b"one\ntwo \xc3").unwrap();
+        let first = super::log(&data, "f-1", 0).unwrap();
+        assert_eq!(first.text, "one\ntwo ");
+        fs::write(&path, "one\ntwo é\nthree\n").unwrap();
+        let second = super::log(&data, "f-1", first.next).unwrap();
+        assert_eq!(second.text, "é\nthree\n");
+        assert_eq!(super::log(&data, "f-1", second.next).unwrap().text, "");
+        // A log that got shorter was replaced, so reading starts over.
+        fs::write(&path, "new\n").unwrap();
+        assert_eq!(super::log(&data, "f-1", second.next).unwrap().text, "new\n");
         let _ = fs::remove_dir_all(&data);
     }
 

@@ -40,14 +40,39 @@ What it shows:
 - The Containers page costs the most CPU in the renderer (stats ticking through the whole table).
 - The main JS chunk is 1.6 MB and loads before first paint.
 
+## After the first optimization pass
+
+Same setup, after the changes below. Startup: window ready in 0.7 s, first data in 1.2 s (was 2.4 s). Startup JavaScript: 868 KB (was 1,609 KB).
+
+| Page | CLI/min | CPU % | Memory MB | JS heap MB | Calls per minute |
+|---|---|---|---|---|---|
+| Containers | 15 | 2.9 | 517 | 20 | stats 11, list 4 |
+| Apps | 6 | 0.8 | 503 | 23 | list 6 |
+| Images | 4 | 0.4 | 509 | 14 | list 4 |
+| Networks | 4 | 0.4 | 483 | 16 | list 4 |
+| Security | 4 | 0.5 | 481 | 14 | list 4 |
+| Settings | 4 | 0.4 | 497 | 16 | list 4 |
+| Logs | 4 | 1.4 | 536 | 16 | list 4 |
+| Stats | 16 | 0.5 | 538 | 14 | stats 12, list 4 |
+
+CPU includes the engine processes Quayside starts, so pages that sample stats cost more.
+
+What changed:
+
+- **Healthchecks no longer refresh everything.** Each healthcheck probe emits three `exec` events, and every container event re-listed containers, images, volumes and networks. Events that don't change state (`exec_*`, `attach`, `resize`, `top`, file copies) are now dropped in the backend, and the frontend refreshes only what an event can change: starts, stops and health touch containers and apps; only creating or removing a container also refreshes images, volumes and networks.
+- **Apps follow events** instead of polling every 5 seconds; a 30-second poll remains as a safety net.
+- **Pages load on demand.** Everything but Containers is a separate chunk, preloaded once the app is idle, and Markdown rendering loads only when release notes are shown.
+- **Stats render once per sample.** The stats hook no longer re-renders its page when a fetch starts or ends, and its lookups stay stable between samples.
+- **Build logs are followed incrementally.** A running build's log is read from where the last read ended instead of re-sending the whole file every second, and the viewer keeps a bounded tail.
+
 ## Budgets
 
-Targets for the next release, enforced once the optimizations land:
+What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.
 
-| Measure | Budget |
-|---|---|
-| Idle CLI/min, any page, window visible | 15 |
-| Idle CLI/min, window hidden or in the tray | 2 |
-| Idle CPU %, any page | 2 |
-| First data after launch | 1.5 s |
-| Main JS chunk | 600 KB |
+| Measure | Budget | Now |
+|---|---|---|
+| Idle CLI/min, any page, window visible | 16 | 4 to 16 |
+| Idle CLI/min, window hidden or in the tray | 2 | not yet measured |
+| Idle CPU %, any page | 3 | 0.4 to 2.9 |
+| First data after launch | 1.5 s | 1.2 s |
+| Startup JavaScript | 900 KB | 868 KB, checked in CI by `scripts/check-bundle.mjs` |

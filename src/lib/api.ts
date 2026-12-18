@@ -229,7 +229,7 @@ export const api = {
   },
   builds: (engine: EngineKind) => call<BuildRecord[]>("builds_list", { engine }),
   buildGet: (id: string) => call<BuildRecord>("build_get", { id }),
-  buildLog: (id: string) => call<string>("build_log", { id }),
+  buildLog: (id: string, from = 0) => call<{ text: string; next: number }>("build_log", { id, from }),
   buildResolveDrop: (path: string) => call<DropTarget>("build_resolve_drop", { path }),
   buildDockerfile: (id: string) => call<{ path: string; text: string }>("build_dockerfile", { id }),
   buildDelete: (id: string) => call<void>("build_delete", { id }),

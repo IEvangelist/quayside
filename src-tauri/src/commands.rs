@@ -669,8 +669,8 @@ pub fn build_resolve_drop(path: String) -> EngineResult<crate::builds::DropTarge
 }
 
 #[tauri::command]
-pub fn build_log(state: State<'_, AppState>, id: String) -> EngineResult<String> {
-    crate::builds::log(&state.data_dir(), &id)
+pub fn build_log(state: State<'_, AppState>, id: String, from: Option<u64>) -> EngineResult<crate::builds::LogChunk> {
+    crate::builds::log(&state.data_dir(), &id, from.unwrap_or(0))
 }
 
 #[tauri::command]
