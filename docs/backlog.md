@@ -2,6 +2,18 @@
 
 Ideas and committed-but-not-started work, grouped by theme. Each item says what it is, why it matters, and where the idea came from. Nothing here is scheduled until it moves into active work.
 
+## Now
+
+In this order. Production hardening and the first performance pass are done (see [performance.md](performance.md)).
+
+1. **Logs that understand themselves:** recognize JSON (pino, Serilog, ECS, slog, .NET, OpenTelemetry), logfmt, syslog, systemd and journald lines; levels, fields, ANSI colors, grouped stack traces; filter by level or field.
+2. **Network diagnostics:** trace a request from one container to another (DNS, shared networks, listening address, connect, HTTP) with a plain verdict, and catch the usual mistakes (`localhost` between services, port mismatches, nginx upstreams resolved once at startup).
+3. **Apps that configure and connect correctly:** a preflight before `up`, a view of every volume and bind mount, and main, init and sidecar roles. See [app-model.md](app-model.md).
+4. **Watch and rebuild:** Compose `develop.watch` (sync, rebuild, sync and restart) on every engine, honoring `.dockerignore`.
+5. **Image layers:** browse the files of any image layer, local or remote, without running or pulling it (the first part of image craft, below).
+6. **Kubernetes:** a second app provider on the same model, through `kubectl` and a chosen context. The model is designed now; the provider comes after image layers.
+7. **AI:** a Quayside MCP server and a few in-app assists, off by default. See [ai.md](ai.md).
+
 ## Theme: Image craft (inspect, optimize, compare)
 
 Quayside today leans toward running apps and services: containers, Compose apps, logs, terminals. Peers asked for the other half of the job, which is building images well: seeing exactly what's inside, finding waste, and comparing versions. Three tools set the bar:
@@ -60,5 +72,5 @@ On hold until after distribution; we'll come back to these.
   - Input and fonts: the Cmd modifier map and per-OS fonts.
   - A CI matrix on all three OSes.
 - **CLI, Compose and builds qualification:** test unmodified clients on each supported engine context, and validate Compose, BuildKit and Buildx behavior.
-- **Kubernetes and extensions:** integrate and validate local Kubernetes and the supported Docker Extensions SDK surface.
+- **Kubernetes and extensions:** the Kubernetes app provider is planned (see "Now"); validating local clusters and the supported Docker Extensions SDK surface stays on hold.
 - **Engine testing:** verify Podman and Docker Engine end to end the way WSL Containers was (Podman's installer creates a VM, so it needs a go-ahead first).
