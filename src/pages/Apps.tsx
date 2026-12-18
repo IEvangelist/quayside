@@ -3,7 +3,7 @@ import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import {
+import { Rocket,
   Blocks,
   CircleDashed,
   Download,
@@ -57,6 +57,9 @@ const SERVICE_COLUMNS: (ColumnSpec & { id: string; label: string; className: str
 const NOT_STARTED: LampSpec = { tone: "idle", label: "Not started", icon: CircleDashed };
 
 /** One lamp for a whole app: running, partly running, stopped, not started, or missing its file. */
+/** Compose files `aspire publish` wrote land in an aspire-output folder. */
+const isAspireOutput = (file: string | null | undefined) => !!file && /[\\/]aspire-output[\\/]/i.test(file);
+
 export function appLamp(app: Pick<AppSummary, "services" | "running" | "missing">): LampSpec {
   const created = app.services.filter((s) => s.containerId).length;
   if (app.missing && created === 0) return { tone: "warn", label: "File missing", icon: TriangleExclamationPoint };
@@ -83,7 +86,7 @@ const VERBS: Record<AppAction, [string, string]> = {
 };
 
 /** App actions run as Activity jobs, so their output streams and they can be cancelled. */
-function useAppActions() {
+export function useAppActions() {
   const engine = useActiveKind();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -208,6 +211,9 @@ export function AppsPage() {
           {data && <span className="page-meta">{pluralize(all.length, "app")}</span>}
         </div>
         <div className="header-actions">
+          <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
+            Publish from Aspire…
+          </Button>
           <Button variant="primary" icon={FileStack} onPress={() => void actions.openFile()}>
             Open Compose File…
           </Button>
@@ -241,7 +247,8 @@ export function AppsPage() {
                 </Button>
               }
             >
-              An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together.
+              An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. Building with
+              Aspire? Publish your AppHost from Deploy and run it here.
             </EmptyState>
           }
         >
@@ -269,9 +276,16 @@ export function AppsPage() {
                             return (
                               <Cell textValue={app.name}>
                                 <span className="build-cell">
-                                  <Link className="cell-title cell-link mono" href={`/apps/${encodeURIComponent(app.name)}`} translate="no">
-                                    {app.name}
-                                  </Link>
+                                  <span className="app-name-line">
+                                    <Link className="cell-title cell-link mono" href={`/apps/${encodeURIComponent(app.name)}`} translate="no">
+                                      {app.name}
+                                    </Link>
+                                    {isAspireOutput(app.file) && (
+                                      <span className="app-origin" title="Published by Aspire">
+                                        <Rocket size={11} aria-hidden="true" /> Aspire
+                                      </span>
+                                    )}
+                                  </span>
                                   {app.dir && (
                                     <span className="build-context mono" title={app.file ?? app.dir} translate="no">
                                       {app.dir}

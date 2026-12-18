@@ -649,6 +649,23 @@ pub fn variables(dir: &Path) -> HashMap<String, String> {
     vars
 }
 
+/// The project name when the file doesn't set one: its folder, except that `aspire publish`
+/// writes into `aspire-output` (or a folder under it), so those take the AppHost folder's name.
+fn default_name(dir: &Path) -> String {
+    let named = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut at = dir;
+    for _ in 0..2 {
+        if named(at).eq_ignore_ascii_case("aspire-output") {
+            return at.parent().map(named).unwrap_or_default();
+        }
+        match at.parent() {
+            Some(p) => at = p,
+            None => break,
+        }
+    }
+    named(dir)
+}
+
 /// Reads and normalizes a compose file.
 pub fn load(file: &Path) -> EngineResult<Project> {
     let file = find_file(file)?;
@@ -661,7 +678,7 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
     let mut root: Yaml = serde_yaml_ng::from_str(source).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", file.file_name().unwrap_or_default().to_string_lossy())))?;
     interpolate_tree(&mut root, vars)?;
     let Yaml::Mapping(root) = root else { return Err(invalid("A compose file starts with a services: section.")) };
-    let name = project_name(&text(&root, "name").unwrap_or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+    let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
     let mut warnings = Vec::new();
     for (key, _) in &root {
         if let Some(key) = key.as_str() {
@@ -940,5 +957,12 @@ volumes:
     fn env_files_and_names() {
         assert_eq!(parse_env_file("# c\nA=1\nexport B=\"two words\"\nC=3 # note\n"), [("A".into(), "1".into()), ("B".into(), "two words".into()), ("C".into(), "3".into())]);
         assert_eq!(project_name("My App!"), "myapp");
+    }
+    #[test]
+    fn aspire_output_takes_the_apphost_name() {
+        use std::path::Path;
+        assert_eq!(super::default_name(Path::new("C:/src/shop/aspire-output")), "shop");
+        assert_eq!(super::default_name(Path::new("C:/src/shop/aspire-output/compose")), "shop");
+        assert_eq!(super::default_name(Path::new("C:/src/shop")), "shop");
     }
 }

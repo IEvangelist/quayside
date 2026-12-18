@@ -6679,61 +6679,42 @@ button.step-row[data-focus-visible] {
 
 /* ───────────── Deploy ───────────── */
 
-.deploy-page {
-  display: grid;
-  align-content: start;
-  gap: var(--s5);
-  max-width: 64rem;
-}
-
-.deploy-hero {
-  display: flex;
-  gap: var(--s4);
-  padding: var(--s5);
-  border: 1px solid var(--line);
-  border-radius: var(--r3);
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--accent), transparent 86%), transparent 60%),
-    var(--surface-2);
-}
-
-.deploy-hero-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 3.25rem;
-  height: 3.25rem;
-  border-radius: var(--r3);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.deploy-hero-copy {
-  display: grid;
-  gap: var(--s3);
-}
-
-.deploy-hero h1 {
-  margin: 0;
-  font-size: var(--text-xl);
-}
-
 .deploy-lede {
-  max-width: 62ch;
-  margin: 0;
+  max-width: 72ch;
+  margin: calc(var(--s2) * -1) 0 0;
   color: var(--ink-2);
   line-height: 1.55;
+  text-wrap: pretty;
 }
 
-.deploy-hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
+/* The flow is the page; targets and notes sit beside it when there's room, below it when not. */
+.deploy-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s4);
+}
+
+@container page (min-width: 52rem) {
+  .deploy-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 20rem);
+  }
+
+  .deploy-aside {
+    position: sticky;
+    top: var(--s4);
+  }
+}
+
+.deploy-aside {
+  display: grid;
+  gap: var(--s4);
 }
 
 .deploy-card {
   display: grid;
   gap: var(--s3);
+  min-width: 0;
   padding: var(--s4);
   border: 1px solid var(--line);
   border-radius: var(--r3);
@@ -6752,41 +6733,44 @@ button.step-row[data-focus-visible] {
   margin: 0;
 }
 
-.deploy-card-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s3);
-}
-
 .deploy-cmd {
   display: flex;
   align-items: center;
   gap: var(--s3);
-  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+  min-width: 0;
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--r2);
-  background: var(--surface-1);
+  background: var(--surface-0);
 }
 
-.deploy-cmd code {
+/* Code stays on one line; a thin scrollbar appears only if it can't fit. */
+.deploy-code {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  white-space: nowrap;
+  white-space: pre;
+  scrollbar-width: thin;
+}
+
+.deploy-code pre,
+.deploy-code code {
+  margin: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  white-space: pre;
+}
+
+.deploy-code span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
 }
 
 .deploy-cmd-label {
   flex: none;
-  min-width: 6rem;
+  min-width: 5.5rem;
   color: var(--ink-3);
   font-size: var(--text-xs);
-}
-
-.deploy-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s4);
-  font-size: var(--text-sm);
 }
 
 .deploy-link {
@@ -6796,10 +6780,179 @@ button.step-row[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+/* Flow: numbered steps joined by a rail; done steps check off, the next one is lit. */
+.flow {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--s3);
+  padding-bottom: var(--s5);
+}
+
+.flow-step:last-child {
+  padding-bottom: 0;
+}
+
+.flow-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.875rem;
+  bottom: 0.25rem;
+  left: calc(0.875rem - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.flow-step[data-state="done"]:not(:last-child)::before {
+  background: color-mix(in oklab, var(--ok), var(--line) 40%);
+}
+
+.flow-marker {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.flow-step[data-state="done"] .flow-marker {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: light-dark(#fff, #0b2416);
+}
+
+.flow-step[data-state="current"] .flow-marker {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.flow-step[data-state="warn"] .flow-marker {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.flow-body {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.flow-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.flow-step[data-state="todo"] .flow-title {
+  color: var(--ink-2);
+}
+
+.flow-text {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.flow-row,
+.flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.flow-path {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: start;
+}
+
+.flow-code {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+}
+
+.flow-code .deploy-cmd {
+  justify-self: stretch;
+}
+
+.flow-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.flow-log {
+  max-height: 7.5rem;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.flow-error {
+  color: var(--danger);
+}
+
+/* Targets: a compact list of links in the aside. */
 .deploy-targets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  margin: 0 calc(var(--s2) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.deploy-target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--s3);
+  padding: var(--s2);
+  border-radius: var(--r2);
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.deploy-target[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.deploy-target[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .deploy-target-icon {
@@ -6808,43 +6961,49 @@ button.step-row[data-focus-visible] {
   width: 2rem;
   height: 2rem;
   border-radius: var(--r2);
-  background: var(--surface-hover);
-  color: var(--accent);
-}
-
-.deploy-steps {
-  display: grid;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.deploy-steps li {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s3);
-  color: var(--ink-2);
-}
-
-.deploy-step-n {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: var(--text-xs);
-  font-weight: 700;
 }
 
-.deploy-credit {
-  margin: 0;
+.deploy-target-text {
+  display: grid;
+  min-width: 0;
+}
+
+.deploy-target-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.deploy-target-desc {
+  color: var(--ink-2);
   font-size: var(--text-xs);
 }
 
+.deploy-target-go {
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--dur-1);
+}
+
+.deploy-target[data-hovered] .deploy-target-go,
+.deploy-target[data-focus-visible] .deploy-target-go {
+  opacity: 1;
+}
+
+.deploy-note p {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.deploy-note .subtle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+}
 /* ───────────── Security ───────────── */
 
 /* One hue per severity, used for pills, chips and counts alike. */
@@ -7964,8 +8123,17 @@ a.graph-node[data-hovered] {
   --chrome: color-mix(in oklab, var(--surface-1), var(--accent) 6%);
 }
 
-:root:is([data-reach="tinted"], [data-reach="vivid"]) :is(.titlebar, .sidebar, .statusbar) {
+:root:is([data-reach="tinted"], [data-reach="vivid"]) :is(.titlebar, .sidebar) {
   background: var(--chrome);
+}
+
+/* The status bar sits a shade deeper than the sidebar at every reach, so the two read as separate. */
+:root {
+  --chrome: var(--surface-1);
+}
+
+.statusbar {
+  background: color-mix(in oklab, var(--chrome), light-dark(#4b5560, #000000) 7%);
 }
 
 :root:is([data-reach="tinted"], [data-reach="vivid"]) .sidebar {
@@ -8193,4 +8361,24 @@ a.graph-node[data-hovered] {
     grid-column: 2 / -1;
     justify-content: start;
   }
+}
+.app-name-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.app-origin {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
 }

@@ -263,6 +263,11 @@ export const api = {
   securityReport: (engine: EngineKind, image: string) => call<ScanReport | null>("security_report", { engine, image }),
   securityReports: (engine: EngineKind) => call<ScanReport[]>("security_reports", { engine }),
   aspireInfo: () => call<{ path: string | null; version: string | null }>("aspire_info"),
+  aspirePublish: (apphost: string, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<{ output: string; compose: string | null }>("aspire_publish", { apphost, jobId, onOutput: channel });
+  },
   repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),

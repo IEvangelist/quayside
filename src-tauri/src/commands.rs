@@ -439,19 +439,95 @@ pub fn aspire_version(output: &str) -> Option<String> {
     Some(line.split('+').next().unwrap_or(line).to_string())
 }
 
-/// Whether the Aspire CLI is installed, and which version, for the Deploy page.
-#[tauri::command]
-pub async fn aspire_info() -> AspireInfo {
+fn aspire_exe() -> Option<std::path::PathBuf> {
     let home_bin = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(|h| std::path::PathBuf::from(h).join(".aspire").join("bin").join(if cfg!(windows) { "aspire.exe" } else { "aspire" }));
     let fallback = home_bin.as_ref().map(|p| p.to_string_lossy().into_owned());
     let fallbacks: Vec<&str> = fallback.iter().map(String::as_str).collect();
-    let Some(exe) = engine::cli::find_executable("aspire", &fallbacks) else {
+    engine::cli::find_executable("aspire", &fallbacks)
+}
+
+/// Whether the Aspire CLI is installed, and which version, for the Deploy page.
+#[tauri::command]
+pub async fn aspire_info() -> AspireInfo {
+    let Some(exe) = aspire_exe() else {
         return AspireInfo { path: None, version: None };
     };
     let version = engine::cli::run(&exe, &["--version".to_string()], std::time::Duration::from_secs(15)).await.ok().and_then(|o| aspire_version(&o));
     AspireInfo { path: Some(exe.to_string_lossy().into_owned()), version }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AspirePublished {
+    /// The folder Aspire wrote its artifacts to.
+    pub output: String,
+    /// The Compose file in it, when the AppHost has a Docker Compose environment.
+    pub compose: Option<String>,
+}
+
+/// The Compose file `aspire publish` wrote, at the top of the output folder or one level down
+/// (one folder per Compose environment).
+pub fn find_compose(output: &std::path::Path) -> Option<std::path::PathBuf> {
+    const NAMES: [&str; 4] = ["docker-compose.yaml", "docker-compose.yml", "compose.yaml", "compose.yml"];
+    let here = |dir: &std::path::Path| NAMES.iter().map(|n| dir.join(n)).find(|p| p.is_file());
+    here(output).or_else(|| {
+        let mut dirs: Vec<_> = std::fs::read_dir(output).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        dirs.sort();
+        dirs.iter().find_map(|d| here(d))
+    })
+}
+
+/// Runs `aspire publish` for an AppHost (its file or a folder to search), streaming the output,
+/// and reports the Compose file it produced so Berth can run it as an app.
+#[tauri::command]
+pub async fn aspire_publish(state: State<'_, AppState>, apphost: String, job_id: String, on_output: Channel<String>) -> EngineResult<AspirePublished> {
+    let exe = aspire_exe().ok_or_else(|| EngineError::InvalidInput("Install the Aspire CLI first.".into()))?;
+    let path = std::path::PathBuf::from(&apphost);
+    if !path.exists() {
+        return Err(EngineError::InvalidInput("That folder or file doesn't exist.".into()));
+    }
+    let dir = if path.is_dir() { path.clone() } else { path.parent().map(std::path::Path::to_path_buf).unwrap_or_default() };
+    let output = dir.join("aspire-output");
+    let args = vec![
+        "publish".to_string(),
+        "--apphost".to_string(),
+        apphost.clone(),
+        "--output-path".to_string(),
+        output.to_string_lossy().into_owned(),
+        "--non-interactive".to_string(),
+        "--nologo".to_string(),
+    ];
+    let token = state.start_job(&job_id)?;
+    let mut tail: std::collections::VecDeque<String> = std::collections::VecDeque::with_capacity(12);
+    let result = crate::streams::stream_lines(&exe, &args, token, |signal| {
+        if let crate::streams::Signal::Line { text, .. } = signal {
+            let text = engine::parse::strip_ansi(&text);
+            if text.trim().is_empty() {
+                return;
+            }
+            if tail.len() == 12 {
+                tail.pop_front();
+            }
+            tail.push_back(text.trim().to_string());
+            let _ = on_output.send(text);
+        }
+    })
+    .await;
+    state.finish_job(&job_id);
+    match result {
+        Ok(()) => {}
+        // Aspire reports failures on stdout; the last few lines say what went wrong.
+        Err(EngineError::Command { message, detail }) => {
+            let said: Vec<_> = tail.iter().filter(|l| !l.starts_with('-') && !l.starts_with('│')).cloned().collect();
+            let last = said.iter().rev().find(|l| l.contains('✗') || l.to_lowercase().contains("error") || l.to_lowercase().contains("fail")).or(said.last()).cloned();
+            return Err(EngineError::Command { message: last.unwrap_or(message), detail: Some(tail.into_iter().collect::<Vec<_>>().join("\n")).or(detail) });
+        }
+        Err(other) => return Err(other),
+    }
+    let compose = find_compose(&output).map(|p| p.to_string_lossy().into_owned());
+    Ok(AspirePublished { output: output.to_string_lossy().into_owned(), compose })
 }
 
 #[tauri::command]
@@ -740,5 +816,18 @@ mod tests {
         assert_eq!(super::aspire_version("17.0.2+5c94a6324b8e\n").as_deref(), Some("17.0.2"));
         assert_eq!(super::aspire_version("Welcome!\n13.1.0-preview.1+abc").as_deref(), Some("13.1.0-preview.1"));
         assert_eq!(super::aspire_version("command not found"), None);
+    }
+
+    #[test]
+    fn finds_published_compose_files() {
+        let root = std::env::temp_dir().join(format!("berth-compose-find-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("env")).unwrap();
+        assert_eq!(super::find_compose(&root), None);
+        std::fs::write(root.join("env").join("docker-compose.yaml"), "services: {}").unwrap();
+        assert_eq!(super::find_compose(&root), Some(root.join("env").join("docker-compose.yaml")));
+        std::fs::write(root.join("docker-compose.yaml"), "services: {}").unwrap();
+        assert_eq!(super::find_compose(&root), Some(root.join("docker-compose.yaml")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
