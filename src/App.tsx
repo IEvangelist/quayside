@@ -33,8 +33,6 @@ import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
-import { PolishLab } from "./components/PolishLab";
-import { usePolishFlag } from "./lib/polish";
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
 let pressedRow: { row: Element; at: number } | null = null;
@@ -55,19 +53,17 @@ function pressedTitle(): HTMLElement | null {
 }
 
 /**
- * The location the routes render. With page transitions on (Polish Lab), a path change swaps
- * inside a view transition, so every way of navigating animates. Filter, sort and tab changes
- * (same path) apply directly.
+ * The location the routes render. A path change swaps inside a view transition, so every way of
+ * navigating animates. Filter, sort and tab changes (same path) apply directly.
  */
 function useShownLocation() {
   const location = useLocation();
-  const enabled = usePolishFlag("transitions");
   const [shown, setShown] = useState(location);
 
   useLayoutEffect(() => {
     if (location === shown) return;
     const reduced = document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!enabled || reduced || location.pathname === shown.pathname || !document.startViewTransition) {
+    if (reduced || location.pathname === shown.pathname || !document.startViewTransition) {
       setShown(location);
       return;
     }
@@ -87,7 +83,7 @@ function useShownLocation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location]);
 
-  return enabled ? shown : location;
+  return shown;
 }
 
 const titles: [RegExp, string][] = [
@@ -401,7 +397,6 @@ export function App() {
       </div>
       <CommandPalette />
       <Toasts />
-      <PolishLab />
     </RouterProvider>
   );
 }

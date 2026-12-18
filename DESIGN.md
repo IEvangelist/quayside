@@ -177,11 +177,20 @@ A fixed sidebar (15rem) over a scrolling main column, with a status bar spanning
 
 ## Elevation & Depth
 
-Flat by default. Plates get a 1px hairline and a barely-there shadow; only floating layers (popovers, menus, dialogs, toasts) get a real offset shadow. Forced colors removes all shadows.
+Quietly lit. Raised surfaces catch light from above: a 1px top highlight, a tight contact shadow and a soft, wide falloff. The chrome (title bar, sidebar, status bar) carries a fine grain, an ink-colored speckle mask that reads the same in light and dark, so it feels like material rather than flat fill. Forced colors removes shadows and grain.
 
 ### Shadow Vocabulary
-- **Plate** (`0 1px 2px` at 6% ink): tables, fact tiles, engine plate.
-- **Pop** (`0 10px 28px -8px` plus `0 2px 6px -2px`): popovers, menus, dialogs, toasts, the Jump to Latest button.
+- **Plate** (top highlight, `0 1px 2px`, `0 8px 20px -12px`): tables, fact tiles, cards, charts, graphs, settings groups, palette cards, engine plate.
+- **Control** (top highlight, `0 1px 2px`): default buttons.
+- **Pop** (top highlight, `0 2px 6px`, `0 24px 48px -16px`): popovers, menus, dialogs.
+
+### Accent Light
+What's primary or selected is lit, not just filled: primary buttons carry a soft top-to-bottom gradient, a top highlight and a faint accent bloom; the current nav link fades from an accent tint into the sidebar with a 2px accent bar on its leading edge; the selected segment sits slightly raised.
+
+### Motion
+- **Pages** change inside a view transition. The chrome holds still; the page fades through (out in 90ms, in over 240ms) and moves by direction: deeper pages arrive from the right, going back arrives from the left, switching sections rises slightly. The name of a pressed row flies into the detail page's title. Filter, sort and tab changes don't animate.
+- **Lamps** for running things glow softly and light up as they arrive.
+- Under reduced motion all of it drops away.
 
 ## Shapes
 
@@ -206,7 +215,7 @@ A stopped container's primary is Start; a running one with a web port is Open in
 32px fields on plate with a strong rule; focus adds a 1px accent outline. Search fields carry a leading icon and a clear button. Errors sit inline below the field in signal red.
 
 ### Navigation
-The sidebar holds the engine plate, nav links with counts, and Settings pinned at the bottom. The current nav link takes the accent tint, with an accent-colored icon.
+The sidebar holds the engine plate, nav links with counts, and Settings pinned at the bottom. The current nav link takes the accent light (see Accent Light), with an accent-colored icon.
 
 ### Detail Header and Fact Tiles
 Detail pages open with a hero: the name, one status line (lamp, then dot-separated facts such as uptime, size and age) and actions on the right. Below it, a dense, responsive `dl` grid of fact tiles: a neutral 32px icon well, a stencil label, and a body or code value, with an optional copy action. Long values truncate with the full text on hover, and wide facts (endpoints, long commands) span two columns. Published ports render as single-line endpoint pills (`localhost:18089 → 80/tcp`) that open in the browser while the container runs; exposed-but-unpublished ports are dashed. In focus mode the hero and tiles fold away so the active tab fills the page below the breadcrumb.
@@ -306,4 +315,4 @@ Image pulls render each layer as a 24x12 block that fills left-to-right by phase
 - **Don't** use cards as page structure or show hero metrics.
 - **Don't** add kicker/eyebrow labels above headings, or colored side borders on alerts.
 - **Don't** use orange on inactive states, or for decoration.
-- **Don't** add motion that doesn't explain a state change; every transition is 120–260ms and drops to zero under reduced motion.
+- **Don't** add motion that doesn't explain a state change or a move between places; transitions are 90–320ms and drop to zero under reduced motion.
