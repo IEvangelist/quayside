@@ -4,7 +4,7 @@ import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Radio, Radi
 import { fontChoices, fontStack, type FontRole } from "../lib/fonts";
 import { palettes, type Palette } from "../lib/preferences";
 
-/** A tiny Berth window drawn with whatever palette tokens are in scope. */
+/** A tiny Quayside window drawn with whatever palette tokens are in scope. */
 function MiniWindow() {
   return (
     <span className="mini" aria-hidden="true">

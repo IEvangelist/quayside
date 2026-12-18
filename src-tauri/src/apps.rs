@@ -1,4 +1,4 @@
-//! Apps: Compose projects as first-class things. Berth finds them from Compose's container labels
+//! Apps: Compose projects as first-class things. Quayside finds them from Compose's container labels
 //! and from compose files you've opened, and runs them itself with the engine's own commands, so
 //! they work on engines that have no `compose` command (WSL Containers) and look the same as apps
 //! started by `docker compose` everywhere else.
@@ -47,7 +47,7 @@ pub struct AppSummary {
     pub dir: Option<String>,
     pub services: Vec<AppService>,
     pub running: usize,
-    /// When you last opened its compose file in Berth.
+    /// When you last opened its compose file in Quayside.
     pub opened_ms: Option<u64>,
     /// The compose file was opened before but is gone now.
     pub missing: bool,

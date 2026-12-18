@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 import { Collapsible } from "./DetailFocus";
 import { IconButton } from "./ui";
 
-const STORAGE_KEY = "berth.sections.v1";
+const STORAGE_KEY = "quayside.sections.v1";
 
 function readCollapsed(): Record<string, boolean> {
   try {

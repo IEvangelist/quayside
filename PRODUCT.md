@@ -33,11 +33,11 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 - Verified on WSLc: container list, start, stop, restart, kill and remove; logs (follow); stats snapshots; inspect; events stream; images, volumes and networks (list, create, remove, prune); pull with per-layer phases; named volumes; Windows bind mounts; localhost port publishing.
 - WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker-compatible API socket.
 - Terminology: "engine" (WSL Containers, Podman), "container", "image", "volume", "network", "Compose project", "machine" (Podman only).
-- Undecided: final product name ("Berth" is a working name); team and enterprise features; extension marketplace.
+- Undecided: final product name ("Quayside" is a working name); team and enterprise features; extension marketplace.
 
 ## Brand Commitments
 
-None confirmed. "Berth" is a working name. *(Assumed: no affiliation styling; the product should feel at home on each OS (Windows 11, macOS, GNOME/KDE) without imitating Microsoft, Apple or Docker branding.)*
+None confirmed. "Quayside" is a working name. *(Assumed: no affiliation styling; the product should feel at home on each OS (Windows 11, macOS, GNOME/KDE) without imitating Microsoft, Apple or Docker branding.)*
 
 ## Evidence on Hand
 

@@ -15,11 +15,11 @@ export function useAppVersion() {
   return version;
 }
 
-const LAST_ENGINE = "berth.lastEngineName";
+const LAST_ENGINE = "quayside.lastEngineName";
 const SLOWEST_MS = 6000;
 
 /**
- * Covers the window while Berth finds engines and loads the first page's data, then fades out to
+ * Covers the window while Quayside finds engines and loads the first page's data, then fades out to
  * a filled-in workspace. It says what it's actually waiting on, and never waits past a few seconds.
  */
 export function Splash() {
@@ -66,7 +66,7 @@ export function Splash() {
       <div className="splash-card">
         <BrandMark size={72} />
         <div className="splash-name">
-          <span className="splash-word">Berth</span>
+          <span className="splash-word">Quayside</span>
           {version && <span className="splash-version num">Version {version}</span>}
         </div>
         <div className="splash-progress" aria-hidden="true">

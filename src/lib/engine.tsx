@@ -13,7 +13,7 @@ interface EngineContextValue {
   activeInfo: EngineInfo | undefined;
   connected: boolean;
   disconnectReason: string | null;
-  /** True while Berth itself is restarting the engine, so losing contact is expected. */
+  /** True while Quayside itself is restarting the engine, so losing contact is expected. */
   restarting: boolean;
   select: (kind: EngineKind) => Promise<void>;
   /** Reconnects to the active engine now instead of waiting for the next automatic retry. */

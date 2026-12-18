@@ -407,7 +407,7 @@ async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
 // ───────────── GitHub Container Registry ─────────────
 
 /// GHCR has no search, but GitHub lists an owner's container packages to anyone signed in with
-/// `read:packages`. Berth borrows the GitHub CLI's token for the request and never stores it.
+/// `read:packages`. Quayside borrows the GitHub CLI's token for the request and never stores it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GhcrListing {
@@ -655,7 +655,7 @@ pub async fn repository_info(repository: String) -> EngineResult<RepoInfo> {
 fn client() -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
-        .user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| EngineError::Io(e.to_string()))
 }

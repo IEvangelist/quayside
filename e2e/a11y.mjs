@@ -1,11 +1,11 @@
-// Runs axe (WCAG 2.2 AA) against every route of the running Berth app in light and dark themes.
+// Runs axe (WCAG 2.2 AA) against every route of the running Quayside app in light and dark themes.
 // Usage: node e2e/a11y.mjs   (requires the app running with --remote-debugging-port=9333)
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9333");
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("localhost:1420"));
-if (!page) throw new Error("Berth page not found");
+if (!page) throw new Error("Quayside page not found");
 
 const first = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("containers_list", { engine: "wslc" }))[0]?.id);
 const routes = ["#/containers", `#/containers/${first}?tab=logs`, `#/containers/${first}?tab=stats`, `#/containers/${first}?tab=inspect`, "#/images", "#/volumes", "#/networks", "#/settings"];

@@ -388,7 +388,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
           </Button>
         }
       >
-        Berth reads files through the running container.
+        Quayside reads files through the running container.
       </EmptyState>
     );
   }

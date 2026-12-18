@@ -1,8 +1,8 @@
-# Berth
+# Quayside
 
 A cross-platform Docker Desktop replacement that runs Linux containers on **WSL Containers** (Windows), **Docker Engine** (no Docker Desktop required) or **Podman**. It's built with Tauri 2 (Rust), React, TypeScript and Vite, and targets Windows, macOS and Linux. Today it's built and verified on Windows; the macOS and Linux ports are planned (see [Platform support](#platform-support)).
 
-Berth is engine-honest. You choose the engine, and it never switches silently. Each feature says whether the active engine supports it and, if not, why. See [docs/compatibility.md](docs/compatibility.md) for the verified matrix.
+Quayside is engine-honest. You choose the engine, and it never switches silently. Each feature says whether the active engine supports it and, if not, why. See [docs/compatibility.md](docs/compatibility.md) for the verified matrix.
 
 ## What works today
 
@@ -10,9 +10,13 @@ Berth is engine-honest. You choose the engine, and it never switches silently. E
 - **Containers:** grouped by Compose project, with health-aware status lamps, published ports as `localhost` links, and live CPU and memory. Start, stop, restart, kill and remove are available, with pause where the engine supports it.
 - **Container detail:** live logs with search, follow, timestamps, wrap and copy, merged by timestamp across stdout and stderr. Also live CPU, memory and network charts, and formatted inspect JSON.
 - **Images, volumes and networks:** list, filter, sort, create, remove and clean up, with confirmations that name exactly what's lost.
-- **Background work:** pulls stream per-layer progress into the status bar and Activity panel. Toasts and a notification history report outcomes, and native OS notifications fire when Berth is in the background.
+- **Background work:** pulls stream per-layer progress into the status bar and Activity panel. Toasts and a notification history report outcomes, and native OS notifications fire when Quayside is in the background.
 - **Keyboard and settings:** a command palette (`Ctrl+K`) covers every action and container, along with global shortcuts. Settings is searchable and covers theme, accent, density, motion, notifications and logs, with import and export.
 - **Accessibility:** WCAG 2.2 AA (axe-verified on every route, in light and dark), high contrast (forced colors), reduced motion, full keyboard operation, and screen-reader labels on all controls.
+
+## Formerly Berth
+
+Quayside was called Berth. On first launch it moves Berth's folders (`dev.berth.app` in `%APPDATA%` and `%LOCALAPPDATA%`, including the WebView profile), renames its saved keys and daily logs, recognizes its saved sign-ins and leftover volume helpers, and carries over start at login. Nothing is overwritten if a Quayside folder already exists. See `src-tauri/src/migrate.rs` and `public/boot.js`.
 
 ## Develop
 

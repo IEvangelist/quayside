@@ -255,7 +255,7 @@ export function RunDialog({
             {edit && (
               <Banner tone="info" icon={Info} title={canUpdateInPlace ? "Restart policy changes apply right away" : "Applying recreates this container"}>
                 {canUpdateInPlace ? "Other changes recreate it with the same name. " : "It keeps its name. "}
-                Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Berth restores the previous one.
+                Volumes and mounted folders keep their data; other files inside it are lost. If it won't start, Quayside restores the previous one.
               </Banner>
             )}
 

@@ -18,7 +18,7 @@ export interface Preferences {
   density: Density;
   motion: Motion;
   textScale: TextScale;
-  /** Font families; "" keeps Berth's default. */
+  /** Font families; "" keeps Quayside's default. */
   fontUi: string;
   fontMono: string;
   fontProse: string;
@@ -29,13 +29,13 @@ export interface Preferences {
   logTimestamps: boolean;
   logWrap: boolean;
   sidebarCollapsed: boolean;
-  /** Closing the window keeps Berth running in the notification area. */
+  /** Closing the window keeps Quayside running in the notification area. */
   closeToTray: boolean;
   /** Container logs keep this many of the newest lines; older ones are trimmed as new ones arrive. */
   logMaxLines: number;
-  /** Days of Berth's own call logs to keep on disk. */
+  /** Days of Quayside's own call logs to keep on disk. */
   diagnosticsDays: number;
-  /** Total size Berth's own call logs may use on disk, in MB. */
+  /** Total size Quayside's own call logs may use on disk, in MB. */
   diagnosticsMaxMb: number;
 }
 
@@ -93,7 +93,7 @@ export const palettes: { id: Palette; label: string; hint: string }[] = [
   { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
 ];
 
-const STORAGE_KEY = "berth.preferences.v1";
+const STORAGE_KEY = "quayside.preferences.v1";
 
 /** Applies the appearance preferences to the document; boot.js mirrors this before first paint. */
 export function applyAppearance(p: Preferences) {

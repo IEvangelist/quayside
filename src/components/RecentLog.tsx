@@ -83,8 +83,8 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
           <strong>{show === "failed" ? "Nothing has failed" : "Nothing logged yet"}</strong>
           <span>
             {show === "failed"
-              ? "Everything Berth ran recently went through."
-              : "Every engine command, registry request and app call Berth makes shows up here as it happens."}
+              ? "Everything Quayside ran recently went through."
+              : "Every engine command, registry request and app call Quayside makes shows up here as it happens."}
           </span>
         </div>
       ) : (
@@ -108,7 +108,7 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
   );
 }
 
-/** The status bar's ledger: Berth's own recent calls, a click away, with a count of new failures. */
+/** The status bar's ledger: Quayside's own recent calls, a click away, with a count of new failures. */
 export function RecentLog() {
   const [open, setOpen] = useState(false);
   const { calls } = useCalls(api.diagnosticsCalls, false, open ? 1000 : 4000);

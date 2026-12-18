@@ -1,5 +1,5 @@
 //! Registry sign-in. Passwords and tokens go to the engine over stdin and are stored by the
-//! engine's own credential store; Berth only remembers which servers you signed in to.
+//! engine's own credential store; Quayside only remembers which servers you signed in to.
 
 use std::{
     io::Write,
@@ -25,7 +25,7 @@ pub struct Registry {
     pub engine: EngineKind,
     pub server: String,
     pub username: String,
-    /// Where Berth learned about the sign-in: `berth` for its own, `docker-config` for Docker's.
+    /// Where Quayside learned about the sign-in: `quayside` for its own, `docker-config` for Docker's.
     pub source: String,
 }
 
@@ -48,7 +48,9 @@ fn store_path(dir: &Path) -> PathBuf {
 }
 
 pub fn load(dir: &Path) -> Vec<Registry> {
-    std::fs::read_to_string(store_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    let list: Vec<Registry> = std::fs::read_to_string(store_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    // Sign-ins saved under Quayside's earlier name, Berth, are Quayside's own.
+    list.into_iter().map(|r| if r.source == "berth" { Registry { source: "quayside".into(), ..r } } else { r }).collect()
 }
 
 fn save(dir: &Path, list: &[Registry]) {

@@ -189,7 +189,7 @@ function ConnectionBanner() {
       <Unplug className="connection-bar-icon" size={16} aria-hidden="true" />
       <span className="connection-bar-text">
         <strong>Can't reach {name}</strong>
-        <span>{stuck ? disconnectReason : `${disconnectReason ? `${disconnectReason} ` : ""}Lists may be out of date; Berth keeps trying.`}</span>
+        <span>{stuck ? disconnectReason : `${disconnectReason ? `${disconnectReason} ` : ""}Lists may be out of date; Quayside keeps trying.`}</span>
       </span>
       <span className="connection-bar-actions">
         <Button
@@ -227,7 +227,7 @@ function Workspace() {
 
   useEffect(() => {
     const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
-    document.title = title ? `${title} · Berth` : "Berth";
+    document.title = title ? `${title} · Quayside` : "Quayside";
     if (firstRender.current) {
       firstRender.current = false;
       return;

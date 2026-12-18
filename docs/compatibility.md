@@ -2,7 +2,7 @@
 
 Evidence gathered on Windows 10.0.26300 (x64) with WSL 3.1.0.0, WSL Containers (`wslc`) 3.1.0.0 and kernel 6.18.64.2-1. Docker Engine and Podman aren't installed on the test machine yet, so their columns reflect the adapter design and documented output, not a verified run. Docker Engine shares WSL Containers' Docker-format JSON, so it reuses the parsers verified on real `wslc` output.
 
-Legend: **Yes**: verified on a real engine. **Built**: implemented against documented output and covered by unit tests, but not yet run on hardware. **No**: the engine can't do it, and Berth disables it with a reason. **Not yet**: planned and not built.
+Legend: **Yes**: verified on a real engine. **Built**: implemented against documented output and covered by unit tests, but not yet run on hardware. **No**: the engine can't do it, and Quayside disables it with a reason. **Not yet**: planned and not built.
 
 | Workflow | WSL Containers | Docker Engine | Podman | Evidence |
 |---|---|---|---|---|
@@ -15,7 +15,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Built | Built | `wslc stats --no-trunc --format json`; polled every 3 s while visible |
 | Inspect containers, images, volumes and networks | Yes | Built | Built | `wslc inspect --type <t>` |
 | Event stream (create, start, die, stop and so on) | Yes | Built | Built | `wslc events --format json`; reconnects with backoff |
-| Health transitions | Polled | Polled | Polled | Berth polls every 2 s while anything is starting, and every 15 s otherwise |
+| Health transitions | Polled | Polled | Polled | Quayside polls every 2 s while anything is starting, and every 15 s otherwise |
 | Image pull with live per-layer bytes | Yes (through ConPTY) | Built | Built | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
 | Image list, remove, prune | Yes | Built | Built |  |
 | Volume list, create, remove, prune | Yes | Built | Built | Named volumes persist across container restarts |
@@ -31,22 +31,22 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Delete container files | Yes | Built | Built | `exec rm -rf -- <path>`, confirmed by name; `/` is refused |
 | Edit ports, env, volumes, command and limits | Yes (recreate) | Built (recreate) | Built (recreate) | Stop, remove, then `run` with the same name; on failure the previous spec is recreated. Verified: data in a named volume survives, rollback restores the old container |
 | Change restart policy in place | No (recreate) | Built (`update --restart`) | No (recreate) | `wslc` has no `update` or `rename` |
-| Image details: config, OCI labels, layers | Yes (layer digests) | Built (build steps via `history`) | Built (build steps via `history`) | `wslc` has no `image history`; Berth lists RootFS layer digests instead |
-| Registry sign-in and sign-out | Yes | Built | Built | `registry login --password-stdin` (WSLc) or `login --password-stdin`; verified a rejected token is reported plainly. Berth remembers servers, never secrets |
+| Image details: config, OCI labels, layers | Yes (layer digests) | Built (build steps via `history`) | Built (build steps via `history`) | `wslc` has no `image history`; Quayside lists RootFS layer digests instead |
+| Registry sign-in and sign-out | Yes | Built | Built | `registry login --password-stdin` (WSLc) or `login --password-stdin`; verified a rejected token is reported plainly. Quayside remembers servers, never secrets |
 | Tag and push with live progress | Yes | Built | Built | Verified pushing to a local `registry:2`; Docker Hub pushes without a namespace are caught before they fail |
 | Save, load and import image archives | Yes | Built | Built | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
 | Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
 | Build images with step progress | Yes (ConPTY) | Built (BuildKit plain) | Built | Verified success, cached steps and a failing RUN; one parser handles all three output formats |
-| Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Built (`system df`) | Built (`system df`) | WSLc has no `system df`: Berth sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
+| Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Built (`system df`) | Built (`system df`) | WSLc has no `system df`: Quayside sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
 | Volume browse, export, import, clone, used by | Yes | Built | Built | A short-lived helper (`busybox`/`alpine` already present, else `busybox:1.37`) mounts the volume; verified browse, clone and export, and that no helper is left behind |
 | Network details, connect and disconnect | Yes | Built | Built | Members come from container inspect on every engine; the alias flag is `--network-alias` on WSLc and `--alias` elsewhere. Verified connect with alias, IP shown, disconnect |
-| Image search in Pull (Docker Hub, Quay, Microsoft) and tags for any registry | Yes | Yes | Yes | Registry APIs, the same for every engine: Hub search, Quay v1 search, MCR catalog (cached, matched locally); tags via Hub/Quay/MCR APIs or OCI `tags/list` with an anonymous token (GHCR, ECR, others). GHCR has no search API, so `ghcr.io/<owner>/` lists that owner's packages through GitHub's REST API with the GitHub CLI's token (needs `read:packages`; Berth stores no token) |
-| Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Berth's log folder, last 7 days kept |
+| Image search in Pull (Docker Hub, Quay, Microsoft) and tags for any registry | Yes | Yes | Yes | Registry APIs, the same for every engine: Hub search, Quay v1 search, MCR catalog (cached, matched locally); tags via Hub/Quay/MCR APIs or OCI `tags/list` with an anonymous token (GHCR, ECR, others). GHCR has no search API, so `ghcr.io/<owner>/` lists that owner's packages through GitHub's REST API with the GitHub CLI's token (needs `read:packages`; Quayside stores no token) |
+| Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Quayside's log folder, last 7 days kept |
 | Tray icon, close to tray, start at sign-in | Yes | Yes | Yes | Tauri tray with engine status and quick actions; autostart through the OS (Windows Run key, macOS launch agent, Linux autostart entry) launching to the tray; verified on Windows |
-| Troubleshooting: diagnostics bundle, clear logs, reset Berth | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Berth's own settings |
+| Troubleshooting: diagnostics bundle, clear logs, reset Quayside | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Quayside's own settings |
 | Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## WSL Containers SDK
 
-`Microsoft.WSL.Containers` 3.1.0 on NuGet ships `wslcsdk.dll` for x64 and ARM64 with a C header. It manages app-owned sessions (create, start and stop containers, pull with callbacks, process I/O), but it doesn't list containers, volumes, logs, stats or events in the CLI's user session. Berth therefore uses the CLI's JSON output for the user's session, and reserves the SDK for setup (`WslcGetMissingComponents`, `WslcInstallWithDependencies`).
+`Microsoft.WSL.Containers` 3.1.0 on NuGet ships `wslcsdk.dll` for x64 and ARM64 with a C header. It manages app-owned sessions (create, start and stop containers, pull with callbacks, process I/O), but it doesn't list containers, volumes, logs, stats or events in the CLI's user session. Quayside therefore uses the CLI's JSON output for the user's session, and reserves the SDK for setup (`WslcGetMissingComponents`, `WslcInstallWithDependencies`).
 

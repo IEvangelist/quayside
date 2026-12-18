@@ -37,7 +37,7 @@ export function SignOutButton({ server }: { server: string }) {
   );
 }
 
-/** Registry sign-in. The token goes straight to the engine and is never kept by Berth. */
+/** Registry sign-in. The token goes straight to the engine and is never kept by Quayside. */
 export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boolean; initialServer: string; onClose: () => void }) {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
@@ -116,7 +116,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
         <Label className="field-label">Password or access token</Label>
         <Input className="input" autoComplete="current-password" />
         <Text slot="description" className="field-description">
-          {hint} {engineNames[engine]} stores it; Berth passes it on once and doesn't keep it.
+          {hint} {engineNames[engine]} stores it; Quayside passes it on once and doesn't keep it.
         </Text>
         <FieldError className="field-error">Enter a password or access token.</FieldError>
       </TextField>

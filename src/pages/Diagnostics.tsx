@@ -83,7 +83,7 @@ export function DiagnosticsPage() {
           </Button>
         </div>
       </header>
-      <p className="diag-intro">What Berth is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It all stays on this computer.</p>
+      <p className="diag-intro">What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It all stays on this computer.</p>
 
       <Section className="diag-section" id="health" titleId="diag-health" title="Health">
         {health.error ? (
@@ -168,7 +168,7 @@ function Performance({ calls }: { calls: Call[] }) {
       actions={<span className="subtle diag-hint">Streams are left out; they run as long as you watch them.</span>}
     >
       {rows.length === 0 ? (
-        <p className="summary-empty">Timings appear here as Berth works.</p>
+        <p className="summary-empty">Timings appear here as Quayside works.</p>
       ) : (
         <TableFrame ref={layout.ref} className="diag-perf" {...layout.containerProps}>
           <Table aria-labelledby="diag-perf" className="table" sortDescriptor={sort} onSortChange={setSort}>
@@ -298,7 +298,7 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
             clearLabel="Clear Filters"
           />
         ) : (
-          <p className="summary-empty">Calls appear here as Berth works.</p>
+          <p className="summary-empty">Calls appear here as Quayside works.</p>
         )
       ) : (
         <div className="table-frame">
@@ -400,7 +400,7 @@ function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest:
 }
 
 
-/** Getting help: a shareable bundle, a clean log, or Berth's own settings back to defaults. */
+/** Getting help: a shareable bundle, a clean log, or Quayside's own settings back to defaults. */
 function Troubleshoot({ onCleared }: { onCleared: () => void }) {
   const { activeInfo } = useEngine();
   const { preferences } = usePreferences();
@@ -410,7 +410,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
 
   const exportBundle = async () => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-");
-    const path = await save({ title: "Save diagnostics", defaultPath: `berth-diagnostics-${stamp}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
+    const path = await save({ title: "Save diagnostics", defaultPath: `quayside-diagnostics-${stamp}.zip`, filters: [{ name: "Zip archive", extensions: ["zip"] }] });
     if (!path) return;
     setBusy("export");
     try {
@@ -427,7 +427,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
   };
 
   const clearLogs = async () => {
-    const ok = await confirm({ title: "Clear Berth's logs?", body: "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected.", confirmLabel: "Clear Logs" });
+    const ok = await confirm({ title: "Clear Quayside's logs?", body: "The call log on this page and the log files from the last week are deleted. Engines and their own logs aren't affected.", confirmLabel: "Clear Logs" });
     if (!ok) return;
     setBusy("clear");
     try {
@@ -441,19 +441,19 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
 
   const reset = async () => {
     const ok = await confirm({
-      title: "Reset Berth?",
-      body: "Berth's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched.",
-      confirmLabel: "Reset Berth",
+      title: "Reset Quayside?",
+      body: "Quayside's appearance, notifications, startup and remembered choices go back to their defaults, and it forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched.",
+      confirmLabel: "Reset Quayside",
     });
     if (!ok) return;
     setBusy("reset");
     try {
-      await api.resetBerth();
-      for (const key of Object.keys(localStorage)) if (key.startsWith("berth.")) localStorage.removeItem(key);
+      await api.resetQuayside();
+      for (const key of Object.keys(localStorage)) if (key.startsWith("quayside.")) localStorage.removeItem(key);
       window.location.reload();
     } catch (e) {
       setBusy(null);
-      notify({ tone: "danger", title: "Couldn't reset Berth", description: (e as Error).message }, "failure");
+      notify({ tone: "danger", title: "Couldn't reset Quayside", description: (e as Error).message }, "failure");
     }
   };
 
@@ -471,7 +471,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
         </li>
         <li className="diag-tool">
           <span className="diag-tool-text">
-            <strong>Berth's logs</strong>
+            <strong>Quayside's logs</strong>
             <span>Start fresh before reproducing a problem.</span>
           </span>
           <Button icon={Eraser} isPending={busy === "clear"} isDisabled={busy !== null} onPress={() => void clearLogs()}>
@@ -480,7 +480,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
         </li>
         <li className="diag-tool">
           <span className="diag-tool-text">
-            <strong>Reset Berth</strong>
+            <strong>Reset Quayside</strong>
             <span>Settings and remembered choices back to defaults. Your containers and data stay put.</span>
           </span>
           <Button icon={RotateCcw} isPending={busy === "reset"} isDisabled={busy !== null} onPress={() => void reset()}>

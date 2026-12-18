@@ -1,4 +1,4 @@
-//! Build history. Every build Berth runs is recorded with its settings, steps, outcome and full
+//! Build history. Every build Quayside runs is recorded with its settings, steps, outcome and full
 //! log, so it can be reviewed later and run again. Records live in `<data>/builds/<id>.json`, with
 //! the log beside them in `<id>.log`; only the newest `MAX_BUILDS` are kept.
 
@@ -31,7 +31,7 @@ pub enum BuildStatus {
     Succeeded,
     Failed,
     Cancelled,
-    /// Berth closed or crashed while the build was running.
+    /// Quayside closed or crashed while the build was running.
     Interrupted,
 }
 
@@ -58,7 +58,7 @@ fn checked(id: &str) -> EngineResult<&str> {
     if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         Ok(id)
     } else {
-        Err(EngineError::InvalidInput("That isn't a build Berth knows about.".into()))
+        Err(EngineError::InvalidInput("That isn't a build Quayside knows about.".into()))
     }
 }
 
@@ -109,7 +109,7 @@ impl BuildLog {
         let text = strip_ansi(raw);
         let text = text.trim_end_matches(['\r', '\n']);
         if self.record.log_bytes + text.len() as u64 > MAX_LOG_BYTES {
-            let _ = writeln!(file, "… Berth stopped recording this log at {} MB.", MAX_LOG_BYTES >> 20);
+            let _ = writeln!(file, "… Quayside stopped recording this log at {} MB.", MAX_LOG_BYTES >> 20);
             self.log = None;
             return;
         }
@@ -158,7 +158,7 @@ fn read_all(data_dir: &Path) -> Vec<BuildRecord> {
     records
 }
 
-/// Newest first. A record still marked running whose job is gone was cut short by Berth exiting.
+/// Newest first. A record still marked running whose job is gone was cut short by Quayside exiting.
 pub fn list(data_dir: &Path, engine: Option<EngineKind>, is_live: impl Fn(&str) -> bool) -> Vec<BuildRecord> {
     let mut records = read_all(data_dir);
     records.retain(|r| engine.is_none_or(|e| r.engine == e));
@@ -285,7 +285,7 @@ pub fn parse_dockerfile(text: &str) -> DockerfileInfo {
     info
 }
 
-/// A file or folder dropped onto Berth, resolved into what a build needs.
+/// A file or folder dropped onto Quayside, resolved into what a build needs.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DropTarget {
@@ -313,7 +313,7 @@ pub fn resolve_drop(path: &Path) -> EngineResult<DropTarget> {
         return Ok(DropTarget { context: path.to_string_lossy().into_owned(), dockerfile: None, info: parse_dockerfile(&read(&file)?) });
     }
     if !path.is_file() {
-        return Err(EngineError::InvalidInput("Berth can't read what was dropped.".into()));
+        return Err(EngineError::InvalidInput("Quayside can't read what was dropped.".into()));
     }
     let info = parse_dockerfile(&read(path)?);
     if info.from_count == 0 {
@@ -350,7 +350,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("berth-builds-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("quayside-builds-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
     }

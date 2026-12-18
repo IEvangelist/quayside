@@ -79,7 +79,7 @@ impl AppState {
         active
     }
 
-    /// Berth's own data folder, next to its settings file.
+    /// Quayside's own data folder, next to its settings file.
     pub fn data_dir(&self) -> PathBuf {
         self.settings_path.parent().map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
     }
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn requests_are_scoped_to_the_active_engine() {
-        let state = AppState::new(std::env::temp_dir().join("berth-test-settings.json"));
+        let state = AppState::new(std::env::temp_dir().join("quayside-test-settings.json"));
         assert!(matches!(state.backend_for(Wslc), Err(EngineError::NoEngine)));
         *state.active.write().unwrap() = Some((Backend { kind: Wslc, exe: "wslc.exe".into(), prefix: Vec::new() }, 1));
         assert!(state.backend_for(Wslc).is_ok());
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn jobs_are_unique_and_cancellable() {
-        let state = AppState::new(std::env::temp_dir().join("berth-test-settings.json"));
+        let state = AppState::new(std::env::temp_dir().join("quayside-test-settings.json"));
         let token = state.start_job("pull-1").unwrap();
         assert!(state.start_job("pull-1").is_err());
         assert!(state.cancel_job("pull-1"));

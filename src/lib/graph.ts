@@ -1,4 +1,4 @@
-/** Small, dependency-free layouts for Berth's graphs. */
+/** Small, dependency-free layouts for Quayside's graphs. */
 
 /**
  * Columns by dependency depth: a node sits one column right of the deepest thing it depends on.

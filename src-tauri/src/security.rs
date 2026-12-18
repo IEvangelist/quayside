@@ -2,7 +2,7 @@
 //! `save`, so scanning works the same on every engine, including WSL Containers. Reports are kept
 //! per image so the fleet view can show what's known without rescanning.
 //!
-//! Berth can also fetch Trivy for you: it downloads the official release into its own data folder
+//! Quayside can also fetch Trivy for you: it downloads the official release into its own data folder
 //! (nothing system-wide), verifies the SHA-256 from the release's checksum file, and uses it from
 //! there.
 
@@ -50,7 +50,7 @@ pub struct Scanner {
     pub kind: ScannerKind,
     pub path: String,
     pub version: Option<String>,
-    /// Installed by Berth into its data folder.
+    /// Installed by Quayside into its data folder.
     pub managed: bool,
 }
 
@@ -265,7 +265,7 @@ pub fn parse_version(output: &str) -> Option<String> {
         .map(|v| v.trim_start_matches('v').to_string())
 }
 
-/// Installed scanners, Berth's own copy first.
+/// Installed scanners, Quayside's own copy first.
 pub async fn detect(data_dir: &Path) -> Vec<Scanner> {
     let mut found = Vec::new();
     for kind in [ScannerKind::Trivy, ScannerKind::Grype] {
@@ -296,7 +296,7 @@ struct Asset {
 fn http() -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
-        .user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| EngineError::Io(e.to_string()))
 }
@@ -314,7 +314,7 @@ pub fn expected_sha256(checksums: &str, file: &str) -> Option<String> {
     })
 }
 
-/// Downloads the latest Trivy release into Berth's tools folder, verified against its checksum.
+/// Downloads the latest Trivy release into Quayside's tools folder, verified against its checksum.
 pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     if !cfg!(windows) {
         return Err(EngineError::Unsupported("Install Trivy with your package manager, like `brew install trivy`, then check again.".into()));
@@ -363,7 +363,7 @@ pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut
 
     let actual = format!("{:x}", Sha256::digest(&bytes));
     if actual != expected {
-        return Err(EngineError::Command { message: "The Trivy download didn't match its published checksum, so Berth discarded it.".into(), detail: Some(format!("expected {expected}, got {actual}")) });
+        return Err(EngineError::Command { message: "The Trivy download didn't match its published checksum, so Quayside discarded it.".into(), detail: Some(format!("expected {expected}, got {actual}")) });
     }
     log("Checksum verified".into());
 
@@ -381,7 +381,7 @@ pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut
     Ok(())
 }
 
-/// Removes Berth's own copy of a scanner (never one installed another way).
+/// Removes Quayside's own copy of a scanner (never one installed another way).
 pub fn uninstall(data_dir: &Path, kind: ScannerKind) -> EngineResult<()> {
     let path = tools_dir(data_dir).join(exe_name(kind.exe()));
     if path.is_file() {
@@ -435,7 +435,7 @@ pub async fn scan(
     token: &CancellationToken,
     log: &mut (dyn FnMut(String) + Send),
 ) -> EngineResult<ScanReport> {
-    let work = std::env::temp_dir().join(format!("berth-scan-{}", now_ms()));
+    let work = std::env::temp_dir().join(format!("quayside-scan-{}", now_ms()));
     fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
     let tar = work.join("image.tar");
     let result = async {

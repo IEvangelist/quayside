@@ -1,7 +1,7 @@
 import { ArrowLeftRight, CircleCheck, CircleX, Globe, SquareTerminal, TriangleExclamationPoint, Waves, type LucideIcon } from "lucide-react";
 import type { Call, CallKind, Outcome } from "../lib/diagnostics";
 
-/** How Berth's own calls read wherever they're listed: Diagnostics and the status bar's recent log. */
+/** How Quayside's own calls read wherever they're listed: Diagnostics and the status bar's recent log. */
 export const KIND: Record<CallKind, { label: string; icon: LucideIcon }> = {
   command: { label: "Engine", icon: SquareTerminal },
   stream: { label: "Stream", icon: Waves },

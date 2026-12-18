@@ -19,7 +19,7 @@ const SOURCES: { id: SearchSource; label: string; host: string }[] = [
 ];
 
 type Filter = SearchSource | "all";
-const FILTER_KEY = "berth.pullSource.v1";
+const FILTER_KEY = "quayside.pullSource.v1";
 /** In "All", each registry shows its best few; choosing the registry shows the rest. */
 const PREVIEW = 4;
 const DEBOUNCE_MS = 300;
@@ -468,7 +468,7 @@ function TagPicker({
 
       {fallbackTag && !selected ? (
         <p className="tag-detail">
-          There's no <span className="mono">latest</span> tag, so Berth will pull the newest, <span className="mono">{fallbackTag}</span>.
+          There's no <span className="mono">latest</span> tag, so Quayside will pull the newest, <span className="mono">{fallbackTag}</span>.
         </p>
       ) : (
         detail &&

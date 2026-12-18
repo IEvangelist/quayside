@@ -109,7 +109,7 @@ export function useRestartEngine() {
 }
 
 /**
- * CPU, memory, disk and idle settings for engines Berth can size (WSL Containers' session, a
+ * CPU, memory, disk and idle settings for engines Quayside can size (WSL Containers' session, a
  * Podman machine), applied with a restart. Engines sized elsewhere explain where.
  */
 export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKind; engineName: string }) {

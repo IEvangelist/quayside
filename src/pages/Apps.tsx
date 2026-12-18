@@ -121,7 +121,7 @@ export function useAppActions() {
       void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
       navigate(`/apps/${encodeURIComponent(project.name)}`);
     } catch (e) {
-      notify({ tone: "danger", title: "Berth can't open that as an app", description: (e as { message: string }).message }, "failure");
+      notify({ tone: "danger", title: "Quayside can't open that as an app", description: (e as { message: string }).message }, "failure");
     }
   };
 
@@ -608,7 +608,7 @@ export function AppDetailPage() {
             </Button>
           }
         >
-          Its containers were removed and Berth doesn't know its compose file. Open the file again to bring it back.
+          Its containers were removed and Quayside doesn't know its compose file. Open the file again to bring it back.
         </EmptyState>
       </div>
     );
@@ -709,17 +709,17 @@ export function AppDetailPage() {
       </Collapsible>
 
       {project.error && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title="Berth can't read this app's compose file">
+        <Banner tone="warn" icon={TriangleExclamationPoint} title="Quayside can't read this app's compose file">
           {project.error.message} Running containers still work; Start, Pull and Apply Changes need the file.
         </Banner>
       )}
       {!app.file && created && (
-        <Banner tone="info" icon={FileStack} title="Started outside Berth" actions={<Button size="sm" onPress={() => void actions.openFile()}>Open Compose File…</Button>}>
+        <Banner tone="info" icon={FileStack} title="Started outside Quayside" actions={<Button size="sm" onPress={() => void actions.openFile()}>Open Compose File…</Button>}>
           Its containers don't say where the compose file is. Open it to apply changes or pull images from here.
         </Banner>
       )}
       {p && p.warnings.length > 0 && (
-        <Banner tone="warn" icon={TriangleExclamationPoint} title={`Berth skips ${pluralize(p.warnings.length, "setting")} in this file`}>
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={`Quayside skips ${pluralize(p.warnings.length, "setting")} in this file`}>
           <ul className="app-warnings">
             {p.warnings.map((w) => (
               <li key={w}>{w}</li>

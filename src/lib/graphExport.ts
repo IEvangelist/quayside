@@ -1,5 +1,5 @@
 /**
- * Turns a Berth graph into files: a standalone SVG drawn from the same layout and theme colours,
+ * Turns a Quayside graph into files: a standalone SVG drawn from the same layout and theme colours,
  * a PNG rendered from that SVG, and Mermaid text that other tools can redraw.
  */
 

@@ -8,7 +8,7 @@ import { useEngine } from "./engine";
 import { usePreferences } from "./preferences";
 import { useUi } from "./ui";
 
-const HIDDEN_NOTICE_KEY = "berth.trayNotice.v1";
+const HIDDEN_NOTICE_KEY = "quayside.trayNotice.v1";
 
 /**
  * Keeps the tray in step with the app: close-to-tray preference, engine status text, and menu
@@ -34,7 +34,7 @@ export function useTrayBridge() {
   }, [activeInfo, connected, restarting]);
 
   useEffect(() => {
-    const unlisten = listen<string>("berth://tray", async ({ payload }) => {
+    const unlisten = listen<string>("quayside://tray", async ({ payload }) => {
       if (payload === "containers" || payload === "images" || payload === "settings") navigate(`/${payload}`);
       else if (payload === "pull") openPull();
       else if (payload === "hidden" && !localStorage.getItem(HIDDEN_NOTICE_KEY)) {
@@ -42,8 +42,8 @@ export function useTrayBridge() {
         localStorage.setItem(HIDDEN_NOTICE_KEY, "1");
         if (await isPermissionGranted()) {
           sendNotification({
-            title: "Berth is still running",
-            body: "It's in the notification area, keeping an eye on your containers. Choose Quit Berth there to exit, or turn this off in Settings.",
+            title: "Quayside is still running",
+            body: "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings.",
           });
         }
       }

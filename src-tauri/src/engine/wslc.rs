@@ -147,14 +147,14 @@ pub fn event(engine: EngineKind, line: &str, generation: u64) -> Option<EngineEv
 mod tests {
     use super::*;
 
-    const CONTAINERS: &str = r#"{"Command":"\"sh -c 'echo hi'\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"healthy","ID":"5fff471dbb7e","Image":"alpine:3.21","Labels":"com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0}},com.docker.compose.project=shop,com.docker.compose.service=web","LocalVolumes":"0","Mounts":"","Names":"berth-spike-1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"127.0.0.1:18080->80/tcp","RunningFor":"8 hours ago","Size":"0B","State":"running","Status":"Up 8 hours"}
+    const CONTAINERS: &str = r#"{"Command":"\"sh -c 'echo hi'\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"healthy","ID":"5fff471dbb7e","Image":"alpine:3.21","Labels":"com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0}},com.docker.compose.project=shop,com.docker.compose.service=web","LocalVolumes":"0","Mounts":"","Names":"quayside-spike-1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"127.0.0.1:18080->80/tcp","RunningFor":"8 hours ago","Size":"0B","State":"running","Status":"Up 8 hours"}
 {"Command":"\"dotnet app.dll\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"","ID":"9a0b537bbd25","Image":"redis","Labels":"","Names":"cache","Ports":"","State":"exited","Status":"Exited (0) 2 minutes ago"}"#;
 
     #[test]
     fn parses_real_container_rows() {
         let c = containers(CONTAINERS);
         assert_eq!(c.len(), 2);
-        assert_eq!(c[0].name, "berth-spike-1");
+        assert_eq!(c[0].name, "quayside-spike-1");
         assert_eq!(c[0].state, ContainerState::Running);
         assert_eq!(c[0].health, Some(Health::Healthy));
         assert_eq!(c[0].ports[0].host_port, Some(18080));
@@ -204,10 +204,10 @@ mod tests {
 
     #[test]
     fn parses_real_events() {
-        let e = event(EngineKind::Wslc, r#"{"Action":"die","Actor":{"Attributes":{"exitCode":"137","image":"alpine:3.21","name":"berth-spike-1"},"ID":"5fff471dbb7e"},"Type":"container","from":"alpine:3.21","id":"5fff471dbb7e","scope":"local","status":"die","time":1797480585,"timeNano":1797480585816243463}"#, 7).unwrap();
+        let e = event(EngineKind::Wslc, r#"{"Action":"die","Actor":{"Attributes":{"exitCode":"137","image":"alpine:3.21","name":"quayside-spike-1"},"ID":"5fff471dbb7e"},"Type":"container","from":"alpine:3.21","id":"5fff471dbb7e","scope":"local","status":"die","time":1797480585,"timeNano":1797480585816243463}"#, 7).unwrap();
         assert_eq!(
             (e.object_type.as_str(), e.action.as_str(), e.name.as_deref(), e.generation, e.time),
-            ("container", "die", Some("berth-spike-1"), 7, Some(1797480585))
+            ("container", "die", Some("quayside-spike-1"), 7, Some(1797480585))
         );
         assert!(event(EngineKind::Wslc, "not json", 1).is_none());
     }

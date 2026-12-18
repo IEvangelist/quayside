@@ -6,7 +6,7 @@ const LINES = [
   "Not even a stray layer here.",
   "The yard's quiet on that one.",
   "Nothing's docked under that name.",
-  "We checked every berth. Empty.",
+  "We checked every quayside. Empty.",
   "No cargo matches that manifest.",
   "The crane came up empty.",
   "Not a single crate. We looked.",

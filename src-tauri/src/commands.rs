@@ -349,7 +349,7 @@ pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, serv
     let server = state.backend_for(engine)?.login(&server, &username, &secret).await?;
     engine::registry::remember(
         &state.data_dir(),
-        engine::registry::Registry { engine, server: server.clone(), username: username.trim().into(), source: "berth".into() },
+        engine::registry::Registry { engine, server: server.clone(), username: username.trim().into(), source: "quayside".into() },
     );
     Ok(server)
 }
@@ -480,7 +480,7 @@ pub fn find_compose(output: &std::path::Path) -> Option<std::path::PathBuf> {
 }
 
 /// Runs `aspire publish` for an AppHost (its file or a folder to search), streaming the output,
-/// and reports the Compose file it produced so Berth can run it as an app.
+/// and reports the Compose file it produced so Quayside can run it as an app.
 #[tauri::command]
 pub async fn aspire_publish(state: State<'_, AppState>, apphost: String, job_id: String, on_output: Channel<String>) -> EngineResult<AspirePublished> {
     let exe = aspire_exe().ok_or_else(|| EngineError::InvalidInput("Install the Aspire CLI first.".into()))?;
@@ -542,7 +542,7 @@ pub fn export_allowed(path: &std::path::Path) -> bool {
 pub async fn export_save(path: String, contents: Vec<u8>) -> EngineResult<()> {
     let path = std::path::PathBuf::from(path);
     if !export_allowed(&path) {
-        return Err(EngineError::InvalidInput("Berth can only save PNG, SVG or Mermaid files here.".into()));
+        return Err(EngineError::InvalidInput("Quayside can only save PNG, SVG or Mermaid files here.".into()));
     }
     std::fs::write(&path, contents)?;
     Ok(())
@@ -552,7 +552,7 @@ pub async fn security_scanners(state: State<'_, AppState>) -> Result<Vec<crate::
     Ok(crate::security::detect(&state.data_dir()).await)
 }
 
-/// Downloads Trivy into Berth's own folder, verified against the release checksum.
+/// Downloads Trivy into Quayside's own folder, verified against the release checksum.
 #[tauri::command]
 pub async fn security_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
@@ -622,7 +622,7 @@ pub fn app_open(state: State<'_, AppState>, engine: EngineKind, path: String) ->
     Ok(project)
 }
 
-/// Reads an app's compose file without changing what Berth remembers.
+/// Reads an app's compose file without changing what Quayside remembers.
 #[tauri::command]
 pub fn app_load(path: String) -> EngineResult<engine::compose::Project> {
     engine::compose::load(std::path::Path::new(&path))
@@ -646,7 +646,7 @@ pub async fn app_job(state: State<'_, AppState>, engine: EngineKind, op: crate::
     result
 }
 
-/// Builds Berth has run on an engine (or all engines), newest first.
+/// Builds Quayside has run on an engine (or all engines), newest first.
 #[tauri::command]
 pub fn builds_list(state: State<'_, AppState>, engine: Option<EngineKind>) -> Vec<crate::builds::BuildRecord> {
     crate::builds::list(&state.data_dir(), engine, |id| state.job_running(id))
@@ -814,7 +814,7 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
     let backend = state.backend_for(engine)?;
     let name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("file").replace(|c: char| "<>:\"\\|?*".contains(c), "_");
     let dir = std::env::temp_dir()
-        .join("berth-open")
+        .join("quayside-open")
         .join(format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
     std::fs::create_dir_all(&dir)?;
     let local = dir.join(&name);
@@ -845,7 +845,7 @@ mod tests {
 
     #[test]
     fn finds_published_compose_files() {
-        let root = std::env::temp_dir().join(format!("berth-compose-find-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("quayside-compose-find-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("env")).unwrap();
         assert_eq!(super::find_compose(&root), None);

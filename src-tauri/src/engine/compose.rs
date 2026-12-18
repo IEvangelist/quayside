@@ -1,7 +1,7 @@
 //! Compose projects: reading a compose file into a normalized project, and the labels and names
-//! Compose uses, so apps Berth starts look exactly like apps started by `docker compose`.
+//! Compose uses, so apps Quayside starts look exactly like apps started by `docker compose`.
 //!
-//! Berth covers the subset of the Compose Specification that apps use day to day. Anything it
+//! Quayside covers the subset of the Compose Specification that apps use day to day. Anything it
 //! doesn't apply is reported as a warning rather than silently ignored.
 
 use std::{
@@ -152,7 +152,7 @@ pub struct VolumeDef {
     pub external: bool,
 }
 
-/// Service keys Berth applies. Others are reported.
+/// Service keys Quayside applies. Others are reported.
 const SUPPORTED: &[&str] = &[
     "image",
     "build",
@@ -430,7 +430,7 @@ fn ports(v: Option<&Yaml>, service: &str, warnings: &mut Vec<String>) -> Vec<Por
         };
         match parsed {
             Some(p) => out.push(p),
-            None => warnings.push(format!("{service}: Berth can't publish “{raw}” (port ranges aren't supported yet).")),
+            None => warnings.push(format!("{service}: Quayside can't publish “{raw}” (port ranges aren't supported yet).")),
         }
     }
     out
@@ -551,7 +551,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
     for (key, _) in map {
         if let Some(key) = key.as_str() {
             if !SUPPORTED.contains(&key) {
-                warnings.push(format!("{name}: Berth doesn't apply “{key}” yet, so it's ignored."));
+                warnings.push(format!("{name}: Quayside doesn't apply “{key}” yet, so it's ignored."));
             }
         }
     }
@@ -669,7 +669,7 @@ fn default_name(dir: &Path) -> String {
 /// Reads and normalizes a compose file.
 pub fn load(file: &Path) -> EngineResult<Project> {
     let file = find_file(file)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| invalid(format!("Berth couldn't read {}: {e}", file.display())))?;
+    let text = std::fs::read_to_string(&file).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", file.display())))?;
     let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
     parse(&text, &file, &dir, &variables(&dir))
 }
@@ -683,7 +683,7 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
     for (key, _) in &root {
         if let Some(key) = key.as_str() {
             if !matches!(key, "name" | "services" | "networks" | "volumes" | "version") && !key.starts_with("x-") {
-                warnings.push(format!("Berth doesn't apply the top-level “{key}” section yet."));
+                warnings.push(format!("Quayside doesn't apply the top-level “{key}” section yet."));
             }
         }
     }

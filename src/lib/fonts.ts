@@ -3,7 +3,7 @@
 export type FontRole = "ui" | "mono" | "prose";
 
 export interface FontChoice {
-  /** The family name, or "" for Berth's default stack. */
+  /** The family name, or "" for Quayside's default stack. */
   family: string;
   label: string;
 }

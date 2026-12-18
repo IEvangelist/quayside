@@ -16,8 +16,8 @@ export function useContainers() {
   const engine = useActiveKind();
   return useQuery({
     queryKey: [engine, "containers"],
-    // Berth's short-lived volume helpers aren't the user's containers.
-    queryFn: () => api.containers(engine).then((list) => list.filter((c) => !c.name.startsWith("berth-helper-"))),
+    // Quayside's short-lived volume helpers aren't the user's containers.
+    queryFn: () => api.containers(engine).then((list) => list.filter((c) => !c.name.startsWith("quayside-helper-"))),
     staleTime: LIST_STALE,
     // Engines don't always emit events for health transitions, so poll quickly while anything is settling.
     refetchInterval: (query) =>

@@ -1,5 +1,5 @@
 ---
-name: Berth
+name: Quayside
 description: Engine-honest cross-platform container desktop, marked like a shipping yard.
 colors:
   galvanized-canvas: "light-dark(#fbfbfc, #15181b)"
@@ -116,11 +116,11 @@ components:
     height: "40px"
 ---
 
-# Design System: Berth
+# Design System: Quayside
 
 ## Overview
 
-Berth is a working tool for developers who switch in from an editor, check what's running, act and leave. The world is a shipping yard, read quietly. Containers are marked so their state is legible at a glance. IDs are stenciled in grouped blocks, detail pages read like a manifest of fact tiles, and the only illustration is a hairline elevation of an intermodal container. Everything else stays out of the way: one system UI family, galvanized cool neutrals, and a single container-stock accent.
+Quayside is a working tool for developers who switch in from an editor, check what's running, act and leave. The world is a shipping yard, read quietly. Containers are marked so their state is legible at a glance. IDs are stenciled in grouped blocks, detail pages read like a manifest of fact tiles, and the only illustration is a hairline elevation of an intermodal container. Everything else stays out of the way: one system UI family, galvanized cool neutrals, and a single container-stock accent.
 
 The surface is Operate mode. Familiar affordances (sidebar, sortable tables, status bar, command palette) beat novelty. Brand lives in precise details: stencil labels, lamp shapes, grouped codes, the layer-block pull progress.
 
@@ -241,14 +241,17 @@ Every content section uses the shared `Section` component (`src/components/Secti
 ### Settings
 Rows read text on the left, control on the right (the accent row too, with the current accent named in a tag after its label); under 34rem of row width the control drops below. Few-option choices (theme, text size, density, motion, retention presets) are joined segmented controls, the same as toolbar filters; accent is a row of round swatches with the current name beside them. Font rows preview the chosen face in a framed sample under their hint; while the list is open, the sample follows the option you hover or arrow to (marked Preview, accent-framed) and returns when the list closes. Each option shows a few telling glyphs in its own face. Search highlights matches in labels and hints. A section's Reset only appears once something in it differs from the default. Keyboard shortcuts flow into columns.
 
+### Brand
+The mark is a Q whose tail is a shipping container, set down where the tail would be: a quay is where containers are landed. The ring is warm off-white (`#F3EEE4`), heavy enough to read as a Q at 16px; the container is signal orange (`#FF6B2C`, crane and container orange) with three darker ribs; the tile is deep harbor navy (`#1A3858` to `#0B1A2D`) with a faint top-lit hairline. The ring is masked (not outlined) around the container, so the cut reads cleanly over the gradient at any size. The colors are fixed, not themed. Sources: `BrandMark` in `components/art.tsx` (title bar, splash, About), `public/logo.svg` (favicon), and `src-tauri/icons/` generated with `tauri icon` from a 1024px render of the same SVG.
+
 ### History
 Back and Forward sit in the title bar at the sidebar column's right edge, ending exactly where the sidebar's content does; in the rail they sit just past the mark. Each is enabled only when there's somewhere to go: Forward empties when you open a new page, as in a browser. Alt+←/→ and the mouse's side buttons do the same.
 
 ### Splash and About
-Startup shows a splash over the window body (the title bar stays live): the mark, name and version, an accent sweep, and a line saying what it's waiting on (finding engines, then connecting to the engine by name). It fades out as soon as the first page's data is in, or after six seconds at most; under reduced motion the sweep holds still. It replaces the old workspace-shaped skeleton. **About** is the first Settings section (also the palette's About Berth, and `/settings?section=about`): a hero with the mark, name, version pill, one-line description, Release Notes and GitHub; then System details (Berth, engine, platform, WebView2, Tauri) with Copy, beside Get help (Report a bug, prefilled with those details; Diagnostics).
+Startup shows a splash over the window body (the title bar stays live): the mark, name and version, an accent sweep, and a line saying what it's waiting on (finding engines, then connecting to the engine by name). It fades out as soon as the first page's data is in, or after six seconds at most; under reduced motion the sweep holds still. It replaces the old workspace-shaped skeleton. **About** is the first Settings section (also the palette's About Quayside, and `/settings?section=about`): a hero with the mark, name, version pill, one-line description, Release Notes and GitHub; then System details (Quayside, engine, platform, WebView2, Tauri) with Copy, beside Get help (Report a bug, prefilled with those details; Diagnostics).
 
 ### Status Bar
-A shade deeper than the sidebar at every accent reach, so the two read as separate. Engine lamp and version on the left. On the right, quiet tools, then a hairline divider, then Activity: the **recent log** (Berth's own engine commands, registry requests and app calls, newest first, with an Everything/Failed filter and links to the log folder and Diagnostics) and **keyboard shortcuts**. The log panel keeps a fixed height, so switching to an empty filter shows a centered empty state instead of collapsing. A red count on the log marks failures since you last looked; an app call and the engine command it failed on count once.
+A shade deeper than the sidebar at every accent reach, so the two read as separate. Engine lamp and version on the left. On the right, quiet tools, then a hairline divider, then Activity: the **recent log** (Quayside's own engine commands, registry requests and app calls, newest first, with an Everything/Failed filter and links to the log folder and Diagnostics) and **keyboard shortcuts**. The log panel keeps a fixed height, so switching to an empty filter shows a centered empty state instead of collapsing. A red count on the log marks failures since you last looked; an app call and the engine command it failed on count once.
 
 ### Tables
 Every data table sizes its columns from what's in them (`useColumnLayout` in `lib/columns.ts`), so the space goes where the values are.
@@ -277,7 +280,7 @@ Every search or filter that comes back empty uses `NoResults` (`src/components/N
 - Narrow panes and menus fold it to one line (a container query, or `compact`). It's a status region, so the result is announced.
 
 ### Context Menus
-The browser's context menu never appears. Right-click, Shift+F10 or the Menu key opens Berth's own menu, styled like the "More actions" menus, at the pointer (or the focused element):
+The browser's context menu never appears. Right-click, Shift+F10 or the Menu key opens Quayside's own menu, styled like the "More actions" menus, at the pointer (or the focused element):
 - Text fields get Cut, Copy, Paste and Select All; selected text gets Copy.
 - A row's menu is its "More actions" menu: `ActionMenu` registers itself, so rows never drift from their ellipsis menu.
 - Copy buttons offer their copy on their row or tile; endpoints offer Open and Copy Address; log lines offer Copy Line and the log view's toggles.
@@ -295,8 +298,8 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
 ### Apps
-A Compose project is an app. Apps come from Compose's container labels (so `docker compose` apps show up too) and from compose files opened in Berth, which stay listed while stopped.
-- Berth runs apps itself with the engine's own commands, so they work on WSL Containers, which has no `compose`. It covers the everyday subset: image or build, ports, environment and env_file, volumes, networks with aliases, depends_on with health conditions, healthcheck, restart, resource limits, `.env` interpolation and profiles (skipped). Anything else is listed on the app as a skipped setting, never silently dropped.
+A Compose project is an app. Apps come from Compose's container labels (so `docker compose` apps show up too) and from compose files opened in Quayside, which stay listed while stopped.
+- Quayside runs apps itself with the engine's own commands, so they work on WSL Containers, which has no `compose`. It covers the everyday subset: image or build, ports, environment and env_file, volumes, networks with aliases, depends_on with health conditions, healthcheck, restart, resource limits, `.env` interpolation and profiles (skipped). Anything else is listed on the app as a skipped setting, never silently dropped.
 - Containers, networks and volumes carry Compose's labels and names (`shop-web-1`, `shop_default`). Unchanged services are reused; a changed setting or a rebuilt image recreates the container.
 - The list shows a status lamp for the whole app and a dot per service. Opening an app shows its services, all logs merged in time order with a color per service, and its compose file.
 - Actions run as Activity jobs without opening the panel. While one runs, the status line shows the action and its latest step, and the controls wait.
@@ -310,16 +313,16 @@ Explore (sidebar footer) browses public registries in the page; the Pull dialog 
 
 ### Security
 Vulnerability scanning uses Trivy or Grype. Images are exported with the engine's own `save`, so scans work on every engine, including WSL Containers.
-- No scanner? Berth offers to download Trivy from its official release into Berth's own folder, verified against the published SHA-256; nothing is installed system-wide and it can be removed from the same card. A WinGet command is offered as an alternative.
+- No scanner? Quayside offers to download Trivy from its official release into Quayside's own folder, verified against the published SHA-256; nothing is installed system-wide and it can be removed from the same card. A WinGet command is offered as an alternative.
 - Severity has one hue each (critical, high, medium, low), used for pills, chips and totals. Zero counts stay readable but drop their fill, so the eye lands on what matters; a clean image says "No known vulnerabilities" in green.
 - The Security page lists every image riskiest first with its counts and last scan, totals across the fleet, and Scan or Rescan per image (Scan All in the header). Each image's Security tab has the counts, which fixes exist, a stale-report warning when the image changed, and every finding with a filter and severity chips.
 
 ### Deploy
-A guided flow, not a brochure: **Ship an app** walks five numbered steps on a rail, each lit as next, checked when done, or amber when it needs attention. (1) Get the Aspire CLI, detected with its version and install commands when missing. (2) Choose the AppHost folder (C#, TypeScript or Go). (3) Add a Docker Compose environment: `aspire add docker` plus one highlighted line per language. (4) Publish and run it here: Berth runs `aspire publish` as an Activity job with a live tail, finds the Compose file it wrote, and **Run in Apps** opens it as an app named after the AppHost folder (tagged Aspire in the Apps list). (5) Deploy with `aspire deploy`. Targets and a note that Aspire's own Compose deploy needs Docker or Podman (Berth's Apps runs the published file on any engine) sit beside the flow when the page is wide and below it when not. Code is highlighted like file previews and never wraps. The AppHost and last publish are remembered. Apps links back with Publish from Aspire….
+A guided flow, not a brochure: **Ship an app** walks five numbered steps on a rail, each lit as next, checked when done, or amber when it needs attention. (1) Get the Aspire CLI, detected with its version and install commands when missing. (2) Choose the AppHost folder (C#, TypeScript or Go). (3) Add a Docker Compose environment: `aspire add docker` plus one highlighted line per language. (4) Publish and run it here: Quayside runs `aspire publish` as an Activity job with a live tail, finds the Compose file it wrote, and **Run in Apps** opens it as an app named after the AppHost folder (tagged Aspire in the Apps list). (5) Deploy with `aspire deploy`. Targets and a note that Aspire's own Compose deploy needs Docker or Podman (Quayside's Apps runs the published file on any engine) sit beside the flow when the page is wide and below it when not. Code is highlighted like file previews and never wraps. The AppHost and last publish are remembered. Apps links back with Publish from Aspire….
 
 ### Builds
 - A dashed drop strip sits under the list (and under the empty state) saying a Dockerfile or project folder can be dropped anywhere on the page, with Choose Dockerfile… and Choose Folder… for the same path without dragging. It lights up in the accent while something is dragged over the window.
-Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
+Every build Quayside runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
 - The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.
 - A build's page has fact tiles, a step timeline (keywords set apart; the failed step opens on its own), the Dockerfile highlighted with the failing line marked, and the full log with a filter. While it runs, everything updates live and Cancel replaces Build Again.
 - Drop a Dockerfile or a project folder anywhere on the Builds page: a dashed drop zone appears, and the Build dialog opens filled in. Nothing builds until you confirm.

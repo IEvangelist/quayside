@@ -92,7 +92,7 @@ export function layoutColumns<T extends ColumnSpec>(
   return { visible, widths };
 }
 
-const STORE = "berth.columnWidths.v1";
+const STORE = "quayside.columnWidths.v1";
 
 function loadOverrides(table: string): Record<string, number> {
   try {

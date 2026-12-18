@@ -133,7 +133,7 @@ function useBuildActions() {
     remove: async (r: BuildRecord, after?: () => void) => {
       const ok = await confirm({
         title: `Delete this build of ${buildName(r.spec)}?`,
-        body: "Its record and log are removed from Berth's history. The image it built isn't touched.",
+        body: "Its record and log are removed from Quayside's history. The image it built isn't touched.",
         confirmLabel: "Delete Build",
       });
       if (!ok) return;
@@ -204,7 +204,7 @@ export function BuildsPage() {
   const clearHistory = async () => {
     const ok = await confirm({
       title: "Clear build history?",
-      body: "Every finished build and its log is removed from Berth. Running builds and the images you built are kept.",
+      body: "Every finished build and its log is removed from Quayside. Running builds and the images you built are kept.",
       confirmLabel: "Clear History",
     });
     if (!ok) return;
@@ -377,7 +377,7 @@ export function BuildsPage() {
           <FolderInput className="drop-hint-icon" size={20} aria-hidden="true" />
           <span className="drop-hint-text">
             <strong>Drop a Dockerfile or project folder anywhere on this page</strong>
-            <span>Berth finds the Dockerfile, suggests a tag, stages and build arguments, then asks before building.</span>
+            <span>Quayside finds the Dockerfile, suggests a tag, stages and build arguments, then asks before building.</span>
           </span>
           <span className="drop-hint-actions">
             <Button size="sm" variant="quiet" onPress={() => void choose(false)}>
@@ -711,7 +711,7 @@ export function BuildDetailPage() {
       )}
       {r.status === "interrupted" && (
         <Banner tone="warn" icon={TriangleExclamationPoint} title="This build was cut short">
-          Berth closed while it was running, so it never finished. Build it again to get the image.
+          Quayside closed while it was running, so it never finished. Build it again to get the image.
         </Banner>
       )}
 

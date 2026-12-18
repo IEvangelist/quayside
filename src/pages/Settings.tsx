@@ -191,7 +191,7 @@ function NumberChoice({
   );
 }
 
-/** Reflects and changes whether Windows starts Berth at sign-in; the OS owns this setting. */
+/** Reflects and changes whether Windows starts Quayside at sign-in; the OS owns this setting. */
 function StartAtLogin() {
   const { notify } = useActivity();
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -200,7 +200,7 @@ function StartAtLogin() {
   }, []);
   return (
     <SwitchControl
-      label="Start Berth when you sign in"
+      label="Start Quayside when you sign in"
       isSelected={enabled ?? false}
       onChange={async (next) => {
         setEnabled(next);
@@ -243,8 +243,8 @@ export function SettingsPage() {
       title: "About",
       rows: [
         {
-          id: "about-berth",
-          label: "About Berth",
+          id: "about-quayside",
+          label: "About Quayside",
           keywords: "about version release notes report bug github tauri webview platform",
           bare: true,
           render: () => <AboutPanel />,
@@ -406,7 +406,7 @@ export function SettingsPage() {
         {
           id: "engine-default",
           label: "Which engine opens",
-          hint: "Berth opens with the engine you last used. If it isn't ready, Berth asks you instead of switching on its own.",
+          hint: "Quayside opens with the engine you last used. If it isn't ready, Quayside asks you instead of switching on its own.",
           keywords: "default engine startup",
           note: true,
           render: () => null,
@@ -447,7 +447,7 @@ export function SettingsPage() {
           id: "registry-add",
           label: registries.data?.length ? "Another registry" : "Sign in to a registry",
           hint: active
-            ? "Private images and pushes need you to be signed in. The engine keeps your token; Berth only remembers which registries you used."
+            ? "Private images and pushes need you to be signed in. The engine keeps your token; Quayside only remembers which registries you used."
             : "Choose an engine first. Each engine keeps its own sign-ins.",
           keywords: "registry sign in login docker hub ghcr acr credentials token",
           render: () => (
@@ -465,12 +465,12 @@ export function SettingsPage() {
       rows: [
         {
           id: "start-at-login",
-          label: "Start Berth when you sign in",
-          hint: "Berth opens in the notification area, so your engine and containers are ready without a window in the way.",
+          label: "Start Quayside when you sign in",
+          hint: "Quayside opens in the notification area, so your engine and containers are ready without a window in the way.",
           keywords: "startup login sign in autostart boot launch windows",
           render: () => <StartAtLogin />,
         },
-        switchRow("closeToTray", "Keep running when the window closes", "Closing the window leaves Berth in the notification area, watching your containers. Quit from its menu there."),
+        switchRow("closeToTray", "Keep running when the window closes", "Closing the window leaves Quayside in the notification area, watching your containers. Quit from its menu there."),
       ],
     },
     {
@@ -478,10 +478,10 @@ export function SettingsPage() {
       title: "Notifications",
       resetKeys: ["desktopNotifications", "notifyOnSuccess", "notifyOnFailure", "notifyOnDisconnect"],
       rows: [
-        switchRow("desktopNotifications", "Windows notifications", "Show a Windows notification when Berth is in the background. In-app notifications always appear."),
+        switchRow("desktopNotifications", "Windows notifications", "Show a Windows notification when Quayside is in the background. In-app notifications always appear."),
         switchRow("notifyOnSuccess", "When a job finishes", "Pulls and engine setup that complete successfully."),
         switchRow("notifyOnFailure", "When a job fails", "Pulls, setup and actions that end in an error."),
-        switchRow("notifyOnDisconnect", "When the engine stops responding", "Berth keeps retrying and tells you when it's back."),
+        switchRow("notifyOnDisconnect", "When the engine stops responding", "Quayside keeps retrying and tells you when it's back."),
       ],
     },
     {
@@ -494,7 +494,7 @@ export function SettingsPage() {
         {
           id: "log-max-lines",
           label: "Container log history",
-          hint: "Berth keeps the newest lines and trims older ones as new lines arrive, so long-running containers stay fast. The engine still has the full log.",
+          hint: "Quayside keeps the newest lines and trims older ones as new lines arrive, so long-running containers stay fast. The engine still has the full log.",
           keywords: "log logs cap limit lines history window trim buffer",
           wide: true,
           render: () => (
@@ -511,7 +511,7 @@ export function SettingsPage() {
         },
         {
           id: "diagnostics-retention",
-          label: "Berth's own logs",
+          label: "Quayside's own logs",
           hint: "The Diagnostics call log on disk. Older days are removed first, and today's log is always kept.",
           keywords: "diagnostics logs retention days size disk cap",
           wide: true,
@@ -582,7 +582,7 @@ export function SettingsPage() {
                     replace(parsed);
                     notify({ tone: "ok", title: "Imported settings" }, "info");
                   } catch {
-                    notify({ tone: "danger", title: "Couldn't import settings", description: "Copy settings JSON from Berth first, then try again." }, "failure");
+                    notify({ tone: "danger", title: "Couldn't import settings", description: "Copy settings JSON from Quayside first, then try again." }, "failure");
                   }
                 }}
               >

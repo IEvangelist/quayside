@@ -9,7 +9,7 @@ use super::{
     cli::operand,
     error::{EngineError, EngineResult},
     model::EngineKind,
-    volumes::HELPER_PREFIX,
+    volumes::is_helper,
 };
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -49,7 +49,7 @@ pub fn members_of(inspect: &str, network: &str) -> Vec<NetworkMember> {
                 name,
             })
         })
-        .filter(|m| !m.name.starts_with(HELPER_PREFIX))
+        .filter(|m| !is_helper(&m.name))
         .collect();
     members.sort_by(|a, b| a.name.cmp(&b.name));
     members

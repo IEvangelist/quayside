@@ -84,7 +84,7 @@ function useContainerCommands() {
         const ok = await confirm({
           title: `Remove ${c.name}?`,
           body: running
-            ? "It's running. Berth stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
+            ? "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
             : "The container and its writable layer are deleted. Named volumes and the image are kept.",
           confirmLabel: running ? "Stop and Remove" : "Remove Container",
         });
@@ -259,7 +259,7 @@ function ContainerTable({
   );
 }
 
-const EXPANDED_KEY = "berth.composeCollapsed.v1";
+const EXPANDED_KEY = "quayside.composeCollapsed.v1";
 
 function useCollapsed() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {

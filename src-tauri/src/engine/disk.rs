@@ -38,7 +38,7 @@ pub struct DiskFile {
 #[serde(rename_all = "camelCase")]
 pub struct DiskUsage {
     pub categories: Vec<UsageCategory>,
-    /// The virtual disk that actually holds the data, when Berth can see it.
+    /// The virtual disk that actually holds the data, when Quayside can see it.
     pub disk_file: Option<DiskFile>,
 }
 

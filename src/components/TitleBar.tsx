@@ -14,7 +14,7 @@ import { BrandMark, GitHubMark } from "./art";
 import { IconButton, Kbd } from "./ui";
 
 /** The project's home. The repository doesn't exist yet; this is where it will live. */
-export const REPO_URL = "https://github.com/IEvangelist/berth";
+export const REPO_URL = "https://github.com/IEvangelist/quayside";
 
 /** Opens a new issue with the environment already filled in, so reports arrive with context. */
 function ReportBug() {
@@ -38,7 +38,7 @@ function ReportBug() {
           "1. ",
           "",
           "---",
-          `Berth ${version} · ${engine} · ${navigator.platform || "unknown OS"}`,
+          `Quayside ${version} · ${engine} · ${navigator.platform || "unknown OS"}`,
         ].join("\n");
         void openUrl(`${REPO_URL}/issues/new?${new URLSearchParams({ body })}`);
       }}
@@ -75,7 +75,7 @@ function ThemeToggle() {
   );
 }
 
-/** React Router numbers each history entry; 0 is where Berth started. */
+/** React Router numbers each history entry; 0 is where Quayside started. */
 const historyIndex = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
 export const canGoBack = () => historyIndex() > 0;
 
@@ -150,7 +150,7 @@ export function TitleBar() {
       <div className="titlebar-brand" data-tauri-drag-region>
         <BrandMark size={18} />
         <span className="titlebar-name" data-tauri-drag-region>
-          Berth
+          Quayside
         </span>
         <HistoryNav />
       </div>
@@ -167,11 +167,11 @@ export function TitleBar() {
         <div className="titlebar-tools">
           <ReportBug />
           <TooltipTrigger delay={500}>
-            <AriaButton className="btn btn-icon btn-quiet" aria-label="Berth on GitHub" onPress={() => void openUrl(REPO_URL)}>
+            <AriaButton className="btn btn-icon btn-quiet" aria-label="Quayside on GitHub" onPress={() => void openUrl(REPO_URL)}>
               <GitHubMark size={16} />
             </AriaButton>
             <Tooltip className="tooltip" offset={6}>
-              Berth on GitHub
+              Quayside on GitHub
             </Tooltip>
           </TooltipTrigger>
           <ThemeToggle />

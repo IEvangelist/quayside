@@ -1,5 +1,5 @@
 //! The notification-area (tray) icon: engine status at a glance, quick actions, and somewhere for
-//! Berth to live when its window is closed.
+//! Quayside to live when its window is closed.
 
 use std::sync::{
     Mutex,
@@ -12,10 +12,10 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-/// The flag autostart launches Berth with, so it opens to the tray instead of a window.
+/// The flag autostart launches Quayside with, so it opens to the tray instead of a window.
 pub const MINIMIZED_FLAG: &str = "--minimized";
-const TRAY_ID: &str = "berth";
-pub const EVENT_TRAY: &str = "berth://tray";
+const TRAY_ID: &str = "quayside";
+pub const EVENT_TRAY: &str = "quayside://tray";
 
 #[derive(Default)]
 pub struct Tray {
@@ -38,7 +38,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "open", "Open Berth", true, None::<&str>)?,
+            &MenuItem::with_id(app, "open", "Open Quayside", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &status,
             &PredefinedMenuItem::separator(app)?,
@@ -47,13 +47,13 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             &MenuItem::with_id(app, "pull", "Pull an Image…", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?,
-            &MenuItem::with_id(app, "quit", "Quit Berth", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "Quit Quayside", true, None::<&str>)?,
         ],
     )?;
     *app.state::<Tray>().status.lock().unwrap() = Some(status);
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Berth")
+        .tooltip("Quayside")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -85,7 +85,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Closing the window hides it to the tray when the user wants Berth to keep running.
+/// Closing the window hides it to the tray when the user wants Quayside to keep running.
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         if window.label() == "main" && window.app_handle().state::<Tray>().close_to_tray.load(Ordering::Relaxed) {
@@ -99,7 +99,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
 /// Mirrors the engine's state in the tray's tooltip and menu.
 pub fn set_status<R: Runtime>(app: &AppHandle<R>, text: &str) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_tooltip(Some(format!("Berth · {text}")));
+        let _ = tray.set_tooltip(Some(format!("Quayside · {text}")));
     }
     if let Some(state) = app.try_state::<Tray>() {
         if let Some(item) = state.status.lock().unwrap().as_ref() {

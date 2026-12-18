@@ -279,7 +279,7 @@ export const api = {
   diagnosticsOpenLogs: () => call<void>("diagnostics_open_logs"),
   diagnosticsExport: (path: string, engine: EngineKind | null, client: unknown) => call<string>("diagnostics_export", { path, engine, client }),
   diagnosticsClearLogs: () => call<void>("diagnostics_clear_logs"),
-  resetBerth: () => call<void>("berth_reset"),
+  resetQuayside: () => call<void>("quayside_reset"),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
@@ -353,7 +353,7 @@ export interface Scanner {
   kind: ScannerKind;
   path: string;
   version: string | null;
-  /** Installed by Berth into its own data folder. */
+  /** Installed by Quayside into its own data folder. */
   managed: boolean;
 }
 
@@ -507,7 +507,7 @@ export interface ComposeProject {
 
 export type BuildStatus = "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
 
-/** A build Berth ran, kept in its history with the settings to run it again. */
+/** A build Quayside ran, kept in its history with the settings to run it again. */
 export interface BuildRecord {
   id: string;
   engine: EngineKind;
@@ -557,7 +557,7 @@ export interface Registry {
   engine: EngineKind;
   server: string;
   username: string;
-  source: "berth" | "docker-config";
+  source: "quayside" | "docker-config";
 }
 
 export type RecreatePhase = "stopping" | "removing" | "starting" | "creating" | "restoring";

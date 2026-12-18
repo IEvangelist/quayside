@@ -25,7 +25,7 @@ export function engineSentence(info: EngineInfo): string {
     case "setupRequired":
       return `Version ${s.version}. ${s.reason}`;
     case "outdated":
-      return `Version ${s.version} is installed. Berth needs ${s.minimum} or later.`;
+      return `Version ${s.version} is installed. Quayside needs ${s.minimum} or later.`;
     case "missing":
       return info.kind === "docker"
         ? "Not found. If Docker Engine is installed in a WSL distro, start that distro, then check again."

@@ -241,14 +241,14 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     ]
 }
 
-/// Whether restart policies can change on a live container. Elsewhere Berth recreates it.
+/// Whether restart policies can change on a live container. Elsewhere Quayside recreates it.
 pub fn update_support(kind: EngineKind) -> Support {
     match kind {
         EngineKind::Docker => Support::Available,
         EngineKind::Wslc => {
-            Support::Unsupported { reason: "WSL Containers can't change a container in place, so Berth recreates it with the new settings.".into() }
+            Support::Unsupported { reason: "WSL Containers can't change a container in place, so Quayside recreates it with the new settings.".into() }
         }
-        EngineKind::Podman => Support::Unsupported { reason: "Berth recreates Podman containers to apply new settings.".into() },
+        EngineKind::Podman => Support::Unsupported { reason: "Quayside recreates Podman containers to apply new settings.".into() },
     }
 }
 
@@ -514,7 +514,7 @@ impl Backend {
             .name
             .clone()
             .filter(|n| !n.trim().is_empty())
-            .ok_or_else(|| EngineError::InvalidInput("Berth can only recreate a named container.".into()))?;
+            .ok_or_else(|| EngineError::InvalidInput("Quayside can only recreate a named container.".into()))?;
         if next.name.as_deref() != Some(name.as_str()) {
             return Err(EngineError::InvalidInput("Recreating keeps the container's name.".into()));
         }
@@ -538,11 +538,11 @@ impl Backend {
                 };
                 match self.run(previous_args, ACTION_TIMEOUT).await {
                     Ok(_) => Err(EngineError::Command {
-                        message: format!("The new settings didn't work, so Berth put the previous container back. {message}"),
+                        message: format!("The new settings didn't work, so Quayside put the previous container back. {message}"),
                         detail,
                     }),
                     Err(restore) => Err(EngineError::Command {
-                        message: format!("The new settings didn't work, and Berth couldn't restore the previous container: {restore}"),
+                        message: format!("The new settings didn't work, and Quayside couldn't restore the previous container: {restore}"),
                         detail: Some(message),
                     }),
                 }

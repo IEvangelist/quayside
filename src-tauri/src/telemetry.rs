@@ -1,6 +1,6 @@
-//! Berth's own diagnostics: every engine command, stream and registry request is recorded with
+//! Quayside's own diagnostics: every engine command, stream and registry request is recorded with
 //! its duration and outcome, secrets redacted. Records live in a bounded in-memory buffer for the
-//! Diagnostics page and in a daily JSONL file in Berth's log folder (the last week is kept).
+//! Diagnostics page and in a daily JSONL file in Quayside's log folder (the last week is kept).
 //! Nothing leaves the machine.
 
 use std::{
@@ -24,7 +24,7 @@ use crate::engine::{
 };
 
 const CAPACITY: usize = 3000;
-/// How much of Berth's own log history to keep; set from Settings > Logs.
+/// How much of Quayside's own log history to keep; set from Settings > Logs.
 static KEEP_DAYS: AtomicU64 = AtomicU64::new(7);
 static MAX_BYTES: AtomicU64 = AtomicU64::new(100 << 20);
 const MAX_DETAIL: usize = 600;
@@ -88,12 +88,12 @@ pub fn init(dir: PathBuf) {
         return;
     }
     std::thread::Builder::new()
-        .name("berth-log".into())
+        .name("quayside-log".into())
         .spawn(move || {
             let mut open: Option<(String, std::fs::File)> = None;
             while let Ok(line) = rx.recv() {
                 let day = day_of(now_ms());
-                let path = dir.join(format!("berth-{day}.jsonl"));
+                let path = dir.join(format!("quayside-{day}.jsonl"));
                 // Reopen on a new day, or when the file was deleted (Clear Logs) while open; Windows
                 // lets an open file be deleted, and writes would otherwise vanish with it.
                 if open.as_ref().is_none_or(|(d, _)| *d != day) || !path.exists() {
@@ -123,7 +123,7 @@ fn prune(dir: &Path) {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("berth-") && n.ends_with(".jsonl")))
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("quayside-") && n.ends_with(".jsonl")))
         .map(|p| {
             let len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
             (p, len)
@@ -406,7 +406,7 @@ async fn engine_checks(kind: EngineKind) -> Vec<HealthCheck> {
 }
 
 async fn registry_check(id: &str, label: &str, host: &str) -> HealthCheck {
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(6)).user_agent(concat!("Berth/", env!("CARGO_PKG_VERSION"))).build() {
+    let client = match reqwest::Client::builder().timeout(Duration::from_secs(6)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build() {
         Ok(c) => c,
         Err(e) => return check(id, label, Health::Error, e.to_string()),
     };
@@ -462,11 +462,11 @@ fn folder_size(dir: &Path) -> (u64, usize) {
 }
 
 fn storage_checks(data_dir: &Path) -> Vec<HealthCheck> {
-    let probe = data_dir.join(".berth-write-check");
+    let probe = data_dir.join(".quayside-write-check");
     let writable = std::fs::create_dir_all(data_dir).and_then(|_| std::fs::write(&probe, b"ok")).and_then(|_| std::fs::remove_file(&probe));
     let mut folder = match writable {
-        Ok(()) => check("data-folder", "Berth data folder", Health::Ok, "Writable".into()),
-        Err(e) => check("data-folder", "Berth data folder", Health::Error, format!("Berth can't save settings here: {e}")),
+        Ok(()) => check("data-folder", "Quayside data folder", Health::Ok, "Writable".into()),
+        Err(e) => check("data-folder", "Quayside data folder", Health::Error, format!("Quayside can't save settings here: {e}")),
     };
     folder.detail = Some(data_dir.display().to_string());
 
@@ -484,7 +484,7 @@ fn storage_checks(data_dir: &Path) -> Vec<HealthCheck> {
         let (bytes, files) = folder_size(dir);
         let mut logs = check(
             "logs",
-            "Berth logs",
+            "Quayside logs",
             Health::Info,
             format!(
                 "{files} {} · {} · keeping {} days, up to {}",
@@ -532,11 +532,11 @@ async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck>
 
 // ───────────── Troubleshooting ─────────────
 
-const BUNDLE_README: &str = "Berth diagnostics bundle
+const BUNDLE_README: &str = "Quayside diagnostics bundle
 
-summary.json   Berth and OS versions, every engine Berth can find, and the health checks.
+summary.json   Quayside and OS versions, every engine Quayside can find, and the health checks.
 calls.json     Recent engine commands, streams and registry requests, with timings.
-logs/          Berth's daily call logs (the last week).
+logs/          Quayside's daily call logs (the last week).
 
 Passwords, tokens and secret-looking environment values and URL parameters are masked
 before they're recorded. Nothing was uploaded: share this file only with people you trust.
@@ -562,7 +562,7 @@ pub async fn diagnostics_export(
         list
     });
     let summary = serde_json::json!({
-        "berth": env!("CARGO_PKG_VERSION"),
+        "quayside": env!("CARGO_PKG_VERSION"),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "createdAt": now_ms(),
@@ -598,7 +598,7 @@ pub async fn diagnostics_export(
     Ok(path)
 }
 
-/// Empties Berth's call logs and the live buffer.
+/// Empties Quayside's call logs and the live buffer.
 #[tauri::command]
 pub fn diagnostics_clear_logs() -> EngineResult<()> {
     CALLS.lock().unwrap().clear();
@@ -614,10 +614,10 @@ pub fn diagnostics_clear_logs() -> EngineResult<()> {
     Ok(())
 }
 
-/// Forgets Berth's own state: the chosen engine and remembered registries. Engines, containers,
+/// Forgets Quayside's own state: the chosen engine and remembered registries. Engines, containers,
 /// images and volumes are untouched, and so are registry credentials, which the engines keep.
 #[tauri::command]
-pub fn berth_reset(state: tauri::State<'_, crate::state::AppState>) -> EngineResult<()> {
+pub fn quayside_reset(state: tauri::State<'_, crate::state::AppState>) -> EngineResult<()> {
     let dir = state.data_dir();
     for name in ["settings.json", "registries.json"] {
         let path = dir.join(name);
@@ -630,7 +630,7 @@ pub fn berth_reset(state: tauri::State<'_, crate::state::AppState>) -> EngineRes
 
 #[tauri::command]
 pub fn diagnostics_open_logs() -> EngineResult<()> {
-    let dir = log_dir().ok_or_else(|| EngineError::Io("Berth's log folder isn't set up yet.".into()))?;
+    let dir = log_dir().ok_or_else(|| EngineError::Io("Quayside's log folder isn't set up yet.".into()))?;
     tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
 }
 
@@ -684,10 +684,10 @@ mod tests {
 
     #[test]
     fn pruning_keeps_the_newest_days_within_the_size_cap() {
-        let files: Vec<(PathBuf, u64)> = (1..=5).map(|d| (PathBuf::from(format!("berth-2026-12-0{d}.jsonl")), 40)).collect();
+        let files: Vec<(PathBuf, u64)> = (1..=5).map(|d| (PathBuf::from(format!("quayside-2026-12-0{d}.jsonl")), 40)).collect();
         let names = |v: Vec<PathBuf>| v.into_iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>();
-        assert_eq!(names(plan_prune(&files, 3, 1_000)), ["berth-2026-12-01.jsonl", "berth-2026-12-02.jsonl"]);
-        assert_eq!(names(plan_prune(&files, 5, 100)), ["berth-2026-12-01.jsonl", "berth-2026-12-02.jsonl", "berth-2026-12-03.jsonl"]);
+        assert_eq!(names(plan_prune(&files, 3, 1_000)), ["quayside-2026-12-01.jsonl", "quayside-2026-12-02.jsonl"]);
+        assert_eq!(names(plan_prune(&files, 5, 100)), ["quayside-2026-12-01.jsonl", "quayside-2026-12-02.jsonl", "quayside-2026-12-03.jsonl"]);
         // Today's file stays even when it alone is over the cap.
         assert!(plan_prune(&files[4..], 7, 10).is_empty());
     }

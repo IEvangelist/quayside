@@ -1,6 +1,6 @@
 //! Engine resources and restart. WSL Containers reads `%LOCALAPPDATA%\wslc\settings.yaml` when its
 //! session starts; Podman sizes its machine with `podman machine set`; Docker Engine's resources
-//! belong to whatever hosts it, so Berth only reports them.
+//! belong to whatever hosts it, so Quayside only reports them.
 
 use std::{
     path::PathBuf,
@@ -104,7 +104,7 @@ pub fn read_wslc_settings(text: &str) -> ResourceValues {
     values
 }
 
-/// Rewrites only the settings Berth manages, keeping comments and every other setting in place.
+/// Rewrites only the settings Quayside manages, keeping comments and every other setting in place.
 pub fn write_wslc_settings(existing: &str, values: &ResourceValues) -> String {
     let managed: Vec<String> = [
         values.cpus.map(|c| format!("  cpuCount: {c}")),

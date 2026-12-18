@@ -1,4 +1,4 @@
-//! Volume tools. Engines can't read a volume directly, so Berth mounts it into a short-lived helper
+//! Volume tools. Engines can't read a volume directly, so Quayside mounts it into a short-lived helper
 //! container (`busybox`, or `alpine` if that's already on the engine) and removes the helper after.
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,14 @@ use super::{
 
 const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
 const HELPER_PULL: &str = "busybox:1.37";
-pub const HELPER_PREFIX: &str = "berth-helper-";
+pub const HELPER_PREFIX: &str = "quayside-helper-";
+/// Helpers left behind by Quayside's earlier name, Berth.
+const LEGACY_HELPER_PREFIX: &str = "berth-helper-";
+
+/// Whether a container is one of Quayside's short-lived volume helpers, which lists hide.
+pub fn is_helper(name: &str) -> bool {
+    name.starts_with(HELPER_PREFIX) || name.starts_with(LEGACY_HELPER_PREFIX)
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -62,7 +69,7 @@ pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
                 })
                 .collect::<Vec<_>>()
         })
-        .filter(|u| !u.name.starts_with(HELPER_PREFIX))
+        .filter(|u| !is_helper(&u.name))
         .collect()
 }
 
@@ -167,7 +174,7 @@ impl Backend {
         let volume = operand(volume, "volume")?;
         let inner = container_path(path)?;
         if inner == "/" {
-            return Err(EngineError::InvalidInput("Berth won't delete everything in a volume this way. Remove the volume instead.".into()));
+            return Err(EngineError::InvalidInput("Quayside won't delete everything in a volume this way. Remove the volume instead.".into()));
         }
         let image = self.helper_image().await?;
         let target = format!("/volume{inner}");
@@ -237,7 +244,8 @@ mod tests {
     fn finds_containers_that_mount_a_volume() {
         let inspect = r#"[{"Id":"a1","Name":"/web","State":{"Running":true},"Mounts":[{"Type":"volume","Name":"data","Destination":"/data","RW":true}]},
             {"Id":"b2","Name":"/job","State":{"Running":false},"Mounts":[{"Type":"bind","Source":"C:\\x","Destination":"/x"}]},
-            {"Id":"c3","Name":"/berth-helper-1","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]}]"#;
+            {"Id":"c3","Name":"/quayside-helper-1","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]},
+            {"Id":"d4","Name":"/berth-helper-2","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]}]"#;
         let users = users_of(inspect, "data");
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].name, "web");

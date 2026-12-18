@@ -44,7 +44,7 @@ export function CommandPalette() {
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
-      { id: "about", label: "About Berth", icon: Info, run: () => navigate("/settings?section=about") },
+      { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },
     ];
     const actions: Command[] = [
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),

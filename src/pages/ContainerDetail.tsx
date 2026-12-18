@@ -68,7 +68,7 @@ function StatsPanel({ container }: { container: Container }) {
         <Chart label="Network out" value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={`${formatBytes(current.netTxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
       </div>
       <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
-        Sampled every {STATS_INTERVAL / 1000} seconds while Berth is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
+        Sampled every {STATS_INTERVAL / 1000} seconds while Quayside is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
       </p>
     </div>
   );
@@ -208,7 +208,7 @@ export function ContainerDetailPage() {
                 const ok = await confirm({
                   title: `Remove ${container.name}?`,
                   body: active
-                    ? "It's running. Berth stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
+                    ? "It's running. Quayside stops it, then deletes the container and its writable layer. Named volumes and the image are kept."
                     : "The container and its writable layer are deleted. Named volumes and the image are kept.",
                   confirmLabel: active ? "Stop and Remove" : "Remove Container",
                 });

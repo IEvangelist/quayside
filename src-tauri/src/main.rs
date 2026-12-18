@@ -1,7 +1,7 @@
 // A GUI-subsystem app in every build, so running `tauri dev` in the background never opens a
-// console window. Berth doesn't write diagnostics to stdout.
+// console window. Quayside doesn't write diagnostics to stdout.
 #![windows_subsystem = "windows"]
 
 fn main() {
-    berth_lib::run()
+    quayside_lib::run()
 }

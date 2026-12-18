@@ -76,7 +76,7 @@ interface DeployMemory {
   published?: { at: number; output: string; compose: string | null };
 }
 
-const KEY = "berth.deploy.v1";
+const KEY = "quayside.deploy.v1";
 const load = (): DeployMemory => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}") as DeployMemory;
@@ -135,8 +135,8 @@ function Step({ n, state, title, children }: { n: number; state: StepState; titl
 }
 
 /**
- * Berth runs containers on this machine; shipping them is Aspire's job. This page walks through
- * publishing an Aspire AppHost, runs the Compose file it produces as a Berth app so you can check
+ * Quayside runs containers on this machine; shipping them is Aspire's job. This page walks through
+ * publishing an Aspire AppHost, runs the Compose file it produces as a Quayside app so you can check
  * exactly what will ship, then hands off to `aspire deploy`.
  */
 export function DeployPage() {
@@ -208,7 +208,7 @@ export function DeployPage() {
       </header>
 
       <p className="deploy-lede">
-        Berth runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will
+        Quayside runs containers on this machine. Aspire describes your whole app in code and ships it to Docker Compose, Kubernetes or Azure. Publish your app here, run exactly what will
         ship on {activeInfo?.displayName ?? "your engine"}, then deploy it.
       </p>
 
@@ -269,7 +269,7 @@ export function DeployPage() {
               <p className="flow-text">
                 {composeState === "warn"
                   ? "The last publish didn't produce a Compose file. Add the integration and one line to your AppHost, then publish again."
-                  : "Publishing then writes a Compose file Berth can run. Add the integration, then one line to your AppHost."}
+                  : "Publishing then writes a Compose file Quayside can run. Add the integration, then one line to your AppHost."}
               </p>
               <Command command="aspire add docker" />
               <div className="flow-code">
@@ -343,7 +343,7 @@ export function DeployPage() {
               ) : (
                 <>
                   <p className="flow-text">
-                    Berth runs <code className="mono">aspire publish</code>, then opens the Compose file it writes as an app, so you can start it here before it ships.
+                    Quayside runs <code className="mono">aspire publish</code>, then opens the Compose file it writes as an app, so you can start it here before it ships.
                   </p>
                   <div className="flow-actions">
                     <Button size="sm" variant={installed && apphost ? "primary" : "default"} icon={Upload} isDisabled={!installed || !apphost} onPress={publish}>
@@ -388,7 +388,7 @@ export function DeployPage() {
               <Info size={16} aria-hidden="true" /> Good to know
             </h2>
             <p>
-              <code className="mono">aspire deploy</code> to Docker Compose needs Docker or Podman; it doesn't support WSL Containers. Berth's Apps runs the published Compose file on any
+              <code className="mono">aspire deploy</code> to Docker Compose needs Docker or Podman; it doesn't support WSL Containers. Quayside's Apps runs the published Compose file on any
               engine, including WSL Containers.
             </p>
             <p className="subtle">

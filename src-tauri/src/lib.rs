@@ -5,6 +5,7 @@ mod security;
 mod commands;
 pub mod engine;
 mod hub;
+mod migrate;
 mod pty;
 mod state;
 mod streams;
@@ -16,17 +17,22 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let migrated_autostart = migrate::run().autostart;
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().args([tray::MINIMIZED_FLAG]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .setup(|app| {
+        .setup(move |app| {
             telemetry::init(app.path().app_log_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
             tray::setup(app)?;
+            if migrated_autostart {
+                use tauri_plugin_autostart::ManagerExt;
+                let _ = app.autolaunch().enable();
+            }
             Ok(())
         })
         .on_window_event(tray::on_window_event)
@@ -64,7 +70,7 @@ pub fn run() {
             telemetry::diagnostics_export,
             telemetry::diagnostics_clear_logs,
             telemetry::diagnostics_set_retention,
-            telemetry::berth_reset,
+            telemetry::quayside_reset,
             tray::tray_set_close_to_tray,
             tray::tray_set_status,
             tray::launched_minimized,
@@ -121,5 +127,5 @@ pub fn run() {
             terminal::terminal_close,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Berth");
+        .expect("error while running Quayside");
 }

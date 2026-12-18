@@ -72,7 +72,7 @@ export function useSecurityActions() {
   const installTrivy = async () => {
     const ok = await confirm({
       title: "Get Trivy?",
-      body: "Berth downloads Trivy, Aqua Security's open source scanner (about 55 MB), from its official GitHub release into Berth's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it here at any time.",
+      body: "Quayside downloads Trivy, Aqua Security's open source scanner (about 55 MB), from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it here at any time.",
       confirmLabel: "Download Trivy",
     });
     if (!ok) return;
@@ -89,7 +89,7 @@ export function useSecurityActions() {
   return { scan, scanning, installTrivy };
 }
 
-/** Which scanner Berth uses, or how to get one. */
+/** Which scanner Quayside uses, or how to get one. */
 export function ScannerCard() {
   const scanners = useScanners();
   const { installTrivy } = useSecurityActions();
@@ -104,14 +104,14 @@ export function ScannerCard() {
     return (
       <div className="scanner-card">
         <Lamp spec={{ tone: "ok", label: `${first.kind === "trivy" ? "Trivy" : "Grype"} ${first.version ?? ""}`.trim(), icon: ShieldCheck }} />
-        <span className="subtle">{first.managed ? "Downloaded by Berth" : "Installed on this machine"}</span>
+        <span className="subtle">{first.managed ? "Downloaded by Quayside" : "Installed on this machine"}</span>
         <span className="toolbar-spacer" />
         {first.managed && (
           <IconButton
             size="sm"
             icon={Trash}
-            label="Remove Berth's copy of Trivy"
-            tooltip="Remove Berth's copy"
+            label="Remove Quayside's copy of Trivy"
+            tooltip="Remove Quayside's copy"
             onPress={() => void api.securityUninstall(first.kind).then(() => queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }))}
           />
         )}
@@ -124,7 +124,7 @@ export function ScannerCard() {
       <div className="scanner-copy">
         <strong>Scanning needs Trivy or Grype</strong>
         <span className="muted">
-          Both are free, open source scanners. Berth can download Trivy for you, or use either one you install yourself{isWindows ? " with WinGet" : ""}.
+          Both are free, open source scanners. Quayside can download Trivy for you, or use either one you install yourself{isWindows ? " with WinGet" : ""}.
         </span>
         {isWindows && (
           <span className="scanner-alt">

@@ -1,4 +1,4 @@
-// Visual and accessibility review of the running Berth app over WebView2's DevTools protocol.
+// Visual and accessibility review of the running Quayside app over WebView2's DevTools protocol.
 // Usage: start `npm run tauri dev` with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333,
 // then: node e2e/review.mjs <outDir> [round]
 import { AxeBuilder } from "@axe-core/playwright";
@@ -12,7 +12,7 @@ mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.connectOverCDP("http://127.0.0.1:9333");
 const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("localhost:1420"));
-if (!page) throw new Error("Berth page not found");
+if (!page) throw new Error("Quayside page not found");
 
 const settle = () => page.waitForTimeout(900);
 const go = async (hash) => {

@@ -1,5 +1,5 @@
 /** Fired to open the sign-in dialog from places outside the UI provider, such as a failed pull. */
-export const SIGN_IN_EVENT = "berth:sign-in";
+export const SIGN_IN_EVENT = "quayside:sign-in";
 
 export function requestSignIn(server?: string) {
   window.dispatchEvent(new CustomEvent(SIGN_IN_EVENT, { detail: server ?? "" }));

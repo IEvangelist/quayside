@@ -11,7 +11,7 @@ import { useAppVersion } from "./Splash";
 import { REPO_URL } from "./TitleBar";
 import { Button } from "./ui";
 
-/** "Edg/131.0.2903.70" in the user agent is the WebView2 runtime Berth renders in. */
+/** "Edg/131.0.2903.70" in the user agent is the WebView2 runtime Quayside renders in. */
 function webviewVersion() {
   return navigator.userAgent.match(/Edg\/([\d.]+)/)?.[1] ?? null;
 }
@@ -39,7 +39,7 @@ function HelpLink({ icon: Icon, title, body, onPress }: { icon: LucideIcon; titl
   );
 }
 
-/** Who Berth is, exactly which build is running on what, and where to go for help. */
+/** Who Quayside is, exactly which build is running on what, and where to go for help. */
 export function AboutPanel() {
   const version = useAppVersion();
   const [tauri, setTauri] = useState<string | null>(null);
@@ -52,7 +52,7 @@ export function AboutPanel() {
 
   const engineVersion = activeInfo && "version" in activeInfo.state ? activeInfo.state.version : null;
   const details: [string, string][] = [
-    ["Berth", version || "Unknown"],
+    ["Quayside", version || "Unknown"],
     ["Engine", activeInfo ? `${activeInfo.displayName}${engineVersion ? ` ${engineVersion}` : ""}` : "None selected"],
     ["Platform", platformName()],
     ["WebView2", webviewVersion() ?? "Unknown"],
@@ -76,7 +76,7 @@ export function AboutPanel() {
         <BrandMark size={64} />
         <div className="about-intro">
           <div className="about-title-line">
-            <h3 className="about-title">Berth</h3>
+            <h3 className="about-title">Quayside</h3>
             {version && <span className="about-version num">Version {version}</span>}
           </div>
           <p>Run and manage containers on WSL Containers, Docker Engine and Podman.</p>
@@ -117,7 +117,7 @@ export function AboutPanel() {
             <h4 id="about-help">Get help</h4>
           </div>
           <HelpLink icon={Bug} title="Report a bug" body="Opens a GitHub issue with these system details filled in." onPress={reportBug} />
-          <HelpLink icon={Stethoscope} title="Diagnostics" body="Health checks, Berth's call log and a support bundle." onPress={() => navigate("/diagnostics")} />
+          <HelpLink icon={Stethoscope} title="Diagnostics" body="Health checks, Quayside's call log and a support bundle." onPress={() => navigate("/diagnostics")} />
         </section>
       </div>
     </div>

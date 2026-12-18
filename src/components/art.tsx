@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 /** Hairline elevation of an intermodal container: corrugated side, door end with locking bars. */
 export function ContainerArt({ stacked = false }: { stacked?: boolean }) {
   const ribs = Array.from({ length: 11 }, (_, i) => 10 + i * 6);
@@ -22,25 +24,30 @@ export function ContainerArt({ stacked = false }: { stacked?: boolean }) {
   );
 }
 
-/** The Berth mark: a container docked in its slip. Same artwork as public/logo.svg and the app icons. */
+/** The Quayside mark: a container docked in its slip. Same artwork as public/logo.svg and the app icons. */
 export function BrandMark({ size = 20 }: { size?: number }) {
+  // Unique per instance, so two marks on one page never share a gradient or mask.
+  const id = useId().replace(/:/g, "");
   return (
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="15" fill="#C2410C" />
-      <rect x="16" y="17" width="32" height="19" rx="2.5" fill="#FFFFFF" />
-      <path d="M24 21.5v10M32 21.5v10M40 21.5v10" stroke="#C2410C" strokeWidth="3" strokeLinecap="round" />
-      <path
-        d="M9.5 26v14a4 4 0 0 0 4 4h37a4 4 0 0 0 4-4V26"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="4.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <defs>
+        <linearGradient id={`${id}-tile`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1A3858" />
+          <stop offset="1" stopColor="#0B1A2D" />
+        </linearGradient>
+        <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+          <rect width="64" height="64" fill="#FFFFFF" />
+          <rect x="31.5" y="35" width="26.5" height="19" rx="4" fill="#000000" />
+        </mask>
+      </defs>
+      <rect width="64" height="64" rx="15" fill={`url(#${id}-tile)`} />
+      <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.1" />
+      <circle cx="28.5" cy="28.5" r="14.25" fill="none" stroke="#F3EEE4" strokeWidth="7.5" mask={`url(#${id}-cut)`} />
+      <rect x="34.5" y="38" width="20.5" height="13" rx="1.8" fill="#FF6B2C" />
+      <path d="M40.25 41.75v5.5M44.75 41.75v5.5M49.25 41.75v5.5" stroke="#B8410F" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
-
 /**
  * Monoline engine glyphs drawn on Lucide's 24px grid so they sit beside the nav icons. They
  * describe each engine's shape without borrowing anyone's logo.

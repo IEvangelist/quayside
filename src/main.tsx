@@ -29,7 +29,7 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
           {
             tone: "warn",
             title: `Can't reach ${engineNames[engine]}`,
-            description: reason ?? "Berth keeps trying to reconnect.",
+            description: reason ?? "Quayside keeps trying to reconnect.",
           },
           "disconnect",
         )

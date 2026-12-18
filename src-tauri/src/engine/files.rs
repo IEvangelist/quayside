@@ -94,7 +94,7 @@ pub fn read_error(e: EngineError, path: &str) -> EngineError {
     } else if text.contains("permission denied") {
         EngineError::InvalidInput(format!("The container doesn't allow reading {path}."))
     } else if text.contains("executable file not found") {
-        EngineError::Unsupported("This image has no `head` command, so Berth can't preview its files. Download the file instead.".into())
+        EngineError::Unsupported("This image has no `head` command, so Quayside can't preview its files. Download the file instead.".into())
     } else {
         e
     }
@@ -137,7 +137,7 @@ impl Backend {
                 Err(if lower.contains("can't cd") {
                     EngineError::InvalidInput(format!("{path} doesn't exist in this container."))
                 } else if lower.contains("executable file not found") || lower.contains("\"sh\"") {
-                    EngineError::Unsupported("This image has no shell, so Berth can't list its files.".into())
+                    EngineError::Unsupported("This image has no shell, so Quayside can't list its files.".into())
                 } else {
                     EngineError::Command { message, detail }
                 })
@@ -178,7 +178,7 @@ impl Backend {
         let id = operand(id, "container")?;
         let path = container_path(path)?;
         if path == "/" {
-            return Err(EngineError::InvalidInput("Berth won't delete the container's root folder.".into()));
+            return Err(EngineError::InvalidInput("Quayside won't delete the container's root folder.".into()));
         }
         let mut args = strings(&["exec"]);
         args.extend([id, "rm".into(), "-rf".into(), "--".into(), path]);
