@@ -8474,7 +8474,7 @@ a.graph-node[data-hovered] {
 
 .splash-card .brand-mark {
   border-radius: 24%;
-  box-shadow: 0 10px 30px -10px color-mix(in oklab, #c2410c, transparent 40%), 0 2px 6px rgb(0 0 0 / 0.15);
+  box-shadow: 0 10px 30px -10px color-mix(in oklab, #ff4fa3, transparent 50%), 0 2px 6px rgb(0 0 0 / 0.15);
 }
 
 .splash-name {
@@ -8576,13 +8576,13 @@ a.graph-node[data-hovered] {
   border-radius: var(--r3) var(--r3) 0 0;
   background:
     radial-gradient(80% 140% at 0% 0%, color-mix(in oklab, var(--accent), transparent 86%), transparent 65%),
-    radial-gradient(60% 120% at 100% 100%, color-mix(in oklab, #c2410c, transparent 92%), transparent 70%);
+    radial-gradient(60% 120% at 100% 100%, color-mix(in oklab, #ff4fa3, transparent 93%), transparent 70%);
 }
 
 .about-hero .brand-mark {
   flex: none;
   border-radius: 24%;
-  box-shadow: 0 12px 28px -12px color-mix(in oklab, #c2410c, transparent 30%), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow: 0 12px 28px -12px color-mix(in oklab, #ff4fa3, transparent 45%), 0 2px 6px rgb(0 0 0 / 0.12);
 }
 
 .about-intro {
