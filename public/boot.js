@@ -21,6 +21,7 @@ try {
     if (typeof p[key] === "string") root.dataset[key] = p[key];
   });
   if (typeof p.textScale === "number") root.dataset.scale = String(p.textScale);
+  if (!root.dataset.accent) root.dataset.accent = "pinkink";
   root.dataset.reach = typeof p.accentReach === "string" ? p.accentReach : "tinted";
   var stack = function (role, family) {
     var generic = role === "mono" ? "ui-monospace, monospace" : role === "prose" && /georgia|charter|cambria|serif|merriweather|literata|palatino|iowan/i.test(family) ? "serif" : "system-ui, sans-serif";

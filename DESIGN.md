@@ -131,10 +131,10 @@ Key characteristics:
 
 ## Colors
 
-Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
+Restrained: galvanized neutrals carry the whole surface; the accent (Pink Ink by default, the brand's own pink) is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
 
 ### Palettes
-The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately from eleven (Container Orange, Ocean Blue, Maroon, Evergreen, Harbor Teal, Violet, Rose, Pink Ink, Mondrian, Amber, Graphite); every one passes 4.5:1 as text on every palette's surfaces in both themes, and its ink passes on it.
+The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately from eleven (Pink Ink, the default; Container Orange, Ocean Blue, Maroon, Evergreen, Harbor Teal, Violet, Rose, Mondrian, Amber, Graphite); every one passes 4.5:1 as text on every palette's surfaces in both themes, and its ink passes on it.
 
 ### Theme pairings
 Two palette and accent pairs recreate themes people already love. **Ink + Pink Ink** follows PinkInk for VS Code: blackened-plum surfaces with darker chrome (or crisp white with cool-gray chrome), neon pink for actions and selection, and its cyan for links, the caret and the terminal cursor. **Mondrian + Mondrian** follows the GitHub Copilot app's Mondrian: deep indigo layers (`#1a1a2e`, `#1e1f35`, `#28283b`), its purple for actions (lifted slightly in dark to pass contrast) and its blue for links. The light side of Mondrian is our own: white canvas, indigo ink. Accents with a partner color set `--accent-2`; for every other accent it equals `--accent`. Their swatches show both colors (Pink Ink split diagonally, Mondrian in four primary blocks).
@@ -152,7 +152,7 @@ The accent always marks text selection, the caret, native controls, the sorted c
 Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mono`, `--font-prose`); pickers list only installed fonts, each shown in its own face. Text size (Small 90%, Default, Large 110%, Larger 120%) scales the root, so everything in rem keeps its proportions. All appearance choices apply live and before first paint (`public/boot.js` mirrors `applyAppearance`).
 
 ### Primary
-- **Container Orange** (`container-orange`): primary buttons, current nav item tint, focus rings, active tab rule, chart lines, filled pull-layer blocks. Users can swap it for Ocean Blue, Maroon, Evergreen, Harbor Teal or Graphite; every option passes 4.5:1 on every surface in both themes.
+- **Pink Ink** (`pinkink`, the default): primary buttons, current nav item tint, focus rings, active tab rule, chart lines, filled pull-layer blocks, with its cyan partner (`--accent-2`) for links, the caret and the terminal cursor. It matches the mark's container. Users can swap it for any of the other ten; every option passes 4.5:1 on every surface in both themes.
 
 ### Neutral
 - **Galvanized Canvas** (`galvanized-canvas`): the main content field.
@@ -211,7 +211,7 @@ Boxy, like the subject: 2px for micro marks (layer blocks, progress tracks, sear
 ## Components
 
 ### Buttons
-Default (plate with strong rule), Primary (container orange), Danger (signal red, confirmations only) and Quiet (transparent, for secondary toolbar actions). Height is 32px, or 26px for the small size. Icon-only buttons always carry an accessible name and a matching tooltip. Start and Stop glyphs are filled so they never read as checkboxes.
+Default (plate with strong rule), Primary (the accent), Danger (signal red, confirmations only) and Quiet (transparent, for secondary toolbar actions). Height is 32px, or 26px for the small size. Icon-only buttons always carry an accessible name and a matching tooltip. Start and Stop glyphs are filled so they never read as checkboxes.
 
 ### Page Titles
 Every page the sidebar opens (Containers through Security, plus Explore, Deploy, Diagnostics and Settings) starts with its sidebar glyph in a 32px accent-soft tile beside the h1, via `PageHeading`, so the title matches the item that opened it. Detail pages keep plain titles: the object's name anchors them.
@@ -345,5 +345,6 @@ Pulls and pushes stack one thin bar per layer (short ID, bar, then bytes moved, 
 ### Don't:
 - **Don't** use cards as page structure or show hero metrics.
 - **Don't** add kicker/eyebrow labels above headings, or colored side borders on alerts.
-- **Don't** use orange on inactive states, or for decoration.
+- **Don't** use the accent on inactive states, or for decoration.
+- **Don't** let a box that must never scroll use `overflow: hidden`: focus, `scrollIntoView` and find-in-page can still scroll it, which once slid the whole shell up and left a bare band below. Use `overflow: clip`. Keep `hidden` only where a scroll is deliberately caught (the graph turns it into a pan). Labels that wrap React Aria's visually hidden inputs are their containing block, so those inputs never land far from their control.
 - **Don't** add motion that doesn't explain a state change or a move between places; transitions are 90–320ms and drop to zero under reduced motion.

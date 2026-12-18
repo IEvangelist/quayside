@@ -45,7 +45,7 @@ export const LOG_LINE_LIMITS = { min: 1_000, max: 1_000_000 };
 export const defaultPreferences: Preferences = {
   theme: "system",
   palette: "galvanized",
-  accent: "orange",
+  accent: "pinkink",
   accentReach: "tinted",
   density: "comfortable",
   motion: "system",
@@ -67,6 +67,7 @@ export const defaultPreferences: Preferences = {
 };
 
 export const accents: { id: Accent; label: string }[] = [
+  { id: "pinkink", label: "Pink Ink" },
   { id: "orange", label: "Container Orange" },
   { id: "blue", label: "Ocean Blue" },
   { id: "maroon", label: "Maroon" },
@@ -74,7 +75,6 @@ export const accents: { id: Accent; label: string }[] = [
   { id: "teal", label: "Harbor Teal" },
   { id: "violet", label: "Violet" },
   { id: "rose", label: "Rose" },
-  { id: "pinkink", label: "Pink Ink" },
   { id: "mondrian", label: "Mondrian" },
   { id: "amber", label: "Amber" },
   { id: "graphite", label: "Graphite" },

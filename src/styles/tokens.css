@@ -64,11 +64,12 @@
     0 2px 6px -2px light-dark(rgb(16 24 32 / 0.12), rgb(0 0 0 / 0.4));
   --shadow-plate: 0 1px 2px light-dark(rgb(16 24 32 / 0.06), rgb(0 0 0 / 0.3));
 
-  /* Container-stock accents. --accent passes 4.5:1 as text on --surface-0; --accent-ink passes on --accent. */
-  --accent: light-dark(#bf3f0b, #f2793c);
-  --accent-hover: light-dark(#a63609, #f78c55);
-  --accent-ink: light-dark(#ffffff, #1d0c03);
-  --accent-soft: light-dark(#fcebe2, #3b2115);
+  /* The default accent is Pink Ink, the brand's own. --accent passes 4.5:1 as text on --surface-0;
+     --accent-ink passes on --accent. Its cyan partner only applies under [data-accent="pinkink"]. */
+  --accent: light-dark(#ca0065, #ff4fa3);
+  --accent-hover: light-dark(#9e1453, #ff6fb5);
+  --accent-ink: light-dark(#ffffff, #1f0512);
+  --accent-soft: light-dark(#fde4ef, #3a1428);
   --focus: var(--accent);
   /* The accent's partner for links, the caret and the terminal cursor; most accents are their own. */
   --accent-2: var(--accent);
@@ -241,6 +242,13 @@
 
 :root[data-scale="120"] {
   font-size: 120%;
+}
+
+:root[data-accent="orange"] {
+  --accent: light-dark(#bf3f0b, #f2793c);
+  --accent-hover: light-dark(#a63609, #f78c55);
+  --accent-ink: light-dark(#ffffff, #1d0c03);
+  --accent-soft: light-dark(#fcebe2, #3b2115);
 }
 
 :root[data-accent="blue"] {

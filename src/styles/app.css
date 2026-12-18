@@ -159,11 +159,20 @@ textarea {
   flex-direction: column;
   height: 100%;
 }
+
+/* React Aria hides each radio, checkbox and switch input in an absolutely positioned span. Its
+   label must be the containing block, or the input lands far from its control and focusing it
+   scrolls the page. :where() keeps this at zero specificity so explicit positions still win. */
+:where(label:has(> span > input:is([type="radio"], [type="checkbox"]))) {
+  position: relative;
+}
 
+/* Clip, never hidden: an overflow: hidden box can still be scrolled by focus or scrollIntoView,
+   which slid the whole shell up when a hidden radio took focus. Clip can't scroll at all. */
 .window-body {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .titlebar {
@@ -3143,7 +3152,7 @@ button.files-crumb[data-focus-visible] {
   flex-direction: column;
   gap: inherit;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .collapsible[data-collapsed] {
@@ -5255,7 +5264,7 @@ button.files-crumb[data-focus-visible] {
 
 .popover.popover-ledger {
   max-width: min(40rem, 92vw);
-  overflow: hidden;
+  overflow: clip;
 }
 
 /* A fixed height, so switching to an empty filter doesn't collapse the panel under the pointer. */
@@ -5797,7 +5806,7 @@ button.files-crumb[data-focus-visible] {
   border: 1px solid var(--line-strong);
   border-radius: var(--r2);
   background: var(--surface-2);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .pager .btn {
@@ -8103,7 +8112,7 @@ a.graph-node[data-hovered] {
 /* Keyboard: short rows flow into columns. Rows overlap by a hairline so borders never double. */
 .settings-rows[data-layout="grid"] {
   grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
-  overflow: hidden;
+  overflow: clip;
 }
 
 .settings-rows[data-layout="grid"] .setting {
