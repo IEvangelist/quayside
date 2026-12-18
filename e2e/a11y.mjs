@@ -8,7 +8,15 @@ const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().in
 if (!page) throw new Error("Quayside page not found");
 
 const first = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("containers_list", { engine: "wslc" }))[0]?.id);
-const routes = ["#/containers", `#/containers/${first}?tab=logs`, `#/containers/${first}?tab=stats`, `#/containers/${first}?tab=inspect`, "#/images", "#/volumes", "#/networks", "#/settings"];
+const app = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("apps_list", { engine: "wslc" }).catch(() => []))[0]?.name);
+const image = await page.evaluate(async () => (await window.__TAURI_INTERNALS__.invoke("images_list", { engine: "wslc" }).catch(() => [])).find((i) => i.repository)?.repository);
+const routes = [
+  "#/containers", `#/containers/${first}?tab=logs`, `#/containers/${first}?tab=terminal`, `#/containers/${first}?tab=files`, `#/containers/${first}?tab=stats`, `#/containers/${first}?tab=inspect`,
+  "#/apps", ...(app ? [`#/apps/${encodeURIComponent(app)}`, `#/apps/${encodeURIComponent(app)}?tab=services`] : []),
+  "#/images", ...(image ? [`#/images/${encodeURIComponent(image)}`] : []),
+  "#/builds", "#/volumes", "#/networks", "#/networks?view=list", "#/storage", "#/security",
+  "#/explore", "#/deploy", "#/diagnostics", "#/settings",
+];
 
 let failures = 0;
 for (const hash of routes) {
