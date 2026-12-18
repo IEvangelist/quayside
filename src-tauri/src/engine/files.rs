@@ -85,6 +85,18 @@ pub fn parse_listing(out: &str) -> Vec<FileEntry> {
 /// The most any preview reads, whatever the UI asks for.
 pub const MAX_PREVIEW_BYTES: u64 = 32 << 20;
 
+/// How much of a file a preview reads: what was asked for, never more than `MAX_PREVIEW_BYTES`.
+pub fn preview_limit(requested: u64) -> u64 {
+    requested.min(MAX_PREVIEW_BYTES)
+}
+
+/// Runs a preview read, holding the result to `limit` even if the image's `head` ignores it.
+pub(super) async fn read_preview(backend: &Backend, args: Vec<String>, limit: u64, path: &str) -> EngineResult<Vec<u8>> {
+    let mut bytes = super::cli::run_bytes(&backend.exe, &backend.argv(args), QUERY_TIMEOUT).await.map_err(|e| read_error(e, path))?;
+    bytes.truncate(limit as usize);
+    Ok(bytes)
+}
+
 pub fn read_error(e: EngineError, path: &str) -> EngineError {
     let text = e.to_string().to_lowercase();
     if text.contains("is a directory") {
@@ -170,8 +182,9 @@ impl Backend {
     pub async fn read_file(&self, id: &str, path: &str, limit: u64) -> EngineResult<Vec<u8>> {
         let id = operand(id, "container")?;
         let path = container_path(path)?;
-        let args = vec!["exec".into(), id, "head".into(), "-c".into(), limit.min(MAX_PREVIEW_BYTES).to_string(), "--".into(), path.clone()];
-        super::cli::run_bytes(&self.exe, &self.argv(args), QUERY_TIMEOUT).await.map_err(|e| read_error(e, &path))
+        let limit = preview_limit(limit);
+        let args = vec!["exec".into(), id, "head".into(), "-c".into(), limit.to_string(), "--".into(), path.clone()];
+        read_preview(self, args, limit, &path).await
     }
 
     pub async fn delete_file(&self, id: &str, path: &str) -> EngineResult<()> {
@@ -212,5 +225,11 @@ mod tests {
         assert_eq!(container_path("/../..").unwrap(), "/");
         assert!(container_path("etc").is_err());
         assert!(container_path("/a\nb").is_err());
+    }
+
+    #[test]
+    fn previews_never_read_past_the_maximum() {
+        assert_eq!(preview_limit(4096), 4096);
+        assert_eq!(preview_limit(u64::MAX), MAX_PREVIEW_BYTES);
     }
 }

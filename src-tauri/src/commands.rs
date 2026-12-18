@@ -350,15 +350,14 @@ pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, serv
     engine::registry::remember(
         &state.data_dir(),
         engine::registry::Registry { engine, server: server.clone(), username: username.trim().into(), source: "quayside".into() },
-    );
+    )?;
     Ok(server)
 }
 
 #[tauri::command]
 pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
     let server = state.backend_for(engine)?.logout(&server).await?;
-    engine::registry::forget(&state.data_dir(), engine, &server);
-    Ok(())
+    engine::registry::forget(&state.data_dir(), engine, &server)
 }
 
 /// Builds an image, streaming step-by-step progress. Failures report the build's own error.
@@ -753,10 +752,8 @@ pub async fn volume_job(
     })
     .await;
     state.finish_job(&job_id);
-    if result.is_err() {
-        if let Some(target) = clone_target {
-            let _ = backend.remove(ObjectType::Volume, &target, true).await;
-        }
+    if result.is_err() && let Some(target) = clone_target {
+        let _ = backend.remove(ObjectType::Volume, &target, true).await;
     }
     result
 }
@@ -802,6 +799,7 @@ pub enum FileSource {
 #[tauri::command]
 pub async fn file_read(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String, limit: u64) -> EngineResult<tauri::ipc::Response> {
     let backend = state.backend_for(engine)?;
+    let limit = engine::files::preview_limit(limit);
     let bytes = match source {
         FileSource::Container { id } => backend.read_file(&id, &path, limit).await?,
         FileSource::Volume { name } => backend.volume_read_file(&name, &path, limit).await?,
@@ -809,22 +807,52 @@ pub async fn file_read(state: State<'_, AppState>, engine: EngineKind, source: F
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Where "open externally" puts its copies, one folder per file.
+fn open_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("quayside-open")
+}
+
+/// Copies opened more than this long ago are removed at startup; the app showing one has had its chance.
+const OPEN_COPY_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// Removes old copies left by "open externally".
+pub fn sweep_open_copies() {
+    sweep(&open_dir(), OPEN_COPY_MAX_AGE);
+}
+
+fn sweep(dir: &std::path::Path, max_age: std::time::Duration) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > max_age) {
+            let path = entry.path();
+            let _ = if meta.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
+    }
+}
+
 /// Copies a file out to a temporary folder and opens it with the app Windows associates with it.
 #[tauri::command]
 pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String) -> EngineResult<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let backend = state.backend_for(engine)?;
     let name = path.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("file").replace(|c: char| "<>:\"\\|?*".contains(c), "_");
-    let dir = std::env::temp_dir()
-        .join("quayside-open")
-        .join(format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+    let dir = open_dir().join(format!("{stamp:x}-{:x}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::create_dir_all(&dir)?;
     let local = dir.join(&name);
     let destination = local.to_string_lossy().into_owned();
-    match source {
-        FileSource::Container { id } => backend.copy_from(&id, &path, &destination, false).await?,
-        FileSource::Volume { name } => backend.volume_copy_from(&name, &path, &destination, false).await?,
+    let result = async {
+        match source {
+            FileSource::Container { id } => backend.copy_from(&id, &path, &destination, false).await?,
+            FileSource::Volume { name } => backend.volume_copy_from(&name, &path, &destination, false).await?,
+        }
+        tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
     }
-    tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
+    .await;
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -835,6 +863,22 @@ mod tests {
         assert!(super::export_allowed(std::path::Path::new("graph.mmd")));
         assert!(!super::export_allowed(std::path::Path::new("graph.exe")));
         assert!(!super::export_allowed(std::path::Path::new("graph")));
+    }
+
+    #[test]
+    fn sweeping_removes_only_old_open_copies() {
+        let dir = std::env::temp_dir().join(format!("quayside-open-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, new) = (dir.join("old.txt"), dir.join("new.txt"));
+        std::fs::write(&new, "new").unwrap();
+        let file = std::fs::File::create(&old).unwrap();
+        file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(48 * 60 * 60)).unwrap();
+        drop(file);
+        super::sweep(&dir, super::OPEN_COPY_MAX_AGE);
+        assert!(!old.exists());
+        assert!(new.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

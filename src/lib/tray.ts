@@ -5,7 +5,9 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { engineLamp } from "../components/status";
 import { useEngine } from "./engine";
+import { bindListener } from "./listen";
 import { usePreferences } from "./preferences";
+import { readString, writeString } from "./storage";
 import { useUi } from "./ui";
 
 const HIDDEN_NOTICE_KEY = "quayside.trayNotice.v1";
@@ -33,21 +35,25 @@ export function useTrayBridge() {
     void invoke("tray_set_status", { text });
   }, [activeInfo, connected, restarting]);
 
-  useEffect(() => {
-    const unlisten = listen<string>("quayside://tray", async ({ payload }) => {
-      if (payload === "containers" || payload === "images" || payload === "settings") navigate(`/${payload}`);
-      else if (payload === "pull") openPull();
-      else if (payload === "hidden" && !localStorage.getItem(HIDDEN_NOTICE_KEY)) {
-        // The window is gone, so a toast wouldn't be seen; say it once where people will notice.
-        localStorage.setItem(HIDDEN_NOTICE_KEY, "1");
-        if (await isPermissionGranted()) {
-          sendNotification({
-            title: "Quayside is still running",
-            body: "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings.",
-          });
-        }
-      }
-    });
-    return () => void unlisten.then((off) => off());
-  }, [navigate, openPull]);
+  useEffect(
+    () =>
+      bindListener(
+        listen<string>("quayside://tray", async ({ payload }) => {
+          if (payload === "containers" || payload === "images" || payload === "settings") navigate(`/${payload}`);
+          else if (payload === "pull") openPull();
+          else if (payload === "hidden" && !readString(HIDDEN_NOTICE_KEY)) {
+            // The window is gone, so a toast wouldn't be seen; say it once where people will notice.
+            writeString(HIDDEN_NOTICE_KEY, "1");
+            if (await isPermissionGranted()) {
+              sendNotification({
+                title: "Quayside is still running",
+                body: "It's in the notification area, keeping an eye on your containers. Choose Quit Quayside there to exit, or turn this off in Settings.",
+              });
+            }
+          }
+        }),
+        "quayside://tray",
+      ),
+    [navigate, openPull],
+  );
 }

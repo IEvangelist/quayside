@@ -29,6 +29,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative } from "../lib/format";
 import { highlight } from "../lib/highlight";
+import { isRecord, readJson, writeJson } from "../lib/storage";
 import { useAppActions } from "./Apps";
 import { PageHeading } from "../components/PageHeading";
 
@@ -79,11 +80,15 @@ interface DeployMemory {
 
 const KEY = "quayside.deploy.v1";
 const load = (): DeployMemory => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as DeployMemory;
-  } catch {
-    return {};
-  }
+  const saved = readJson<Record<string, unknown>>(KEY, {});
+  const published = saved.published;
+  return {
+    apphost: typeof saved.apphost === "string" ? saved.apphost : undefined,
+    published:
+      isRecord(published) && typeof published.at === "number" && typeof published.output === "string"
+        ? { at: published.at, output: published.output, compose: typeof published.compose === "string" ? published.compose : null }
+        : undefined,
+  };
 };
 
 const leaf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
@@ -153,7 +158,7 @@ export function DeployPage() {
 
   const remember = (next: DeployMemory) => {
     setMemory(next);
-    localStorage.setItem(KEY, JSON.stringify(next));
+    writeJson(KEY, next);
   };
 
   const apphost = memory.apphost;

@@ -5,7 +5,6 @@
 
 use std::{
     collections::{BTreeMap, HashSet},
-    fs,
     path::Path,
     time::{Duration, Instant},
 };
@@ -69,13 +68,14 @@ fn recents_path(data_dir: &Path) -> std::path::PathBuf {
 }
 
 fn read_recents(data_dir: &Path) -> Vec<Recent> {
-    fs::read(recents_path(data_dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    crate::persist::load_json(&recents_path(data_dir)).unwrap_or_default()
 }
 
+/// The list only helps find apps again, so a failed save is logged rather than failing the action.
 fn write_recents(data_dir: &Path, list: &[Recent]) {
-    let _ = fs::create_dir_all(data_dir);
-    if let Ok(json) = serde_json::to_vec_pretty(list) {
-        let _ = fs::write(recents_path(data_dir), json);
+    let path = recents_path(data_dir);
+    if let Err(e) = crate::persist::write_json(&path, list) {
+        crate::telemetry::warn("save apps", path.display(), &format!("Couldn't save the list of apps: {e}"));
     }
 }
 
@@ -99,8 +99,8 @@ fn service_from(c: &Container) -> AppService {
         name: c.compose_service.clone().unwrap_or_else(|| c.name.clone()),
         container_id: Some(c.id.clone()),
         container_name: Some(c.name.clone()),
-        state: Some(c.state.clone()),
-        health: c.health.clone(),
+        state: Some(c.state),
+        health: c.health,
         image: Some(c.image.clone()),
         ports: c.ports.clone(),
     }
@@ -583,13 +583,11 @@ pub async fn run(backend: &Backend, op: &AppOp, token: &CancellationToken, log: 
         Err(e) if needs_file => return Err(e),
         Err(_) => None,
     };
-    if needs_file && project.is_none() {
-        return Err(EngineError::InvalidInput("Open the app's compose file to do that.".into()));
-    }
+    let file = || project.as_ref().ok_or_else(|| EngineError::InvalidInput("Open the app's compose file to do that.".into()));
     match op.action {
-        AppAction::Up => up(backend, project.as_ref().unwrap(), false, token, log).await,
-        AppAction::Build => build(backend, project.as_ref().unwrap(), token, log).await,
-        AppAction::Pull => pull(backend, project.as_ref().unwrap(), token, log).await,
+        AppAction::Up => up(backend, file()?, false, token, log).await,
+        AppAction::Build => build(backend, file()?, token, log).await,
+        AppAction::Pull => pull(backend, file()?, token, log).await,
         AppAction::Down => down(backend, &op.name, project.as_ref(), op.remove_volumes, token, log).await,
         action => lifecycle(backend, &op.name, project.as_ref(), action, token, log).await,
     }

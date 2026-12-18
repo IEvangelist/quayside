@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ResizableTableContainerProps } from "react-aria-components";
+import { isRecord, readJson, writeJson } from "./storage";
 
 type ResizeMap = Parameters<NonNullable<ResizableTableContainerProps["onResize"]>>[0];
 
@@ -95,22 +96,17 @@ export function layoutColumns<T extends ColumnSpec>(
 const STORE = "quayside.columnWidths.v1";
 
 function loadOverrides(table: string): Record<string, number> {
-  try {
-    return (JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, Record<string, number>>)[table] ?? {};
-  } catch {
-    return {};
-  }
+  const saved = readJson<Record<string, unknown>>(STORE, {})[table];
+  if (!isRecord(saved)) return {};
+  return Object.fromEntries(Object.entries(saved).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] > 0));
 }
 
 function saveOverrides(table: string, widths: Record<string, number>) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORE) ?? "{}") as Record<string, Record<string, number>>;
-    if (Object.keys(widths).length) all[table] = widths;
-    else delete all[table];
-    localStorage.setItem(STORE, JSON.stringify(all));
-  } catch {
-    // Storage is a nicety; widths still work for this session.
-  }
+  const all = readJson<Record<string, unknown>>(STORE, {});
+  if (Object.keys(widths).length) all[table] = widths;
+  else delete all[table];
+  // Storage is a nicety; if this doesn't save, widths still work for this session.
+  writeJson(STORE, all);
 }
 
 const sameNumbers = (a: Record<string, number>, b: Record<string, number>) => {

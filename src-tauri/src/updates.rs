@@ -9,6 +9,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::{
     engine::error::{EngineError, EngineResult},
+    locks::LockExt,
     state::AppState,
 };
 
@@ -134,15 +135,15 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: 
         },
     };
     let Some(update) = found else {
-        *updates.pending.lock().unwrap() = None;
+        *updates.pending.lock_safe() = None;
         return Ok(None);
     };
-    let downloaded = updates.downloaded.lock().unwrap().as_ref().is_some_and(|(v, _)| *v == update.version);
+    let downloaded = updates.downloaded.lock_safe().as_ref().is_some_and(|(v, _)| *v == update.version);
     if !downloaded {
-        *updates.downloaded.lock().unwrap() = None;
+        *updates.downloaded.lock_safe() = None;
     }
     let result = info(&update, downloaded);
-    *updates.pending.lock().unwrap() = Some(update);
+    *updates.pending.lock_safe() = Some(update);
     Ok(Some(result))
 }
 
@@ -150,8 +151,8 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: 
 /// until `update_install`, so a download can finish in the background and wait for a restart.
 #[tauri::command]
 pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Updates>, job_id: String, on_progress: Channel<DownloadProgress>) -> EngineResult<()> {
-    let update = updates.pending.lock().unwrap().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
-    if updates.downloaded.lock().unwrap().as_ref().is_some_and(|(v, _)| *v == update.version) {
+    let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
+    if updates.downloaded.lock_safe().as_ref().is_some_and(|(v, _)| *v == update.version) {
         return Ok(());
     }
     let token = state.start_job(&job_id)?;
@@ -174,7 +175,7 @@ pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Upda
     };
     state.finish_job(&job_id);
     let bytes = result?;
-    *updates.downloaded.lock().unwrap() = Some((update.version.clone(), bytes));
+    *updates.downloaded.lock_safe() = Some((update.version.clone(), bytes));
     Ok(())
 }
 
@@ -182,8 +183,8 @@ pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Upda
 /// passively and opens the new version; elsewhere Quayside restarts itself.
 #[tauri::command]
 pub fn update_install(app: AppHandle, updates: State<'_, Updates>) -> EngineResult<()> {
-    let update = updates.pending.lock().unwrap().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
-    let (version, bytes) = updates.downloaded.lock().unwrap().take().ok_or_else(|| EngineError::InvalidInput("Download the update first.".into()))?;
+    let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
+    let (version, bytes) = updates.downloaded.lock_safe().take().ok_or_else(|| EngineError::InvalidInput("Download the update first.".into()))?;
     if version != update.version {
         return Err(EngineError::InvalidInput("Download the update again; a newer one was found.".into()));
     }

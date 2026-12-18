@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
+import { bindListener } from "./listen";
 
 type Phase = "loading" | "ready" | "error";
 
@@ -83,32 +84,41 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     };
 
     const unlisteners = [
-      listen<ActiveEngine>("engine://active", ({ payload }) => {
-        setActive(payload);
-        connectedRef.current = true;
-        setConnected(true);
-        setDisconnectReason(null);
-      }),
-      listen<ConnectionChange>("engine://connection", ({ payload }) => {
-        const current = activeRef.current;
-        if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
-        const was = connectedRef.current;
-        connectedRef.current = payload.connected;
-        if (was && !payload.connected && !restartingRef.current) onDisconnectRef.current?.(payload.engine, payload.reason);
-        if (!was && payload.connected) void queryClient.invalidateQueries({ queryKey: [payload.engine] });
-        setConnected(payload.connected);
-        setDisconnectReason(payload.connected ? null : payload.reason);
-      }),
-      listen<EngineEvent>("engine://event", ({ payload }) => {
-        const current = activeRef.current;
-        if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
-        for (const key of objectKeys[payload.objectType] ?? []) pending.add(key);
-        timer ??= window.setTimeout(flush, 150);
-      }),
+      bindListener(
+        listen<ActiveEngine>("engine://active", ({ payload }) => {
+          setActive(payload);
+          connectedRef.current = true;
+          setConnected(true);
+          setDisconnectReason(null);
+        }),
+        "engine://active",
+      ),
+      bindListener(
+        listen<ConnectionChange>("engine://connection", ({ payload }) => {
+          const current = activeRef.current;
+          if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
+          const was = connectedRef.current;
+          connectedRef.current = payload.connected;
+          if (was && !payload.connected && !restartingRef.current) onDisconnectRef.current?.(payload.engine, payload.reason);
+          if (!was && payload.connected) void queryClient.invalidateQueries({ queryKey: [payload.engine] });
+          setConnected(payload.connected);
+          setDisconnectReason(payload.connected ? null : payload.reason);
+        }),
+        "engine://connection",
+      ),
+      bindListener(
+        listen<EngineEvent>("engine://event", ({ payload }) => {
+          const current = activeRef.current;
+          if (!current || payload.engine !== current.kind || payload.generation !== current.generation) return;
+          for (const key of objectKeys[payload.objectType] ?? []) pending.add(key);
+          timer ??= window.setTimeout(flush, 150);
+        }),
+        "engine://event",
+      ),
     ];
     return () => {
       window.clearTimeout(timer);
-      for (const unlisten of unlisteners) void unlisten.then((fn) => fn());
+      for (const unlisten of unlisteners) unlisten();
     };
   }, [queryClient]);
 

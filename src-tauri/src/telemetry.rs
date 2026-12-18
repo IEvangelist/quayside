@@ -18,9 +18,12 @@ use std::{
 
 use serde::Serialize;
 
-use crate::engine::{
-    error::{EngineError, EngineResult},
-    model::EngineKind,
+use crate::{
+    engine::{
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+    },
+    locks::LockExt,
 };
 
 const CAPACITY: usize = 3000;
@@ -38,6 +41,8 @@ pub enum CallKind {
     Stream,
     /// A registry or API request.
     Http,
+    /// Quayside's own work, such as reading and saving its state.
+    Ipc,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -165,16 +170,31 @@ pub fn record(mut call: Call) {
     if let (Some(tx), Ok(line)) = (WRITER.get(), serde_json::to_string(&call)) {
         let _ = tx.send(line);
     }
-    let mut calls = CALLS.lock().unwrap();
+    let mut calls = CALLS.lock_safe();
     if calls.len() == CAPACITY {
         calls.pop_front();
     }
     calls.push_back(call);
 }
 
+/// Records a problem in Quayside's own work, such as a state file it couldn't read or save.
+pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
+    record(Call {
+        id: 0,
+        at: now_ms(),
+        kind: CallKind::Ipc,
+        operation: operation.to_string(),
+        detail: truncate(detail.to_string()),
+        duration_ms: 0,
+        outcome: Outcome::Error,
+        status: None,
+        error: Some(error.to_string()),
+    });
+}
+
 /// Records newer than `since`, oldest first.
 pub fn since(since: u64) -> Vec<Call> {
-    let calls = CALLS.lock().unwrap();
+    let calls = CALLS.lock_safe();
     let start = calls.partition_point(|c| c.id <= since);
     calls.range(start..).cloned().collect()
 }
@@ -185,13 +205,9 @@ pub fn since(since: u64) -> Vec<Call> {
 pub fn operation(exe: &Path, args: &[String]) -> String {
     let mut program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("process").to_lowercase();
     let mut rest = args;
-    if program == "wsl" {
-        if let Some(at) = args.iter().position(|a| a == "--exec" || a == "-e") {
-            if let Some(inner) = args.get(at + 1) {
-                program = format!("{} (WSL)", Path::new(inner).file_stem().and_then(|s| s.to_str()).unwrap_or(inner));
-                rest = &args[at + 2..];
-            }
-        }
+    if program == "wsl" && let Some(at) = args.iter().position(|a| a == "--exec" || a == "-e") && let Some(inner) = args.get(at + 1) {
+        program = format!("{} (WSL)", Path::new(inner).file_stem().and_then(|s| s.to_str()).unwrap_or(inner));
+        rest = &args[at + 2..];
     }
     let words: Vec<&str> = rest
         .iter()
@@ -304,34 +320,32 @@ pub trait TimedSend {
 }
 
 impl TimedSend for reqwest::RequestBuilder {
-    fn send_timed(self) -> impl Future<Output = reqwest::Result<reqwest::Response>> + Send {
-        async move {
-            let (client, request) = self.build_split();
-            let request = request?;
-            let method = request.method().to_string();
-            let url = request.url().clone();
-            let started = start();
-            let result = client.execute(request).await;
-            let (outcome, status, error) = match &result {
-                Ok(r) if r.status().is_success() || r.status().is_redirection() => (Outcome::Ok, Some(r.status().as_u16().to_string()), None),
-                Ok(r) if r.status().is_client_error() => (Outcome::Rejected, Some(r.status().as_u16().to_string()), None),
-                Ok(r) => (Outcome::Error, Some(r.status().as_u16().to_string()), None),
-                Err(e) if e.is_timeout() => (Outcome::TimedOut, None, Some("Timed out".into())),
-                Err(e) => (Outcome::Error, None, Some(e.to_string())),
-            };
-            record(Call {
-                id: 0,
-                at: started.0,
-                kind: CallKind::Http,
-                operation: format!("{method} {}", url.host_str().unwrap_or("?")),
-                detail: format!("{method} {}", redact_url(&url)),
-                duration_ms: started.1.elapsed().as_millis() as u64,
-                outcome,
-                status,
-                error,
-            });
-            result
-        }
+    async fn send_timed(self) -> reqwest::Result<reqwest::Response> {
+        let (client, request) = self.build_split();
+        let request = request?;
+        let method = request.method().to_string();
+        let url = request.url().clone();
+        let started = start();
+        let result = client.execute(request).await;
+        let (outcome, status, error) = match &result {
+            Ok(r) if r.status().is_success() || r.status().is_redirection() => (Outcome::Ok, Some(r.status().as_u16().to_string()), None),
+            Ok(r) if r.status().is_client_error() => (Outcome::Rejected, Some(r.status().as_u16().to_string()), None),
+            Ok(r) => (Outcome::Error, Some(r.status().as_u16().to_string()), None),
+            Err(e) if e.is_timeout() => (Outcome::TimedOut, None, Some("Timed out".into())),
+            Err(e) => (Outcome::Error, None, Some(e.to_string())),
+        };
+        record(Call {
+            id: 0,
+            at: started.0,
+            kind: CallKind::Http,
+            operation: format!("{method} {}", url.host_str().unwrap_or("?")),
+            detail: format!("{method} {}", redact_url(&url)),
+            duration_ms: started.1.elapsed().as_millis() as u64,
+            outcome,
+            status,
+            error,
+        });
+        result
     }
 }
 
@@ -601,7 +615,7 @@ pub async fn diagnostics_export(
 /// Empties Quayside's call logs and the live buffer.
 #[tauri::command]
 pub fn diagnostics_clear_logs() -> EngineResult<()> {
-    CALLS.lock().unwrap().clear();
+    CALLS.lock_safe().clear();
     if let Some(dir) = log_dir() {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();

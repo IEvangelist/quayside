@@ -17,7 +17,8 @@ use crate::{
         error::{EngineError, EngineResult},
         model::EngineKind,
     },
-    streams,
+    locks::{LockExt, RwLockExt},
+    persist, streams,
 };
 
 pub const EVENT_ACTIVE: &str = "engine://active";
@@ -49,13 +50,13 @@ impl AppState {
     }
 
     pub fn active(&self) -> Option<ActiveEngine> {
-        self.active.read().unwrap().as_ref().map(|(b, g)| ActiveEngine { kind: b.kind, generation: *g })
+        self.active.read_safe().as_ref().map(|(b, g)| ActiveEngine { kind: b.kind, generation: *g })
     }
 
     /// Returns the backend for `engine` only if it is still the active engine, so a request
     /// issued before an engine switch can never run against the newly selected engine.
     pub fn backend_for(&self, engine: EngineKind) -> EngineResult<Backend> {
-        match self.active.read().unwrap().as_ref() {
+        match self.active.read_safe().as_ref() {
             None => Err(EngineError::NoEngine),
             Some((b, _)) if b.kind != engine => Err(EngineError::EngineChanged),
             Some((b, _)) => Ok(b.clone()),
@@ -65,10 +66,10 @@ impl AppState {
     pub fn activate(&self, app: &AppHandle, backend: Backend) -> ActiveEngine {
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let kind = backend.kind;
-        *self.active.write().unwrap() = Some((backend.clone(), generation));
+        *self.active.write_safe() = Some((backend.clone(), generation));
 
         let cancel = CancellationToken::new();
-        if let Some(previous) = self.events.lock().unwrap().replace(cancel.clone()) {
+        if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {
             previous.cancel();
         }
         streams::watch_events(app.clone(), backend, generation, cancel);
@@ -85,20 +86,18 @@ impl AppState {
     }
 
     pub fn saved_engine(&self) -> Option<EngineKind> {
-        std::fs::read_to_string(&self.settings_path).ok().and_then(|s| serde_json::from_str::<Settings>(&s).ok()).and_then(|s| s.engine)
+        persist::load_json::<Settings>(&self.settings_path).and_then(|s| s.engine)
     }
 
+    /// The engine is already active when this runs, so a failed save is logged rather than failing the switch.
     fn save(&self, engine: Option<EngineKind>) {
-        if let Some(dir) = self.settings_path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(json) = serde_json::to_string_pretty(&Settings { engine }) {
-            let _ = std::fs::write(&self.settings_path, json);
+        if let Err(e) = persist::write_json(&self.settings_path, &Settings { engine }) {
+            crate::telemetry::warn("save settings", self.settings_path.display(), &format!("Couldn't save the chosen engine: {e}"));
         }
     }
 
     pub fn start_job(&self, id: &str) -> EngineResult<CancellationToken> {
-        let mut jobs = self.jobs.lock().unwrap();
+        let mut jobs = self.jobs.lock_safe();
         if jobs.contains_key(id) {
             return Err(EngineError::InvalidInput("That job is already running.".into()));
         }
@@ -108,20 +107,30 @@ impl AppState {
     }
 
     pub fn finish_job(&self, id: &str) {
-        self.jobs.lock().unwrap().remove(id);
+        self.jobs.lock_safe().remove(id);
     }
 
     pub fn job_running(&self, id: &str) -> bool {
-        self.jobs.lock().unwrap().contains_key(id)
+        self.jobs.lock_safe().contains_key(id)
     }
 
     pub fn cancel_job(&self, id: &str) -> bool {
-        match self.jobs.lock().unwrap().remove(id) {
+        match self.jobs.lock_safe().remove(id) {
             Some(token) => {
                 token.cancel();
                 true
             }
             None => false,
+        }
+    }
+
+    /// Cancels every running job and the event stream, which stops their processes. Used on exit.
+    pub fn cancel_all(&self) {
+        for (_, token) in self.jobs.lock_safe().drain() {
+            token.cancel();
+        }
+        if let Some(events) = self.events.lock_safe().take() {
+            events.cancel();
         }
     }
 }

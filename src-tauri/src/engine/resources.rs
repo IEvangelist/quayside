@@ -68,7 +68,7 @@ pub fn parse_wslc_size(value: &str) -> Option<u64> {
 fn format_wslc_size(bytes: u64) -> String {
     const GB: u64 = 1 << 30;
     const MB: u64 = 1 << 20;
-    if bytes % GB == 0 { format!("{}GB", bytes / GB) } else { format!("{}MB", bytes.div_ceil(MB)) }
+    if bytes.is_multiple_of(GB) { format!("{}GB", bytes / GB) } else { format!("{}MB", bytes.div_ceil(MB)) }
 }
 
 /// Reads the `session:` block of a settings file; `default` and missing keys mean "engine default".
@@ -235,11 +235,13 @@ impl Backend {
         match self.kind {
             EngineKind::Wslc => {
                 let path = wslc_settings_path().ok_or_else(|| EngineError::Io("Couldn't find your local app data folder.".into()))?;
-                let existing = std::fs::read_to_string(&path).unwrap_or_default();
-                if let Some(dir) = path.parent() {
-                    std::fs::create_dir_all(dir)?;
-                }
-                std::fs::write(&path, write_wslc_settings(&existing, values))?;
+                // Only a missing file starts empty; any other read failure must not wipe the user's settings.
+                let existing = match std::fs::read_to_string(&path) {
+                    Ok(text) => text,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                    Err(e) => return Err(EngineError::Io(format!("Couldn't read {}: {e}", path.display()))),
+                };
+                crate::persist::write_atomic(&path, write_wslc_settings(&existing, values).as_bytes())?;
                 Ok(())
             }
             EngineKind::Podman => {

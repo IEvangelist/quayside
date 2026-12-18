@@ -1,17 +1,14 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
+import { readJson, writeJson } from "../lib/storage";
 import { Collapsible } from "./DetailFocus";
 import { IconButton } from "./ui";
 
 const STORAGE_KEY = "quayside.sections.v1";
 
 function readCollapsed(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
+  return readJson<Record<string, boolean>>(STORAGE_KEY, {});
 }
 
 /** Remembers sections per kind of page ("containers/*", "settings"), not per object. */
@@ -69,7 +66,7 @@ export function Section({
       const all = readCollapsed();
       if (next) all[key] = true;
       else delete all[key];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+      writeJson(STORAGE_KEY, all);
       return next;
     });
 

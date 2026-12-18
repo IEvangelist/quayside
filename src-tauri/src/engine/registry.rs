@@ -2,17 +2,15 @@
 //! engine's own credential store; Quayside only remembers which servers you signed in to.
 
 use std::{
-    io::Write,
     path::{Path, PathBuf},
     process::Stdio,
 };
 
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
 
 use super::{
     ACTION_TIMEOUT, Backend,
-    cli::{command, command_error, operand},
+    cli::{self, command, command_error, operand},
     error::{EngineError, EngineResult},
     model::EngineKind,
 };
@@ -48,29 +46,24 @@ fn store_path(dir: &Path) -> PathBuf {
 }
 
 pub fn load(dir: &Path) -> Vec<Registry> {
-    std::fs::read_to_string(store_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    crate::persist::load_json(&store_path(dir)).unwrap_or_default()
 }
 
-fn save(dir: &Path, list: &[Registry]) {
-    let _ = std::fs::create_dir_all(dir);
-    if let Ok(json) = serde_json::to_string_pretty(list) {
-        if let Ok(mut f) = std::fs::File::create(store_path(dir)) {
-            let _ = f.write_all(json.as_bytes());
-        }
-    }
+fn save(dir: &Path, list: &[Registry]) -> EngineResult<()> {
+    crate::persist::write_json(&store_path(dir), list).map_err(|e| EngineError::Io(format!("Quayside couldn't update its list of registries: {e}")))
 }
 
-pub fn remember(dir: &Path, entry: Registry) {
+pub fn remember(dir: &Path, entry: Registry) -> EngineResult<()> {
     let mut list = load(dir);
     list.retain(|r| !(r.engine == entry.engine && r.server == entry.server));
     list.push(entry);
-    save(dir, &list);
+    save(dir, &list)
 }
 
-pub fn forget(dir: &Path, engine: EngineKind, server: &str) {
+pub fn forget(dir: &Path, engine: EngineKind, server: &str) -> EngineResult<()> {
     let mut list = load(dir);
     list.retain(|r| !(r.engine == engine && r.server == server));
-    save(dir, &list);
+    save(dir, &list)
 }
 
 /// Servers in Docker's own config, so sign-ins made with the `docker` CLI show up too.
@@ -101,23 +94,25 @@ impl Backend {
         }
         let args = self.login_args(&server, &username);
         let started = crate::telemetry::start();
-        let mut child = command(&self.exe, &args).stdin(Stdio::piped()).spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(secret.as_bytes()).await?;
-            drop(stdin);
-        }
-        let output = tokio::time::timeout(ACTION_TIMEOUT, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(ACTION_TIMEOUT.as_secs()))??;
         let kind = crate::telemetry::CallKind::Command;
+        // Writing the secret and waiting for the result share one timeout; a stuck engine is killed.
+        let output = match command(&self.exe, &args).stdin(Stdio::piped()).spawn() {
+            Ok(child) => cli::finish(child, ACTION_TIMEOUT, Some(secret.as_bytes())).await,
+            Err(e) => Err(e.into()),
+        };
+        let output = match output {
+            Ok(output) => output,
+            Err(e) => {
+                crate::telemetry::process(kind, &self.exe, &args, started, Err(&e));
+                return Err(e);
+            }
+        };
         if output.status.success() {
             crate::telemetry::process(kind, &self.exe, &args, started, Ok(output.status.code()));
-        } else {
-            let failure = command_error(&String::from_utf8_lossy(&output.stderr), &String::from_utf8_lossy(&output.stdout));
-            crate::telemetry::process(kind, &self.exe, &args, started, Err(&failure));
-        }
-        if output.status.success() {
             Ok(server)
         } else {
             let err = command_error(&String::from_utf8_lossy(&output.stderr), &String::from_utf8_lossy(&output.stdout));
+            crate::telemetry::process(kind, &self.exe, &args, started, Err(&err));
             let text = err.to_string().to_lowercase();
             Err(if text.contains("unauthorized") || text.contains("incorrect") || text.contains("denied") || text.contains("401") {
                 EngineError::InvalidInput(format!("{server} didn't accept that username and password or token."))

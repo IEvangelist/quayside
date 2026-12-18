@@ -650,10 +650,8 @@ pub fn strings(items: &[&str]) -> Vec<String> {
 /// Reads newline-delimited JSON objects, or a single JSON array, into a list of objects.
 pub(crate) fn json_records(out: &str) -> Vec<serde_json::Map<String, Value>> {
     let trimmed = out.trim();
-    if trimmed.starts_with('[') {
-        if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(trimmed) {
-            return items.into_iter().filter_map(|v| v.as_object().cloned()).collect();
-        }
+    if trimmed.starts_with('[') && let Ok(Value::Array(items)) = serde_json::from_str::<Value>(trimmed) {
+        return items.into_iter().filter_map(|v| v.as_object().cloned()).collect();
     }
     trimmed.lines().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).filter_map(|v| v.as_object().cloned()).collect()
 }

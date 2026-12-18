@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useEngine } from "../lib/engine";
+import { readString, writeString } from "../lib/storage";
 import { BrandMark } from "./art";
 
 let versionPromise: Promise<string> | null = null;
@@ -27,7 +28,7 @@ export function Splash() {
   const version = useAppVersion();
   const queryClient = useQueryClient();
   const kind = active?.kind;
-  const name = engines.find((e) => e.kind === kind)?.displayName ?? localStorage.getItem(LAST_ENGINE);
+  const name = engines.find((e) => e.kind === kind)?.displayName ?? readString(LAST_ENGINE);
   const fetchingContainers = useIsFetching({ queryKey: [kind, "containers"] });
   const [stage, setStage] = useState<"engines" | "data" | "done">("engines");
   const [gone, setGone] = useState(false);
@@ -38,7 +39,7 @@ export function Splash() {
   }, [phase, active]);
 
   useEffect(() => {
-    if (kind && name) localStorage.setItem(LAST_ENGINE, name);
+    if (kind && name) writeString(LAST_ENGINE, name);
   }, [kind, name]);
 
   useEffect(() => {

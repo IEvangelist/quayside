@@ -99,10 +99,8 @@ fn wslc_disk_file() -> Option<DiskFile> {
     let mut best: Option<(PathBuf, u64)> = None;
     for entry in std::fs::read_dir(&sessions).ok()?.flatten() {
         let file = entry.path().join("storage.vhdx");
-        if let Ok(meta) = std::fs::metadata(&file) {
-            if best.as_ref().is_none_or(|(_, size)| meta.len() > *size) {
-                best = Some((file, meta.len()));
-            }
+        if let Ok(meta) = std::fs::metadata(&file) && best.as_ref().is_none_or(|(_, size)| meta.len() > *size) {
+            best = Some((file, meta.len()));
         }
     }
     best.map(|(path, size_bytes)| DiskFile { path: display(&path), size_bytes })

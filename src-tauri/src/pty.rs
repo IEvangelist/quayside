@@ -72,6 +72,7 @@ pub async fn stream_pty<F>(exe: &Path, args: &[String], cancel: CancellationToke
 where
     F: FnMut(String),
 {
+    let _live = crate::streams::live();
     let started = crate::telemetry::start();
     let result = stream_pty_untimed(exe, args, cancel, on_line).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));

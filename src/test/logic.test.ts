@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeLogLines } from "../components/LogViewer";
 import { statusText } from "../components/status";
-import { layerFill, pullFraction } from "../lib/activity";
+import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { LogLine, PullProgress } from "../lib/api";
@@ -16,6 +18,9 @@ import { sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
 import { validateReference } from "../lib/ui";
+import { readJson, readString, writeJson, writeString } from "../lib/storage";
+import { sanitizePreferences } from "../lib/preferences";
+import { crashReport, ErrorBoundary, type FallbackProps } from "../components/ErrorBoundary";
 
 const line = (timestamp: string, text: string, stream: LogLine["stream"] = "stdout"): LogLine => ({ timestamp, text, stream });
 
@@ -348,5 +353,103 @@ describe("graph export", () => {
   it("keeps file names legal on Windows", () => {
     expect(fileStem("a/b:c")).toBe("a-b-c");
     expect(fileStem("...")).toBe("graph");
+  });
+});
+
+describe("storage", () => {
+  const store = new Map<string, string>();
+  beforeEach(() => {
+    store.clear();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("falls back when what's stored is corrupt or the wrong shape", () => {
+    store.set("k", "{not json");
+    expect(readJson("k", { a: 1 })).toEqual({ a: 1 });
+    store.set("k", "[1, 2]");
+    expect(readJson("k", { a: 1 })).toEqual({ a: 1 });
+    store.set("k", '"text"');
+    expect(readJson<string[]>("k", [])).toEqual([]);
+    store.set("k", '{"a": 2}');
+    expect(readJson("k", { a: 1 })).toEqual({ a: 2 });
+    expect(readJson("k", { a: 1 }, () => false)).toEqual({ a: 1 });
+  });
+
+  it("never throws when storage is blocked or full", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new DOMException("denied", "SecurityError");
+      },
+      setItem: () => {
+        throw new DOMException("full", "QuotaExceededError");
+      },
+    });
+    expect(readJson("k", 5)).toBe(5);
+    expect(readString("k")).toBeNull();
+    expect(writeJson("k", { a: 1 })).toBe(false);
+    expect(writeString("k", "v")).toBe(false);
+  });
+});
+
+describe("sanitizePreferences", () => {
+  it("keeps known settings of the right kind and clamps the log cap", () => {
+    expect(sanitizePreferences({ theme: "dark", palette: "nope", textScale: "110", logWrap: false, logMaxLines: 5, toString: 1, extra: true })).toEqual({
+      theme: "dark",
+      logWrap: false,
+      logMaxLines: 1_000,
+    });
+  });
+
+  it("ignores anything that isn't an object", () => {
+    expect(sanitizePreferences(null)).toEqual({});
+    expect(sanitizePreferences(["dark"])).toEqual({});
+  });
+});
+
+describe("capJobs", () => {
+  const job = (id: string, status: Job["status"], endedAt?: number): Job => ({ id, kind: "task", title: id, engine: "docker", status, output: [], startedAt: 0, endedAt });
+
+  it("drops the finished jobs that ended longest ago and keeps every running one", () => {
+    const list = [job("r1", "running"), job("f3", "succeeded", 3), job("r2", "running"), job("f1", "failed", 1), job("f2", "cancelled", 2)];
+    expect(capJobs(list, 2).map((j) => j.id)).toEqual(["r1", "f3", "r2", "f2"]);
+    expect(capJobs(list, 3)).toBe(list);
+  });
+});
+
+describe("ErrorBoundary", () => {
+  const fallback = ({ error }: FallbackProps) => createElement("p", null, `Fell back: ${error.message}`);
+  const html = (b: ErrorBoundary) => renderToStaticMarkup(createElement(Fragment, null, b.render()));
+  const crashed = () => {
+    const b = new ErrorBoundary({ scope: "view", resetKey: "/b", fallback, children: createElement("span", null, "content") });
+    vi.spyOn(b, "setState").mockImplementation((s) => void Object.assign(b.state, s));
+    b.state = { ...b.state, ...ErrorBoundary.getDerivedStateFromError("boom") };
+    return b;
+  };
+
+  it("shows the fallback in place of children that threw", () => {
+    expect(html(crashed())).toBe("<p>Fell back: boom</p>");
+  });
+
+  it("tries again on reset, or when the route changes after a crash", () => {
+    const reset = crashed();
+    reset.reset();
+    expect(html(reset)).toBe("<span>content</span>");
+
+    const moved = crashed();
+    // The update that navigated here is the one that threw, so it keeps the fallback.
+    moved.componentDidUpdate({ ...moved.props, resetKey: "/a" }, { error: null, componentStack: null });
+    expect(moved.state.error).not.toBeNull();
+    moved.componentDidUpdate({ ...moved.props, resetKey: "/a" }, { ...moved.state });
+    expect(moved.state.error).toBeNull();
+  });
+
+  it("copies the version, route and stack", () => {
+    const error = new Error("boom");
+    const report = crashReport(error, "\n    at Page", "0.1.1", "/containers");
+    expect(report).toContain("Quayside 0.1.1");
+    expect(report).toContain("Route: /containers");
+    expect(report).toContain("Error: boom");
+    expect(report).toContain("Component stack:\n    at Page");
   });
 });

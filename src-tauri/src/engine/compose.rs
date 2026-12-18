@@ -343,7 +343,7 @@ fn strings(v: &Yaml) -> Vec<String> {
 fn command(v: Option<&Yaml>) -> EngineResult<Option<Vec<String>>> {
     Ok(match v {
         None => None,
-        Some(Yaml::Sequence(_)) => Some(strings(v.unwrap())),
+        Some(seq @ Yaml::Sequence(_)) => Some(strings(seq)),
         Some(other) => scalar(other).map(|s| split_command(&s)).transpose()?,
     })
 }
@@ -549,10 +549,8 @@ fn healthcheck(v: Option<&Yaml>) -> Option<Healthcheck> {
 
 fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, warnings: &mut Vec<String>) -> EngineResult<Service> {
     for (key, _) in map {
-        if let Some(key) = key.as_str() {
-            if !SUPPORTED.contains(&key) {
-                warnings.push(format!("{name}: Quayside doesn't apply “{key}” yet, so it's ignored."));
-            }
+        if let Some(key) = key.as_str() && !SUPPORTED.contains(&key) {
+            warnings.push(format!("{name}: Quayside doesn't apply “{key}” yet, so it's ignored."));
         }
     }
     let build = match get(map, "build") {
@@ -598,11 +596,9 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
 
     let (mut cpus, mut memory) = (None, None);
     if let Some(Yaml::Mapping(deploy)) = get(map, "deploy") {
-        if let Some(Yaml::Mapping(resources)) = get(deploy, "resources") {
-            if let Some(Yaml::Mapping(limits)) = get(resources, "limits") {
-                cpus = text(limits, "cpus");
-                memory = text(limits, "memory");
-            }
+        if let Some(Yaml::Mapping(resources)) = get(deploy, "resources") && let Some(Yaml::Mapping(limits)) = get(resources, "limits") {
+            cpus = text(limits, "cpus");
+            memory = text(limits, "memory");
         }
         for (key, _) in deploy {
             if key.as_str().is_some_and(|k| k != "resources") {
@@ -613,10 +609,8 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
     }
 
     let restart = text(map, "restart").map(|r| r.split(':').next().unwrap_or("no").to_string());
-    if let Some(r) = &restart {
-        if !matches!(r.as_str(), "no" | "always" | "on-failure" | "unless-stopped") {
-            return Err(invalid(format!("The {name} service's restart policy “{r}” isn't one Compose knows.")));
-        }
+    if let Some(r) = &restart && !matches!(r.as_str(), "no" | "always" | "on-failure" | "unless-stopped") {
+        return Err(invalid(format!("The {name} service's restart policy “{r}” isn't one Compose knows.")));
     }
 
     Ok(Service {
@@ -681,10 +675,8 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
     let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
     let mut warnings = Vec::new();
     for (key, _) in &root {
-        if let Some(key) = key.as_str() {
-            if !matches!(key, "name" | "services" | "networks" | "volumes" | "version") && !key.starts_with("x-") {
-                warnings.push(format!("Quayside doesn't apply the top-level “{key}” section yet."));
-            }
+        if let Some(key) = key.as_str() && !matches!(key, "name" | "services" | "networks" | "volumes" | "version") && !key.starts_with("x-") {
+            warnings.push(format!("Quayside doesn't apply the top-level “{key}” section yet."));
         }
     }
 
@@ -737,10 +729,8 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
         .collect();
     for service in &services {
         for m in service.mounts.iter().filter(|m| m.kind == MountKind::Volume) {
-            if let Some(source) = &m.source {
-                if !volumes.iter().any(|v| &v.key == source) {
-                    return Err(invalid(format!("The {} service mounts the {source} volume, which isn't defined under volumes:.", service.name)));
-                }
+            if let Some(source) = &m.source && !volumes.iter().any(|v| &v.key == source) {
+                return Err(invalid(format!("The {} service mounts the {source} volume, which isn't defined under volumes:.", service.name)));
             }
         }
     }

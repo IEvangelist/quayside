@@ -419,7 +419,7 @@ export function ExploreRepoPage() {
           }
           actions={
             <>
-              {r?.url && (
+              {r?.url && /^https?:\/\//.test(r.url) && (
                 <Button variant="quiet" icon={ExternalLink} onPress={() => void openUrl(r.url!)}>
                   View on {registry.label}
                 </Button>

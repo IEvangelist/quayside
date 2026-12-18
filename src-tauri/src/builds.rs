@@ -4,18 +4,21 @@
 
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{
-    build::{BuildProgress, BuildSpec, now_ms},
-    error::{EngineError, EngineResult},
-    model::EngineKind,
-    parse::strip_ansi,
+use crate::{
+    engine::{
+        build::{BuildProgress, BuildSpec, now_ms},
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+        parse::strip_ansi,
+    },
+    persist,
 };
 
 pub const MAX_BUILDS: usize = 100;
@@ -62,15 +65,15 @@ fn checked(id: &str) -> EngineResult<&str> {
     }
 }
 
-fn save(data_dir: &Path, record: &BuildRecord) {
-    let folder = dir(data_dir);
-    let _ = fs::create_dir_all(&folder);
-    if let Ok(json) = serde_json::to_vec(record) {
-        // Write then rename, so a reader never sees half a record.
-        let tmp = folder.join(format!("{}.json.tmp", record.id));
-        if fs::write(&tmp, json).is_ok() {
-            let _ = fs::rename(&tmp, folder.join(format!("{}.json", record.id)));
-        }
+fn save(data_dir: &Path, record: &BuildRecord) -> std::io::Result<()> {
+    let json = serde_json::to_vec(record).map_err(std::io::Error::other)?;
+    persist::write_atomic(&dir(data_dir).join(format!("{}.json", record.id)), &json)
+}
+
+/// Saves a record whose build has already happened; a failure can only be logged.
+fn save_logged(data_dir: &Path, record: &BuildRecord) {
+    if let Err(e) = save(data_dir, record) {
+        crate::telemetry::warn("save build", &record.id, &format!("Couldn't save the build record: {e}"));
     }
 }
 
@@ -99,7 +102,7 @@ impl BuildLog {
             error: None,
             log_bytes: 0,
         };
-        save(data_dir, &record);
+        save(data_dir, &record).map_err(|e| EngineError::Io(format!("Couldn't record this build: {e}")))?;
         prune(data_dir);
         Ok(Self { data_dir: data_dir.to_path_buf(), record, log, last_save: Instant::now() })
     }
@@ -122,7 +125,7 @@ impl BuildLog {
         self.record.progress = progress.clone();
         if self.last_save.elapsed() >= SAVE_EVERY {
             self.last_save = Instant::now();
-            save(&self.data_dir, &self.record);
+            save_logged(&self.data_dir, &self.record);
         }
     }
 
@@ -134,15 +137,13 @@ impl BuildLog {
             Err(EngineError::Cancelled) => BuildStatus::Cancelled,
             Err(_) => BuildStatus::Failed,
         };
-        if let Err(e) = result {
-            if !matches!(e, EngineError::Cancelled) {
-                self.record.error = progress.error.clone().or_else(|| Some(e.to_string()));
-            }
+        if let Err(e) = result && !matches!(e, EngineError::Cancelled) {
+            self.record.error = progress.error.clone().or_else(|| Some(e.to_string()));
         }
         if let Some(file) = self.log.as_mut() {
             let _ = file.flush();
         }
-        save(&self.data_dir, &self.record);
+        save_logged(&self.data_dir, &self.record);
     }
 }
 
@@ -150,11 +151,11 @@ fn read_all(data_dir: &Path) -> Vec<BuildRecord> {
     let Ok(entries) = fs::read_dir(dir(data_dir)) else { return Vec::new() };
     let mut records: Vec<BuildRecord> = entries
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-        .filter_map(|e| fs::read(e.path()).ok())
-        .filter_map(|bytes| serde_json::from_slice(&bytes).ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| persist::load_json(&p))
         .collect();
-    records.sort_by(|a, b| b.started_ms.cmp(&a.started_ms));
+    records.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
     records
 }
 
@@ -165,19 +166,19 @@ pub fn list(data_dir: &Path, engine: Option<EngineKind>, is_live: impl Fn(&str) 
     for r in records.iter_mut().filter(|r| r.status == BuildStatus::Running && !is_live(&r.id)) {
         r.status = BuildStatus::Interrupted;
         r.finished_ms.get_or_insert(r.started_ms);
-        save(data_dir, r);
+        save_logged(data_dir, r);
     }
     records
 }
 
 pub fn get(data_dir: &Path, id: &str, is_live: impl Fn(&str) -> bool) -> EngineResult<BuildRecord> {
     let id = checked(id)?;
-    let bytes = fs::read(dir(data_dir).join(format!("{id}.json"))).map_err(|_| EngineError::InvalidInput("This build is no longer in the history.".into()))?;
-    let mut record: BuildRecord = serde_json::from_slice(&bytes).map_err(|e| EngineError::Io(e.to_string()))?;
+    let mut record: BuildRecord =
+        persist::load_json(&dir(data_dir).join(format!("{id}.json"))).ok_or_else(|| EngineError::InvalidInput("This build is no longer in the history.".into()))?;
     if record.status == BuildStatus::Running && !is_live(id) {
         record.status = BuildStatus::Interrupted;
         record.finished_ms.get_or_insert(record.started_ms);
-        save(data_dir, &record);
+        save_logged(data_dir, &record);
     }
     Ok(record)
 }
@@ -207,6 +208,14 @@ pub struct Dockerfile {
 
 const MAX_DOCKERFILE_BYTES: u64 = 1 << 20;
 
+/// Reads a Dockerfile through one handle, so it can't grow between a size check and the read.
+/// `None` means it's larger than `MAX_DOCKERFILE_BYTES`.
+fn read_dockerfile(path: &Path) -> EngineResult<Option<String>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path).and_then(|f| f.take(MAX_DOCKERFILE_BYTES + 1).read_to_end(&mut bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
+    Ok((bytes.len() as u64 <= MAX_DOCKERFILE_BYTES).then(|| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
 /// The Dockerfile a build used, read from the host. Only files named by a recorded build are
 /// readable, so this can't be used to read anything else on disk.
 pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
@@ -219,11 +228,7 @@ pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
         None => ["Dockerfile", "Containerfile", "dockerfile"].iter().map(|n| context.join(n)).collect(),
     };
     let path = candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| EngineError::InvalidInput("The Dockerfile is no longer where this build found it.".into()))?;
-    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    if size > MAX_DOCKERFILE_BYTES {
-        return Err(EngineError::InvalidInput("This Dockerfile is too large to show here.".into()));
-    }
-    let text = fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| EngineError::Io(e.to_string()))?;
+    let text = read_dockerfile(&path)?.ok_or_else(|| EngineError::InvalidInput("This Dockerfile is too large to show here.".into()))?;
     Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text })
 }
 
@@ -262,10 +267,8 @@ pub fn parse_dockerfile(text: &str) -> DockerfileInfo {
             "FROM" => {
                 info.from_count += 1;
                 let rest: Vec<&str> = words.filter(|w| !w.starts_with("--")).collect();
-                if let [_, as_kw, name, ..] = rest.as_slice() {
-                    if as_kw.eq_ignore_ascii_case("as") && !info.stages.iter().any(|s| s == name) {
-                        info.stages.push((*name).to_string());
-                    }
+                if let [_, as_kw, name, ..] = rest.as_slice() && as_kw.eq_ignore_ascii_case("as") && !info.stages.iter().any(|s| s == name) {
+                    info.stages.push((*name).to_string());
                 }
             }
             "ARG" => {
@@ -299,10 +302,7 @@ const DOCKERFILE_NAMES: [&str; 3] = ["Dockerfile", "Containerfile", "dockerfile"
 
 pub fn resolve_drop(path: &Path) -> EngineResult<DropTarget> {
     let read = |file: &Path| -> EngineResult<String> {
-        if fs::metadata(file).map(|m| m.len()).unwrap_or(0) > MAX_DOCKERFILE_BYTES {
-            return Err(EngineError::InvalidInput("That file is too large to be a Dockerfile.".into()));
-        }
-        fs::read(file).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| EngineError::Io(e.to_string()))
+        read_dockerfile(file)?.ok_or_else(|| EngineError::InvalidInput("That file is too large to be a Dockerfile.".into()))
     };
     if path.is_dir() {
         let file = DOCKERFILE_NAMES
@@ -431,6 +431,9 @@ mod tests {
         let empty = data.join("empty");
         fs::create_dir_all(&empty).unwrap();
         assert!(resolve_drop(&empty).is_err());
+        let huge = data.join("Huge.Dockerfile");
+        fs::write(&huge, vec![b'#'; MAX_DOCKERFILE_BYTES as usize + 1]).unwrap();
+        assert!(matches!(resolve_drop(&huge), Err(EngineError::InvalidInput(m)) if m.contains("too large")));
         let _ = fs::remove_dir_all(&data);
     }
 

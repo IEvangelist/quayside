@@ -1990,6 +1990,11 @@ a.port:hover {
   text-align: start;
 }
 
+.crash-details,
+.crash-details > .detail-block {
+  margin-top: var(--s2);
+}
+
 .skeleton {
   display: block;
   height: 0.75rem;
@@ -8634,7 +8639,8 @@ a.graph-node[data-hovered] {
   gap: var(--s5);
   padding: var(--s5);
   border-bottom: var(--hairline) solid var(--line);
-  border-radius: var(--r3) var(--r3) 0 0;
+  /* Inside the card's border, so the inner radius: the wash must not paint over the corner. */
+  border-radius: calc(var(--r3) - var(--hairline)) calc(var(--r3) - var(--hairline)) 0 0;
   background:
     radial-gradient(80% 140% at 0% 0%, color-mix(in oklab, var(--accent), transparent 86%), transparent 65%),
     radial-gradient(60% 120% at 100% 100%, var(--glow-brand), transparent 70%);

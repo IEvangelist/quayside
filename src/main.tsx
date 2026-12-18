@@ -11,7 +11,11 @@ import { ContextMenuProvider } from "./lib/contextMenu";
 import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
 import { UpdateDialog } from "./components/UpdateDialog";
+import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
+import { reportUncaughtErrors } from "./lib/diagnostics";
 import "./styles/app.css";
+
+reportUncaughtErrors();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,23 +48,25 @@ function EngineWithNotifications({ children }: { children: React.ReactNode }) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <PreferencesProvider>
-      <QueryClientProvider client={queryClient}>
-        <HashRouter>
-          <ActivityProvider>
-            <EngineWithNotifications>
-              <UpdatesProvider>
-                <UiProvider>
-                  <ContextMenuProvider>
-                    <App />
-                    <UpdateDialog />
-                  </ContextMenuProvider>
-                </UiProvider>
-              </UpdatesProvider>
-            </EngineWithNotifications>
-          </ActivityProvider>
-        </HashRouter>
-      </QueryClientProvider>
-    </PreferencesProvider>
+    <ErrorBoundary scope="app" fallback={(props) => <AppCrash {...props} />}>
+      <PreferencesProvider>
+        <QueryClientProvider client={queryClient}>
+          <HashRouter>
+            <ActivityProvider>
+              <EngineWithNotifications>
+                <UpdatesProvider>
+                  <UiProvider>
+                    <ContextMenuProvider>
+                      <App />
+                      <UpdateDialog />
+                    </ContextMenuProvider>
+                  </UiProvider>
+                </UpdatesProvider>
+              </EngineWithNotifications>
+            </ActivityProvider>
+          </HashRouter>
+        </QueryClientProvider>
+      </PreferencesProvider>
+    </ErrorBoundary>
   </React.StrictMode>,
 );

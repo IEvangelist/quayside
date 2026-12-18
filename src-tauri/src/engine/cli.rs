@@ -1,15 +1,25 @@
 use std::{
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{ExitStatus, Stdio},
     time::Duration,
 };
 
-use tokio::process::Command;
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
+    process::{Child, Command},
+};
 
 use super::error::{EngineError, EngineResult};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// The most a command may print to stdout. Listings, inspects and file previews are far smaller.
+pub const MAX_STDOUT_BYTES: usize = 64 << 20;
+/// Only the end of stderr is kept: that's where the error is.
+const STDERR_TAIL_BYTES: usize = 64 << 10;
+/// How long to wait for a killed process to be reaped.
+const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Builds a child process that never shows a console window and dies with its owner.
 pub fn command(exe: &Path, args: &[String]) -> Command {
@@ -38,9 +48,77 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
     result.map(|(captured, _)| captured)
 }
 
+pub struct Output {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub status: ExitStatus,
+}
+
+/// Feeds `input` to a spawned child's stdin (when piped), then collects its output, all within
+/// `timeout`. Stdout is capped at `MAX_STDOUT_BYTES` and stderr keeps its tail. On a timeout or
+/// an oversized output the child is killed and reaped.
+pub async fn finish(child: Child, timeout: Duration, input: Option<&[u8]>) -> EngineResult<Output> {
+    finish_capped(child, timeout, input, MAX_STDOUT_BYTES).await
+}
+
+async fn finish_capped(mut child: Child, timeout: Duration, input: Option<&[u8]>, stdout_cap: usize) -> EngineResult<Output> {
+    let (stdout, stderr, stdin) = (child.stdout.take(), child.stderr.take(), child.stdin.take());
+    let work = async {
+        let write = async {
+            if let (Some(mut pipe), Some(bytes)) = (stdin, input) {
+                // A process that exits without reading its input reports that through its exit code.
+                let _ = pipe.write_all(bytes).await;
+            }
+            Ok::<(), EngineError>(())
+        };
+        let (stdout, stderr, ()) = tokio::try_join!(read_capped(stdout, stdout_cap), read_tail(stderr, STDERR_TAIL_BYTES), write)?;
+        let status = child.wait().await?;
+        Ok::<_, EngineError>(Output { stdout, stderr, status })
+    };
+    let result = match tokio::time::timeout(timeout, work).await {
+        Ok(result) => result,
+        Err(_) => Err(EngineError::Timeout(timeout.as_secs())),
+    };
+    if result.is_err() {
+        let _ = tokio::time::timeout(REAP_TIMEOUT, child.kill()).await;
+    }
+    result
+}
+
+async fn read_capped(pipe: Option<impl AsyncRead + Unpin>, cap: usize) -> EngineResult<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(pipe) = pipe {
+        // One byte past the cap tells "exactly at the cap" from "over it".
+        pipe.take(cap as u64 + 1).read_to_end(&mut bytes).await?;
+    }
+    if bytes.len() > cap {
+        return Err(EngineError::Io(format!("The command printed more than {} MB, so Quayside stopped it.", cap.div_ceil(1 << 20))));
+    }
+    Ok(bytes)
+}
+
+async fn read_tail(pipe: Option<impl AsyncRead + Unpin>, keep: usize) -> EngineResult<Vec<u8>> {
+    let mut tail = Vec::new();
+    let Some(mut pipe) = pipe else { return Ok(tail) };
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = pipe.read(&mut chunk).await?;
+        if n == 0 {
+            break;
+        }
+        tail.extend_from_slice(&chunk[..n]);
+        if tail.len() > keep * 2 {
+            tail.drain(..tail.len() - keep);
+        }
+    }
+    if tail.len() > keep {
+        tail.drain(..tail.len() - keep);
+    }
+    Ok(tail)
+}
+
 async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
-    let child = command(exe, args).spawn()?;
-    let output = tokio::time::timeout(timeout, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
+    let output = finish(command(exe, args).spawn()?, timeout, None).await?;
     Ok((
         Captured {
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -55,8 +133,7 @@ async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> Engi
 pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Vec<u8>> {
     let started = crate::telemetry::start();
     let result = async {
-        let child = command(exe, args).spawn()?;
-        let output = tokio::time::timeout(timeout, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(timeout.as_secs()))??;
+        let output = finish(command(exe, args).spawn()?, timeout, None).await?;
         if output.status.success() { Ok((output.stdout, output.status.code())) } else { Err(command_error(&String::from_utf8_lossy(&output.stderr), "")) }
     }
     .await;
@@ -111,14 +188,12 @@ fn plain_error(line: &str) -> String {
     if line.contains("not in the correct state to perform the requested operation") || line.contains("ERROR_INVALID_STATE") {
         return STUCK_SESSION.to_string();
     }
-    if let Some(rest) = line.split("exec: \"").nth(1) {
-        if let Some((command, tail)) = rest.split_once('"') {
-            if tail.contains("not found") {
-                return format!("The command \"{command}\" wasn't found in the image.");
-            }
-            if tail.contains("permission denied") {
-                return format!("The command \"{command}\" isn't executable in the image.");
-            }
+    if let Some(rest) = line.split("exec: \"").nth(1) && let Some((command, tail)) = rest.split_once('"') {
+        if tail.contains("not found") {
+            return format!("The command \"{command}\" wasn't found in the image.");
+        }
+        if tail.contains("permission denied") {
+            return format!("The command \"{command}\" isn't executable in the image.");
         }
     }
     let line = line.trim_end_matches(": unknown");
@@ -165,6 +240,30 @@ pub fn operand(value: &str, what: &str) -> EngineResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shell(script: &str) -> Command {
+        #[cfg(windows)]
+        let (exe, args) = ("cmd", vec!["/C".to_string(), script.to_string()]);
+        #[cfg(not(windows))]
+        let (exe, args) = ("sh", vec!["-c".to_string(), script.to_string()]);
+        command(Path::new(exe), &args)
+    }
+
+    #[tokio::test]
+    async fn output_past_the_cap_stops_the_command() {
+        let child = shell("echo 0123456789012345678901234567890123456789").spawn().unwrap();
+        let result = finish_capped(child, Duration::from_secs(30), None, 16).await;
+        assert!(matches!(result, Err(EngineError::Io(m)) if m.contains("more than")));
+        let child = shell("echo hi").spawn().unwrap();
+        let output = finish_capped(child, Duration::from_secs(30), None, 16).await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hi");
+    }
+
+    #[tokio::test]
+    async fn stderr_keeps_only_its_tail() {
+        let tail = read_tail(Some(&b"0123456789"[..]), 4).await.unwrap();
+        assert_eq!(tail, b"6789");
+    }
 
     #[test]
     fn operands_reject_flag_injection() {

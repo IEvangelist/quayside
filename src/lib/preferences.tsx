@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
+import { isRecord, readJson, writeJson } from "./storage";
 
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
@@ -105,6 +106,38 @@ export const palettes: { id: Palette; label: string; hint: string }[] = [
 
 const STORAGE_KEY = "quayside.preferences.v1";
 
+/** Settings that only make sense as one of a few values; anything else would leave the UI unstyled. */
+const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
+  theme: ["system", "light", "dark"],
+  palette: palettes.map((p) => p.id),
+  accent: accents.map((a) => a.id),
+  accentReach: ["subtle", "tinted", "vivid"],
+  density: ["comfortable", "compact"],
+  motion: ["system", "reduced"],
+  textScale: [90, 100, 110, 120],
+  scanner: ["trivy", "grype"],
+  updateMode: ["auto", "notify", "manual"],
+  updateChannel: ["stable", "preview"],
+};
+
+/**
+ * Keeps only settings Quayside knows, with values of the right kind, so a copy from an older
+ * version or a hand-edited import can't break the app. Anything dropped keeps its default.
+ */
+export function sanitizePreferences(raw: unknown): Partial<Preferences> {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, unknown> = {};
+  for (const [key, fallback] of Object.entries(defaultPreferences)) {
+    const value = raw[key];
+    if (typeof value !== typeof fallback || (typeof value === "number" && !Number.isFinite(value))) continue;
+    const choices = CHOICES[key as keyof Preferences];
+    if (choices && !choices.includes(value)) continue;
+    out[key] = value;
+  }
+  if (typeof out.logMaxLines === "number") out.logMaxLines = Math.min(LOG_LINE_LIMITS.max, Math.max(LOG_LINE_LIMITS.min, Math.round(out.logMaxLines)));
+  return out as Partial<Preferences>;
+}
+
 /** Applies the appearance preferences to the document; boot.js mirrors this before first paint. */
 export function applyAppearance(p: Preferences) {
   const root = document.documentElement;
@@ -127,12 +160,7 @@ export function applyAppearance(p: Preferences) {
 }
 
 function load(): Preferences {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultPreferences, ...(JSON.parse(raw) as Partial<Preferences>) } : defaultPreferences;
-  } catch {
-    return defaultPreferences;
-  }
+  return { ...defaultPreferences, ...sanitizePreferences(readJson<unknown>(STORAGE_KEY, null)) };
 }
 
 interface PreferencesContextValue {
@@ -148,7 +176,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState<Preferences>(load);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    writeJson(STORAGE_KEY, preferences);
     applyAppearance(preferences);
   }, [preferences]);
 
@@ -164,8 +192,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     [],
   );
   const replace = useCallback((next: Partial<Preferences>) => {
-    const known = Object.fromEntries(Object.entries(next).filter(([k]) => k in defaultPreferences));
-    setPreferences({ ...defaultPreferences, ...known });
+    setPreferences({ ...defaultPreferences, ...sanitizePreferences(next) });
   }, []);
 
   const value = useMemo(() => ({ preferences, update, reset, replace }), [preferences, update, reset, replace]);

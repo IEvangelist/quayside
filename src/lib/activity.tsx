@@ -80,6 +80,15 @@ const ActivityContext = createContext<ActivityContextValue | null>(null);
 
 const MAX_OUTPUT_LINES = 200;
 const MAX_NOTICES = 100;
+const MAX_FINISHED_JOBS = 200;
+
+/** Running jobs always stay; past the cap, the finished jobs that ended longest ago drop off. */
+export function capJobs(list: Job[], max = MAX_FINISHED_JOBS): Job[] {
+  const finished = list.filter((j) => j.status !== "running");
+  if (finished.length <= max) return list;
+  const keep = new Set(finished.sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)).slice(0, max));
+  return list.filter((j) => j.status === "running" || keep.has(j));
+}
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -90,6 +99,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<Notice[]>([]);
   const recent = useRef(new Map<string, number>());
 
+  const addJob = useCallback((job: Job) => setJobs((list) => capJobs([job, ...list])), []);
+
   const patchJob = useCallback((id: string, patch: Partial<Job> | ((job: Job) => Partial<Job>)) => {
     setJobs((list) => list.map((job) => (job.id === id ? { ...job, ...(typeof patch === "function" ? patch(job) : patch) } : job)));
   }, []);
@@ -98,6 +109,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     const key = `${content.title}\u0000${content.description ?? ""}`;
     const now = Date.now();
     if (now - (recent.current.get(key) ?? 0) < 2000) return;
+    for (const [seen, at] of recent.current) if (now - at >= 2000) recent.current.delete(seen);
     recent.current.set(key, now);
 
     setNotices((list) =>
@@ -126,10 +138,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (kind: "pull" | "push", engine: EngineKind, reference: string) => {
       const id = crypto.randomUUID();
       const verb = kind === "pull" ? "Pull" : "Push";
-      setJobs((list) => [
-        { id, kind, title: `${verb} ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } },
-        ...list,
-      ]);
+      addJob({ id, kind, title: `${verb} ${reference}`, engine, status: "running", output: [], startedAt: Date.now(), progress: { layers: [], message: null } });
       (kind === "pull" ? api.pull : api.push)(engine, reference, id, (progress) => patchJob(id, { progress }))
         .then(() => {
           finish(id, "succeeded");
@@ -163,7 +172,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           );
         });
     },
-    [finish, notify, patchJob, queryClient],
+    [addJob, finish, notify, patchJob, queryClient],
   );
   const pull = useCallback((engine: EngineKind, reference: string) => transfer("pull", engine, reference), [transfer]);
   const push = useCallback((engine: EngineKind, reference: string) => transfer("push", engine, reference), [transfer]);
@@ -172,10 +181,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (engine: EngineKind, spec: BuildSpec) => {
       const id = crypto.randomUUID();
       const name = spec.tags[0] || spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
-      setJobs((list) => [
-        { id, kind: "build", title: `Build ${name}`, engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } },
-        ...list,
-      ]);
+      addJob({ id, kind: "build", title: `Build ${name}`, engine, status: "running", output: [], startedAt: Date.now(), build: { steps: [], exporting: false, error: null } });
       const refreshHistory = () => void queryClient.invalidateQueries({ queryKey: ["builds"] });
       let listed = false;
       api
@@ -210,7 +216,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         });
       return id;
     },
-    [finish, notify, patchJob, queryClient],
+    [addJob, finish, notify, patchJob, queryClient],
   );
 
   const runTask = useCallback(
@@ -221,7 +227,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       done: { title: string; action?: ToastContent["action"]; invalidate?: string[] },
     ) => {
       const id = crypto.randomUUID();
-      setJobs((list) => [{ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() }, ...list]);
+      addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
       const onOutput = (line: string) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) }));
       (typeof start === "function" ? start(id, onOutput) : api.imageFileJob(engine, start, id, onOutput))
         .then(() => {
@@ -238,12 +244,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           notify({ tone: "danger", title: `${title} failed`, description: error.message }, "failure");
         });
     },
-    [finish, notify, patchJob, queryClient],
+    [addJob, finish, notify, patchJob, queryClient],
   );
   const prepare = useCallback(
     async (engine: EngineKind, title: string) => {
       const id = crypto.randomUUID();
-      setJobs((list) => [{ id, kind: "prepare", title, engine, status: "running", output: [], startedAt: Date.now() }, ...list]);
+      addJob({ id, kind: "prepare", title, engine, status: "running", output: [], startedAt: Date.now() });
       try {
         const info = await api.prepare(engine, id, (line) =>
           patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })),
@@ -262,7 +268,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [finish, notify, patchJob],
+    [addJob, finish, notify, patchJob],
   );
 
   const cancel = useCallback((id: string) => void api.cancelJob(id), []);

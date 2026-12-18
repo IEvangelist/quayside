@@ -187,10 +187,8 @@ pub fn strip_ansi(input: &str) -> String {
 
 /// Splits a leading RFC 3339 timestamp (as emitted by `logs --timestamps`) from a log line.
 pub fn split_log_timestamp(line: &str) -> (Option<String>, String) {
-    if let Some((first, rest)) = line.split_once(' ') {
-        if first.len() >= 20 && DateTime::parse_from_rfc3339(first).is_ok() {
-            return (Some(first.to_string()), rest.to_string());
-        }
+    if let Some((first, rest)) = line.split_once(' ') && first.len() >= 20 && DateTime::parse_from_rfc3339(first).is_ok() {
+        return (Some(first.to_string()), rest.to_string());
     }
     (None, line.to_string())
 }
@@ -268,12 +266,10 @@ pub fn apply_pull_line(progress: &mut PullProgress, raw: &str) -> bool {
     if let Some((id, status)) = line.split_once(": ") {
         let id = id.trim();
         let is_layer_id = id.len() >= 12 && id.chars().all(|c| c.is_ascii_hexdigit());
-        if is_layer_id {
-            if let Some(phase) = phase_for(status) {
-                let (cur, total) = if matches!(phase, LayerPhase::Downloading | LayerPhase::Extracting) { parse_byte_progress(status) } else { (None, None) };
-                upsert_layer(progress, id, phase, cur, total);
-                return true;
-            }
+        if is_layer_id && let Some(phase) = phase_for(status) {
+            let (cur, total) = if matches!(phase, LayerPhase::Downloading | LayerPhase::Extracting) { parse_byte_progress(status) } else { (None, None) };
+            upsert_layer(progress, id, phase, cur, total);
+            return true;
         }
     }
     progress.message = Some(line.to_string());

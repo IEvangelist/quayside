@@ -12,6 +12,7 @@ import { useActiveKind, useEngine } from "../lib/engine";
 import { formatBytes, formatDateTime, formatPercent, formatRelative, pluralize } from "../lib/format";
 import { matches, SelectCheckbox, SortableColumn, sortBy, TableFrame, useListState, useSelection } from "../lib/list";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { readJson, writeJson } from "../lib/storage";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
@@ -262,19 +263,15 @@ function ContainerTable({
 const EXPANDED_KEY = "quayside.composeCollapsed.v1";
 
 function useCollapsed() {
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "[]") as string[]);
-    } catch {
-      return new Set();
-    }
-  });
+  const [collapsed, setCollapsed] = useState<Set<string>>(
+    () => new Set(readJson<unknown[]>(EXPANDED_KEY, []).filter((p): p is string => typeof p === "string")),
+  );
   const toggle = (project: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(project)) next.delete(project);
       else next.add(project);
-      localStorage.setItem(EXPANDED_KEY, JSON.stringify([...next]));
+      writeJson(EXPANDED_KEY, [...next]);
       return next;
     });
   return { collapsed, toggle };

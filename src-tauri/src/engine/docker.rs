@@ -20,14 +20,12 @@ pub async fn detect() -> Detection {
     let kind = EngineKind::Docker;
     let mut fallback: Option<Detection> = None;
 
-    if let Some(exe) = cli::find_executable("docker", &[]) {
-        if let Some(state) = probe(&exe, &[]).await {
-            let detection = Detection { kind, exe: Some(exe), prefix: Vec::new(), state };
-            if detection.state.is_ready() {
-                return detection;
-            }
-            fallback = Some(detection);
+    if let Some(exe) = cli::find_executable("docker", &[]) && let Some(state) = probe(&exe, &[]).await {
+        let detection = Detection { kind, exe: Some(exe), prefix: Vec::new(), state };
+        if detection.state.is_ready() {
+            return detection;
         }
+        fallback = Some(detection);
     }
 
     if let Some(wsl) = cli::find_executable("wsl", &[r"C:\Windows\System32\wsl.exe"]) {

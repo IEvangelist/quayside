@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Eraser, Plug, Unplug } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ContainerState } from "../lib/api";
+import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { Button, EmptyState, PlayIcon } from "./ui";
 
@@ -57,6 +58,9 @@ export function ContainerTerminal({
   onStart: () => void;
 }) {
   const engine = useActiveKind();
+  const { notify } = useActivity();
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
   const host = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null);
@@ -90,13 +94,16 @@ export function ContainerTerminal({
       }
       if (e.ctrlKey && e.shiftKey && e.code === "KeyC") {
         const text = t.getSelection();
-        if (text) void navigator.clipboard.writeText(text);
+        if (text) void navigator.clipboard.writeText(text).catch(() => notifyRef.current({ tone: "danger", title: "Couldn't copy the selection" }, "info"));
         return false;
       }
       if (e.ctrlKey && e.shiftKey && e.code === "KeyV") {
-        void navigator.clipboard.readText().then((text) => {
-          if (text && sessionId.current) void api.terminalWrite(sessionId.current, text);
-        });
+        navigator.clipboard.readText().then(
+          (text) => {
+            if (text && sessionId.current) void api.terminalWrite(sessionId.current, text).catch(() => undefined);
+          },
+          () => notifyRef.current({ tone: "danger", title: "Couldn't paste", description: "Quayside couldn't read the clipboard." }, "info"),
+        );
         return false;
       }
       return true;

@@ -79,15 +79,13 @@ const STEP_OUTPUT_LINES: usize = 6;
 /// `process "/bin/sh -c make" did not complete successfully: exit code: 2` → a sentence.
 fn plain_failure(message: &str) -> String {
     let message = message.trim_start_matches("failed to solve:").trim();
-    if let Some(rest) = message.split("process \"").nth(1) {
-        if let Some((command, tail)) = rest.split_once("\" did not complete successfully") {
-            let command = command.trim_start_matches("/bin/sh -c ").trim().replace("\\\"", "\"");
-            let code = tail.rsplit(':').next().map(str::trim).filter(|c| c.chars().all(|ch| ch.is_ascii_digit()) && !c.is_empty());
-            return match code {
-                Some(code) => format!("The command \"{command}\" failed with exit code {code}."),
-                None => format!("The command \"{command}\" failed."),
-            };
-        }
+    if let Some(rest) = message.split("process \"").nth(1) && let Some((command, tail)) = rest.split_once("\" did not complete successfully") {
+        let command = command.trim_start_matches("/bin/sh -c ").trim().replace("\\\"", "\"");
+        let code = tail.rsplit(':').next().map(str::trim).filter(|c| c.chars().all(|ch| ch.is_ascii_digit()) && !c.is_empty());
+        return match code {
+            Some(code) => format!("The command \"{command}\" failed with exit code {code}."),
+            None => format!("The command \"{command}\" failed."),
+        };
     }
     message.to_string()
 }
@@ -202,11 +200,9 @@ impl BuildProgress {
         }
 
         // Podman: `STEP 2/3: RUN …`, `--> Using cache …`, `--> 1a2b3c`, `COMMIT name`.
-        if let Some(rest) = trimmed.strip_prefix("STEP ") {
-            if let Some((i, n, instruction)) = step_header(rest) {
-                self.start(i, n, instruction);
-                return true;
-            }
+        if let Some(rest) = trimmed.strip_prefix("STEP ") && let Some((i, n, instruction)) = step_header(rest) {
+            self.start(i, n, instruction);
+            return true;
         }
         if let Some(rest) = trimmed.strip_prefix("--> ") {
             self.finish_running(if rest.starts_with("Using cache") { StepStatus::Cached } else { StepStatus::Done });

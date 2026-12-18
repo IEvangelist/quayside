@@ -6,6 +6,7 @@ import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
+import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
 import { EngineSwitcher } from "./components/EngineSwitcher";
 import { canGoBack, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
@@ -263,29 +264,31 @@ function Workspace() {
       <Sidebar />
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />
-        <Routes location={shown}>
-          <Route path="/" element={<Navigate to="/containers" replace />} />
-          <Route path="/containers" element={<ContainersPage />} />
-          <Route path="/containers/:id" element={<ContainerDetailPage />} />
-          <Route path="/images" element={<ImagesPage />} />
-          <Route path="/images/:ref" element={<ImageDetailPage />} />
-          <Route path="/apps" element={<AppsPage />} />
-          <Route path="/apps/:name" element={<AppDetailPage />} />
-          <Route path="/deploy" element={<DeployPage />} />
-          <Route path="/explore" element={<ExplorePage />} />
-          <Route path="/explore/repo" element={<ExploreRepoPage />} />
-          <Route path="/builds" element={<BuildsPage />} />
-          <Route path="/builds/:id" element={<BuildDetailPage />} />
-          <Route path="/volumes" element={<VolumesPage />} />
-          <Route path="/volumes/:name" element={<VolumeDetailPage />} />
-          <Route path="/networks" element={<NetworksPage />} />
-          <Route path="/networks/:name" element={<NetworkDetailPage />} />
-          <Route path="/storage" element={<StoragePage />} />
-          <Route path="/security" element={<SecurityPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/diagnostics" element={<DiagnosticsPage />} />
-          <Route path="*" element={<Navigate to="/containers" replace />} />
-        </Routes>
+        <ErrorBoundary scope="view" resetKey={shown.pathname} fallback={(props) => <ViewCrash {...props} />}>
+          <Routes location={shown}>
+            <Route path="/" element={<Navigate to="/containers" replace />} />
+            <Route path="/containers" element={<ContainersPage />} />
+            <Route path="/containers/:id" element={<ContainerDetailPage />} />
+            <Route path="/images" element={<ImagesPage />} />
+            <Route path="/images/:ref" element={<ImageDetailPage />} />
+            <Route path="/apps" element={<AppsPage />} />
+            <Route path="/apps/:name" element={<AppDetailPage />} />
+            <Route path="/deploy" element={<DeployPage />} />
+            <Route path="/explore" element={<ExplorePage />} />
+            <Route path="/explore/repo" element={<ExploreRepoPage />} />
+            <Route path="/builds" element={<BuildsPage />} />
+            <Route path="/builds/:id" element={<BuildDetailPage />} />
+            <Route path="/volumes" element={<VolumesPage />} />
+            <Route path="/volumes/:name" element={<VolumeDetailPage />} />
+            <Route path="/networks" element={<NetworksPage />} />
+            <Route path="/networks/:name" element={<NetworkDetailPage />} />
+            <Route path="/storage" element={<StoragePage />} />
+            <Route path="/security" element={<SecurityPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/diagnostics" element={<DiagnosticsPage />} />
+            <Route path="*" element={<Navigate to="/containers" replace />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
       <StatusBar activityOpen={activityOpen} onActivityOpenChange={setActivityOpen} />
     </div>

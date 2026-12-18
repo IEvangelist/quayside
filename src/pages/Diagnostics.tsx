@@ -26,6 +26,7 @@ import { formatDuration, operationStats, useCalls, type Call, type CallKind, typ
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
+import { removeKeys } from "../lib/storage";
 import { useUi } from "../lib/ui";
 import { formatCount, formatDateTime, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
@@ -449,7 +450,7 @@ function Troubleshoot({ onCleared }: { onCleared: () => void }) {
     setBusy("reset");
     try {
       await api.resetQuayside();
-      for (const key of Object.keys(localStorage)) if (key.startsWith("quayside.")) localStorage.removeItem(key);
+      removeKeys("quayside.");
       window.location.reload();
     } catch (e) {
       setBusy(null);

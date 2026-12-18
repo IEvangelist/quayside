@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
     path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
@@ -25,12 +26,38 @@ pub enum Signal {
 
 const TICK: Duration = Duration::from_millis(120);
 
+/// How many long-lived processes are running, so exit can wait for cancelled ones to be stopped.
+static LIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts a long-lived process as running until dropped.
+pub struct Live(());
+
+pub fn live() -> Live {
+    LIVE.fetch_add(1, Ordering::SeqCst);
+    Live(())
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        LIVE.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Blocks until every long-lived process has stopped, or `timeout` passes.
+pub fn wait_idle(timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while LIVE.load(Ordering::SeqCst) > 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Runs a long-lived command, delivering lines from stdout and stderr as they arrive plus a
 /// periodic tick for batching. Cancelling the token kills the process.
 pub async fn stream_lines<F>(exe: &Path, args: &[String], cancel: CancellationToken, on_signal: F) -> EngineResult<()>
 where
     F: FnMut(Signal),
 {
+    let _live = live();
     let started = crate::telemetry::start();
     let result = stream_lines_untimed(exe, args, cancel, on_signal).await;
     crate::telemetry::process(crate::telemetry::CallKind::Stream, exe, args, started, result.as_ref().map(|_| None));
@@ -42,9 +69,13 @@ where
     F: FnMut(Signal),
 {
     let mut child = cli::command(exe, args).spawn()?;
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        let _ = child.kill().await;
+        return Err(EngineError::Io("Quayside couldn't read the command's output.".into()));
+    };
     on_signal(Signal::Started);
-    let mut out = BufReader::new(child.stdout.take().expect("piped stdout")).lines();
-    let mut err = BufReader::new(child.stderr.take().expect("piped stderr")).lines();
+    let mut out = BufReader::new(stdout).lines();
+    let mut err = BufReader::new(stderr).lines();
     let (mut out_done, mut err_done) = (false, false);
     let mut stderr_tail: VecDeque<String> = VecDeque::with_capacity(16);
     let mut ticker = tokio::time::interval(TICK);

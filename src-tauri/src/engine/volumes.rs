@@ -131,9 +131,10 @@ impl Backend {
         let inner = container_path(path)?;
         let image = self.helper_image().await?;
         let target = format!("/volume{inner}");
-        let count = limit.min(super::files::MAX_PREVIEW_BYTES).to_string();
+        let limit = super::files::preview_limit(limit);
+        let count = limit.to_string();
         let args = self.helper_run(&[format!("{volume}:/volume:ro")], &image, &["head", "-c", &count, "--", &target]);
-        super::cli::run_bytes(&self.exe, &self.argv(args), QUERY_TIMEOUT).await.map_err(|e| super::files::read_error(e, &inner))
+        super::files::read_preview(self, args, limit, &inner).await
     }
 
     /// Runs `work` against a created (never started) helper with the volume mounted, then removes it.
@@ -143,7 +144,7 @@ impl Backend {
         Fut: std::future::Future<Output = EngineResult<T>>,
     {
         let image = self.helper_image().await?;
-        let name = format!("{HELPER_PREFIX}{}", &uuid_like());
+        let name = format!("{HELPER_PREFIX}{}", uuid_like());
         let mount = format!("{volume}:/volume{}", if read_only { ":ro" } else { "" });
         self.run(vec!["create".into(), "--name".into(), name.clone(), "--volume".into(), mount, image, "true".into()], ACTION_TIMEOUT).await?;
         let result = work(name.clone()).await;

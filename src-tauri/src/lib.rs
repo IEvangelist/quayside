@@ -5,7 +5,10 @@ mod security;
 mod commands;
 mod crash;
 pub mod engine;
+mod http;
 mod hub;
+mod locks;
+mod persist;
 mod pty;
 mod state;
 mod streams;
@@ -14,7 +17,23 @@ mod terminal;
 mod tray;
 mod updates;
 
-use tauri::Manager;
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager, RunEvent};
+
+/// How long exit waits for cancelled engine processes to be stopped.
+const EXIT_GRACE: Duration = Duration::from_secs(3);
+
+/// Stops everything Quayside started, so no engine command or shell outlives it.
+fn shut_down(app: &AppHandle) {
+    if let Some(terminals) = app.try_state::<terminal::Terminals>() {
+        terminals.kill_all();
+    }
+    if let Some(state) = app.try_state::<state::AppState>() {
+        state.cancel_all();
+    }
+    streams::wait_idle(EXIT_GRACE);
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -41,6 +60,7 @@ pub fn run() {
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             tray::setup(app)?;
+            std::thread::spawn(commands::sweep_open_copies);
             Ok(())
         })
         .on_window_event(tray::on_window_event)
@@ -137,6 +157,11 @@ pub fn run() {
             terminal::terminal_resize,
             terminal::terminal_close,
         ])
-        .run(context)
-        .expect("error while running Quayside");
+        .build(context)
+        .expect("error while running Quayside")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                shut_down(app);
+            }
+        });
 }

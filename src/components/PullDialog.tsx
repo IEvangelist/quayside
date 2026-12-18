@@ -6,6 +6,7 @@ import { Dialog, FieldError, Heading, Input, Label, ListBox, ListBoxItem, Modal,
 import { api, type GhcrListing, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { formatAge, formatBytes, formatRelative } from "../lib/format";
 import { registryOf } from "../lib/registry";
+import { readString, writeString } from "../lib/storage";
 import { validateReference } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
 import { Button, IconButton } from "./ui";
@@ -52,7 +53,7 @@ function splitHost(name: string) {
 }
 
 function readFilter(): Filter {
-  const saved = localStorage.getItem(FILTER_KEY);
+  const saved = readString(FILTER_KEY);
   return saved === "hub" || saved === "quay" || saved === "mcr" ? saved : "all";
 }
 
@@ -73,7 +74,7 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
 
   const setFilter = (next: Filter) => {
     setFilterState(next);
-    localStorage.setItem(FILTER_KEY, next);
+    writeString(FILTER_KEY, next);
   };
 
   const term = reference.trim();

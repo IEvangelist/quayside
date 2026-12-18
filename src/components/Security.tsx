@@ -296,7 +296,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
                         case "id":
                           return (
                             <Cell textValue={v.id}>
-                              {v.url ? (
+                              {v.url && /^https?:\/\//.test(v.url) ? (
                                 <Link className="cell-link mono" onPress={() => void openUrl(v.url!)}>
                                   {v.id}
                                 </Link>

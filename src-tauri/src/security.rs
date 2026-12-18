@@ -8,6 +8,7 @@
 
 use std::{
     fs,
+    io::Read,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -25,6 +26,8 @@ use crate::{
         images::ImageFileOp,
         model::EngineKind,
     },
+    http::{json_capped, read_capped_with, text_capped},
+    persist,
     streams::{Signal, stream_lines},
 };
 
@@ -306,6 +309,14 @@ struct Asset {
     browser_download_url: String,
 }
 
+/// Release metadata and checksum files are small; the limits only stop a broken or hostile server.
+const MAX_RELEASE_JSON: u64 = 4 << 20;
+const MAX_CHECKSUMS: u64 = 1 << 20;
+/// Trivy's and Grype's Windows archives are well under this.
+const MAX_ARCHIVE: u64 = 300 << 20;
+/// The executable inside, which a malformed archive could claim is any size.
+const MAX_EXECUTABLE: u64 = 1 << 30;
+
 fn http() -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
@@ -355,20 +366,17 @@ pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationTok
     if !cfg!(windows) {
         return Err(EngineError::Unsupported(format!("Install {name} with your package manager, like `brew install {}`, then check again.", kind.exe())));
     }
-    let net = |e: reqwest::Error| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
+    let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     let client = http()?;
     log(format!("Finding the latest {name} release…"));
-    let release: Release = client
+    let response = client
         .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
-        .map_err(net)?
-        .error_for_status()
-        .map_err(net)?
-        .json()
-        .await
-        .map_err(net)?;
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| net(&e))?;
+    let release: Release = json_capped(response, MAX_RELEASE_JSON).await.map_err(|e| net(&e))?;
     let version = release.tag_name.trim_start_matches('v').to_string();
     let zip_name = (spec.zip)(&version);
     let sums_name = (spec.checksums)(&version);
@@ -376,27 +384,26 @@ pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationTok
     let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
         return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
     };
-    let sums = client.get(sums_url).send().await.map_err(net)?.error_for_status().map_err(net)?.text().await.map_err(net)?;
+    let response = client.get(sums_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let sums = text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
     let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
 
     log(format!("Downloading {name} {version}…"));
-    let mut response = client.get(zip_url).send().await.map_err(net)?.error_for_status().map_err(net)?;
-    let total = response.content_length();
-    let mut bytes: Vec<u8> = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let response = client.get(zip_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last_tenth = 0;
-    while let Some(chunk) = response.chunk().await.map_err(net)? {
-        if token.is_cancelled() {
-            return Err(EngineError::Cancelled);
-        }
-        bytes.extend_from_slice(&chunk);
+    let download = read_capped_with(response, MAX_ARCHIVE, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {
-            let tenth = bytes.len() as u64 * 10 / total;
+            let tenth = received * 10 / total;
             if tenth > last_tenth {
                 last_tenth = tenth;
                 log(format!("Downloaded {}%", tenth * 10));
             }
         }
-    }
+    });
+    let bytes = tokio::select! {
+        bytes = download => bytes.map_err(|e| net(&e))?,
+        () = token.cancelled() => return Err(EngineError::Cancelled),
+    };
 
     let actual = format!("{:x}", Sha256::digest(&bytes));
     if actual != expected {
@@ -406,15 +413,29 @@ pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationTok
 
     let exe = exe_name(kind.exe());
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
-    let mut entry = archive.by_name(&exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
+    let entry = archive.by_name(&exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
+    let too_large = || EngineError::Command { message: format!("{exe} in the {name} download is larger than Quayside allows."), detail: None };
+    if entry.size() > MAX_EXECUTABLE {
+        return Err(too_large());
+    }
     let dir = tools_dir(data_dir);
     fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
     let tmp = dir.join(format!("{exe}.download"));
-    {
-        let mut out = fs::File::create(&tmp).map_err(|e| EngineError::Io(e.to_string()))?;
-        std::io::copy(&mut entry, &mut out).map_err(|e| EngineError::Io(e.to_string()))?;
+    // The declared size can lie, so the copy itself is capped too.
+    let written = fs::File::create(&tmp).and_then(|mut out| {
+        let copied = std::io::copy(&mut entry.take(MAX_EXECUTABLE + 1), &mut out)?;
+        out.sync_all()?;
+        Ok(copied)
+    });
+    let result = match written {
+        Ok(n) if n > MAX_EXECUTABLE => Err(too_large()),
+        Ok(_) => fs::rename(&tmp, dir.join(&exe)).map_err(|e| EngineError::Io(e.to_string())),
+        Err(e) => Err(EngineError::Io(e.to_string())),
+    };
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
     }
-    fs::rename(&tmp, dir.join(&exe)).map_err(|e| EngineError::Io(e.to_string()))?;
+    result?;
     log(format!("{name} {version} is ready"));
     Ok(())
 }
@@ -446,7 +467,7 @@ fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
 }
 
 pub fn report(data_dir: &Path, engine: EngineKind, image: &str) -> Option<ScanReport> {
-    fs::read(report_file(data_dir, engine, image)).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    persist::load_json(&report_file(data_dir, engine, image))
 }
 
 /// Every saved report for an engine, without the full vulnerability lists.
@@ -454,8 +475,9 @@ pub fn reports(data_dir: &Path, engine: EngineKind) -> Vec<ScanReport> {
     let Ok(entries) = fs::read_dir(reports_dir(data_dir)) else { return Vec::new() };
     entries
         .flatten()
-        .filter_map(|e| fs::read(e.path()).ok())
-        .filter_map(|b| serde_json::from_slice::<ScanReport>(&b).ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| persist::load_json::<ScanReport>(&p))
         .filter(|r| r.engine == engine)
         .map(|mut r| {
             r.vulnerabilities.clear();
@@ -534,8 +556,8 @@ pub async fn scan(
             summary: summarize(&vulnerabilities),
             vulnerabilities,
         };
-        fs::create_dir_all(reports_dir(data_dir)).map_err(|e| EngineError::Io(e.to_string()))?;
-        fs::write(report_file(data_dir, backend.kind, image), serde_json::to_vec(&report).unwrap_or_default()).map_err(|e| EngineError::Io(e.to_string()))?;
+        let json = serde_json::to_vec(&report).map_err(|e| EngineError::Io(e.to_string()))?;
+        persist::write_atomic(&report_file(data_dir, backend.kind, image), &json).map_err(|e| EngineError::Io(format!("Couldn't save the scan report: {e}")))?;
         let s = &report.summary;
         log(format!("{} critical, {} high, {} medium, {} low", s.critical, s.high, s.medium, s.low));
         Ok(report)

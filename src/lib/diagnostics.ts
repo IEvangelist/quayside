@@ -60,6 +60,53 @@ export function clearIpc() {
   ipc.length = 0;
 }
 
+function errorText(error: unknown) {
+  if (error instanceof Error) return `${error.name}: ${error.message}`;
+  if (error && typeof error === "object" && "message" in error) return String((error as { message: unknown }).message);
+  return String(error);
+}
+
+/**
+ * A failure in the UI itself (a view that crashed, a promise nothing handled) goes into the same
+ * App log as IPC calls, so it shows on the Diagnostics page and in the status bar's recent calls.
+ */
+export function recordUiError(operation: string, error: unknown, detail?: string) {
+  ipc.push({
+    id: `ipc-${++ipcSeq}`,
+    at: Date.now(),
+    kind: "ipc",
+    operation,
+    detail: detail ?? operation,
+    durationMs: 0,
+    outcome: "error",
+    status: null,
+    error: errorText(error),
+  });
+  if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
+}
+
+let reporting = false;
+
+/**
+ * Logs errors and rejections nothing else caught. They go to the App log rather than onto the
+ * screen; the browser still prints them to the console.
+ */
+export function reportUncaughtErrors() {
+  if (reporting || typeof window === "undefined") return;
+  reporting = true;
+  window.addEventListener("error", (e) => {
+    // Resizing can trip ResizeObserver's loop notice; it's harmless and constant.
+    if (/ResizeObserver loop/.test(e.message)) return;
+    recordUiError("uncaught error", e.error ?? e.message, e.filename ? `${e.filename}:${e.lineno}:${e.colno}` : undefined);
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const reason: unknown = e.reason;
+    // Failed backend calls are already in the log, recorded when they returned.
+    if (reason && typeof reason === "object" && !(reason instanceof Error) && "code" in reason) return;
+    recordUiError("unhandled rejection", reason);
+  });
+}
+
 function ipcSince(seq: number) {
   return ipc.filter((c) => Number(String(c.id).slice(4)) > seq);
 }

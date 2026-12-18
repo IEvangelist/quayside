@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, type EngineErrorPayload, type UpdateInfo } from "./api";
 import { useActivity } from "./activity";
 import { usePreferences } from "./preferences";
+import { isRecord, readJson, writeJson } from "./storage";
 
 export type UpdateStatus = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "installing" | "error";
 
@@ -23,16 +24,19 @@ const STORAGE_KEY = "quayside.updates.v1";
 const FIRST_CHECK_MS = 10_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
+const isHistoryEntry = (e: unknown): e is UpdateHistoryEntry => isRecord(e) && typeof e.from === "string" && typeof e.to === "string" && typeof e.at === "number";
+
 function readStored(): Stored {
-  try {
-    return { history: [], ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") };
-  } catch {
-    return { history: [] };
-  }
+  const saved = readJson<Record<string, unknown>>(STORAGE_KEY, {});
+  return {
+    lastVersion: typeof saved.lastVersion === "string" ? saved.lastVersion : undefined,
+    lastChecked: typeof saved.lastChecked === "number" ? saved.lastChecked : undefined,
+    history: Array.isArray(saved.history) ? saved.history.filter(isHistoryEntry) : [],
+  };
 }
 
 function writeStored(patch: Partial<Stored>) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readStored(), ...patch }));
+  writeJson(STORAGE_KEY, { ...readStored(), ...patch });
 }
 
 /** Numeric comparison of dotted versions, ignoring any prerelease suffix. */

@@ -12,6 +12,8 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
+use crate::locks::LockExt;
+
 /// The flag autostart launches Quayside with, so it opens to the tray instead of a window.
 pub const MINIMIZED_FLAG: &str = "--minimized";
 const TRAY_ID: &str = "quayside";
@@ -50,7 +52,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             &MenuItem::with_id(app, "quit", "Quit Quayside", true, None::<&str>)?,
         ],
     )?;
-    *app.state::<Tray>().status.lock().unwrap() = Some(status);
+    *app.state::<Tray>().status.lock_safe() = Some(status);
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Quayside")
@@ -77,22 +79,20 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     }
     builder.build(app)?;
 
-    if std::env::args().any(|a| a == MINIMIZED_FLAG) {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.hide();
-        }
+    if std::env::args().any(|a| a == MINIMIZED_FLAG) && let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
     }
     Ok(())
 }
 
 /// Closing the window hides it to the tray when the user wants Quayside to keep running.
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        if window.label() == "main" && window.app_handle().state::<Tray>().close_to_tray.load(Ordering::Relaxed) {
-            api.prevent_close();
-            let _ = window.hide();
-            let _ = window.emit(EVENT_TRAY, "hidden");
-        }
+    if let WindowEvent::CloseRequested { api, .. } = event
+        && window.label() == "main" && window.app_handle().state::<Tray>().close_to_tray.load(Ordering::Relaxed)
+    {
+        api.prevent_close();
+        let _ = window.hide();
+        let _ = window.emit(EVENT_TRAY, "hidden");
     }
 }
 
@@ -101,10 +101,8 @@ pub fn set_status<R: Runtime>(app: &AppHandle<R>, text: &str) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(format!("Quayside · {text}")));
     }
-    if let Some(state) = app.try_state::<Tray>() {
-        if let Some(item) = state.status.lock().unwrap().as_ref() {
-            let _ = item.set_text(text);
-        }
+    if let Some(state) = app.try_state::<Tray>() && let Some(item) = state.status.lock_safe().as_ref() {
+        let _ = item.set_text(text);
     }
 }
 

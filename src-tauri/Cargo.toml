@@ -47,6 +47,7 @@ strip = true
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
+http = "1"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
