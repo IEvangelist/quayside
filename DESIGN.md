@@ -306,6 +306,7 @@ Vulnerability scanning uses Trivy or Grype. Images are exported with the engine'
 Berth doesn't deploy; Aspire does. The Deploy page (sidebar footer) explains the handoff in one hero, shows whether the Aspire CLI is installed (version, copyable `aspire deploy` and `aspire publish`) or how to install it for this OS, lists the targets Aspire deploys to with links to aspire.dev, and shows the local loop: publish to Docker Compose, open the file in Apps, start it here.
 
 ### Builds
+- A dashed drop strip sits under the list (and under the empty state) saying a Dockerfile or project folder can be dropped anywhere on the page, with Choose Dockerfile… and Choose Folder… for the same path without dragging. It lights up in the accent while something is dragged over the window.
 Every build Berth runs is kept in a history (newest 100) with its settings, steps, timings, cache hits and full log, so it can be read later and run again.
 - The list shows the image, folder, status lamp, a cache meter ("5 steps · 4 cached"), duration and start time. A row opens the build; its menu has Build Again, Edit and Build Again…, View Log and Delete.
 - A build's page has fact tiles, a step timeline (keywords set apart; the failed step opens on its own), the Dockerfile highlighted with the failing line marked, and the full log with a filter. While it runs, everything updates live and Cancel replaces Build Again.

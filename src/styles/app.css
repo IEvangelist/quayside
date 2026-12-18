@@ -8144,3 +8144,53 @@ a.graph-node[data-hovered] {
 .select-trigger .font-option-specimen {
   display: none;
 }
+/* Builds: an always-visible drop target, so dropping files is discoverable before anyone tries it. */
+.drop-hint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3) var(--s4);
+  padding: var(--s3) var(--s4);
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--r3);
+  background: color-mix(in oklab, var(--surface-1), transparent 40%);
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.drop-hint[data-active] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop-hint-icon {
+  color: var(--accent);
+}
+
+.drop-hint-text {
+  display: grid;
+  gap: 1px;
+  font-size: var(--text-sm);
+}
+
+.drop-hint-text span {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.drop-hint-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--s2);
+}
+
+@container page (max-width: 40rem) {
+  .drop-hint {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .drop-hint-actions {
+    grid-column: 2 / -1;
+    justify-content: start;
+  }
+}

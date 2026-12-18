@@ -1,5 +1,6 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   ChevronRight,
   CircleCheck,
@@ -9,6 +10,7 @@ import {
   Ellipsis,
   Eraser,
   FileCode,
+  FolderInput,
   FolderOpen,
   Hammer,
   Layers,
@@ -170,13 +172,17 @@ export function BuildsPage() {
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
-  // Drop a Dockerfile or a project folder anywhere on the page to set up a build from it.
-  const dragging = useFileDrop((path) => {
+  // Drop (or choose) a Dockerfile or a project folder to set up a build from it.
+  const buildFrom = (path: string) =>
     api.buildResolveDrop(path).then(
       (t) => startBuild({ context: t.context, dockerfile: t.dockerfile ?? undefined, tags: [suggestTag(t.context)], buildArgs: [], noCache: false, pull: false }),
       (e: { message: string }) => notify({ tone: "danger", title: "That can't be built", description: e.message }, "failure"),
     );
-  });
+  const dragging = useFileDrop((path) => void buildFrom(path));
+  const choose = async (directory: boolean) => {
+    const picked = await open({ directory, multiple: false, title: directory ? "Choose a folder with a Dockerfile" : "Choose a Dockerfile" });
+    if (typeof picked === "string") void buildFrom(picked);
+  };
 
   const visible = useMemo(
     () =>
@@ -261,7 +267,7 @@ export function BuildsPage() {
                 </Button>
               }
             >
-              Build an image from a folder with a Dockerfile, or drop a Dockerfile anywhere on this page. Every build you run shows up here with its steps, timings and full log, ready to run again.
+              Build an image from a folder with a Dockerfile. Every build you run shows up here with its steps, timings and full log, ready to run again.
             </EmptyState>
           }
         >
@@ -364,6 +370,24 @@ export function BuildsPage() {
           </TableFrame>
         </ListStates>
       </div>
+
+      {!isPending && !error && (
+        <div className="drop-hint" data-active={dragging || undefined}>
+          <FolderInput className="drop-hint-icon" size={20} aria-hidden="true" />
+          <span className="drop-hint-text">
+            <strong>Drop a Dockerfile or project folder anywhere on this page</strong>
+            <span>Berth finds the Dockerfile, suggests a tag, stages and build arguments, then asks before building.</span>
+          </span>
+          <span className="drop-hint-actions">
+            <Button size="sm" variant="quiet" onPress={() => void choose(false)}>
+              Choose Dockerfile…
+            </Button>
+            <Button size="sm" onPress={() => void choose(true)}>
+              Choose Folder…
+            </Button>
+          </span>
+        </div>
+      )}
     </div>
   );
 }
