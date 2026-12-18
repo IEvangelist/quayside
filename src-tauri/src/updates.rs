@@ -72,6 +72,34 @@ fn failed(what: &str, e: impl std::fmt::Display) -> EngineError {
     EngineError::Command { message, detail: Some(detail) }
 }
 
+/// Why a manifest couldn't be used, found by fetching it directly.
+enum Unreachable {
+    /// Nothing has been released on this channel yet, which isn't a failure.
+    NothingPublished,
+    Status(u16),
+    Offline(String),
+    BadManifest,
+}
+
+async fn explain(address: &str) -> Unreachable {
+    let client = match reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build() {
+        Ok(c) => c,
+        Err(e) => return Unreachable::Offline(e.to_string()),
+    };
+    match client.get(address).send().await {
+        Ok(r) => classify(r.status().as_u16()),
+        Err(e) => Unreachable::Offline(e.to_string()),
+    }
+}
+
+fn classify(status: u16) -> Unreachable {
+    match status {
+        404 => Unreachable::NothingPublished,
+        200..=299 => Unreachable::BadManifest,
+        other => Unreachable::Status(other),
+    }
+}
+
 fn info(update: &Update, downloaded: bool) -> UpdateInfo {
     UpdateInfo {
         version: update.version.clone(),
@@ -85,10 +113,26 @@ fn info(update: &Update, downloaded: bool) -> UpdateInfo {
 /// Asks the channel for a newer version; `None` means Quayside is up to date.
 #[tauri::command]
 pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: UpdateChannel) -> EngineResult<Option<UpdateInfo>> {
-    let url = endpoint(channel, std::env::var("QUAYSIDE_UPDATE_ENDPOINT").ok().as_deref());
-    let url = url.parse().map_err(|e| failed("read the update address", e))?;
+    let address = endpoint(channel, std::env::var("QUAYSIDE_UPDATE_ENDPOINT").ok().as_deref());
+    let url = address.parse().map_err(|e| failed("read the update address", e))?;
     let updater = app.updater_builder().endpoints(vec![url]).map_err(|e| failed("set up the updater", e))?.build().map_err(|e| failed("set up the updater", e))?;
-    let found = updater.check().await.map_err(|e| failed("check for updates", e))?;
+    let found = match updater.check().await {
+        Ok(found) => found,
+        // The updater only says it couldn't get a valid manifest; ask the server directly why.
+        Err(e) => match explain(&address).await {
+            Unreachable::NothingPublished => None,
+            Unreachable::Status(status) => {
+                return Err(EngineError::Command {
+                    message: format!("The update server answered HTTP {status}."),
+                    detail: Some(format!("{address}\n{e}")),
+                });
+            }
+            Unreachable::Offline(why) => {
+                return Err(EngineError::Command { message: "Couldn't reach the update server. Check your connection.".into(), detail: Some(format!("{address}\n{why}")) });
+            }
+            Unreachable::BadManifest => return Err(EngineError::Command { message: "The update manifest couldn't be read.".into(), detail: Some(format!("{address}\n{e}")) }),
+        },
+    };
     let Some(update) = found else {
         *updates.pending.lock().unwrap() = None;
         return Ok(None);
@@ -157,6 +201,13 @@ mod tests {
         assert_eq!(endpoint(UpdateChannel::Preview, None), "https://github.com/IEvangelist/quayside/releases/download/channel-preview/latest.json");
         assert_eq!(endpoint(UpdateChannel::Stable, Some(" http://127.0.0.1:8787/latest.json ")), "http://127.0.0.1:8787/latest.json");
         assert_eq!(endpoint(UpdateChannel::Preview, Some("")), endpoint(UpdateChannel::Preview, None));
+    }
+
+    #[test]
+    fn an_unpublished_channel_is_not_a_failure() {
+        assert!(matches!(classify(404), Unreachable::NothingPublished));
+        assert!(matches!(classify(200), Unreachable::BadManifest));
+        assert!(matches!(classify(503), Unreachable::Status(503)));
     }
 
     #[test]

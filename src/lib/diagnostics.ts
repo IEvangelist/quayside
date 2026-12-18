@@ -37,7 +37,9 @@ let ipcSeq = 0;
 
 export function recordIpc(command: string, at: number, durationMs: number, error: unknown) {
   if (QUIET.has(command)) return;
-  const message = error ? ((error as { message?: string }).message ?? String(error)) : null;
+  // The detail is usually what explains a failure, so the log keeps it with the message.
+  const e = error as { message?: string; detail?: string | null } | null;
+  const message = e ? [e.message ?? String(error), e.detail].filter(Boolean).join(" — ") : null;
   const cancelled = (error as { code?: string } | null)?.code === "cancelled";
   ipc.push({
     id: `ipc-${++ipcSeq}`,
