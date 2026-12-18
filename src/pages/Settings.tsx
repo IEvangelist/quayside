@@ -1,6 +1,6 @@
 import { NoResults } from "../components/NoResults";
 import { Check, ClipboardPaste, Copy, KeyRound, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SignOutButton, useRegistries } from "../components/Registries";
@@ -9,6 +9,7 @@ import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
+import type { FontRole } from "../lib/fonts";
 import { accents, defaultPreferences, usePreferences, type Accent, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
@@ -218,6 +219,11 @@ export function SettingsPage() {
   const [currentSection, setCurrentSection] = useState("appearance");
   const registries = useRegistries();
   const { openSignIn } = useUi();
+  const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
+  const previewFont = useMemo(
+    () => Object.fromEntries((["ui", "mono", "prose"] as const).map((r) => [r, (family: string | null) => setFontPreview((p) => (p[r] === family ? p : { ...p, [r]: family }))])) as Record<FontRole, (family: string | null) => void>,
+    [],
+  );
 
   const switchRow = (key: keyof Preferences, label: string, hint?: string): SettingRow => ({
     id: key,
@@ -309,24 +315,24 @@ export function SettingsPage() {
           label: "Interface font",
           hint: "Menus, tables, buttons and headings.",
           keywords: "typeface family font chrome",
-          preview: () => <FontSample role="ui" value={preferences.fontUi} />,
-          render: () => <FontPicker role="ui" label="Interface font" value={preferences.fontUi} onChange={(fontUi) => update({ fontUi })} />,
+          preview: () => <FontSample role="ui" value={preferences.fontUi} preview={fontPreview.ui} />,
+          render: () => <FontPicker role="ui" label="Interface font" value={preferences.fontUi} onChange={(fontUi) => update({ fontUi })} onPreview={previewFont.ui} />,
         },
         {
           id: "font-mono",
           label: "Code font",
           hint: "Logs, the terminal, files and identifiers. New terminals pick it up.",
           keywords: "monospace typeface family font logs terminal ligatures",
-          preview: () => <FontSample role="mono" value={preferences.fontMono} />,
-          render: () => <FontPicker role="mono" label="Code font" value={preferences.fontMono} onChange={(fontMono) => update({ fontMono })} />,
+          preview: () => <FontSample role="mono" value={preferences.fontMono} preview={fontPreview.mono} />,
+          render: () => <FontPicker role="mono" label="Code font" value={preferences.fontMono} onChange={(fontMono) => update({ fontMono })} onPreview={previewFont.mono} />,
         },
         {
           id: "font-prose",
           label: "Reading font",
           hint: "READMEs and markdown previews.",
           keywords: "serif typeface family font prose readme markdown",
-          preview: () => <FontSample role="prose" value={preferences.fontProse} />,
-          render: () => <FontPicker role="prose" label="Reading font" value={preferences.fontProse} onChange={(fontProse) => update({ fontProse })} />,
+          preview: () => <FontSample role="prose" value={preferences.fontProse} preview={fontPreview.prose} />,
+          render: () => <FontPicker role="prose" label="Reading font" value={preferences.fontProse} onChange={(fontProse) => update({ fontProse })} onPreview={previewFont.prose} />,
         },
         {
           id: "density",

@@ -8094,3 +8094,53 @@ a.graph-node[data-hovered] {
 .accent-swatch[data-swatch="mondrian"] .accent-dot {
   background: conic-gradient(#ea4335 0 25%, #fbbc04 0 50%, #4285f4 0 75%, #9c27b0 0);
 }
+/* Font previews: the row sample follows the option being browsed; each option shows a few glyphs. */
+.setting-text .font-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+  max-width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+  white-space: normal;
+  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+
+.setting-text .font-sample[data-previewing] {
+  border-color: color-mix(in oklab, var(--accent), transparent 45%);
+  background: color-mix(in oklab, var(--accent-soft), var(--surface-0) 40%);
+}
+
+.font-sample-tag {
+  padding: 0 var(--s2);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+.font-option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s4);
+}
+
+.font-option .menu-item-label {
+  flex: 1;
+}
+
+.font-option-specimen {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+/* The chosen value in the closed picker shows the name only. */
+.select-trigger .font-option-specimen {
+  display: none;
+}

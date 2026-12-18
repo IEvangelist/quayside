@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Radio, RadioGroup, Select, SelectValue } from "react-aria-components";
 import { fontChoices, fontStack, type FontRole } from "../lib/fonts";
@@ -68,29 +69,72 @@ export function PalettePicker({ value, onChange }: { value: Palette; onChange: (
 }
 
 const SAMPLES: Record<FontRole, string> = {
-  ui: "Containers, images and volumes",
-  mono: "docker run -p 8080:80 nginx:1.27",
-  prose: "Redis is an in-memory data store.",
+  ui: "Containers, images and volumes · 0123456789",
+  mono: "docker run -p 8080:80 nginx:1.27  => != 0O 1lI",
+  prose: "Redis is an in-memory data store, used as a cache and message broker.",
 };
+
+/** A few telling glyphs shown beside each option in the list. */
+const SPECIMEN: Record<FontRole, string> = { ui: "Aa Gg 123", mono: "0O 1lI {}", prose: "Aa Gg 123" };
 
 const fontStyle = (role: FontRole, family: string) => (family ? { fontFamily: fontStack(role, family) } : { fontFamily: role === "mono" ? "var(--font-mono)" : "var(--font-ui)" });
 
-/** A line of typical text set in the chosen font, so the choice is visible before you look elsewhere. */
-export function FontSample({ role, value }: { role: FontRole; value: string }) {
+/**
+ * Typical text set in a font. While someone is browsing the list it shows the option they're on,
+ * marked as a preview, so they see it before choosing.
+ */
+export function FontSample({ role, value, preview }: { role: FontRole; value: string; preview?: string | null }) {
+  const previewing = preview != null && preview !== value;
   return (
-    <span className="font-sample" data-role={role} style={fontStyle(role, value)} aria-hidden="true">
-      {SAMPLES[role]}
+    <span className="font-sample" data-role={role} data-previewing={previewing || undefined} aria-hidden="true">
+      {previewing && <span className="font-sample-tag">Preview</span>}
+      <span style={fontStyle(role, previewing ? preview : value)}>{SAMPLES[role]}</span>
     </span>
   );
 }
 
+/** Reports the option that has focus or hover in the open list. */
+function FontOption({ role, family, label, isFocused, onPreview }: { role: FontRole; family: string; label: string; isFocused: boolean; onPreview?: (family: string | null) => void }) {
+  useEffect(() => {
+    if (isFocused) onPreview?.(family);
+  }, [isFocused, family, onPreview]);
+  return (
+    <>
+      <span className="menu-item-label" style={fontStyle(role, family)}>
+        {label}
+      </span>
+      <span className="font-option-specimen" style={fontStyle(role, family)} aria-hidden="true">
+        {SPECIMEN[role]}
+      </span>
+    </>
+  );
+}
+
 /** A font picker whose options are shown in their own typeface. Only installed fonts are listed. */
-export function FontPicker({ role, label, value, onChange }: { role: FontRole; label: string; value: string; onChange: (family: string) => void }) {
+export function FontPicker({
+  role,
+  label,
+  value,
+  onChange,
+  onPreview,
+}: {
+  role: FontRole;
+  label: string;
+  value: string;
+  onChange: (family: string) => void;
+  /** The family being browsed in the open list, or null once it closes. */
+  onPreview?: (family: string | null) => void;
+}) {
   const choices = fontChoices(role, value);
-  const style = (family: string) => fontStyle(role, family);
   return (
     <div className="font-picker">
-      <Select className="field" aria-label={label} selectedKey={value || "default"} onSelectionChange={(k) => onChange(k === "default" ? "" : String(k))}>
+      <Select
+        className="field"
+        aria-label={label}
+        selectedKey={value || "default"}
+        onSelectionChange={(k) => onChange(k === "default" ? "" : String(k))}
+        onOpenChange={(open) => !open && onPreview?.(null)}
+      >
         <Label className="visually-hidden">{label}</Label>
         <AriaButton className="input select-trigger">
           <SelectValue />
@@ -99,10 +143,8 @@ export function FontPicker({ role, label, value, onChange }: { role: FontRole; l
         <Popover className="popover" placement="bottom start">
           <ListBox className="menu font-menu" items={choices.map((c) => ({ ...c, id: c.family || "default" }))}>
             {(c) => (
-              <ListBoxItem id={c.id} className="menu-item" textValue={c.label}>
-                <span className="menu-item-label" style={style(c.family)}>
-                  {c.label}
-                </span>
+              <ListBoxItem id={c.id} className="menu-item font-option" textValue={c.label}>
+                {({ isFocused, isHovered }) => <FontOption role={role} family={c.family} label={c.label} isFocused={isFocused || isHovered} onPreview={onPreview} />}
               </ListBoxItem>
             )}
           </ListBox>
