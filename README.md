@@ -54,3 +54,7 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 | Podman | Built (Podman Machine), unverified | Planned (Podman Machine) | Planned (native rootless) |
 
 OS-specific behavior (window chrome, PTY, tray, start on login, credential store, shortcut modifiers) is isolated behind platform modules so the UI stays shared.
+
+## License
+
+[MIT](LICENSE) © 2026-Present David Pine
