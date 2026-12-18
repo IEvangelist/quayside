@@ -1,4 +1,4 @@
-import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Wrench, X } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Wrench, X, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
@@ -7,7 +7,8 @@ import { useUi } from "../lib/ui";
 import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
 import { engineLamp, Lamp } from "./status";
 import { Button, IconButton, Kbd } from "./ui";
-import { RecentLog } from "./RecentLog";
+import { RecentLog } from "./RecentLog";
+import { useUpdates } from "../lib/updates";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -309,6 +310,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const { activeInfo, connected, disconnectReason } = useEngine();
   const { jobs, runningCount } = useActivity();
   const { setShortcutsOpen } = useUi();
+  const updates = useUpdates();
   const lamp = engineLamp(activeInfo?.state, connected);
   const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
@@ -322,6 +324,12 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </span>
       </span>
       <span className="statusbar-spacer" />
+      {(updates.status === "ready" || updates.status === "downloading") && (
+        <AriaButton className="statusbar-button statusbar-update" onPress={() => updates.setDialogOpen(true)}>
+          {updates.status === "ready" ? <RotateCw size={12} aria-hidden="true" /> : <LoaderCircle className="lamp-spin" size={12} aria-hidden="true" />}
+          {updates.status === "ready" ? "Restart to update" : `Downloading ${updates.info?.version}`}
+        </AriaButton>
+      )}
       <span className="statusbar-tools">
       <RecentLog />
       <TooltipTrigger delay={500}>

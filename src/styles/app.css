@@ -9106,3 +9106,132 @@ a.btn {
     background: Canvas;
   }
 }
+
+/* ───────────── Updates ───────────── */
+
+/* The update dialog is wider than a confirmation, so release notes read comfortably. */
+.modal.update-modal {
+  width: min(36rem, 100%);
+}
+
+.update-body {
+  display: grid;
+  gap: var(--s3);
+}
+
+.update-versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.update-version {
+  padding: 0 var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  line-height: var(--leading-chip);
+}
+
+.update-version-new {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+.update-versions .subtle {
+  margin-left: auto;
+}
+
+.update-notes {
+  max-height: 16rem;
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-size: var(--text-sm);
+  overflow: auto;
+  --scroll-bg: var(--surface-1);
+}
+
+.update-notes:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.update-progress .progress-track {
+  height: var(--s1-5);
+}
+
+.update-status[data-tone="info"] {
+  color: var(--accent);
+}
+
+.update-status[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.about-update,
+.about-current {
+  padding: var(--hairline) var(--s2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-xs);
+}
+
+.about-update {
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.about-update[data-hovered] {
+  background: color-mix(in oklab, var(--accent-soft), var(--accent) 12%);
+}
+
+.about-update[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.about-current {
+  color: var(--ok);
+}
+
+.about-history {
+  padding: var(--s4) var(--s5);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.about-history-list {
+  display: grid;
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.about-history-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: calc(var(--s1) + var(--hairline)) 0;
+  border-top: var(--hairline) dashed var(--line);
+}
+
+/* A finished download stays in sight until you restart. */
+.statusbar-update {
+  gap: var(--s1-5);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+:root[data-reach="vivid"] .statusbar-update {
+  color: var(--accent-ink);
+}

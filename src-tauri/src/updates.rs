@@ -1,0 +1,172 @@
+//! Self-update: check a release channel for a newer signed build, download it with progress, and
+//! install it. Every update is verified against the public key in tauri.conf.json, so whatever
+//! the endpoint serves, only a build signed with Quayside's private key can install.
+
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use tauri::{AppHandle, State, ipc::Channel};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+use crate::{
+    engine::error::{EngineError, EngineResult},
+    state::AppState,
+};
+
+const REPO: &str = "https://github.com/IEvangelist/quayside/releases";
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    Stable,
+    Preview,
+}
+
+/// Where a channel's manifest lives. Stable reads the latest release; preview reads a release the
+/// workflow keeps pointed at the newest build of any kind. `QUAYSIDE_UPDATE_ENDPOINT` replaces
+/// both, for testing against a local server.
+pub fn endpoint(channel: UpdateChannel, override_url: Option<&str>) -> String {
+    if let Some(url) = override_url.filter(|u| !u.trim().is_empty()) {
+        return url.trim().to_string();
+    }
+    match channel {
+        UpdateChannel::Stable => format!("{REPO}/latest/download/latest.json"),
+        UpdateChannel::Preview => format!("{REPO}/download/channel-preview/latest.json"),
+    }
+}
+
+#[derive(Default)]
+pub struct Updates {
+    pending: Mutex<Option<Update>>,
+    downloaded: Mutex<Option<(String, Vec<u8>)>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub version: String,
+    pub current_version: String,
+    /// When the release was published, in milliseconds since the epoch.
+    pub date_ms: Option<i64>,
+    pub notes: Option<String>,
+    /// Already downloaded and waiting for a restart.
+    pub downloaded: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadProgress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
+fn failed(what: &str, e: impl std::fmt::Display) -> EngineError {
+    let detail = e.to_string();
+    // A missing manifest means nothing has been published on this channel yet.
+    let message = if detail.contains("404") || detail.to_ascii_lowercase().contains("not found") {
+        "There's no release on this channel yet.".to_string()
+    } else if detail.to_ascii_lowercase().contains("signature") {
+        "The update's signature didn't match Quayside's key, so it was discarded.".to_string()
+    } else {
+        format!("Couldn't {what}.")
+    };
+    EngineError::Command { message, detail: Some(detail) }
+}
+
+fn info(update: &Update, downloaded: bool) -> UpdateInfo {
+    UpdateInfo {
+        version: update.version.clone(),
+        current_version: update.current_version.clone(),
+        date_ms: update.date.map(|d| d.unix_timestamp() * 1000),
+        notes: update.body.clone().filter(|b| !b.trim().is_empty()),
+        downloaded,
+    }
+}
+
+/// Asks the channel for a newer version; `None` means Quayside is up to date.
+#[tauri::command]
+pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: UpdateChannel) -> EngineResult<Option<UpdateInfo>> {
+    let url = endpoint(channel, std::env::var("QUAYSIDE_UPDATE_ENDPOINT").ok().as_deref());
+    let url = url.parse().map_err(|e| failed("read the update address", e))?;
+    let updater = app.updater_builder().endpoints(vec![url]).map_err(|e| failed("set up the updater", e))?.build().map_err(|e| failed("set up the updater", e))?;
+    let found = updater.check().await.map_err(|e| failed("check for updates", e))?;
+    let Some(update) = found else {
+        *updates.pending.lock().unwrap() = None;
+        return Ok(None);
+    };
+    let downloaded = updates.downloaded.lock().unwrap().as_ref().is_some_and(|(v, _)| *v == update.version);
+    if !downloaded {
+        *updates.downloaded.lock().unwrap() = None;
+    }
+    let result = info(&update, downloaded);
+    *updates.pending.lock().unwrap() = Some(update);
+    Ok(Some(result))
+}
+
+/// Downloads the update found by the last check and verifies its signature. It isn't installed
+/// until `update_install`, so a download can finish in the background and wait for a restart.
+#[tauri::command]
+pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Updates>, job_id: String, on_progress: Channel<DownloadProgress>) -> EngineResult<()> {
+    let update = updates.pending.lock().unwrap().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
+    if updates.downloaded.lock().unwrap().as_ref().is_some_and(|(v, _)| *v == update.version) {
+        return Ok(());
+    }
+    let token = state.start_job(&job_id)?;
+    let mut downloaded: u64 = 0;
+    let mut last_sent: u64 = 0;
+    let work = update.download(
+        |chunk, total| {
+            downloaded += chunk as u64;
+            // A message per chunk floods the channel; every 256 KB is plenty for a smooth bar.
+            if downloaded - last_sent >= 256 * 1024 || total.is_some_and(|t| downloaded >= t) {
+                last_sent = downloaded;
+                let _ = on_progress.send(DownloadProgress { downloaded, total });
+            }
+        },
+        || {},
+    );
+    let result = tokio::select! {
+        bytes = work => bytes.map_err(|e| failed("download the update", e)),
+        () = token.cancelled() => Err(EngineError::Cancelled),
+    };
+    state.finish_job(&job_id);
+    let bytes = result?;
+    *updates.downloaded.lock().unwrap() = Some((update.version.clone(), bytes));
+    Ok(())
+}
+
+/// Installs the downloaded update and restarts. On Windows the installer closes Quayside, runs
+/// passively and opens the new version; elsewhere Quayside restarts itself.
+#[tauri::command]
+pub fn update_install(app: AppHandle, updates: State<'_, Updates>) -> EngineResult<()> {
+    let update = updates.pending.lock().unwrap().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
+    let (version, bytes) = updates.downloaded.lock().unwrap().take().ok_or_else(|| EngineError::InvalidInput("Download the update first.".into()))?;
+    if version != update.version {
+        return Err(EngineError::InvalidInput("Download the update again; a newer one was found.".into()));
+    }
+    update.install(bytes).map_err(|e| failed("install the update", e))?;
+    app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn channels_have_their_own_manifests() {
+        assert_eq!(endpoint(UpdateChannel::Stable, None), "https://github.com/IEvangelist/quayside/releases/latest/download/latest.json");
+        assert_eq!(endpoint(UpdateChannel::Preview, None), "https://github.com/IEvangelist/quayside/releases/download/channel-preview/latest.json");
+        assert_eq!(endpoint(UpdateChannel::Stable, Some(" http://127.0.0.1:8787/latest.json ")), "http://127.0.0.1:8787/latest.json");
+        assert_eq!(endpoint(UpdateChannel::Preview, Some("")), endpoint(UpdateChannel::Preview, None));
+    }
+
+    #[test]
+    fn explains_missing_releases_and_bad_signatures() {
+        let message = |e: EngineError| match e {
+            EngineError::Command { message, .. } => message,
+            other => other.to_string(),
+        };
+        assert_eq!(message(failed("check for updates", "Could not fetch a valid release JSON from the remote: 404 Not Found")), "There's no release on this channel yet.");
+        assert!(message(failed("download the update", "signature verification failed")).contains("signature"));
+        assert_eq!(message(failed("check for updates", "timed out")), "Couldn't check for updates.");
+    }
+}

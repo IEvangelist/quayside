@@ -1,8 +1,8 @@
 [package]
 name = "quayside"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
+authors = ["David Pine"]
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -51,3 +51,4 @@ windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMous
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"

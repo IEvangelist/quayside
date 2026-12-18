@@ -28,13 +28,40 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "createUpdaterArtifacts": true,
+    "publisher": "David Pine",
+    "copyright": "© 2026 David Pine",
+    "category": "DeveloperTool",
+    "shortDescription": "Run and manage containers on WSL Containers, Docker Engine and Podman.",
+    "longDescription": "Quayside is a desktop app for containers: run, inspect and manage containers, images, volumes, networks and Compose apps on WSL Containers, Docker Engine or Podman.",
+    "homepage": "https://github.com/IEvangelist/quayside",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyNTAyOTRDMjYyRDE5NzcKUldSM0dTMG1UQ2xROGxYcFR4bTVycDFGM2RVOUlyOHNXY0FTTXpoYlIwSTdkb3JPV2V0KzFjT3EK",
+      "endpoints": [
+        "https://github.com/IEvangelist/quayside/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

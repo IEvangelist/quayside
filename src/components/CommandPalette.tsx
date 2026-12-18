@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Info, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -10,6 +10,7 @@ import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
 import { useUi } from "../lib/ui";
+import { useUpdates } from "../lib/updates";
 
 interface Command {
   id: string;
@@ -22,6 +23,7 @@ interface Command {
 export function CommandPalette() {
   const [typed, setTyped] = useState("");
   const { paletteOpen, setPaletteOpen, openPull, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild } = useUi();
+  const updates = useUpdates();
   const { engines, active, select } = useEngine();
   const { update } = usePreferences();
   const { notify } = useActivity();
@@ -45,6 +47,7 @@ export function CommandPalette() {
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
       { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },
+      { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
     ];
     const actions: Command[] = [
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
@@ -87,7 +90,7 @@ export function CommandPalette() {
       { id: "actions", title: "Actions", items: actions },
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update]);
+  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates]);
 
   const byId = new Map(sections.flatMap((s) => s.items).map((c) => [c.id, c]));
 

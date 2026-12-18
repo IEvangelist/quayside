@@ -12,6 +12,7 @@ mod streams;
 mod telemetry;
 mod terminal;
 mod tray;
+mod updates;
 
 use tauri::Manager;
 
@@ -23,11 +24,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             telemetry::init(app.path().app_log_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
+            app.manage(updates::Updates::default());
             tray::setup(app)?;
             if migrated_autostart {
                 use tauri_plugin_autostart::ManagerExt;
@@ -81,6 +84,9 @@ pub fn run() {
             commands::aspire_info,
             commands::aspire_publish,
             commands::export_save,
+            updates::update_check,
+            updates::update_download,
+            updates::update_install,
             commands::security_scanners,
             commands::security_install,
             commands::security_uninstall,

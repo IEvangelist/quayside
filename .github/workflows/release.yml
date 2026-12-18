@@ -1,0 +1,108 @@
+name: Release
+
+# Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build signed installers and the
+# updater manifest. See docs/releasing.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Tag matches the app version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app="$(jq -r .version src-tauri/tauri.conf.json)"
+          if [ "$tag" != "$app" ]; then
+            echo "::error::Tag v$tag doesn't match tauri.conf.json version $app. Run node scripts/version.mjs $tag first."
+            exit 1
+          fi
+          grep -qF "## [$tag]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$tag] section."; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+          - target: aarch64-pc-windows-msvc
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+      - run: npm ci
+      - run: npm test
+      - name: Release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          awk -v v="## [${{ needs.check.outputs.version }}]" '
+            index($0, v) == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          {
+            echo "NOTES<<__END__"
+            cat release-notes.md
+            echo "__END__"
+          } >> "$GITHUB_ENV"
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the updater artifacts; Quayside only installs updates signed with this key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Quayside ${{ needs.check.outputs.version }}
+          releaseBody: ${{ env.NOTES }}
+          releaseDraft: true
+          prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
+          args: --target ${{ matrix.target }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish the release
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false
+      # Stable users read releases/latest, which skips prereleases. Preview users read a fixed
+      # channel-preview release that always holds the newest manifest of either kind.
+      - name: Point the Preview channel at this build
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern latest.json --dir manifest
+          gh release view channel-preview >/dev/null 2>&1 || \
+            gh release create channel-preview --prerelease --title "Preview channel" \
+              --notes "Holds the Preview channel's update manifest. Quayside reads it; there's nothing to download here."
+          gh release upload channel-preview manifest/latest.json --clobber

@@ -269,7 +269,13 @@ export const api = {
     return call<{ output: string; compose: string | null }>("aspire_publish", { apphost, jobId, onOutput: channel });
   },
   exportSave: (path: string, contents: Uint8Array) => call<void>("export_save", { path, contents: Array.from(contents) }),
-  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
+  updateCheck: (channel: UpdateChannel) => call<UpdateInfo | null>("update_check", { channel }),
+  updateDownload: (jobId: string, onProgress: (p: { downloaded: number; total: number | null }) => void) => {
+    const channel = new Channel<{ downloaded: number; total: number | null }>();
+    channel.onmessage = onProgress;
+    return call<void>("update_download", { jobId, onProgress: channel });
+  },
+  updateInstall: () => call<void>("update_install"),  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
@@ -587,4 +593,15 @@ export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; cod
 
 export function supportOf(engine: EngineInfo | undefined, feature: string): Capability | undefined {
   return engine?.capabilities.find((c) => c.feature === feature);
+}
+
+export type UpdateChannel = "stable" | "preview";
+
+/** A newer signed build on the chosen channel. */
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  dateMs: number | null;
+  notes: string | null;
+  downloaded: boolean;
 }

@@ -9,7 +9,8 @@ import { useEngine } from "../lib/engine";
 import { BrandMark, GitHubMark } from "./art";
 import { useAppVersion } from "./Splash";
 import { REPO_URL } from "./TitleBar";
-import { Button } from "./ui";
+import { Button } from "./ui";
+import { useUpdates } from "../lib/updates";
 
 /** "Edg/131.0.2903.70" in the user agent is the WebView2 runtime Quayside renders in. */
 function webviewVersion() {
@@ -46,6 +47,7 @@ export function AboutPanel() {
   const { activeInfo } = useEngine();
   const { notify } = useActivity();
   const navigate = useNavigate();
+  const updates = useUpdates();
   useEffect(() => {
     void getTauriVersion().then(setTauri, () => setTauri(null));
   }, []);
@@ -82,6 +84,13 @@ export function AboutPanel() {
               <span className="about-ipa">/ˈkiː.saɪd/</span> key-side
             </span>
             {version && <span className="about-version num">Version {version}</span>}
+            {updates.status === "available" || updates.status === "ready" ? (
+              <AriaButton className="about-update" onPress={() => updates.setDialogOpen(true)}>
+                {updates.status === "ready" ? `${updates.info?.version} ready to install` : `${updates.info?.version} available`}
+              </AriaButton>
+            ) : (
+              updates.status === "current" && <span className="about-current">Up to date</span>
+            )}
           </div>
           <p>Run and manage containers on WSL Containers, Docker Engine and Podman.</p>
           <div className="about-hero-actions">
@@ -124,6 +133,23 @@ export function AboutPanel() {
           <HelpLink icon={Stethoscope} title="Diagnostics" body="Health checks, Quayside's call log and a support bundle." onPress={() => navigate("/diagnostics")} />
         </section>
       </div>
+      {updates.history.length > 0 && (
+        <section className="about-history" aria-labelledby="about-history">
+          <div className="about-subhead">
+            <h4 id="about-history">Update history</h4>
+          </div>
+          <ol className="about-history-list">
+            {updates.history.map((h) => (
+              <li key={`${h.to}-${h.at}`}>
+                <span className="num">
+                  {h.from} → {h.to}
+                </span>
+                <span className="subtle num">{new Date(h.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }

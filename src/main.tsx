@@ -9,6 +9,8 @@ import { EngineProvider } from "./lib/engine";
 import { PreferencesProvider } from "./lib/preferences";
 import { ContextMenuProvider } from "./lib/contextMenu";
 import { UiProvider } from "./lib/ui";
+import { UpdatesProvider } from "./lib/updates";
+import { UpdateDialog } from "./components/UpdateDialog";
 import "./styles/app.css";
 
 const queryClient = new QueryClient({
@@ -47,11 +49,14 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
         <HashRouter>
           <ActivityProvider>
             <EngineWithNotifications>
-              <UiProvider>
-                <ContextMenuProvider>
-                  <App />
-                </ContextMenuProvider>
-              </UiProvider>
+              <UpdatesProvider>
+                <UiProvider>
+                  <ContextMenuProvider>
+                    <App />
+                    <UpdateDialog />
+                  </ContextMenuProvider>
+                </UiProvider>
+              </UpdatesProvider>
             </EngineWithNotifications>
           </ActivityProvider>
         </HashRouter>
