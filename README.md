@@ -46,6 +46,7 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 | `src/pages/`, `src/components/` | Screens and UI built on React Aria Components |
 | `src/styles/` | Design tokens and styles; see [DESIGN.md](DESIGN.md) |
 | `PRODUCT.md` | Product context and principles |
+| `docs/backlog.md` | Ideas and planned work, by theme |
 
 ## Platform support
 
