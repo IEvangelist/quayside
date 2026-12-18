@@ -9,6 +9,8 @@ export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | 
 /** How far the accent reaches: controls only, a tint through the chrome, or a filled status bar too. */
 export type AccentReach = "subtle" | "tinted" | "vivid";
 export type TextScale = 90 | 100 | 110 | 120;
+/** The scanner to use when more than one is installed. */
+export type PreferredScanner = "trivy" | "grype";
 
 export interface Preferences {
   theme: Theme;
@@ -37,6 +39,7 @@ export interface Preferences {
   diagnosticsDays: number;
   /** Total size Quayside's own call logs may use on disk, in MB. */
   diagnosticsMaxMb: number;
+  scanner: PreferredScanner;
 }
 
 export const LOG_LINE_PRESETS = [10_000, 50_000, 100_000, 250_000] as const;
@@ -64,6 +67,7 @@ export const defaultPreferences: Preferences = {
   logMaxLines: 50_000,
   diagnosticsDays: 7,
   diagnosticsMaxMb: 100,
+  scanner: "trivy",
 };
 
 export const accents: { id: Accent; label: string }[] = [

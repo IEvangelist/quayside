@@ -4,15 +4,15 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download, ExternalLink, RefreshCw, ShieldCheck, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
-import { api, type Severity, type SeveritySummary } from "../lib/api";
+import { api, type ScannerKind, type Severity, type SeveritySummary } from "../lib/api";
+import { usePreferences } from "../lib/preferences";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
-import { Lamp } from "./status";
-import { Banner, Button, EmptyState, IconButton, SearchFilter, SkeletonRows } from "./ui";
+import { Banner, Button, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows } from "./ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 
 const VULN_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
@@ -56,93 +56,147 @@ export function useScanners() {
   return useQuery({ queryKey: ["security", "scanners"], queryFn: api.securityScanners, staleTime: 60_000 });
 }
 
+/** What each scanner is, in a line, and where to get it. */
+export const SCANNERS: Record<ScannerKind, { name: string; maker: string; size: string; strength: string; winget: string; docs: string }> = {
+  trivy: {
+    name: "Trivy",
+    maker: "Aqua Security",
+    size: "about 50 MB",
+    strength: "Fast, with the broadest coverage. Rates severity the way each distro does, so it's the closest to what will actually get patched.",
+    winget: "AquaSecurity.Trivy",
+    docs: "https://trivy.dev/latest/getting-started/installation/",
+  },
+  grype: {
+    name: "Grype",
+    maker: "Anchore",
+    size: "about 30 MB",
+    strength: "Rates severity by CVSS, so it often flags more as high. A good second opinion, and it pairs with Syft SBOMs.",
+    winget: "Anchore.Grype",
+    docs: "https://github.com/anchore/grype#installation",
+  },
+};
+
 /** Scans run as Activity jobs, so they stream progress, can be cancelled and survive navigation. */
 export function useSecurityActions() {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { runTask, jobs } = useActivity();
   const { confirm } = useUi();
-  const scan = (image: string, imageId: string | null = null) =>
-    runTask(engine, `Scan ${image}`, (id, onOutput) => api.securityScan(engine, image, imageId, id, onOutput).then(() => undefined), {
+  const { preferences } = usePreferences();
+  const scan = (image: string, imageId: string | null = null, scanner: ScannerKind = preferences.scanner) =>
+    runTask(engine, `Scan ${image}`, (id, onOutput) => api.securityScan(engine, image, imageId, id, onOutput, scanner).then(() => undefined), {
       title: `Scanned ${image}`,
       action: { label: "View Report", href: `/images/${encodeURIComponent(image)}?tab=security` },
       invalidate: ["security"],
     });
   const scanning = (image: string) => jobs.some((j) => j.kind === "task" && j.status === "running" && j.title === `Scan ${image}`);
-  const installTrivy = async () => {
+  const install = async (kind: ScannerKind) => {
+    const s = SCANNERS[kind];
     const ok = await confirm({
-      title: "Get Trivy?",
-      body: "Quayside downloads Trivy, Aqua Security's open source scanner (about 55 MB), from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it here at any time.",
-      confirmLabel: "Download Trivy",
+      title: `Get ${s.name}?`,
+      body: `Quayside downloads ${s.name}, ${s.maker}'s open source scanner (${s.size}), from its official GitHub release into Quayside's own folder, and checks it against the published checksum. Nothing is installed system-wide, and you can remove it here at any time.`,
+      confirmLabel: `Download ${s.name}`,
     });
     if (!ok) return;
-    runTask(engine, "Get Trivy", (id, onOutput) => api.securityInstall(id, onOutput), { title: "Trivy is ready", invalidate: [] });
+    runTask(engine, `Get ${s.name}`, (id, onOutput) => api.securityInstall(id, onOutput, kind), { title: `${s.name} is ready`, invalidate: [] });
     // The scanner list isn't engine-scoped; refresh it when the download finishes.
     const timer = window.setInterval(() => {
       void queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }).then(() => {
         const list = queryClient.getQueryData<{ kind: string }[]>(["security", "scanners"]);
-        if (list?.some((s) => s.kind === "trivy")) window.clearInterval(timer);
+        if (list?.some((x) => x.kind === kind)) window.clearInterval(timer);
       });
     }, 2000);
     window.setTimeout(() => window.clearInterval(timer), 10 * 60_000);
   };
-  return { scan, scanning, installTrivy };
+  return { scan, scanning, install };
 }
 
-/** Which scanner Quayside uses, or how to get one. */
+/** The scanners Quayside can use: what each is, whether it's here, and which one scans. */
 export function ScannerCard() {
   const scanners = useScanners();
-  const { installTrivy } = useSecurityActions();
+  const { install } = useSecurityActions();
   const { jobs } = useActivity();
+  const { preferences, update } = usePreferences();
   const queryClient = useQueryClient();
-  const installing = jobs.some((j) => j.title === "Get Trivy" && j.status === "running");
-  const first = scanners.data?.[0];
   const isWindows = navigator.userAgent.includes("Windows");
 
-  if (scanners.isPending) return <SkeletonRows rows={1} label="Checking for a scanner" />;
-  if (first) {
-    return (
-      <div className="scanner-card">
-        <Lamp spec={{ tone: "ok", label: `${first.kind === "trivy" ? "Trivy" : "Grype"} ${first.version ?? ""}`.trim(), icon: ShieldCheck }} />
-        <span className="subtle">{first.managed ? "Downloaded by Quayside" : "Installed on this machine"}</span>
+  if (scanners.isPending) return <SkeletonRows rows={2} label="Checking for scanners" />;
+  const found = scanners.data ?? [];
+  const has = (kind: ScannerKind) => found.find((x) => x.kind === kind);
+  // The one that scans: the preference when it's installed, otherwise whatever is.
+  const active = has(preferences.scanner) ?? found[0];
+  return (
+    <section className="scanners" aria-labelledby="scanners-title">
+      <div className="scanners-head">
+        <h2 id="scanners-title" className="scanners-title">
+          Scanners
+        </h2>
+        <span className="subtle">{found.length === 0 ? "Scanning needs one of these. Both are free and open source." : "Free, open source and run on this machine. Images never leave it."}</span>
         <span className="toolbar-spacer" />
-        {first.managed && (
-          <IconButton
-            size="sm"
-            icon={Trash}
-            label="Remove Quayside's copy of Trivy"
-            tooltip="Remove Quayside's copy"
-            onPress={() => void api.securityUninstall(first.kind).then(() => queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }))}
+        {found.length > 1 && <span className="subtle" aria-hidden="true">Scan with</span>}
+        {found.length > 1 && (
+          <Segmented<ScannerKind>
+            label="Scan with"
+            value={active!.kind}
+            onChange={(scanner) => update({ scanner })}
+            options={found.map((x) => ({ id: x.kind, label: SCANNERS[x.kind].name }))}
           />
         )}
       </div>
-    );
-  }
-  return (
-    <section className="scanner-card scanner-card-empty" aria-label="Get a scanner">
-      <ShieldCheck size={22} className="scanner-icon" aria-hidden="true" />
-      <div className="scanner-copy">
-        <strong>Scanning needs Trivy or Grype</strong>
-        <span className="muted">
-          Both are free, open source scanners. Quayside can download Trivy for you, or use either one you install yourself{isWindows ? " with WinGet" : ""}.
-        </span>
-        {isWindows && (
-          <span className="scanner-alt">
-            <code className="mono">winget install AquaSecurity.Trivy</code>
-            <CopyButton value="winget install AquaSecurity.Trivy" label="Copy the WinGet command" />
-          </span>
-        )}
-      </div>
-      <span className="toolbar-spacer" />
-      {isWindows ? (
-        <Button variant="primary" icon={Download} isPending={installing} isDisabled={installing} onPress={() => void installTrivy()}>
-          Get Trivy
-        </Button>
-      ) : (
-        <Button icon={ExternalLink} onPress={() => void openUrl("https://trivy.dev/latest/getting-started/installation/")}>
-          How to Install
-        </Button>
-      )}
+      <ul className="scanner-list">
+        {(Object.keys(SCANNERS) as ScannerKind[]).map((kind) => {
+          const s = SCANNERS[kind];
+          const here = has(kind);
+          const getting = jobs.some((j) => j.title === `Get ${s.name}` && j.status === "running");
+          return (
+            <li key={kind} className="scanner-row" data-active={(here && active?.kind === kind) || undefined}>
+              <ShieldCheck size={18} className="scanner-icon" aria-hidden="true" />
+              <div className="scanner-copy">
+                <span className="scanner-name">
+                  <strong>{s.name}</strong>
+                  <span className="subtle">{s.maker}</span>
+                  {here && <span className="scanner-tag">{active?.kind === kind ? "Scans" : "Installed"}</span>}
+                </span>
+                <span className="muted">{s.strength}</span>
+                {here ? (
+                  <span className="subtle num">
+                    {here.version ? `Version ${here.version} · ` : ""}
+                    {here.managed ? "Downloaded by Quayside" : "Installed on this machine"}
+                  </span>
+                ) : (
+                  isWindows && (
+                    <span className="scanner-alt">
+                      <span className="subtle">Or install it yourself:</span>
+                      <code className="mono">winget install {s.winget}</code>
+                      <CopyButton value={`winget install ${s.winget}`} label={`Copy the WinGet command for ${s.name}`} />
+                    </span>
+                  )
+                )}
+              </div>
+              <span className="toolbar-spacer" />
+              {here ? (
+                here.managed && (
+                  <IconButton
+                    size="sm"
+                    icon={Trash}
+                    label={`Remove Quayside's copy of ${s.name}`}
+                    tooltip={`Remove Quayside's copy of ${s.name}`}
+                    onPress={() => void api.securityUninstall(kind).then(() => queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }))}
+                  />
+                )
+              ) : isWindows ? (
+                <Button variant={found.length === 0 && kind === "trivy" ? "primary" : "default"} icon={Download} isPending={getting} isDisabled={getting} onPress={() => void install(kind)}>
+                  Get {s.name}
+                </Button>
+              ) : (
+                <Button icon={ExternalLink} onPress={() => void openUrl(s.docs)}>
+                  How to Install
+                </Button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -191,7 +245,7 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
         {r.summary.fixable > 0 && <span className="subtle">{pluralize(r.summary.fixable, "fix", "fixes")} available</span>}
         <span className="toolbar-spacer" />
         <span className="subtle num" title={new Date(r.scannedMs).toLocaleString()}>
-          Scanned {new Date(r.scannedMs).toLocaleDateString()} with {r.scanner === "trivy" ? "Trivy" : "Grype"} {r.scannerVersion ?? ""}
+          Scanned {new Date(r.scannedMs).toLocaleDateString()} with {SCANNERS[r.scanner].name} {r.scannerVersion ?? ""}
         </span>
         <Button size="sm" icon={RefreshCw} isPending={busy} isDisabled={busy || !scanners.data?.length} onPress={() => scan(reference, imageId)}>
           Scan Again

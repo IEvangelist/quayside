@@ -198,6 +198,9 @@ struct GrypeReport {
 #[derive(Deserialize)]
 struct GrypeMatch {
     vulnerability: GrypeVuln,
+    /// The same issue under other IDs; for language packages Grype leads with a GHSA and lists the CVE here.
+    #[serde(rename = "relatedVulnerabilities", default)]
+    related: Vec<GrypeRelated>,
     artifact: GrypeArtifact,
 }
 
@@ -212,6 +215,11 @@ struct GrypeVuln {
     description: Option<String>,
     #[serde(default)]
     fix: Option<GrypeFix>,
+}
+
+#[derive(Deserialize)]
+struct GrypeRelated {
+    id: String,
 }
 
 #[derive(Deserialize)]
@@ -234,7 +242,12 @@ pub fn parse_grype(json: &str) -> EngineResult<Vec<Vulnerability>> {
             .matches
             .into_iter()
             .map(|m| Vulnerability {
-                id: m.vulnerability.id,
+                // Report the CVE when there is one, as Trivy does, so both scanners' findings line up.
+                id: if m.vulnerability.id.starts_with("CVE-") {
+                    m.vulnerability.id
+                } else {
+                    m.related.iter().find(|r| r.id.starts_with("CVE-")).map(|r| r.id.clone()).unwrap_or(m.vulnerability.id)
+                },
                 severity: Severity::parse(&m.vulnerability.severity),
                 package: m.artifact.name,
                 installed: m.artifact.version,
@@ -301,8 +314,29 @@ fn http() -> EngineResult<reqwest::Client> {
         .map_err(|e| EngineError::Io(e.to_string()))
 }
 
-fn net(e: reqwest::Error) -> EngineError {
-    EngineError::Command { message: "Couldn't download Trivy.".into(), detail: Some(e.to_string()) }
+/// Where each scanner's Windows build comes from, so one verified installer serves both.
+struct ReleaseSpec {
+    name: &'static str,
+    repo: &'static str,
+    zip: fn(&str) -> String,
+    checksums: fn(&str) -> String,
+}
+
+fn release_spec(kind: ScannerKind) -> ReleaseSpec {
+    match kind {
+        ScannerKind::Trivy => ReleaseSpec {
+            name: "Trivy",
+            repo: "aquasecurity/trivy",
+            zip: |v| format!("trivy_{v}_windows-64bit.zip"),
+            checksums: |v| format!("trivy_{v}_checksums.txt"),
+        },
+        ScannerKind::Grype => ReleaseSpec {
+            name: "Grype",
+            repo: "anchore/grype",
+            zip: |v| format!("grype_{v}_windows_amd64.zip"),
+            checksums: |v| format!("grype_{v}_checksums.txt"),
+        },
+    }
 }
 
 /// The expected SHA-256 for `file` from a `checksums.txt` (`<hex>  <name>` per line).
@@ -314,15 +348,18 @@ pub fn expected_sha256(checksums: &str, file: &str) -> Option<String> {
     })
 }
 
-/// Downloads the latest Trivy release into Quayside's tools folder, verified against its checksum.
-pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+/// Downloads a scanner's latest release into Quayside's tools folder, verified against its checksum.
+pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let spec = release_spec(kind);
+    let name = spec.name;
     if !cfg!(windows) {
-        return Err(EngineError::Unsupported("Install Trivy with your package manager, like `brew install trivy`, then check again.".into()));
+        return Err(EngineError::Unsupported(format!("Install {name} with your package manager, like `brew install {}`, then check again.", kind.exe())));
     }
+    let net = |e: reqwest::Error| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     let client = http()?;
-    log("Finding the latest Trivy release…".into());
+    log(format!("Finding the latest {name} release…"));
     let release: Release = client
-        .get("https://api.github.com/repos/aquasecurity/trivy/releases/latest")
+        .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -333,16 +370,16 @@ pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut
         .await
         .map_err(net)?;
     let version = release.tag_name.trim_start_matches('v').to_string();
-    let zip_name = format!("trivy_{version}_windows-64bit.zip");
-    let sums_name = format!("trivy_{version}_checksums.txt");
-    let url = |name: &str| release.assets.iter().find(|a| a.name == name).map(|a| a.browser_download_url.clone());
+    let zip_name = (spec.zip)(&version);
+    let sums_name = (spec.checksums)(&version);
+    let url = |file: &str| release.assets.iter().find(|a| a.name == file).map(|a| a.browser_download_url.clone());
     let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
-        return Err(EngineError::Command { message: format!("Trivy {version} has no Windows download."), detail: None });
+        return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
     };
     let sums = client.get(sums_url).send().await.map_err(net)?.error_for_status().map_err(net)?.text().await.map_err(net)?;
-    let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: "Trivy's checksum file doesn't list the download.".into(), detail: None })?;
+    let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
 
-    log(format!("Downloading Trivy {version}…"));
+    log(format!("Downloading {name} {version}…"));
     let mut response = client.get(zip_url).send().await.map_err(net)?.error_for_status().map_err(net)?;
     let total = response.content_length();
     let mut bytes: Vec<u8> = Vec::with_capacity(total.unwrap_or(0) as usize);
@@ -363,21 +400,22 @@ pub async fn install_trivy(data_dir: &Path, token: &CancellationToken, log: &mut
 
     let actual = format!("{:x}", Sha256::digest(&bytes));
     if actual != expected {
-        return Err(EngineError::Command { message: "The Trivy download didn't match its published checksum, so Quayside discarded it.".into(), detail: Some(format!("expected {expected}, got {actual}")) });
+        return Err(EngineError::Command { message: format!("The {name} download didn't match its published checksum, so Quayside discarded it."), detail: Some(format!("expected {expected}, got {actual}")) });
     }
     log("Checksum verified".into());
 
+    let exe = exe_name(kind.exe());
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
-    let mut entry = archive.by_name("trivy.exe").map_err(|_| EngineError::Command { message: "The Trivy download didn't contain trivy.exe.".into(), detail: None })?;
+    let mut entry = archive.by_name(&exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
     let dir = tools_dir(data_dir);
     fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
-    let tmp = dir.join("trivy.exe.download");
+    let tmp = dir.join(format!("{exe}.download"));
     {
         let mut out = fs::File::create(&tmp).map_err(|e| EngineError::Io(e.to_string()))?;
         std::io::copy(&mut entry, &mut out).map_err(|e| EngineError::Io(e.to_string()))?;
     }
-    fs::rename(&tmp, dir.join("trivy.exe")).map_err(|e| EngineError::Io(e.to_string()))?;
-    log(format!("Trivy {version} is ready"));
+    fs::rename(&tmp, dir.join(&exe)).map_err(|e| EngineError::Io(e.to_string()))?;
+    log(format!("{name} {version} is ready"));
     Ok(())
 }
 
@@ -533,7 +571,15 @@ mod tests {
         let v = parse_grype(json).unwrap();
         assert_eq!((v[0].id.as_str(), v[0].severity, v[0].fixed.as_deref(), v[0].title.as_deref()), ("CVE-9", Severity::High, Some("2.0"), Some("Overflow in parser.")));
         assert_eq!(v[1].severity, Severity::Low);
+    }
+    #[test]
+    fn grype_reports_the_cve_for_advisories() {
+        let json = r#"{"matches":[{"vulnerability":{"id":"GHSA-xxxx-yyyy-zzzz","severity":"High"},"relatedVulnerabilities":[{"id":"CVE-2026-1234"}],"artifact":{"name":"tar","version":"6.1.0"}},{"vulnerability":{"id":"GHSA-only","severity":"Low"},"artifact":{"name":"x","version":"1"}}]}"#;
+        let ids: Vec<_> = parse_grype(json).unwrap().into_iter().map(|v| v.id).collect();
+        assert!(ids.contains(&"CVE-2026-1234".to_string()));
+        assert!(ids.contains(&"GHSA-only".to_string()));
     }
+
 
     #[test]
     fn versions_and_checksums() {

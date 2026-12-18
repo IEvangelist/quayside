@@ -7002,27 +7002,87 @@ button.step-row[data-focus-visible] {
   color: var(--sev);
 }
 
-.scanner-card {
+/* Scanners: one plate, a row per scanner. The one that scans gets the accent; the others stay quiet. */
+.scanners {
+  display: grid;
+  gap: var(--s3);
+}
+
+.scanners-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--line);
-  border-radius: var(--r3);
-  background: var(--surface-2);
+  gap: var(--s2) var(--s3);
   font-size: var(--text-sm);
 }
 
-.scanner-card-empty {
+.scanners-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.scanner-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: clip;
+}
+
+.scanner-row {
+  display: flex;
   align-items: flex-start;
-  padding: var(--s4);
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  font-size: var(--text-sm);
+}
+
+.scanner-row + .scanner-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.scanner-row[data-active] {
+  box-shadow: inset var(--stripe) 0 0 var(--accent);
+}
+
+.scanner-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+}
+
+.scanner-tag {
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-chip);
+}
+
+.scanner-row[data-active] .scanner-tag {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .scanner-icon {
   flex: none;
   margin-top: var(--s0);
+  color: var(--ink-3);
+}
+
+.scanner-row[data-active] .scanner-icon {
   color: var(--accent);
+}
+
+.scanner-row > .btn {
+  flex: none;
+  align-self: center;
 }
 
 .scanner-copy {

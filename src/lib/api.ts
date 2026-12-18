@@ -249,16 +249,16 @@ export const api = {
   imageSearch: (source: SearchSource, query: string) => call<SearchHit[]>("image_search", { source, query }),
   imageTags: (repository: string) => call<HubTag[]>("image_tags", { repository }),
   securityScanners: () => call<Scanner[]>("security_scanners"),
-  securityInstall: (jobId: string, onOutput: (line: string) => void) => {
+  securityInstall: (jobId: string, onOutput: (line: string) => void, scanner: ScannerKind = "trivy") => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
-    return call<void>("security_install", { jobId, onOutput: channel });
+    return call<void>("security_install", { scanner, jobId, onOutput: channel });
   },
   securityUninstall: (scanner: ScannerKind) => call<void>("security_uninstall", { scanner }),
-  securityScan: (engine: EngineKind, image: string, imageId: string | null, jobId: string, onOutput: (line: string) => void) => {
+  securityScan: (engine: EngineKind, image: string, imageId: string | null, jobId: string, onOutput: (line: string) => void, scanner: ScannerKind | null = null) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
-    return call<ScanReport>("security_scan", { engine, image, imageId, scanner: null, jobId, onOutput: channel });
+    return call<ScanReport>("security_scan", { engine, image, imageId, scanner, jobId, onOutput: channel });
   },
   securityReport: (engine: EngineKind, image: string) => call<ScanReport | null>("security_report", { engine, image }),
   securityReports: (engine: EngineKind) => call<ScanReport[]>("security_reports", { engine }),
