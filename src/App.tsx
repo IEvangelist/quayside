@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -9,7 +9,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EngineSwitcher } from "./components/EngineSwitcher";
 import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
-import { Button, SkeletonRows } from "./components/ui";
+import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { formatCount } from "./lib/format";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
@@ -33,6 +33,7 @@ import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
+import { Splash } from "./components/Splash";
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
 let pressedRow: { row: Element; at: number } | null = null;
@@ -126,88 +127,6 @@ function SidebarToggle() {
       <span className="nav-label">{label}</span>{" "}
       <span className="nav-count">Ctrl+B</span>
     </AriaButton>
-  );
-}
-
-const ENGINE_HINT = "berth.hasEngine.v1";
-
-const skeletonNav: { icon: LucideIcon; label: string; to: string; count: boolean }[] = [
-  { icon: Boxes, label: "Containers", to: "/containers", count: true },
-  { icon: Blocks, label: "Apps", to: "/apps", count: false },
-  { icon: Layers, label: "Images", to: "/images", count: true },
-  { icon: Hammer, label: "Builds", to: "/builds", count: false },
-  { icon: HardDrive, label: "Volumes", to: "/volumes", count: true },
-  { icon: Network, label: "Networks", to: "/networks", count: true },
-  { icon: Database, label: "Storage", to: "/storage", count: false },
-  { icon: ShieldCheck, label: "Security", to: "/security", count: false },
-];
-
-/**
- * Startup placeholder in the exact shape of the workspace, so connecting to the engine fills the
- * layout in rather than replacing it. Static labels are real; only data shimmers.
- */
-function ShellSkeleton() {
-  const location = useLocation();
-  const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1] ?? "Containers";
-  const current = skeletonNav.find((n) => location.pathname.startsWith(n.to))?.to ?? (["/settings", "/diagnostics"].find((p) => location.pathname.startsWith(p)) ?? "/containers");
-  const item = (n: { icon: LucideIcon; label: string; to: string; count?: boolean }) => (
-    <li key={n.to}>
-      <span className="nav-link" aria-current={current === n.to ? "page" : undefined} data-label={n.label}>
-        <n.icon className="nav-icon" size={16} aria-hidden="true" />
-        <span className="nav-label">{n.label}</span>
-        {n.count && <span className="skeleton skeleton-count" />}
-      </span>
-    </li>
-  );
-  return (
-    <div className="shell shell-skeleton" aria-busy="true">
-      <nav className="sidebar" aria-label="Primary">
-        <span className="engine-plate">
-          <span className="skeleton skeleton-dot" />
-          <span className="engine-plate-text">
-            <span className="engine-plate-label">Engine</span>
-            <span className="skeleton" style={{ width: "7.5rem", height: "0.875rem", marginTop: 3 }} />
-          </span>
-          <ChevronDown size={14} className="subtle" aria-hidden="true" />
-        </span>
-        <ul className="nav">{skeletonNav.map(item)}</ul>
-        <span className="nav-spacer" />
-        <ul className="nav">
-          {item({ icon: Telescope, label: "Explore", to: "/explore" })}
-          {item({ icon: Rocket, label: "Deploy", to: "/deploy" })}
-          {item({ icon: Stethoscope, label: "Diagnostics", to: "/diagnostics" })}
-          {item({ icon: Settings, label: "Settings", to: "/settings" })}
-          <li>
-            <span className="nav-link">
-              <PanelLeftClose className="nav-icon" size={16} aria-hidden="true" />
-              <span className="nav-label">Collapse</span>
-              <span className="nav-count">Ctrl+B</span>
-            </span>
-          </li>
-        </ul>
-      </nav>
-      <main className="main" role="status" aria-label={`Connecting to your container engine to load ${title.toLowerCase()}`}>
-        <div className="page">
-          <header className="page-header">
-            <div className="page-title">
-              <h1>{title}</h1>
-              <span className="skeleton" style={{ width: "9rem" }} />
-            </div>
-          </header>
-          <div className="toolbar">
-            <span className="skeleton skeleton-field" />
-            <span className="skeleton skeleton-field" style={{ width: "12rem" }} />
-          </div>
-          <SkeletonRows rows={6} label="Loading" header />
-        </div>
-      </main>
-      <footer className="statusbar" aria-hidden="true">
-        <span className="statusbar-item">
-          <span className="skeleton skeleton-dot" />
-          <span>Connecting…</span>
-        </span>
-      </footer>
-    </div>
   );
 }
 
@@ -376,23 +295,14 @@ export function App() {
   const { active, phase } = useEngine();
   const { setPaletteOpen } = useUi();
   useShortcuts(active ? {} : { palette: () => setPaletteOpen(true) });
-  const [returning] = useState(() => localStorage.getItem(ENGINE_HINT) === "1");
-  useEffect(() => {
-    if (phase === "ready" && active) localStorage.setItem(ENGINE_HINT, "1");
-  }, [phase, active]);
 
   return (
     <RouterProvider navigate={navigate} useHref={useHref}>
       <div className="window">
         <TitleBar />
         <div className="window-body">
-          {phase === "ready" && active ? (
-            <Workspace key={active.kind} />
-          ) : phase === "loading" && returning ? (
-            <ShellSkeleton />
-          ) : (
-            <WelcomePage />
-          )}
+          {phase === "ready" && active ? <Workspace key={active.kind} /> : phase === "loading" ? null : <WelcomePage />}
+          <Splash />
         </div>
       </div>
       <CommandPalette />

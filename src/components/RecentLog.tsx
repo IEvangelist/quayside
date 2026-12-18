@@ -1,4 +1,4 @@
-import { FolderOpen, ScrollText } from "lucide-react";
+import { CircleCheck, FolderOpen, ScrollText } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
 import { api } from "../lib/api";
@@ -76,11 +76,17 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
         />
       </div>
       {rows.length === 0 ? (
-        <p className="ledger-empty">
-          {show === "failed"
-            ? "No failures. Everything Berth ran recently went through."
-            : "Nothing yet. Every engine command, registry request and app call Berth makes is logged here as it happens."}
-        </p>
+        <div className="ledger-empty" role="status">
+          <span className="ledger-empty-icon" data-tone={show === "failed" ? "ok" : undefined} aria-hidden="true">
+            {show === "failed" ? <CircleCheck size={22} /> : <ScrollText size={22} />}
+          </span>
+          <strong>{show === "failed" ? "Nothing has failed" : "Nothing logged yet"}</strong>
+          <span>
+            {show === "failed"
+              ? "Everything Berth ran recently went through."
+              : "Every engine command, registry request and app call Berth makes shows up here as it happens."}
+          </span>
+        </div>
       ) : (
         <ol className="ledger-list" tabIndex={0} aria-label={show === "failed" ? "Recent failures, newest first" : "Recent calls, newest first"}>
           {rows.map((c) => (

@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -44,6 +44,7 @@ export function CommandPalette() {
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+      { id: "about", label: "About Berth", icon: Info, run: () => navigate("/settings?section=about") },
     ];
     const actions: Command[] = [
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),

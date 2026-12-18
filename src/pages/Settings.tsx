@@ -16,6 +16,8 @@ import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { Section } from "../components/Section";
+import { AboutPanel } from "../components/About";
+import { useSearchParams } from "react-router";
 import { formatCount } from "../lib/format";
 
 interface SettingRow {
@@ -32,6 +34,8 @@ interface SettingRow {
   preview?: () => ReactNode;
   /** A plain note with no control; the hint is all there is. */
   note?: boolean;
+  /** The control is the whole row, with its own heading (About). */
+  bare?: boolean;
 }
 
 interface Section {
@@ -216,7 +220,7 @@ export function SettingsPage() {
   const { engines, active, connected } = useEngine();
   const { notify } = useActivity();
   const [query, setQuery] = useState("");
-  const [currentSection, setCurrentSection] = useState("appearance");
+  const [currentSection, setCurrentSection] = useState("about");
   const registries = useRegistries();
   const { openSignIn } = useUi();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
@@ -234,6 +238,19 @@ export function SettingsPage() {
   });
 
   const sections: Section[] = [
+    {
+      id: "about",
+      title: "About",
+      rows: [
+        {
+          id: "about-berth",
+          label: "About Berth",
+          keywords: "about version release notes report bug github tauri webview platform",
+          bare: true,
+          render: () => <AboutPanel />,
+        },
+      ],
+    },
     {
       id: "appearance",
       title: "Appearance",
@@ -624,6 +641,17 @@ export function SettingsPage() {
     };
   }, [sectionKey]);
 
+  // Deep links such as /settings?section=about open on that section.
+  const [params] = useSearchParams();
+  const wanted = params.get("section");
+  useEffect(() => {
+    // Wait for the page to finish laying out (palette previews, fonts), or the scroll lands short.
+    if (!wanted) return;
+    const id = window.setTimeout(() => goToSection(wanted), 300);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+
   const goToSection = (id: string) => {
     pinned.current = id;
     setCurrentSection(id);
@@ -713,6 +741,10 @@ export function SettingsPage() {
                           <span className="switch-thumb" />
                         </span>
                       </Switch>
+                    ) : row.bare ? (
+                      <div key={row.id} className="setting setting-wide setting-bare">
+                        {row.render()}
+                      </div>
                     ) : row.note ? (
                       <p key={row.id} className="setting setting-note">
                         <Highlight text={row.hint ?? row.label} query={query} />

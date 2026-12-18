@@ -8,7 +8,7 @@ import { EngineGlyph } from "../components/art";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
-  docker: "The open-source Docker Engine, without Docker Desktop. Berth uses the docker CLI on Windows or inside a running WSL distro.",
+  docker: "The open-source Docker Engine. Berth uses the docker CLI on Windows or inside a running WSL distro.",
   podman: "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
 };
 
