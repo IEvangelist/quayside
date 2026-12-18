@@ -365,7 +365,7 @@ export function NetworksPage() {
         </div>
       )}
 
-      <div ref={layout.ref} style={{ minWidth: 0 }}>
+      <div ref={layout.ref} className={view === "map" ? "graph-host" : undefined} style={{ minWidth: 0 }}>
         <ListStates
           noun="networks"
           isPending={isPending}

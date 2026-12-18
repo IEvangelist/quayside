@@ -530,6 +530,23 @@ pub async fn aspire_publish(state: State<'_, AppState>, apphost: String, job_id:
     Ok(AspirePublished { output: output.to_string_lossy().into_owned(), compose })
 }
 
+/// File types the graph export writes. Anything else is refused, so this can't become a general file writer.
+const EXPORT_EXTENSIONS: [&str; 4] = ["png", "svg", "mmd", "md"];
+
+pub fn export_allowed(path: &std::path::Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXPORT_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Writes an exported graph (image or Mermaid text) to a path the user picked in a save dialog.
+#[tauri::command]
+pub async fn export_save(path: String, contents: Vec<u8>) -> EngineResult<()> {
+    let path = std::path::PathBuf::from(path);
+    if !export_allowed(&path) {
+        return Err(EngineError::InvalidInput("Berth can only save PNG, SVG or Mermaid files here.".into()));
+    }
+    std::fs::write(&path, contents)?;
+    Ok(())
+}
 #[tauri::command]
 pub async fn security_scanners(state: State<'_, AppState>) -> Result<Vec<crate::security::Scanner>, EngineError> {
     Ok(crate::security::detect(&state.data_dir()).await)
@@ -811,6 +828,14 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn export_only_writes_graph_files() {
+        assert!(super::export_allowed(std::path::Path::new(r"C:\x\graph.PNG")));
+        assert!(super::export_allowed(std::path::Path::new("graph.mmd")));
+        assert!(!super::export_allowed(std::path::Path::new("graph.exe")));
+        assert!(!super::export_allowed(std::path::Path::new("graph")));
+    }
+
     #[test]
     fn aspire_versions() {
         assert_eq!(super::aspire_version("17.0.2+5c94a6324b8e\n").as_deref(), Some("17.0.2"));

@@ -268,6 +268,7 @@ export const api = {
     channel.onmessage = onOutput;
     return call<{ output: string; compose: string | null }>("aspire_publish", { apphost, jobId, onOutput: channel });
   },
+  exportSave: (path: string, contents: Uint8Array) => call<void>("export_save", { path, contents: Array.from(contents) }),
   repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),

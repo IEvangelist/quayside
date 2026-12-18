@@ -258,9 +258,12 @@ Every data table sizes its columns from what's in them (`useColumnLayout` in `li
 
 ### Graphs
 Graphs appear only where they explain something a table can't, each beside the table that says the same thing in text. No graph library: absolutely positioned HTML nodes (real links, so Tab and Enter work) over an SVG edge layer, on a faint dot grid.
-- **App graph** (Apps → Graph): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes and colored network dots, with a legend.
+- **App graph** (an app's default tab; Services is the table): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes and colored network dots, with a legend.
 - **Network map** (Networks, default view; List is the table): networks on the left, containers on the right ordered to minimize crossings. Containers on more than one network are marked "Bridges N".
-- Hovering or focusing a node dims everything it isn't connected to.
+- Hovering or focusing a node dims everything it isn't connected to; Highlight Connections in its menu pins that until Esc or a click on empty canvas.
+- **Frame** (GraphFrame): fills the space the page leaves and fits the graph to it, never past 150%. Ctrl+wheel or pinch zooms at the pointer; the wheel or a drag on empty canvas pans; + − 0 1 zoom, fit and reset; arrows pan when the canvas has focus; double-click empty canvas to fit. Legend floats top left, toolbar (zoom, fit, export) top right.
+- **Export** (toolbar or canvas menu): Copy Image, Copy as Mermaid, Save as PNG/SVG/Mermaid. The SVG is drawn from the layout in the current theme's colours as plain hex; PNG is that SVG at 2×. Files go through xport_save, which only writes .png, .svg, .mmd and .md.
+- **Context menus**: service and container nodes get Open, Logs, Terminal, Open in Browser, Start/Stop, Restart, Highlight and Copy; network nodes get Open, Highlight, Copy and Remove (custom, unused only); empty canvas gets zoom and export.
 - Considered and left as tables: image lineage, volume usage (Used By is clearer as a list) and resource history (Stats already charts it).
 
 ### No Results

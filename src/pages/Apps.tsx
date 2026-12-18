@@ -587,7 +587,7 @@ export function AppDetailPage() {
   const apps = useApps();
   const app = apps.data?.find((a) => a.name === name);
   const project = useQuery({ queryKey: ["compose", app?.file], queryFn: () => api.appLoad(app!.file!), enabled: !!app?.file, staleTime: 0, retry: false });
-  const tab = params.get("tab") ?? "services";
+  const tab = params.get("tab") ?? "graph";
 
   if (apps.isPending) {
     return (
@@ -731,11 +731,11 @@ export function AppDetailPage() {
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((x) => (x.set("tab", String(k)), x), { replace: true })}>
         <div className="tabs-bar">
           <TabList className="tab-list" aria-label="App views">
-            <Tab id="services" className="tab">
-              Services ({app.services.length})
-            </Tab>
             <Tab id="graph" className="tab">
               Graph
+            </Tab>
+            <Tab id="services" className="tab">
+              Services ({app.services.length})
             </Tab>
             <Tab id="logs" className="tab">
               Logs
@@ -748,11 +748,11 @@ export function AppDetailPage() {
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
-        <TabPanel id="services" className="tab-panel">
-          <ServicesTable app={app} project={p} />
-        </TabPanel>
         <TabPanel id="graph" className="tab-panel">
           <ServiceGraph app={app} project={p} />
+        </TabPanel>
+        <TabPanel id="services" className="tab-panel">
+          <ServicesTable app={app} project={p} />
         </TabPanel>
         <TabPanel id="logs" className="tab-panel">
           <AppLogs services={app.services} />

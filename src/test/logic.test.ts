@@ -8,6 +8,7 @@ import type { LogLine, PullProgress } from "../lib/api";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
+import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
@@ -331,5 +332,21 @@ describe("countFailures", () => {
 
   it("counts separate failures and ignores successes", () => {
     expect(countFailures([call("a", "command", 1000), call("b", "command", 9000), call("c", "ipc", 20000), call("d", "ipc", 21000, "ok")])).toBe(3);
+  });
+});
+
+describe("graph export", () => {
+  it("makes unique Mermaid IDs that can't collide with keywords", () => {
+    const ids = mermaidIds(["end", "my-db", "my.db"], "svc");
+    expect([...ids.values()]).toEqual(["svc_end", "svc_my_db", "svc_my_db_2"]);
+  });
+
+  it("escapes Mermaid labels and drops empty lines", () => {
+    expect(mermaidLabel('say "hi"', null, "<b>")).toBe('"say #quot;hi#quot;<br/>#lt;b#gt;"');
+  });
+
+  it("keeps file names legal on Windows", () => {
+    expect(fileStem("a/b:c")).toBe("a-b-c");
+    expect(fileStem("...")).toBe("graph");
   });
 });

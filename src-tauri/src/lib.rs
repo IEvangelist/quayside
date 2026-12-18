@@ -74,6 +74,7 @@ pub fn run() {
             commands::image_build,
             commands::aspire_info,
             commands::aspire_publish,
+            commands::export_save,
             commands::security_scanners,
             commands::security_install,
             commands::security_uninstall,
