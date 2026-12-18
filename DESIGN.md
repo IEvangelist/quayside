@@ -320,7 +320,7 @@ Every build Berth runs is kept in a history (newest 100) with its settings, step
 - The Build dialog reads the Dockerfile it points at and offers its stages and build arguments as one-click suggestions.
 
 ### Transfer Progress (signature)
-Pulls, pushes and builds share one bar: a 6px track split into segments with hairline gaps, one per layer (sized by its download size, with a floor so small layers stay visible) or per build step. Waiting segments are empty, downloading or running ones fill in a soft accent, extracting ones are nearly full with a light passing over them, done ones are solid accent, cached steps are faded, and a failed step turns red. Overall percent sits above the bar, with bytes moved when the engine reports sizes. Toasts are 28rem; the Activity panel is 30rem, and while it's open, toasts step aside to its left instead of landing underneath it.
+Pulls and pushes stack one thin bar per layer (short ID, bar, then bytes moved, phase and size, or a check), so a slow layer stands out; finished layers fade, and long images scroll inside a fixed height. Builds use one 6px track split into a segment per step. Waiting segments are empty, downloading or running ones fill in a soft accent, extracting ones are nearly full with a light passing over them, done ones are solid accent, cached steps are faded, and a failed step turns red. Overall percent sits above the bar, with bytes moved when the engine reports sizes. Toasts are 28rem; the Activity panel is 30rem, and while it's open, toasts step aside to its left instead of landing underneath it.
 
 ## Do's and Don'ts
 

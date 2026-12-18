@@ -8775,3 +8775,89 @@ a.btn {
 .btn-icon .lucide-loader-circle {
   animation: spin 1.1s linear infinite;
 }
+/* Pulls: one thin bar per layer, stacked, so a slow layer stands out. */
+.xfer-layers {
+  display: grid;
+  gap: 4px;
+  max-height: 9.5rem;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.xfer-layer {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) 8.5rem;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--text-xs);
+}
+
+.xfer-id {
+  color: var(--ink-3);
+}
+
+.xfer-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-hover);
+}
+
+.xfer-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.xfer-layer[data-state="downloading"] .xfer-bar {
+  background: var(--accent-soft);
+}
+
+.xfer-layer:is([data-state="extracting"], [data-state="verifying"]) .xfer-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  transform: translateX(-100%);
+  animation: xfer-sheen 1.2s var(--ease-in-out) infinite;
+}
+
+.xfer-note {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xfer-layer[data-state="done"] {
+  opacity: 0.6;
+}
+
+.xfer-layer[data-state="done"] .xfer-note {
+  color: var(--ok);
+}
+
+.xfer-layer[data-state="queued"] .xfer-note {
+  color: var(--ink-3);
+}
+
+:root[data-motion="reduced"] .xfer-bar::before {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xfer-bar::before {
+    animation: none;
+  }
+}

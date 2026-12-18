@@ -155,18 +155,9 @@ export function LayerBlocks({ job }: { job: Job }) {
       </div>
     );
   }
-  const sizes = layers.map((l) => l.totalBytes).filter((b): b is number => b != null && b > 0);
-  const typical = sizes.length ? sizes.reduce((a, b) => a + b, 0) / sizes.length : 1;
   const bytes = transferBytes(layers);
   const percent = Math.round((fraction ?? 0) * 100);
-  const segments: Segment[] = layers.map((l) => ({
-    key: l.id,
-    // A floor keeps tiny layers visible next to big ones.
-    weight: Math.max(l.totalBytes && l.totalBytes > 0 ? l.totalBytes : typical, typical * 0.12),
-    fill: layerFill(l),
-    state: l.phase,
-    title: `${l.id.slice(0, 12)} · ${l.phase}${l.totalBytes ? ` · ${formatBytes(l.totalBytes)}` : ""}`,
-  }));
+  const phaseLabel: Record<string, string> = { queued: "Waiting", downloading: job.kind === "push" ? "Uploading" : "Downloading", verifying: "Verifying", extracting: "Extracting", done: "Done" };
   return (
     <div className="xfer">
       <div className="xfer-head">
@@ -177,7 +168,32 @@ export function LayerBlocks({ job }: { job: Job }) {
           </span>
         )}
       </div>
-      <SegmentTrack segments={segments} label={`${job.title} progress`} valueText={pullSummary(job)} percent={percent} />
+      <div className="xfer-layers-wrap" role="progressbar" aria-label={`${job.title} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={pullSummary(job)}>
+      <ol className="xfer-layers" aria-hidden="true">
+        {layers.map((l) => {
+          const moving = l.phase === "downloading" && l.totalBytes;
+          return (
+            <li key={l.id} className="xfer-layer" data-state={l.phase}>
+              <span className="xfer-id mono" translate="no">
+                {l.id.slice(0, 7)}
+              </span>
+              <span className="xfer-bar" style={{ "--fill": layerFill(l) } as React.CSSProperties} />
+              <span className="xfer-note num">
+                {l.phase === "done" ? (
+                  <CircleCheck size={12} aria-label="Done" />
+                ) : moving ? (
+                  `${formatBytes(l.currentBytes ?? 0)} / ${formatBytes(l.totalBytes!)}`
+                ) : l.totalBytes && l.phase !== "queued" ? (
+                  `${phaseLabel[l.phase]} · ${formatBytes(l.totalBytes)}`
+                ) : (
+                  phaseLabel[l.phase] ?? l.phase
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      </div>
     </div>
   );
 }
