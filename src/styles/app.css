@@ -7601,3 +7601,257 @@ a.graph-node[data-hovered] {
 :root[data-motion="reduced"] :is(.graph-node, .graph-edge path) {
   transition: none;
 }
+
+/* ───────────── Polish Lab (candidate directions, all off by default) ───────────── */
+
+.lab {
+  position: fixed;
+  inset-inline-start: var(--s4);
+  bottom: calc(1.875rem + var(--s3));
+  z-index: 60;
+  display: grid;
+  width: min(23rem, calc(100vw - 2rem));
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur-2) var(--ease-out);
+}
+
+.lab-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s2) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+
+.lab-icon {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.lab-heading h2 {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.lab-heading p {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.lab-list {
+  display: grid;
+  margin: 0;
+  padding: var(--s1) 0;
+  list-style: none;
+}
+
+.lab-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s4);
+}
+
+.lab-text {
+  display: grid;
+  gap: 1px;
+}
+
+.lab-label {
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+
+.lab-group {
+  margin-inline-start: var(--s1);
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.lab-hint {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.lab-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+  border-radius: 0 0 var(--r3) var(--r3);
+  font-size: var(--text-xs);
+}
+
+/* 1A · Fine grain: grayscale noise in overlay blend reads on light and dark alike. */
+:root[data-polish~="grain"] :is(.titlebar, .sidebar, .statusbar) {
+  position: relative;
+}
+
+:root[data-polish~="grain"] :is(.titlebar, .sidebar, .statusbar)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: light-dark(#000, #fff);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-size: 160px 160px;
+  opacity: 0.07;
+  pointer-events: none;
+}
+/* 2A · Accent light: a soft top light on what's primary or selected. */
+:root[data-polish~="gradients"] .btn-primary {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent), white 16%), var(--accent) 70%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(0 0 0 / 0.18), 0 2px 8px -2px color-mix(in oklab, var(--accent), transparent 55%);
+}
+
+:root[data-polish~="gradients"] .btn-primary:is([data-hovered], [data-pressed]) {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent-hover), white 14%), var(--accent-hover) 70%);
+}
+
+:root[data-polish~="gradients"] .nav-link[aria-current="page"] {
+  background:
+    linear-gradient(var(--accent), var(--accent)) left / 2px 100% no-repeat,
+    linear-gradient(90deg, color-mix(in oklab, var(--accent), transparent 72%), color-mix(in oklab, var(--accent), transparent 90%) 60%, transparent);
+}
+
+:root[data-polish~="gradients"] .segment[data-selected] {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--surface-2), var(--ink) 6%), var(--surface-2));
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.07)), 0 1px 2px light-dark(rgb(16 24 32 / 0.12), rgb(0 0 0 / 0.4));
+}
+
+/* 2C · Glowing lamps: running lamps glow, and light up as they arrive. */
+:root[data-polish~="lamps"] .lamp-icon[fill="currentColor"] {
+  filter: drop-shadow(0 0 3px color-mix(in oklab, currentColor, transparent 35%));
+  animation: lamp-ignite 900ms var(--ease-out) both;
+}
+
+:root[data-polish~="lamps"] .lamp-spin {
+  filter: drop-shadow(0 0 4px color-mix(in oklab, currentColor, transparent 40%));
+}
+
+@keyframes lamp-ignite {
+  0% {
+    filter: drop-shadow(0 0 0 transparent) brightness(0.55);
+  }
+  35% {
+    filter: drop-shadow(0 0 7px currentColor) brightness(1.35);
+  }
+  100% {
+    filter: drop-shadow(0 0 3px color-mix(in oklab, currentColor, transparent 35%));
+  }
+}
+
+/* 4A · Page transitions: the chrome holds still; the page moves by direction. */
+:root[data-vt] .main {
+  view-transition-name: page;
+}
+
+/* Floating layers keep their own snapshot so the moving page never slides over them. */
+:root[data-vt] .lab {
+  view-transition-name: lab;
+}
+
+:root[data-vt]::view-transition-group(lab) {
+  animation: none;
+}
+
+:root[data-vt]::view-transition-old(root),
+:root[data-vt]::view-transition-new(root) {
+  animation: none;
+}
+
+:root[data-vt]::view-transition-old(page) {
+  animation: vt-out 90ms ease-in both;
+}
+
+:root[data-vt]::view-transition-new(page) {
+  animation: vt-in-lateral 240ms var(--ease-out) 60ms both;
+}
+
+:root[data-vt="forward"]::view-transition-new(page) {
+  animation-name: vt-in-forward;
+}
+
+:root[data-vt="back"]::view-transition-new(page) {
+  animation-name: vt-in-back;
+}
+
+:root[data-vt="forward"] .detail-hero h1 {
+  view-transition-name: hero;
+}
+
+:root[data-vt]::view-transition-group(hero) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+
+:root[data-vt]::view-transition-old(hero),
+:root[data-vt]::view-transition-new(hero) {
+  height: 100%;
+  object-fit: contain;
+  object-position: left center;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-in-lateral {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes vt-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+
+/* 5B · Lighting: a top highlight and a two-layer shadow on everything raised. */
+:root[data-polish~="lighting"] :is(.table-frame, .fact, .repo-card, .deploy-card, .settings-rows, .chart, .graph-canvas, .palette-card, .engine-plate) {
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.05)),
+    0 1px 2px light-dark(rgb(16 24 32 / 0.06), rgb(0 0 0 / 0.35)),
+    0 8px 20px -12px light-dark(rgb(16 24 32 / 0.18), rgb(0 0 0 / 0.6));
+}
+
+:root[data-polish~="lighting"] .btn:not(.btn-quiet, .btn-primary, .btn-icon) {
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)), 0 1px 2px light-dark(rgb(16 24 32 / 0.08), rgb(0 0 0 / 0.35));
+}
+
+:root[data-polish~="lighting"] :is(.popover, .modal, .lab) {
+  box-shadow:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)),
+    0 2px 6px light-dark(rgb(16 24 32 / 0.08), rgb(0 0 0 / 0.4)),
+    0 24px 48px -16px light-dark(rgb(16 24 32 / 0.28), rgb(0 0 0 / 0.7));
+}
+
+@media (forced-colors: active) {
+  :root[data-polish] :is(.titlebar, .sidebar, .statusbar)::after {
+    display: none;
+  }
+}

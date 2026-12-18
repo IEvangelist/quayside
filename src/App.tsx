@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Blocks, Boxes, ChevronDown, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
@@ -32,6 +33,62 @@ import { NetworkDetailPage } from "./pages/NetworkDetail";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
+import { PolishLab } from "./components/PolishLab";
+import { usePolishFlag } from "./lib/polish";
+
+/** The last table row pressed, so its name can fly into the detail page it opens. */
+let pressedRow: { row: Element; at: number } | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      const row = (e.target as Element | null)?.closest?.("[role=row]");
+      pressedRow = row ? { row, at: Date.now() } : pressedRow;
+    },
+    true,
+  );
+}
+
+function pressedTitle(): HTMLElement | null {
+  if (!pressedRow || Date.now() - pressedRow.at > 2000 || !pressedRow.row.isConnected) return null;
+  return pressedRow.row.querySelector<HTMLElement>(".cell-title, .cell-link, .files-name");
+}
+
+/**
+ * The location the routes render. With page transitions on (Polish Lab), a path change swaps
+ * inside a view transition, so every way of navigating animates. Filter, sort and tab changes
+ * (same path) apply directly.
+ */
+function useShownLocation() {
+  const location = useLocation();
+  const enabled = usePolishFlag("transitions");
+  const [shown, setShown] = useState(location);
+
+  useLayoutEffect(() => {
+    if (location === shown) return;
+    const reduced = document.documentElement.dataset.motion === "reduced" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!enabled || reduced || location.pathname === shown.pathname || !document.startViewTransition) {
+      setShown(location);
+      return;
+    }
+    const root = document.documentElement;
+    const forward = location.pathname.startsWith(`${shown.pathname}/`);
+    const back = shown.pathname.startsWith(`${location.pathname}/`);
+    root.dataset.vt = forward ? "forward" : back ? "back" : "lateral";
+    const hero = forward ? pressedTitle() : null;
+    if (hero) hero.style.viewTransitionName = "hero";
+    const transition = document.startViewTransition(() => {
+      if (hero) hero.style.viewTransitionName = "";
+      flushSync(() => setShown(location));
+    });
+    void transition.finished.finally(() => {
+      if (root.dataset.vt) delete root.dataset.vt;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location]);
+
+  return enabled ? shown : location;
+}
 
 const titles: [RegExp, string][] = [
   [/^\/containers\/.+/, "Container"],
@@ -251,6 +308,7 @@ function Workspace() {
   const { setPaletteOpen, openPull, setActivityOpen, activityOpen, toggleSidebar, setShortcutsOpen } = useUi();
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  const shown = useShownLocation();
 
   useEffect(() => {
     const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
@@ -288,7 +346,7 @@ function Workspace() {
       <Sidebar />
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />
-        <Routes>
+        <Routes location={shown}>
           <Route path="/" element={<Navigate to="/containers" replace />} />
           <Route path="/containers" element={<ContainersPage />} />
           <Route path="/containers/:id" element={<ContainerDetailPage />} />
@@ -343,6 +401,7 @@ export function App() {
       </div>
       <CommandPalette />
       <Toasts />
+      <PolishLab />
     </RouterProvider>
   );
 }
