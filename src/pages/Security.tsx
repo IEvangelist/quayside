@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, ShieldCheck, ShieldAlert } from "lucide-react";
-import { useMemo } from "react";
+import { Ellipsis, ShieldCheck, ShieldAlert, Wrench } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -9,7 +9,7 @@ import { ScannerCard, SeverityCounts, useScanners, useSecurityActions } from "..
 import { ActionMenu, Button, EmptyState, SearchFilter } from "../components/ui";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
-import { formatBytes, pluralize } from "../lib/format";
+import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
@@ -17,12 +17,25 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 
 const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
-  { id: "image", label: "Image", className: "", min: 160, max: 400, grow: 1 },
-  { id: "risk", label: "Vulnerabilities", className: "col-risk", min: 160, max: 320 },
-  { id: "scanned", label: "Scanned", className: "col-created", min: 96, hide: 1 },
-  { id: "size", label: "Size", className: "col-size", min: 72, hide: 2 },
+  { id: "image", label: "Image", className: "", min: 150, max: 300, grow: 1 },
+  { id: "risk", label: "Vulnerabilities", className: "col-risk", min: 196, max: 300, grow: 1 },
+  { id: "fixable", label: "Fixable", className: "", min: 72, max: 120, hide: 2 },
+  { id: "used", label: "In Use", className: "", min: 88, max: 140, hide: 4 },
+  { id: "scanned", label: "Scanned", className: "col-created", min: 104, hide: 3 },
+  { id: "scanner", label: "Scanner", className: "", min: 88, max: 140, hide: 6 },
+  { id: "size", label: "Size", className: "col-size", min: 64, hide: 5 },
   { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
 ];
+
+/** "ghcr.io/owner/app:1.2" → name "owner/app", tag "1.2", registry "ghcr.io". Docker Hub has no registry shown. */
+function splitReference(reference: string) {
+  const at = reference.lastIndexOf(":");
+  const slash = reference.lastIndexOf("/");
+  const [path, tag] = at > slash ? [reference.slice(0, at), reference.slice(at + 1)] : [reference, "latest"];
+  const first = path.split("/")[0];
+  const hasRegistry = path.includes("/") && (first.includes(".") || first.includes(":") || first === "localhost");
+  return { name: hasRegistry ? path.slice(first.length + 1) : path.replace(/^library\//, ""), tag, registry: hasRegistry ? first : null };
+}
 
 /** A ranking key: critical first, then high, medium, low; unscanned last. */
 const risk = (r: ScanReport | undefined) => (r ? r.summary.critical * 1e9 + r.summary.high * 1e6 + r.summary.medium * 1e3 + r.summary.low : -1);
@@ -35,7 +48,8 @@ export function SecurityPage() {
   const scanners = useScanners();
   const reports = useQuery({ queryKey: [engine, "security"], queryFn: () => api.securityReports(engine), staleTime: 0 });
   const { scan, scanning } = useSecurityActions();
-  const list = useListState<"image" | "risk" | "scanned" | "size">({ sort: "risk", direction: "descending" });
+  const list = useListState<"image" | "risk" | "fixable" | "used" | "scanned" | "scanner" | "size">({ sort: "risk", direction: "descending" });
+  const [now] = useState(() => Date.now());
   const canScan = !!scanners.data?.length;
 
   const rows = useMemo(() => {
@@ -51,7 +65,15 @@ export function SecurityPage() {
       sortBy(
         rows.filter((r) => matches(list.query, r.reference)),
         list.sort,
-        { image: (r) => r.reference, risk: (r) => risk(r.report), scanned: (r) => r.report?.scannedMs ?? null, size: (r) => r.image.sizeBytes },
+        {
+          image: (r) => r.reference,
+          risk: (r) => risk(r.report),
+          fixable: (r) => r.report?.summary.fixable ?? null,
+          used: (r) => r.image.containers ?? 0,
+          scanned: (r) => r.report?.scannedMs ?? null,
+          scanner: (r) => r.report?.scanner ?? null,
+          size: (r) => r.image.sizeBytes,
+        },
       ),
     [rows, list.query, list.sort],
   );
@@ -147,12 +169,57 @@ export function SecurityPage() {
                     <Row id={r.reference} columns={columns} className="react-aria-Row">
                       {(col) => {
                         switch (col.id) {
-                          case "image":
+                          case "image": {
+                            const ref = splitReference(r.reference);
                             return (
                               <Cell textValue={r.reference}>
-                                <Link className="cell-title cell-link mono" href={`/images/${encodeURIComponent(r.reference)}?tab=security`} translate="no">
-                                  {r.reference}
-                                </Link>
+                                <span className="cell-primary" title={r.reference}>
+                                  <Link className="cell-title cell-link mono" href={`/images/${encodeURIComponent(r.reference)}?tab=security`} translate="no">
+                                    {ref.name}
+                                    <span className="sec-tag">:{ref.tag}</span>
+                                  </Link>
+                                  <span className="cell-sub mono" translate="no">
+                                    {ref.registry ?? "Docker Hub"}
+                                  </span>
+                                </span>
+                              </Cell>
+                            );
+                          }
+                          case "fixable":
+                            return (
+                              <Cell>
+                                {r.report ? (
+                                  r.report.summary.fixable > 0 ? (
+                                    <span className="sec-fixable num">
+                                      <Wrench size={12} aria-hidden="true" /> {formatCount(r.report.summary.fixable)}
+                                    </span>
+                                  ) : (
+                                    <span className="subtle num">0</span>
+                                  )
+                                ) : (
+                                  <span className="subtle">—</span>
+                                )}
+                              </Cell>
+                            );
+                          case "used": {
+                            const n = r.image.containers ?? 0;
+                            return (
+                              <Cell textValue={n ? pluralize(n, "container") : "Unused"}>
+                                {n ? <span className="num">{pluralize(n, "container")}</span> : <span className="subtle">Unused</span>}
+                              </Cell>
+                            );
+                          }
+                          case "scanner":
+                            return (
+                              <Cell>
+                                {r.report ? (
+                                  <span className="muted">
+                                    {r.report.scanner === "grype" ? "Grype" : "Trivy"}
+                                    {r.report.scannerVersion ? <span className="subtle num"> {r.report.scannerVersion}</span> : null}
+                                  </span>
+                                ) : (
+                                  <span className="subtle">—</span>
+                                )}
                               </Cell>
                             );
                           case "risk":
@@ -172,8 +239,8 @@ export function SecurityPage() {
                           case "scanned":
                             return (
                               <Cell>
-                                <span className="muted num" title={r.report ? new Date(r.report.scannedMs).toLocaleString() : undefined}>
-                                  {r.report ? new Date(r.report.scannedMs).toLocaleDateString() : "—"}
+                                <span className="muted num" title={r.report ? formatDateTime(r.report.scannedMs / 1000) : undefined}>
+                                  {r.report ? formatRelative(r.report.scannedMs / 1000, now) : "—"}
                                 </span>
                               </Cell>
                             );

@@ -8717,3 +8717,20 @@ a.graph-node[data-hovered] {
 a.btn {
   text-decoration: none;
 }
+
+.sec-tag {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.sec-fixable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.table .sev-counts {
+  flex-wrap: nowrap;
+}

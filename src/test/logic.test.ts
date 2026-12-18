@@ -283,11 +283,22 @@ describe("layoutColumns", () => {
   const total = (w: Record<string, number>) => Object.values(w).reduce((a, b) => a + b, 0);
 
   it("lets clipped values show in full before growing, and fills the frame exactly", () => {
-    const { widths } = layoutColumns(specs, natural, {}, 800);
+    const { widths } = layoutColumns(specs, natural, {}, 700);
     expect(widths.image).toBe(260);
     expect(widths.created).toBe(95);
-    expect(widths.name).toBe(800 - 30 - 260 - 95 - 78);
-    expect(total(widths)).toBe(800);
+    expect(widths.name).toBe(700 - 30 - 260 - 95 - 78);
+    expect(total(widths)).toBe(700);
+  });
+
+  it("stops growing columns at their cap and spreads the rest across the data columns", () => {
+    const { widths } = layoutColumns(specs, natural, {}, 1600);
+    expect(widths.name).toBeGreaterThan(300);
+    expect(widths.name).toBeLessThan(700);
+    expect(widths.image).toBeGreaterThan(260);
+    expect(widths.created).toBeGreaterThan(95);
+    expect(widths.select).toBe(30);
+    expect(widths.actions).toBe(78);
+    expect(total(widths)).toBe(1600);
   });
 
   it("shrinks toward minimums, then hides the most expendable columns", () => {

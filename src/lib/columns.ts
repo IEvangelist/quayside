@@ -59,9 +59,25 @@ export function layoutColumns<T extends ColumnSpec>(
       flexible.forEach((c, i) => (widths[c.id] += (give * clipped[i]) / wanted));
       extra -= give;
     }
-    const growers = visible.filter((c) => !c.fixed && c.grow);
-    const weight = growers.reduce((n, c) => n + c.grow!, 0);
-    if (extra > 0 && weight > 0) growers.forEach((c) => (widths[c.id] += (extra * c.grow!) / weight));
+    const growers = visible.filter((c) => !c.fixed && c.grow && !userSet(c));
+    const cap = (c: T) => (c.max ?? Infinity) * scale;
+    // Grow toward each column's cap, re-sharing what capped columns can't take.
+    for (let open = growers.filter((c) => widths[c.id] < cap(c)); extra > 0.5 && open.length; open = open.filter((c) => widths[c.id] < cap(c))) {
+      const weight = open.reduce((n, c) => n + c.grow!, 0);
+      let used = 0;
+      for (const c of open) {
+        const add = Math.min((extra * c.grow!) / weight, cap(c) - widths[c.id]);
+        widths[c.id] += add;
+        used += add;
+      }
+      extra -= used;
+      if (used < 0.5) break;
+    }
+    // Still room once everything is at its cap: share it evenly across the data columns, so a
+    // wide window spaces the table out instead of handing it all to one column.
+    if (extra > 0.5 && flexible.length) {
+      for (const c of flexible) widths[c.id] += extra / flexible.length;
+    }
   }
 
   // Whole pixels, never wider than the frame (a stray half pixel would summon a scrollbar).
@@ -150,7 +166,8 @@ export function useColumnLayout<T extends ColumnSpec>(table: string, specs: read
 
   const readAvailable = (root: HTMLElement) => {
     const frames = root.matches(".table-frame") ? [root] : [...root.querySelectorAll<HTMLElement>(".table-frame")];
-    if (frames.length) setAvailable(Math.min(...frames.map((f) => f.clientWidth)));
+    // One pixel of slack: fractional cell widths can otherwise round past the frame and summon a scrollbar.
+    if (frames.length) setAvailable(Math.min(...frames.map((f) => f.clientWidth)) - 1);
   };
 
   const measure = useRef(() => {});

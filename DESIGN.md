@@ -250,7 +250,7 @@ A shade deeper than the sidebar at every accent reach, so the two read as separa
 ### Tables
 Every data table sizes its columns from what's in them (`useColumnLayout` in `lib/columns.ts`), so the space goes where the values are.
 - **Fit:** each column is measured at its natural width in the real DOM (fonts, lamps, chips and two-line cells included), then clamped to its `min` and `max`. Checkbox and row-action columns are `fixed` to their content.
-- **Fill:** spare room first lets clipped values show in full, then goes to the column that carries the row (Name, Image, Summary).
+- **Fill:** spare room first lets clipped values show in full, then grows the column that carries the row (Name, Image, Summary) up to its cap. Past every cap, wide windows share what's left evenly across the data columns, so no single column swallows a maximised window. One pixel of slack keeps rounding from summoning a scrollbar.
 - **Shrink, then hide:** when space is short, flexible columns give way in proportion to their excess, and columns hide by `hide` rank only once their minimums can't fit. Hidden columns come back at the width they left.
 - **Resize:** drag a column's trailing edge (a hairline shows while the header is hovered; the accent line while dragging), or with the keyboard press Enter on a header's resizer, use the arrow keys, then Enter or Escape to finish. Space sorts. Double-click an edge to fit it again. Dragged widths persist per table; dragging wider than the frame scrolls sideways rather than squeezing others below their minimums.
 - Live values (CPU, memory, ages) only ever widen a column while the same rows are showing, so the layout never twitches. Compose groups on Containers share one layout so their columns line up.
