@@ -281,7 +281,7 @@ export function VolumesPage() {
 export function NetworksPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "map" ? "map" : "list";
+  const view = params.get("view") === "list" ? "list" : "map";
   const containers = useContainers();
   const { data, isPending, error, refetch, isRefetching } = useNetworks();
   const { confirm } = useUi();
@@ -356,10 +356,10 @@ export function NetworksPage() {
           <Segmented<"list" | "map">
             label="View"
             value={view}
-            onChange={(v) => setParams((p) => (v === "map" ? p.set("view", "map") : p.delete("view"), p), { replace: true })}
+            onChange={(v) => setParams((p) => (v === "list" ? p.set("view", "list") : p.delete("view"), p), { replace: true })}
             options={[
-              { id: "list", label: "List" },
               { id: "map", label: "Map" },
+              { id: "list", label: "List" },
             ]}
           />
         </div>

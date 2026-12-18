@@ -259,7 +259,7 @@ Every data table sizes its columns from what's in them (`useColumnLayout` in `li
 ### Graphs
 Graphs appear only where they explain something a table can't, each beside the table that says the same thing in text. No graph library: absolutely positioned HTML nodes (real links, so Tab and Enter work) over an SVG edge layer, on a faint dot grid.
 - **App graph** (Apps → Graph): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes and colored network dots, with a legend.
-- **Network map** (Networks → Map): networks on the left, containers on the right ordered to minimize crossings. Containers on more than one network are marked "Bridges N".
+- **Network map** (Networks, default view; List is the table): networks on the left, containers on the right ordered to minimize crossings. Containers on more than one network are marked "Bridges N".
 - Hovering or focusing a node dims everything it isn't connected to.
 - Considered and left as tables: image lineage, volume usage (Used By is clearer as a list) and resource history (Stats already charts it).
 
