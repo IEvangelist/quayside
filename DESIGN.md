@@ -213,6 +213,9 @@ Boxy, like the subject: 2px for micro marks (layer blocks, progress tracks, sear
 ### Buttons
 Default (plate with strong rule), Primary (container orange), Danger (signal red, confirmations only) and Quiet (transparent, for secondary toolbar actions). Height is 32px, or 26px for the small size. Icon-only buttons always carry an accessible name and a matching tooltip. Start and Stop glyphs are filled so they never read as checkboxes.
 
+### Page Titles
+Top-level pages (Containers through Diagnostics) open with their sidebar glyph in a 32px accent-soft tile beside the h1, so the title matches the item that opened it. Detail pages, Settings and Deploy keep plain titles: a name or a guided flow already anchors them.
+
 ### Header Actions
 Page and detail headers share one right-aligned cluster (`.header-actions`), with buttons 8px apart and all the same size. Left to right:
 1. Destructive actions (Remove, Delete) as quiet icon buttons with a tooltip.

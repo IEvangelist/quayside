@@ -16,6 +16,7 @@ import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { PageHeading } from "../components/PageHeading";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
@@ -382,7 +383,7 @@ export function ContainersPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Containers</h1>
+          <PageHeading>Containers</PageHeading>
           {data && (
             <span className="page-meta" aria-live="polite">
               {running} running · {pluralize(all.length, "container")}

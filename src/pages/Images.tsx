@@ -20,6 +20,7 @@ import { useImages, usePrune, useRemove } from "../lib/queries";
 import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "select", label: "Select", className: "col-select", fixed: true },
@@ -172,7 +173,7 @@ export function ImagesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Images</h1>
+          <PageHeading>Images</PageHeading>
           {data && (
             <span className="page-meta">
               {pluralize(all.length, "image")} · {formatBytes(totalSize)}

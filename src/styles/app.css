@@ -8382,3 +8382,27 @@ a.graph-node[data-hovered] {
   font-weight: 600;
   line-height: 1.125rem;
 }
+
+/* Top-level page titles carry their sidebar icon in a soft accent tile. */
+.page-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.page-heading-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r2);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+@media (forced-colors: active) {
+  .page-heading-icon {
+    border: 1px solid CanvasText;
+  }
+}

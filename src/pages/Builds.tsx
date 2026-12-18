@@ -44,6 +44,7 @@ import { CodeView } from "../components/FilePreview";
 import { suggestTag } from "../components/BuildDialog";
 import { useFileDrop } from "../lib/drop";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
@@ -227,7 +228,7 @@ export function BuildsPage() {
       )}
       <header className="page-header">
         <div className="page-title">
-          <h1>Builds</h1>
+          <PageHeading>Builds</PageHeading>
           {data && <span className="page-meta">{pluralize(all.length, "build")}</span>}
         </div>
         <div className="header-actions">

@@ -39,6 +39,7 @@ import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
@@ -207,7 +208,7 @@ export function AppsPage() {
       )}
       <header className="page-header">
         <div className="page-title">
-          <h1>Apps</h1>
+          <PageHeading>Apps</PageHeading>
           {data && <span className="page-meta">{pluralize(all.length, "app")}</span>}
         </div>
         <div className="header-actions">

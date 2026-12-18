@@ -32,6 +32,7 @@ import { matches, SortableColumn, sortBy, TableFrame } from "../lib/list";
 import { Section } from "../components/Section";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { callTime, failed, KIND, outcomeLabel, slow, SLOW_MS } from "../components/calls";
+import { PageHeading } from "../components/PageHeading";
 
 const PERF_COLUMNS: ColumnSpec[] = [
   { id: "operation", min: 200, max: 520, grow: 1 },
@@ -68,7 +69,7 @@ export function DiagnosticsPage() {
     <div className="page diag">
       <header className="page-header">
         <div className="page-title">
-          <h1>Diagnostics</h1>
+          <PageHeading>Diagnostics</PageHeading>
           <span className="page-meta">
             {calls.length ? `${pluralize(calls.length, "call")} since ${formatDateTime(since / 1000)}${failures ? ` · ${formatCount(failures)} failed` : ""}` : "Recording"}
           </span>

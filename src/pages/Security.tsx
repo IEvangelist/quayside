@@ -14,6 +14,7 @@ import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../li
 import { useImages } from "../lib/queries";
 import { imageReference } from "./ImageDetail";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "image", label: "Image", className: "", min: 160, max: 400, grow: 1 },
@@ -78,7 +79,7 @@ export function SecurityPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Security</h1>
+          <PageHeading>Security</PageHeading>
           {images.data && (
             <span className="page-meta">
               {scanned.length} of {pluralize(rows.length, "image")} scanned

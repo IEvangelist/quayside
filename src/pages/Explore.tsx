@@ -18,6 +18,7 @@ import { SortableColumn, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "tag", label: "Tag", className: "", min: 120, max: 360, grow: 1 },
@@ -159,7 +160,7 @@ export function ExplorePage() {
     <div className="page explore-page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Explore</h1>
+          <PageHeading>Explore</PageHeading>
           <span className="page-meta">Images on public registries</span>
         </div>
       </header>

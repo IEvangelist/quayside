@@ -6,6 +6,7 @@ import { useEngine } from "../lib/engine";
 import { formatBytes, formatCount, pluralize } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { PageHeading } from "../components/PageHeading";
 
 const meta: Record<UsageKind, { label: string; noun: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
@@ -84,7 +85,7 @@ export function StoragePage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Storage</h1>
+          <PageHeading>Storage</PageHeading>
           {usage.data && (
             <span className="page-meta">
               {formatBytes(total)} used{reclaimable > 0 ? ` · ${formatBytes(reclaimable)} reclaimable` : ""}

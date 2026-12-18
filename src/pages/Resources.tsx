@@ -15,6 +15,7 @@ import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../li
 import { useContainers, useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { PageHeading } from "../components/PageHeading";
 
 const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Name", className: "", min: 140, max: 360, grow: 1 },
@@ -100,7 +101,7 @@ export function VolumesPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Volumes</h1>
+          <PageHeading>Volumes</PageHeading>
           {data && <span className="page-meta">{pluralize(all.length, "volume")}</span>}
         </div>
         <div className="header-actions">
@@ -319,7 +320,7 @@ export function NetworksPage() {
     <div className="page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Networks</h1>
+          <PageHeading>Networks</PageHeading>
           {data && (
             <span className="page-meta">
               {pluralize(all.length, "network")} · {custom} custom
