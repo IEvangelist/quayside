@@ -134,7 +134,13 @@ Key characteristics:
 Restrained: galvanized neutrals carry the whole surface; container orange is reserved for primary actions, the current selection, focus and progress. Every color token is a `light-dark()` pair, and forced-colors mode hands each role to a system color.
 
 ### Palettes
-The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately and works with every palette. Palettes are scoped token blocks that also apply to `[data-palette-preview]`, so Settings renders each as a live mini window in whichever theme is showing; switching between light and dark redraws them all. Every palette passes WCAG AA text contrast in both themes.
+The neutrals (surfaces, lines and three inks) come from a palette: Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Midnight or High Contrast, each with a light and a dark side. The accent is chosen separately from nine (Container Orange, Ocean Blue, Maroon, Evergreen, Harbor Teal, Violet, Rose, Amber, Graphite); every one passes 4.5:1 as text on every palette's surfaces in both themes, and its ink passes on it.
+
+### Accent Reach
+The accent always marks text selection, the caret, native controls, the sorted column's arrow, the current page's count and hovered row links, on top of buttons, switches, tabs, sliders, progress and focus. How much further it goes is a setting:
+- **Subtle:** controls only.
+- **Tinted** (default): a 6% wash of the accent through the title bar, sidebar and status bar; fact icon wells and selected segments pick it up.
+- **Vivid:** Tinted, plus an accent-filled status bar and current nav item, with accent ink on both. Palettes are scoped token blocks that also apply to `[data-palette-preview]`, so Settings renders each as a live mini window in whichever theme is showing; switching between light and dark redraws them all. Every palette passes WCAG AA text contrast in both themes.
 
 ### Type and size
 Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mono`, `--font-prose`); pickers list only installed fonts, each shown in its own face. Text size (Small 90%, Default, Large 110%, Larger 120%) scales the root, so everything in rem keeps its proportions. All appearance choices apply live and before first paint (`public/boot.js` mirrors `applyAppearance`).

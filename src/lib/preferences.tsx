@@ -4,14 +4,17 @@ import { fontStack } from "./fonts";
 export type Theme = "system" | "light" | "dark";
 export type Density = "comfortable" | "compact";
 export type Motion = "system" | "reduced";
-export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "graphite";
-export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "midnight" | "contrast";
+export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "violet" | "rose" | "amber" | "graphite";
+export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | "dusk" | "midnight" | "contrast";
+/** How far the accent reaches: controls only, a tint through the chrome, or a filled status bar too. */
+export type AccentReach = "subtle" | "tinted" | "vivid";
 export type TextScale = 90 | 100 | 110 | 120;
 
 export interface Preferences {
   theme: Theme;
   palette: Palette;
   accent: Accent;
+  accentReach: AccentReach;
   density: Density;
   motion: Motion;
   textScale: TextScale;
@@ -43,6 +46,7 @@ export const defaultPreferences: Preferences = {
   theme: "system",
   palette: "galvanized",
   accent: "orange",
+  accentReach: "tinted",
   density: "comfortable",
   motion: "system",
   textScale: 100,
@@ -68,6 +72,9 @@ export const accents: { id: Accent; label: string }[] = [
   { id: "maroon", label: "Maroon" },
   { id: "green", label: "Evergreen" },
   { id: "teal", label: "Harbor Teal" },
+  { id: "violet", label: "Violet" },
+  { id: "rose", label: "Rose" },
+  { id: "amber", label: "Amber" },
   { id: "graphite", label: "Graphite" },
 ];
 
@@ -76,6 +83,8 @@ export const palettes: { id: Palette; label: string; hint: string }[] = [
   { id: "harbor", label: "Harbor", hint: "Slate with a blue cast" },
   { id: "graphite", label: "Graphite", hint: "True neutral grays" },
   { id: "linen", label: "Linen", hint: "Warm paper and charcoal" },
+  { id: "sage", label: "Sage", hint: "Soft green-gray, easy on the eyes" },
+  { id: "dusk", label: "Dusk", hint: "Muted plum-gray" },
   { id: "midnight", label: "Midnight", hint: "Crisp white, near-black" },
   { id: "contrast", label: "High Contrast", hint: "Strong rules, full-strength text" },
 ];
@@ -90,6 +99,7 @@ export function applyAppearance(p: Preferences) {
   root.dataset.theme = p.theme;
   root.dataset.palette = p.palette;
   root.dataset.accent = p.accent;
+  root.dataset.reach = p.accentReach;
   root.dataset.density = p.density;
   root.dataset.motion = p.motion;
   root.dataset.scale = String(p.textScale);

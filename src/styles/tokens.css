@@ -138,6 +138,36 @@
   --ink-3: light-dark(#635b50, #a1968a);
 }
 
+/* Sage: soft green-gray, like weathered paint on a dock shed. */
+:root[data-palette="sage"],
+[data-palette-preview="sage"] {
+  --surface-0: light-dark(#f8faf7, #141815);
+  --surface-1: light-dark(#edf1ec, #191e1a);
+  --surface-2: light-dark(#ffffff, #1f2520);
+  --surface-hover: light-dark(#e4e9e2, #252c26);
+  --surface-pressed: light-dark(#d9e0d7, #2c342d);
+  --line: light-dark(#d8dfd6, #29312a);
+  --line-strong: light-dark(#bcc6b9, #3a453b);
+  --ink: light-dark(#141a15, #e7ece6);
+  --ink-2: light-dark(#465046, #b3bdb2);
+  --ink-3: light-dark(#5a655a, #919c90);
+}
+
+/* Dusk: muted plum-gray, the harbor after sunset. */
+:root[data-palette="dusk"],
+[data-palette-preview="dusk"] {
+  --surface-0: light-dark(#faf9fc, #16141b);
+  --surface-1: light-dark(#f0eef5, #1c1922);
+  --surface-2: light-dark(#ffffff, #231f2a);
+  --surface-hover: light-dark(#e7e4ee, #2a2532);
+  --surface-pressed: light-dark(#dcd8e6, #312b3a);
+  --line: light-dark(#dedae8, #2e2936);
+  --line-strong: light-dark(#c4bfd2, #403949);
+  --ink: light-dark(#18151f, #ebe8f1);
+  --ink-2: light-dark(#4b4658, #b8b2c4);
+  --ink-3: light-dark(#605a6e, #978fa4);
+}
+
 /* Midnight: crisp white by day, near-black by night. */
 :root[data-palette="midnight"],
 [data-palette-preview="midnight"] {
@@ -207,6 +237,27 @@
   --accent-hover: light-dark(#075a63, #6fd0da);
   --accent-ink: light-dark(#ffffff, #021f23);
   --accent-soft: light-dark(#e0f1f3, #133338);
+}
+
+:root[data-accent="violet"] {
+  --accent: light-dark(#6b3fc6, #b69cf6);
+  --accent-hover: light-dark(#5a32a8, #c6b0f8);
+  --accent-ink: light-dark(#ffffff, #1a0b33);
+  --accent-soft: light-dark(#eee7fb, #2a2140);
+}
+
+:root[data-accent="rose"] {
+  --accent: light-dark(#b0245f, #f27fab);
+  --accent-hover: light-dark(#941c4f, #f597bb);
+  --accent-ink: light-dark(#ffffff, #2e0716);
+  --accent-soft: light-dark(#fbe5ee, #3d1a28);
+}
+
+:root[data-accent="amber"] {
+  --accent: light-dark(#8a5a00, #f0b445);
+  --accent-hover: light-dark(#734b00, #f4c268);
+  --accent-ink: light-dark(#ffffff, #241800);
+  --accent-soft: light-dark(#fbf0d9, #3a2d12);
 }
 
 :root[data-accent="graphite"] {

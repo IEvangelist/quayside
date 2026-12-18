@@ -113,6 +113,9 @@ const swatches: Record<string, string> = {
   maroon: "#9a2a3a",
   green: "#1f8a52",
   teal: "#0f8794",
+  violet: "#7c4ddb",
+  rose: "#c73a72",
+  amber: "#c98a12",
   graphite: "#4a535d",
 };
 
@@ -230,7 +233,7 @@ export function SettingsPage() {
     {
       id: "appearance",
       title: "Appearance",
-      resetKeys: ["theme", "palette", "accent", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion"],
+      resetKeys: ["theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion"],
       rows: [
         {
           id: "theme",
@@ -263,7 +266,26 @@ export function SettingsPage() {
           label: "Accent color",
           hint: "Used for primary actions, selection and progress.",
           keywords: "colour highlight",
+          wide: true,
           render: () => <AccentPicker value={preferences.accent} onChange={(accent) => update({ accent })} />,
+        },
+        {
+          id: "accent-reach",
+          label: "Accent reach",
+          hint: "Subtle keeps the accent to controls. Tinted adds a wash of it to the title bar, sidebar and status bar. Vivid also fills the status bar and the current page in the sidebar.",
+          keywords: "accent colour color tint chrome title bar sidebar status bar vivid subtle",
+          render: () => (
+            <Choice
+              label="Accent reach"
+              value={preferences.accentReach}
+              onChange={(accentReach) => update({ accentReach })}
+              options={[
+                { id: "subtle", label: "Subtle" },
+                { id: "tinted", label: "Tinted" },
+                { id: "vivid", label: "Vivid" },
+              ]}
+            />
+          ),
         },
         {
           id: "text-size",
