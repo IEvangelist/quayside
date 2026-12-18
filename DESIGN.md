@@ -252,6 +252,13 @@ Rows read text on the left, control on the right (the accent row too, with the c
 ### Brand
 The mark is a Q whose tail is a shipping container, set down where the tail would be: a quay is where containers are landed. The container is the hero, about a third of the tile's width, with four ribs so it reads as corrugated steel even at 32px. Colors come from the Pink Ink theme: a white ring heavy enough to read as a Q at 16px, a hot-pink container (`#FF4FA3`, ribs `#B3005F`), on a near-black ink tile (`#2A2433` to `#141118`) with a faint top-lit hairline. The ring is masked (not outlined) around the container, so the cut stays clean over the gradient at any size. The colors are fixed, not themed. Sources: `BrandMark` in `components/art.tsx` (title bar, splash, About), `public/logo.svg` (favicon), and `src-tauri/icons/` generated with `tauri icon` from a 1024px render of the same SVG.
 
+### Updates
+Quayside updates itself from signed GitHub releases, on a **Stable** or **Preview** channel (Settings > Updates).
+- **Install updates:** Automatic (the default) checks 10 seconds after launch and every 6 hours, downloads in the background, then asks once with a "ready" toast and a "Restart to update" item in the status bar. Notify Me only says an update is out. Manual checks only when you ask (Check Now, or Check for Updates in the command palette).
+- **The update dialog** is the one place an update happens. It shows the current and new versions as pills, the release date, release notes rendered from the CHANGELOG section, download progress, then Restart and Update. A restart waits for running jobs (pulls, builds, scans) and says so; Restart Now overrides that. Later closes the dialog; a failed download or install leaves the current version in place and says why.
+- **After an update:** a toast names the new version with What's New, and About shows "Up to date" (or the available version as a button) beside the version pill, plus an Update history list.
+- Only builds signed with Quayside's key install. See docs/releasing.md.
+
 ### History
 Back and Forward sit in the title bar at the sidebar column's right edge, ending exactly where the sidebar's content does; in the rail they sit just past the mark. Each is enabled only when there's somewhere to go: Forward empties when you open a new page, as in a browser. Alt+←/→ and the mouse's side buttons do the same.
 

@@ -5,7 +5,6 @@ mod security;
 mod commands;
 pub mod engine;
 mod hub;
-mod migrate;
 mod pty;
 mod state;
 mod streams;
@@ -18,24 +17,19 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let migrated_autostart = migrate::run().autostart;
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::Builder::new().args([tray::MINIMIZED_FLAG]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(move |app| {
+        .setup(|app| {
             telemetry::init(app.path().app_log_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             tray::setup(app)?;
-            if migrated_autostart {
-                use tauri_plugin_autostart::ManagerExt;
-                let _ = app.autolaunch().enable();
-            }
             Ok(())
         })
         .on_window_event(tray::on_window_event)

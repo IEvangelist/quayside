@@ -14,10 +14,6 @@ Quayside is engine-honest. You choose the engine, and it never switches silently
 - **Keyboard and settings:** a command palette (`Ctrl+K`) covers every action and container, along with global shortcuts. Settings is searchable and covers theme, accent, density, motion, notifications and logs, with import and export.
 - **Accessibility:** WCAG 2.2 AA (axe-verified on every route, in light and dark), high contrast (forced colors), reduced motion, full keyboard operation, and screen-reader labels on all controls.
 
-## Formerly Berth
-
-Quayside was called Berth. On first launch it moves Berth's folders (`dev.berth.app` in `%APPDATA%` and `%LOCALAPPDATA%`, including the WebView profile), renames its saved keys and daily logs, recognizes its saved sign-ins and leftover volume helpers, and carries over start at login. Nothing is overwritten if a Quayside folder already exists. See `src-tauri/src/migrate.rs` and `public/boot.js`.
-
 ## Develop
 
 ```powershell
@@ -47,6 +43,7 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 | `src/styles/` | Design tokens and styles; see [DESIGN.md](DESIGN.md) |
 | `PRODUCT.md` | Product context and principles |
 | `docs/backlog.md` | Ideas and planned work, by theme |
+| `docs/releasing.md` | Cutting a release, update channels and signing |
 
 ## Platform support
 

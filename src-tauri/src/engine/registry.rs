@@ -48,9 +48,7 @@ fn store_path(dir: &Path) -> PathBuf {
 }
 
 pub fn load(dir: &Path) -> Vec<Registry> {
-    let list: Vec<Registry> = std::fs::read_to_string(store_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    // Sign-ins saved under Quayside's earlier name, Berth, are Quayside's own.
-    list.into_iter().map(|r| if r.source == "berth" { Registry { source: "quayside".into(), ..r } } else { r }).collect()
+    std::fs::read_to_string(store_path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
 fn save(dir: &Path, list: &[Registry]) {

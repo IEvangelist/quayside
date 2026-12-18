@@ -45,13 +45,13 @@ A first-class way to look inside any image, local or remote, without running it.
 
 ## Distribution and updates
 
-- **Cross-platform distribution:** signed installers and updates for Windows (MSI or NSIS, x64 and ARM64), macOS (notarized universal DMG) and Linux (AppImage, deb, rpm). Include an SBOM, and validate install, upgrade and uninstall on each OS.
-- **Self-update** (depends on distribution and signing): configurable as automatic, background or manual, with a channel and "Check now".
-  - Flow: on launch, an update notice; Update downloads, installs and relaunches.
-  - What it shows: current and new versions, date, size, release notes, progress, a restart step and Later. After updating, a toast and an entry in About.
-  - Built on Tauri's updater with signed manifests. It waits for active jobs and keeps the previous version if the update fails.
+- **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: Authenticode signing so SmartScreen doesn't warn, and an SBOM per release.
+- **macOS and Linux distribution** (with the ports below): a notarized universal DMG, then AppImage, deb and rpm, with install, upgrade and uninstall checked on each OS.
+- **Self-update: shipped** for Windows. Automatic, Notify Me or Manual; an update dialog with notes and progress; restarts wait for running jobs; history in About.
 
 ## Platform and compatibility
+
+On hold until after distribution; we'll come back to these.
 
 - **macOS and Linux ports:**
   - Engine detection: docker contexts, native dockerd, rootless Podman.
@@ -61,3 +61,4 @@ A first-class way to look inside any image, local or remote, without running it.
   - A CI matrix on all three OSes.
 - **CLI, Compose and builds qualification:** test unmodified clients on each supported engine context, and validate Compose, BuildKit and Buildx behavior.
 - **Kubernetes and extensions:** integrate and validate local Kubernetes and the supported Docker Extensions SDK surface.
+- **Engine testing:** verify Podman and Docker Engine end to end the way WSL Containers was (Podman's installer creates a VM, so it needs a go-ahead first).

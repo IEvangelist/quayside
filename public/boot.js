@@ -1,16 +1,3 @@
-// Quayside was called Berth. Its saved state comes along once, under the new key names.
-try {
-  var legacy = [];
-  for (var i = 0; i < localStorage.length; i++) {
-    var key = localStorage.key(i);
-    if (key && key.indexOf("berth.") === 0) legacy.push(key);
-  }
-  legacy.forEach(function (key) {
-    var renamed = "quayside." + key.slice("berth.".length);
-    if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
-    localStorage.removeItem(key);
-  });
-} catch (e) {}
 // Applies saved appearance before the first paint, so the window opens in the right theme,
 // palette, accent, density, text size, fonts and sidebar width instead of correcting itself once
 // the app loads. Mirrors applyAppearance in src/lib/preferences.tsx.

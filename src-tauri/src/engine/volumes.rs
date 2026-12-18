@@ -15,12 +15,10 @@ use super::{
 const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
 const HELPER_PULL: &str = "busybox:1.37";
 pub const HELPER_PREFIX: &str = "quayside-helper-";
-/// Helpers left behind by Quayside's earlier name, Berth.
-const LEGACY_HELPER_PREFIX: &str = "berth-helper-";
 
 /// Whether a container is one of Quayside's short-lived volume helpers, which lists hide.
 pub fn is_helper(name: &str) -> bool {
-    name.starts_with(HELPER_PREFIX) || name.starts_with(LEGACY_HELPER_PREFIX)
+    name.starts_with(HELPER_PREFIX)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -244,8 +242,7 @@ mod tests {
     fn finds_containers_that_mount_a_volume() {
         let inspect = r#"[{"Id":"a1","Name":"/web","State":{"Running":true},"Mounts":[{"Type":"volume","Name":"data","Destination":"/data","RW":true}]},
             {"Id":"b2","Name":"/job","State":{"Running":false},"Mounts":[{"Type":"bind","Source":"C:\\x","Destination":"/x"}]},
-            {"Id":"c3","Name":"/quayside-helper-1","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]},
-            {"Id":"d4","Name":"/berth-helper-2","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]}]"#;
+            {"Id":"c3","Name":"/quayside-helper-1","State":{"Running":false},"Mounts":[{"Type":"volume","Name":"data","Destination":"/volume"}]}]"#;
         let users = users_of(inspect, "data");
         assert_eq!(users.len(), 1);
         assert_eq!(users[0].name, "web");
