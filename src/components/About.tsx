@@ -77,6 +77,10 @@ export function AboutPanel() {
         <div className="about-intro">
           <div className="about-title-line">
             <h3 className="about-title">Quayside</h3>
+            {/* Quay is said like key; people often guess kway. */}
+            <span className="about-say" aria-label="pronounced key-side">
+              <span className="about-ipa">/ˈkiː.saɪd/</span> key-side
+            </span>
             {version && <span className="about-version num">Version {version}</span>}
           </div>
           <p>Run and manage containers on WSL Containers, Docker Engine and Podman.</p>

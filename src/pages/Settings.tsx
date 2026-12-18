@@ -1,6 +1,6 @@
 import { NoResults } from "../components/NoResults";
 import { Check, ClipboardPaste, Copy, KeyRound, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SignOutButton, useRegistries } from "../components/Registries";
@@ -18,7 +18,8 @@ import { disable as disableAutostart, enable as enableAutostart, isEnabled as is
 import { Section } from "../components/Section";
 import { AboutPanel } from "../components/About";
 import { useSearchParams } from "react-router";
-import { formatCount } from "../lib/format";
+import { formatCount } from "../lib/format";
+import { PageHeading } from "../components/PageHeading";
 
 interface SettingRow {
   id: string;
@@ -214,6 +215,9 @@ function StartAtLogin() {
     />
   );
 }
+
+/** How much of the scroll pane the pinned page header covers. */
+const stickyHead = (main: HTMLElement) => main.querySelector<HTMLElement>(".page > .page-header")?.offsetHeight ?? 0;
 
 export function SettingsPage() {
   const { preferences, update, reset, replace } = usePreferences();
@@ -605,6 +609,18 @@ export function SettingsPage() {
   const sectionKey = filtered.map((s) => s.id).join(",");
   const pinned = useRef<string | null>(null);
 
+  // The page header (title and search) pins to the top while scrolling; CSS reads its height too.
+  const header = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    const sync = () => el.parentElement?.style.setProperty("--sticky-head", `${el.offsetHeight}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Track the section at the top of the scroll area. A section picked from the index stays
   // current even when it's too short to reach the top, until the user scrolls on their own.
   useEffect(() => {
@@ -617,7 +633,7 @@ export function SettingsPage() {
       const sections = [...main.querySelectorAll<HTMLElement>(".settings-section")];
       if (sections.length === 0) return;
       const atBottom = main.scrollTop + main.clientHeight >= main.scrollHeight - 2;
-      const line = main.getBoundingClientRect().top + 96;
+      const line = main.getBoundingClientRect().top + stickyHead(main) + 48;
       let current = sections[0];
       for (const section of sections) if (section.getBoundingClientRect().top <= line) current = section;
       if (atBottom) current = sections[sections.length - 1];
@@ -659,16 +675,16 @@ export function SettingsPage() {
     const main = document.getElementById("main");
     const section = document.getElementById(`settings-${id}`);
     if (main && section) {
-      const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 20;
+      const top = section.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - stickyHead(main) - 16;
       main.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
   };
 
   return (
     <div className="page">
-      <header className="page-header">
+      <header className="page-header" ref={header}>
         <div className="page-title">
-          <h1>Settings</h1>
+          <PageHeading>Settings</PageHeading>
         </div>
         <SearchFilter label="Search settings" value={query} onChange={setQuery} placeholder="Search settings…" />
       </header>

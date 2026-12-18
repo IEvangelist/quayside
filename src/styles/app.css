@@ -768,11 +768,13 @@ button.engine-card2[data-hovered] .engine-card2-action:not([data-primary]) {
 /* ───────────── Page ───────────── */
 
 .page {
+  --page-x: var(--s6);
+  --stack-gap: var(--s4);
   display: flex;
   flex-direction: column;
-  gap: var(--s4);
+  gap: var(--stack-gap);
   min-height: 100%;
-  padding: var(--s5) var(--s6) var(--s6);
+  padding: var(--s5) var(--page-x) var(--s6);
   container-type: inline-size;
   container-name: page;
 }
@@ -2562,8 +2564,9 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .settings-sections {
+  --stack-gap: var(--s8);
   display: grid;
-  gap: var(--s8);
+  gap: var(--stack-gap);
 }
 
 .settings-section {
@@ -3190,10 +3193,11 @@ button.files-crumb[data-focus-visible] {
 }
 
 .summary {
+  --stack-gap: var(--s5);
   display: grid;
   flex: 1;
   align-content: start;
-  gap: var(--s5);
+  gap: var(--stack-gap);
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -5191,6 +5195,12 @@ button.files-crumb[data-focus-visible] {
 .diag-section[data-collapsed],
 .settings-section[data-collapsed] {
   gap: 0;
+}
+
+/* Folded sections stack close, like a list of headings; an open section keeps the full gap on both
+   sides. Containers set --stack-gap to the gap they use, so this one rule fits every stack. */
+:is(.settings-section, .diag-section, .summary-section)[data-collapsed] + :is(.settings-section, .diag-section, .summary-section)[data-collapsed] {
+  margin-top: calc(var(--s1) - var(--stack-gap, 0px));
 }
 
 .settings-head {
@@ -8232,8 +8242,9 @@ a.graph-node[data-hovered] {
 /* ───────────── Compact density: tighter everywhere, not just table rows ───────────── */
 
 :root[data-density="compact"] .page {
-  gap: var(--s3);
-  padding: var(--s4) var(--s5) var(--s5);
+  --page-x: var(--s5);
+  --stack-gap: var(--s3);
+  padding: var(--s4) var(--page-x) var(--s5);
 }
 
 :root[data-density="compact"] .sidebar {
@@ -8604,6 +8615,18 @@ a.graph-node[data-hovered] {
   font-size: 1.5rem;
   font-weight: 650;
   letter-spacing: -0.015em;
+}
+
+.about-say {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.about-ipa {
+  margin-right: var(--s1);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 .about-version {
@@ -8982,5 +9005,54 @@ a.btn {
 @media (prefers-reduced-motion: reduce) {
   .xfer-bar::before {
     animation: none;
+  }
+}
+
+/* ───────────── Sticky search ───────────── */
+
+/* A search or filter box above scrolling content stays in reach: its bar pins to the top of the
+   pane, full-bleed, and a hairline and soft shadow fade in once content slides under it. */
+.page > .toolbar[role="search"],
+.page > .page-header:has(> .search) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: calc(-1 * var(--s2)) calc(-1 * var(--page-x));
+  padding: var(--s2) var(--page-x);
+  background: var(--surface-0);
+  animation: search-stuck linear both;
+  animation-timeline: scroll(nearest block);
+  animation-range: 0 var(--s6);
+}
+
+@keyframes search-stuck {
+  to {
+    box-shadow: 0 1px 0 var(--line), 0 10px 18px -16px rgb(0 0 0 / 0.45);
+  }
+}
+
+/* Settings' section list and jump targets sit below its pinned header. */
+.page:has(> .page-header > .search) .settings-nav {
+  top: calc(var(--sticky-head, 3.5rem) + var(--s4));
+}
+
+.page:has(> .page-header > .search) .settings-section {
+  scroll-margin-top: calc(var(--sticky-head, 3.5rem) + var(--s4));
+}
+
+/* Folding a section eases the space around it instead of jumping. */
+:is(.settings-section, .diag-section, .summary-section) {
+  transition: margin-top var(--dur-2) var(--ease-out);
+}
+
+:root[data-motion="reduced"] :is(.settings-section, .diag-section, .summary-section) {
+  transition: none;
+}
+
+@media (forced-colors: active) {
+  .page > .toolbar[role="search"],
+  .page > .page-header:has(> .search) {
+    border-bottom: 1px solid CanvasText;
+    background: Canvas;
   }
 }

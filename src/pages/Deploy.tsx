@@ -29,7 +29,8 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative } from "../lib/format";
 import { highlight } from "../lib/highlight";
-import { useAppActions } from "./Apps";
+import { useAppActions } from "./Apps";
+import { PageHeading } from "../components/PageHeading";
 
 const DOCS = {
   home: "https://aspire.dev",
@@ -197,7 +198,7 @@ export function DeployPage() {
     <div className="page deploy-page">
       <header className="page-header">
         <div className="page-title">
-          <h1>Deploy</h1>
+          <PageHeading>Deploy</PageHeading>
           <span className="page-meta">with Aspire</span>
         </div>
         <div className="header-actions">

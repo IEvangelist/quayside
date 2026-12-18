@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, Network, ShieldCheck, Stethoscope, Telescope, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, Network, Rocket, Settings, ShieldCheck, Stethoscope, Telescope, type LucideIcon } from "lucide-react";
 
 /** The same glyphs the sidebar uses, so a page's title matches the item that opened it. */
 const ICONS: Record<string, LucideIcon> = {
@@ -11,7 +11,9 @@ const ICONS: Record<string, LucideIcon> = {
   Storage: Database,
   Security: ShieldCheck,
   Explore: Telescope,
+  Deploy: Rocket,
   Diagnostics: Stethoscope,
+  Settings,
 };
 
 /** A top-level page's title: its sidebar icon in a soft accent tile, then the name. */
