@@ -10,5 +10,5 @@ The first release.
 - Compose apps with a dependency graph, logs and one-click start, stop and apply.
 - Build images from a Dockerfile or folder, with live steps and history.
 - Scan images for vulnerabilities with Trivy or Grype.
-- Publish .NET Aspire apps to Docker Compose and run them here.
+- Publish Aspire apps to Docker Compose and run them here.
 - Updates itself: automatically, when you're told, or only when you check, on the Stable or Preview channel.
