@@ -343,7 +343,7 @@ export function SkeletonRows({ rows = 6, label, header = false }: { rows?: numbe
     <div className="table-frame" role="status" aria-label={label}>
       {header && <div className="skeleton-header" />}
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} style={{ display: "flex", gap: "1rem", alignItems: "center", height: "var(--row)", padding: "0 0.75rem", borderTop: i ? "1px solid var(--line)" : 0 }}>
+        <div key={i} style={{ display: "flex", gap: "var(--s4)", alignItems: "center", height: "var(--row)", padding: "0 var(--s3)", borderTop: i ? "var(--hairline) solid var(--line)" : 0 }}>
           <span className="skeleton" style={{ width: "6rem" }} />
           <span className="skeleton" style={{ width: `${30 + ((i * 17) % 25)}%` }} />
           <span className="skeleton" style={{ width: "12%", marginLeft: "auto" }} />

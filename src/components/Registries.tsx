@@ -121,7 +121,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
         <FieldError className="field-error">Enter a password or access token.</FieldError>
       </TextField>
       <p className="subtle" style={{ fontSize: "var(--text-xs)", margin: 0 }}>
-        <KeyRound size={12} aria-hidden="true" style={{ verticalAlign: "-1px", marginRight: 4 }} />
+        <KeyRound size={12} aria-hidden="true" style={{ verticalAlign: "calc(-1 * var(--hairline))", marginRight: "var(--s1)" }} />
         Same as <span className="mono">{engineCli[engine]} {engine === "wslc" ? "registry login" : "login"}</span>.
       </p>
     </FormDialog>

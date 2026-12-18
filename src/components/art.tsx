@@ -32,19 +32,19 @@ export function BrandMark({ size = 20 }: { size?: number }) {
     <svg className="brand-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
         <linearGradient id={`${id}-tile`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#2A2433" />
-          <stop offset="1" stopColor="#141118" />
+          <stop offset="0" style={{ stopColor: "var(--brand-tile-top)" }} />
+          <stop offset="1" style={{ stopColor: "var(--brand-tile-bottom)" }} />
         </linearGradient>
         <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-          <rect width="64" height="64" fill="#FFFFFF" />
-          <rect x="28.25" y="32" width="31.5" height="22.5" rx="4.5" fill="#000000" />
+          <rect width="64" height="64" style={{ fill: "var(--tint)" }} />
+          <rect x="28.25" y="32" width="31.5" height="22.5" rx="4.5" style={{ fill: "var(--shade)" }} />
         </mask>
       </defs>
       <rect width="64" height="64" rx="15" fill={`url(#${id}-tile)`} />
-      <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.1" />
-      <circle cx="27.5" cy="27.5" r="13.5" fill="none" stroke="#FFFFFF" strokeWidth="7.5" mask={`url(#${id}-cut)`} />
-      <rect x="31.25" y="35" width="25.5" height="16.5" rx="2" fill="#FF4FA3" />
-      <path d="M37 39v8.5M41.5 39v8.5M46 39v8.5M50.5 39v8.5" stroke="#B3005F" strokeWidth="1.8" strokeLinecap="round" />
+      <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" fill="none" strokeOpacity="0.1" style={{ stroke: "var(--brand-ring)" }} />
+      <circle cx="27.5" cy="27.5" r="13.5" fill="none" strokeWidth="7.5" mask={`url(#${id}-cut)`} style={{ stroke: "var(--brand-ring)" }} />
+      <rect x="31.25" y="35" width="25.5" height="16.5" rx="2" style={{ fill: "var(--brand-container)" }} />
+      <path d="M37 39v8.5M41.5 39v8.5M46 39v8.5M50.5 39v8.5" strokeWidth="1.8" strokeLinecap="round" style={{ stroke: "var(--brand-ribs)" }} />
     </svg>
   );
 }

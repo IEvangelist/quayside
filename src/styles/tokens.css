@@ -338,10 +338,202 @@
   --control: 1.75rem;
 }
 
+/* ───────────── Extended scales ─────────────
+   Every value app.css uses comes from here: no raw colors, type, radii, shadows, layers or timings
+   outside this file (src/test/tokens.test.ts enforces it). Component geometry (a popover's width,
+   an icon's box) stays as plain lengths. */
+:root {
+  /* Type beyond the body scale */
+  --text-4xs: 0.5625rem;
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-title-sm: 1.25rem;
+  --text-title: 1.5rem;
+  --text-title-lg: 1.75rem;
+  /* Relative sizes: code inside prose, and mono set a touch smaller to match Segoe's x-height */
+  --text-code-in-prose: 0.9em;
+  --text-mono-optical: 0.95em;
+  /* Windows caption glyphs stay the system's fixed size at every text scale */
+  --caption-glyph: 10px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-emphasis: 550;
+  --weight-semibold: 600;
+  --weight-display: 650;
+  --weight-bold: 700;
+
+  --leading-none: 1;
+  --leading-tight: 1.25;
+  --leading-snug: 1.35;
+  --leading-body: 1.45;
+  --leading-relaxed: 1.5;
+  --leading-code: 1.55;
+  --leading-loose: 1.6;
+  --leading-chip: 1.25rem;
+  --leading-chip-sm: 1.125rem;
+  --leading-badge: 0.875rem;
+
+  --tracking-display: -0.02em;
+  --tracking-tighter: -0.015em;
+  --tracking-tight: -0.01em;
+  --tracking-none: 0;
+  --tracking-wide: 0.02em;
+  --tracking-wider: 0.04em;
+  --tracking-caps: 0.06em;
+  --tracking-stencil: 0.08em;
+
+  /* Spacing below --s1, for optical nudges, and the large steps */
+  --s0: 0.125rem;
+  --s0-5: 0.1875rem;
+  --s1-5: 0.375rem;
+  --s2-5: 0.625rem;
+  --s16: 4rem;
+
+  /* Lines */
+  --hairline: 1px;
+  --stroke: 1.5px;
+  --ring: 2px;
+  --stripe: 3px;
+  --ring-wide: 4px;
+
+  --icon-sm: 14px;
+  --statusbar-h: 1.875rem;
+  --popover-w: 26rem;
+  --activity-w: 30rem;
+  --font-caption: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+
+  --r-hair: 1px;
+  --r-round: 50%;
+  --r-tile: 22%;
+  --r-tile-lg: 24%;
+
+  /* Layers, lowest to highest */
+  --z-under: -1;
+  --z-base: 0;
+  --z-raised: 1;
+  --z-raised-2: 2;
+  --z-sticky: 5;
+  --z-banner: 6;
+  --z-overlay: 10;
+  --z-float: 20;
+  --z-drawer: 30;
+  --z-splash: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+  --z-skip: 100;
+
+  /* Motion: one-shot timings (zeroed under reduced motion) and loops (which have their own fallbacks) */
+  --dur-stagger: 60ms;
+  --dur-exit: 90ms;
+  --dur-enter: 240ms;
+  --dur-hero: 320ms;
+  --dur-entrance: 420ms;
+  --dur-ignite: 900ms;
+  --loop-spin-fast: 0.8s;
+  --loop-spin: 1.1s;
+  --loop-pulse: 1.2s;
+  --loop-sweep: 1.3s;
+  --loop-shimmer: 1.4s;
+  --loop-spin-calm: 2.4s;
+  --loop-ambient: 7s;
+
+  /* Single-purpose colors */
+  --caption-close: #c42b1c;
+  --caption-close-pressed: #b0271a;
+  --caption-close-ink: #ffffff;
+  --danger-ink: light-dark(#ffffff, #210505);
+  --ok-ink: light-dark(#ffffff, #0b2416);
+  --tone-data: light-dark(#7a4bc2, #b597f0);
+  --tone-media: light-dark(#a3367a, #ec8cc6);
+  --syntax-keyword: light-dark(#8250df, #d2a8ff);
+  --media-bg: #000000;
+  --grain-ink: light-dark(#000000, #ffffff);
+  --chrome-deepen: light-dark(#4b5560, #000000);
+  --shade: #000000;
+  --tint: #ffffff;
+  --sheen: rgb(255 255 255 / 0.45);
+  --sheen-strong: rgb(255 255 255 / 0.5);
+  --mask-solid: #000000;
+  --mask-half: rgb(0 0 0 / 0.55);
+  --art-shade-1: rgb(0 0 0 / 0.32);
+  --art-shade-2: rgb(0 0 0 / 0.5);
+  --art-shade-3: rgb(0 0 0 / 0.64);
+  --swatch-check: #ffffff;
+  --swatch-edge: rgb(0 0 0 / 0.15);
+  --swatch-pinkink: linear-gradient(135deg, #ff4fa3 0 50%, #55e6e6 50% 100%);
+  --swatch-mondrian: conic-gradient(#ea4335 0 25%, #fbbc04 0 50%, #4285f4 0 75%, #9c27b0 0);
+
+  /* The mark's own colors: fixed, never themed */
+  --brand-tile-top: #2a2433;
+  --brand-tile-bottom: #141118;
+  --brand-ring: #ffffff;
+  --brand-container: #ff4fa3;
+  --brand-ribs: #b3005f;
+
+  /* Elevation and edges */
+  --focus-ring: 0 0 0 var(--ring) var(--focus);
+  --focus-ring-inset: inset 0 0 0 var(--ring) var(--focus);
+  --shadow-raised:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.05)),
+    0 1px 2px light-dark(rgb(16 24 32 / 0.06), rgb(0 0 0 / 0.35)),
+    0 8px 20px -12px light-dark(rgb(16 24 32 / 0.18), rgb(0 0 0 / 0.6));
+  --shadow-float:
+    inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)),
+    0 2px 6px light-dark(rgb(16 24 32 / 0.08), rgb(0 0 0 / 0.4)),
+    0 24px 48px -16px light-dark(rgb(16 24 32 / 0.28), rgb(0 0 0 / 0.7));
+  --shadow-button: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.06)), 0 1px 2px light-dark(rgb(16 24 32 / 0.08), rgb(0 0 0 / 0.35));
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(0 0 0 / 0.18), 0 2px 8px -2px color-mix(in oklab, var(--accent), transparent 55%);
+  --shadow-segment: inset 0 1px 0 light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.07)), 0 1px 2px light-dark(rgb(16 24 32 / 0.12), rgb(0 0 0 / 0.4));
+  --shadow-current: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(0 0 0 / 0.2);
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-swatch: inset 0 0 0 1px rgb(0 0 0 / 0.18), 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-sticky: 0 1px 0 var(--line), 0 10px 18px -16px rgb(0 0 0 / 0.45);
+  --shadow-mark-lg: 0 10px 30px -10px color-mix(in oklab, var(--brand-container), transparent 50%), 0 2px 6px rgb(0 0 0 / 0.15);
+  --shadow-mark: 0 12px 28px -12px color-mix(in oklab, var(--brand-container), transparent 45%), 0 2px 6px rgb(0 0 0 / 0.12);
+  --glow-brand: color-mix(in oklab, var(--brand-container), transparent 93%);
+}
+
+/* Service and network colors: eight hues that stay distinct from each other and from status. */
+[data-color="0"] { --svc: light-dark(#0b6bcb, #6cb6ff); }
+[data-color="1"] { --svc: light-dark(#a1570c, #f0a35e); }
+[data-color="2"] { --svc: light-dark(#1a7f37, #57d38c); }
+[data-color="3"] { --svc: light-dark(#8250df, #c297ff); }
+[data-color="4"] { --svc: light-dark(#bf3989, #f778ba); }
+[data-color="5"] { --svc: light-dark(#0f7b7b, #4fd1c5); }
+[data-color="6"] { --svc: light-dark(#9a6700, #e3b341); }
+[data-color="7"] { --svc: light-dark(#cf222e, #ff7b72); }
+
+/* Accent swatches in Settings: each accent's own color at a glance. */
+[data-swatch="orange"] { --swatch: #d2541c; }
+[data-swatch="blue"] { --swatch: #1f6fcf; }
+[data-swatch="maroon"] { --swatch: #9a2a3a; }
+[data-swatch="green"] { --swatch: #1f8a52; }
+[data-swatch="teal"] { --swatch: #0f8794; }
+[data-swatch="violet"] { --swatch: #7c4ddb; }
+[data-swatch="rose"] { --swatch: #c73a72; }
+[data-swatch="pinkink"] { --swatch: #ff4fa3; }
+[data-swatch="mondrian"] { --swatch: #9c27b0; }
+[data-swatch="amber"] { --swatch: #c98a12; }
+[data-swatch="graphite"] { --swatch: #4a535d; }
+
+/* Vulnerability severity */
+[data-sev="critical"] { --sev: light-dark(#a40e26, #ff6b81); --sev-bg: light-dark(#ffe3e8, #4a1420); }
+[data-sev="high"] { --sev: light-dark(#bc4c00, #ff9b57); --sev-bg: light-dark(#fff0e2, #45230c); }
+[data-sev="medium"] { --sev: light-dark(#8a6100, #e3b341); --sev-bg: light-dark(#fff6d6, #3d3010); }
+[data-sev="low"] { --sev: light-dark(#0b6bcb, #6cb6ff); --sev-bg: light-dark(#e6f1ff, #13304f); }
+[data-sev="unknown"] { --sev: var(--ink-2); --sev-bg: var(--surface-hover); }
+
 :root[data-motion="reduced"] {
   --dur-1: 0ms;
   --dur-2: 0ms;
   --dur-3: 0ms;
+  --dur-stagger: 0ms;
+  --dur-exit: 0ms;
+  --dur-enter: 0ms;
+  --dur-hero: 0ms;
+  --dur-entrance: 0ms;
+  --dur-ignite: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -349,6 +541,12 @@
     --dur-1: 0ms;
     --dur-2: 0ms;
     --dur-3: 0ms;
+    --dur-stagger: 0ms;
+    --dur-exit: 0ms;
+    --dur-enter: 0ms;
+    --dur-hero: 0ms;
+    --dur-entrance: 0ms;
+    --dur-ignite: 0ms;
   }
 }
 

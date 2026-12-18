@@ -91,7 +91,7 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
     <div className="accent-picker">
       <RadioGroup className="accent-swatches" aria-label="Accent color" value={value} onChange={(v) => onChange(v as Accent)} orientation="horizontal">
         {accents.map((a) => (
-          <Radio key={a.id} value={a.id} className="accent-swatch" data-swatch={a.id} aria-label={a.label} style={{ "--swatch": swatches[a.id] } as React.CSSProperties}>
+          <Radio key={a.id} value={a.id} className="accent-swatch" data-swatch={a.id} aria-label={a.label}>
             {({ isSelected }) => (
               <>
                 <span className="accent-dot" aria-hidden="true">
@@ -109,19 +109,6 @@ function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent
   );
 }
 
-const swatches: Record<string, string> = {
-  orange: "#d2541c",
-  blue: "#1f6fcf",
-  maroon: "#9a2a3a",
-  green: "#1f8a52",
-  teal: "#0f8794",
-  violet: "#7c4ddb",
-  rose: "#c73a72",
-  pinkink: "#ff4fa3",
-  mondrian: "#9c27b0",
-  amber: "#c98a12",
-  graphite: "#4a535d",
-};
 
 /**
  * Presets as chips plus a Custom field for anything else; values outside the bounds are clamped

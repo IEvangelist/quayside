@@ -12,10 +12,10 @@ colors:
   ink: "light-dark(#15181c, #e9ecef)"
   ink-secondary: "light-dark(#49515a, #b4bcc4)"
   ink-tertiary: "light-dark(#5f6872, #939da7)"
-  container-orange: "light-dark(#bf3f0b, #f2793c)"
-  container-orange-hover: "light-dark(#a63609, #f78c55)"
-  container-orange-ink: "light-dark(#ffffff, #1d0c03)"
-  container-orange-soft: "light-dark(#fcebe2, #3b2115)"
+  pink-ink: "light-dark(#ca0065, #ff4fa3)"
+  pink-ink-hover: "light-dark(#9e1453, #ff6fb5)"
+  pink-ink-ink: "light-dark(#ffffff, #1f0512)"
+  pink-ink-soft: "light-dark(#fde4ef, #3a1428)"
   signal-ok: "light-dark(#18794a, #4fc483)"
   signal-warn: "light-dark(#925600, #e6a940)"
   signal-danger: "light-dark(#be2930, #f2706f)"
@@ -82,13 +82,13 @@ components:
   button-default-hover:
     backgroundColor: "{colors.surface-hover}"
   button-primary:
-    backgroundColor: "{colors.container-orange}"
-    textColor: "{colors.container-orange-ink}"
+    backgroundColor: "{colors.pink-ink}"
+    textColor: "{colors.pink-ink-ink}"
     rounded: "{rounded.r2}"
     padding: "0 12px"
     height: "32px"
   button-primary-hover:
-    backgroundColor: "{colors.container-orange-hover}"
+    backgroundColor: "{colors.pink-ink-hover}"
   button-quiet:
     textColor: "{colors.ink-secondary}"
     rounded: "{rounded.r2}"
@@ -101,7 +101,7 @@ components:
     padding: "0 12px"
     height: "32px"
   nav-link-current:
-    backgroundColor: "{colors.container-orange-soft}"
+    backgroundColor: "{colors.pink-ink-soft}"
     textColor: "{colors.ink}"
     rounded: "{rounded.r2}"
     height: "34px"
@@ -165,6 +165,14 @@ Interface, code and reading fonts are separate choices (`--font-ui`, `--font-mon
 
 **The One Accent Rule.** Accent never decorates. If it isn't a primary action, the current place, focus or progress, it's neutral.
 
+### Tokens Are the Only Source
+Every value in `app.css` comes from `tokens.css`: colors, type (size, weight, leading, tracking, family), radii, shadows and rings, z-layers, timings and loops, and spacing. Nothing is written raw.
+- **Scales:** text `--text-4xs`…`--text-title-lg`; weights `--weight-regular`…`--weight-bold`; leading `--leading-none`…`--leading-loose`; tracking `--tracking-display`…`--tracking-stencil`; spacing `--s0` (2px) through `--s16`, with `--hairline`, `--stroke`, `--ring`, `--stripe` and `--ring-wide` for lines; radii `--r0`…`--r3`, `--r-pill`, `--r-round`, `--r-tile`; layers `--z-under`…`--z-skip`; one-shot timings `--dur-*` (zeroed under reduced motion) and loops `--loop-*`.
+- **Roles, not values:** single-purpose colors get a role name (`--danger-ink`, `--syntax-keyword`, `--caption-close`, `--brand-container`), and composite shadows get one too (`--shadow-raised`, `--shadow-float`, `--focus-ring`). Mixing token colors with `color-mix()` is a derivation and is fine.
+- **Palettes live in tokens.css:** the eight service colors (`[data-color]`), severities (`[data-sev]`) and accent swatches (`[data-swatch]`).
+- **Components too:** inline styles and SVG fills in TS/TSX use `var(--…)`. Code that needs numbers, like xterm's font size, reads them from the tokens at runtime. The brand mark draws from `--brand-*`.
+- **What stays literal:** component geometry (a popover's width, an icon's box, a drawing's coordinates), percentages, and `em`, `ch`, `vw` and `vh`, which track text or the window. A rare exception carries a `token-exempt: <reason>` comment on its line. Treat each one as a smell to remove, not a pattern to copy.
+- **Enforced:** `src/test/tokens.test.ts` runs with `npm test` and fails on any raw color, type value, radius, shadow, layer, timing or off-scale spacing in `app.css`, and on raw colors or lengths in component styles.
 ## Typography
 
 **UI:** Segoe UI Variable (Text for body, Display for titles), falling back to Segoe UI and system-ui.
@@ -342,6 +350,14 @@ Pulls and pushes stack one thin bar per layer (short ID, bar, then bytes moved, 
 - **Do** keep tables dense and sortable; use the URL for filter, sort and tab state.
 - **Do** give every interactive surface a context menu with its real actions.
 
+### Quality bar (every change)
+A change isn't done until all of these hold:
+1. **Tokens only.** No raw design values; `npm test` (which runs `tokens.test.ts`) passes.
+2. **Verified live.** Checked in the running app in light and dark, at the default and compact densities, and for any state it touches (empty, loading, error, long text).
+3. **No layout surprises.** Nothing shifts, clips or scrolls out of place: structural boxes use `overflow: clip`, search stays pinned, and a window at the minimum size still works.
+4. **Accessible.** Keyboard reachable with a visible focus ring, labeled for screen readers, 4.5:1 text contrast, honors reduced motion and forced colors (axe clean).
+5. **Pointer and copy.** Every clickable thing shows the pointer; copy is short and plain, says what happened or what to do, and never blames.
+6. **Documented.** DESIGN.md describes the pattern, so the next screen follows it.
 ### Don't:
 - **Don't** use cards as page structure or show hero metrics.
 - **Don't** add kicker/eyebrow labels above headings, or colored side borders on alerts.

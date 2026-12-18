@@ -32,6 +32,17 @@ function themeFrom(el: HTMLElement): ITheme {
 /** Exit codes from `exec` that mean the image has no usable shell rather than the user leaving. */
 const NO_SHELL = new Set([126, 127]);
 
+/** xterm takes numbers, so read the terminal's size and leading from the type tokens (--text-sm, --leading-tight). */
+function terminalType(el: HTMLElement) {
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;font-size:var(--text-sm);line-height:var(--leading-tight)";
+  el.appendChild(probe);
+  const style = getComputedStyle(probe);
+  const fontSize = parseFloat(style.fontSize) || 13;
+  const lineHeight = parseFloat(style.lineHeight) / fontSize || 1.25;
+  probe.remove();
+  return { fontSize, lineHeight };
+}
 export function ContainerTerminal({
   containerId,
   containerName,
@@ -61,8 +72,7 @@ export function ContainerTerminal({
     if (!el) return;
     const t = new XTerm({
       fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"),
-      fontSize: 13,
-      lineHeight: 1.25,
+      ...terminalType(el),
       cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
       scrollback: 5000,
       screenReaderMode: true,

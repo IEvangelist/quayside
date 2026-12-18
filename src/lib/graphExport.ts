@@ -70,12 +70,12 @@ function readPalette(scope: Element): Palette {
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   const hex = (css: string) => {
     ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = "#000";
+    ctx.fillStyle = "#000"; // token-exempt: resets the probe canvas between reads
     ctx.fillStyle = css;
     ctx.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
     const h = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-    return a === 255 ? h : `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+    return a === 255 ? h : `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`; // token-exempt: writes a resolved token into a file
   };
   const read = (value: string, color?: number) => {
     if (color === undefined) probe.removeAttribute("data-color");
@@ -249,13 +249,13 @@ export function mermaidLabel(...lines: (string | null | undefined)[]) {
     .join("<br/>")}"`;
 }
 
-/** Mermaid class definitions for container state, shared by both graphs. */
+/** Mermaid class definitions for container state, shared by both graphs. These colors are written into the exported file, not used by the app, so they're exempt from the token rule. */
 export const MERMAID_STATE_CLASSES = [
-  "  classDef ok stroke:#1a7f37,stroke-width:2px",
-  "  classDef warn stroke:#9a6700,stroke-width:2px",
-  "  classDef danger stroke:#cf222e,stroke-width:2px",
-  "  classDef info stroke:#0b6bcb,stroke-width:2px",
-  "  classDef idle stroke:#8c959f,stroke-dasharray:4 3",
+  "  classDef ok stroke:#1a7f37,stroke-width:2px", // token-exempt: exported Mermaid
+  "  classDef warn stroke:#9a6700,stroke-width:2px", // token-exempt: exported Mermaid
+  "  classDef danger stroke:#cf222e,stroke-width:2px", // token-exempt: exported Mermaid
+  "  classDef info stroke:#0b6bcb,stroke-width:2px", // token-exempt: exported Mermaid
+  "  classDef idle stroke:#8c959f,stroke-dasharray:4 3", // token-exempt: exported Mermaid
 ];
 
 /** A file-name-safe stem. */
