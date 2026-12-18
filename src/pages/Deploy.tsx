@@ -66,7 +66,7 @@ type AppHostLanguage = "csharp" | "typescript" | "go";
 
 const COMPOSE_CODE: Record<AppHostLanguage, string> = {
   csharp: 'builder.AddDockerComposeEnvironment("compose");',
-  typescript: 'await builder.addDockerComposeEnvironment("compose");',
+  typescript: 'builder.addDockerComposeEnvironment("compose");',
   go: 'builder.AddDockerComposeEnvironment("compose")',
 };
 
