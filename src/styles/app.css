@@ -193,6 +193,35 @@ textarea {
   font-weight: 650;
 }
 
+/* Back and Forward end exactly where the sidebar's content does (its padding plus its border). */
+.history-nav {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+  padding-right: calc(var(--s2) + 1px);
+}
+
+.history-nav .btn-icon {
+  color: var(--ink-2);
+}
+
+.history-nav .btn-icon[data-disabled] {
+  color: var(--ink-3);
+  opacity: 0.45;
+}
+
+/* In the rail, the 3.5rem column only fits the mark, so the pair moves just past it. */
+:root[data-sidebar="rail"] .titlebar-brand {
+  position: relative;
+}
+
+:root[data-sidebar="rail"] .history-nav {
+  position: absolute;
+  left: 100%;
+  padding-right: 0;
+  padding-left: var(--s2);
+}
+
 .titlebar[data-inactive] .brand-mark {
   opacity: 0.6;
 }

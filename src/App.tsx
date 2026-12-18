@@ -7,7 +7,7 @@ import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } f
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
 import { EngineSwitcher } from "./components/EngineSwitcher";
-import { TitleBar } from "./components/TitleBar";
+import { canGoBack, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
@@ -239,6 +239,8 @@ function Workspace() {
   useTrayBridge();
   useShortcuts({
     palette: () => setPaletteOpen(true),
+    back: () => canGoBack() && navigate(-1),
+    forward: () => navigate(1),
     containers: () => navigate("/containers"),
     images: () => navigate("/images"),
     volumes: () => navigate("/volumes"),

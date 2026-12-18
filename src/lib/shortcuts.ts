@@ -8,6 +8,8 @@ export interface Shortcut {
 
 export const shortcutList: Shortcut[] = [
   { id: "palette", label: "Open the command palette", keys: ["Ctrl", "K"] },
+  { id: "back", label: "Go back", keys: ["Alt", "←"] },
+  { id: "forward", label: "Go forward", keys: ["Alt", "→"] },
   { id: "containers", label: "Go to Containers", keys: ["Ctrl", "1"] },
   { id: "images", label: "Go to Images", keys: ["Ctrl", "2"] },
   { id: "volumes", label: "Go to Volumes", keys: ["Ctrl", "3"] },
@@ -113,6 +115,8 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
   const key = event.key.toLowerCase();
   if (event.key === "F5" && !ctrl) return "refresh";
   if (event.key === "?" && !ctrl && !event.altKey && !isTyping(event.target)) return "help";
+  if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowLeft") return "back";
+  if (event.altKey && !ctrl && !event.shiftKey && event.key === "ArrowRight") return "forward";
   if (!ctrl || event.altKey) return null;
   if (event.shiftKey) {
     if (key === "d") return "pull";

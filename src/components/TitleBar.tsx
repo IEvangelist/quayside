@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { Bug, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Bug, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, Tooltip, TooltipTrigger } from "react-aria-components";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -74,6 +75,46 @@ function ThemeToggle() {
   );
 }
 
+/** React Router numbers each history entry; 0 is where Berth started. */
+const historyIndex = () => (window.history.state as { idx?: number } | null)?.idx ?? 0;
+export const canGoBack = () => historyIndex() > 0;
+
+/**
+ * Back and Forward, like a browser's, enabled only when there's somewhere to go. Alt+←/→ and the
+ * mouse's side buttons do the same.
+ */
+function HistoryNav() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const type = useNavigationType();
+  const furthest = useRef(0);
+  const { back, forward } = useMemo(() => {
+    const idx = historyIndex();
+    // A new page drops everything ahead of it, as in a browser.
+    furthest.current = type === "PUSH" ? idx : Math.max(furthest.current, idx);
+    return { back: idx > 0, forward: idx < furthest.current };
+  }, [location.key, type]);
+
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      if (e.button === 3) {
+        if (canGoBack()) navigate(-1);
+      } else navigate(1);
+    };
+    window.addEventListener("mouseup", onMouseUp);
+    return () => window.removeEventListener("mouseup", onMouseUp);
+  }, [navigate]);
+
+  return (
+    <div className="history-nav" role="group" aria-label="History">
+      <IconButton size="sm" icon={ArrowLeft} label="Back" tooltip="Back (Alt+←)" isDisabled={!back} onPress={() => navigate(-1)} />
+      <IconButton size="sm" icon={ArrowRight} label="Forward" tooltip="Forward (Alt+→)" isDisabled={!forward} onPress={() => navigate(1)} />
+    </div>
+  );
+}
+
 // Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10) caption glyphs.
 const glyphs = { minimize: "\uE921", maximize: "\uE922", restore: "\uE923", close: "\uE8BB" };
 const SNAP_HOVER_MS = 450;
@@ -111,6 +152,7 @@ export function TitleBar() {
         <span className="titlebar-name" data-tauri-drag-region>
           Berth
         </span>
+        <HistoryNav />
       </div>
       <div className="titlebar-center" data-tauri-drag-region>
         <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
