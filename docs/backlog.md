@@ -45,7 +45,7 @@ A first-class way to look inside any image, local or remote, without running it.
 
 ## Distribution and updates
 
-- **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: finish Authenticode signing (Azure Artifact Signing is set up; waiting on identity validation, see docs/releasing.md), and an SBOM per release.
+- **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: Authenticode signing through SignPath Foundation (free for open source; apply at signpath.org), publishing to WinGet, and an SBOM per release.
 - **macOS and Linux distribution** (with the ports below): a notarized universal DMG, then AppImage, deb and rpm, with install, upgrade and uninstall checked on each OS.
 - **Self-update: shipped** for Windows. Automatic, Notify Me or Manual; an update dialog with notes and progress; restarts wait for running jobs; history in About.
 

@@ -37,11 +37,6 @@ jobs:
 
   build:
     needs: check
-    # The release environment only runs for v* tags and holds the Azure IDs for code signing.
-    environment: release
-    permissions:
-      contents: write
-      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -77,49 +72,6 @@ jobs:
             cat release-notes.md
             echo "__END__"
           } >> "$GITHUB_ENV"
-      # Authenticode signing with Azure Artifact Signing (formerly Trusted Signing). It turns on once
-      # the release environment has a TRUSTED_SIGNING_PROFILE variable; until then builds are unsigned.
-      - name: Sign in to Azure
-        if: vars.TRUSTED_SIGNING_PROFILE != ''
-        uses: azure/login@v2
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Prepare code signing
-        if: vars.TRUSTED_SIGNING_PROFILE != ''
-        shell: pwsh
-        env:
-          ENDPOINT: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
-          ACCOUNT: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
-          PROFILE_NAME: ${{ vars.TRUSTED_SIGNING_PROFILE }}
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP signing
-          nuget install Microsoft.ArtifactSigning.Client -OutputDirectory $dir -ExcludeVersion -NonInteractive | Out-Null
-          $dlib = Get-ChildItem $dir -Recurse -Filter Azure.CodeSigning.Dlib.dll | Where-Object FullName -match '\\x64\\' | Select-Object -First 1 -ExpandProperty FullName
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe | Where-Object FullName -match '\\x64\\' | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
-          if (-not $dlib -or -not $signtool) { throw "signtool or the Artifact Signing dlib wasn't found" }
-          # The dlib signs in with the Azure CLI session from azure/login; skipping the other
-          # credential types avoids slow probes on the runner.
-          @{
-            Endpoint = $env:ENDPOINT
-            CodeSigningAccountName = $env:ACCOUNT
-            CertificateProfileName = $env:PROFILE_NAME
-            ExcludeCredentials = @("ManagedIdentityCredential", "WorkloadIdentityCredential", "EnvironmentCredential", "SharedTokenCacheCredential", "VisualStudioCredential", "VisualStudioCodeCredential", "AzurePowerShellCredential", "AzureDeveloperCliCredential", "InteractiveBrowserCredential")
-          } | ConvertTo-Json | Set-Content (Join-Path $dir metadata.json)
-          # Tauri signs the app, its sidecars and the installers as it bundles them, before the
-          # updater signature is computed, so both signatures cover the same bytes.
-          @{
-            bundle = @{
-              windows = @{
-                signCommand = @{
-                  cmd = $signtool
-                  args = @("sign", "/fd", "SHA256", "/tr", "http://timestamp.acs.microsoft.com", "/td", "SHA256", "/dlib", $dlib, "/dmdf", (Join-Path $dir metadata.json), "%1")
-                }
-              }
-            }
-          } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir tauri.signing.json)
-          "SIGNING_CONFIG=--config $(Join-Path $dir tauri.signing.json)" >> $env:GITHUB_ENV
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -132,7 +84,7 @@ jobs:
           releaseBody: ${{ env.NOTES }}
           releaseDraft: true
           prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
-          args: --target ${{ matrix.target }} ${{ env.SIGNING_CONFIG }}
+          args: --target ${{ matrix.target }}
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
