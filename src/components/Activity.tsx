@@ -4,7 +4,7 @@ import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, Tab
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
-import { formatCount, formatRelative, pluralize } from "../lib/format";
+import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
 import { engineLamp, Lamp } from "./status";
 import { Button, IconButton, Kbd } from "./ui";
 import { RecentLog } from "./RecentLog";
@@ -82,29 +82,64 @@ function JobIcon({ job }: { job: Job }) {
   return <Wrench size={16} aria-hidden="true" className="subtle" />;
 }
 
+type Segment = { key: string; weight: number; fill: number; state: string; title: string };
+
+/**
+ * One full-width track split into segments: layers sized by their download size, or build steps
+ * equally. Done segments are solid, active ones fill as they go, extracting ones shimmer.
+ */
+function SegmentTrack({ segments, label, valueText, percent }: { segments: Segment[]; label: string; valueText: string; percent: number }) {
+  return (
+    <div className="xfer-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={valueText}>
+      {segments.map((s) => (
+        <span key={s.key} className="xfer-seg" data-state={s.state} style={{ flexGrow: s.weight, "--fill": s.fill } as React.CSSProperties} title={s.title} />
+      ))}
+    </div>
+  );
+}
+
+/** Bytes moved so far and in total, counting finished layers as fully moved. */
+function transferBytes(layers: NonNullable<Job["progress"]>["layers"]) {
+  let current = 0;
+  let total = 0;
+  let known = true;
+  for (const l of layers) {
+    if (l.totalBytes == null) {
+      known = false;
+      continue;
+    }
+    total += l.totalBytes;
+    current += l.phase === "done" || l.phase === "extracting" || l.phase === "verifying" ? l.totalBytes : Math.min(l.totalBytes, l.currentBytes ?? 0);
+  }
+  return { current, total, known: known && total > 0 };
+}
+
 export function BuildSteps({ job }: { job: Job }) {
   const steps = job.build?.steps ?? [];
   const current = [...steps].reverse().find((s) => s.status === "running" || s.status === "failed");
   const total = steps[0]?.total ?? 0;
   const finished = steps.filter((s) => s.status === "done" || s.status === "cached").length;
+  const percent = total ? Math.round((finished / total) * 100) : 0;
+  const segments: Segment[] = Array.from({ length: total }, (_, n) => {
+    const step = steps.find((s) => s.index === n + 1);
+    const status = step?.status ?? "queued";
+    return {
+      key: String(n),
+      weight: 1,
+      fill: status === "queued" ? 0 : status === "running" ? 0.5 : 1,
+      state: status,
+      title: step ? `Step ${n + 1}: ${step.instruction} (${status})` : `Step ${n + 1}: waiting`,
+    };
+  });
   return (
-    <>
-      <div
-        className="layers build-steps"
-        role="progressbar"
-        aria-label={` progress`}
-        aria-valuemin={0}
-        aria-valuemax={total || 1}
-        aria-valuenow={finished}
-        aria-valuetext={buildSummary(job)}
-      >
-        {Array.from({ length: total }, (_, n) => {
-          const step = steps.find((s) => s.index === n + 1);
-          return <span key={n} className="layer build-step" data-status={step?.status ?? "queued"} title={step ? `Step ${n + 1}: ${step.instruction} (${step.status})` : `Step ${n + 1}: waiting`} />;
-        })}
+    <div className="xfer">
+      <div className="xfer-head">
+        <span className="xfer-pct num">{total ? `${percent}%` : "…"}</span>
+        <span className="xfer-meta num">{total ? `${formatCount(finished)} of ${pluralize(total, "step")}` : "Reading the Dockerfile"}</span>
       </div>
+      {total > 0 && <SegmentTrack segments={segments} label={`${job.title} progress`} valueText={buildSummary(job)} percent={percent} />}
       {current && current.output.length > 0 && <pre className="detail-block output build-output">{current.output.slice(-4).join("\n")}</pre>}
-    </>
+    </div>
   );
 }
 
@@ -113,30 +148,39 @@ export function LayerBlocks({ job }: { job: Job }) {
   const fraction = pullFraction(job.progress);
   if (layers.length === 0) {
     return (
-      <div className="progress progress-indeterminate" role="progressbar" aria-label={`${job.title} progress`}>
-        <div className="progress-track">
-          <div className="progress-fill" />
+      <div className="xfer">
+        <div className="xfer-track xfer-indeterminate" role="progressbar" aria-label={`${job.title} progress`}>
+          <span />
         </div>
       </div>
     );
   }
+  const sizes = layers.map((l) => l.totalBytes).filter((b): b is number => b != null && b > 0);
+  const typical = sizes.length ? sizes.reduce((a, b) => a + b, 0) / sizes.length : 1;
+  const bytes = transferBytes(layers);
+  const percent = Math.round((fraction ?? 0) * 100);
+  const segments: Segment[] = layers.map((l) => ({
+    key: l.id,
+    // A floor keeps tiny layers visible next to big ones.
+    weight: Math.max(l.totalBytes && l.totalBytes > 0 ? l.totalBytes : typical, typical * 0.12),
+    fill: layerFill(l),
+    state: l.phase,
+    title: `${l.id.slice(0, 12)} · ${l.phase}${l.totalBytes ? ` · ${formatBytes(l.totalBytes)}` : ""}`,
+  }));
   return (
-    <div
-      className="layers"
-      role="progressbar"
-      aria-label={`${job.title} progress`}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round((fraction ?? 0) * 100)}
-      aria-valuetext={pullSummary(job)}
-    >
-      {layers.map((layer) => (
-        <span key={layer.id} className="layer" data-phase={layer.phase} style={{ "--fill": layerFill(layer) } as React.CSSProperties} title={`${layer.id}: ${layer.phase}`} />
-      ))}
+    <div className="xfer">
+      <div className="xfer-head">
+        <span className="xfer-pct num">{percent}%</span>
+        {bytes.known && (
+          <span className="xfer-meta num">
+            {formatBytes(bytes.current)} of {formatBytes(bytes.total)}
+          </span>
+        )}
+      </div>
+      <SegmentTrack segments={segments} label={`${job.title} progress`} valueText={pullSummary(job)} percent={percent} />
     </div>
   );
 }
-
 function JobRow({ job, now }: { job: Job; now: number }) {
   const { cancel } = useActivity();
   const running = job.status === "running";
@@ -293,7 +337,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
             </>
           )}
         </AriaButton>
-        <Popover className="popover" placement="top end" offset={6}>
+        <Popover className="popover popover-activity" placement="top end" offset={6}>
           <ActivityPanel />
         </Popover>
       </DialogTrigger>

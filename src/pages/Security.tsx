@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, ShieldCheck, ShieldAlert, Wrench } from "lucide-react";
+import { Ellipsis, LoaderCircle, RefreshCw, ShieldCheck, ShieldAlert, Wrench } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { ScannerCard, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
-import { ActionMenu, Button, EmptyState, SearchFilter } from "../components/ui";
+import { ActionMenu, Button, EmptyState, IconButton, SearchFilter } from "../components/ui";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatCount, formatDateTime, formatRelative, pluralize } from "../lib/format";
@@ -24,7 +24,7 @@ const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: st
   { id: "scanned", label: "Scanned", className: "col-created", min: 104, hide: 3 },
   { id: "scanner", label: "Scanner", className: "", min: 88, max: 140, hide: 6 },
   { id: "size", label: "Size", className: "col-size", min: 64, hide: 5 },
-  { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
+  { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 
 /** "ghcr.io/owner/app:1.2" → name "owner/app", tag "1.2", registry "ghcr.io". Docker Hub has no registry shown. */
@@ -254,9 +254,14 @@ export function SecurityPage() {
                             return (
                               <Cell>
                                 <span className="cell-actions">
-                                  <Button size="sm" variant="quiet" isDisabled={!canScan || busy} onPress={() => scan(r.reference, r.image.id)}>
-                                    {r.report ? "Rescan" : "Scan"}
-                                  </Button>
+                                  <IconButton
+                                    size="sm"
+                                    icon={busy ? LoaderCircle : r.report ? RefreshCw : ShieldCheck}
+                                    label={`${r.report ? "Rescan" : "Scan"} ${r.reference}`}
+                                    tooltip={busy ? "Scanning…" : r.report ? "Rescan" : "Scan"}
+                                    isDisabled={!canScan || busy}
+                                    onPress={() => scan(r.reference, r.image.id)}
+                                  />
                                   <ActionMenu
                                     label={`Actions for ${r.reference}`}
                                     actions={[{ id: "open", label: "View Report", icon: ShieldCheck }]}

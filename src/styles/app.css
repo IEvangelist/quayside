@@ -2310,7 +2310,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .activity {
   display: grid;
-  width: min(26rem, 92vw);
+  width: min(30rem, 92vw);
   max-height: min(32rem, 80vh);
 }
 
@@ -2360,51 +2360,6 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .job-progress {
   grid-column: 2 / 4;
-}
-
-.layers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-
-.layer {
-  position: relative;
-  width: 1.5rem;
-  height: 0.75rem;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r0);
-  background: var(--surface-1);
-  overflow: hidden;
-}
-
-.layer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--accent);
-  transform: scaleX(var(--fill, 0));
-  transform-origin: left center;
-  transition: transform var(--dur-3) var(--ease-out);
-}
-
-.layer[data-phase="downloading"]::after {
-  opacity: 0.55;
-}
-
-.layer[data-phase="verifying"]::after,
-.layer[data-phase="extracting"]::after {
-  opacity: 0.8;
-}
-
-.layer[data-phase="done"] {
-  border-color: var(--accent);
-}
-
-@media (forced-colors: active) {
-  .layer::after {
-    background: Highlight;
-  }
 }
 
 .progress {
@@ -2469,8 +2424,15 @@ input[type="search"]::-webkit-search-cancel-button {
   display: flex;
   flex-direction: column-reverse;
   gap: var(--s2);
-  width: min(24rem, calc(100vw - 2rem));
+  width: min(28rem, calc(100vw - 2rem));
   outline: none;
+  transition: right var(--dur-2) var(--ease-out);
+}
+
+/* With the Activity panel open, toasts step aside rather than landing underneath it. */
+:root:has(.popover .activity) .toast-region {
+  right: calc(var(--s4) + min(30rem, 92vw) + var(--s3));
+  width: min(24rem, calc(100vw - min(30rem, 92vw) - 3rem));
 }
 
 .toast {
@@ -4008,53 +3970,10 @@ button.files-crumb[data-focus-visible] {
 
 /* ───────────── Build steps ───────────── */
 
-.build-step[data-status="queued"] {
-  --fill: 0;
-}
-
-.build-step[data-status="running"] {
-  --fill: 0.5;
-  animation: build-pulse 1.1s var(--ease-in-out) infinite;
-}
-
-.build-step[data-status="done"],
-.build-step[data-status="cached"] {
-  --fill: 1;
-}
-
-.build-step[data-status="cached"] {
-  opacity: 0.55;
-}
-
-.build-step[data-status="failed"] {
-  --fill: 1;
-  border-color: var(--danger);
-}
-
-.build-step[data-status="failed"]::after {
-  background: var(--danger);
-}
-
-@keyframes build-pulse {
-  50% {
-    opacity: 0.55;
-  }
-}
-
 .build-output {
   margin-top: var(--s2);
   max-height: 6.5rem;
   overflow: hidden;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .build-step[data-status="running"] {
-    animation: none;
-  }
-}
-
-:root[data-motion="reduced"] .build-step[data-status="running"] {
-  animation: none;
 }
 
 .run-row-picker {
@@ -5290,6 +5209,10 @@ button.files-crumb[data-focus-visible] {
 }
 
 /* ───────────── Recent log (status bar ledger) ───────────── */
+
+.popover.popover-activity {
+  max-width: min(30rem, 92vw);
+}
 
 .popover.popover-ledger {
   max-width: min(40rem, 92vw);
@@ -8733,4 +8656,122 @@ a.btn {
 
 .table .sev-counts {
   flex-wrap: nowrap;
+}
+
+/* ───────────── Transfer progress (pulls, pushes, builds) ───────────── */
+
+.xfer {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.xfer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  font-size: var(--text-xs);
+}
+
+.xfer-pct {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.xfer-meta {
+  color: var(--ink-3);
+}
+
+/* Segments meet with hairline gaps; only the track's ends are rounded. */
+.xfer-track {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.xfer-seg {
+  position: relative;
+  flex-basis: 0;
+  min-width: 3px;
+  overflow: hidden;
+  background: var(--surface-hover);
+}
+
+.xfer-seg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: scaleX(var(--fill, 0));
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.xfer-seg:is([data-state="downloading"], [data-state="running"]) {
+  background: var(--accent-soft);
+}
+
+.xfer-seg:is([data-state="downloading"], [data-state="running"])::after {
+  opacity: 0.75;
+}
+
+/* Extracting and verifying: nearly full, with a light passing over to show it's still working. */
+.xfer-seg:is([data-state="extracting"], [data-state="verifying"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  transform: translateX(-100%);
+  animation: xfer-sheen 1.2s var(--ease-in-out) infinite;
+}
+
+.xfer-seg[data-state="cached"]::after {
+  opacity: 0.45;
+}
+
+.xfer-seg[data-state="failed"]::after {
+  background: var(--danger);
+}
+
+.xfer-indeterminate span {
+  width: 35%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: splash-sweep 1.3s var(--ease-in-out) infinite;
+}
+
+@keyframes xfer-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+:root[data-motion="reduced"] :is(.xfer-seg::before, .xfer-indeterminate span) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xfer-seg::before,
+  .xfer-indeterminate span {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .xfer-seg {
+    border: 1px solid CanvasText;
+  }
+
+  .xfer-seg::after {
+    background: Highlight;
+  }
+}
+
+/* An icon button showing a loader spins while its work runs. */
+.btn-icon .lucide-loader-circle {
+  animation: spin 1.1s linear infinite;
 }

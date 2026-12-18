@@ -319,8 +319,8 @@ Every build Berth runs is kept in a history (newest 100) with its settings, step
 - Drop a Dockerfile or a project folder anywhere on the Builds page: a dashed drop zone appears, and the Build dialog opens filled in. Nothing builds until you confirm.
 - The Build dialog reads the Dockerfile it points at and offers its stages and build arguments as one-click suggestions.
 
-### Layer Blocks (signature)
-Image pulls render each layer as a 24x12 block that fills left-to-right by phase: queued, downloading, verifying, extracting, done. Progress is determinate by layer count; byte counts refine it when the engine reports them.
+### Transfer Progress (signature)
+Pulls, pushes and builds share one bar: a 6px track split into segments with hairline gaps, one per layer (sized by its download size, with a floor so small layers stay visible) or per build step. Waiting segments are empty, downloading or running ones fill in a soft accent, extracting ones are nearly full with a light passing over them, done ones are solid accent, cached steps are faded, and a failed step turns red. Overall percent sits above the bar, with bytes moved when the engine reports sizes. Toasts are 28rem; the Activity panel is 30rem, and while it's open, toasts step aside to its left instead of landing underneath it.
 
 ## Do's and Don'ts
 
