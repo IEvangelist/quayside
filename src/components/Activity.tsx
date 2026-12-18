@@ -1,6 +1,6 @@
 import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Wrench, X, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
+import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
@@ -9,6 +9,7 @@ import { engineLamp, Lamp } from "./status";
 import { Button, IconButton, Kbd } from "./ui";
 import { RecentLog } from "./RecentLog";
 import { useUpdates } from "../lib/updates";
+import { useAppVersion } from "./Splash";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -311,12 +312,24 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const { jobs, runningCount } = useActivity();
   const { setShortcutsOpen } = useUi();
   const updates = useUpdates();
+  const appVersion = useAppVersion();
   const lamp = engineLamp(activeInfo?.state, connected);
   const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
 
   return (
     <footer className="statusbar" aria-label="Status">
+      {appVersion && (
+        <TooltipTrigger delay={500}>
+          <Link className="statusbar-button statusbar-version num" href="/settings?section=about" aria-label={`Quayside ${appVersion}. About Quayside`}>
+            v{appVersion}
+          </Link>
+          <Tooltip className="tooltip" offset={6}>
+            About Quayside
+          </Tooltip>
+        </TooltipTrigger>
+      )}
+      {appVersion && <span className="statusbar-divider" aria-hidden="true" />}
       <span className="statusbar-item" title={disconnectReason ?? undefined}>
         <Lamp spec={lamp} size={12} hideLabel />
         <span className="truncate">

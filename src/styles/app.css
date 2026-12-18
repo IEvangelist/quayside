@@ -9235,3 +9235,19 @@ a.btn {
 :root[data-reach="vivid"] .statusbar-update {
   color: var(--accent-ink);
 }
+
+/* The running version leads the status bar, a quiet link to About. */
+/* Pulled back by its own padding so the text starts at the bar's gutter, where the lamp used to. */
+.statusbar-version {
+  margin-inline-start: calc(-1 * var(--s2));
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.statusbar-version[data-hovered] {
+  color: var(--ink);
+}
+
+:root[data-reach="vivid"] .statusbar-version {
+  color: var(--accent-ink);
+}
