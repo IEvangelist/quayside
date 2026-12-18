@@ -1,36 +1,133 @@
+<div align="center">
+
+<img src="public/logo.svg" width="96" height="96" alt="Quayside logo">
+
 # Quayside
 
-A cross-platform Docker Desktop replacement that runs Linux containers on **WSL Containers** (Windows), **Docker Engine** (no Docker Desktop required) or **Podman**. It's built with Tauri 2 (Rust), React, TypeScript and Vite, and targets Windows, macOS and Linux. Today it's built and verified on Windows; the macOS and Linux ports are planned (see [Platform support](#platform-support)).
+**/ˈkiː.saɪd/ &nbsp;·&nbsp; "key-side"**
 
-Quayside is engine-honest. You choose the engine, and it never switches silently. Each feature says whether the active engine supports it and, if not, why. See [docs/compatibility.md](docs/compatibility.md) for the verified matrix.
+Where your containers come ashore. A fast, good-looking desktop app for running containers on<br>
+**WSL Containers**, **Docker Engine** or **Podman**, with no Docker Desktop required.
 
-## What works today
+[![Latest release](https://img.shields.io/github/v/release/IEvangelist/quayside?style=flat-square&color=ff4fa3&label=release)](https://github.com/IEvangelist/quayside/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/IEvangelist/quayside/total?style=flat-square&color=55e6e6&label=downloads)](https://github.com/IEvangelist/quayside/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2a2433?style=flat-square)](LICENSE)
+[![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
 
-- **First run and engines:** detects WSL Containers, Docker Engine (a Windows `docker` CLI, or `docker` inside a running WSL distro) and Podman, picks the one that's ready, and asks when more than one is. You can start, set up or get each engine from the engine plate or Settings.
-- **Containers:** grouped by Compose project, with health-aware status lamps, published ports as `localhost` links, and live CPU and memory. Start, stop, restart, kill and remove are available, with pause where the engine supports it.
-- **Container detail:** live logs with search, follow, timestamps, wrap and copy, merged by timestamp across stdout and stderr. Also live CPU, memory and network charts, and formatted inspect JSON.
-- **Images, volumes and networks:** list, filter, sort, create, remove and clean up, with confirmations that name exactly what's lost.
-- **Background work:** pulls stream per-layer progress into the status bar and Activity panel. Toasts and a notification history report outcomes, and native OS notifications fire when Quayside is in the background.
-- **Keyboard and settings:** a command palette (`Ctrl+K`) covers every action and container, along with global shortcuts. Settings is searchable and covers theme, accent, density, motion, notifications and logs, with import and export.
-- **Accessibility:** WCAG 2.2 AA (axe-verified on every route, in light and dark), high contrast (forced colors), reduced motion, full keyboard operation, and screen-reader labels on all controls.
+### [Download for Windows &rarr;](https://github.com/IEvangelist/quayside/releases/latest)
 
-## Develop
+</div>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/containers-dark.png">
+  <img src="docs/images/containers-light.png" alt="Quayside showing a Compose app's five containers with health, ports, CPU and memory, plus a standalone Aspire dashboard container">
+</picture>
+
+## Why Quayside
+
+You want to run a few containers. You don't want a licence conversation, a background VM you didn't ask for, or a dashboard that hides what the engine is actually doing.
+
+Quayside is a small native app (Tauri and Rust under a React UI) that sits on top of the engine you already have. It finds WSL Containers, Docker Engine or Podman, picks the one that's ready, and tells you plainly what each one can and can't do. It never switches engines behind your back.
+
+- **Native and light.** A real Windows app with its own window chrome, not a web page in a wrapper.
+- **Engine-honest.** Every feature says whether your engine supports it, and why not when it doesn't. The [compatibility matrix](docs/compatibility.md) is verified, not guessed.
+- **Free, open and yours.** MIT licensed, no account, no telemetry, no seat counting.
+
+## Compose apps, as a picture
+
+Open a `compose.yaml` and Quayside draws it. Services, the networks they share and the order they start in, with live health on every node. Bring the whole app up or down in one click, apply changes, and export the graph as PNG, SVG or Mermaid for your docs.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-graph-dark.png">
+  <img src="docs/images/app-graph-light.png" alt="A Compose app drawn as a dependency graph: web, api, worker, db and cache with health status and their networks">
+</picture>
+
+Running Aspire? Publish your AppHost to Docker Compose from the Deploy page and run it right here.
+
+## Logs, terminal and files without leaving the app
+
+Every container gets live logs (search, follow, timestamps, wrap, copy) merged across stdout and stderr, a real terminal, a file browser, live CPU, memory and network charts, and readable inspect output.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logs-dark.png">
+  <img src="docs/images/logs-light.png" alt="Live, followed logs for the storefront api container">
+</picture>
+
+## See how everything connects
+
+The network map shows which containers share which networks, and flags the ones that bridge two. It's the fastest way to answer "why can't my api reach the database?"
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/networks-dark.png">
+  <img src="docs/images/networks-light.png" alt="Network map linking the frontend and backend networks to the containers attached to each">
+</picture>
+
+## Know what's in your images
+
+Scan any image with **Trivy** or **Grype**. Both are free, open source and run on your machine, so your images never leave it. Quayside downloads the scanner for you, then shows severities, what's fixable and which images are actually in use.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/security-dark.png">
+  <img src="docs/images/security-light.png" alt="Security page with Trivy and Grype scanners and vulnerability counts for eight images">
+</picture>
+
+## Make it yours
+
+Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside meets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and works entirely from the keyboard. `Ctrl+K` opens a command palette that reaches every action and every container.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/appearance-dark.png">
+  <img src="docs/images/appearance-light.png" alt="Appearance settings with theme switch and palette previews">
+</picture>
+
+## And the rest
+
+- **Images, volumes and networks:** filter, sort, create and clean up, with confirmations that name exactly what you'd lose.
+- **Builds:** build from a Dockerfile or folder, watch each step live, and keep a history.
+- **Explore:** browse and pull from Docker Hub and Microsoft Artifact Registry.
+- **Storage:** see what's using disk and reclaim it.
+- **Diagnostics:** health checks, a call log of every engine command and a one-click support bundle.
+- **Updates:** Quayside keeps itself current on the Stable or Preview channel, automatically, when you're told, or only when you check.
+
+## Engines
+
+| Engine | Windows | macOS | Linux |
+|---|---|---|---|
+| WSL Containers | ✅ Verified (3.1.0) | n/a | n/a |
+| Docker Engine | 🧪 Built, the Windows CLI or `docker` in a WSL distro | Planned | Planned |
+| Podman | 🧪 Built, Podman Machine | Planned | Planned |
+
+Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux ports share the same UI.
+
+## Install
+
+Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https://github.com/IEvangelist/quayside/releases/latest). The setup.exe installs per user with no admin prompt; the `.msi` installs per machine for managed deployments. Either one updates itself from then on.
+
+> [!NOTE]
+> The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
+
+## Build from source
+
+You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for Windows.
 
 ```powershell
 npm install
-npm run tauri dev          # app with hot reload
+npm run tauri dev          # the app, with hot reload
 npm test                   # frontend unit tests
-npm run test:engine        # Rust tests, including the live WSL Containers round trip
+npm run test:engine        # Rust tests, including a live WSL Containers round trip
 ```
 
-To verify the running app's accessibility and visuals, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `npm run tauri dev`, then run:
+To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `npm run tauri dev`, then:
 
 ```powershell
 npm run a11y                              # axe across every route and theme
 node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, high contrast
 ```
 
-## Layout
+<details>
+<summary><b>Where things live</b></summary>
 
 | Path | What |
 |---|---|
@@ -40,20 +137,18 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 | `src-tauri/src/state.rs`, `commands.rs` | Engine selection, request scoping and typed Tauri commands |
 | `src/lib/` | API bindings, engine context, queries, activity and notifications, preferences, shortcuts |
 | `src/pages/`, `src/components/` | Screens and UI built on React Aria Components |
-| `src/styles/` | Design tokens and styles; see [DESIGN.md](DESIGN.md) |
-| `PRODUCT.md` | Product context and principles |
-| `docs/backlog.md` | Ideas and planned work, by theme |
-| `docs/releasing.md` | Cutting a release, update channels and signing |
+| `src/styles/` | Design tokens and styles |
 
-## Platform support
+</details>
 
-| Engine | Windows | macOS | Linux |
-|---|---|---|---|
-| WSL Containers | Verified (3.1.0) | n/a | n/a |
-| Docker Engine | Built (Windows CLI or docker in a WSL distro), unverified | Planned (docker contexts: Colima, Lima, remote) | Planned (native dockerd, rootful or rootless) |
-| Podman | Built (Podman Machine), unverified | Planned (Podman Machine) | Planned (native rootless) |
+## Learn more
 
-OS-specific behavior (window chrome, PTY, tray, start on login, credential store, shortcut modifiers) is isolated behind platform modules so the UI stays shared.
+- [DESIGN.md](DESIGN.md): the visual system, tokens and UX rules
+- [PRODUCT.md](PRODUCT.md): who it's for and the principles behind it
+- [docs/compatibility.md](docs/compatibility.md): what each engine supports
+- [docs/releasing.md](docs/releasing.md): cutting a release, update channels and signing
+- [docs/backlog.md](docs/backlog.md): what's next
+- [CHANGELOG.md](CHANGELOG.md): release notes
 
 ## License
 
