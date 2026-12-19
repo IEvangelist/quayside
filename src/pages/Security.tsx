@@ -23,7 +23,7 @@ const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: st
   { id: "used", label: "In Use", className: "", min: 88, max: 140, hide: 4 },
   { id: "scanned", label: "Scanned", className: "col-created", min: 104, hide: 3 },
   { id: "scanner", label: "Scanner", className: "", min: 88, max: 140, hide: 6 },
-  { id: "size", label: "Size", className: "col-size", min: 64, hide: 5 },
+  { id: "size", label: "Size", className: "col-size", min: 64, hide: 5, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 

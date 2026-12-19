@@ -18,7 +18,7 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 
 const VULN_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "id", label: "Vulnerability", className: "", min: 120, max: 220 },
-  { id: "severity", label: "Severity", className: "col-sev", min: 88, max: 140 },
+  { id: "severity", label: "Severity", className: "col-sev", min: 88, max: 140, keep: true },
   { id: "package", label: "Package", className: "", min: 120, max: 300, hide: 2 },
   { id: "fixed", label: "Fixed In", className: "col-size", min: 72, max: 200, hide: 3 },
   { id: "title", label: "Summary", className: "", min: 160, max: 640, grow: 1, hide: 4 },

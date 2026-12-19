@@ -24,13 +24,13 @@ type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memor
 
 const columnOrder: (ColumnSpec & { id: ColumnId; label: string; className: string; sortable: boolean })[] = [
   { id: "select", label: "Select", className: "col-select", sortable: false, fixed: true },
-  { id: "state", label: "State", className: "col-state", sortable: true, min: 96, max: 180 },
-  { id: "name", label: "Name", className: "col-name", sortable: true, min: 136, max: 320, grow: 1 },
+  { id: "state", label: "State", className: "col-state", sortable: true, min: 96, max: 180, keep: true },
+  { id: "name", label: "Name", className: "col-name", sortable: true, min: 136, max: 320, grow: 1, keep: true },
   { id: "image", label: "Image", className: "col-image", sortable: true, min: 120, max: 340, grow: 1, hide: 1 },
-  { id: "ports", label: "Ports", className: "col-ports", sortable: false, min: 96, max: 240, hide: 3 },
-  { id: "cpu", label: "CPU", className: "col-cpu", sortable: true, min: 64, hide: 4 },
-  { id: "memory", label: "Memory", className: "col-memory", sortable: true, min: 80, hide: 2 },
-  { id: "created", label: "Created", className: "col-created", sortable: true, min: 96, hide: 5 },
+  { id: "ports", label: "Ports", className: "col-ports", sortable: false, min: 96, max: 240, hide: 3, keep: true },
+  { id: "cpu", label: "CPU", className: "col-cpu", sortable: true, min: 64, hide: 4, keep: true },
+  { id: "memory", label: "Memory", className: "col-memory", sortable: true, min: 80, hide: 2, keep: true },
+  { id: "created", label: "Created", className: "col-created", sortable: true, min: 96, hide: 5, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", sortable: false, fixed: true },
 ];
 

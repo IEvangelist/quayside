@@ -32,7 +32,7 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 
 const FILE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Name", className: "", min: 160, max: 480, grow: 1 },
-  { id: "size", label: "Size", className: "col-size", min: 64, hide: 1 },
+  { id: "size", label: "Size", className: "col-size", min: 64, hide: 1, keep: true },
   { id: "modified", label: "Modified", className: "col-created", min: 96, hide: 2 },
   { id: "mode", label: "Access", className: "col-access", min: 96, max: 220, hide: 3 },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },

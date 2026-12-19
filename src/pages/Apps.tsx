@@ -49,16 +49,16 @@ import { PageHeading } from "../components/PageHeading";
 
 const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
   { id: "services", label: "Services", className: "", min: 140, max: 480, grow: 1, hide: 1 },
   { id: "actions", label: "Actions", className: "col-actions-wide", fixed: true },
 ];
 
 const SERVICE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Service", className: "", min: 120, max: 280, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
   { id: "image", label: "Image", className: "", min: 120, max: 360, grow: 1, hide: 2 },
-  { id: "ports", label: "Ports", className: "col-ports", min: 96, max: 260, hide: 1 },
+  { id: "ports", label: "Ports", className: "col-ports", min: 96, max: 260, hide: 1, keep: true },
 ];
 
 /** Compose files `aspire publish` wrote land in an aspire-output folder. */

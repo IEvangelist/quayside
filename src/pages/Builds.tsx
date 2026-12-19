@@ -50,10 +50,10 @@ import { jobFacts } from "../lib/ai";
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
-  { id: "status", label: "Status", className: "col-status", min: 96, max: 200 },
+  { id: "status", label: "Status", className: "col-status", min: 96, max: 200, keep: true },
   { id: "steps", label: "Steps", className: "col-steps", min: 120, max: 260, hide: 2 },
-  { id: "duration", label: "Duration", className: "col-duration", min: 72, hide: 1 },
-  { id: "started", label: "Started", className: "col-created", min: 96, hide: 3 },
+  { id: "duration", label: "Duration", className: "col-duration", min: 72, hide: 1, keep: true },
+  { id: "started", label: "Started", className: "col-created", min: 96, hide: 3, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 

@@ -27,8 +27,8 @@ const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: strin
   { id: "name", label: "Image", className: "", min: 140, max: 360, grow: 1 },
   { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200 },
   { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
-  { id: "size", label: "Size", className: "col-size", min: 72 },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 3 },
+  { id: "size", label: "Size", className: "col-size", min: 72, keep: true },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 3, keep: true },
   { id: "used", label: "In Use", className: "col-size", min: 72, hide: 2 },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];

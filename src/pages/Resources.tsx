@@ -22,7 +22,7 @@ const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: stri
   { id: "name", label: "Name", className: "", min: 140, max: 360, grow: 1 },
   { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
   { id: "mountpoint", label: "Mount Point", className: "", min: 140, max: 420, grow: 1, hide: 3 },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 4 },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 4, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 
@@ -31,7 +31,7 @@ const NETWORK_COLUMNS: (ColumnSpec & { id: string; label: string; className: str
   { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
   { id: "flags", label: "Access", className: "col-flags", min: 96, max: 220, hide: 3 },
   { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
-  { id: "created", label: "Created", className: "col-created", min: 96, hide: 5 },
+  { id: "created", label: "Created", className: "col-created", min: 96, hide: 5, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 

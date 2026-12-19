@@ -22,8 +22,8 @@ import { PageHeading } from "../components/PageHeading";
 
 const TAG_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "tag", label: "Tag", className: "", min: 120, max: 360, grow: 1 },
-  { id: "updated", label: "Updated", className: "col-created", min: 96, hide: 2 },
-  { id: "size", label: "Size", className: "col-size", min: 72, hide: 1 },
+  { id: "updated", label: "Updated", className: "col-created", min: 96, hide: 2, keep: true },
+  { id: "size", label: "Size", className: "col-size", min: 72, hide: 1, keep: true },
   { id: "platforms", label: "Platforms", className: "", min: 120, max: 420, grow: 1, hide: 3 },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];

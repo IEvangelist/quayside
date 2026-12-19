@@ -304,6 +304,32 @@ describe("layoutColumns", () => {
     expect(narrow.visible.map((c) => c.id)).toEqual(["select", "name", "image", "actions"]);
   });
 
+  it("takes space from long text before clipping chips, times and numbers", () => {
+    const cols = [
+      { id: "name", min: 120, max: 320, grow: 1 },
+      { id: "image", min: 120, max: 340, grow: 1 },
+      { id: "ports", min: 96, max: 240 },
+      { id: "created", min: 96 },
+    ];
+    const { widths } = layoutColumns(cols, { name: 160, image: 340, ports: 164, created: 106 }, {}, 650);
+    expect(widths.ports).toBe(164);
+    expect(widths.created).toBe(106);
+    expect(widths.name + widths.image).toBe(650 - 164 - 106);
+  });
+
+  it("hides an expendable column rather than squeezing one that's marked keep", () => {
+    const cols = [
+      { id: "name", min: 120, max: 320, grow: 1 },
+      { id: "ports", min: 96, max: 240, hide: 3, keep: true },
+      { id: "cpu", min: 64, hide: 4, keep: true },
+    ];
+    const roomy = layoutColumns(cols, { name: 150, ports: 164, cpu: 63 }, {}, 400);
+    expect(roomy.visible.map((c) => c.id)).toEqual(["name", "ports", "cpu"]);
+    const tight = layoutColumns(cols, { name: 150, ports: 164, cpu: 63 }, {}, 320);
+    expect(tight.visible.map((c) => c.id)).toEqual(["name", "ports"]);
+    expect(tight.widths.ports).toBe(164);
+  });
+
   it("keeps a dragged width and takes the difference from the growing column", () => {
     const { widths } = layoutColumns(specs, natural, { created: 180 }, 800);
     expect(widths.created).toBe(180);

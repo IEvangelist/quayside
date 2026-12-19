@@ -11,8 +11,10 @@ type ResizeMap = Parameters<NonNullable<ResizableTableContainerProps["onResize"]
  * - `grow`: share of leftover space once every column fits its content.
  * - `fixed`: sized to its content and not resizable (checkboxes, row actions).
  * - `hide`: when space runs out, columns hide in descending `hide` order. Omit to always show.
+ * - `keep`: the content doesn't truncate well (chips, times), so the column keeps its natural width
+ *   and another column hides first rather than squeezing it.
  */
-export type ColumnSpec = { id: string; min?: number; max?: number; grow?: number; fixed?: boolean; hide?: number };
+export type ColumnSpec = { id: string; min?: number; max?: number; grow?: number; fixed?: boolean; hide?: number; keep?: boolean };
 
 const DEFAULT_MIN = 64;
 
@@ -26,10 +28,13 @@ export function layoutColumns<T extends ColumnSpec>(
   const min = (c: T) => (c.fixed ? (natural[c.id] ?? (c.min ?? 40) * scale) : (c.min ?? DEFAULT_MIN) * scale);
   const userSet = (c: T) => !c.fixed && overrides[c.id] != null;
   const base = (c: T) => (userSet(c) ? Math.max(min(c), overrides[c.id]!) : min(c));
+  const capped = (c: T) => Math.max(min(c), Math.min(natural[c.id] ?? min(c), (c.max ?? Infinity) * scale));
+  // What a column needs to stay visible: its minimum, or its whole content when it shouldn't be squeezed.
+  const need = (c: T) => (c.keep && !userSet(c) ? capped(c) : base(c));
 
   let visible = [...specs];
   const sum = (f: (c: T) => number) => visible.reduce((n, c) => n + f(c), 0);
-  while (sum(base) > available) {
+  while (sum(need) > available) {
     const next = visible.filter((c) => c.hide != null).sort((a, b) => b.hide! - a.hide!)[0];
     if (!next) break;
     visible = visible.filter((c) => c !== next);
@@ -45,11 +50,21 @@ export function layoutColumns<T extends ColumnSpec>(
   const flexible = visible.filter((c) => !c.fixed && !userSet(c));
 
   if (Number.isFinite(available) && total() > available) {
-    // Too wide: shrink each flexible column toward its minimum, in proportion to how much it has to give.
-    const deficit = total() - available;
-    const slack = flexible.map((c) => widths[c.id] - min(c));
-    const room = slack.reduce((a, b) => a + b, 0);
-    if (room > 0) flexible.forEach((c, i) => (widths[c.id] -= Math.min(slack[i], (deficit * slack[i]) / room)));
+    // Too wide. Long text truncates cleanly, so growing columns give way first (the hideable ones
+    // before the rest), then other text; columns marked `keep` only as a last resort.
+    let deficit = total() - available;
+    const shrink = (cols: T[]) => {
+      const slack = cols.map((c) => widths[c.id] - min(c));
+      const room = slack.reduce((a, b) => a + b, 0);
+      if (room <= 0 || deficit <= 0) return;
+      const take = Math.min(deficit, room);
+      cols.forEach((c, i) => (widths[c.id] -= (take * slack[i]) / room));
+      deficit -= take;
+    };
+    shrink(flexible.filter((c) => !c.keep && c.grow && c.hide != null));
+    shrink(flexible.filter((c) => !c.keep && c.grow && c.hide == null));
+    shrink(flexible.filter((c) => !c.keep && !c.grow));
+    shrink(flexible.filter((c) => c.keep));
   } else if (Number.isFinite(available)) {
     // Room to spare: first let clipped values show in full, then hand the rest to the growing columns.
     let extra = available - total();
