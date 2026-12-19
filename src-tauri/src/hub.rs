@@ -462,7 +462,7 @@ fn unavailable(reason: &str, fix: Option<&str>) -> GhcrListing {
     GhcrListing { packages: Vec::new(), unavailable: Some(reason.into()), fix: fix.map(String::from) }
 }
 
-async fn github_token() -> Option<String> {
+pub(crate) async fn github_token() -> Option<String> {
     let gh = crate::engine::cli::find_executable("gh", &[])?;
     let args = ["auth", "token", "--hostname", "github.com"].map(String::from);
     let token = crate::engine::cli::run(&gh, &args, Duration::from_secs(5)).await.ok()?;

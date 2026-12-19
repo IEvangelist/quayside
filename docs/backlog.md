@@ -10,7 +10,7 @@ In this order. Production hardening and the first performance pass are done (see
 2. **Network diagnostics:** trace a request from one container to another (DNS, shared networks, listening address, connect, HTTP) with a plain verdict, and catch the usual mistakes (`localhost` between services, port mismatches, nginx upstreams resolved once at startup).
 3. **Apps that configure and connect correctly:** a preflight before `up`, a view of every volume and bind mount, and main, init and sidecar roles. See [app-model.md](app-model.md).
 4. **Watch and rebuild:** Compose `develop.watch` (sync, rebuild, sync and restart) on every engine, honoring `.dockerignore`.
-5. **Image layers:** browse the files of any image layer, local or remote, without running or pulling it (the first part of image craft, below).
+5. **Image layers: done.** Browse the files of any image layer, local or remote, without running or pulling it (the first part of image craft, below).
 6. **Kubernetes:** a second app provider on the same model, through `kubectl` and a chosen context. The model is designed now; the provider comes after image layers.
 7. **AI:** a Quayside MCP server and a few in-app assists, off by default. See [ai.md](ai.md).
 
@@ -22,12 +22,13 @@ Quayside today leans toward running apps and services: containers, Compose apps,
 - **[Dredge](https://github.com/mthalman/dredge)** (.NET, CLI and terminal UI): inspects images in a registry **without pulling them** (or local ones via `docker://`). It covers layers, cumulative files, file history, installed packages, OS release info, wasted space, and tag-to-tag comparisons (semantic, by layer, or in a diff tool). It also handles manifests, tags and OCI referrers, and exports HTML reports.
 - **[Registry Explorer](https://oci.dag.dev/)** (web): browses a registry's repositories, tags, indexes and manifests as clickable JSON, lists and reads files inside layers, and follows referrers such as signatures, SBOMs and attestations.
 
-### Inspect (new panel)
-A first-class way to look inside any image, local or remote, without running it.
+### Inspect (new panel): done
+A first-class way to look inside any image, local or remote, without running it. Shipped as the Layers tab on image detail and Browse Files on Explore tags; layers are read natively in Rust (`src-tauri/src/layers/`) and cached by `diff_id`.
 - **Layers:** each layer with its size, the instruction that made it (history `created_by`), and its digest.
 - **Files:** each layer's own files, or the merged filesystem up to that layer, with added, modified and removed markers, like Dive. File previews reuse the existing file explorer and preview: text, images, hex and markdown. Files can be saved out.
 - **Works on images, not just containers:** for local images via the engine's `save`; for remote images straight from the registry API, so nothing is pulled (like Dredge and Registry Explorer).
-- **Where it lives:** an Inspect tab on image detail, plus an entry point from Explore for remote tags.
+- **Where it lives:** the Layers tab on image detail, plus Browse Files on Explore's tags.
+- **Still to do:** file history across layers (which layers touched a path), "Open in Dive", and verifying sizes and file sets against Dive and Dredge on more images. Each file's content hash is already in the index, so efficiency and waste (below) can build on it.
 
 ### Efficiency and waste
 - An efficiency score and wasted bytes per image, with the files responsible (duplicated across layers, or deleted after being added).

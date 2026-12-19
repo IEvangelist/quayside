@@ -1,0 +1,455 @@
+//! Reading images straight from a registry, without pulling them: resolve a tag to a platform's
+//! manifest and config, then download single layer blobs only when someone opens them. Every
+//! response is size-capped and every blob is checked against its digest.
+
+use std::{io::Write, path::PathBuf, process::Stdio, time::Duration};
+
+use reqwest::{StatusCode, header};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    archive::{ImageConfig, Manifest, Platform, choose_platform},
+    cache::digest_hex,
+    index::hex,
+};
+use crate::{
+    engine::{
+        cli,
+        error::{EngineError, EngineResult},
+        registry::normalize_server,
+    },
+    http::read_capped,
+    telemetry::TimedSend,
+};
+
+const MAX_MANIFEST: u64 = 4 << 20;
+const MAX_CONFIG: u64 = 16 << 20;
+const MAX_TOKEN: u64 = 1 << 20;
+const ACCEPT_MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
+
+/// A reference split into what the registry API needs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageRef {
+    /// The registry as people name it (`docker.io`, `ghcr.io`), for messages and sign-ins.
+    pub registry: String,
+    /// The host the API lives on (`registry-1.docker.io` for Docker Hub).
+    pub api: String,
+    pub repository: String,
+    /// A tag, or a `sha256:` digest.
+    pub reference: String,
+}
+
+pub fn parse_reference(input: &str) -> EngineResult<ImageRef> {
+    let bad = || EngineError::InvalidInput("Use an image reference like nginx:1.29 or ghcr.io/owner/app:tag.".into());
+    let s = input.trim();
+    if s.is_empty() || s.len() > 512 || !s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:@".contains(c)) {
+        return Err(bad());
+    }
+    let (name, reference) = match s.split_once('@') {
+        Some((name, digest)) => {
+            digest_hex(digest).map_err(|_| bad())?;
+            (name, digest.to_string())
+        }
+        None => {
+            let slash = s.rfind('/').map_or(0, |i| i + 1);
+            match s[slash..].rfind(':') {
+                Some(i) => (&s[..slash + i], s[slash + i + 1..].to_string()),
+                None => (s, "latest".to_string()),
+            }
+        }
+    };
+    let (registry, path) = match name.split_once('/') {
+        Some((first, rest)) if first.contains('.') || first.contains(':') || first == "localhost" => (first.to_ascii_lowercase(), rest.to_string()),
+        _ => ("docker.io".to_string(), name.to_string()),
+    };
+    let registry = normalize_server(&registry).map_err(|_| bad())?;
+    let (api, repository) = if registry == "docker.io" {
+        ("registry-1.docker.io".to_string(), if path.contains('/') { path } else { format!("library/{path}") })
+    } else {
+        (registry.clone(), path)
+    };
+    let valid_tag = |t: &str| !t.is_empty() && t.len() <= 128 && !t.starts_with(['.', '-']) && !t.contains(['/', '@', ':']);
+    if repository.is_empty()
+        || repository.split('/').any(|p| !p.starts_with(|c: char| c.is_ascii_alphanumeric()) || !p.ends_with(|c: char| c.is_ascii_alphanumeric()))
+        || repository.chars().any(|c| c.is_ascii_uppercase() || c == ':' || c == '@')
+        || (!reference.starts_with("sha256:") && !valid_tag(&reference))
+    {
+        return Err(bad());
+    }
+    Ok(ImageRef { registry, api, repository, reference })
+}
+
+#[derive(Deserialize)]
+struct Token {
+    #[serde(default)]
+    token: Option<String>,
+    #[serde(default)]
+    access_token: Option<String>,
+}
+
+/// A username and password (or token) for a registry.
+type Credentials = (String, String);
+
+pub struct Registry {
+    http: reqwest::Client,
+    image: ImageRef,
+    token: Option<String>,
+    basic: Option<Credentials>,
+    credentials: Option<Credentials>,
+    credentials_tried: bool,
+    challenge: Option<String>,
+}
+
+fn unreachable(registry: &str, e: impl std::fmt::Display) -> EngineError {
+    EngineError::Command { message: format!("Couldn't reach {registry}."), detail: Some(e.to_string()) }
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    format!("sha256:{}", hex(Sha256::digest(bytes).as_slice()))
+}
+
+impl Registry {
+    pub fn new(image: ImageRef) -> EngineResult<Self> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(Duration::from_secs(60))
+            .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|e| EngineError::Io(e.to_string()))?;
+        Ok(Self { http, image, token: None, basic: None, credentials: None, credentials_tried: false, challenge: None })
+    }
+
+    pub fn image(&self) -> &ImageRef {
+        &self.image
+    }
+
+    async fn send(&self, url: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+        let mut request = self.http.get(url);
+        if let Some(accept) = accept {
+            request = request.header(header::ACCEPT, accept);
+        }
+        request = match (&self.token, &self.basic) {
+            (Some(token), _) => request.bearer_auth(token),
+            (None, Some((user, pass))) => request.basic_auth(user, Some(pass)),
+            _ => request,
+        };
+        request.send_timed().await.map_err(|e| unreachable(&self.image.registry, e))
+    }
+
+    /// GETs a path under the repository, signing in as the registry asks: anonymously first,
+    /// then with a saved sign-in when that isn't enough.
+    async fn get(&mut self, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+        let url = format!("https://{}/v2/{}/{path}", self.image.api, self.image.repository);
+        let mut response = self.send(&url, accept).await?;
+        let mut attempts = 0;
+        while matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) && attempts < 2 {
+            attempts += 1;
+            if let Some(c) = response.headers().get(header::WWW_AUTHENTICATE).and_then(|h| h.to_str().ok()) {
+                self.challenge = Some(c.to_string());
+            }
+            let with_credentials = attempts == 2 || response.status() == StatusCode::FORBIDDEN || self.credentials.is_some();
+            if with_credentials && self.credentials.is_none() && !self.credentials_tried {
+                self.credentials_tried = true;
+                self.credentials = credentials(&self.image.registry).await;
+            }
+            if with_credentials && self.credentials.is_none() {
+                break;
+            }
+            let answer = if with_credentials { self.credentials.clone() } else { None };
+            if !self.authenticate(answer).await? {
+                continue;
+            }
+            response = self.send(&url, accept).await?;
+        }
+        Ok(response)
+    }
+
+    /// Answers the last challenge. Returns false when there's nothing to answer it with.
+    async fn authenticate(&mut self, credentials: Option<Credentials>) -> EngineResult<bool> {
+        let Some(challenge) = self.challenge.clone() else { return Ok(false) };
+        if challenge.trim_start().to_ascii_lowercase().starts_with("basic") {
+            self.token = None;
+            self.basic = credentials;
+            return Ok(self.basic.is_some());
+        }
+        let Some(url) = crate::hub::token_url(&challenge) else { return Ok(false) };
+        let mut request = self.http.get(&url);
+        if let Some((user, pass)) = &credentials {
+            request = request.basic_auth(user, Some(pass));
+        }
+        let reply = request.send_timed().await.map_err(|e| unreachable(&self.image.registry, e))?;
+        if !reply.status().is_success() {
+            return Ok(false);
+        }
+        let token: Token = serde_json::from_slice(&read_capped(reply, MAX_TOKEN).await.map_err(|e| unreachable(&self.image.registry, e))?).map_err(|e| unreachable(&self.image.registry, e))?;
+        self.token = token.token.or(token.access_token);
+        self.basic = None;
+        Ok(self.token.is_some())
+    }
+
+    fn denied(&self) -> EngineError {
+        EngineError::InvalidInput(format!(
+            "{} wouldn't share {} without a sign-in. Quayside uses sign-ins saved by `docker login` (and the GitHub CLI for ghcr.io).",
+            self.image.registry, self.image.repository
+        ))
+    }
+
+    fn check(&self, status: StatusCode, what: &str) -> EngineResult<()> {
+        match status {
+            s if s.is_success() => Ok(()),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(self.denied()),
+            StatusCode::NOT_FOUND => Err(EngineError::InvalidInput(format!("{} has no {what} for {}.", self.image.registry, self.image.repository))),
+            StatusCode::TOO_MANY_REQUESTS => Err(EngineError::Command { message: format!("{} is limiting requests right now. Try again in a few minutes.", self.image.registry), detail: None }),
+            s => Err(EngineError::Command { message: format!("{} couldn't send the {what} ({s}).", self.image.registry), detail: None }),
+        }
+    }
+
+    /// A manifest or index by tag or digest, with its digest.
+    pub async fn manifest(&mut self, reference: &str) -> EngineResult<(Manifest, String)> {
+        let response = self.get(&format!("manifests/{reference}"), Some(ACCEPT_MANIFESTS)).await?;
+        let what = if reference.starts_with("sha256:") { "manifest".to_string() } else { format!("tag {reference}") };
+        self.check(response.status(), &what)?;
+        let bytes = read_capped(response, MAX_MANIFEST).await.map_err(|e| unreachable(&self.image.registry, e))?;
+        let digest = sha256(&bytes);
+        if reference.starts_with("sha256:") && digest != reference {
+            return Err(EngineError::Command { message: format!("{} sent a manifest that doesn't match its digest.", self.image.registry), detail: None });
+        }
+        let manifest: Manifest = serde_json::from_slice(&bytes).map_err(|e| EngineError::Command { message: "The registry's manifest couldn't be read.".into(), detail: Some(e.to_string()) })?;
+        Ok((manifest, digest))
+    }
+
+    /// A small blob (a config), checked against its digest.
+    pub async fn small_blob(&mut self, digest: &str) -> EngineResult<Vec<u8>> {
+        digest_hex(digest)?;
+        let response = self.get(&format!("blobs/{digest}"), None).await?;
+        self.check(response.status(), "config")?;
+        let bytes = read_capped(response, MAX_CONFIG).await.map_err(|e| unreachable(&self.image.registry, e))?;
+        if sha256(&bytes) != digest {
+            return Err(EngineError::Command { message: format!("{} sent a config that doesn't match its digest.", self.image.registry), detail: None });
+        }
+        Ok(bytes)
+    }
+
+    /// Streams a layer blob to `out`, never past its declared size, and checks its digest.
+    pub async fn download(&mut self, digest: &str, size: u64, out: &mut impl Write, cancel: &CancellationToken, mut progress: impl FnMut(u64)) -> EngineResult<()> {
+        digest_hex(digest)?;
+        let mut response = self.get(&format!("blobs/{digest}"), None).await?;
+        self.check(response.status(), "layer")?;
+        if response.content_length().is_some_and(|n| n > size) {
+            return Err(EngineError::Command { message: format!("{} sent a layer larger than its manifest says.", self.image.registry), detail: None });
+        }
+        let mut hasher = Sha256::new();
+        let mut received = 0u64;
+        loop {
+            let chunk = tokio::select! {
+                _ = cancel.cancelled() => return Err(EngineError::Cancelled),
+                chunk = response.chunk() => chunk.map_err(|e| unreachable(&self.image.registry, e))?,
+            };
+            let Some(chunk) = chunk else { break };
+            received += chunk.len() as u64;
+            if received > size {
+                return Err(EngineError::Command { message: format!("{} sent a layer larger than its manifest says.", self.image.registry), detail: None });
+            }
+            hasher.update(&chunk);
+            out.write_all(&chunk)?;
+            progress(received);
+        }
+        if received != size || format!("sha256:{}", hex(hasher.finalize().as_slice())) != digest {
+            return Err(EngineError::Command { message: format!("The layer from {} didn't match its digest, so Quayside discarded it.", self.image.registry), detail: None });
+        }
+        Ok(())
+    }
+}
+
+/// A layer as the registry lists it, with its uncompressed identity from the config.
+#[derive(Debug, Clone)]
+pub struct RemoteLayer {
+    pub blob: String,
+    pub diff_id: String,
+    pub size: u64,
+    pub media_type: String,
+}
+
+pub struct Resolved {
+    pub digest: String,
+    pub platform: Option<String>,
+    pub platforms: Vec<String>,
+    pub config: ImageConfig,
+    pub layers: Vec<RemoteLayer>,
+}
+
+/// Finds a reference's image for one platform: its manifest, config and layer list.
+pub async fn resolve(input: &str, platform: Option<&str>) -> EngineResult<Resolved> {
+    let mut registry = Registry::new(parse_reference(input)?)?;
+    let reference = registry.image().reference.clone();
+    let (mut manifest, mut digest) = registry.manifest(&reference).await?;
+    let mut platforms = Vec::new();
+    let mut chosen = None;
+    if let Some(list) = manifest.manifests.take() {
+        let label = |d: &super::archive::Descriptor| d.platform.as_ref().map(Platform::label).unwrap_or_default();
+        platforms = list.iter().filter(|d| d.platform.as_ref().is_some_and(|p| p.os != "unknown")).map(label).collect();
+        let pick = choose_platform(&list, platform).ok_or_else(|| EngineError::InvalidInput("This image lists no platforms Quayside can read.".into()))?;
+        chosen = Some(label(pick)).filter(|l| !l.is_empty());
+        (manifest, digest) = registry.manifest(&pick.digest.clone()).await?;
+    }
+    let config = manifest.config.ok_or_else(|| EngineError::Unsupported("This image uses an old manifest format (schema 1) that Quayside can't read.".into()))?;
+    let config: ImageConfig = serde_json::from_slice(&registry.small_blob(&config.digest).await?)
+        .map_err(|e| EngineError::Command { message: "The image's config couldn't be read.".into(), detail: Some(e.to_string()) })?;
+    let blobs = manifest.layers.unwrap_or_default();
+    if blobs.len() != config.rootfs.diff_ids.len() {
+        return Err(EngineError::Command { message: "The image's manifest and config disagree about its layers.".into(), detail: None });
+    }
+    let layers = blobs
+        .into_iter()
+        .zip(&config.rootfs.diff_ids)
+        .map(|(b, diff_id)| RemoteLayer { blob: b.digest, diff_id: diff_id.clone(), size: b.size, media_type: b.media_type })
+        .collect();
+    Ok(Resolved { digest, platform: chosen.or_else(|| config.platform()), platforms, config, layers })
+}
+
+// ───────────── Saved sign-ins ─────────────
+
+fn docker_config_path() -> Option<PathBuf> {
+    let dir = std::env::var_os("DOCKER_CONFIG").map(PathBuf::from).or_else(|| std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|h| PathBuf::from(h).join(".docker")))?;
+    Some(dir.join("config.json"))
+}
+
+/// The key Docker files a registry's sign-in under.
+fn config_key(registry: &str) -> String {
+    if registry == "docker.io" { "https://index.docker.io/v1/".to_string() } else { registry.to_string() }
+}
+
+pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.trim().bytes().filter(|c| *c != b'=') {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// A sign-in written inline in Docker's config (`auths.<registry>.auth`), or the name of the
+/// credential helper that holds it.
+pub fn from_docker_config(config: &str, registry: &str) -> (Option<Credentials>, Option<String>) {
+    let value: serde_json::Value = serde_json::from_str(config).unwrap_or_default();
+    let inline = value.get("auths").and_then(|a| a.as_object()).and_then(|auths| {
+        auths.iter().find(|(k, _)| normalize_server(k).is_ok_and(|s| s == registry)).and_then(|(_, v)| v.get("auth")?.as_str().map(str::to_string))
+    });
+    let inline = inline.and_then(|a| decode_base64(&a)).and_then(|b| String::from_utf8(b).ok()).and_then(|s| s.split_once(':').map(|(u, p)| (u.to_string(), p.to_string())));
+    let helper = value
+        .get("credHelpers")
+        .and_then(|h| h.as_object())
+        .and_then(|h| h.iter().find(|(k, _)| normalize_server(k).is_ok_and(|s| s == registry)).and_then(|(_, v)| v.as_str().map(str::to_string)))
+        .or_else(|| value.get("credsStore").and_then(|s| s.as_str()).map(str::to_string))
+        .filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+    (inline.filter(|(u, p)| !u.is_empty() && !p.is_empty()), helper)
+}
+
+#[derive(Deserialize)]
+struct HelperReply {
+    #[serde(rename = "Username")]
+    username: String,
+    #[serde(rename = "Secret")]
+    secret: String,
+}
+
+async fn from_helper(helper: &str, registry: &str) -> Option<Credentials> {
+    let exe = cli::find_executable(&format!("docker-credential-{helper}"), &[])?;
+    let args = vec!["get".to_string()];
+    let child = cli::command(&exe, &args).stdin(Stdio::piped()).spawn().ok()?;
+    let output = cli::finish(child, Duration::from_secs(10), Some(config_key(registry).as_bytes())).await.ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let reply: HelperReply = serde_json::from_slice(&output.stdout).ok()?;
+    (!reply.secret.is_empty()).then_some((reply.username, reply.secret))
+}
+
+/// Looks for a saved sign-in: Docker's config and credential helpers, then the GitHub CLI's
+/// token for ghcr.io. Nothing is stored by Quayside.
+async fn credentials(registry: &str) -> Option<Credentials> {
+    if let Some(config) = docker_config_path().and_then(|p| std::fs::read_to_string(p).ok()) {
+        let (inline, helper) = from_docker_config(&config, registry);
+        if inline.is_some() {
+            return inline;
+        }
+        if let Some(found) = match helper {
+            Some(h) => from_helper(&h, registry).await,
+            None => None,
+        } {
+            return Some(found);
+        }
+    }
+    if registry == "ghcr.io" {
+        return crate::hub::github_token().await.map(|t| ("quayside".to_string(), t));
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn references_resolve_to_registry_repository_and_tag() {
+        let r = parse_reference("nginx").unwrap();
+        assert_eq!((r.registry.as_str(), r.api.as_str(), r.repository.as_str(), r.reference.as_str()), ("docker.io", "registry-1.docker.io", "library/nginx", "latest"));
+        let r = parse_reference("ghcr.io/ievangelist/profanity-filter-api:latest").unwrap();
+        assert_eq!((r.api.as_str(), r.repository.as_str()), ("ghcr.io", "ievangelist/profanity-filter-api"));
+        let r = parse_reference("localhost:5000/app:1.0").unwrap();
+        assert_eq!((r.api.as_str(), r.repository.as_str(), r.reference.as_str()), ("localhost:5000", "app", "1.0"));
+        let digest = format!("sha256:{}", "a".repeat(64));
+        assert_eq!(parse_reference(&format!("mcr.microsoft.com/dotnet/aspnet@{digest}")).unwrap().reference, digest);
+        for bad in ["", "Nginx", "a/../b", "nginx:", "nginx@sha256:abc", "-x", "a b", "nginx:-bad"] {
+            assert!(parse_reference(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn docker_config_sign_ins_are_found_inline_or_by_helper() {
+        let config = r#"{"auths":{"https://index.docker.io/v1/":{"auth":"dXNlcjpzM2NyZXQ="},"ghcr.io":{}},"credsStore":"wincred","credHelpers":{"myacr.azurecr.io":"acr-env"}}"#;
+        assert_eq!(from_docker_config(config, "docker.io"), (Some(("user".into(), "s3cret".into())), Some("wincred".into())));
+        assert_eq!(from_docker_config(config, "ghcr.io"), (None, Some("wincred".into())));
+        assert_eq!(from_docker_config(config, "myacr.azurecr.io").1.as_deref(), Some("acr-env"));
+        assert_eq!(from_docker_config(r#"{"credsStore":"../evil"}"#, "x.io").1, None);
+        assert_eq!(decode_base64("aGk=").unwrap(), b"hi");
+        assert!(decode_base64("a*b").is_none());
+    }
+
+    /// Reads public images from Docker Hub and GHCR without pulling them.
+    #[tokio::test]
+    #[ignore = "requires internet access"]
+    async fn live_registries_resolve_and_serve_layers() {
+        let resolved = resolve("alpine:3.20", Some("linux/arm64/v8")).await.unwrap();
+        assert_eq!(resolved.platform.as_deref(), Some("linux/arm64/v8"));
+        assert!(resolved.platforms.iter().any(|p| p == "linux/amd64"));
+        let layer = &resolved.layers[0];
+        let mut registry = Registry::new(parse_reference("alpine:3.20").unwrap()).unwrap();
+        let mut blob = Vec::new();
+        registry.download(&layer.blob, layer.size, &mut blob, &CancellationToken::new(), |_| {}).await.unwrap();
+        let indexed = crate::layers::index::index_layer(&blob[..], crate::layers::index::sniff(&blob).unwrap(), &mut std::io::sink(), |_| {}).unwrap();
+        assert_eq!(indexed.diff_id, layer.diff_id, "the uncompressed layer matches the config");
+        assert!(indexed.index.find("etc/alpine-release").is_some());
+        let ghcr = resolve("ghcr.io/ievangelist/profanity-filter-api:latest", None).await.unwrap();
+        assert!(!ghcr.layers.is_empty());
+        let mcr = resolve("mcr.microsoft.com/aspire/dashboard:latest", None).await.unwrap();
+        assert!(!mcr.layers.is_empty());
+        eprintln!("alpine {} layers, ghcr {} layers on {:?}", resolved.layers.len(), ghcr.layers.len(), ghcr.platform);
+    }
+}

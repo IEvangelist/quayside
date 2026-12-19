@@ -1,10 +1,10 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { BadgeCheck, Copy, Download, Ellipsis, ExternalLink, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
+import { BadgeCheck, Copy, Download, Ellipsis, ExternalLink, FolderTree, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { DetailHeader, MetaItem } from "../components/DetailLayout";
 import { MarkdownView } from "../components/FilePreview";
@@ -258,6 +258,7 @@ export function ExplorePage() {
 
 function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) => void }) {
   const engine = useActiveKind();
+  const navigate = useNavigate();
   const { pull, notify } = useActivity();
   const { setActivityOpen } = useUi();
   const tags = useQuery({ queryKey: ["explore", "tags", name], queryFn: () => api.imageTags(name), staleTime: 60_000, retry: false });
@@ -331,11 +332,13 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
                               actions={[
                                 { id: "pull", label: "Pull", icon: Download },
                                 { id: "run", label: "Run…", icon: Play },
+                                { id: "files", label: "Browse Files", icon: FolderTree },
                                 { id: "copy", label: "Copy Reference", icon: Copy },
                               ]}
                               onAction={(id) => {
                                 if (id === "pull") (pull(engine, ref(t)), setActivityOpen(true));
                                 else if (id === "run") onRun(ref(t));
+                                else if (id === "files") navigate(`/explore/files?ref=${encodeURIComponent(ref(t))}`);
                                 else void navigator.clipboard.writeText(ref(t)).then(() => notify({ tone: "ok", title: `Copied ${ref(t)}` }, "info"));
                               }}
                               trigger={
@@ -361,6 +364,7 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
 
 export function ExploreRepoPage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const name = params.get("name") ?? "";
   const engine = useActiveKind();
   const { pull } = useActivity();
@@ -424,6 +428,9 @@ export function ExploreRepoPage() {
                   View on {registry.label}
                 </Button>
               )}
+              <Button icon={FolderTree} onPress={() => navigate(`/explore/files?ref=${encodeURIComponent(`${display(name)}:latest`)}`)}>
+                Browse Files
+              </Button>
               <Button icon={Play} onPress={() => setRunning(`${display(name)}:latest`)}>
                 Run…
               </Button>

@@ -67,7 +67,7 @@ interface ActivityContextValue {
     engine: EngineKind,
     title: string,
     start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
-    done: { title: string; action?: ToastContent["action"]; invalidate?: string[] },
+    done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
@@ -224,7 +224,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       engine: EngineKind,
       title: string,
       start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
-      done: { title: string; action?: ToastContent["action"]; invalidate?: string[] },
+      done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean },
     ) => {
       const id = crypto.randomUUID();
       addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
@@ -233,7 +233,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         .then(() => {
           finish(id, "succeeded");
           for (const key of done.invalidate ?? ["images"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
-          notify({ tone: "ok", title: done.title, action: done.action }, "success");
+          // A result already on screen needs no toast; the job still lands in Activity.
+          if (!done.quiet?.()) notify({ tone: "ok", title: done.title, action: done.action }, "success");
         })
         .catch((error: EngineErrorPayload) => {
           if (error.code === "cancelled") {

@@ -30,6 +30,7 @@ const pages = {
   builds: () => import("./pages/Builds"),
   apps: () => import("./pages/Apps"),
   explore: () => import("./pages/Explore"),
+  exploreFiles: () => import("./pages/ExploreFiles"),
   deploy: () => import("./pages/Deploy"),
   security: () => import("./pages/Security"),
   resources: () => import("./pages/Resources"),
@@ -53,6 +54,7 @@ const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
+const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
 const DeployPage = page(pages.deploy, (m) => m.DeployPage);
 const SecurityPage = page(pages.security, (m) => m.SecurityPage);
 const NetworksPage = page(pages.resources, (m) => m.NetworksPage);
@@ -315,6 +317,7 @@ function Workspace() {
               <Route path="/deploy" element={<DeployPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />
+              <Route path="/explore/files" element={<ExploreFilesPage />} />
               <Route path="/builds" element={<BuildsPage />} />
               <Route path="/builds/:id" element={<BuildDetailPage />} />
               <Route path="/volumes" element={<VolumesPage />} />

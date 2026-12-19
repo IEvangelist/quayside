@@ -4,171 +4,46 @@
 //! started by `docker compose` everywhere else.
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::HashSet,
     path::Path,
     time::{Duration, Instant},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    appmodel::{AppModel, AppProvider, ComposeProvider},
     engine::{
         ACTION_TIMEOUT, Backend, HealthSpec, ObjectType, PortSpec, QUERY_TIMEOUT, RunSpec, VolumeSpec,
-        build::{BuildSpec, now_ms},
+        build::BuildSpec,
         compose::{self, LABEL_CONFIG_HASH, LABEL_NETWORK, LABEL_PROJECT, LABEL_VOLUME, MountKind, Project, Service},
         error::{EngineError, EngineResult},
-        model::{Container, ContainerState, EngineKind, Health, PortBinding},
+        model::{Container, ContainerState, EngineKind},
     },
     streams::{Signal, stream_lines},
 };
 
 // ───────────── Discovery ─────────────
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppService {
-    pub name: String,
-    pub container_id: Option<String>,
-    pub container_name: Option<String>,
-    pub state: Option<ContainerState>,
-    pub health: Option<Health>,
-    pub image: Option<String>,
-    pub ports: Vec<PortBinding>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppSummary {
-    pub name: String,
-    pub file: Option<String>,
-    pub dir: Option<String>,
-    pub services: Vec<AppService>,
-    pub running: usize,
-    /// When you last opened its compose file in Quayside.
-    pub opened_ms: Option<u64>,
-    /// The compose file was opened before but is gone now.
-    pub missing: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Recent {
-    file: String,
-    name: String,
-    engine: EngineKind,
-    opened_ms: u64,
-}
-
-const MAX_RECENTS: usize = 30;
-
-fn recents_path(data_dir: &Path) -> std::path::PathBuf {
-    data_dir.join("apps.json")
-}
-
-fn read_recents(data_dir: &Path) -> Vec<Recent> {
-    crate::persist::load_json(&recents_path(data_dir)).unwrap_or_default()
-}
-
-/// The list only helps find apps again, so a failed save is logged rather than failing the action.
-fn write_recents(data_dir: &Path, list: &[Recent]) {
-    let path = recents_path(data_dir);
-    if let Err(e) = crate::persist::write_json(&path, list) {
-        crate::telemetry::warn("save apps", path.display(), &format!("Couldn't save the list of apps: {e}"));
-    }
+fn provider(data_dir: &Path, engine: EngineKind) -> ComposeProvider<'_> {
+    ComposeProvider { data_dir, engine }
 }
 
 /// Remembers a compose file you opened, so its app is listed even while nothing runs.
 pub fn remember(data_dir: &Path, engine: EngineKind, project: &Project) {
-    let mut list = read_recents(data_dir);
-    list.retain(|r| !(r.engine == engine && (r.file.eq_ignore_ascii_case(&project.file) || r.name == project.name)));
-    list.insert(0, Recent { file: project.file.clone(), name: project.name.clone(), engine, opened_ms: now_ms() });
-    list.truncate(MAX_RECENTS);
-    write_recents(data_dir, &list);
+    provider(data_dir, engine).remember(project);
 }
 
 pub fn forget(data_dir: &Path, engine: EngineKind, name: &str) {
-    let mut list = read_recents(data_dir);
-    list.retain(|r| !(r.engine == engine && r.name == name));
-    write_recents(data_dir, &list);
-}
-
-fn service_from(c: &Container) -> AppService {
-    AppService {
-        name: c.compose_service.clone().unwrap_or_else(|| c.name.clone()),
-        container_id: Some(c.id.clone()),
-        container_name: Some(c.name.clone()),
-        state: Some(c.state),
-        health: c.health,
-        image: Some(c.image.clone()),
-        ports: c.ports.clone(),
-    }
+    provider(data_dir, engine).forget(name);
 }
 
 /// Every app on an engine: those with containers, and those you've opened but haven't started.
-pub fn summarize(containers: &[Container], data_dir: &Path, engine: EngineKind) -> Vec<AppSummary> {
-    let mut apps: BTreeMap<String, AppSummary> = BTreeMap::new();
-    for c in containers {
-        let Some(project) = &c.compose_project else { continue };
-        let app = apps.entry(project.clone()).or_insert_with(|| AppSummary {
-            name: project.clone(),
-            file: None,
-            dir: None,
-            services: Vec::new(),
-            running: 0,
-            opened_ms: None,
-            missing: false,
-        });
-        app.file = app.file.take().or_else(|| c.compose_file.clone());
-        app.dir = app.dir.take().or_else(|| c.compose_dir.clone());
-        if c.state == ContainerState::Running {
-            app.running += 1;
-        }
-        app.services.push(service_from(c));
-    }
-    for recent in read_recents(data_dir).into_iter().filter(|r| r.engine == engine) {
-        let loaded = compose::load(Path::new(&recent.file));
-        let app = apps.entry(recent.name.clone()).or_insert_with(|| AppSummary {
-            name: recent.name.clone(),
-            file: Some(recent.file.clone()),
-            dir: Path::new(&recent.file).parent().map(|p| p.to_string_lossy().into_owned()),
-            services: Vec::new(),
-            running: 0,
-            opened_ms: None,
-            missing: false,
-        });
-        app.opened_ms = Some(recent.opened_ms);
-        app.file.get_or_insert(recent.file.clone());
-        match loaded {
-            // Services that haven't been created yet still belong in the list.
-            Ok(project) => {
-                for s in &project.services {
-                    if !app.services.iter().any(|a| a.name == s.name) {
-                        app.services.push(AppService {
-                            name: s.name.clone(),
-                            container_id: None,
-                            container_name: None,
-                            state: None,
-                            health: None,
-                            image: Some(project.image(s)),
-                            ports: Vec::new(),
-                        });
-                    }
-                }
-            }
-            Err(_) => app.missing = app.services.is_empty(),
-        }
-    }
-    for app in apps.values_mut() {
-        app.services.sort_by(|a, b| a.name.cmp(&b.name));
-    }
-    let mut list: Vec<AppSummary> = apps.into_values().collect();
-    // Running apps first, then the ones you opened most recently.
-    list.sort_by(|a, b| (b.running > 0).cmp(&(a.running > 0)).then(b.opened_ms.cmp(&a.opened_ms)).then(a.name.cmp(&b.name)));
-    list
+pub fn summarize(containers: &[Container], data_dir: &Path, engine: EngineKind) -> Vec<AppModel> {
+    provider(data_dir, engine).discover(containers)
 }
-
 // ───────────── Running ─────────────
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -223,10 +98,34 @@ pub fn parse_bytes(raw: &str) -> Option<u64> {
 /// The engine command that creates and starts a service's container.
 pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
     let first = service.networks.first();
-    let network = first.and_then(|n| project.network(&n.key)).map(|n| n.name.clone());
+    let mut network = first.and_then(|n| project.network(&n.key)).map(|n| n.name.clone());
     let mut aliases = vec![service.name.clone()];
     if let Some(n) = first {
         aliases.extend(n.aliases.iter().cloned());
+    }
+    let mut hostname = service.hostname.clone();
+    if let Some(mode) = service.extras.network_mode.as_deref() {
+        // Sharing another container's network: names and ports belong to that container.
+        let shared = match service.network_service() {
+            Some(target) => Some(
+                project
+                    .service(target)
+                    .map(|t| project.container_name(t))
+                    .ok_or_else(|| EngineError::InvalidInput(format!("{} shares the network of {target}, which isn't a service in this file.", service.name)))?,
+            ),
+            None => mode.strip_prefix("container:").map(|c| c.trim().to_string()),
+        };
+        if let Some(container) = shared {
+            if !service.ports.is_empty() {
+                return Err(EngineError::InvalidInput(format!("{} shares {container}'s network, so it can't publish ports of its own. Publish them on that service instead.", service.name)));
+            }
+            network = Some(format!("container:{container}"));
+            hostname = None;
+        } else {
+            network = Some(mode.to_string());
+        }
+        // Aliases only exist on user-defined networks.
+        aliases.clear();
     }
     let (entrypoint, mut args) = match &service.entrypoint {
         Some(parts) if !parts.is_empty() => (Some(parts[0].clone()), Some(parts[1..].to_vec())),
@@ -277,7 +176,7 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         entrypoint,
         args,
         network_aliases: aliases,
-        hostname: service.hostname.clone(),
+        hostname,
         health: service.healthcheck.as_ref().map(|h| HealthSpec {
             disable: h.disable,
             command: h.test.clone(),
@@ -438,6 +337,8 @@ pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: 
 
     let all = backend.containers().await?;
     let existing = project_containers(&all, &project.name);
+    // A container sharing another's network has to follow it when that one is created anew.
+    let mut fresh: HashSet<&str> = HashSet::new();
     for service in &ordered {
         check(token)?;
         for dep in &service.depends_on {
@@ -448,10 +349,11 @@ pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: 
         let image_id = backend.inspect(ObjectType::Image, &project.image(service)).await.ok().and_then(|i| i.get("Id").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         let hash = format!("{}-{}", project.config_hash(service), image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
         let current = existing.iter().find(|c| c.name == name).copied().or_else(|| all.iter().find(|c| c.name == name));
+        let follows = service.network_service().is_some_and(|main| fresh.contains(main));
         if let Some(c) = current {
             let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
             let same = info.as_ref().and_then(|i| label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
-            if same {
+            if same && !follows {
                 if c.state != ContainerState::Running {
                     backend.container_action(&c.id, crate::engine::ContainerAction::Start).await?;
                     log(format!("{} | started", service.name));
@@ -460,9 +362,10 @@ pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: 
                 }
                 continue;
             }
-            log(format!("{} | settings changed, recreating", service.name));
+            log(format!("{} | {}, recreating", service.name, if same { "its network's container was recreated" } else { "settings changed" }));
             backend.remove(ObjectType::Container, &c.id, true).await?;
         }
+        fresh.insert(service.name.as_str());
         let mut spec = run_spec(project, service)?;
         if let Some(l) = spec.labels.iter_mut().find(|l| l.key == LABEL_CONFIG_HASH) {
             l.value = hash.clone();
@@ -634,5 +537,36 @@ mod tests {
         let tail: Vec<&str> = args.iter().rev().take(4).rev().map(String::as_str).collect();
         assert_eq!(tail, ["/bin/sh", "shop/api", "-c", "echo hi"]);
         assert!(args.windows(2).any(|w| w == ["--volume", "/cache"]));
+    }
+
+    #[test]
+    fn sidecars_share_their_main_network() {
+        let vars = Default::default();
+        let p = compose::parse(
+            "name: shop\nservices:\n  web:\n    image: nginx\n    hostname: web\n    ports: [\"8080:80\"]\n  proxy:\n    image: envoy\n    hostname: ignored\n    network_mode: service:web\n  host:\n    image: tool\n    network_mode: host\n",
+            Path::new(r"C:\shop\compose.yaml"),
+            Path::new(r"C:\shop"),
+            &vars,
+        )
+        .unwrap();
+        // The sidecar starts after its main, joins no network of its own, and only web needs the default network.
+        let order: Vec<&str> = compose::order(&p).unwrap().iter().map(|s| s.name.as_str()).collect();
+        assert!(order.iter().position(|s| *s == "web") < order.iter().position(|s| *s == "proxy"));
+        assert!(p.service("proxy").unwrap().networks.is_empty());
+        let spec = run_spec(&p, p.service("proxy").unwrap()).unwrap();
+        assert_eq!(spec.network.as_deref(), Some("container:shop-web-1"));
+        assert!(spec.network_aliases.is_empty() && spec.hostname.is_none() && spec.ports.is_empty());
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        assert!(wslc.args_run(&spec).unwrap().windows(2).any(|w| w == ["--network", "container:shop-web-1"]));
+        assert_eq!(run_spec(&p, p.service("host").unwrap()).unwrap().network.as_deref(), Some("host"));
+        // network_mode joins the config hash only when it's set.
+        assert_ne!(p.config_hash(p.service("proxy").unwrap()), {
+            let mut plain = p.service("proxy").unwrap().clone();
+            plain.extras.network_mode = None;
+            p.config_hash(&plain)
+        });
+        // Ports on a sidecar are refused, plainly.
+        let err = compose::parse("services:\n  web:\n    image: a\n  side:\n    image: b\n    network_mode: service:web\n    ports: [\"9000:9000\"]\n", Path::new("c.yaml"), Path::new("."), &vars).unwrap_err();
+        assert!(err.to_string().contains("Move its ports: to web"));
     }
 }

@@ -1,0 +1,769 @@
+//! Preflight: what will stop an app from starting, or make it misbehave, found from its compose file
+//! and the engine before anything runs. Findings use network diagnostics' shape (severity, what it
+//! means, a concrete fix and a snippet), and every check is a pure function over gathered facts.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    net::{SocketAddr, TcpStream},
+    path::Path,
+    time::Duration,
+};
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::State;
+
+use crate::{
+    appmodel::{Role, roles},
+    engine::{
+        Backend, QUERY_TIMEOUT, cli,
+        compose::{self, Issue, MountKind, Project, Service},
+        error::EngineResult,
+        model::{ContainerState, EngineKind},
+    },
+    netdiag::{
+        findings::{Finding, Severity, cli_name},
+        image_key,
+    },
+    state::AppState,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PathFacts {
+    pub exists: bool,
+    pub is_dir: bool,
+    /// A folder with nothing in it.
+    pub empty: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ImageFacts {
+    pub arch: Option<String>,
+    /// The image defines its own HEALTHCHECK.
+    pub healthcheck: bool,
+}
+
+/// What preflight knows about this PC and the engine, gathered once so the checks stay pure.
+#[derive(Debug, Clone)]
+pub struct Facts {
+    pub engine: EngineKind,
+    /// The architecture the engine runs, in OCI terms (`amd64`, `arm64`).
+    pub engine_arch: String,
+    /// Bind sources on this PC; paths that only exist inside the engine aren't here.
+    pub paths: HashMap<String, PathFacts>,
+    /// Host ports already taken, with the container holding each when it's on the engine.
+    pub ports_in_use: BTreeMap<u16, Option<String>>,
+    /// Images that are already on the engine, by the reference the service runs.
+    pub images: HashMap<String, ImageFacts>,
+    /// Networks and volumes on the engine, when they could be listed.
+    pub networks: Option<BTreeSet<String>>,
+    pub volumes: Option<BTreeSet<String>>,
+}
+
+impl Facts {
+    pub fn new(engine: EngineKind) -> Self {
+        Facts {
+            engine,
+            engine_arch: oci_arch(std::env::consts::ARCH).to_string(),
+            paths: HashMap::new(),
+            ports_in_use: BTreeMap::new(),
+            images: HashMap::new(),
+            networks: None,
+            volumes: None,
+        }
+    }
+}
+
+#[derive(Serialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Preflight {
+    /// Most serious first. Problems stop the app from starting as written.
+    pub findings: Vec<Finding>,
+    pub checked_ms: u64,
+}
+
+fn oci_arch(arch: &str) -> &str {
+    match arch {
+        "x86_64" | "x86-64" | "x64" => "amd64",
+        "aarch64" | "arm64/v8" => "arm64",
+        other => other,
+    }
+}
+
+fn finding(kind: &'static str, key: &str, severity: Severity, services: &[&str], title: String) -> Finding {
+    Finding {
+        id: format!("preflight:{kind}:{key}"),
+        kind,
+        severity,
+        containers: services.iter().map(|s| s.to_string()).collect(),
+        title,
+        detail: String::new(),
+        fix: String::new(),
+        snippet: None,
+    }
+}
+
+trait Explain {
+    fn explain(self, detail: String, fix: String, snippet: Option<String>) -> Finding;
+}
+
+impl Explain for Finding {
+    fn explain(mut self, detail: String, fix: String, snippet: Option<String>) -> Finding {
+        self.detail = detail;
+        self.fix = fix;
+        self.snippet = snippet;
+        self
+    }
+}
+
+/// A path as the compose file would write it: `./data` under the project folder, absolute otherwise.
+fn shown(project: &Project, path: &str) -> String {
+    match Path::new(path).strip_prefix(&project.dir) {
+        Ok(rel) if !rel.as_os_str().is_empty() => format!("./{}", rel.to_string_lossy().replace('\\', "/")),
+        Ok(_) => ".".into(),
+        Err(_) => path.to_string(),
+    }
+}
+
+/// `nginx.conf`, `app.json`: a last segment with a short extension. Dotfolders like `.config` don't count.
+pub fn looks_like_file(path: &str) -> bool {
+    let last = path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or_default();
+    match last.rsplit_once('.') {
+        Some((stem, ext)) => !stem.is_empty() && (1..=8).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric()) && !ext.chars().all(|c| c.is_ascii_digit()),
+        None => false,
+    }
+}
+
+pub fn is_windows_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')) || path.starts_with(r"\\")
+}
+
+/// Folders that see heavy I/O: dependency trees, build output and database files.
+const HEAVY: &[&str] = &["node_modules", ".venv", "venv", "vendor", ".gradle", ".m2", ".next", "/var/lib/postgresql/data", "/var/lib/mysql", "/data/db"];
+
+fn heavy(target: &str) -> bool {
+    let t = target.trim_end_matches('/');
+    HEAVY.iter().any(|h| if h.starts_with('/') { t == *h } else { t.ends_with(&format!("/{h}")) })
+}
+
+fn who(services: &[&str]) -> String {
+    match services {
+        [] => "The compose file".into(),
+        [one] => one.to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Every check, most serious first.
+pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding> {
+    let mut out = Vec::new();
+    variables(issues, &mut out);
+    parse_issues(project, issues, &mut out);
+    binds(project, facts, &mut out);
+    ports(project, facts, &mut out);
+    health_gates(project, facts, &mut out);
+    platforms(project, facts, &mut out);
+    references(project, &mut out);
+    externals(project, facts, &mut out);
+    out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
+    out
+}
+
+/// The file itself can't be read, so nothing else can be checked.
+pub fn unreadable(message: &str) -> Finding {
+    finding("unreadable", "file", Severity::Problem, &[], "Quayside can't read the compose file".into()).explain(
+        message.to_string(),
+        "Fix the file, then check again.".into(),
+        None,
+    )
+}
+
+fn variables(issues: &[Issue], out: &mut Vec<Finding>) {
+    let mut required: BTreeMap<&str, (Vec<&str>, &str)> = BTreeMap::new();
+    let mut unset: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for issue in issues {
+        match issue {
+            Issue::RequiredVariable { name, message, service } => {
+                let entry = required.entry(name).or_insert((Vec::new(), message));
+                entry.0.extend(service.as_deref());
+            }
+            Issue::UnsetVariable { name, service } => unset.entry(name).or_default().extend(service.as_deref()),
+            _ => {}
+        }
+    }
+    for (name, (mut services, message)) in required {
+        services.dedup();
+        let said = if message.is_empty() { String::new() } else { format!(" (“{message}”)") };
+        out.push(finding("missing-variable", name, Severity::Problem, &services, format!("{name} isn't set")).explain(
+            format!("{} requires it{said}. Without a value, the app can't start.", who(&services)),
+            "Add it to the .env file beside the compose file, or set it in Windows and reopen Quayside.".into(),
+            Some(format!("{name}=")),
+        ));
+    }
+    for (name, mut services) in unset.into_iter().filter(|(n, _)| !issues.iter().any(|i| matches!(i, Issue::RequiredVariable { name, .. } if name == n))) {
+        services.dedup();
+        out.push(finding("unset-variable", name, Severity::Warning, &services, format!("{name} isn't set, so it's empty")).explain(
+            format!("{} uses ${{{name}}}, which has no value and no default. Compose fills in an empty string, which tends to break settings quietly.", who(&services)),
+            format!("Set it in the .env file beside the compose file, or give it a default where it's used: ${{{name}:-value}}."),
+            Some(format!("{name}=")),
+        ));
+    }
+}
+
+fn parse_issues(project: &Project, issues: &[Issue], out: &mut Vec<Finding>) {
+    for issue in issues {
+        out.push(match issue {
+            Issue::RequiredVariable { .. } | Issue::UnsetVariable { .. } => continue,
+            Issue::MissingEnvFile { service, path } => {
+                let path = shown(project, path);
+                finding("missing-env-file", &format!("{service}:{path}"), Severity::Problem, &[service], format!("{service}'s env file is missing")).explain(
+                    format!("{path} doesn't exist, and Compose won't start {service} without it."),
+                    format!("Create the file, or mark it optional so {service} starts without it."),
+                    Some(format!("env_file:\n  - path: {path}\n    required: false")),
+                )
+            }
+            Issue::UndefinedNetwork { service, key } => {
+                finding("undefined-network", &format!("{service}:{key}"), Severity::Problem, &[service], format!("{service} uses the {key} network, which isn't defined")).explain(
+                    "Every network a service joins has to be listed under the top-level networks: section.".into(),
+                    format!("Define it, or remove it from {service}."),
+                    Some(format!("networks:\n  {key}: {{}}")),
+                )
+            }
+            Issue::UndefinedVolume { service, key } => {
+                finding("undefined-volume", &format!("{service}:{key}"), Severity::Problem, &[service], format!("{service} mounts the {key} volume, which isn't defined")).explain(
+                    "Named volumes have to be listed under the top-level volumes: section. A source that starts with ./ or / is a folder on this PC instead.".into(),
+                    "Define it, or write the source as a path if you meant a folder.".into(),
+                    Some(format!("volumes:\n  {key}: {{}}")),
+                )
+            }
+            Issue::UnknownDependency { service, dependency } => {
+                let detail = if project.skipped.contains(dependency) {
+                    format!("{dependency} belongs to a profile Quayside skips, so nothing would start it for {service} to wait on.")
+                } else {
+                    format!("There's no {dependency} service in this file, so nothing starts before {service}.")
+                };
+                finding("unknown-dependency", &format!("{service}:{dependency}"), Severity::Problem, &[service], format!("{service} depends on {dependency}, which isn't a service")).explain(
+                    detail,
+                    format!("Add {dependency}, or remove it from {service}'s depends_on."),
+                    None,
+                )
+            }
+            Issue::Invalid { service, message, fix } => {
+                let services: Vec<&str> = service.as_deref().into_iter().collect();
+                let title = match service {
+                    Some(s) => format!("{s} can't start as written"),
+                    None => "The app can't start as written".into(),
+                };
+                finding("invalid", message, Severity::Problem, &services, title).explain(message.clone(), fix.clone(), None)
+            }
+        });
+    }
+}
+
+fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let engine = facts.engine.display_name();
+    for s in &project.services {
+        let name = s.name.as_str();
+        let mut crossing = Vec::new();
+        for m in s.mounts.iter().filter(|m| m.kind == MountKind::Bind) {
+            let Some(src) = m.source.as_deref() else { continue };
+            let Some(f) = facts.paths.get(src) else { continue };
+            let path = shown(project, src);
+            let key = format!("{name}:{}", m.target);
+            let file_like = looks_like_file(&m.target) || looks_like_file(src);
+            if !f.exists && file_like {
+                out.push(finding("missing-file-source", &key, Severity::Problem, &[name], format!("{path} doesn't exist, so it mounts as a folder")).explain(
+                    format!(
+                        "{name} expects a file at {}, but there's nothing at {path}. {engine} creates an empty folder there instead, so the program finds a folder where its file should be, and the folder stays behind.",
+                        m.target
+                    ),
+                    "Create the file before starting, or correct the path.".into(),
+                    Some(format!("New-Item -ItemType File -Force -Path \"{src}\"")),
+                ));
+            } else if !f.exists {
+                let (severity, consequence) = if facts.engine == EngineKind::Podman {
+                    (Severity::Problem, format!("Podman won't create it, so {name} won't start."))
+                } else {
+                    (Severity::Warning, format!("{engine} creates it as an empty folder, so {name} starts with nothing in {}.", m.target))
+                };
+                out.push(finding("missing-folder-source", &key, severity, &[name], format!("{path} doesn't exist yet")).explain(
+                    format!("{name} mounts {path} at {}. {consequence}", m.target),
+                    "Create the folder with what the service expects in it, or use a named volume if only the container needs the data.".into(),
+                    Some(format!("New-Item -ItemType Directory -Force -Path \"{src}\"")),
+                ));
+            } else if f.is_dir && f.empty && looks_like_file(&m.target) {
+                out.push(finding("folder-instead-of-file", &key, Severity::Problem, &[name], format!("{path} is an empty folder, not a file")).explain(
+                    format!("{name} expects a file at {}, but {path} is an empty folder, usually one an engine created when the file was missing.", m.target),
+                    "Delete the empty folder and put the file there.".into(),
+                    Some(format!("Remove-Item \"{src}\"\nNew-Item -ItemType File -Path \"{src}\"")),
+                ));
+            }
+            if is_windows_path(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
+                crossing.push(m);
+            }
+        }
+        if crossing.is_empty() {
+            continue;
+        }
+        let first = crossing.iter().find(|m| heavy(&m.target)).copied();
+        let listed = crossing.iter().map(|m| format!("{} → {}", shown(project, m.source.as_deref().unwrap_or_default()), m.target)).collect::<Vec<_>>().join(", ");
+        let note = match first {
+            Some(m) => {
+                let segment = m.target.trim_end_matches('/').rsplit('/').next().unwrap_or("data").trim_start_matches('.');
+                let volume: String = format!("{name}-{segment}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+                finding("slow-bind", name, Severity::Note, &[name], format!("{} on a Windows folder will be slow", m.target)).explain(
+                    format!(
+                        "{name} mounts {listed} from Windows. Each file access crosses from {engine}'s Linux VM into Windows, which is slow for folders with many small files or constant writes."
+                    ),
+                    format!("Keep {} in a named volume inside the engine, and bind only the code you edit.", m.target),
+                    Some(format!("services:\n  {name}:\n    volumes:\n      - {volume}:{}\nvolumes:\n  {volume}: {{}}", m.target)),
+                )
+            }
+            None => finding("windows-bind", name, Severity::Note, &[name], format!("{name}'s folders cross into the engine's VM")).explain(
+                format!("{name} mounts {listed} from Windows. That's fine for code and config you edit, but heavy I/O (dependencies, databases, build output) is much slower than in a named volume."),
+                "If one of these folders fills up with installed packages or data, move it to a named volume.".into(),
+                None,
+            ),
+        };
+        out.push(note);
+    }
+}
+
+/// Whether two host addresses can both hold the same port.
+fn overlaps(a: Option<&str>, b: Option<&str>) -> bool {
+    let wild = |ip: Option<&str>| matches!(ip, None | Some("" | "0.0.0.0" | "::"));
+    wild(a) || wild(b) || a == b
+}
+
+fn ports(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let declared: BTreeSet<u16> = project.services.iter().flat_map(|s| s.ports.iter().filter_map(|p| p.host)).collect();
+    let free_after = |port: u16| (port.saturating_add(1)..=u16::MAX).find(|p| !declared.contains(p) && !facts.ports_in_use.contains_key(p)).unwrap_or(port);
+    let snippet = |container: u16, host: u16| format!("ports:\n  - \"{host}:{container}\"");
+
+    let mut by_port: BTreeMap<(u16, &str), Vec<(&Service, &compose::Port)>> = BTreeMap::new();
+    for s in &project.services {
+        for p in &s.ports {
+            if let Some(host) = p.host {
+                by_port.entry((host, p.protocol.as_str())).or_default().push((s, p));
+            }
+        }
+    }
+    for ((port, protocol), users) in &by_port {
+        let clash = users.iter().enumerate().find_map(|(i, a)| users[i + 1..].iter().find(|b| overlaps(a.1.host_ip.as_deref(), b.1.host_ip.as_deref())).map(|b| (a, b)));
+        if let Some(((first, _), (second, p))) = clash {
+            let title = if first.name == second.name {
+                format!("{} publishes port {port} twice", first.name)
+            } else {
+                format!("{} and {} both publish port {port}", first.name, second.name)
+            };
+            let free = free_after(*port);
+            out.push(finding("port-twice", &format!("{port}/{protocol}"), Severity::Problem, &[&first.name, &second.name], title).explain(
+                format!("A host port can belong to one container at a time, so {} can't start.", second.name),
+                format!("Publish {} on another port, like {free}.", second.name),
+                Some(snippet(p.container, free)),
+            ));
+        }
+        if *protocol != "tcp" {
+            continue;
+        }
+        if let Some(holder) = facts.ports_in_use.get(port) {
+            let (s, p) = users[0];
+            let free = free_after(*port);
+            let (detail, fix) = match holder {
+                Some(c) => (
+                    format!("{} publishes {port}, but the container {c} already holds it, so {} can't start.", s.name, s.name),
+                    format!("Stop {c}, or publish {} on another port, like {free}.", s.name),
+                ),
+                None => (
+                    format!("{} publishes {port}, but something on this PC is already listening there, so {} can't start.", s.name, s.name),
+                    format!("Close the program using it (netstat -ano | findstr :{port} shows its process ID), or publish {} on another port, like {free}.", s.name),
+                ),
+            };
+            out.push(finding("port-in-use", &port.to_string(), Severity::Problem, &[&s.name], format!("Port {port} is already in use")).explain(detail, fix, Some(snippet(p.container, free))));
+        }
+    }
+}
+
+fn health_gates(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let roles = roles(project);
+    for s in &project.services {
+        for d in &s.depends_on {
+            let Some(dep) = project.service(&d.service) else { continue };
+            let own = dep.healthcheck.as_ref();
+            let disabled = own.is_some_and(|h| h.disable);
+            let image = facts.images.get(&project.image(dep)).map(|i| i.healthcheck);
+            let checked = !disabled && (own.is_some() || image == Some(true));
+            let key = format!("{}:{}", s.name, dep.name);
+            if d.condition == "service_started" && checked && roles.get(&dep.name).is_none_or(|r| r.0 == Role::Main) {
+                out.push(finding("start-before-ready", &key, Severity::Warning, &[&s.name, &dep.name], format!("{} may start before {} is ready", s.name, dep.name)).explain(
+                    format!(
+                        "{} waits only for {} to start, but {} has a health check. Until it passes, {} may refuse connections, so {} can fail on its first tries.",
+                        s.name, dep.name, dep.name, dep.name, s.name
+                    ),
+                    format!("Make {} wait until {} is healthy.", s.name, dep.name),
+                    Some(format!("depends_on:\n  {}:\n    condition: service_healthy", dep.name)),
+                ));
+            } else if d.condition == "service_healthy" && (disabled || (own.is_none() && image == Some(false))) {
+                out.push(finding("no-health-check", &key, Severity::Problem, &[&s.name, &dep.name], format!("{} has no health check to wait for", dep.name)).explain(
+                    format!(
+                        "{} waits for {} to be healthy, but {}, so it never reports healthy and {} never starts.",
+                        s.name,
+                        dep.name,
+                        if disabled { "its health check is turned off".to_string() } else { format!("neither the compose file nor {}'s image defines a health check", dep.name) },
+                        s.name
+                    ),
+                    format!("Give {} a health check, or have {} wait only for it to start.", dep.name, s.name),
+                    Some(format!("depends_on:\n  {}:\n    condition: service_started", dep.name)),
+                ));
+            }
+        }
+    }
+}
+
+fn platforms(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let engine = facts.engine.display_name();
+    let arch = facts.engine_arch.as_str();
+    let mut seen = BTreeSet::new();
+    for s in &project.services {
+        let image = project.image(s);
+        if let Some(found) = facts.images.get(&image).and_then(|i| i.arch.as_deref()).map(oci_arch)
+            && found != arch
+            && seen.insert(image.clone())
+        {
+            out.push(finding("image-platform", &image, Severity::Warning, &[&s.name], format!("{}'s image is built for {found}", s.name)).explain(
+                format!("{engine} runs {arch} containers, and {image} is {found}. It fails with “exec format error” unless the engine emulates {found}."),
+                format!("Pull or build an {arch} variant of {image}; most official images include one."),
+                None,
+            ));
+        }
+        if let Some(wanted) = s.extras.platform.as_deref()
+            && let Some(want) = wanted.split('/').nth(1).map(oci_arch)
+            && want != arch
+        {
+            out.push(finding("platform-setting", &s.name, Severity::Warning, &[&s.name], format!("{} asks for {wanted}", s.name)).explain(
+                format!("Quayside doesn't pass platform: to {engine}, which runs {arch} containers, so {} gets the {arch} image if there is one, or fails to run.", s.name),
+                format!("Remove platform: to use the {arch} image, or switch to an engine that emulates {want}."),
+                None,
+            ));
+        }
+    }
+}
+
+fn references(project: &Project, out: &mut Vec<Finding>) {
+    for s in &project.services {
+        for (what, used, defined, read) in [("secret", &s.extras.secrets, &project.secrets, "/run/secrets/"), ("config", &s.extras.configs, &project.configs, "/")] {
+            for name in used.iter().filter(|n| !defined.contains(n)) {
+                out.push(finding("undefined-reference", &format!("{}:{what}:{name}", s.name), Severity::Warning, &[&s.name], format!("{} uses the {what} {name}, which isn't defined", s.name)).explain(
+                    format!(
+                        "docker compose refuses a file like this. Quayside doesn't apply {what}s yet, so here {} starts without it, and anything reading {read}{name} won't find it.",
+                        s.name
+                    ),
+                    format!("Define it under the top-level {what}s: section."),
+                    Some(format!("{what}s:\n  {name}:\n    file: ./{name}.txt")),
+                ));
+            }
+        }
+    }
+}
+
+fn externals(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let cli = cli_name(facts.engine);
+    if let Some(existing) = &facts.networks {
+        for n in project.networks.iter().filter(|n| n.external && !existing.contains(&n.name)) {
+            let users: Vec<&str> = project.services.iter().filter(|s| s.networks.iter().any(|sn| sn.key == n.key)).map(|s| s.name.as_str()).collect();
+            if users.is_empty() {
+                continue;
+            }
+            out.push(finding("missing-external-network", &n.name, Severity::Problem, &users, format!("The external network {} doesn't exist", n.name)).explain(
+                format!("It's marked external, so Quayside doesn't create it, and {} can't join it.", who(&users)),
+                "Create it first.".into(),
+                Some(format!("{cli} network create {}", n.name)),
+            ));
+        }
+    }
+    if let Some(existing) = &facts.volumes {
+        for v in project.volumes.iter().filter(|v| v.external && !existing.contains(&v.name)) {
+            let users: Vec<&str> = project
+                .services
+                .iter()
+                .filter(|s| s.mounts.iter().any(|m| m.kind == MountKind::Volume && m.source.as_deref() == Some(v.key.as_str())))
+                .map(|s| s.name.as_str())
+                .collect();
+            out.push(finding("missing-external-volume", &v.name, Severity::Problem, &users, format!("The external volume {} doesn't exist", v.name)).explain(
+                format!("It's marked external, so Quayside doesn't create it, and {} can't mount it.", who(&users)),
+                "Create it first, or restore it from a backup.".into(),
+                Some(format!("{cli} volume create {}", v.name)),
+            ));
+        }
+    }
+}
+
+// ───────────── Gathering ─────────────
+
+fn path_facts(path: &str) -> PathFacts {
+    match std::fs::metadata(path) {
+        Ok(meta) => PathFacts {
+            exists: true,
+            is_dir: meta.is_dir(),
+            empty: meta.is_dir() && std::fs::read_dir(path).map(|mut d| d.next().is_none()).unwrap_or(false),
+        },
+        Err(_) => PathFacts::default(),
+    }
+}
+
+/// Images on the engine, by reference: architecture and whether they bring a health check.
+fn image_facts(json: &str) -> HashMap<String, ImageFacts> {
+    let items = match serde_json::from_str::<Value>(json.trim()) {
+        Ok(Value::Array(items)) => items,
+        Ok(other) => vec![other],
+        Err(_) => Vec::new(),
+    };
+    let mut out = HashMap::new();
+    for i in &items {
+        let test = i.pointer("/Config/Healthcheck/Test").and_then(Value::as_array);
+        let facts = ImageFacts {
+            arch: i.get("Architecture").and_then(Value::as_str).filter(|a| !a.is_empty()).map(str::to_string),
+            healthcheck: test.is_some_and(|t| !t.is_empty() && t[0].as_str() != Some("NONE")),
+        };
+        for tag in i.get("RepoTags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            out.insert(image_key(tag), facts.clone());
+        }
+    }
+    out
+}
+
+/// Reads what the checks need from this PC and the engine. Anything that can't be read is left
+/// out, so its checks stay quiet rather than guess.
+pub async fn gather(backend: &Backend, project: &Project) -> Facts {
+    let mut facts = Facts::new(backend.kind);
+    for m in project.services.iter().flat_map(|s| &s.mounts).filter(|m| m.kind == MountKind::Bind) {
+        if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute()) {
+            facts.paths.insert(src.to_string(), path_facts(src));
+        }
+    }
+
+    let (containers, networks, volumes) = tokio::join!(backend.containers(), backend.networks(), backend.volumes());
+    facts.networks = networks.ok().map(|n| n.into_iter().map(|n| n.name).collect());
+    facts.volumes = volumes.ok().map(|v| v.into_iter().map(|v| v.name).collect());
+    let containers = containers.unwrap_or_default();
+    let running = containers.iter().filter(|c| c.state == ContainerState::Running);
+    let own: BTreeSet<u16> = running.clone().filter(|c| c.compose_project.as_deref() == Some(&project.name)).flat_map(|c| c.ports.iter().filter_map(|p| p.host_port)).collect();
+    for c in running.filter(|c| c.compose_project.as_deref() != Some(&project.name)) {
+        for port in c.ports.iter().filter_map(|p| p.host_port) {
+            facts.ports_in_use.insert(port, Some(c.name.clone()));
+        }
+    }
+    let candidates: Vec<u16> = project
+        .services
+        .iter()
+        .flat_map(|s| s.ports.iter().filter(|p| p.protocol == "tcp").filter_map(|p| p.host))
+        .filter(|p| !own.contains(p) && !facts.ports_in_use.contains_key(p))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(32)
+        .collect();
+    if !candidates.is_empty() {
+        let busy: Vec<u16> = tauri::async_runtime::spawn_blocking(move || {
+            candidates.into_iter().filter(|p| TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], *p)), Duration::from_millis(150)).is_ok()).collect()
+        })
+        .await
+        .unwrap_or_default();
+        facts.ports_in_use.extend(busy.into_iter().map(|p| (p, None)));
+    }
+
+    let refs: BTreeSet<String> = project.services.iter().map(|s| project.image(s)).collect();
+    let mut args: Vec<String> = if backend.kind == EngineKind::Podman { vec!["image".into(), "inspect".into()] } else { vec!["inspect".into(), "--type".into(), "image".into()] };
+    args.extend(refs.iter().filter(|r| !r.starts_with('-')).cloned());
+    // Missing images make the command fail, but it still prints the ones it found.
+    if let Ok(out) = cli::capture(&backend.exe, &backend.argv(args), QUERY_TIMEOUT).await {
+        let known = image_facts(&out.stdout);
+        for r in refs {
+            if let Some(f) = known.get(&image_key(&r)) {
+                facts.images.insert(r, f.clone());
+            }
+        }
+    }
+    facts
+}
+
+/// Loads the file leniently, gathers facts and runs every check.
+pub async fn run(backend: &Backend, file: &Path) -> Preflight {
+    let findings = match compose::load_lenient(file) {
+        Ok((project, issues)) => {
+            let facts = gather(backend, &project).await;
+            check(&project, &issues, &facts)
+        }
+        Err(e) => vec![unreadable(&e.to_string())],
+    };
+    Preflight { findings, checked_ms: crate::engine::build::now_ms() }
+}
+
+/// Checks an app's compose file against this PC and the engine before it starts.
+#[tauri::command]
+pub async fn app_preflight(state: State<'_, AppState>, engine: EngineKind, file: String) -> EngineResult<Preflight> {
+    let backend = state.backend_for(engine)?;
+    Ok(run(&backend, Path::new(&file)).await)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lenient(yaml: &str, vars: &[(&str, &str)]) -> (Project, Vec<Issue>) {
+        let vars = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        compose::parse_lenient(yaml, Path::new(r"C:\shop\compose.yaml"), Path::new(r"C:\shop"), &vars).unwrap()
+    }
+
+    fn kinds(f: &[Finding]) -> Vec<&str> {
+        f.iter().map(|f| f.kind).collect()
+    }
+
+    fn facts() -> Facts {
+        let mut f = Facts::new(EngineKind::Wslc);
+        f.engine_arch = "amd64".into();
+        f
+    }
+
+    fn run_checks(yaml: &str, vars: &[(&str, &str)], facts: &Facts) -> Vec<Finding> {
+        let (p, issues) = lenient(yaml, vars);
+        check(&p, &issues, facts)
+    }
+
+    #[test]
+    fn required_and_unset_variables() {
+        let f = run_checks(
+            "services:\n  db:\n    image: postgres\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:?set a password}\n      API: ${API_KEY}\n      MODE: ${MODE:-dev}\n",
+            &[],
+            &facts(),
+        );
+        assert_eq!(kinds(&f), ["missing-variable", "unset-variable"]);
+        assert_eq!(f[0].severity, Severity::Problem);
+        assert!(f[0].detail.contains("db requires it (“set a password”)"));
+        assert_eq!(f[0].snippet.as_deref(), Some("DB_PASSWORD="));
+        assert_eq!(f[1].title, "API_KEY isn't set, so it's empty");
+        // Strict parsing still refuses the required one.
+        assert!(compose::parse("services:\n  db:\n    image: x\n    environment: [\"A=${A:?}\"]\n", Path::new("c.yaml"), Path::new("."), &HashMap::new()).is_err());
+    }
+
+    #[test]
+    fn missing_env_files_and_undefined_names() {
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    env_file: ./missing.env\n    networks: [back]\n    volumes: [\"cache:/cache\"]\n    depends_on: [tools]\n  tools:\n    image: alpine\n    profiles: [debug]\n",
+            &[],
+            &facts(),
+        );
+        let mut k = kinds(&f);
+        k.sort();
+        assert_eq!(k, ["missing-env-file", "undefined-network", "undefined-volume", "unknown-dependency"]);
+        let env = f.iter().find(|f| f.kind == "missing-env-file").unwrap();
+        assert!(env.detail.starts_with("./missing.env doesn't exist"));
+        assert!(env.snippet.as_deref().unwrap().contains("required: false"));
+        assert!(f.iter().find(|f| f.kind == "unknown-dependency").unwrap().detail.contains("profile"));
+    }
+
+    #[test]
+    fn bind_sources() {
+        let mut facts = facts();
+        facts.paths.insert(r"C:\shop\nginx.conf".into(), PathFacts::default());
+        facts.paths.insert(r"C:\shop\data".into(), PathFacts::default());
+        facts.paths.insert(r"C:\shop\site.conf".into(), PathFacts { exists: true, is_dir: true, empty: true });
+        facts.paths.insert(r"C:\shop\src".into(), PathFacts { exists: true, is_dir: true, empty: false });
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    volumes:\n      - ./nginx.conf:/etc/nginx/nginx.conf:ro\n      - ./data:/data\n      - ./site.conf:/etc/nginx/conf.d/site.conf:ro\n      - ./src:/app\n      - ./src/node_modules:/app/node_modules\n      - /var/run/docker.sock:/var/run/docker.sock\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["missing-file-source", "folder-instead-of-file", "missing-folder-source", "windows-bind"]);
+        assert!(f[0].detail.contains("creates an empty folder"));
+        assert_eq!(f[2].severity, Severity::Warning);
+
+        // node_modules on a Windows folder is called out as slow, with a named volume to copy.
+        facts.paths.insert(r"C:\shop\src\node_modules".into(), PathFacts { exists: true, is_dir: true, empty: false });
+        let f = run_checks("services:\n  web:\n    image: node\n    volumes: [\"./src:/app\", \"./src/node_modules:/app/node_modules\"]\n", &[], &facts);
+        assert_eq!(kinds(&f), ["slow-bind"]);
+        assert!(f[0].snippet.as_deref().unwrap().contains("web-node_modules:/app/node_modules"));
+
+        // Podman refuses missing folders outright.
+        facts.engine = EngineKind::Podman;
+        let f = run_checks("services:\n  web:\n    image: nginx\n    volumes: [\"./data:/data:ro\"]\n", &[], &facts);
+        assert_eq!((f[0].kind, f[0].severity), ("missing-folder-source", Severity::Problem));
+    }
+
+    #[test]
+    fn port_conflicts() {
+        let mut facts = facts();
+        facts.ports_in_use.insert(18081, Some("storefront-web-1".into()));
+        facts.ports_in_use.insert(5432, None);
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    ports: [\"8080:80\", \"18081:80\"]\n  admin:\n    image: nginx\n    ports: [\"8080:80\"]\n  db:\n    image: postgres\n    ports: [\"127.0.0.1:5432:5432\"]\n  dns:\n    image: coredns\n    ports: [\"127.0.0.1:53:53/udp\", \"127.0.0.2:53:53/udp\"]\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["port-in-use", "port-in-use", "port-twice"]);
+        assert!(f.iter().any(|f| f.detail.contains("the container storefront-web-1 already holds it")));
+        assert!(f.iter().any(|f| f.detail.contains("something on this PC")));
+        let twice = &f[2];
+        assert_eq!(twice.title, "web and admin both publish port 8080");
+        assert_eq!(twice.snippet.as_deref(), Some("ports:\n  - \"8081:80\""));
+    }
+
+    #[test]
+    fn health_gated_dependencies() {
+        let mut facts = facts();
+        facts.images.insert("redis".into(), ImageFacts { arch: Some("amd64".into()), healthcheck: false });
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    depends_on: [db]\n  api:\n    image: api\n    depends_on: { cache: { condition: service_healthy } }\n  db:\n    image: postgres\n    healthcheck: { test: [\"CMD\", \"pg_isready\"] }\n  cache:\n    image: redis\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["no-health-check", "start-before-ready"]);
+        assert!(f[1].snippet.as_deref().unwrap().contains("condition: service_healthy"));
+        assert_eq!(f[1].containers, ["web", "db"]);
+    }
+
+    #[test]
+    fn platforms_and_references() {
+        let mut facts = facts();
+        facts.images.insert("arm/thing".into(), ImageFacts { arch: Some("arm64".into()), healthcheck: false });
+        let f = run_checks(
+            "services:\n  a:\n    image: arm/thing\n    secrets: [db_password]\n    configs: [{ source: site }]\n  b:\n    image: x\n    platform: linux/arm64\nsecrets:\n  other: { file: ./o.txt }\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["undefined-reference", "undefined-reference", "image-platform", "platform-setting"]);
+        assert!(f[2].detail.contains("exec format error"));
+    }
+
+    #[test]
+    fn external_resources_and_invalid_sidecars() {
+        let mut facts = facts();
+        facts.networks = Some(BTreeSet::new());
+        facts.volumes = Some(BTreeSet::from(["kept".to_string()]));
+        let f = run_checks(
+            "services:\n  web:\n    image: nginx\n    networks: [shared]\n    volumes: [\"kept:/k\", \"gone:/g\"]\n  proxy:\n    image: envoy\n    network_mode: service:web\n    ports: [\"9901:9901\"]\nnetworks:\n  shared: { external: true }\nvolumes:\n  kept: { external: true }\n  gone: { external: true }\n",
+            &[],
+            &facts,
+        );
+        assert_eq!(kinds(&f), ["missing-external-network", "missing-external-volume", "invalid"]);
+        assert_eq!(f[0].snippet.as_deref(), Some("wslc network create shared"));
+        assert!(f[2].detail.contains("can't publish ports"));
+    }
+
+    #[test]
+    fn reads_image_facts() {
+        let facts = image_facts(r#"[{"RepoTags":["postgres:17-alpine"],"Architecture":"amd64","Config":{"Healthcheck":{"Test":["CMD-SHELL","pg_isready"]}}},{"RepoTags":["docker.io/library/redis:8"],"Architecture":"arm64","Config":{"Healthcheck":{"Test":["NONE"]}}}]"#);
+        assert_eq!(facts[&image_key("postgres:17-alpine")], ImageFacts { arch: Some("amd64".into()), healthcheck: true });
+        assert_eq!(facts[&image_key("redis:8")], ImageFacts { arch: Some("arm64".into()), healthcheck: false });
+    }
+
+    #[test]
+    fn file_shapes() {
+        assert!(looks_like_file("/etc/nginx/nginx.conf"));
+        assert!(looks_like_file(r"C:\app\appsettings.json"));
+        assert!(!looks_like_file("/var/lib/postgresql/data"));
+        assert!(!looks_like_file("/home/app/.config"));
+        assert!(!looks_like_file("/opt/v1.2"));
+        assert!(is_windows_path(r"C:\src") && !is_windows_path("/var/run"));
+    }
+}

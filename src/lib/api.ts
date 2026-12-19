@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
-import type { NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
+import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
 export type EngineKind = "wslc" | "docker" | "podman";
 
@@ -246,7 +246,10 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("image_build", { engine, spec, jobId, onProgress: channel });
   },
-  apps: (engine: EngineKind) => call<AppSummary[]>("apps_list", { engine }),
+  apps: (engine: EngineKind) => call<AppModel[]>("apps_list", { engine }),
+  appPreflight: (engine: EngineKind, file: string) => call<Preflight>("app_preflight", { engine, file }),
+  mounts: (engine: EngineKind, scope: MountScope) => call<{ sources: MountSource[] }>("mounts_view", { engine, scope }),
+  volumeSize: (engine: EngineKind, name: string) => call<number>("volume_size", { engine, name }),
   appOpen: (engine: EngineKind, path: string) => call<ComposeProject>("app_open", { engine, path }),
   appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
   appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
@@ -340,8 +343,26 @@ export const api = {
     return call<void>("volume_job", { engine, op, jobId, onOutput: channel });
   },
   listFiles: (engine: EngineKind, id: string, path: string) => call<FileEntry[]>("container_files", { engine, id, path }),
-  readFile: (engine: EngineKind, source: FileSource, path: string, limit: number) => call<ArrayBuffer>("file_read", { engine, source, path, limit }),
-  openFileExternally: (engine: EngineKind, source: FileSource, path: string) => call<void>("file_open_external", { engine, source, path }),
+  readFile: (engine: EngineKind, source: FileSource, path: string, limit: number) =>
+    source.kind === "layer"
+      ? call<ArrayBuffer>("layer_file_read", { diffId: source.diffId, path, limit })
+      : call<ArrayBuffer>("file_read", { engine, source, path, limit }),
+  openFileExternally: (engine: EngineKind, source: FileSource, path: string) =>
+    source.kind === "layer" ? call<void>("layer_file_open", { diffId: source.diffId, path }) : call<void>("file_open_external", { engine, source, path }),
+  layersCached: (imageId: string) => call<ImageLayers | null>("layers_cached", { imageId }),
+  layersLocal: (engine: EngineKind, imageId: string, reference: string, layers: number, jobId: string, onProgress: (p: LayersProgress) => void) => {
+    const channel = new Channel<LayersProgress>();
+    channel.onmessage = onProgress;
+    return call<ImageLayers>("layers_local", { engine, imageId, reference, layers, jobId, onProgress: channel });
+  },
+  layersRemote: (reference: string, platform: string | null) => call<ImageLayers>("layers_remote", { reference, platform }),
+  layersFetch: (reference: string, layers: { blob: string; diffId: string; size: number }[], jobId: string, onProgress: (p: LayersProgress) => void) => {
+    const channel = new Channel<LayersProgress>();
+    channel.onmessage = onProgress;
+    return call<void>("layers_fetch", { reference, layers, jobId, onProgress: channel });
+  },
+  layerTree: (chain: string[], layer: number, merged: boolean) => call<LayerTree>("layer_tree", { chain, layer, merged }),
+  layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
   copyTo: (engine: EngineKind, id: string, source: string, directory: string) => call<void>("container_copy_to", { engine, id, source, directory }),
@@ -491,25 +512,92 @@ export interface DropTarget {
   info: { stages: string[]; args: { key: string; value: string | null }[]; from_count: number };
 }
 
-export interface AppService {
-  name: string;
-  containerId: string | null;
-  containerName: string | null;
-  state: ContainerState | null;
-  health: Container["health"];
-  image: string | null;
-  ports: PortBinding[];
+export type AppRole = "main" | "init" | "sidecar";
+
+export interface AppMount {
+  kind: "bind" | "volume" | "tmpfs";
+  /** The host path for binds, the volume key for named volumes, none for anonymous volumes. */
+  source: string | null;
+  /** The engine's volume name, for named volumes. */
+  volume: string | null;
+  target: string;
+  readOnly: boolean;
 }
 
-/** A Compose app: from its containers' labels, from a compose file you opened, or both. */
-export interface AppSummary {
+/** One container of an app, with its role: main, init (runs once, first) or sidecar (shares a main's network). */
+export interface AppContainer {
   name: string;
+  role: AppRole;
+  sidecarOf: string | null;
+  containerId: string | null;
+  containerName: string | null;
+  image: string | null;
+  build: boolean;
+  state: ContainerState | null;
+  health: Container["health"];
+  healthcheck: boolean;
+  exitCode: number | null;
+  ports: PortBinding[];
+  networks: string[];
+  mounts: AppMount[];
+}
+
+export interface AppWorkload {
+  name: string;
+  replicas: number;
+  containers: AppContainer[];
+}
+
+export type AppPhase = "notStarted" | "starting" | "up" | "partial" | "stopped" | "unhealthy" | "failed" | "missing";
+
+export interface AppEdge {
+  from: string;
+  to: string;
+  kind: "dependsOn" | "sharesNetwork" | "network" | "volume";
+  condition: string | null;
+}
+
+/** An app in the provider-neutral model (docs/app-model.md); Compose is the only provider so far. */
+export interface AppModel {
+  name: string;
+  provider: "compose";
   file: string | null;
   dir: string | null;
-  services: AppService[];
+  workloads: AppWorkload[];
+  networks: { key: string; name: string; external: boolean; internal: boolean }[];
+  volumes: { key: string; name: string; external: boolean }[];
+  endpoints: { workload: string; hostIp: string | null; hostPort: number; containerPort: number; protocol: string }[];
+  edges: AppEdge[];
+  status: { phase: AppPhase; longRunning: number; longRunningUp: number; inits: number; initsDone: number; detail: string | null };
   running: number;
   openedMs: number | null;
   missing: boolean;
+}
+
+export interface Preflight {
+  findings: NetFinding[];
+  checkedMs: number;
+}
+
+export type MountScope = { kind: "container"; id: string } | { kind: "app"; name: string; file: string | null };
+
+export interface MountUser {
+  containerId: string | null;
+  container: string | null;
+  project: string | null;
+  service: string | null;
+  running: boolean;
+  target: string;
+  readOnly: boolean;
+  inScope: boolean;
+}
+
+export interface MountSource {
+  key: string;
+  kind: "bind" | "volume" | "anonymous" | "tmpfs";
+  source: string | null;
+  host: { exists: boolean; isDir: boolean; empty: boolean } | null;
+  users: MountUser[];
 }
 
 export type AppAction = "up" | "down" | "stop" | "start" | "restart" | "pull" | "build";
@@ -531,6 +619,7 @@ export interface ComposeService {
   dependsOn: { service: string; condition: string }[];
   environment: [string, string][];
   healthcheck: { disable: boolean; test: string | null } | null;
+  networkMode: string | null;
 }
 
 export interface ComposeProject {
@@ -620,8 +709,54 @@ export interface FileEntry {
   mode: string;
 }
 
-/** Where a file lives: inside a container, or inside a volume. */
-export type FileSource = { kind: "container"; id: string } | { kind: "volume"; name: string };
+/** Where a file lives: inside a container, a volume, or an image layer (by its diff_id). */
+export type FileSource = { kind: "container"; id: string } | { kind: "volume"; name: string } | { kind: "layer"; diffId: string };
+
+export interface LayerInfo {
+  diffId: string;
+  /** Uncompressed size for local images; the compressed download for remote ones. */
+  size: number;
+  blob: string | null;
+  mediaType: string | null;
+  /** Its files can be browsed now. */
+  ready: boolean;
+}
+
+export interface LayerStep {
+  instruction: string;
+  created: string | null;
+  /** The layer this step made, or null for config-only steps like ENV or CMD. */
+  layer: number | null;
+}
+
+export interface ImageLayers {
+  reference: string;
+  digest: string | null;
+  platform: string | null;
+  platforms: string[];
+  layers: LayerInfo[];
+  steps: LayerStep[];
+  remote: boolean;
+}
+
+export interface LayersProgress {
+  phase: "exporting" | "downloading" | "reading";
+  done: number;
+  total: number;
+  bytes: number;
+  size: number | null;
+  ready: string[];
+}
+
+/** `[name, parent, kind, change, size, mode, uid, gid, mtime, link, layer]`; see layers/tree.rs. */
+export type LayerNode = [string, number, number, number, number, number, number, number, number, string, number];
+
+export interface LayerTree {
+  nodes: LayerNode[];
+  /** False when earlier layers aren't read, so added and modified can't be told apart yet. */
+  baseline: boolean;
+  totals: { added: number; modified: number; removed: number; addedBytes: number; modifiedBytes: number; removedBytes: number; files: number; bytes: number };
+}
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
 

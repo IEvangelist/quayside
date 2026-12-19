@@ -1,5 +1,6 @@
 mod chrome;
 mod apps;
+mod appmodel;
 mod builds;
 mod security;
 mod commands;
@@ -7,9 +8,12 @@ mod crash;
 pub mod engine;
 mod http;
 mod hub;
+mod layers;
 mod locks;
 mod netdiag;
+mod mounts;
 mod persist;
+mod preflight;
 mod pty;
 mod state;
 mod streams;
@@ -95,6 +99,14 @@ pub fn run() {
             hub::image_tags,
             hub::repository_info,
             hub::ghcr_browse,
+            layers::layers_cached,
+            layers::layers_local,
+            layers::layers_remote,
+            layers::layers_fetch,
+            layers::layer_tree,
+            layers::layer_file_read,
+            layers::layer_file_save,
+            layers::layer_file_open,
             telemetry::diagnostics_calls,
             telemetry::diagnostics_export,
             telemetry::diagnostics_clear_logs,
@@ -143,6 +155,9 @@ pub fn run() {
             commands::network_disconnect,
             netdiag::netdiag_overview,
             netdiag::netdiag_trace,
+            preflight::app_preflight,
+            mounts::mounts_view,
+            mounts::volume_size,
             commands::volume_files,
             commands::volume_copy_from,
             commands::volume_copy_to,

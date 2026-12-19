@@ -71,6 +71,11 @@ pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
         .collect()
 }
 
+/// `du -sk` output, `1234\t/volume`, in bytes.
+fn parse_du(out: &str) -> Option<u64> {
+    out.lines().rev().find_map(|l| l.split_whitespace().next()?.parse::<u64>().ok()).map(|k| k * 1024)
+}
+
 /// Splits a Windows file path into its folder (mounted into the helper) and a safe file name.
 fn split_host_file(path: &str) -> EngineResult<(String, String)> {
     let path = operand(path, "file")?;
@@ -185,6 +190,14 @@ impl Backend {
         self.run(self.helper_run(&[format!("{volume}:/volume")], &image, &["rm", "-rf", "--", &target]), ACTION_TIMEOUT).await.map(drop)
     }
 
+    /// The bytes a volume holds, counted with `du` through a read-only helper.
+    pub async fn volume_size(&self, volume: &str) -> EngineResult<u64> {
+        let volume = operand(volume, "volume")?;
+        let image = self.helper_image().await?;
+        let out = self.run(self.helper_run(&[format!("{volume}:/volume:ro")], &image, &["du", "-sk", "/volume"]), ACTION_TIMEOUT).await?;
+        parse_du(&out).ok_or_else(|| EngineError::Command { message: "Quayside couldn't read the volume's size.".into(), detail: Some(out) })
+    }
+
     pub async fn volume_users(&self, volume: &str) -> EngineResult<Vec<VolumeUser>> {
         let volume = operand(volume, "volume")?;
         let ids: Vec<String> = self.containers().await?.into_iter().map(|c| c.id).collect();
@@ -254,6 +267,13 @@ mod tests {
         assert_eq!(users[0].name, "web");
         assert!(users[0].running);
         assert_eq!(users[0].destination, "/data");
+    }
+
+    #[test]
+    fn reads_du_output() {
+        assert_eq!(parse_du("2048\t/volume\n"), Some(2048 * 1024));
+        assert_eq!(parse_du("du: can't open 'x'\n0\t/volume"), Some(0));
+        assert_eq!(parse_du("nothing"), None);
     }
 
     #[test]

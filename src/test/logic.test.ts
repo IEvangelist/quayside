@@ -9,6 +9,8 @@ import type { PullProgress } from "../lib/api";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
+import { allRunning, appContainers, appLamp, layoutAppGraph, serviceLamp } from "../lib/apps";
+import type { AppContainer, AppModel } from "../lib/api";
 import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { appendLog, failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
@@ -450,5 +452,63 @@ describe("appendLog", () => {
   it("starts over when the log was replaced", () => {
     const log = appendLog({ text: "old\n", dropped: 3, next: 100 }, { text: "new\n", next: 4 });
     expect(log).toEqual({ text: "new\n", dropped: 0, next: 4 });
+  });
+});
+
+describe("app roles", () => {
+  const c = (name: string, extra: Partial<AppContainer> = {}): AppContainer => ({
+    name,
+    role: "main",
+    sidecarOf: null,
+    containerId: `id-${name}`,
+    containerName: `shop-${name}-1`,
+    image: "img",
+    build: false,
+    state: "running",
+    health: null,
+    healthcheck: false,
+    exitCode: null,
+    ports: [],
+    networks: [],
+    mounts: [],
+    ...extra,
+  });
+  const app = (containers: AppContainer[], edges: AppModel["edges"] = []): Pick<AppModel, "workloads" | "edges"> => ({
+    workloads: containers.map((x) => ({ name: x.name, replicas: 1, containers: [x] })),
+    edges,
+  });
+
+  it("reads init containers by how they finished", () => {
+    expect(serviceLamp(c("migrate", { role: "init", state: "exited", exitCode: 0 })).label).toBe("Completed");
+    expect(serviceLamp(c("migrate", { role: "init", state: "exited", exitCode: 3 }))).toMatchObject({ tone: "danger", label: "Failed (exit 3)" });
+    expect(serviceLamp(c("migrate", { role: "init", state: "running" })).label).toBe("Running");
+    expect(serviceLamp(c("web", { state: "exited", exitCode: 0 })).label).toBe("Exited");
+    expect(serviceLamp(c("web", { state: null })).label).toBe("Not started");
+  });
+
+  it("counts an app as up from its status, not its running containers", () => {
+    const status = { phase: "partial" as const, longRunning: 3, longRunningUp: 2, inits: 1, initsDone: 1, detail: null };
+    expect(appLamp({ status }).label).toBe("2 of 3 running");
+    expect(appLamp({ status: { ...status, phase: "up" } }).label).toBe("Running");
+    expect(appLamp({ status: { ...status, phase: "failed" } }).tone).toBe("danger");
+    // A finished init container doesn't keep Stop from being offered.
+    expect(allRunning(app([c("web"), c("migrate", { role: "init", state: "exited", exitCode: 0 })]))).toBe(true);
+    expect(allRunning(app([c("web"), c("db", { state: "exited" })]))).toBe(false);
+  });
+
+  it("lists and draws sidecars with their main, and init steps first", () => {
+    const a = app(
+      [c("web"), c("proxy", { role: "sidecar", sidecarOf: "web" }), c("migrate", { role: "init", state: "exited", exitCode: 0 }), c("api")],
+      [{ from: "migrate", to: "web", kind: "dependsOn", condition: "service_completed_successfully" }],
+    );
+    expect(appContainers(a).map((x) => x.name)).toEqual(["api", "migrate", "web", "proxy"]);
+    const g = layoutAppGraph(a);
+    const web = g.pos.get("web")!;
+    const proxy = g.pos.get("proxy")!;
+    expect(g.pos.get("migrate")!.x).toBeLessThan(web.x);
+    expect(proxy.x).toBeGreaterThan(web.x);
+    expect(proxy.y).toBeGreaterThan(web.y + web.h);
+    expect(g.sidecars).toEqual([{ main: "web", side: "proxy" }]);
+    expect(g.height).toBeGreaterThanOrEqual(proxy.y + proxy.h);
   });
 });

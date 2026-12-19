@@ -53,7 +53,7 @@ async fn inspect_json(backend: &Backend, args: Vec<String>) -> String {
 }
 
 /// `node:22-alpine`, `docker.io/library/node:22-alpine` and `node` (= `:latest`) are one image.
-fn image_key(reference: &str) -> String {
+pub(crate) fn image_key(reference: &str) -> String {
     let r = reference.trim_start_matches("docker.io/").trim_start_matches("library/");
     let last = r.rsplit('/').next().unwrap_or(r);
     if last.contains(':') || r.contains('@') { r.to_string() } else { format!("{r}:latest") }

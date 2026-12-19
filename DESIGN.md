@@ -279,7 +279,7 @@ Every data table sizes its columns from what's in them (`useColumnLayout` in `li
 
 ### Graphs
 Graphs appear only where they explain something a table can't, each beside the table that says the same thing in text. No graph library: absolutely positioned HTML nodes (real links, so Tab and Enter work) over an SVG edge layer, on a faint dot grid.
-- **App graph** (an app's default tab; Services is the table): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes and colored network dots, with a legend.
+- **App graph** (an app's default tab; Services is the table): columns by dependency depth; edges point from a service to what waits on it, dashed in the accent and labeled when gated ("when healthy"). Nodes show status, image, published ports, volumes, bind-mounted folders and colored network dots, with a legend. Init steps have a dashed border, an Init tag and their outcome written out (Completed, Failed (exit 3), Running), and sit left of what waits on them. Sidecars hang under their main, indented on a dotted bracket, as compact nodes with a Sidecar tag.
 - **Network map** (Networks, default view; List is the table): networks on the left, containers on the right ordered to minimize crossings. Containers on more than one network are marked "Bridges N".
 - Hovering or focusing a node dims everything it isn't connected to; Highlight Connections in its menu pins that until Esc or a click on empty canvas.
 - **Frame** (GraphFrame): fills the space the page leaves and fits the graph to it, never past 150%. Ctrl+wheel or pinch zooms at the pointer; the wheel or a drag on empty canvas pans; + − 0 1 zoom, fit and reset; arrows pan when the canvas has focus; double-click empty canvas to fit. Legend floats top left, toolbar (zoom, fit, export) top right.
@@ -318,6 +318,14 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - An open file's header is one 26px row: icon and name, the view toggle, Copy/Download/Open, and a boxed pager (`‹ │ 3 of 9 │ ›`). Facts live in an editor-style footer: type, lines (as shown) or image size on the left; access, size and modified on the right.
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
+### Image Layers
+An image's Layers tab, and Browse Files on an Explore tag, look inside an image without running or pulling it (`LayerBrowser`).
+- **Left, the build:** every step in order, base first. Steps that made a layer show their number, the instruction with its keyword set apart (as on Builds), a short digest and a size bar; config-only steps (ENV, CMD) sit between them, muted and unselectable, tagged "No files". Arrow keys move the selection.
+- **Right, the files:** This Layer (its own changes) or Everything Up to Here (the merged filesystem), a path filter and Name or Size order, over a virtualized tree (role `tree`, arrows, Home/End, Page keys, Left/Right to fold) that stays smooth at 50,000 files. Folders remember being open by path, so they stay open as you move between layers. Small single-layer views open fully expanded.
+- **Change marks** are a shape and a word on a tint: Added (plus, green), Modified (dot, amber), Removed (minus, red, name struck through). A totals line counts files and bytes, and what this layer changed.
+- **Files open in place** with the shared preview, like the file explorer: Back or Esc returns to the tree. Links offer Go to Target; removed files point to the layer that still carries them.
+- **Background by default:** reading a local image (through the engine's `save`) or downloading remote layers is an Activity job with "Reading layer 3 of 7 · 45 MB" progress and Cancel; layers become browsable one by one as they're read. Local images under 1 GB read on their own; remote layers under 64 MB download when opened, larger ones ask first, showing the size.
+
 ### Logs
 Container and app logs share one viewer (`Logs` in `components/LogViewer.tsx`) that reads each line before showing it. The engine side (`src-tauri/src/engine/logs.rs`) recognizes the format in the batching loop and sends structure, not text to re-parse.
 - **Formats:** JSON (pino, Bunyan, Serilog CLEF with its message template filled in, ECS, slog, zap, logrus, the .NET JSON console, OpenTelemetry, journald, or any JSON with a level or message), logfmt, syslog (RFC 5424, RFC 3164, sd-daemon `<3>` prefixes), and plain-text conventions: the .NET console logger (its header and indented message become one entry), Python logging, nginx, glog, Redis, PostgreSQL, Spring and bracketed or leading level words. A level word in the middle of a sentence never counts. The toolbar names what it found ("JSON · Serilog"), with every format in its tooltip.
@@ -328,17 +336,20 @@ Container and app logs share one viewer (`Logs` in `components/LogViewer.tsx`) t
 
 ### Apps
 A Compose project is an app. Apps come from Compose's container labels (so `docker compose` apps show up too) and from compose files opened in Quayside, which stay listed while stopped.
-- Quayside runs apps itself with the engine's own commands, so they work on WSL Containers, which has no `compose`. It covers the everyday subset: image or build, ports, environment and env_file, volumes, networks with aliases, depends_on with health conditions, healthcheck, restart, resource limits, `.env` interpolation and profiles (skipped). Anything else is listed on the app as a skipped setting, never silently dropped.
+- Quayside runs apps itself with the engine's own commands, so they work on WSL Containers, which has no `compose`. It covers the everyday subset: image or build, ports, environment and env_file, volumes, networks with aliases, `network_mode` (including `service:<name>` sidecars), depends_on with health conditions, healthcheck, restart, resource limits, `.env` interpolation and profiles (skipped). Anything else is listed on the app as a skipped setting, never silently dropped.
 - Containers, networks and volumes carry Compose's labels and names (`shop-web-1`, `shop_default`). Unchanged services are reused; a changed setting or a rebuilt image recreates the container.
 - The list shows a status lamp for the whole app and a dot per service. Opening an app shows its services, all logs merged in time order with a color per service, and its compose file.
 - Actions run as Activity jobs without opening the panel. While one runs, the status line shows the action and its latest step, and the controls wait.
 - Remove takes containers and networks; volumes keep their data unless removed explicitly. Drop a compose.yaml or folder on the Apps page to open it.
+- **Roles** come from the app model (docs/app-model.md): init steps (what others wait on to finish) and sidecars (sharing a main's network). Lists and lamps read them: an init step is Completed or Failed (exit N), not Exited, and gets a square dot; a sidecar follows its main in the Services table with "Shares web's network". The app lamp is Running once every main and sidecar runs and every init step completed; Init failed (red) names the step in the status line.
+- **Checks** (preflight): Start and Apply Changes check the app first. Problems open a confirmation listing them as findings (Cancel is focused; Start Anyway goes ahead); warnings and notes never block. The Checks tab shows the latest run with Check Again, and its label carries a red triangle and count while problems remain. Findings reuse network diagnostics' list: lamp and word, what it means, Fix:, and a snippet to copy.
+- **Storage** (apps and containers): a table of sources (a folder on this PC, a volume, an anonymous volume, or memory) with where each lands, who else mounts it, and flags for folders that are missing or empty. Folders open in Explorer, volumes open their page, and a volume's size is counted on request (Measure), since that reads every file.
 
 ### Explore
 Explore (sidebar footer) browses public registries in the page; the Pull dialog stays the quick path.
 - Tabs for Docker Hub, Quay, Microsoft and GitHub. The search box has focus on arrival; before you type, each registry shows popular repositories as cards. GitHub has no search, so it takes a user or organization and explains the `gh` scope it needs when it can't list packages.
 - Results are cards: name, official badge, two lines of description, stars and pulls. Stale results dim while a new search runs.
-- A repository page shows its publisher, stars, pulls and last update, whether it's already pulled, a link to the registry's page, the README rendered safely, and a Tags table (size, platforms, updated) with Pull, Run and Copy Reference.
+- A repository page shows its publisher, stars, pulls and last update, whether it's already pulled, a link to the registry's page, the README rendered safely, and a Tags table (size, platforms, updated) with Pull, Run, Browse Files and Copy Reference.
 
 ### Security
 Vulnerability scanning uses Trivy or Grype. Images are exported with the engine's own `save`, so scans work on every engine, including WSL Containers.

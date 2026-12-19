@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Boxes,
@@ -8,7 +7,6 @@ import {
   Folder,
   Hash,
   HardDrive,
-  Layers,
   Plug,
   RefreshCw,
   Scale,
@@ -29,13 +27,14 @@ import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/D
 import { JsonView } from "../components/Inspect";
 import { RunDialog } from "../components/RunDialog";
 import { useImageActions } from "../components/ImageActions";
+import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
 import { containerLamp, IdCode, Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows } from "../components/ui";
-import { api, supportOf, type Container, type Image } from "../lib/api";
+import { type Container, type Image } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useActiveKind, useEngine } from "../lib/engine";
+import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize, shortId } from "../lib/format";
-import { summarizeImage, type ImageSummary } from "../lib/inspect";
+import { summarizeImage } from "../lib/inspect";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
@@ -48,60 +47,6 @@ function matchesImage(i: Image, key: string) {
 function isoSeconds(iso: string | null) {
   const ms = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(ms) ? null : ms / 1000;
-}
-
-function LayersPanel({ reference, summary }: { reference: string; summary: ImageSummary }) {
-  const engine = useActiveKind();
-  const { activeInfo } = useEngine();
-  const support = supportOf(activeInfo, "images.history");
-  const supported = support?.support !== "unsupported";
-  const history = useQuery({ queryKey: [engine, "images", "history", reference], queryFn: () => api.imageHistory(engine, reference), enabled: supported });
-
-  if (!supported || history.error) {
-    return (
-      <div className="layers-panel">
-        <p className="summary-empty">
-          {supported ? `Build steps aren't available: ${history.error?.message}` : "This engine doesn't report build steps, so these are the image's layers by content digest, base first."}
-        </p>
-        <ol className="layer-list">
-          {summary.layers.map((digest, i) => (
-            <li key={digest} className="layer-row">
-              <span className="layer-index num">{i + 1}</span>
-              <Layers size={14} className="subtle" aria-hidden="true" />
-              <span className="mono truncate" title={digest} translate="no">
-                {digest}
-              </span>
-              <CopyButton value={digest} label={`Copy layer ${i + 1} digest`} />
-            </li>
-          ))}
-        </ol>
-      </div>
-    );
-  }
-  if (history.isPending) return <SkeletonRows rows={6} label="Loading build steps" />;
-  const steps = [...history.data].reverse();
-  const largest = Math.max(1, ...steps.map((s) => s.sizeBytes ?? 0));
-  return (
-    <div className="layers-panel">
-      <ol className="layer-list">
-        {steps.map((step, i) => {
-          const size = step.sizeBytes ?? 0;
-          return (
-            <li key={i} className="layer-row" data-empty={size === 0 || undefined}>
-              <span className="layer-index num">{i + 1}</span>
-              <code className="mono layer-step" title={step.createdBy} translate="no">
-                {step.createdBy || "(no instruction recorded)"}
-              </code>
-              <span className="layer-size num">
-                <span className="layer-bar" style={{ inlineSize: `${Math.max(size ? 4 : 0, (size / largest) * 100)}%` }} aria-hidden="true" />
-                {size ? formatBytes(size) : "metadata"}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
 }
 
 function UsedByPanel({ containers }: { containers: Container[] }) {
@@ -143,6 +88,10 @@ export function ImageDetailPage() {
   const reference = image ? (imageReference(image) ?? image.id) : key;
   const inspect = useInspect("image", image ? reference : undefined);
   const summary = useMemo(() => (inspect.data ? summarizeImage(inspect.data) : null), [inspect.data]);
+  const layerSource = useMemo<LayerSource | null>(
+    () => (image && summary ? { kind: "local", imageId: image.id, reference, diffIds: summary.layers, sizeBytes: image.sizeBytes ?? summary.sizeBytes ?? null } : null),
+    [image?.id, image?.sizeBytes, reference, summary], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const tab = params.get("tab") ?? "layers";
 
   if (images.isPending) {
@@ -363,7 +312,7 @@ export function ImageDetailPage() {
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
         <TabPanel id="layers" className="tab-panel">
-          {summary ? <LayersPanel reference={reference} summary={summary} /> : <SkeletonRows rows={6} label="Loading layers" />}
+          {summary ? <LayerBrowser source={layerSource!} /> : <SkeletonRows rows={6} label="Loading layers" />}
         </TabPanel>
         <TabPanel id="config" className="tab-panel">
           {summary ? (

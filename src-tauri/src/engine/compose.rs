@@ -41,6 +41,9 @@ pub struct Project {
     pub services: Vec<Service>,
     pub networks: Vec<NetworkDef>,
     pub volumes: Vec<VolumeDef>,
+    /// Keys defined under the top-level `secrets:` and `configs:`.
+    pub secrets: Vec<String>,
+    pub configs: Vec<String>,
     /// Services left out because they belong to a profile.
     pub skipped: Vec<String>,
     pub warnings: Vec<String>,
@@ -70,6 +73,94 @@ pub struct Service {
     pub healthcheck: Option<Healthcheck>,
     pub cpus: Option<String>,
     pub memory: Option<String>,
+    #[serde(flatten)]
+    pub extras: ServiceExtras,
+}
+
+/// Settings read for roles and preflight. Only `network_mode` shapes the container, and it joins
+/// the config hash only when set, so containers created before Quayside read these aren't recreated.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceExtras {
+    /// `service:<name>`, `container:<name>`, `host`, `none` or `bridge`.
+    pub network_mode: Option<String>,
+    /// `platform:` as written, like `linux/arm64`. Quayside doesn't pass it to the engine.
+    pub platform: Option<String>,
+    /// Names under the service's `secrets:` and `configs:` (Quayside doesn't apply either yet).
+    pub secrets: Vec<String>,
+    pub configs: Vec<String>,
+    /// `env_file:` entries, resolved against the project folder.
+    pub env_files: Vec<EnvFileRef>,
+}
+
+impl Hash for ServiceExtras {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        if let Some(mode) = &self.network_mode {
+            mode.hash(state);
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvFileRef {
+    pub path: String,
+    pub required: bool,
+}
+
+/// Something `parse` refuses, or that Compose fills with an empty string. A lenient parse collects
+/// these instead of stopping, so preflight can explain each one.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Issue {
+    /// `${NAME:?message}` or `${NAME?message}` with no value.
+    RequiredVariable { name: String, message: String, service: Option<String> },
+    /// `${NAME}` or `$NAME` with no value and no default: Compose uses an empty string.
+    UnsetVariable { name: String, service: Option<String> },
+    MissingEnvFile { service: String, path: String },
+    UndefinedNetwork { service: String, key: String },
+    UndefinedVolume { service: String, key: String },
+    UnknownDependency { service: String, dependency: String },
+    /// Anything else that stops the app from starting, said plainly, with what to change.
+    Invalid { service: Option<String>, message: String, fix: String },
+}
+
+impl Issue {
+    /// What strict parsing reports for this issue; `None` when it isn't an error there.
+    fn strict_error(&self) -> Option<EngineError> {
+        Some(invalid(match self {
+            Issue::RequiredVariable { name, message, .. } => {
+                if message.is_empty() {
+                    format!("{name} must be set to start this app.")
+                } else {
+                    format!("{name}: {message}")
+                }
+            }
+            Issue::UnsetVariable { .. } => return None,
+            Issue::MissingEnvFile { service, path } => format!("The {service} service's env_file {path} doesn't exist."),
+            Issue::UndefinedNetwork { service, key } => format!("The {service} service uses the {key} network, which isn't defined under networks:."),
+            Issue::UndefinedVolume { service, key } => format!("The {service} service mounts the {key} volume, which isn't defined under volumes:."),
+            Issue::UnknownDependency { service, dependency } => format!("{service} depends on {dependency}, which isn't a service in this file."),
+            Issue::Invalid { message, fix, .. } => format!("{message} {fix}"),
+        }))
+    }
+}
+
+/// Collects issues, or turns the first error into a failure when parsing strictly.
+struct Issues {
+    lenient: bool,
+    list: Vec<Issue>,
+}
+
+impl Issues {
+    fn push(&mut self, issue: Issue) -> EngineResult<()> {
+        if !self.lenient && let Some(e) = issue.strict_error() {
+            return Err(e);
+        }
+        if !self.list.contains(&issue) {
+            self.list.push(issue);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Hash)]
@@ -176,6 +267,7 @@ const SUPPORTED: &[&str] = &[
     "expose",
     "stdin_open",
     "tty",
+    "network_mode",
 ];
 
 fn invalid(message: impl Into<String>) -> EngineError {
@@ -227,6 +319,19 @@ pub fn parse_env_file(text: &str) -> Vec<(String, String)> {
 
 /// `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `${VAR:?message}`, `$VAR` and `$$`.
 pub fn interpolate(input: &str, vars: &HashMap<String, String>) -> EngineResult<String> {
+    let mut issues = Issues { lenient: false, list: Vec::new() };
+    interpolate_with(input, &mut Interp { vars, service: None, issues: &mut issues })
+}
+
+/// Interpolation state: which service is being read, and where unset variables are reported.
+struct Interp<'a> {
+    vars: &'a HashMap<String, String>,
+    service: Option<String>,
+    issues: &'a mut Issues,
+}
+
+fn interpolate_with(input: &str, ctx: &mut Interp) -> EngineResult<String> {
+    let vars = ctx.vars;
     let mut out = String::with_capacity(input.len());
     let chars: Vec<char> = input.chars().collect();
     let mut i = 0;
@@ -244,7 +349,7 @@ pub fn interpolate(input: &str, vars: &HashMap<String, String>) -> EngineResult<
             Some('{') => {
                 let end = chars[i + 2..].iter().position(|c| *c == '}').map(|p| p + i + 2).ok_or_else(|| invalid(format!("“{input}” has an unclosed ${{.")))?;
                 let body: String = chars[i + 2..end].iter().collect();
-                out.push_str(&expand(&body, vars)?);
+                out.push_str(&expand(&body, ctx)?);
                 i = end + 1;
             }
             Some(c) if c.is_ascii_alphabetic() || *c == '_' => {
@@ -254,7 +359,10 @@ pub fn interpolate(input: &str, vars: &HashMap<String, String>) -> EngineResult<
                     end += 1;
                 }
                 let name: String = chars[start..end].iter().collect();
-                out.push_str(vars.get(&name).map(String::as_str).unwrap_or(""));
+                match vars.get(&name) {
+                    Some(v) => out.push_str(v),
+                    None => ctx.issues.push(Issue::UnsetVariable { name, service: ctx.service.clone() })?,
+                }
                 i = end;
             }
             _ => {
@@ -266,13 +374,13 @@ pub fn interpolate(input: &str, vars: &HashMap<String, String>) -> EngineResult<
     Ok(out)
 }
 
-fn expand(body: &str, vars: &HashMap<String, String>) -> EngineResult<String> {
+fn expand(body: &str, ctx: &mut Interp) -> EngineResult<String> {
     let split = body.find([':', '-', '?', '+']);
     let (name, op) = match split {
         Some(at) => body.split_at(at),
         None => (body, ""),
     };
-    let value = vars.get(name);
+    let value = ctx.vars.get(name);
     let set = value.is_some();
     let non_empty = value.is_some_and(|v| !v.is_empty());
     let current = value.cloned().unwrap_or_default();
@@ -284,32 +392,54 @@ fn expand(body: &str, vars: &HashMap<String, String>) -> EngineResult<String> {
         if non_empty || (set && !op.starts_with(':')) {
             current
         } else {
-            return Err(invalid(if message.is_empty() { format!("{name} must be set to start this app.") } else { format!("{name}: {message}") }));
+            ctx.issues.push(Issue::RequiredVariable { name: name.to_string(), message: message.to_string(), service: ctx.service.clone() })?;
+            String::new()
         }
     } else if let Some(alt) = op.strip_prefix(":+") {
         if non_empty { alt.to_string() } else { String::new() }
     } else if let Some(alt) = op.strip_prefix('+') {
         if set { alt.to_string() } else { String::new() }
     } else {
+        if !set {
+            ctx.issues.push(Issue::UnsetVariable { name: name.to_string(), service: ctx.service.clone() })?;
+        }
         current
     })
 }
 
-fn interpolate_tree(value: &mut Yaml, vars: &HashMap<String, String>) -> EngineResult<()> {
+fn interpolate_tree(value: &mut Yaml, ctx: &mut Interp) -> EngineResult<()> {
     match value {
-        Yaml::String(s) => *s = interpolate(s, vars)?,
+        Yaml::String(s) => *s = interpolate_with(s, ctx)?,
         Yaml::Sequence(items) => {
             for item in items {
-                interpolate_tree(item, vars)?;
+                interpolate_tree(item, ctx)?;
             }
         }
         Yaml::Mapping(map) => {
             for (_, v) in map.iter_mut() {
-                interpolate_tree(v, vars)?;
+                interpolate_tree(v, ctx)?;
             }
         }
-        Yaml::Tagged(tagged) => interpolate_tree(&mut tagged.value, vars)?,
+        Yaml::Tagged(tagged) => interpolate_tree(&mut tagged.value, ctx)?,
         _ => {}
+    }
+    Ok(())
+}
+
+/// Interpolates the whole file, noting which service each unset variable belongs to.
+fn interpolate_root(root: &mut Yaml, ctx: &mut Interp) -> EngineResult<()> {
+    let Yaml::Mapping(map) = root else { return interpolate_tree(root, ctx) };
+    for (key, value) in map.iter_mut() {
+        match (key.as_str(), value) {
+            (Some("services"), Yaml::Mapping(services)) => {
+                for (name, service) in services.iter_mut() {
+                    ctx.service = scalar(name);
+                    interpolate_tree(service, ctx)?;
+                }
+                ctx.service = None;
+            }
+            (_, other) => interpolate_tree(other, ctx)?,
+        }
     }
     Ok(())
 }
@@ -547,7 +677,7 @@ fn healthcheck(v: Option<&Yaml>) -> Option<Healthcheck> {
     })
 }
 
-fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, warnings: &mut Vec<String>) -> EngineResult<Service> {
+fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<Service> {
     for (key, _) in map {
         if let Some(key) = key.as_str() && !SUPPORTED.contains(&key) {
             warnings.push(format!("{name}: Quayside doesn't apply “{key}” yet, so it's ignored."));
@@ -581,13 +711,15 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         Some(other) => scalar(other).map(|p| vec![(p, true)]).unwrap_or_default(),
         None => Vec::new(),
     };
+    let mut env_refs = Vec::new();
     for (file, required) in env_files {
         let path = resolve_path(dir, &file);
         match std::fs::read_to_string(&path) {
             Ok(text) => environment.extend(parse_env_file(&text)),
             Err(_) if !required => {}
-            Err(_) => return Err(invalid(format!("The {name} service's env_file {path} doesn't exist."))),
+            Err(_) => issues.push(Issue::MissingEnvFile { service: name.to_string(), path: path.clone() })?,
         }
+        env_refs.push(EnvFileRef { path, required });
     }
     for (k, v) in pairs(get(map, "environment"), vars) {
         environment.retain(|(key, _)| *key != k);
@@ -613,6 +745,28 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         return Err(invalid(format!("The {name} service's restart policy “{r}” isn't one Compose knows.")));
     }
 
+    let network_mode = text(map, "network_mode");
+    if network_mode.is_some() && get(map, "networks").is_some() {
+        issues.push(Issue::Invalid {
+            service: Some(name.to_string()),
+            message: format!("The {name} service sets both network_mode and networks, and Compose allows only one."),
+            fix: "Keep network_mode to share another service's network, or networks to join your own.".into(),
+        })?;
+    }
+    // Long-form secrets and configs name their source as `source:`.
+    let refs = |key: &str| -> Vec<String> {
+        match get(map, key) {
+            Some(Yaml::Sequence(items)) => items
+                .iter()
+                .filter_map(|i| match i {
+                    Yaml::Mapping(m) => text(m, "source"),
+                    other => scalar(other),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+
     Ok(Service {
         name: name.to_string(),
         image,
@@ -622,7 +776,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         environment,
         ports: ports(get(map, "ports"), name, warnings),
         mounts: mounts(get(map, "volumes"), dir, name, warnings),
-        networks: service_networks(get(map, "networks")),
+        networks: if network_mode.is_some() { Vec::new() } else { service_networks(get(map, "networks")) },
         depends_on: depends_on(get(map, "depends_on")),
         restart,
         container_name: text(map, "container_name"),
@@ -633,6 +787,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         healthcheck: healthcheck(get(map, "healthcheck")),
         cpus,
         memory,
+        extras: ServiceExtras { network_mode, platform: text(map, "platform"), secrets: refs("secrets"), configs: refs("configs"), env_files: env_refs },
     })
 }
 
@@ -662,15 +817,35 @@ fn default_name(dir: &Path) -> String {
 
 /// Reads and normalizes a compose file.
 pub fn load(file: &Path) -> EngineResult<Project> {
-    let file = find_file(file)?;
-    let text = std::fs::read_to_string(&file).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", file.display())))?;
-    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    let (text, file, dir) = read(file)?;
     parse(&text, &file, &dir, &variables(&dir))
 }
 
+/// Reads a compose file for preflight: problems `load` refuses come back as issues instead.
+pub fn load_lenient(file: &Path) -> EngineResult<(Project, Vec<Issue>)> {
+    let (text, file, dir) = read(file)?;
+    parse_lenient(&text, &file, &dir, &variables(&dir))
+}
+
+fn read(file: &Path) -> EngineResult<(String, PathBuf, PathBuf)> {
+    let file = find_file(file)?;
+    let text = std::fs::read_to_string(&file).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", file.display())))?;
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    Ok((text, file, dir))
+}
+
 pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, String>) -> EngineResult<Project> {
+    parse_with(source, file, dir, vars, false).map(|(p, _)| p)
+}
+
+pub fn parse_lenient(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, String>) -> EngineResult<(Project, Vec<Issue>)> {
+    parse_with(source, file, dir, vars, true)
+}
+
+fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, String>, lenient: bool) -> EngineResult<(Project, Vec<Issue>)> {
+    let mut issues = Issues { lenient, list: Vec::new() };
     let mut root: Yaml = serde_yaml_ng::from_str(source).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", file.file_name().unwrap_or_default().to_string_lossy())))?;
-    interpolate_tree(&mut root, vars)?;
+    interpolate_root(&mut root, &mut Interp { vars, service: None, issues: &mut issues })?;
     let Yaml::Mapping(root) = root else { return Err(invalid("A compose file starts with a services: section.")) };
     let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
     let mut warnings = Vec::new();
@@ -692,7 +867,7 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
             skipped.push(service_name);
             continue;
         }
-        services.push(parse_service(&service_name, map, dir, vars, &mut warnings)?);
+        services.push(parse_service(&service_name, map, dir, vars, &mut warnings, &mut issues)?);
     }
     if services.is_empty() {
         return Err(invalid("Every service in this file belongs to a profile, so there's nothing to start."));
@@ -708,19 +883,24 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
         })
         .collect();
     // Services without networks join the project's default network, as do services that name it.
-    let wants_default = services.iter().any(|s| s.networks.is_empty() || s.networks.iter().any(|n| n.key == "default"));
+    // A service with network_mode uses another's network (or none), so it joins nothing itself.
+    let joins = |s: &Service| s.extras.network_mode.is_none();
+    let wants_default = services.iter().any(|s| joins(s) && (s.networks.is_empty() || s.networks.iter().any(|n| n.key == "default")));
     if wants_default && !networks.iter().any(|n| n.key == "default") {
         networks.push(NetworkDef { key: "default".into(), name: format!("{name}_default"), external: false, internal: false });
     }
     for service in &mut services {
-        if service.networks.is_empty() {
+        if service.networks.is_empty() && joins(service) {
             service.networks.push(ServiceNetwork { key: "default".into(), aliases: Vec::new() });
         }
+        let mut undefined = Vec::new();
         for net in &service.networks {
             if !networks.iter().any(|n| n.key == net.key) {
-                return Err(invalid(format!("The {} service uses the {} network, which isn't defined under networks:.", service.name, net.key)));
+                issues.push(Issue::UndefinedNetwork { service: service.name.clone(), key: net.key.clone() })?;
+                undefined.push(net.key.clone());
             }
         }
+        service.networks.retain(|n| !undefined.contains(&n.key));
     }
 
     let volumes: Vec<VolumeDef> = definitions(get(&root, "volumes"))
@@ -730,7 +910,36 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
     for service in &services {
         for m in service.mounts.iter().filter(|m| m.kind == MountKind::Volume) {
             if let Some(source) = &m.source && !volumes.iter().any(|v| &v.key == source) {
-                return Err(invalid(format!("The {} service mounts the {source} volume, which isn't defined under volumes:.", service.name)));
+                issues.push(Issue::UndefinedVolume { service: service.name.clone(), key: source.clone() })?;
+            }
+        }
+    }
+
+    // Dependencies on services that aren't in the file are dropped once reported, so the rest still orders.
+    let known: Vec<String> = services.iter().map(|s| s.name.clone()).collect();
+    for service in &mut services {
+        let mut unknown = Vec::new();
+        for dep in &service.depends_on {
+            if !known.contains(&dep.service) {
+                issues.push(Issue::UnknownDependency { service: service.name.clone(), dependency: dep.service.clone() })?;
+                unknown.push(dep.service.clone());
+            }
+        }
+        service.depends_on.retain(|d| !unknown.contains(&d.service));
+        if let Some(target) = service.network_service().map(str::to_string) {
+            if target == service.name || !known.contains(&target) {
+                issues.push(Issue::Invalid {
+                    service: Some(service.name.clone()),
+                    message: format!("{} shares the network of {target} (network_mode: service:{target}), which isn't another service in this file.", service.name),
+                    fix: format!("Name the service whose network {} should share.", service.name),
+                })?;
+                service.extras.network_mode = None;
+            } else if !service.ports.is_empty() {
+                issues.push(Issue::Invalid {
+                    service: Some(service.name.clone()),
+                    message: format!("{} shares {target}'s network, so it can't publish ports of its own.", service.name),
+                    fix: format!("Move its ports: to {target}."),
+                })?;
             }
         }
     }
@@ -742,14 +951,17 @@ pub fn parse(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Strin
         services,
         networks,
         volumes,
+        secrets: definitions(get(&root, "secrets")).into_keys().collect(),
+        configs: definitions(get(&root, "configs")).into_keys().collect(),
         skipped,
         warnings,
         source: source.to_string(),
     };
-    order(&project)?;
-    Ok(project)
+    if let Err(e) = order(&project) {
+        issues.push(Issue::Invalid { service: None, message: e.to_string(), fix: "Remove one depends_on entry from the loop.".into() })?;
+    }
+    Ok((project, issues.list))
 }
-
 struct Definition {
     name: Option<String>,
     external: bool,
@@ -787,8 +999,8 @@ pub fn order(project: &Project) -> EngineResult<Vec<&Service>> {
             return Err(EngineError::InvalidInput(format!("The services depend on each other in a loop: {} → {}.", visiting.join(" → "), s.name)));
         }
         visiting.push(&s.name);
-        for dep in &s.depends_on {
-            let target = by_name.get(dep.service.as_str()).ok_or_else(|| EngineError::InvalidInput(format!("{} depends on {}, which isn't a service in this file.", s.name, dep.service)))?;
+        for dep in s.depends_on.iter().map(|d| d.service.as_str()).chain(s.network_service()) {
+            let target = by_name.get(dep).ok_or_else(|| EngineError::InvalidInput(format!("{} depends on {dep}, which isn't a service in this file.", s.name)))?;
             visit(target, by_name, done, visiting)?;
         }
         visiting.pop();
@@ -799,6 +1011,13 @@ pub fn order(project: &Project) -> EngineResult<Vec<&Service>> {
         visit(s, &by_name, &mut done, &mut visiting)?;
     }
     Ok(done)
+}
+
+impl Service {
+    /// The service whose network this one shares (`network_mode: service:<name>`).
+    pub fn network_service(&self) -> Option<&str> {
+        self.extras.network_mode.as_deref()?.strip_prefix("service:").map(str::trim)
+    }
 }
 
 impl Project {
@@ -817,6 +1036,10 @@ impl Project {
 
     pub fn volume(&self, key: &str) -> Option<&VolumeDef> {
         self.volumes.iter().find(|v| v.key == key)
+    }
+
+    pub fn service(&self, name: &str) -> Option<&Service> {
+        self.services.iter().find(|s| s.name == name)
     }
 
     /// A fingerprint of everything that shapes a service's container. When it changes, the

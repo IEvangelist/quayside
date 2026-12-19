@@ -1,0 +1,269 @@
+//! Where layer indexes and their uncompressed tars live: Quayside's cache folder, keyed by each
+//! layer's `diff_id`, so a base layer shared by many images (or seen both locally and in a
+//! registry) is read once. The folder is bounded; the least recently used layers go first.
+
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, SystemTime},
+};
+
+use serde::{Serialize, de::DeserializeOwned};
+
+use super::index::{self, LayerIndex};
+use crate::locks::LockExt;
+
+/// The most the layer cache keeps on disk. One image larger than this is still kept whole while
+/// it's the one being browsed.
+pub const CACHE_CAP: u64 = 4 << 30;
+/// Parsed indexes kept in memory, by total entries, so switching layers and views doesn't reread them.
+const MEMORY_CAP_ENTRIES: usize = 1_500_000;
+/// Half-written files older than this are leftovers from a crash or a killed job.
+const STALE_TEMP: Duration = Duration::from_secs(60 * 60);
+const MAX_IMAGE_SUMMARIES: usize = 500;
+
+/// The hex part of a `sha256:` digest, the only form used to name cache files, so a digest can
+/// never point outside the cache.
+pub fn digest_hex(digest: &str) -> io::Result<&str> {
+    let hex = digest.strip_prefix("sha256:").unwrap_or_default();
+    if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        Ok(hex)
+    } else {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, "That isn't a layer digest."))
+    }
+}
+
+#[derive(Clone)]
+pub struct Cache {
+    root: PathBuf,
+}
+
+static MEMORY: Mutex<Vec<(PathBuf, Arc<LayerIndex>)>> = Mutex::new(Vec::new());
+
+impl Cache {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    fn dir(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+
+    pub fn tar_path(&self, diff_id: &str) -> io::Result<PathBuf> {
+        Ok(self.dir("blobs").join(format!("{}.tar", digest_hex(diff_id)?)))
+    }
+
+    fn index_path(&self, diff_id: &str) -> io::Result<PathBuf> {
+        Ok(self.dir("index").join(format!("{}.idx", digest_hex(diff_id)?)))
+    }
+
+    /// Whether a layer is ready to browse: its index and its tar are both here.
+    pub fn has(&self, diff_id: &str) -> bool {
+        matches!((self.index_path(diff_id), self.tar_path(diff_id)), (Ok(i), Ok(t)) if i.is_file() && t.is_file())
+    }
+
+    /// The uncompressed size of a cached layer.
+    pub fn tar_size(&self, diff_id: &str) -> Option<u64> {
+        fs::metadata(self.tar_path(diff_id).ok()?).ok().map(|m| m.len())
+    }
+
+    /// A new, uniquely named file for work in progress, inside the cache so it can be renamed into place.
+    pub fn temp_file(&self) -> io::Result<(PathBuf, File)> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = self.dir("tmp");
+        fs::create_dir_all(&dir)?;
+        let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis();
+        let path = dir.join(format!("{}-{stamp:x}-{}.part", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let file = File::create(&path)?;
+        Ok((path, file))
+    }
+
+    /// Moves a finished tar into place and writes its index. The tar goes first, so an index on
+    /// disk always has its tar.
+    pub fn commit(&self, diff_id: &str, tar: &Path, layer: &LayerIndex) -> io::Result<()> {
+        let target = self.tar_path(diff_id)?;
+        fs::create_dir_all(self.dir("blobs"))?;
+        if target.is_file() {
+            // Another job got here first with the same bytes, and a reader may have it open.
+            let _ = fs::remove_file(tar);
+        } else if let Err(e) = fs::rename(tar, &target) {
+            let _ = fs::remove_file(tar);
+            if !target.is_file() {
+                return Err(e);
+            }
+        }
+        crate::persist::write_atomic(&self.index_path(diff_id)?, &index::encode(layer))
+    }
+
+    /// A layer's index, from memory when it was used recently. Marks the layer as used.
+    pub fn load(&self, diff_id: &str) -> io::Result<Arc<LayerIndex>> {
+        let path = self.index_path(diff_id)?;
+        {
+            let mut memory = MEMORY.lock_safe();
+            if let Some(i) = memory.iter().position(|(p, _)| *p == path) {
+                let hit = memory.remove(i);
+                let layer = hit.1.clone();
+                memory.push(hit);
+                return Ok(layer);
+            }
+        }
+        let layer = Arc::new(index::decode(&fs::read(&path)?)?);
+        self.touch(diff_id);
+        let mut memory = MEMORY.lock_safe();
+        memory.retain(|(p, _)| *p != path);
+        memory.push((path, layer.clone()));
+        while memory.len() > 1 && memory.iter().map(|(_, l)| l.entries.len()).sum::<usize>() > MEMORY_CAP_ENTRIES {
+            memory.remove(0);
+        }
+        Ok(layer)
+    }
+
+    /// Marks a layer as recently used, so eviction takes others first.
+    pub fn touch(&self, diff_id: &str) {
+        for path in [self.tar_path(diff_id), self.index_path(diff_id)].into_iter().flatten() {
+            if let Ok(file) = File::options().write(true).open(&path) {
+                let _ = file.set_modified(SystemTime::now());
+            }
+        }
+    }
+
+    /// Removes the least recently used layers until the cache fits `cap`, never touching `keep`.
+    /// Returns how many layers were removed.
+    pub fn evict(&self, cap: u64, keep: &HashSet<String>) -> usize {
+        self.sweep_temp();
+        let mut layers: Vec<(SystemTime, u64, String)> = fs::read_dir(self.dir("blobs"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let hex = name.strip_suffix(".tar")?;
+                let meta = e.metadata().ok()?;
+                let diff_id = format!("sha256:{hex}");
+                digest_hex(&diff_id).ok()?;
+                let index = self.index_path(&diff_id).ok().and_then(|p| fs::metadata(p).ok()).map(|m| m.len()).unwrap_or(0);
+                Some((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len() + index, diff_id))
+            })
+            .collect();
+        let mut total: u64 = layers.iter().map(|l| l.1).sum();
+        layers.sort();
+        let mut removed = 0;
+        for (_, size, diff_id) in layers {
+            if total <= cap {
+                break;
+            }
+            if keep.contains(&diff_id) {
+                continue;
+            }
+            // A layer that's open for reading can't be deleted on Windows; it'll go next time.
+            let index_gone = self.index_path(&diff_id).map(|p| fs::remove_file(&p).is_ok() || !p.exists()).unwrap_or(false);
+            if index_gone && self.tar_path(&diff_id).is_ok_and(|p| fs::remove_file(p).is_ok()) {
+                total = total.saturating_sub(size);
+                removed += 1;
+            }
+        }
+        let gone: Vec<PathBuf> = MEMORY.lock_safe().iter().map(|(p, _)| p.clone()).filter(|p| !p.exists()).collect();
+        MEMORY.lock_safe().retain(|(p, _)| !gone.contains(p));
+        removed
+    }
+
+    fn sweep_temp(&self) {
+        for entry in fs::read_dir(self.dir("tmp")).into_iter().flatten().flatten() {
+            let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age > STALE_TEMP);
+            if old {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    fn summary_path(&self, key: &str) -> io::Result<PathBuf> {
+        let key = key.strip_prefix("sha256:").unwrap_or(key);
+        if key.len() < 12 || key.len() > 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "That isn't an image ID."));
+        }
+        Ok(self.dir("images").join(format!("{}.json", key.to_ascii_lowercase())))
+    }
+
+    /// What Quayside learned about an image's layers last time, so reopening it is instant.
+    pub fn load_summary<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        crate::persist::load_json(&self.summary_path(key).ok()?)
+    }
+
+    pub fn save_summary<T: Serialize>(&self, key: &str, value: &T) -> io::Result<()> {
+        crate::persist::write_json(&self.summary_path(key)?, value)?;
+        let mut summaries: Vec<(SystemTime, PathBuf)> = fs::read_dir(self.dir("images"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+            .collect();
+        if summaries.len() > MAX_IMAGE_SUMMARIES {
+            summaries.sort();
+            for (_, path) in summaries.iter().take(summaries.len() - MAX_IMAGE_SUMMARIES) {
+                let _ = fs::remove_file(path);
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layers::index::tests::{index_of, layer};
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("quayside-layers-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn put(cache: &Cache, items: &[(&str, &str)]) -> String {
+        let tar = layer(items);
+        let indexed = index_of(&tar);
+        let (path, _) = cache.temp_file().unwrap();
+        fs::write(&path, &tar).unwrap();
+        cache.commit(&indexed.diff_id, &path, &indexed.index).unwrap();
+        indexed.diff_id
+    }
+
+    #[test]
+    fn layers_are_keyed_by_digest_and_nothing_else() {
+        let cache = Cache::new(temp("keys"));
+        let id = format!("sha256:{}", "a".repeat(64));
+        assert!(cache.tar_path(&id).unwrap().ends_with(format!("blobs/{}.tar", "a".repeat(64))));
+        for bad in ["sha256:../../etc", "sha256:ABC", "md5:abc", &format!("sha256:{}", "g".repeat(64)), &format!("sha256:{}/x", "a".repeat(62))] {
+            assert!(cache.tar_path(bad).is_err(), "{bad}");
+        }
+        assert!(cache.summary_path("..\\..\\x").is_err());
+        assert!(cache.summary_path("sha256:c96c11305a41").is_ok());
+    }
+
+    #[test]
+    fn committed_layers_load_back_and_the_oldest_are_evicted_first() {
+        let root = temp("evict");
+        let cache = Cache::new(root.clone());
+        let old = put(&cache, &[("old.txt", "old data")]);
+        let kept = put(&cache, &[("kept.txt", "kept data")]);
+        let new = put(&cache, &[("new.txt", "new data")]);
+        assert!(cache.has(&old) && cache.has(&new));
+        assert_eq!(cache.load(&new).unwrap().entries[0].path, "new.txt");
+        let past = SystemTime::now() - Duration::from_secs(3600);
+        for id in [&old, &kept] {
+            File::options().write(true).open(cache.tar_path(id).unwrap()).unwrap().set_modified(past).unwrap();
+        }
+        let footprint = |id: &str| cache.tar_size(id).unwrap() + fs::metadata(cache.index_path(id).unwrap()).unwrap().len();
+        let removed = cache.evict(footprint(&kept) + footprint(&new), &HashSet::from([kept.clone()]));
+        assert_eq!(removed, 1);
+        assert!(!cache.has(&old));
+        assert!(cache.has(&kept), "layers in use are never evicted");
+        assert!(cache.has(&new));
+        let _ = fs::remove_dir_all(root);
+    }
+}

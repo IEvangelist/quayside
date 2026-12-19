@@ -8,6 +8,7 @@ import {
   ExternalLink,
   FileCode,
   Focus,
+  Folder,
   Hammer,
   HardDrive,
   ImageDown,
@@ -26,21 +27,20 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Button as AriaButton, Link, Tooltip, TooltipTrigger } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useActivity } from "../lib/activity";
-import { api, type AppSummary, type ComposeProject, type Container, type ContainerState, type Network, type PortBinding } from "../lib/api";
+import { api, type AppContainer, type AppModel, type Container, type ContainerState, type Network, type PortBinding } from "../lib/api";
+import { baseName, layoutAppGraph, ROLE_LABEL, serviceLamp } from "../lib/apps";
 import { useMenuResolver, type MenuSpec } from "../lib/contextMenu";
-import { barycenterOrder, curve, depthColumns } from "../lib/graph";
+import { barycenterOrder, curve } from "../lib/graph";
 import { fileStem, graphSvg, MERMAID_STATE_CLASSES, mermaidIds, mermaidLabel, svgToPng, type GraphDoc } from "../lib/graphExport";
 import { useContainerAction, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
-import { containerLamp, openPort, portUrl, type LampSpec } from "./status";
+import { containerLamp, openPort, portUrl } from "./status";
 import { ActionMenu, IconButton, PlayIcon, StopIcon, type MenuAction } from "./ui";
 
 const CONDITIONS: Record<string, string> = {
   service_healthy: "when healthy",
   service_completed_successfully: "after it finishes",
 };
-
-const NOT_CREATED: LampSpec = { tone: "idle", label: "Not started", icon: HardDrive };
 
 /* ───────────── Frame: fit, zoom, pan, export ───────────── */
 
@@ -424,102 +424,103 @@ function useHighlight() {
 
 /**
  * An app's services as a dependency graph: each column waits on the one before it, edges say what
- * a service waits for, and colored chips show which networks services share. The Services table is
- * the text equivalent; every node links to its container.
+ * a service waits for, and colored chips show which networks services share. Init containers sit
+ * left of what waits on them with how they finished; sidecars hang under the main whose network
+ * they share. The Services table is the text equivalent; every node links to its container.
  */
-export function ServiceGraph({ app, project }: { app: AppSummary; project: ComposeProject | undefined }) {
+export function ServiceGraph({ app }: { app: AppModel }) {
   const hl = useHighlight();
   const containerMenu = useContainerNodeMenu();
-  const W = 208;
-  const H = 92;
-  const GAP_X = 88;
-  const GAP_Y = 18;
 
   const model = useMemo(() => {
-    const defs = new Map((project?.services ?? []).map((s) => [s.name, s]));
-    const nodes = app.services.map((s) => ({ id: s.name, deps: defs.get(s.name)?.dependsOn.map((d) => d.service) ?? [] }));
-    const depth = depthColumns(nodes);
-    const columns: string[][] = [];
-    for (const n of [...nodes].sort((a, b) => a.id.localeCompare(b.id))) (columns[depth.get(n.id) ?? 0] ??= []).push(n.id);
-    const pos = new Map<string, { x: number; y: number }>();
-    columns.forEach((col, ci) => col.forEach((id, ri) => pos.set(id, { x: ci * (W + GAP_X), y: ri * (H + GAP_Y) })));
-    const edges = app.services.flatMap((s) =>
-      (defs.get(s.name)?.dependsOn ?? []).filter((d) => pos.has(d.service)).map((d) => ({ from: d.service, to: s.name, condition: CONDITIONS[d.condition] })),
-    );
-    const networkKeys = [...new Set((project?.services ?? []).flatMap((s) => s.networks.map((n) => n.key)))];
-    const rows = Math.max(1, ...columns.map((c) => c?.length ?? 0));
-    return {
-      defs,
-      pos,
-      edges,
-      networkKeys,
-      width: Math.max(W, columns.length * (W + GAP_X) - GAP_X),
-      height: rows * (H + GAP_Y) - GAP_Y,
-    };
-  }, [app.services, project]);
+    const layout = layoutAppGraph(app);
+    const networkKeys = [...new Set(layout.containers.flatMap((c) => c.networks))];
+    return { ...layout, networkKeys };
+  }, [app]);
 
   const active = hl.active;
-  const linked = (id: string) => (active ? active === id || model.edges.some((e) => (e.from === active && e.to === id) || (e.to === active && e.from === id)) : true);
-  const networkName = (key: string) => project?.networks.find((n) => n.key === key)?.name ?? key;
-  const lampOf = (s: AppSummary["services"][number]) => (s.state ? containerLamp({ state: s.state, health: s.health }) : NOT_CREATED);
-  const facts = (name: string) => {
-    const s = app.services.find((x) => x.name === name)!;
-    const def = model.defs.get(name);
+  const touches = (a: string, b: string) =>
+    model.deps.some((e) => (e.from === a && e.to === b) || (e.to === a && e.from === b)) || model.sidecars.some((s) => (s.main === a && s.side === b) || (s.side === a && s.main === b));
+  const linked = (id: string) => (active ? active === id || touches(active, id) : true);
+  const networkName = (key: string) => app.networks.find((n) => n.key === key)?.name ?? key;
+  const facts = (c: AppContainer) => {
+    const binds = c.mounts.filter((m) => m.kind === "bind" && m.source);
     return {
-      s,
-      def,
-      ports: s.ports.filter((pt) => pt.hostPort).map((pt) => pt.hostPort),
-      volumes: def?.mounts.filter((m) => m.kind === "volume" && m.source).map((m) => m.source!) ?? [],
-      dots: def?.networks.map((n) => model.networkKeys.indexOf(n.key)).filter((i) => i >= 0) ?? [],
+      ports: c.ports.filter((pt) => pt.hostPort).map((pt) => pt.hostPort),
+      volumes: c.mounts.filter((m) => m.kind === "volume" && m.source).map((m) => m.source!),
+      binds: binds.length === 0 ? null : binds.length === 1 ? baseName(binds[0].source!) : `${binds.length} folders`,
+      bindTitle: binds.map((m) => `${m.source} → ${m.target}${m.readOnly ? " (read-only)" : ""}`).join("\n"),
+      dots: c.networks.map((n) => model.networkKeys.indexOf(n)).filter((i) => i >= 0),
     };
   };
-  const edgeLabel = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + W + b.x) / 2, y: (a.y + b.y + H) / 2 - 6 });
+  const box = (name: string) => model.pos.get(name)!;
+  const depPath = (from: string, to: string) => {
+    const a = box(from);
+    const b = box(to);
+    return curve(a.x + a.w, a.y + a.h / 2, b.x - 4, b.y + b.h / 2);
+  };
+  const sidePath = (main: string, side: string) => {
+    const a = box(main);
+    const b = box(side);
+    const x = a.x + (b.x - a.x) / 2;
+    return `M ${x} ${a.y + a.h} L ${x} ${b.y + b.h / 2} L ${b.x} ${b.y + b.h / 2}`;
+  };
+  const edgeLabel = (from: string, to: string) => {
+    const a = box(from);
+    const b = box(to);
+    return { x: (a.x + a.w + b.x) / 2, y: (a.y + a.h / 2 + b.y + b.h / 2) / 2 - 6 };
+  };
+  const roleTag = (c: AppContainer) => (c.role === "main" ? null : ROLE_LABEL[c.role]);
 
   const doc = (): GraphDoc => ({
     width: model.width,
     height: model.height,
     legend: model.networkKeys.map((k, i) => ({ label: networkName(k), color: i })),
-    edges: model.edges.map((e) => {
-      const a = model.pos.get(e.from)!;
-      const b = model.pos.get(e.to)!;
-      return { d: curve(a.x + W, a.y + H / 2, b.x - 4, b.y + H / 2), dashed: !!e.condition, arrow: true, label: e.condition ? { ...edgeLabel(a, b), text: e.condition } : undefined };
-    }),
-    nodes: app.services.map((svc) => {
-      const { s, ports, volumes, dots } = facts(svc.name);
-      const p = model.pos.get(s.name)!;
-      const meta = [ports.length ? `:${ports.join(", :")}` : "", volumes.join(", ")].filter(Boolean).join("  ·  ");
+    edges: [
+      ...model.deps.map((e) => {
+        const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+        return { d: depPath(e.from, e.to), dashed: !!condition, arrow: true, label: condition ? { ...edgeLabel(e.from, e.to), text: condition } : undefined };
+      }),
+      ...model.sidecars.map((s) => ({ d: sidePath(s.main, s.side), dashed: true, arrow: false })),
+    ],
+    nodes: model.containers.map((c) => {
+      const { ports, volumes, binds, dots } = facts(c);
+      const lamp = serviceLamp(c);
+      const meta = [c.role === "init" ? lamp.label : "", ports.length ? `:${ports.join(", :")}` : "", [...volumes, binds ?? ""].filter(Boolean).join(", ")].filter(Boolean).join("  ·  ");
       return {
-        id: s.name,
-        ...p,
-        w: W,
-        h: H,
-        title: s.name,
-        lamp: lampOf(s).tone,
-        lines: [{ text: s.image ?? "", mono: true, muted: true }, ...(meta || dots.length ? [{ text: meta, dots }] : [])],
+        id: c.name,
+        ...box(c.name),
+        title: c.name,
+        badge: roleTag(c) ?? undefined,
+        lamp: lamp.tone,
+        lines: c.role === "sidecar" ? [{ text: c.image ?? "", mono: true, muted: true }] : [{ text: c.image ?? "", mono: true, muted: true }, ...(meta || dots.length ? [{ text: meta, dots }] : [])],
       };
     }),
   });
 
   const mermaid = () => {
     const ids = mermaidIds(
-      app.services.map((s) => s.name),
+      model.containers.map((c) => c.name),
       "svc",
     );
     const lines = ["---", `title: ${JSON.stringify(app.name)}`, "---", "flowchart LR"];
-    for (const svc of app.services) {
-      const { s, ports } = facts(svc.name);
-      lines.push(`  ${ids.get(s.name)}[${mermaidLabel(s.name, s.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${lampOf(s).tone}`);
+    for (const c of model.containers) {
+      const { ports } = facts(c);
+      const tag = roleTag(c);
+      lines.push(`  ${ids.get(c.name)}[${mermaidLabel(tag ? `${c.name} (${tag.toLowerCase()})` : c.name, c.image, ports.length ? `:${ports.join(", :")}` : null)}]:::${serviceLamp(c).tone}`);
     }
-    for (const e of model.edges) lines.push(e.condition ? `  ${ids.get(e.from)} -. ${e.condition} .-> ${ids.get(e.to)}` : `  ${ids.get(e.from)} --> ${ids.get(e.to)}`);
+    for (const e of model.deps) {
+      const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+      lines.push(condition ? `  ${ids.get(e.from)} -. ${condition} .-> ${ids.get(e.to)}` : `  ${ids.get(e.from)} --> ${ids.get(e.to)}`);
+    }
+    for (const s of model.sidecars) lines.push(`  ${ids.get(s.main)} -. shares network .- ${ids.get(s.side)}`);
     return [...lines, ...MERMAID_STATE_CLASSES].join("\n") + "\n";
   };
 
   const nodeMenu = (id: string) => {
-    const s = app.services.find((x) => x.name === id);
-    if (!s) return null;
-    return containerMenu({ id: s.containerId, name: s.containerName ?? s.name, state: s.state, ports: s.ports, image: s.image }, "Copy Service Name", hl.pinned === id, () =>
-      hl.toggle(id),
-    );
+    const c = model.containers.find((x) => x.name === id);
+    if (!c) return null;
+    return containerMenu({ id: c.containerId, name: c.containerName ?? c.name, state: c.state, ports: c.ports, image: c.image }, "Copy Service Name", hl.pinned === id, () => hl.toggle(id));
   };
 
   const legend =
@@ -553,79 +554,99 @@ export function ServiceGraph({ app, project }: { app: AppSummary; project: Compo
               <path d="M0 0 L8 4 L0 8 z" fill="context-stroke" />
             </marker>
           </defs>
-          {model.edges.map((e) => {
-            const a = model.pos.get(e.from)!;
-            const b = model.pos.get(e.to)!;
+          {model.deps.map((e) => {
             const on = !active || e.from === active || e.to === active;
-            const at = edgeLabel(a, b);
+            const condition = e.condition ? CONDITIONS[e.condition] : undefined;
+            const at = edgeLabel(e.from, e.to);
             return (
-              <g key={`${e.from}-${e.to}`} className="graph-edge" data-dim={!on || undefined} data-gated={!!e.condition || undefined}>
-                <path d={curve(a.x + W, a.y + H / 2, b.x - 4, b.y + H / 2)} markerEnd="url(#graph-arrow)" />
-                {e.condition && (
+              <g key={`${e.from}-${e.to}`} className="graph-edge" data-dim={!on || undefined} data-gated={!!condition || undefined}>
+                <path d={depPath(e.from, e.to)} markerEnd="url(#graph-arrow)" />
+                {condition && (
                   <text x={at.x} y={at.y} textAnchor="middle">
-                    {e.condition}
+                    {condition}
                   </text>
                 )}
               </g>
             );
           })}
+          {model.sidecars.map((s) => (
+            <g key={`${s.main}~${s.side}`} className="graph-edge" data-sidecar="" data-dim={(active && active !== s.main && active !== s.side) || undefined}>
+              <path d={sidePath(s.main, s.side)} />
+            </g>
+          ))}
         </svg>
-        {app.services.map((svc) => {
-          const { s, def, ports, volumes } = facts(svc.name);
-          const p = model.pos.get(s.name)!;
-          const lamp = lampOf(s);
-          const waits = def?.dependsOn.map((d) => `${d.service}${CONDITIONS[d.condition] ? ` (${CONDITIONS[d.condition]})` : ""}`) ?? [];
+        {model.containers.map((c) => {
+          const { ports, volumes, binds, bindTitle } = facts(c);
+          const p = box(c.name);
+          const lamp = serviceLamp(c);
+          const tag = roleTag(c);
+          const waits = model.deps.filter((e) => e.to === c.name).map((e) => `${e.from}${e.condition && CONDITIONS[e.condition] ? ` (${CONDITIONS[e.condition]})` : ""}`);
+          const sidecar = c.role === "sidecar" && c.sidecarOf && model.sidecars.some((s) => s.side === c.name);
           const body = (
             <>
               <span className="graph-node-head">
                 <span className="graph-lamp" data-tone={lamp.tone} aria-hidden="true" />
                 <span className="graph-node-name mono" translate="no">
-                  {s.name}
+                  {c.name}
                 </span>
-                {def?.build && <Hammer size={12} className="subtle" aria-label="Built from source" />}
+                {c.build && <Hammer size={12} className="subtle" aria-label="Built from source" />}
+                {tag && <span className="graph-role">{tag}</span>}
               </span>
               <span className="graph-node-image mono subtle" translate="no">
-                {s.image}
+                {c.image}
               </span>
-              <span className="graph-node-meta">
-                {def?.networks.map((n) => (
-                  <span key={n.key} className="graph-dot" data-color={model.networkKeys.indexOf(n.key) % 8} title={`On ${networkName(n.key)}`} aria-hidden="true" />
-                ))}
-                {ports.length > 0 && <span className="num">:{ports.join(", :")}</span>}
-                {volumes.length > 0 && (
-                  <span className="graph-vol" title={volumes.join(", ")}>
-                    <HardDrive size={11} aria-hidden="true" /> {volumes.join(", ")}
-                  </span>
-                )}
-              </span>
+              {!sidecar && (
+                <span className="graph-node-meta">
+                  {c.role === "init" && <span className="graph-state" data-tone={lamp.tone}>{lamp.label}</span>}
+                  {c.networks.map((n) => (
+                    <span key={n} className="graph-dot" data-color={model.networkKeys.indexOf(n) % 8} title={`On ${networkName(n)}`} aria-hidden="true" />
+                  ))}
+                  {ports.length > 0 && <span className="num">:{ports.join(", :")}</span>}
+                  {volumes.length > 0 && (
+                    <span className="graph-vol" title={volumes.join(", ")}>
+                      <HardDrive size={11} aria-hidden="true" /> {volumes.join(", ")}
+                    </span>
+                  )}
+                  {binds && (
+                    <span className="graph-vol" title={bindTitle}>
+                      <Folder size={11} aria-hidden="true" /> {binds}
+                    </span>
+                  )}
+                </span>
+              )}
               <span className="visually-hidden">
-                , {lamp.label}
+                , {tag ? `${tag.toLowerCase()} container, ` : ""}
+                {lamp.label}
+                {sidecar ? `, shares ${c.sidecarOf}'s network` : ""}
                 {waits.length ? `, starts after ${waits.join(" and ")}` : ""}
+                {volumes.length ? `, mounts ${volumes.join(" and ")}` : ""}
               </span>
             </>
           );
           const common = {
             className: "graph-node",
-            style: { left: p.x, top: p.y, width: W, height: H },
-            "data-node-id": s.name,
-            "data-dim": !linked(s.name) || undefined,
-            "data-pinned": hl.pinned === s.name || undefined,
+            style: { left: p.x, top: p.y, width: p.w, height: p.h },
+            "data-node-id": c.name,
+            "data-role": c.role,
+            "data-compact": sidecar || undefined,
+            "data-dim": !linked(c.name) || undefined,
+            "data-pinned": hl.pinned === c.name || undefined,
           };
-          return s.containerId ? (
-            <Link key={s.name} href={`/containers/${encodeURIComponent(s.containerId)}`} {...common} {...hl.bind(s.name)}>
+          return c.containerId ? (
+            <Link key={c.name} href={`/containers/${encodeURIComponent(c.containerId)}`} {...common} {...hl.bind(c.name)}>
               {body}
             </Link>
           ) : (
             <div
-              key={s.name}
+              key={c.name}
               {...common}
               role="group"
-              aria-label={s.name}
+              aria-label={c.name}
               tabIndex={0}
-              onPointerEnter={hl.bind(s.name).onHoverStart}
-              onPointerLeave={hl.bind(s.name).onHoverEnd}
-              onFocus={hl.bind(s.name).onFocus}
-              onBlur={hl.bind(s.name).onBlur}
+              onPointerEnter={hl.bind(c.name).onHoverStart}
+              onPointerLeave={hl.bind(c.name).onHoverEnd}
+              onFocus={hl.bind(c.name).onFocus}
+              onBlur={hl.bind(c.name).onBlur}
             >
               {body}
             </div>

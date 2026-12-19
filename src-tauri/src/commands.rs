@@ -616,7 +616,7 @@ pub fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> Vec<c
 
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
 #[tauri::command]
-pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::apps::AppSummary>> {
+pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::appmodel::AppModel>> {
     let backend = state.backend_for(engine)?;
     let containers = crate::apps::containers(&backend).await?;
     Ok(crate::apps::summarize(&containers, &state.data_dir(), engine))
@@ -816,7 +816,7 @@ pub async fn file_read(state: State<'_, AppState>, engine: EngineKind, source: F
 }
 
 /// Where "open externally" puts its copies, one folder per file.
-fn open_dir() -> std::path::PathBuf {
+pub(crate) fn open_dir() -> std::path::PathBuf {
     std::env::temp_dir().join("quayside-open")
 }
 

@@ -8,6 +8,7 @@ import { LogViewer } from "../components/LogViewer";
 import { ContainerTerminal } from "../components/Terminal";
 import { ContainerFiles } from "../components/Files";
 import { ContainerNetworkPanel } from "../components/NetDiag";
+import { MountsPanel } from "../components/Mounts";
 import { ContainerSummary } from "../components/ContainerSummary";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../components/status";
@@ -320,6 +321,9 @@ export function ContainerDetailPage() {
           <Tab id="network" className="tab">
             Network
           </Tab>
+          <Tab id="storage" className="tab">
+            Storage
+          </Tab>
           <Tab id="stats" className="tab">
             Stats
           </Tab>
@@ -351,6 +355,9 @@ export function ContainerDetailPage() {
         </TabPanel>
         <TabPanel id="network" className="tab-panel">
           <ContainerNetworkPanel id={container.id} name={container.name} running={container.state === "running"} />
+        </TabPanel>
+        <TabPanel id="storage" className="tab-panel">
+          <MountsPanel scope={{ kind: "container", id: container.id }} label={container.name} />
         </TabPanel>
         <TabPanel id="stats" className="tab-panel">
           <StatsPanel container={container} />
