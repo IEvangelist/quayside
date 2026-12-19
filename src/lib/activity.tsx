@@ -12,6 +12,7 @@ import {
   type EngineInfo,
   type EngineKind,
   type ImageFileOp,
+  type InstallAction,
   type McpJobEvent,
   type PullProgress,
   type WatchBuildNotice,
@@ -84,6 +85,8 @@ interface ActivityContextValue {
     done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
+  /** Installs or updates an engine, as a job with its output in Activity. */
+  installEngine: (engine: EngineKind, action: InstallAction, version: string | null, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
   clearFinished: () => void;
   clearNotices: () => void;
@@ -261,16 +264,20 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     },
     [addJob, finish, notify, patchJob, queryClient],
   );
-  const prepare = useCallback(
-    async (engine: EngineKind, title: string) => {
+  /** A job that changes an engine itself (start, set up, install, update) and reports its output. */
+  const engineJob = useCallback(
+    async (
+      engine: EngineKind,
+      title: string,
+      work: (id: string, onOutput: (line: string) => void) => Promise<EngineInfo>,
+      done: (info: EngineInfo) => string,
+    ): Promise<EngineInfo | null> => {
       const id = crypto.randomUUID();
       addJob({ id, kind: "prepare", title, engine, status: "running", output: [], startedAt: Date.now() });
       try {
-        const info = await api.prepare(engine, id, (line) =>
-          patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })),
-        );
+        const info = await work(id, (line) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) })));
         finish(id, "succeeded");
-        notify({ tone: "ok", title: `${info.displayName} is ready` }, "success");
+        notify({ tone: "ok", title: done(info) }, "success");
         return info;
       } catch (e) {
         const error = e as EngineErrorPayload;
@@ -285,7 +292,23 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     },
     [addJob, finish, notify, patchJob],
   );
-
+  const prepare = useCallback(
+    (engine: EngineKind, title: string) => engineJob(engine, title, (id, onOutput) => api.prepare(engine, id, onOutput), (info) => `${info.displayName} is ready`),
+    [engineJob],
+  );
+  const installEngine = useCallback(
+    async (engine: EngineKind, action: InstallAction, version: string | null, title: string) => {
+      const info = await engineJob(
+        engine,
+        title,
+        (id, onOutput) => api.engineInstall(engine, action, version, id, onOutput),
+        (next) => `${next.displayName} is ${action === "install" ? "installed" : "updated"}`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["engines", "versions"] });
+      return info;
+    },
+    [engineJob, queryClient],
+  );
   const cancel = useCallback((id: string) => void api.cancelJob(id), []);
   const clearFinished = useCallback(() => setJobs((list) => list.filter((j) => j.status === "running")), []);
   const clearNotices = useCallback(() => setNotices([]), []);
@@ -366,12 +389,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       build,
       runTask,
       prepare,
+      installEngine,
       cancel,
       clearFinished,
       clearNotices,
       notify,
     }),
-    [jobs, notices, pull, push, build, runTask, prepare, cancel, clearFinished, clearNotices, notify],
+    [jobs, notices, pull, push, build, runTask, prepare, installEngine, cancel, clearFinished, clearNotices, notify],
   );
 
   return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;

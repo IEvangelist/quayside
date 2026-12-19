@@ -1123,21 +1123,20 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The whole loop against WSL Containers with a small Compose app: up, sync a change through its
-    /// rule, rebuild through the build history and recreate, then down. Run with
-    /// `cargo test -- --ignored live_wslc_compose_watch --nocapture`.
-    #[tokio::test]
-    #[ignore = "requires WSL Containers with node:22-alpine"]
-    async fn live_wslc_compose_watch() {
-        let detection = crate::engine::detect(EngineKind::Wslc).await;
-        let backend = detection.backend().expect("WSL Containers isn't installed");
+    crate::live::on_every_engine!(live_compose_watch, live_sync);
+
+    /// The whole loop with a small Compose app: up, sync a change through its rule, rebuild through
+    /// the build history and recreate, then down. Run with
+    /// `cargo test --lib -- --ignored live_compose_watch --nocapture`.
+    async fn live_compose_watch(backend: crate::engine::Backend) {
+        crate::live::ensure_image(&backend, "node:22-alpine").await;
         let dir = std::env::temp_dir().join(format!("quayside-test-watch-compose-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("web/public")).unwrap();
         std::fs::write(dir.join("web/Dockerfile"), "FROM node:22-alpine\nWORKDIR /app\nCOPY package.json ./\nCOPY public ./public\nCMD [\"sleep\", \"600\"]\n").unwrap();
         std::fs::write(dir.join("web/package.json"), r#"{"version":"1.0.0"}"#).unwrap();
         std::fs::write(dir.join("web/public/index.html"), "one").unwrap();
-        let name = format!("quayside-test-watch-live{}", std::process::id());
+        let name = format!("quayside-test-watch-live{}{}", std::process::id(), backend.kind.display_name().len());
         std::fs::write(
             dir.join("compose.yaml"),
             format!("name: {name}\nservices:\n  web:\n    build: ./web\n    develop:\n      watch:\n        - action: sync\n          path: ./web/public\n          target: /app/public\n        - action: rebuild\n          path: ./web/package.json\n"),
@@ -1185,13 +1184,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Runs against WSL Containers: builds a tiny image, syncs, deletes and restarts. Run with
-    /// `cargo test -- --ignored live_wslc_sync`.
-    #[tokio::test]
-    #[ignore = "requires WSL Containers with node:22-alpine"]
-    async fn live_wslc_sync() {
-        let detection = crate::engine::detect(EngineKind::Wslc).await;
-        let backend = detection.backend().expect("WSL Containers isn't installed");
+    /// Syncs, deletes and restarts in a running container. Run with
+    /// `cargo test --lib -- --ignored live_sync`.
+    async fn live_sync(backend: crate::engine::Backend) {
+        crate::live::ensure_image(&backend, "node:22-alpine").await;
         let dir = std::env::temp_dir().join(format!("quayside-test-watch-live-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("public/css")).unwrap();

@@ -14,6 +14,7 @@ import { accents, defaultPreferences, usePreferences, type Accent, type Preferen
 import { shortcutList } from "../lib/shortcuts";
 import { useUi } from "../lib/ui";
 import { EngineResourcesPanel } from "../components/EngineResources";
+import { EngineUpdateButton, useEngineVersions, versionHint } from "../components/EngineUpdates";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { Section } from "../components/Section";
 import { AboutPanel } from "../components/About";
@@ -273,6 +274,7 @@ export function SettingsPage() {
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("about");
   const registries = useRegistries();
+  const engineVersions = useEngineVersions();
   const { openSignIn } = useUi();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
   const previewFont = useMemo(
@@ -494,11 +496,12 @@ export function SettingsPage() {
         ...engines.map<SettingRow>((info) => ({
           id: `engine-${info.kind}`,
           label: info.displayName,
-          hint: engineSentence(info),
-          keywords: "engine wsl docker podman machine default",
+          hint: [engineSentence(info), versionHint(engineVersions.data, info.kind)].filter(Boolean).join(" "),
+          keywords: "engine wsl docker podman machine default version update install upgrade",
           render: () => (
             <span style={{ display: "inline-flex", gap: "var(--s3)", alignItems: "center" }}>
               <Lamp spec={engineLamp(info.state, active?.kind === info.kind ? connected : true)} />
+              <EngineUpdateButton info={info} />
               <EngineAction info={info} isCurrent={active?.kind === info.kind} />
             </span>
           ),

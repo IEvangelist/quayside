@@ -1,6 +1,6 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine and Podman, picks the one to open with, starts a stopped engine and switches between them.
+description: How Quayside finds WSL Containers, Docker Engine and Podman, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
 share: One app over WSL Containers, Docker Engine and Podman
 ---
 
@@ -13,22 +13,26 @@ Quayside runs Linux containers on an engine you already have: WSL Containers, Do
 | Engine | What Quayside needs | Status on Windows |
 |---|---|---|
 | WSL Containers | `wslc` 2.9.3 or later, which comes with WSL | Verified on 3.1.0 |
-| Docker Engine | Docker Engine 24 or later, without Docker Desktop | Built |
-| Podman | Podman 5.0 or later and a Podman machine | Built |
+| Docker Engine | Docker Engine 24 or later, without Docker Desktop | Verified on 29.10.2 in a WSL distro |
+| Podman | Podman 5.0 or later and a Podman machine | Verified on 5.8.11 with a rootful machine |
 
 ### WSL Containers
 
-WSL Containers starts on demand, so it never needs a **Start** button. If `wslc` isn't on your PC, its card offers **Get WSL Containers**, which opens Microsoft's install page. A version older than 2.9.3 shows **Update**.
+WSL Containers starts on demand, so it never needs a **Start** button. If `wslc` isn't on your PC, **Get WSL Containers** runs `wsl --install --no-distribution`, and **Update** runs `wsl --update`. Windows asks for permission for both.
 
 ### Docker Engine
 
-Quayside first looks for a `docker` CLI on Windows and uses whichever engine it's configured for. If that one isn't ready, it tries the `docker` CLI inside each running WSL distro, skipping Docker Desktop's own distros. It never starts a stopped distro just to look, so if Docker Engine is installed in a distro that isn't running, start that distro and press **Check Again**.
+Quayside first looks for a `docker` CLI on Windows and uses whichever engine it's configured for. If that one isn't ready, it tries the `docker` CLI inside each running WSL distro, skipping Docker Desktop's own distros. It never starts a stopped distro just to look. Once it has found Docker Engine in a distro, it remembers it: when that distro is stopped, Docker Engine shows as **Stopped**, and **Start** starts the distro and the Docker service inside it.
 
-Quayside can't start the Docker service for you. Start it where it's installed (for example, `sudo service docker start` in its WSL distro), then check again.
+WSL stops an idle distro a few seconds after its last command, which would stop every container in it. While Docker Engine is the engine in use, Quayside keeps its distro running, also while Quayside restarts or updates, and lets it go when you switch engines.
+
+**Get Docker Engine** installs Docker's own packages into a WSL distro as root, from Docker's apt repository (Ubuntu and Debian) or dnf repository (Fedora). A PC without a distro gets Ubuntu first.
 
 ### Podman
 
-Podman runs Linux containers inside a Podman machine. If you have no machine yet, Podman shows **Setup needed** and its button is **Set Up**, which runs `podman machine init --now`. If the machine is stopped, the button is **Start**, which runs `podman machine start`. Quayside runs these only when you press the button, and their output appears in [Activity](/docs/activity).
+Podman runs Linux containers inside a Podman machine. **Get Podman** downloads the installer from Podman's GitHub release and checks it against the release's published checksums before running it. If you have no machine yet, Podman shows **Setup needed** and its button is **Set Up**, which runs `podman machine init --now --rootful`. If the machine is stopped, the button is **Start**, which runs `podman machine start`. Quayside runs these only when you press the button, and their output appears in [Activity](/docs/activity).
+
+Quayside sets machines up rootful because WSL gives a rootless machine no cgroup controllers: containers can't have memory or CPU limits, and their memory isn't reported. On a rootless machine the Run dialog turns the limit fields off and says why. Turn on **Rootful** in **Settings** > **Engine resources** to switch; rootful and rootless keep separate images and containers. The same panel shows Podman's `DOCKER_HOST` value, so Docker tools can use the Podman machine too.
 
 ## Detection and readiness
 
@@ -37,9 +41,9 @@ Quayside asks each engine for its version and whether it answers: `wslc version`
 | Lamp | Meaning | Button |
 |---|---|---|
 | Ready | The engine answered | **Use** and the engine's name |
-| Stopped | The Podman machine is stopped | **Start** |
+| Stopped | The Podman machine, or Docker Engine's WSL distro, is stopped | **Start** |
 | Setup needed | Podman has no machine | **Set Up** |
-| Update needed | The installed version is older than Quayside needs | **Update**, which opens the engine's install page |
+| Update needed | The installed version is older than Quayside needs | **Update** |
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |
 | Not responding | The engine was found but didn't answer; the card shows why | **Check Again** |
 
@@ -48,6 +52,18 @@ The engine in use shows **In use** instead of a button. The status bar also show
 ::engines Detect engine
 
 ::engines Start a stopped engine
+
+## Versions and updates
+
+**Settings** > **Engines** shows each engine's version, and the version of its daemon or machine when that differs from the CLI. Quayside compares them with the newest stable release on GitHub once a day.
+
+- An update in the version you have gets an **Update to** button, and Quayside mentions it once per release.
+- A new major version is offered next to its release notes, without the nudge, because it can change behavior.
+- When the CLI and the engine are on different versions, Quayside says so, and the update targets the older one.
+
+Installs and updates run in [Activity](/docs/activity) with their output, like a pull or a build, and you can cancel them. Docker Engine restarts after an update, so running containers stop; ones with a restart policy come back.
+
+::engines Update the engine from Quayside
 
 ## The engine Quayside opens with
 
@@ -65,8 +81,8 @@ You can also switch from **Settings** > **Engines**, which has a row for each en
 
 Each engine keeps its own containers, images and volumes, so after a switch every page shows what the new engine has. A Compose app's Watch stops when you switch, because it follows one engine's containers. If a request was still running against the old engine, it stops with "The active engine changed before this request finished. Try again."
 
-## Built and verified
+## Verified on every engine
 
-WSL Containers is verified: every workflow marked Yes in the [engine compatibility](/docs/compatibility) matrix has run against a real engine. Docker Engine and Podman are built, which means Quayside implements them against each engine's documented output and covers them with unit tests, but they haven't run on hardware yet.
+Every workflow marked Yes in the [engine compatibility](/docs/compatibility) matrix has run against a real engine. One live test suite runs the same workflows on WSL Containers, Docker Engine and Podman.
 
 When the engine in use can't do something, Quayside disables that action and says why. On WSL Containers, for example, Pause is off because `wslc` has no pause command.

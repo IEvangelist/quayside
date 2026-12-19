@@ -97,8 +97,10 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 | Engine | Windows | macOS | Linux |
 |---|---|---|---|
 | WSL Containers | ✅ Verified (3.1.0) | n/a | n/a |
-| Docker Engine | 🧪 Built, the Windows CLI or `docker` in a WSL distro | Planned | Planned |
-| Podman | 🧪 Built, Podman Machine | Planned | Planned |
+| Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Planned | Planned |
+| Podman | ✅ Verified (5.8.11, rootful machine) | Planned | Planned |
+
+Quayside can install and update each engine from Settings › Engines, and says when a new release is out.
 
 Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux ports share the same UI.
 
@@ -117,7 +119,7 @@ You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](http
 npm install
 npm run tauri dev          # the app, with hot reload
 npm test                   # frontend unit tests
-npm run test:engine        # Rust tests, including a live WSL Containers round trip
+npm run test:engine        # Rust tests, plus the live suite on every installed engine
 ```
 
 To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `npm run tauri dev`, then:

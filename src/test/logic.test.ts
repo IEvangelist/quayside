@@ -24,6 +24,8 @@ import { sanitizePreferences } from "../lib/preferences";
 import { crashReport, ErrorBoundary, type FallbackProps } from "../components/ErrorBoundary";
 import { formatTook, hasWatchRules, shownPath, watchLamp } from "../lib/watch";
 import type { WatchStatus } from "../lib/api";
+import { updateStep, versionSentence } from "../components/EngineUpdates";
+import type { EngineInfo, EngineVersions } from "../lib/api";
 
 describe("pull progress", () => {
   const progress = (phases: PullProgress["layers"][number]["phase"][]): PullProgress => ({
@@ -578,5 +580,38 @@ describe("watch", () => {
     expect(formatTook(4200)).toBe("4.2 s");
     expect(formatTook(65_000)).toBe("1 min 5 s");
     expect(formatTook(null)).toBeNull();
+  });
+});
+
+describe("engine updates", () => {
+  const podman: EngineInfo = { kind: "podman", displayName: "Podman", state: { kind: "ready", version: "5.8.10" }, executable: null, capabilities: [] };
+  const versions = (advice: EngineVersions["advice"], actions: EngineVersions["actions"] = ["update"]): EngineVersions => ({
+    kind: "podman",
+    client: "5.8.10",
+    server: "5.8.11",
+    minimum: "5.0.0",
+    latest: { version: "6.2.1", url: "", publishedAt: null },
+    latestInMajor: { version: "5.8.11", url: "", publishedAt: null },
+    advice,
+    actions,
+    notesUrl: "",
+    checkedAt: 1,
+    checkError: null,
+  });
+
+  it("recommends the update in the installed major before the next major", () => {
+    const v = versions([
+      { kind: "updateAvailable", from: "5.8.10", to: "5.8.11" },
+      { kind: "majorAvailable", from: "5.8.10", to: "6.2.1" },
+    ]);
+    expect(updateStep(v, podman)).toEqual({ label: "Update to 5.8.11", action: "update", version: "5.8.11", primary: true });
+    expect(versionSentence(v)).toBe("CLI 5.8.10, machine 5.8.11. 5.8.11 is available. Version 6.2.1 is out too.");
+  });
+
+  it("offers a new major without pushing it, and nothing where Quayside can't help", () => {
+    expect(updateStep(versions([{ kind: "majorAvailable", from: "5.8.11", to: "6.2.1" }]), podman)?.primary).toBe(false);
+    expect(updateStep(versions([{ kind: "updateAvailable", from: "5.8.10", to: "5.8.11" }], []), podman)).toBeNull();
+    const missing: EngineInfo = { ...podman, state: { kind: "missing", installUrl: "" } };
+    expect(updateStep(versions([], ["install"]), missing)?.action).toBe("install");
   });
 });

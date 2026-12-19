@@ -8,6 +8,7 @@ use super::{
     cli::operand,
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
+    parse::{is_loopback_registry, registry_host},
     strings, wsl_path,
 };
 
@@ -93,7 +94,16 @@ impl Backend {
     }
 
     pub fn args_push(&self, reference: &str) -> EngineResult<Vec<String>> {
-        Ok(self.argv(vec!["push".into(), operand(reference, "image")?]))
+        let reference = operand(reference, "image")?;
+        let mut args = vec!["push".to_string()];
+        args.extend(self.plain_http_flag(&reference));
+        args.push(reference);
+        Ok(self.argv(args))
+    }
+
+    /// Docker treats a registry on this computer as plain HTTP on its own; Podman needs the flag.
+    pub(crate) fn plain_http_flag(&self, reference: &str) -> Option<String> {
+        (self.kind == EngineKind::Podman && registry_host(reference).is_some_and(is_loopback_registry)).then(|| "--tls-verify=false".to_string())
     }
 
     pub async fn tag_image(&self, source: &str, target: &str) -> EngineResult<()> {
@@ -146,6 +156,18 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn podman_pushes_to_registries_on_this_pc_over_plain_http() {
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman.exe".into(), prefix: Vec::new() };
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker.exe".into(), prefix: Vec::new() };
+        assert_eq!(podman.args_push("localhost:5000/team/app:1").unwrap(), ["push", "--tls-verify=false", "localhost:5000/team/app:1"]);
+        assert_eq!(podman.args_pull("127.0.0.1:5000/app").unwrap(), ["pull", "--tls-verify=false", "127.0.0.1:5000/app"]);
+        assert_eq!(podman.args_push("ghcr.io/team/app:1").unwrap(), ["push", "ghcr.io/team/app:1"]);
+        assert_eq!(podman.args_push("localhost/app").unwrap(), ["push", "--tls-verify=false", "localhost/app"]);
+        assert_eq!(podman.args_pull("library/alpine").unwrap(), ["pull", "library/alpine"], "a namespace isn't a registry");
+        assert_eq!(docker.args_push("localhost:5000/app").unwrap(), ["push", "localhost:5000/app"], "Docker allows it already");
+    }
 
     #[test]
     fn docker_history_ndjson() {

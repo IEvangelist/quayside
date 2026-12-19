@@ -151,6 +151,31 @@ pub fn parse_version(text: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// One spelling per image, so `docker.io/library/node:22-alpine` (as Podman lists it), `node:22-alpine`
+/// and `node` with `latest` compare equal.
+pub fn image_key(reference: &str) -> String {
+    let r = reference.trim_start_matches("docker.io/").trim_start_matches("library/");
+    let last = r.rsplit('/').next().unwrap_or(r);
+    if last.contains(':') || r.contains('@') { r.to_string() } else { format!("{r}:latest") }
+}
+
+/// The registry host in an image reference, when it names one (`localhost:5000/app` → `localhost:5000`).
+pub fn registry_host(reference: &str) -> Option<&str> {
+    let (first, rest) = reference.split_once('/')?;
+    (!rest.is_empty() && (first.contains('.') || first.contains(':') || first == "localhost")).then_some(first)
+}
+
+/// Whether a registry runs on this computer, where Docker allows plain HTTP and Podman needs
+/// to be told it may.
+pub fn is_loopback_registry(host: &str) -> bool {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if port.chars().all(|c| c.is_ascii_digit()) => name,
+        _ => host,
+    };
+    let name = name.trim_start_matches('[').trim_end_matches(']');
+    name.eq_ignore_ascii_case("localhost") || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 pub fn version_at_least(version: &str, minimum: &str) -> bool {
     let parse = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     let (v, m) = (parse(version), parse(minimum));

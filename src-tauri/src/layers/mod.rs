@@ -610,17 +610,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Streams real images out of WSL Containers and reports how long reading them takes.
-    #[test]
-    #[ignore = "requires WSL Containers with node:22-alpine and python:3.12-slim"]
-    fn live_wslc_images_are_read_from_save() {
-        let exe = crate::engine::cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]).expect("wslc installed");
-        let dir = std::env::temp_dir().join(format!("quayside-layer-live-{}", std::process::id()));
+    crate::live::on_every_engine!(live_images_are_read_from_save);
+
+    /// Streams real images out of the engine's `save` and reports how long reading them takes.
+    async fn live_images_are_read_from_save(backend: Backend) {
+        for image in ["node:22-alpine", "python:3.12-slim"] {
+            crate::live::ensure_image(&backend, image).await;
+        }
+        tokio::task::spawn_blocking(move || read_saved_images(&backend)).await.unwrap();
+    }
+
+    fn read_saved_images(backend: &Backend) {
+        let dir = std::env::temp_dir().join(format!("quayside-layer-live-{:?}-{}", backend.kind, std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let cache = Cache::new(dir.clone());
         let read = |image: &str| {
             let started = Instant::now();
-            let mut child = std::process::Command::new(&exe).args(["save", image]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+            let mut child =
+                std::process::Command::new(&backend.exe).args(save_args(backend, image).unwrap()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
             let found = archive::read_archive(BufReader::with_capacity(1 << 20, child.stdout.take().unwrap()), &cache, |_| {}).unwrap();
             assert!(child.wait().unwrap().success());
             let (config, layers) = found.image().unwrap();

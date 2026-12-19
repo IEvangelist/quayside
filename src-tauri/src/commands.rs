@@ -68,6 +68,8 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
         }
     };
     let token = state.start_job(&job_id)?;
+    // A started WSL distro stops again seconds after this command exits unless something holds it.
+    backend.keep_alive();
     let result = stream_lines(&backend.exe, &args, token, |signal| {
         if let Signal::Line { text, .. } = signal {
             let line = strip_ansi(&text);
@@ -77,6 +79,39 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
         }
     })
     .await;
+    state.finish_job(&job_id);
+    result?;
+    Ok(engine::detect(kind).await.info())
+}
+
+/// Installed and released versions of every engine, with Quayside's advice. Releases are cached
+/// for a day unless `refresh` is set.
+#[tauri::command]
+pub async fn engines_versions(state: State<'_, AppState>, refresh: bool) -> EngineResult<Vec<engine::versions::EngineVersions>> {
+    let data_dir = state.data_dir();
+    let d = detect_all().await;
+    let (a, b, c) = tokio::join!(
+        engine::versions::versions(&data_dir, &d[0], refresh),
+        engine::versions::versions(&data_dir, &d[1], refresh),
+        engine::versions::versions(&data_dir, &d[2], refresh)
+    );
+    Ok(vec![a, b, c])
+}
+
+/// Installs or updates an engine. Only ever invoked from an explicit user action.
+#[tauri::command]
+pub async fn engine_install(
+    state: State<'_, AppState>,
+    kind: EngineKind,
+    action: engine::versions::InstallAction,
+    version: Option<String>,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<EngineInfo> {
+    let detection = engine::detect(kind).await;
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| drop(on_output.send(line));
+    let result = engine::install::run(&state.data_dir(), &detection, action, version.as_deref(), &token, &mut log).await;
     state.finish_job(&job_id);
     result?;
     Ok(engine::detect(kind).await.info())

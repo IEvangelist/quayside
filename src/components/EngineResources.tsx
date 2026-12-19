@@ -8,12 +8,13 @@ import { useEngine } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { useContainers } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { CopyButton } from "./DetailLayout";
 import { Banner, Button } from "./ui";
 
 const GB = 1024 ** 3;
 
 function same(a: ResourceValues, b: ResourceValues) {
-  return a.cpus === b.cpus && a.memoryBytes === b.memoryBytes && a.diskBytes === b.diskBytes && a.idleSeconds === b.idleSeconds && a.exposePorts === b.exposePorts;
+  return a.cpus === b.cpus && a.memoryBytes === b.memoryBytes && a.diskBytes === b.diskBytes && a.idleSeconds === b.idleSeconds && a.exposePorts === b.exposePorts && a.rootful === b.rootful;
 }
 
 /** Sizes as Windows and WSL write them: binary units labelled GB and TB. */
@@ -247,6 +248,25 @@ export function EngineResourcesPanel({ engine, engineName }: { engine: EngineKin
             <span className="switch-thumb" />
           </span>
         </Switch>
+      )}
+      {has("rootful") && (
+        <Switch className="setting switch resources-switch" isSelected={values.rootful ?? false} onChange={(v) => set({ rootful: v })}>
+          <span className="setting-text">
+            <span className="setting-label">Rootful</span>
+            <span className="setting-hint">
+              Runs containers as root inside the machine. Needed for memory and CPU limits and memory stats on WSL. Rootful and rootless keep separate images and containers.
+            </span>
+          </span>
+          <span className="switch-track" aria-hidden="true">
+            <span className="switch-thumb" />
+          </span>
+        </Switch>
+      )}
+      {data.apiEndpoint && (
+        <p className="resources-where">
+          Docker API clients and tools can use this engine with <span className="mono">DOCKER_HOST={data.apiEndpoint}</span>{" "}
+          <CopyButton value={data.apiEndpoint} label="Copy DOCKER_HOST" />
+        </p>
       )}
       <div className="resources-actions">
         {footnote}

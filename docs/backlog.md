@@ -74,4 +74,4 @@ On hold until after distribution; we'll come back to these.
   - A CI matrix on all three OSes.
 - **CLI, Compose and builds qualification:** test unmodified clients on each supported engine context, and validate Compose, BuildKit and Buildx behavior.
 - **Kubernetes and extensions:** the Kubernetes app provider is planned (see "Now"); validating local clusters and the supported Docker Extensions SDK surface stays on hold.
-- **Engine testing:** verify Podman and Docker Engine end to end the way WSL Containers was (Podman's installer creates a VM, so it needs a go-ahead first).
+- **Engine testing: done.** Docker Engine (in a WSL distro) and Podman pass the same live suite as WSL Containers (`src-tauri/src/live.rs`); see [compatibility.md](compatibility.md). Still to do: re-run the WSL Containers column with the shared suite, and run the install jobs on a clean PC.

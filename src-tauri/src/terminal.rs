@@ -25,7 +25,7 @@ use crate::{
 };
 
 /// Prefer bash, fall back to sh; images without either report that clearly.
-const SHELL_PICKER: &str = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi";
+pub(crate) const SHELL_PICKER: &str = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi";
 
 struct Session {
     /// Tells this session apart from a later one that reused its id.

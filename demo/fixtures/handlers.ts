@@ -342,6 +342,30 @@ export const handlers: Record<string, Handler> = {
   // Engines
   engines_bootstrap: () => ({ engines, active: activeKind ? ({ kind: activeKind, generation } satisfies ActiveEngine) : null }),
   engines_detect: () => engines,
+  engines_versions: () =>
+    engines.map((e) => {
+      const installed = "version" in e.state && e.state.version ? e.state.version : null;
+      const release = (version: string) => ({ version, url: `https://github.com/releases/${version}`, publishedAt: "2026-12-01T00:00:00Z" });
+      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2" }[e.kind];
+      return {
+        kind: e.kind,
+        client: installed,
+        server: installed,
+        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0" }[e.kind],
+        latest: release(latest),
+        latestInMajor: release(e.kind === "docker" ? "28.5.2" : latest),
+        advice: e.kind === "docker" && installed ? [{ kind: "updateAvailable", from: installed, to: "28.5.2" }, { kind: "majorAvailable", from: installed, to: latest }] : [],
+        actions: ["update"],
+        notesUrl: "https://docs.docker.com/engine/release-notes/",
+        checkedAt: Math.floor(Date.now() / 1000),
+        checkError: null,
+      };
+    }),
+  engine_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    const info = engines.find((e) => e.kind === a.kind)!;
+    return timeline(a.jobId, 450, lines(send, ["Updating Docker Engine in Ubuntu-24.04…", "Setting up docker-ce (5:28.5.2-1~ubuntu.24.04~noble) ...", "Docker Engine 28.5.2 is running"]), () => info);
+  },
   engine_select: (a) => {
     activeKind = a.kind;
     generation++;

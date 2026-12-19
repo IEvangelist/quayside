@@ -1,0 +1,55 @@
+# The storefront demo the live engine tests run: an nginx front end, an API on two networks, and
+# Postgres, Redis and a worker on the back end. Run it with Quayside, or `docker compose up -d`.
+name: storefront
+services:
+  web:
+    image: nginx:1.29-alpine
+    ports:
+      - "18088:80"
+    volumes:
+      - ./web/default.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [frontend]
+    depends_on: [api]
+  api:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /www && echo '{\"ok\":true}' > /www/health && exec httpd -f -p 8080 -h /www"]
+    ports:
+      - "18080:8080"
+    environment:
+      DATABASE_URL: postgres://shop:shop@db:5432/shop
+      CACHE_URL: redis://cache:6379
+    networks: [frontend, backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  cache:
+    image: redis:8-alpine
+    networks: [backend]
+  worker:
+    image: busybox:1.37
+    command: ["sh", "-c", "while true; do nc -z cache 6379 && echo tick; sleep 10; done"]
+    networks: [backend]
+networks:
+  frontend: {}
+  backend: {}
+volumes:
+  db-data: {}

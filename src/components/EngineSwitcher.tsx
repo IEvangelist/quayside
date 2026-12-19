@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { EngineGlyph } from "./art";
+import { updateStep, useEngineUpdateNotices, useEngineVersions, versionsOf } from "./EngineUpdates";
 import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
@@ -21,7 +22,9 @@ export function engineSentence(info: EngineInfo): string {
     case "ready":
       return `Version ${s.version}.`;
     case "stopped":
-      return `Version ${s.version}. The ${s.machine} machine is stopped.`;
+      return info.kind === "docker"
+        ? `Version ${s.version}. Its WSL distro, ${s.machine}, is stopped.`
+        : `Version ${s.version}. The ${s.machine} machine is stopped.`;
     case "setupRequired":
       return `Version ${s.version}. ${s.reason}`;
     case "outdated":
@@ -46,8 +49,10 @@ export interface EngineNextStep {
 /** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
-  const { prepare, notify } = useActivity();
+  const { prepare, notify, installEngine } = useActivity();
+  const versions = useEngineVersions();
   const [pending, setPending] = useState(false);
+  const step = updateStep(versionsOf(versions.data, info.kind), info);
 
   const run = (work: () => Promise<unknown>) => async () => {
     setPending(true);
@@ -86,9 +91,24 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
       };
     }
     case "missing":
-      return { label: `Get ${info.displayName}`, primary: false, pending: false, run: () => void openUrl(s.installUrl) };
-    case "outdated":
-      return { label: "Update", primary: false, pending: false, run: () => void openUrl(updateUrls[info.kind]) };
+    case "outdated": {
+      // Quayside installs or updates the engine itself where it can; otherwise the engine's own page.
+      if (step) {
+        const title = step.action === "install" ? `Install ${info.displayName}` : `Update ${info.displayName}`;
+        return {
+          label: s.kind === "missing" ? `Get ${info.displayName}` : "Update",
+          primary: false,
+          pending,
+          run: run(async () => {
+            const next = await installEngine(info.kind, step.action, step.version, title);
+            if (next) replaceInfo(next);
+            await refresh();
+          }),
+        };
+      }
+      const url = s.kind === "missing" ? s.installUrl : updateUrls[info.kind];
+      return { label: s.kind === "missing" ? `Get ${info.displayName}` : "Update", primary: false, pending: false, run: () => void openUrl(url) };
+    }
     case "unreachable":
       return { label: "Check Again", primary: false, pending, run: run(refresh) };
   }
@@ -117,6 +137,7 @@ export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; ton
 
 export function EngineSwitcher() {
   const { engines, active, activeInfo, connected, refresh } = useEngine();
+  useEngineUpdateNotices(engines);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState(false);

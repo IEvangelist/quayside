@@ -72,7 +72,14 @@ impl AppState {
         if previous.is_some_and(|p| p != kind) {
             crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
         }
-        *self.active.write_safe() = Some((backend.clone(), generation));
+        let replaced = self.active.write_safe().replace((backend.clone(), generation)).map(|(b, _)| b);
+        // A WSL distro held up for Docker Engine may go idle once another engine is in use.
+        if let Some(old) = replaced.filter(|b| b.kind != kind)
+            && let Some(distro) = crate::engine::wsl::distro_of(&old.prefix).map(str::to_string)
+        {
+            tauri::async_runtime::spawn(async move { crate::engine::wsl::release(&old.exe, &distro).await });
+        }
+        backend.keep_alive();
 
         let cancel = CancellationToken::new();
         if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {

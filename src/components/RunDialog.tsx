@@ -175,6 +175,8 @@ export function RunDialog({
         : null;
   const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), limitProblem].filter(Boolean);
   const canUpdateInPlace = supportOf(activeInfo, "containers.update")?.support === "available";
+  const limitsSupport = supportOf(activeInfo, "containers.limits");
+  const limitsUnsupported = limitsSupport?.support === "unsupported" ? limitsSupport.reason : null;
   const defaultCommand = [...(config?.Entrypoint ?? []), ...(config?.Cmd ?? [])].join(" ");
 
   const submit = async () => {
@@ -402,15 +404,16 @@ export function RunDialog({
             <fieldset className="run-section" data-section="limits">
               <legend className="field-label">Limits</legend>
               <div className="run-row run-row-limits">
-                <TextField className="field" value={cpus} onChange={setCpus} name="cpus">
+                <TextField className="field" value={cpus} onChange={setCpus} name="cpus" isDisabled={!!limitsUnsupported && !cpus}>
                   <Label className="field-label-sm">CPUs</Label>
                   <Input className="input mono" inputMode="decimal" placeholder="No limit…" />
                 </TextField>
-                <TextField className="field" value={memory} onChange={setMemory} name="memory">
+                <TextField className="field" value={memory} onChange={setMemory} name="memory" isDisabled={!!limitsUnsupported && !memory}>
                   <Label className="field-label-sm">Memory (MB)</Label>
                   <Input className="input mono" inputMode="numeric" placeholder="No limit…" />
                 </TextField>
               </div>
+              {limitsUnsupported && <p className="field-description">{limitsUnsupported}</p>}
               {(submitted || cpus || memory) && limitProblem && <p className="field-error">{limitProblem}</p>}
             </fieldset>
 

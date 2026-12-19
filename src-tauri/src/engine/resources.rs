@@ -26,6 +26,9 @@ pub struct ResourceValues {
     pub idle_seconds: Option<u32>,
     /// Publish ports on every network interface instead of only this computer.
     pub expose_ports: Option<bool>,
+    /// Podman: run containers as root inside the machine, which memory and CPU limits need on WSL.
+    #[serde(default)]
+    pub rootful: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -39,6 +42,8 @@ pub struct EngineResources {
     pub host_cpus: u32,
     pub host_memory_bytes: Option<u64>,
     pub location: Option<String>,
+    /// Where Docker API clients can reach this engine (`DOCKER_HOST`), when it serves that API.
+    pub api_endpoint: Option<String>,
 }
 
 const KEYS: [&str; 5] = ["cpuCount", "memorySize", "maxStorageSize", "idleTimeout", "defaultBindingAddress"];
@@ -170,6 +175,12 @@ fn host_cpus() -> u32 {
     std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1)
 }
 
+/// The machine's Docker-compatible API pipe from `podman machine inspect`, as a `DOCKER_HOST` URL.
+pub fn podman_api_endpoint(machine: &serde_json::Value) -> Option<String> {
+    let pipe = machine.pointer("/ConnectionInfo/PodmanPipe/Path").and_then(|v| v.as_str()).filter(|p| !p.is_empty())?;
+    Some(format!("npipe://{}", pipe.replace('\\', "/")))
+}
+
 impl Backend {
     pub async fn resources(&self) -> EngineResult<EngineResources> {
         let base = EngineResources {
@@ -180,6 +191,7 @@ impl Backend {
             host_cpus: host_cpus(),
             host_memory_bytes: host_memory(),
             location: None,
+            api_endpoint: None,
         };
         match self.kind {
             EngineKind::Wslc => {
@@ -200,14 +212,16 @@ impl Backend {
                 let resources = machine.get("Resources").cloned().unwrap_or_default();
                 Ok(EngineResources {
                     editable: true,
-                    fields: vec!["cpus", "memory", "disk"],
+                    fields: vec!["cpus", "memory", "disk", "rootful"],
                     values: ResourceValues {
                         cpus: resources.get("CPUs").and_then(|v| v.as_u64()).map(|v| v as u32),
                         memory_bytes: resources.get("Memory").and_then(|v| v.as_u64()).map(|mb| mb * 1024 * 1024),
                         disk_bytes: resources.get("DiskSize").and_then(|v| v.as_u64()).map(|gb| gb << 30),
+                        rootful: machine.get("Rootful").and_then(|v| v.as_bool()),
                         ..Default::default()
                     },
                     location: machine.get("Name").and_then(|v| v.as_str()).map(|n| format!("Podman machine {n}")),
+                    api_endpoint: podman_api_endpoint(&machine),
                     ..base
                 })
             }
@@ -256,6 +270,9 @@ impl Backend {
                 }
                 if let Some(d) = values.disk_bytes {
                     args.extend(["--disk-size".into(), (d >> 30).to_string()]);
+                }
+                if let Some(r) = values.rootful {
+                    args.push(format!("--rootful={r}"));
                 }
                 let result = self.run(args, ACTION_TIMEOUT).await.map(drop);
                 self.run(strings(&["machine", "start"]), ACTION_TIMEOUT).await?;
@@ -315,6 +332,13 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn podmans_api_pipe_reads_as_docker_host() {
+        let machine: serde_json::Value = serde_json::from_str(r#"{"ConnectionInfo":{"PodmanPipe":{"Path":"\\\\.\\pipe\\podman-machine-default"}}}"#).unwrap();
+        assert_eq!(podman_api_endpoint(&machine).as_deref(), Some("npipe:////./pipe/podman-machine-default"));
+        assert_eq!(podman_api_endpoint(&serde_json::json!({})), None);
+    }
 
     #[test]
     fn sizes_use_binary_units() {

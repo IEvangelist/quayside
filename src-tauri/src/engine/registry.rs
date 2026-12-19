@@ -66,6 +66,33 @@ pub fn forget(dir: &Path, engine: EngineKind, server: &str) -> EngineResult<()> 
     save(dir, &list)
 }
 
+/// Where a registry's API answers: Docker Hub's lives on its own host, and a registry on this
+/// computer speaks plain HTTP.
+pub fn api_base(server: &str) -> String {
+    let host = if server == DOCKER_HUB { "registry-1.docker.io" } else { server };
+    let scheme = if super::parse::is_loopback_registry(host) { "http" } else { "https" };
+    format!("{scheme}://{host}/v2/")
+}
+
+/// Signs in to the registry the way the engines do (`/v2/`, then its token service or basic auth)
+/// and reads the HTTP status: `Some(true)` when the registry refused these credentials,
+/// `Some(false)` when it took them, `None` when it couldn't be asked.
+pub async fn credentials_rejected(server: &str, username: &str, secret: &str) -> Option<bool> {
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build().ok()?;
+    let base = api_base(server);
+    let probe = http.get(&base).send().await.ok()?;
+    if probe.status() != reqwest::StatusCode::UNAUTHORIZED {
+        return None;
+    }
+    let challenge = probe.headers().get(reqwest::header::WWW_AUTHENTICATE)?.to_str().ok()?.to_string();
+    let reply = if challenge.trim_start().to_ascii_lowercase().starts_with("basic") {
+        http.get(&base).basic_auth(username, Some(secret)).send().await.ok()?
+    } else {
+        http.get(crate::hub::token_url(&challenge)?).basic_auth(username, Some(secret)).send().await.ok()?
+    };
+    Some(matches!(reply.status(), reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN))
+}
+
 /// Servers in Docker's own config, so sign-ins made with the `docker` CLI show up too.
 pub fn docker_config_servers(config: &str) -> Vec<String> {
     let value: serde_json::Value = serde_json::from_str(config).unwrap_or_default();
@@ -113,8 +140,8 @@ impl Backend {
         } else {
             let err = command_error(&String::from_utf8_lossy(&output.stderr), &String::from_utf8_lossy(&output.stdout));
             crate::telemetry::process(kind, &self.exe, &args, started, Err(&err));
-            let text = err.to_string().to_lowercase();
-            Err(if text.contains("unauthorized") || text.contains("incorrect") || text.contains("denied") || text.contains("401") {
+            // The registry, not the engine's wording, says whether the credentials were wrong.
+            Err(if credentials_rejected(&server, &username, secret).await == Some(true) {
                 EngineError::InvalidInput(format!("{server} didn't accept that username and password or token."))
             } else {
                 err
@@ -136,6 +163,14 @@ impl Backend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_checks_go_to_each_registrys_api() {
+        assert_eq!(api_base(DOCKER_HUB), "https://registry-1.docker.io/v2/");
+        assert_eq!(api_base("ghcr.io"), "https://ghcr.io/v2/");
+        assert_eq!(api_base("localhost:5000"), "http://localhost:5000/v2/");
+        assert_eq!(api_base("127.0.0.1:5000"), "http://127.0.0.1:5000/v2/");
+    }
 
     #[test]
     fn servers_normalize_to_hosts() {

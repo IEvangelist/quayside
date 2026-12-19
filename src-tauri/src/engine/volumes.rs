@@ -9,6 +9,7 @@ use super::{
     cli::operand,
     error::{EngineError, EngineResult},
     files::{FileEntry, LIST_SCRIPT, container_path, parse_listing},
+    parse::image_key,
     wsl_path,
 };
 
@@ -105,7 +106,9 @@ impl Backend {
     pub async fn installed_helper_image(&self) -> EngineResult<Option<String>> {
         let images = self.images().await?;
         let present = |r: &str| {
-            images.iter().any(|i| i.repository.as_deref().map(|repo| format!("{repo}:{}", i.tag.as_deref().unwrap_or("latest"))).as_deref() == Some(r))
+            images.iter().any(|i| {
+                i.repository.as_deref().is_some_and(|repo| image_key(&format!("{repo}:{}", i.tag.as_deref().unwrap_or("latest"))) == image_key(r))
+            })
         };
         Ok(HELPER_CANDIDATES.iter().find(|c| present(c)).map(|c| c.to_string()))
     }

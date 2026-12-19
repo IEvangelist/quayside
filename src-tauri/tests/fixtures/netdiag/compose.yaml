@@ -1,0 +1,24 @@
+# Network diagnostics fixtures: a server that only listens on loopback, a client beside it, and an
+# nginx that resolves its upstream once at startup.
+name: quayside-nd
+services:
+  local:
+    container_name: quayside-nd-local
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /www && echo hi > /www/index.html && exec httpd -f -p 127.0.0.1:9000 -h /www"]
+    networks: [test]
+  src:
+    container_name: quayside-nd-src
+    image: busybox:1.37
+    command: ["sleep", "3600"]
+    networks: [test]
+  nginx:
+    container_name: quayside-nd-nginx
+    image: nginx:1.29-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [test]
+    depends_on: [local]
+networks:
+  test:
+    name: quayside-nd-test

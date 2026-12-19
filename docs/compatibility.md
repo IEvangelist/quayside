@@ -1,56 +1,100 @@
 # Engine compatibility matrix
 
-Evidence gathered on Windows 10.0.26300 (x64) with WSL 3.1.0.0, WSL Containers (`wslc`) 3.1.0.0 and kernel 6.18.64.2-1. Docker Engine and Podman aren't installed on the test machine yet, so their columns reflect the adapter design and documented output, not a verified run. Docker Engine shares WSL Containers' Docker-format JSON, so it reuses the parsers verified on real `wslc` output.
+Evidence gathered on Windows 10.0.26300 (x64) with WSL 3.1.0.0 and kernel 6.18.64.2-1:
 
-Legend: **Yes**: verified on a real engine. **Built**: implemented against documented output and covered by unit tests, but not yet run on hardware. **No**: the engine can't do it, and Quayside disables it with a reason. **Not yet**: planned and not built.
+- WSL Containers (`wslc`) 3.1.0.0.
+- Docker Engine 29.10.2 from Docker's apt repository, in an Ubuntu 24.04 WSL distro under systemd. Quayside reaches it with `wsl -d Ubuntu-24.04 --exec docker`.
+- Podman 5.8.11 for Windows with a rootful WSL machine (Fedora 44, Podman 5.8.11).
+
+Every Docker Engine and Podman cell marked **Yes** passed the shared live suite in `src-tauri/src/live.rs` on that engine; see [Running the live suite](#running-the-live-suite). The WSL Containers column was verified before the suite was shared across engines. On the test machine, WSL Containers now stops at "A fatal error was returned by plugin 'DefenderforEndpointPlug-in'", a broken Microsoft Defender for Endpoint plug-in that Settings > Apps > Repair fixes, so its column hasn't been re-run with the shared suite yet.
+
+Legend: **Yes**: verified on a real engine. **Built**: implemented and covered by unit tests, but not yet run on hardware. **No**: the engine can't do it, and Quayside disables it with a reason. **Not yet**: planned and not built.
 
 | Workflow | WSL Containers | Docker Engine | Podman | Evidence |
 |---|---|---|---|---|
-| Detect engine, version and readiness | Yes | Built | Built | `wslc version`, `wslc info --format json`; `podman --version`, `podman machine list --format json` |
-| Start a stopped engine or create its machine | Not needed (on demand) | No (start the service yourself) | Built | `podman machine start` / `podman machine init --now`, run only from a user action |
-| List containers with state, health, ports and Compose labels | Yes | Built | Built | `src-tauri/tests/wslc_live.rs` |
-| Start, stop, restart, kill, remove | Yes | Built | Built | `src-tauri/tests/wslc_live.rs` |
-| Pause and resume | No | Built | Built | `wslc pause` → "Unrecognized command"; the UI disables Pause with the reason |
-| Follow logs with timestamps | Yes | Built | Built | `logs --follow --timestamps --tail N`; stdout and stderr are merged by timestamp |
-| Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Built | Built | `wslc stats --no-trunc --format json`; polled every 3 s while visible |
-| Inspect containers, images, volumes and networks | Yes | Built | Built | `wslc inspect --type <t>` |
-| Event stream (create, start, die, stop and so on) | Yes | Built | Built | `wslc events --format json`; reconnects with backoff |
+| Detect engine, version and readiness | Yes | Yes | Yes | `wslc version`, `wslc info --format json`; `docker version --format {{json .}}`; `podman --version`, `podman machine list --format json`, `podman info --format json` |
+| Start a stopped engine or create its machine | Not needed (on demand) | Yes (its WSL distro) | Yes | Podman: `machine start`, or `machine init --now --rootful`. Docker Engine: Quayside remembers the distro it was found in, shows it as stopped, and Start runs `systemctl start docker` (or `service docker start`) there as root. Run only from a user action |
+| Install the engine from Quayside | Built (`wsl --install --no-distribution`) | Built | Built | Docker Engine: Docker's apt or dnf repository inside a WSL distro (Ubuntu is installed first when there's none). Podman: the release's Windows installer, checked against its `shasums` |
+| Update the engine from Quayside | Built (`wsl --update`) | Yes | Yes | Docker Engine: `apt-get install --only-upgrade` (or `dnf upgrade`) in its distro, then a service restart. Podman: 5.8.10 -> 5.8.11 with the release's installer; see [Versions and updates](#versions-and-updates) |
+| Installed and released versions, with update advice | Built | Yes | Yes | CLI and server versions from each engine's JSON; releases from GitHub, cached for a day |
+| List containers with state, health, ports and Compose labels | Yes | Yes | Yes | `lifecycle`, `labels_and_health` |
+| Start, stop, restart, kill, remove | Yes | Yes | Yes | `lifecycle` |
+| Pause and resume | No | Yes | Yes | `wslc pause` -> "Unrecognized command"; the UI disables Pause with the reason |
+| Follow logs with timestamps | Yes | Yes | Yes | `logs --follow --timestamps --tail N`; stdout and stderr are merged by timestamp |
+| Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Yes | Yes (rootful machine) | A rootless Podman machine on WSL has no cgroup controllers, so memory and PIDs read 0; see [Podman machines](#podman-machines) |
+| Memory and CPU limits | Yes | Yes | Yes (rootful machine) | On a rootless machine any memory limit fails to start the container; Quayside reads the controllers from `podman info` and disables the limit fields with the reason |
+| Inspect containers, images, volumes and networks | Yes | Yes | Yes | `wslc inspect --type <t>`; `podman <t> inspect` |
+| Event stream (create, start, die, stop and so on) | Yes | Yes | Yes | `events`; reconnects with backoff |
 | Health transitions | Polled | Polled | Polled | Quayside polls every 2 s while anything is starting, and every 15 s otherwise |
-| Image pull with live per-layer bytes | Yes (through ConPTY) | Built | Built | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
-| Image list, remove, prune | Yes | Built | Built |  |
-| Volume list, create, remove, prune | Yes | Built | Built | Named volumes persist across container restarts |
-| Network list, create (internal), remove, prune | Yes | Built | Built | `bridge`, `host` and `none` are built in |
-| Publish ports to `localhost` and `127.0.0.1` | Yes | Built | Unverified | `-p 18081:80` reachable from Windows |
-| Bind mounts from Windows paths | Yes | Built | Unverified | `-v %TEMP%\dir:/w` |
-| Container DNS | Yes | Built | Unverified | `nslookup github.com` from a container |
-| Health checks | Yes | Built | Built | `--health-cmd` reported as healthy and starting |
-| `exec -d` returns immediately | No (blocks) | Unverified | Unverified | Spike: `wslc exec -d` didn't return within 15 s |
-| Interactive exec terminal | Yes | Built | Built | `exec -it <id> sh -c 'bash or sh'` in a pseudo-console with xterm.js; resize, exit codes and tab switching verified |
-| Browse container files | Yes | Built | Built | `exec` runs a POSIX `stat` listing; images without `sh` show an explanation |
-| Download and upload files and folders | Yes | Built | Built | `cp` both ways; folder downloads need a trailing separator on WSLc |
-| Delete container files | Yes | Built | Built | `exec rm -rf -- <path>`, confirmed by name; `/` is refused |
-| Edit ports, env, volumes, command and limits | Yes (recreate) | Built (recreate) | Built (recreate) | Stop, remove, then `run` with the same name; on failure the previous spec is recreated. Verified: data in a named volume survives, rollback restores the old container |
-| Change restart policy in place | No (recreate) | Built (`update --restart`) | No (recreate) | `wslc` has no `update` or `rename` |
-| Image details: config, OCI labels, layers | Yes (layer digests) | Built (build steps via `history`) | Built (build steps via `history`) | `wslc` has no `image history`; the Layers tab reads build steps from the image config once its files are read |
-| Browse the files in a local image's layers (no container) | Yes | Built (unverified) | Built (unverified) | `save <image>` streamed from stdout (Podman: `save --format oci-archive`). WSL Containers 3.1 writes both an OCI layout and Docker's `manifest.json`, with uncompressed layer tars; Quayside indexes each blob as it streams by, gzip and zstd included. Verified on node:22-alpine and python:3.12-slim: computed layer digests match the config's `diff_ids` |
-| Browse the files in a registry image without pulling it | Yes | Yes | Yes | Registry API, the same for every engine: tag → index → platform manifest → config, then one layer blob at a time when opened, each checked against its digest. Verified on Docker Hub, GHCR and MCR anonymously; private images use sign-ins from Docker's config, its credential helpers, or the GitHub CLI for ghcr.io |
-| Registry sign-in and sign-out | Yes | Built | Built | `registry login --password-stdin` (WSLc) or `login --password-stdin`; verified a rejected token is reported plainly. Quayside remembers servers, never secrets |
-| Tag and push with live progress | Yes | Built | Built | Verified pushing to a local `registry:2`; Docker Hub pushes without a namespace are caught before they fail |
-| Save, load and import image archives | Yes | Built | Built | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
-| Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Not yet | The WSLc SDK manages its own sessions; it doesn't proxy the Docker API |
-| Build images with step progress | Yes (ConPTY) | Built (BuildKit plain) | Built | Verified success, cached steps and a failing RUN; one parser handles all three output formats |
-| Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Built (`system df`) | Built (`system df`) | WSLc has no `system df`: Quayside sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
-| Volume browse, export, import, clone, used by | Yes | Built | Built | A short-lived helper (`busybox`/`alpine` already present, else `busybox:1.37`) mounts the volume; verified browse, clone and export, and that no helper is left behind |
-| Network details, connect and disconnect | Yes | Built | Built | Members come from container inspect on every engine; the alias flag is `--network-alias` on WSLc and `--alias` elsewhere. Verified connect with alias, IP shown, disconnect |
-| Trace a request (DNS, shared network, listening, TCP, HTTP) | Yes | Built (unverified) | Built (unverified) | A `busybox` helper joins the source with `--network container:<id>`; see [Network diagnostics](#network-diagnostics) |
-| Network findings (localhost references, port mismatches and conflicts, internal networks, duplicate aliases, nginx proxies) | Yes | Built | Built | From container, network and image inspect; nginx configs read with `exec head`, like file previews |
+| Image pull with live per-layer bytes | Yes (through ConPTY) | Yes (through ConPTY) | Yes (through ConPTY) | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
+| Image list, remove, prune | Yes | Yes | Yes |  |
+| Volume list, create, remove, prune | Yes | Yes | Yes | Named volumes persist across container restarts |
+| Network list, create (internal), remove, prune | Yes | Yes | Yes | `bridge`, `host` and `none` are built in; Podman's is `podman` |
+| Publish ports to `localhost` and `127.0.0.1` | Yes | Yes | Yes | Reached from Windows over HTTP |
+| Bind mounts from Windows paths | Yes | Yes | Yes | Docker Engine in WSL gets `/mnt/<drive>/...`; Podman translates `C:\...` itself |
+| Container DNS | Yes | Yes | Yes | `nslookup github.com` from a container |
+| Health checks | Yes | Yes | Yes | `--health-cmd` reported as starting, then healthy |
+| `exec -d` returns immediately | No (blocks) | Yes | Yes | Spike: `wslc exec -d` didn't return within 15 s |
+| Interactive exec terminal | Yes | Yes | Yes | `exec -it <id> sh -c 'bash or sh'` in a pseudo-console; typed input, terminal size and exit codes checked |
+| Browse container files | Yes | Yes | Yes | `exec` runs a POSIX `stat` listing; images without `sh` show an explanation |
+| Download and upload files and folders | Yes | Yes | Yes | `cp` both ways, and a tar on stdin with `cp -`; folder downloads need a trailing separator on WSLc |
+| Delete container files | Yes | Yes | Yes | `exec rm -rf -- <path>`, confirmed by name; `/` is refused |
+| Edit ports, env, volumes, command and limits | Yes (recreate) | Yes (recreate) | Yes (recreate) | Stop, remove, then `run` with the same name; on failure the previous spec is recreated. Data in a named volume survives, and rollback restores the old container |
+| Change restart policy in place | No (recreate) | Yes (`update --restart`) | Yes (`update --restart`, Podman 5.1 and later) | `wslc` has no `update` or `rename`. Older Podman machines are detected from `podman info` and recreate instead |
+| Image details: config, OCI labels, layers | Yes (layer digests) | Yes (build steps via `history`) | Yes (build steps via `history`) | `wslc` has no `image history`; the Layers tab reads build steps from the image config once its files are read |
+| Browse the files in a local image's layers (no container) | Yes | Yes | Yes | `save <image>` streamed from stdout (Podman: `save --format oci-archive`), indexed as it streams. Computed layer digests match the config's `diff_ids` on node:22-alpine and python:3.12-slim on every engine |
+| Browse the files in a registry image without pulling it | Yes | Yes | Yes | Registry API, the same for every engine: tag -> index -> platform manifest -> config, then one layer blob at a time when opened, each checked against its digest. Verified on Docker Hub, GHCR and MCR anonymously; private images use sign-ins from Docker's config, its credential helpers, or the GitHub CLI for ghcr.io |
+| Registry sign-in and sign-out | Yes | Yes | Yes | `registry login --password-stdin` (WSLc) or `login --password-stdin`. A rejected token is recognized from the registry's own HTTP status, not the engine's wording. Quayside remembers servers, never secrets |
+| Tag and push with live progress | Yes | Yes | Yes | Pushing to a local `registry:2`. Podman gets `--tls-verify=false` for registries on this computer, which Docker allows on its own; Docker Hub pushes without a namespace are caught before they fail |
+| Save, load and import image archives | Yes | Yes | Yes | `save --output`, `load --input`, `import <file> [name]` run as cancellable jobs |
+| Docker-compatible API and Docker context | No (no API socket) | Yes (native) | Yes (machine pipe) | Settings shows Podman's `DOCKER_HOST` (`npipe:////./pipe/podman-machine-default`); `docker -H` on that pipe reports Podman Engine 5.8.11 |
+| Build images with step progress | Yes (ConPTY) | Yes (BuildKit plain) | Yes | Success, cached steps and a failing `RUN`; one parser handles all three output formats |
+| Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Yes (`system df`) | Yes (`system df`) | WSLc has no `system df`: Quayside sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
+| Volume browse, export, import, clone, used by | Yes | Yes | Yes | A short-lived helper (`busybox`/`alpine` already present, else `busybox:1.37`) mounts the volume; no helper is left behind. Podman lists images as `docker.io/library/...`, so references are compared in one spelling |
+| Network details, connect and disconnect | Yes | Yes | Yes | Members come from container inspect on every engine; the alias flag is `--network-alias` on WSLc and `--alias` elsewhere |
+| Trace a request (DNS, shared network, listening, TCP, HTTP) | Yes | Yes | Yes | A `busybox` helper joins the source with `--network container:<id>`; see [Network diagnostics](#network-diagnostics) |
+| Network findings (localhost references, port mismatches and conflicts, internal networks, duplicate aliases, nginx proxies) | Yes | Yes | Yes | From container, network and image inspect; nginx configs read with `exec head`, like file previews |
 | Image search in Pull (Docker Hub, Quay, Microsoft) and tags for any registry | Yes | Yes | Yes | Registry APIs, the same for every engine: Hub search, Quay v1 search, MCR catalog (cached, matched locally); tags via Hub/Quay/MCR APIs or OCI `tags/list` with an anonymous token (GHCR, ECR, others). GHCR has no search API, so `ghcr.io/<owner>/` lists that owner's packages through GitHub's REST API with the GitHub CLI's token (needs `read:packages`; Quayside stores no token) |
 | Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Quayside's log folder, last 7 days kept |
 | Tray icon, close to tray, start at sign-in | Yes | Yes | Yes | Tauri tray with engine status and quick actions; autostart through the OS (Windows Run key, macOS launch agent, Linux autostart entry) launching to the tray; verified on Windows |
 | Troubleshooting: diagnostics bundle, clear logs, reset Quayside | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Quayside's own settings |
-| Watch and rebuild (Compose `develop.watch`: sync, sync+restart, sync+exec, restart, rebuild) | Yes | Built (unverified) | Built (unverified) | Changes copied as one tar through `cp - <id>:/`, deletions with `exec rm -rf --`, restarts with `restart`, rebuilds through the build history then recreated like Apply Changes; see [Watch and rebuild](#watch-and-rebuild) |
-| Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
+| Watch and rebuild (Compose `develop.watch`: sync, sync+restart, sync+exec, restart, rebuild) | Yes | Yes | Yes | Changes copied as one tar through `cp - <id>:/`, deletions with `exec rm -rf --`, restarts with `restart`, rebuilds through the build history then recreated like Apply Changes; see [Watch and rebuild](#watch-and-rebuild) |
+| Compose apps: up, apply changes, stop, start, restart, down | Yes | Yes | Yes | Quayside runs Compose files with each engine's own commands and Compose's labels; the storefront fixture in `src-tauri/tests/fixtures` comes up healthy and answers through nginx from Windows |
+| Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
+## Running the live suite
+
+`src-tauri/src/live.rs` generates each test once per engine, so the same workflow runs on WSL Containers, Docker Engine and Podman. The tests are ignored by default and clean up after themselves; they pull small public images when they're missing.
+
+```powershell
+cd src-tauri
+cargo test --lib -- --ignored ::docker --test-threads=1   # one engine
+cargo test --lib -- --ignored ::podman --test-threads=1
+npm run test:engine                                       # everything, every installed engine
+```
+
+An engine that isn't installed is skipped; set `QUAYSIDE_LIVE_STRICT=1` to fail instead. A stopped engine is started, and a Podman without a machine is set up, the same way the app's buttons do it. Each engine publishes its test ports in its own range, so a container left behind by a failed run on one engine can't block another. The engine update jobs (`docker_update_job`, `podman_update_job`) change what's installed, so they run only with `QUAYSIDE_LIVE_UPDATES=1`.
+
+## Docker Engine in WSL
+
+WSL stops an idle distro a few seconds after its last `wsl.exe` process exits, and that stops dockerd and every container in it, even under systemd. While Docker Engine in WSL is the engine in use, Quayside holds its distro up with a hidden `sleep` that owns a lock in the distro's `/run`; `flock`'s exit code says whether a distro is held, so a second Quayside never doubles it. The hold outlives Quayside, so containers keep running while it restarts or updates. Switching to another engine releases it, and stopping the distro clears it.
+
+Quayside remembers the distro it last found Docker Engine in (`docker-wsl.json` in its settings folder). When that distro is stopped, Docker Engine shows as stopped with a Start button instead of as missing.
+
+## Podman machines
+
+Quayside sets up new Podman machines rootful (`podman machine init --now --rootful`). WSL gives a rootless machine no cgroup controllers, so memory and CPU limits fail and memory isn't reported. An existing rootless machine keeps working; Settings > Engine resources has a Rootful switch, and the Run dialog says why its limit fields are off. Rootful and rootless keep separate images and containers.
+
+## Versions and updates
+
+Settings > Engines shows each engine's CLI version and, where it's separate, the engine's own version (Docker's daemon, Podman's machine), against the newest stable release on GitHub: `microsoft/WSL`, `moby/moby` (`docker-v*` tags, which docker-ce follows) and `podman-container-tools/podman`. Releases are cached for a day.
+
+- An update inside the installed major version is recommended, and Quayside says so once per release.
+- A new major version is offered next to its release notes, not recommended.
+- A CLI and engine on different versions are pointed out; the older one is the one to update.
+- A version newer than the latest stable release (a preview WSL, for example) counts as up to date.
+
+Podman 5.7 and later ship a new MSI that won't install over the older EXE installer. Quayside finds which one installed Podman from Windows' uninstall entries: it updates an EXE install with the EXE while releases still include one, and removes it before running the MSI otherwise. Podman keeps machines, images and containers through that.
 ## Network diagnostics
 
 Traces run every probe from a short-lived helper (`quayside-helper-trace-*`, `busybox:1.37`, or `alpine` when that's already present) that joins the source container's network namespace, so they work for any image, distroless included. The helper runs `sleep 120` with `--rm` and is removed with `remove --force` (`rm --force` on Docker and Podman) when the trace ends, fails or is cancelled; the sleep and `--rm` clean it up even if Quayside can't. A second one-shot helper joins the target's namespace to list listening sockets. Values reach the probe scripts only as positional arguments (`sh -c '<script>' sh <host> <port>`), never interpolated, and every operand is checked so it can't start with `-`.
@@ -67,7 +111,7 @@ Verified on WSL Containers 3.1.0 with the storefront demo:
 | HTTP | `wget -S --spider -T 8 http://web:80/` | Status line and headers (`HTTP/1.1 200 OK`, `Server: nginx/1.29.8`); errors read `Connection refused`, `download timed out` or `server returned error: HTTP/1.1 404 Not Found`. HTTPS works, but BusyBox doesn't check certificates |
 | `alpine:3.20` as the helper | Same commands | Same results |
 
-Docker Engine follows the same design per its documentation: user-defined networks answer container names at `127.0.0.11`, and the default `bridge` network doesn't. Podman answers names with aardvark-dns at each network's gateway (the `nameserver` in the container's `/etc/resolv.conf`), and its default `podman` network has DNS turned off; Quayside reads `dns_enabled` from `podman network inspect` and suggests the gateway as nginx's `resolver`. Both are unverified, and traces say so on those engines.
+Docker Engine behaves the same way: user-defined networks answer container names at `127.0.0.11`, and the default `bridge` network doesn't. Podman answers names with aardvark-dns at each network's gateway (the `nameserver` in the container's `/etc/resolv.conf`), and its default `podman` network has DNS turned off; Quayside reads `dns_enabled` from `podman network inspect` and suggests the gateway as nginx's `resolver`. The same storefront and `quayside-nd-*` traces pass on both, from the fixtures in `src-tauri/tests/fixtures`.
 
 ## Watch and rebuild
 
@@ -83,7 +127,7 @@ Measured on WSL Containers 3.1.0 with a `node:22-alpine` container (`cargo test 
 | File modes | | Files `wslc build` copies from a Windows folder are `0777`. Synced files are `0644`, or `0755` when they start with `#!`, owned by root. Folders already in the container keep their owner and mode |
 | File events | `notify` 9 (ReadDirectoryChangesW) | A save is a modify; a new folder of files arrives as the folder plus its files; a folder renamed into place is copied whole; a rename away and a delete remove the path. A deleted watched folder reports itself removed, and Quayside watches it again once it's back. One save can be reported twice about a second apart (antivirus or the indexer touching the file); a content fingerprint drops the repeat |
 
-Docker and Podman both read a tar from stdin with `cp -` per their documentation; neither is verified here yet.
+Docker Engine and Podman read the same tar from stdin with `cp -`; `live_sync` and `live_compose_watch` pass on both.
 
 ## WSL Containers SDK
 

@@ -53,11 +53,7 @@ async fn inspect_json(backend: &Backend, args: Vec<String>) -> String {
 }
 
 /// `node:22-alpine`, `docker.io/library/node:22-alpine` and `node` (= `:latest`) are one image.
-pub(crate) fn image_key(reference: &str) -> String {
-    let r = reference.trim_start_matches("docker.io/").trim_start_matches("library/");
-    let last = r.rsplit('/').next().unwrap_or(r);
-    if last.contains(':') || r.contains('@') { r.to_string() } else { format!("{r}:latest") }
-}
+pub(crate) use crate::engine::parse::image_key;
 
 /// Reads every container, network and image the engine knows, in three inspect calls.
 pub async fn topology(backend: &Backend) -> EngineResult<Topology> {
@@ -233,18 +229,9 @@ pub struct TraceSupport {
     pub note: Option<String>,
 }
 
-pub fn trace_support(kind: EngineKind) -> TraceSupport {
-    match kind {
-        EngineKind::Wslc => TraceSupport { verified: true, note: None },
-        EngineKind::Docker => TraceSupport {
-            verified: false,
-            note: Some("Traces follow Docker Engine's documented behavior (DNS at 127.0.0.11) and haven't been verified on a real engine yet.".into()),
-        },
-        EngineKind::Podman => TraceSupport {
-            verified: false,
-            note: Some("Traces follow Podman's documented behavior (aardvark-dns at the network's gateway) and haven't been verified on a real engine yet.".into()),
-        },
-    }
+pub fn trace_support(_kind: EngineKind) -> TraceSupport {
+    // Verified with the live suite on every engine (`live_traces_and_findings`).
+    TraceSupport { verified: true, note: None }
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -999,13 +986,28 @@ mod tests {
         assert_eq!(shown(EngineKind::Wslc, &args), "wslc exec x sh -c 'echo $1' 'it'\\''s'");
     }
 
-    /// Traces the storefront demo and the `quayside-nd-*` fixtures on a live engine:
+    crate::live::on_every_engine!(live_traces_and_findings);
+
+    /// Traces the storefront demo and the `quayside-nd-*` fixtures (`src-tauri/tests/fixtures`):
     /// `quayside-nd-local` (busybox httpd on 127.0.0.1:9000) and `quayside-nd-src` share
     /// `quayside-nd-test`; `quayside-nd-nginx` proxies to `quayside-nd-local` on it.
-    #[tokio::test]
-    #[ignore = "requires WSL Containers with the storefront demo and quayside-nd fixtures"]
-    async fn live_traces_and_findings() {
-        let backend = crate::engine::detect(EngineKind::Wslc).await.backend().expect("wslc");
+    async fn live_traces_and_findings(backend: Backend) {
+        let token = CancellationToken::new();
+        let mut log = |line: String| println!("  {line}");
+        let projects: Vec<_> =
+            ["storefront/compose.yaml", "netdiag/compose.yaml"].iter().map(|f| crate::engine::compose::load(&crate::live::fixture(f)).unwrap()).collect();
+        for p in &projects {
+            let _ = crate::apps::down(&backend, &p.name, Some(p), true, &token, &mut log).await;
+            crate::apps::up(&backend, p, false, &token, &mut log).await.unwrap();
+        }
+        live_traces_and_findings_on(&backend).await;
+        for p in &projects {
+            crate::apps::down(&backend, &p.name, Some(p), true, &token, &mut log).await.unwrap();
+        }
+    }
+
+    async fn live_traces_and_findings_on(backend: &Backend) {
+        let backend = backend.clone();
         let trace = |source: &str, target: &str| {
             let request = TraceRequest { source: source.into(), target: target.into(), port: None, allow_pull: true };
             let backend = backend.clone();

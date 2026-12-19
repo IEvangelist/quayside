@@ -178,16 +178,15 @@ mod tests {
         assert_eq!(out, vec!["24-alpine: Pulling from library/node", "b2c0fd336fa5: Downloading [>   ] 15.79kB/1.262MB", "83945018ef1d: Download complete",]);
     }
 
-    #[tokio::test]
-    #[ignore = "requires WSL Containers"]
-    async fn pty_command_completes_when_the_process_exits() {
-        let exe = cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]).expect("wslc installed");
+    crate::live::on_every_engine!(pty_command_completes_when_the_process_exits);
+
+    async fn pty_command_completes_when_the_process_exits(backend: crate::engine::Backend) {
         let mut lines = Vec::new();
-        let result =
-            tokio::time::timeout(std::time::Duration::from_secs(60), stream_pty(&exe, &["version".to_string()], CancellationToken::new(), |l| lines.push(l)))
-                .await
-                .expect("stream_pty must finish once the process exits");
+        let args = backend.argv(vec!["version".to_string()]);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(60), stream_pty(&backend.exe, &args, CancellationToken::new(), |l| lines.push(l)))
+            .await
+            .expect("stream_pty must finish once the process exits");
         assert!(result.is_ok(), "{result:?}");
-        assert!(lines.iter().any(|l| l.contains("wslc")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.chars().any(|c| c.is_ascii_digit()) && l.contains('.')), "a version number: {lines:?}");
     }
 }

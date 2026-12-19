@@ -10,6 +10,8 @@ pub mod engine;
 mod http;
 mod hub;
 mod layers;
+#[cfg(test)]
+mod live;
 mod locks;
 pub mod mcp;
 mod netdiag;
@@ -67,6 +69,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             telemetry::init(app.path().app_log_dir()?);
+            engine::docker::set_state_dir(app.path().app_config_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -84,6 +87,8 @@ pub fn run() {
             commands::engines_detect,
             commands::engine_select,
             commands::engine_prepare,
+            commands::engines_versions,
+            commands::engine_install,
             commands::containers_list,
             commands::images_list,
             commands::volumes_list,

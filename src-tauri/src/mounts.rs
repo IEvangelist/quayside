@@ -239,6 +239,9 @@ pub async fn view(backend: &Backend, scope: &MountScope) -> EngineResult<MountsV
         args.extend(ids);
         from_inspect(&backend.run(args, QUERY_TIMEOUT).await?)
     };
+    for m in all.iter_mut().filter(|m| m.kind == SourceKind::Bind) {
+        m.source = m.source.as_deref().map(|s| backend.host_path_of(s));
+    }
     let sources = match scope {
         MountScope::Container { id } => aggregate(&all, |u| u.container_id.as_deref().is_some_and(|c| c == id || c.starts_with(id.as_str())), host_facts),
         MountScope::App { name, file } => {

@@ -15,40 +15,70 @@ const INSTALL_URL: &str = "https://podman.io/docs/installation#windows";
 pub async fn detect() -> Detection {
     let kind = EngineKind::Podman;
     let Some(exe) = cli::find_executable("podman", &[r"C:\Program Files\RedHat\Podman\podman.exe"]) else {
-        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
-    let state = detect_state(&exe).await;
-    Detection { kind, exe: Some(exe), prefix: Vec::new(), state }
+    let (state, info) = detect_state(&exe).await;
+    let notes = info.as_deref().map(notes).unwrap_or_default();
+    Detection { kind, exe: Some(exe), prefix: Vec::new(), state, notes }
 }
 
-async fn detect_state(exe: &std::path::Path) -> EngineState {
+/// The machine's Podman version that added `update --restart`.
+pub const UPDATE_RESTART_SINCE: &str = "5.1.0";
+
+pub const ROOTLESS_LIMITS: &str =
+    "This Podman machine runs rootless, and WSL gives it no cgroup controllers, so containers can't have memory or CPU limits and their memory isn't reported. Turn on Rootful in Settings > Engine to fix it.";
+
+/// What this machine can't do, read from `podman info --format json`: limits need the memory and
+/// cpu cgroup controllers (a rootless WSL machine has none), and changing a restart policy in
+/// place needs Podman 5.1 on the machine.
+pub fn notes(info: &str) -> Vec<Capability> {
+    let value: Value = serde_json::from_str(info.trim()).unwrap_or_default();
+    let mut notes = Vec::new();
+    if let Some(controllers) = value.pointer("/host/cgroupControllers").and_then(Value::as_array) {
+        let has = |c: &str| controllers.iter().any(|v| v.as_str() == Some(c));
+        if !(has("memory") && has("cpu")) {
+            notes.push(Capability { feature: "containers.limits", support: Support::Unsupported { reason: ROOTLESS_LIMITS.into() } });
+        }
+    }
+    if let Some(server) = value.pointer("/version/Version").and_then(Value::as_str).and_then(parse_version)
+        && !version_at_least(&server, UPDATE_RESTART_SINCE)
+    {
+        notes.push(Capability {
+            feature: "containers.update",
+            support: Support::Unsupported { reason: format!("Podman {server} can't change a restart policy in place, so Quayside recreates the container. Podman {UPDATE_RESTART_SINCE} and later can.") },
+        });
+    }
+    notes
+}
+
+async fn detect_state(exe: &std::path::Path) -> (EngineState, Option<String>) {
     let version = match cli::run(exe, &strings(&["--version"]), Duration::from_secs(15)).await {
         Ok(out) => parse_version(&out),
         Err(e) => {
-            return EngineState::Unreachable { version: None, reason: e.to_string() };
+            return (EngineState::Unreachable { version: None, reason: e.to_string() }, None);
         }
     };
     let Some(version) = version else {
-        return EngineState::Unreachable { version: None, reason: "Podman didn't report its version.".into() };
+        return (EngineState::Unreachable { version: None, reason: "Podman didn't report its version.".into() }, None);
     };
     if !version_at_least(&version, MINIMUM_VERSION) {
-        return EngineState::Outdated { version, minimum: MINIMUM_VERSION.into() };
+        return (EngineState::Outdated { version, minimum: MINIMUM_VERSION.into() }, None);
     }
     let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await {
         Ok(out) => machines(&out),
         Err(e) => {
-            return EngineState::Unreachable { version: Some(version), reason: e.to_string() };
+            return (EngineState::Unreachable { version: Some(version), reason: e.to_string() }, None);
         }
     };
     let Some(machine) = machines.iter().find(|m| m.running).or_else(|| machines.iter().find(|m| m.default)).or(machines.first()) else {
-        return EngineState::SetupRequired { version, reason: "Podman needs a machine to run Linux containers.".into() };
+        return (EngineState::SetupRequired { version, reason: "Podman needs a machine to run Linux containers.".into() }, None);
     };
     if !machine.running {
-        return EngineState::Stopped { version, machine: machine.name.clone() };
+        return (EngineState::Stopped { version, machine: machine.name.clone() }, None);
     }
     match cli::run(exe, &strings(&["info", "--format", "json"]), Duration::from_secs(30)).await {
-        Ok(_) => EngineState::Ready { version },
-        Err(e) => EngineState::Unreachable { version: Some(version), reason: e.to_string() },
+        Ok(info) => (EngineState::Ready { version }, Some(info)),
+        Err(e) => (EngineState::Unreachable { version: Some(version), reason: e.to_string() }, None),
     }
 }
 
@@ -112,6 +142,13 @@ fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_
     field(r, number_key).and_then(|t| t.parse::<i64>().ok()).or_else(|| field(r, text_key).and_then(|t| parse_time(&t)))
 }
 
+/// Names as Docker shows them: Podman's `docker.io/library/redis` is `redis`, and
+/// `docker.io/team/app` is `team/app`. Podman finds local images by those names too.
+pub fn short_name(reference: &str) -> String {
+    let r = reference.strip_prefix("docker.io/").unwrap_or(reference);
+    r.strip_prefix("library/").unwrap_or(r).to_string()
+}
+
 pub fn containers(out: &str) -> Vec<Container> {
     json_records(out)
         .into_iter()
@@ -121,7 +158,7 @@ pub fn containers(out: &str) -> Vec<Container> {
             Some(Container {
                 id: field(&r, "Id")?,
                 name: strings_of(field_value(&r, "Names")).into_iter().next().unwrap_or_default(),
-                image: field(&r, "Image").unwrap_or_default(),
+                image: short_name(&field(&r, "Image").unwrap_or_default()),
                 command: (!command.is_empty()).then(|| command.join(" ")),
                 state: ContainerState::parse(&field(&r, "State").unwrap_or_default()),
                 health: health_from_status(&status),
@@ -142,7 +179,7 @@ pub fn images(out: &str) -> Vec<Image> {
     json_records(out)
         .into_iter()
         .filter_map(|r| {
-            let name = strings_of(field_value(&r, "Names")).into_iter().next();
+            let name = strings_of(field_value(&r, "Names")).into_iter().next().map(|n| short_name(&n));
             let (repository, tag) = match name.as_deref().map(split_reference) {
                 Some((repo, tag)) => (Some(repo), tag),
                 None => (None, None),
@@ -244,6 +281,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn machine_notes_come_from_podman_info() {
+        let rootless = notes(r#"{"host":{"cgroupControllers":[],"security":{"rootless":true}},"version":{"Version":"5.8.11"}}"#);
+        assert_eq!(rootless.iter().map(|n| n.feature).collect::<Vec<_>>(), ["containers.limits"]);
+        assert!(notes(r#"{"host":{"cgroupControllers":["cpuset","cpu","io","memory","pids"]},"version":{"Version":"5.1.0"}}"#).is_empty());
+        let old = notes(r#"{"host":{"cgroupControllers":["cpu","memory"]},"version":{"Version":"5.0.3"}}"#);
+        assert_eq!(old.iter().map(|n| n.feature).collect::<Vec<_>>(), ["containers.update"]);
+        assert!(notes("not json").is_empty(), "unknown means no claim");
+    }
+
+    #[test]
     fn parses_documented_container_shape() {
         let c = containers(
             r#"[{"Command":["sh","-c","sleep 1"],"Created":1797450804,"Id":"abc123","Image":"docker.io/library/alpine:3.21","Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"},"Names":["shop-db-1"],"Ports":[{"host_ip":"","container_port":5432,"host_port":15432,"range":1,"protocol":"tcp"}],"State":"running","Status":"Up 2 minutes (healthy)"},{"Command":null,"Id":"def456","Image":"redis","Labels":null,"Names":["cache"],"Ports":null,"State":"exited","Status":"Exited (0) 1 minute ago"}]"#,
@@ -253,6 +300,7 @@ mod tests {
         assert_eq!((c[0].ports[0].host_port, c[0].ports[0].host_ip.clone()), (Some(15432), None));
         assert_eq!(c[0].compose_service.as_deref(), Some("db"));
         assert_eq!(c[0].command.as_deref(), Some("sh -c sleep 1"));
+        assert_eq!(c[0].image, "alpine:3.21");
         assert!(c[1].ports.is_empty() && c[1].compose_project.is_none() && c[1].command.is_none());
     }
 
@@ -261,7 +309,9 @@ mod tests {
         assert_eq!(split_reference("localhost:5000/team/app:1.2"), ("localhost:5000/team/app".into(), Some("1.2".into())));
         assert_eq!(split_reference("localhost:5000/team/app"), ("localhost:5000/team/app".into(), None));
         let i = images(r#"[{"Id":"sha256:1","Names":["docker.io/library/alpine:3.21"],"Size":7800000,"Created":1797450804,"Containers":0}]"#);
-        assert_eq!((i[0].repository.as_deref(), i[0].tag.as_deref(), i[0].size_bytes), (Some("docker.io/library/alpine"), Some("3.21"), Some(7_800_000)));
+        assert_eq!((i[0].repository.as_deref(), i[0].tag.as_deref(), i[0].size_bytes), (Some("alpine"), Some("3.21"), Some(7_800_000)), "named as Docker shows it");
+        let short: Vec<String> = ["docker.io/library/alpine:3.21", "docker.io/team/app:1", "quay.io/org/app:2", "localhost:5000/app"].iter().map(|r| short_name(r)).collect();
+        assert_eq!(short, ["alpine:3.21", "team/app:1", "quay.io/org/app:2", "localhost:5000/app"]);
     }
 
     #[test]

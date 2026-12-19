@@ -213,6 +213,12 @@ export const api = {
     channel.onmessage = onOutput;
     return call<EngineInfo>("engine_prepare", { kind, jobId, onOutput: channel });
   },
+  engineVersions: (refresh = false) => call<EngineVersions[]>("engines_versions", { refresh }),
+  engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<EngineInfo>("engine_install", { kind, action, version, jobId, onOutput: channel });
+  },
   containers: (engine: EngineKind) => call<Container[]>("containers_list", { engine }),
   images: (engine: EngineKind) => call<Image[]>("images_list", { engine }),
   volumes: (engine: EngineKind) => call<Volume[]>("volumes_list", { engine }),
@@ -403,9 +409,37 @@ export interface ResourceValues {
   diskBytes: number | null;
   idleSeconds: number | null;
   exposePorts: boolean | null;
+  /** Podman: whether the machine runs containers as root. */
+  rootful?: boolean | null;
 }
 
-export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts";
+export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts" | "rootful";
+
+export type InstallAction = "install" | "update";
+export type AdviceKind = "updateAvailable" | "majorAvailable" | "belowMinimum" | "clientServerSkew";
+
+export interface EngineRelease {
+  version: string;
+  url: string;
+  publishedAt: string | null;
+}
+
+export interface EngineVersions {
+  kind: EngineKind;
+  /** The CLI Quayside runs. */
+  client: string | null;
+  /** The engine the CLI talks to, when that's separate (Docker's daemon, Podman's machine). */
+  server: string | null;
+  minimum: string;
+  latest: EngineRelease | null;
+  /** The newest release in the installed major version. */
+  latestInMajor: EngineRelease | null;
+  advice: { kind: AdviceKind; from: string; to: string }[];
+  actions: InstallAction[];
+  notesUrl: string;
+  checkedAt: number | null;
+  checkError: string | null;
+}
 
 export interface EngineResources {
   editable: boolean;
@@ -415,6 +449,8 @@ export interface EngineResources {
   hostCpus: number;
   hostMemoryBytes: number | null;
   location: string | null;
+  /** Where Docker API clients reach this engine (a DOCKER_HOST value), when it serves that API. */
+  apiEndpoint?: string | null;
 }
 
 export type ScannerKind = "trivy" | "grype";

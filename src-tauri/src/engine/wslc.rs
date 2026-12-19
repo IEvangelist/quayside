@@ -13,7 +13,7 @@ const INSTALL_URL: &str = "https://learn.microsoft.com/windows/wsl/wsl-container
 pub async fn detect() -> Detection {
     let kind = EngineKind::Wslc;
     let Some(exe) = cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]) else {
-        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() } };
+        return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
     let version = cli::run(&exe, &strings(&["version"]), Duration::from_secs(15)).await.ok().and_then(|out| parse_version(&out));
     let state = match &version {
@@ -23,7 +23,7 @@ pub async fn detect() -> Detection {
             Err(e) => EngineState::Unreachable { version: version.clone(), reason: e.to_string() },
         },
     };
-    Detection { kind, exe: Some(exe), prefix: Vec::new(), state }
+    Detection { kind, exe: Some(exe), prefix: Vec::new(), state, notes: Vec::new() }
 }
 
 fn optional(value: Option<String>) -> Option<String> {

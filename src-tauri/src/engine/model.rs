@@ -43,7 +43,7 @@ impl EngineState {
                 format!("Version {version} is installed; {minimum} or later is required.")
             }
             EngineState::SetupRequired { reason, .. } => reason.clone(),
-            EngineState::Stopped { machine, .. } => format!("The {machine} machine is stopped."),
+            EngineState::Stopped { machine, .. } => format!("{machine} is stopped."),
             EngineState::Ready { .. } => "It's ready.".into(),
             EngineState::Unreachable { reason, .. } => reason.clone(),
         }

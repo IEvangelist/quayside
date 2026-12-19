@@ -2,10 +2,11 @@ pub mod build;
 pub mod cli;
 pub mod compose;
 pub mod disk;
-mod docker;
+pub mod docker;
 pub mod error;
 pub mod files;
 pub mod images;
+pub mod install;
 pub mod logs;
 pub mod model;
 pub mod networks;
@@ -13,7 +14,9 @@ pub mod parse;
 mod podman;
 pub mod registry;
 pub mod resources;
+pub mod versions;
 pub mod volumes;
+pub mod wsl;
 mod wslc;
 
 use std::{path::PathBuf, time::Duration};
@@ -181,7 +184,7 @@ pub fn split_command(input: &str) -> EngineResult<Vec<String>> {
 }
 
 /// Converts `C:\data\app` to `/mnt/c/data/app` for engines that run inside a WSL distro.
-fn wsl_path(path: &str) -> String {
+pub(crate) fn wsl_path(path: &str) -> String {
     let bytes = path.as_bytes();
     if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
         format!("/mnt/{}{}", (bytes[0] as char).to_ascii_lowercase(), path[2..].replace('\\', "/"))
@@ -190,15 +193,36 @@ fn wsl_path(path: &str) -> String {
     }
 }
 
+/// The reverse of `wsl_path`: `/mnt/c/data/app` → `C:\data\app`. Paths inside the distro stay as
+/// they are.
+pub(crate) fn windows_path(path: &str) -> String {
+    let Some(rest) = path.strip_prefix("/mnt/") else { return path.to_string() };
+    let mut chars = rest.chars();
+    match (chars.next(), chars.as_str()) {
+        (Some(drive), tail) if drive.is_ascii_alphabetic() && (tail.is_empty() || tail.starts_with('/')) => {
+            format!("{}:\\{}", drive.to_ascii_uppercase(), tail.trim_start_matches('/').replace('/', "\\"))
+        }
+        _ => path.to_string(),
+    }
+}
+
 pub struct Detection {
     pub kind: EngineKind,
     pub exe: Option<PathBuf>,
     pub prefix: Vec<String>,
     pub state: EngineState,
+    /// What this particular installation can't do, found while detecting it (for example, limits
+    /// on a rootless Podman machine). These override the engine's usual capabilities.
+    pub notes: Vec<Capability>,
 }
 
 impl Detection {
     pub fn info(&self) -> EngineInfo {
+        let mut capabilities = capabilities(self.kind);
+        for note in &self.notes {
+            capabilities.retain(|c| c.feature != note.feature);
+            capabilities.push(note.clone());
+        }
         EngineInfo {
             kind: self.kind,
             display_name: self.kind.display_name(),
@@ -211,7 +235,7 @@ impl Detection {
                 }
                 shown
             }),
-            capabilities: capabilities(self.kind),
+            capabilities,
         }
     }
 
@@ -228,6 +252,15 @@ pub async fn detect(kind: EngineKind) -> Detection {
     }
 }
 
+/// The oldest version of each engine Quayside supports.
+pub fn minimum_version(kind: EngineKind) -> &'static str {
+    match kind {
+        EngineKind::Wslc => wslc::MINIMUM_VERSION,
+        EngineKind::Docker => docker::MINIMUM_VERSION,
+        EngineKind::Podman => podman::MINIMUM_VERSION,
+    }
+}
+
 pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     let pause = match kind {
         EngineKind::Wslc => {
@@ -239,17 +272,18 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "containers.pause", support: pause },
         Capability { feature: "images.history", support: images::history_support(kind) },
         Capability { feature: "containers.update", support: update_support(kind) },
+        Capability { feature: "containers.limits", support: Support::Available },
     ]
 }
 
 /// Whether restart policies can change on a live container. Elsewhere Quayside recreates it.
+/// Podman 5.1 added `update --restart`; older machines get a note from detection.
 pub fn update_support(kind: EngineKind) -> Support {
     match kind {
-        EngineKind::Docker => Support::Available,
+        EngineKind::Docker | EngineKind::Podman => Support::Available,
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't change a container in place, so Quayside recreates it with the new settings.".into() }
         }
-        EngineKind::Podman => Support::Unsupported { reason: "Quayside recreates Podman containers to apply new settings.".into() },
     }
 }
 
@@ -279,7 +313,20 @@ impl Backend {
 
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
-        Ok(if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) })
+        let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
+        if !self.prefix.is_empty() {
+            // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
+            for c in &mut list {
+                c.compose_dir = c.compose_dir.as_deref().map(windows_path);
+                c.compose_file = c.compose_file.as_deref().map(|files| files.split(',').map(windows_path).collect::<Vec<_>>().join(","));
+            }
+        }
+        Ok(list)
+    }
+
+    /// A path the engine reported, as Windows sees it.
+    pub fn host_path_of(&self, path: &str) -> String {
+        if self.prefix.is_empty() { path.to_string() } else { windows_path(path) }
     }
 
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
@@ -597,7 +644,11 @@ impl Backend {
     }
 
     pub fn args_pull(&self, reference: &str) -> EngineResult<Vec<String>> {
-        Ok(self.argv(vec!["pull".into(), operand(reference, "image reference")?]))
+        let reference = operand(reference, "image reference")?;
+        let mut args = vec!["pull".to_string()];
+        args.extend(self.plain_http_flag(&reference));
+        args.push(reference);
+        Ok(self.argv(args))
     }
 
     pub fn args_events(&self) -> Vec<String> {
@@ -611,17 +662,30 @@ impl Backend {
     }
 
     /// Arguments that bring a stopped engine to the ready state, if the engine has that concept.
+    /// For Docker Engine in a WSL distro, they run through `wsl.exe` itself, without the prefix.
     pub fn args_start(&self, machine: &str) -> EngineResult<Vec<String>> {
         match self.kind {
             EngineKind::Podman => Ok(self.argv(vec!["machine".into(), "start".into(), operand(machine, "machine name")?])),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers starts automatically when it's used.".into())),
-            EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
+            EngineKind::Docker => match wsl::distro_of(&self.prefix) {
+                Some(distro) => Ok(docker::start_args(distro)),
+                None => Err(EngineError::Unsupported(docker::START_HINT.into())),
+            },
+        }
+    }
+
+    /// Holds the engine's WSL distro running while Quayside uses it; see `engine::wsl`.
+    pub fn keep_alive(&self) {
+        if self.kind == EngineKind::Docker && let Some(distro) = wsl::distro_of(&self.prefix) {
+            wsl::keep_alive(&self.exe, distro);
         }
     }
 
     pub fn args_setup(&self) -> EngineResult<Vec<String>> {
         match self.kind {
-            EngineKind::Podman => Ok(self.argv(strings(&["machine", "init", "--now"]))),
+            // Rootful, because WSL delegates no cgroup controllers to a rootless machine: memory and
+            // CPU limits fail and stats read 0. The machine is still its own VM.
+            EngineKind::Podman => Ok(self.argv(strings(&["machine", "init", "--now", "--rootful"]))),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers doesn't need a machine.".into())),
             EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
         }
@@ -701,6 +765,11 @@ mod tests {
 
     #[test]
     fn wsl_hosted_docker_prefixes_every_command() {
+        assert_eq!(windows_path("/mnt/e/GitHub/app/compose.yaml"), r"E:\GitHub\app\compose.yaml");
+        assert_eq!(windows_path("/mnt/c"), r"C:\");
+        assert_eq!(windows_path(&wsl_path(r"C:\data\app")), r"C:\data\app");
+        assert_eq!(windows_path("/mnt/wsl/shared"), "/mnt/wsl/shared", "not a drive");
+        assert_eq!(windows_path("/var/lib/app"), "/var/lib/app");
         let backend = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
         assert_eq!(backend.args_pull("redis:8").unwrap(), strings(&["-d", "Ubuntu", "--exec", "docker", "pull", "redis:8"]));
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));

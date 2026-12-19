@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",
-    "test:engine": "cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored",
+    "test:engine": "cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --test-threads=1",
     "a11y": "node e2e/a11y.mjs",
     "demo:dev": "vite --config demo/vite.config.ts",
     "demo:build": "vite build --config demo/vite.config.ts",
