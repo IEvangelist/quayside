@@ -32,6 +32,7 @@ import { ListStates } from "../components/ListStates";
 import { MountsPanel } from "../components/Mounts";
 import { AppNetworkPanel } from "../components/NetDiag";
 import { Lamp, openPort, portUrl, Ports, type LampSpec } from "../components/status";
+import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
 import { api, type AppAction, type AppContainer, type AppModel, type Preflight } from "../lib/api";
 import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
@@ -41,6 +42,7 @@ import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
+import { hasWatchRules, watchLamp } from "../lib/watch";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 
@@ -503,6 +505,7 @@ export function AppDetailPage() {
   const app = apps.data?.find((a) => a.name === name);
   const project = useQuery({ queryKey: ["compose", app?.file], queryFn: () => api.appLoad(app!.file!), enabled: !!app?.file, staleTime: 0, retry: false });
   const preflight = usePreflight(app?.file);
+  const watchStatus = useWatchStatus(name);
   const services = useMemo(() => (app ? appContainers(app) : []), [app]);
   const tab = params.get("tab") ?? "graph";
 
@@ -539,6 +542,7 @@ export function AppDetailPage() {
   const p = project.data;
   const findings = preflight.data?.findings ?? [];
   const problems = problemsIn(findings).length;
+  const watching = watchLamp(watchStatus);
 
   return (
     <div className="page page-detail" data-focus={focus.expanded || undefined}>
@@ -559,6 +563,13 @@ export function AppDetailPage() {
           status={
             <>
               <Lamp spec={lamp} />
+              {watching && (
+                <MetaItem>
+                  <Link className="app-watch-lamp" href={`/apps/${encodeURIComponent(name)}?tab=watch`} aria-label={`${watching.label}. Open the Watch tab`}>
+                    <Lamp spec={watching} />
+                  </Link>
+                </MetaItem>
+              )}
               {working?.step ? (
                 <MetaItem>
                   <span className="app-step" aria-live="polite" translate="no">
@@ -581,6 +592,7 @@ export function AppDetailPage() {
           actions={
             <>
               {created && <IconButton icon={Trash} label={`Remove ${name}`} tooltip="Remove app" isDisabled={!!working} onPress={() => void actions.remove(app)} />}
+              {hasWatchRules(app.watch) && <WatchToggle app={app} status={watchStatus} />}
               <ButtonGroup label="App lifecycle">
                 <Button icon={StopIcon} isDisabled={app.running === 0 || !!working} onPress={() => actions.run(app, "stop")}>
                   Stop
@@ -667,6 +679,9 @@ export function AppDetailPage() {
             <Tab id="logs" className="tab">
               Logs
             </Tab>
+            <Tab id="watch" className="tab">
+              Watch
+            </Tab>
             <Tab id="network" className="tab">
               Network
             </Tab>
@@ -699,6 +714,9 @@ export function AppDetailPage() {
         </TabPanel>
         <TabPanel id="logs" className="tab-panel">
           <AppLogs name={app.name} services={services} />
+        </TabPanel>
+        <TabPanel id="watch" className="tab-panel">
+          <WatchPanel app={app} status={watchStatus} />
         </TabPanel>
         <TabPanel id="network" className="tab-panel">
           <AppNetworkPanel name={app.name} />

@@ -378,59 +378,13 @@ pub async fn image_build(
     on_progress: Channel<engine::build::BuildProgress>,
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
-    let args = backend.args_build(&spec)?;
     let token = state.start_job(&job_id)?;
-    let mut history = match crate::builds::BuildLog::start(&state.data_dir(), &job_id, engine, &spec) {
-        Ok(history) => history,
-        Err(e) => {
-            state.finish_job(&job_id);
-            return Err(e);
-        }
-    };
-    let mut progress = engine::build::BuildProgress::default();
-    let mut received = false;
-    let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
-        received = true;
-        history.line(&line);
-        if progress.apply(&line) {
-            history.progress(&progress);
-            let _ = on_progress.send(progress.clone());
-        }
+    let result = crate::builds::run(&backend, &state.data_dir(), &job_id, &spec, token, |progress| {
+        let _ = on_progress.send(progress.clone());
     })
     .await;
-    let result = match pty_result {
-        Err(EngineError::Io(_)) if !received => {
-            let mut dirty = false;
-            stream_lines(&backend.exe, &args, token, |signal| match signal {
-                Signal::Line { text, .. } => {
-                    history.line(&text);
-                    dirty |= progress.apply(&text);
-                }
-                Signal::Tick if dirty => {
-                    history.progress(&progress);
-                    let _ = on_progress.send(progress.clone());
-                    dirty = false;
-                }
-                _ => {}
-            })
-            .await
-        }
-        other => other,
-    };
-    if result.is_ok() {
-        progress.complete();
-    }
-    let _ = on_progress.send(progress.clone());
-    history.finish(&progress, &result);
     state.finish_job(&job_id);
-    match (result, progress.error) {
-        (Err(EngineError::Command { .. }), Some(message)) => {
-            let detail =
-                progress.steps.iter().find(|s| s.status == engine::build::StepStatus::Failed).map(|s| format!("{}\n{}", s.instruction, s.output.join("\n")));
-            Err(EngineError::Command { message, detail })
-        }
-        (other, _) => other,
-    }
+    result
 }
 
 #[derive(Serialize)]
@@ -642,15 +596,20 @@ pub fn app_forget(state: State<'_, AppState>, engine: EngineKind, name: String) 
 }
 
 /// Runs an app action (up, down, start, stop, restart, pull, build), streaming what happens.
+/// Stopping or removing the app stops watching it; starting it resumes watching if Watch was on.
 #[tauri::command]
-pub async fn app_job(state: State<'_, AppState>, engine: EngineKind, op: crate::apps::AppOp, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+pub async fn app_job(app: AppHandle, state: State<'_, AppState>, engine: EngineKind, op: crate::apps::AppOp, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
+    crate::watch::before_app_action(&app, engine, &op.name, op.action);
     let mut log = |line: String| {
         let _ = on_output.send(line);
     };
     let result = crate::apps::run(&backend, &op, &token, &mut log).await;
     state.finish_job(&job_id);
+    if result.is_ok() {
+        crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await;
+    }
     result
 }
 

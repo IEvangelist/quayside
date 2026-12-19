@@ -21,6 +21,7 @@ mod telemetry;
 mod terminal;
 mod tray;
 mod updates;
+mod watch;
 
 use std::time::Duration;
 
@@ -34,6 +35,7 @@ fn shut_down(app: &AppHandle) {
     if let Some(terminals) = app.try_state::<terminal::Terminals>() {
         terminals.kill_all();
     }
+    watch::stop_all(app, "Quayside closed");
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
@@ -64,6 +66,7 @@ pub fn run() {
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
+            app.manage(watch::Watches::default());
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
@@ -174,6 +177,11 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            watch::watch_list,
+            watch::watch_start,
+            watch::watch_stop,
+            watch::watch_proposal,
+            watch::watch_apply,
         ])
         .build(context)
         .expect("error while running Quayside")

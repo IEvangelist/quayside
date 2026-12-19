@@ -48,6 +48,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Quayside's log folder, last 7 days kept |
 | Tray icon, close to tray, start at sign-in | Yes | Yes | Yes | Tauri tray with engine status and quick actions; autostart through the OS (Windows Run key, macOS launch agent, Linux autostart entry) launching to the tray; verified on Windows |
 | Troubleshooting: diagnostics bundle, clear logs, reset Quayside | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Quayside's own settings |
+| Watch and rebuild (Compose `develop.watch`: sync, sync+restart, sync+exec, restart, rebuild) | Yes | Built (unverified) | Built (unverified) | Changes copied as one tar through `cp - <id>:/`, deletions with `exec rm -rf --`, restarts with `restart`, rebuilds through the build history then recreated like Apply Changes; see [Watch and rebuild](#watch-and-rebuild) |
 | Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## Network diagnostics
@@ -67,6 +68,22 @@ Verified on WSL Containers 3.1.0 with the storefront demo:
 | `alpine:3.20` as the helper | Same commands | Same results |
 
 Docker Engine follows the same design per its documentation: user-defined networks answer container names at `127.0.0.11`, and the default `bridge` network doesn't. Podman answers names with aardvark-dns at each network's gateway (the `nameserver` in the container's `/etc/resolv.conf`), and its default `podman` network has DNS turned off; Quayside reads `dns_enabled` from `podman network inspect` and suggests the gateway as nginx's `resolver`. Both are unverified, and traces say so on those engines.
+
+## Watch and rebuild
+
+Measured on WSL Containers 3.1.0 with a `node:22-alpine` container (`cargo test -- --ignored live_wslc_sync live_wslc_compose_watch live_file_events`):
+
+| What | Command | Result on WSLc |
+|---|---|---|
+| Copy a batch of changes | `wslc cp - <id>:/` with a tar on stdin | ≈30 ms for 1 file, 29 ms for 10, 33 ms for 100 and 54 ms for 1,000 (4 MB). Missing parent folders are created. Works on a stopped container too |
+| The alternatives | `wslc exec -i <id> tar -x -C /`; `wslc cp <file> <id>:<path>` | 73–119 ms per batch; 45–73 ms per file, and `cp` to a file path whose name doesn't exist yet fails with `ERROR_PATH_NOT_FOUND`. So every sync is one tar, whatever its size |
+| Delete what's gone | `wslc exec <id> rm -rf -- <paths>` | 67–88 ms; up to 200 paths per call |
+| Restart after a sync | `wslc restart <id>` | 10.4 s when the process ignores SIGTERM (Node.js or `sleep` as PID 1), because the engine waits its default 10 s; 1.4 s with `-t 1`, and about 0.4 s for a server that handles SIGTERM. Quayside keeps the engine's default, as Compose does, and the event explains a slow stop |
+| Rebuild and recreate | build through the history, then remove and `run` | ≈1 s for a small image on a cached base. An image that didn't change keeps its container |
+| File modes | | Files `wslc build` copies from a Windows folder are `0777`. Synced files are `0644`, or `0755` when they start with `#!`, owned by root. Folders already in the container keep their owner and mode |
+| File events | `notify` 9 (ReadDirectoryChangesW) | A save is a modify; a new folder of files arrives as the folder plus its files; a folder renamed into place is copied whole; a rename away and a delete remove the path. A deleted watched folder reports itself removed, and Quayside watches it again once it's back. One save can be reported twice about a second apart (antivirus or the indexer touching the file); a content fingerprint drops the repeat |
+
+Docker and Podman both read a tar from stdin with `cp -` per their documentation; neither is verified here yet.
 
 ## WSL Containers SDK
 

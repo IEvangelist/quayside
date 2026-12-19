@@ -4,6 +4,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+- Watch and rebuild: apps with `develop.watch` rules in their compose file get a Watch switch. While it's on, Quayside copies what you save into the running containers in a moment, restarts them or runs a command when a rule says to, and rebuilds the image (shown in Builds and Activity) when files like package.json change, on WSL Containers too. The app's new Watch tab lists the rules and everything Watch did, with times and any errors. No rules yet? Add Watch Rules suggests them from each Dockerfile and can add them to the compose file for you, comments and all. Watch stops when you stop the app and picks up again when you start it from Quayside.
 - Logs read themselves: JSON, logfmt, syslog and systemd lines (pino, Serilog, ECS, slog, .NET, OpenTelemetry, journald and more) show their level and message, with fields you can open and filter by. Colors come through, stack traces fold into the entry they belong to, and F8 jumps to the next error.
 - Trace a request from one container to another: Quayside checks the name, the networks they share, what the target listens on, the connection and the HTTP response, then says in one sentence what's wrong and how to fix it.
 - Quayside spots common networking mistakes on its own, like a service using `localhost` to reach another one, ports that don't match, and nginx upstreams that are only looked up at startup.

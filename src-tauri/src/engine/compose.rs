@@ -16,7 +16,7 @@ use serde_yaml_ng::{Mapping, Value as Yaml};
 use super::{
     EnvVar,
     error::{EngineError, EngineResult},
-    split_command,
+    files, split_command,
 };
 
 /// File names Compose looks for, in order.
@@ -91,6 +91,85 @@ pub struct ServiceExtras {
     pub configs: Vec<String>,
     /// `env_file:` entries, resolved against the project folder.
     pub env_files: Vec<EnvFileRef>,
+    /// `develop.watch` rules, in file order. Rules Quayside can't follow are left out and explained
+    /// in `watch_issues` (and the project's warnings).
+    pub watch: Vec<WatchRule>,
+    pub watch_issues: Vec<String>,
+}
+
+/// What a `develop.watch` rule does when a file under its path changes.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WatchAction {
+    /// Copy the change into the running container.
+    #[serde(rename = "sync")]
+    Sync,
+    /// Rebuild the service's image and recreate its container.
+    #[serde(rename = "rebuild")]
+    Rebuild,
+    /// Restart the container, copying nothing.
+    #[serde(rename = "restart")]
+    Restart,
+    #[serde(rename = "sync+restart")]
+    SyncRestart,
+    /// Copy, then run a command in the container.
+    #[serde(rename = "sync+exec")]
+    SyncExec,
+}
+
+impl WatchAction {
+    pub fn parse(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "sync" => Self::Sync,
+            "rebuild" => Self::Rebuild,
+            "restart" => Self::Restart,
+            "sync+restart" => Self::SyncRestart,
+            "sync+exec" => Self::SyncExec,
+            _ => return None,
+        })
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sync => "sync",
+            Self::Rebuild => "rebuild",
+            Self::Restart => "restart",
+            Self::SyncRestart => "sync+restart",
+            Self::SyncExec => "sync+exec",
+        }
+    }
+
+    /// Whether the rule copies files into the container, and so needs a `target`.
+    pub fn syncs(self) -> bool {
+        matches!(self, Self::Sync | Self::SyncRestart | Self::SyncExec)
+    }
+}
+
+/// One `develop.watch` entry, with its path resolved on this PC.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchRule {
+    pub action: WatchAction,
+    /// An absolute folder or file on this PC.
+    pub path: String,
+    /// Where `path` lands in the container (an absolute path); set for the sync actions.
+    pub target: Option<String>,
+    /// `.dockerignore`-style patterns, relative to `path`.
+    pub ignore: Vec<String>,
+    /// When set, only matching files count; relative to `path` too.
+    pub include: Vec<String>,
+    /// Copy everything under `path` when watching starts, not just what changes after.
+    pub initial_sync: bool,
+    pub exec: Option<WatchExec>,
+}
+
+/// The command a `sync+exec` rule runs after copying.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchExec {
+    pub command: Vec<String>,
+    pub user: Option<String>,
+    pub working_dir: Option<String>,
+    pub environment: Vec<(String, String)>,
 }
 
 impl Hash for ServiceExtras {
@@ -268,6 +347,7 @@ const SUPPORTED: &[&str] = &[
     "stdin_open",
     "tty",
     "network_mode",
+    "develop",
 ];
 
 fn invalid(message: impl Into<String>) -> EngineError {
@@ -677,6 +757,86 @@ fn healthcheck(v: Option<&Yaml>) -> Option<Healthcheck> {
     })
 }
 
+/// `develop.watch`: which files to follow while developing, and what to do when they change. A rule
+/// Quayside can't follow is left out, with one plain sentence saying why.
+fn develop_watch(v: Option<&Yaml>, dir: &Path, service: &str, has_build: bool) -> (Vec<WatchRule>, Vec<String>) {
+    let (mut rules, mut problems) = (Vec::new(), Vec::new());
+    let Some(Yaml::Mapping(develop)) = v else { return (rules, problems) };
+    let items = match get(develop, "watch") {
+        Some(Yaml::Sequence(items)) => items,
+        Some(_) => {
+            problems.push(format!("{service}: develop.watch should be a list of rules, so it's ignored."));
+            return (rules, problems);
+        }
+        None => return (rules, problems),
+    };
+    for (i, item) in items.iter().enumerate() {
+        let n = i + 1;
+        let Yaml::Mapping(m) = item else {
+            problems.push(format!("{service}: watch rule {n} isn't a mapping, so it's skipped."));
+            continue;
+        };
+        let Some(path) = text(m, "path") else {
+            problems.push(format!("{service}: watch rule {n} has no path, so it's skipped."));
+            continue;
+        };
+        let action = match text(m, "action") {
+            Some(raw) => match WatchAction::parse(&raw) {
+                Some(a) => a,
+                None => {
+                    problems.push(format!("{service}: watch rule {n} has the action “{raw}”, which isn't sync, rebuild, restart, sync+restart or sync+exec, so it's skipped."));
+                    continue;
+                }
+            },
+            None => {
+                problems.push(format!("{service}: watch rule {n} ({path}) has no action, so it's skipped."));
+                continue;
+            }
+        };
+        let target = text(m, "target");
+        if action.syncs() {
+            match target.as_deref() {
+                None => {
+                    problems.push(format!("{service}: watch rule {n} ({path}) needs a target to {} into, so it's skipped.", action.as_str()));
+                    continue;
+                }
+                Some(t) if !t.starts_with('/') => {
+                    problems.push(format!("{service}: watch rule {n}'s target “{t}” isn't an absolute path in the container (like /app/src), so it's skipped."));
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        if action == WatchAction::Rebuild && !has_build {
+            problems.push(format!("{service}: watch rule {n} ({path}) rebuilds, but the service has no build section, so it's skipped."));
+            continue;
+        }
+        let exec = match get(m, "exec") {
+            Some(Yaml::Mapping(e)) => command(get(e, "command")).ok().flatten().filter(|c| !c.is_empty()).map(|command| WatchExec {
+                command,
+                user: text(e, "user"),
+                working_dir: text(e, "working_dir"),
+                environment: pairs(get(e, "environment"), &HashMap::new()),
+            }),
+            _ => None,
+        };
+        if action == WatchAction::SyncExec && exec.is_none() {
+            problems.push(format!("{service}: watch rule {n} ({path}) is sync+exec but has no exec.command, so it's skipped."));
+            continue;
+        }
+        rules.push(WatchRule {
+            action,
+            path: resolve_path(dir, &path),
+            target: target.filter(|_| action.syncs()).map(|t| files::container_path(&t).unwrap_or(t)),
+            ignore: get(m, "ignore").map(strings).unwrap_or_default(),
+            include: get(m, "include").map(strings).unwrap_or_default(),
+            initial_sync: get(m, "initial_sync").and_then(Yaml::as_bool).unwrap_or(false),
+            exec: exec.filter(|_| action == WatchAction::SyncExec),
+        });
+    }
+    (rules, problems)
+}
+
 fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<Service> {
     for (key, _) in map {
         if let Some(key) = key.as_str() && !SUPPORTED.contains(&key) {
@@ -767,6 +927,18 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         }
     };
 
+    let mounts = mounts(get(map, "volumes"), dir, name, warnings);
+    let (mut watch, mut watch_issues) = develop_watch(get(map, "develop"), dir, name, build.is_some());
+    // As Compose does: a folder that's already bind-mounted shows changes in the container by itself.
+    watch.retain(|rule| {
+        let mounted = mounts.iter().any(|m| m.kind == MountKind::Bind && m.source.as_deref().is_some_and(|s| Path::new(s).eq(Path::new(&rule.path))));
+        if mounted && rule.action.syncs() {
+            watch_issues.push(format!("{name}: {} is already mounted into the container, so its watch rule isn't needed and is skipped.", rule.path));
+        }
+        !(mounted && rule.action.syncs())
+    });
+    warnings.extend(watch_issues.iter().cloned());
+
     Ok(Service {
         name: name.to_string(),
         image,
@@ -775,7 +947,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         entrypoint: command(get(map, "entrypoint"))?,
         environment,
         ports: ports(get(map, "ports"), name, warnings),
-        mounts: mounts(get(map, "volumes"), dir, name, warnings),
+        mounts,
         networks: if network_mode.is_some() { Vec::new() } else { service_networks(get(map, "networks")) },
         depends_on: depends_on(get(map, "depends_on")),
         restart,
@@ -787,7 +959,15 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         healthcheck: healthcheck(get(map, "healthcheck")),
         cpus,
         memory,
-        extras: ServiceExtras { network_mode, platform: text(map, "platform"), secrets: refs("secrets"), configs: refs("configs"), env_files: env_refs },
+        extras: ServiceExtras {
+            network_mode,
+            platform: text(map, "platform"),
+            secrets: refs("secrets"),
+            configs: refs("configs"),
+            env_files: env_refs,
+            watch,
+            watch_issues,
+        },
     })
 }
 
@@ -1164,6 +1344,75 @@ volumes:
         let b = parse_str("services:\n  web:\n    image: nginx\n    ports: [\"80:80\"]\n", &[]).unwrap();
         assert_eq!(a.config_hash(&a.services[0]), parse_str("services:\n  web:\n    image: nginx\n", &[]).unwrap().config_hash(&a.services[0]));
         assert_ne!(a.config_hash(&a.services[0]), b.config_hash(&b.services[0]));
+    }
+
+    #[test]
+    fn reads_develop_watch() {
+        let p = parse_str(
+            r#"
+services:
+  web:
+    build: ./web
+    volumes: ["./web/static:/app/static"]
+    develop:
+      watch:
+        - action: sync
+          path: ./web/src
+          target: /app/src/./
+          ignore: [node_modules/, "*.tmp"]
+          initial_sync: true
+        - action: rebuild
+          path: ./web/package.json
+        - action: sync+exec
+          path: ./web/styles
+          target: /app/styles
+          exec:
+            command: npm run css
+            user: node
+        - action: sync
+          path: ./web/static
+          target: /app/static
+        - action: sync
+          path: ${SRC:-./web/lib}
+          target: lib
+        - action: teleport
+          path: ./web
+        - action: sync+exec
+          path: ./web/x
+          target: /x
+  db:
+    image: postgres
+    develop:
+      watch:
+        - action: rebuild
+          path: ./db
+"#,
+            &[],
+        )
+        .unwrap();
+        let web = p.service("web").unwrap();
+        let rules = &web.extras.watch;
+        assert_eq!(rules.len(), 3);
+        assert_eq!(rules[0].action, WatchAction::Sync);
+        assert_eq!(rules[0].path, r"C:\src\shop\web\src");
+        assert_eq!(rules[0].target.as_deref(), Some("/app/src"));
+        assert_eq!(rules[0].ignore, ["node_modules/", "*.tmp"]);
+        assert!(rules[0].initial_sync);
+        assert_eq!(rules[1].action, WatchAction::Rebuild);
+        assert_eq!(rules[1].target, None);
+        assert_eq!(rules[2].exec.as_ref().unwrap().command, ["npm", "run", "css"]);
+        assert_eq!(rules[2].exec.as_ref().unwrap().user.as_deref(), Some("node"));
+        let issues = web.extras.watch_issues.join("\n");
+        assert!(issues.contains("already mounted"), "{issues}");
+        assert!(issues.contains("“lib” isn't an absolute path"), "{issues}");
+        assert!(issues.contains("“teleport”"), "{issues}");
+        assert!(issues.contains("no exec.command"), "{issues}");
+        assert!(p.service("db").unwrap().extras.watch_issues[0].contains("no build section"));
+        // Every skipped rule is also a warning on the app; develop itself isn't.
+        assert_eq!(p.warnings.len(), 5);
+        // Watch rules don't change what the container is, so they never recreate it.
+        let plain = parse_str("services:\n  web:\n    build: ./web\n    volumes: [\"./web/static:/app/static\"]\n", &[]).unwrap();
+        assert_eq!(p.config_hash(web), plain.config_hash(&plain.services[0]));
     }
 
     #[test]

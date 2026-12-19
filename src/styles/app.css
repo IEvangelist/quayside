@@ -7332,6 +7332,177 @@ button.step-row[data-focus-visible] {
   white-space: nowrap;
 }
 
+/* ───────────── Watch ───────────── */
+
+/* The header's Watching lamp opens the Watch tab. */
+.app-watch-lamp {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--r1);
+}
+
+.app-watch-lamp[data-hovered] {
+  text-decoration: underline;
+}
+
+.app-watch-lamp[data-focus-visible] {
+  outline: var(--ring) solid var(--accent);
+  outline-offset: var(--hairline);
+}
+
+.watch-stack {
+  display: grid;
+  gap: var(--s3);
+}
+
+.watch-rules,
+.watch-events {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: clip;
+}
+
+.watch-rule {
+  display: grid;
+  grid-template-columns: minmax(6ch, max-content) minmax(10ch, max-content) minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s1) var(--s4);
+  min-width: 0;
+  padding: var(--s2) var(--s4);
+}
+
+.watch-rule + .watch-rule,
+.watch-event + .watch-event {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.watch-rule-service {
+  font-weight: var(--weight-semibold);
+}
+
+.watch-rule-action {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.watch-rule-path {
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.watch-rule-arrow {
+  margin: 0 var(--s1);
+  color: var(--ink-3);
+  vertical-align: -0.1em;
+}
+
+.watch-rule-ignore {
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.watch-event {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  padding: var(--s2) var(--s4);
+}
+
+.watch-event[data-tone="danger"] {
+  background: color-mix(in srgb, var(--danger-soft) 60%, transparent);
+}
+
+.watch-event-time {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.watch-event-lamp {
+  align-self: center;
+}
+
+.watch-event-body {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.watch-event-message,
+.watch-event-files,
+.watch-event-detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.watch-event-took {
+  color: var(--ink-3);
+}
+
+.watch-event-files {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.watch-event-detail {
+  max-width: 72ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.watch-event[data-tone="danger"] .watch-event-detail {
+  color: var(--ink);
+}
+
+.watch-event-link {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.watch-proposal {
+  display: grid;
+  gap: var(--s2);
+}
+
+.watch-why {
+  display: grid;
+  gap: var(--s1);
+  max-width: 72ch;
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.watch-proposal-where {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.watch-proposal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+@container page (max-width: 40rem) {
+  .watch-rule {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .watch-rule-path,
+  .watch-rule-ignore {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ───────────── Explore ───────────── */
 
 .explore-panel {

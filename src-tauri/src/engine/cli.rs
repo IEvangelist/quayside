@@ -145,6 +145,25 @@ pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> Engine
     result.map(|(bytes, _)| bytes)
 }
 
+/// Runs a command with `input` on its stdin and returns stdout, recorded like any call.
+pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: Duration) -> EngineResult<String> {
+    let started = crate::telemetry::start();
+    let result = async {
+        let mut cmd = command(exe, args);
+        cmd.stdin(Stdio::piped());
+        let output = finish(cmd.spawn()?, timeout, Some(input)).await?;
+        let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
+        if output.status.success() { Ok((stdout, output.status.code())) } else { Err(command_error(&stderr, &stdout)) }
+    }
+    .await;
+    let kind = crate::telemetry::CallKind::Command;
+    match &result {
+        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
+        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    }
+    result.map(|(stdout, _)| stdout)
+}
+
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.
 pub async fn run(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<String> {
     let out = capture(exe, args, timeout).await?;

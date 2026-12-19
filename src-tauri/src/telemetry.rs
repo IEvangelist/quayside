@@ -281,6 +281,8 @@ pub fn process(kind: CallKind, exe: &Path, args: &[String], started: (u64, Insta
         Ok(code) => (Outcome::Ok, code.map(|c| c.to_string()), None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
         Err(EngineError::Timeout(_)) => (Outcome::TimedOut, None, Some("Timed out".to_string())),
+        // Asking whether something exists and hearing "no" is an answer, not a failure.
+        Err(e) if is_absent(args, e) => (Outcome::Rejected, None, Some(e.to_string())),
         Err(e) => (Outcome::Error, None, Some(e.to_string())),
     };
     record(Call {
@@ -294,6 +296,15 @@ pub fn process(kind: CallKind, exe: &Path, args: &[String], started: (u64, Insta
         status,
         error,
     });
+}
+
+/// An `inspect` the engine answered with "there's no such object" (wslc, Docker and Podman word it differently).
+fn is_absent(args: &[String], error: &EngineError) -> bool {
+    if !args.iter().any(|a| a == "inspect") {
+        return false;
+    }
+    let text = error.to_string().to_ascii_lowercase();
+    ["not found", "no such", "not known"].iter().any(|p| text.contains(p))
 }
 
 pub fn start() -> (u64, Instant) {
@@ -651,6 +662,15 @@ pub fn diagnostics_open_logs() -> EngineResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_objects_are_answers_not_failures() {
+        let missing = EngineError::Command { message: "Object not found: app-web".into(), detail: None };
+        assert!(is_absent(&s(&["inspect", "--type", "image", "app-web"]), &missing));
+        assert!(is_absent(&s(&["image", "inspect", "x"]), &EngineError::Command { message: "Error: No such image: x".into(), detail: None }));
+        assert!(!is_absent(&s(&["rm", "app-web"]), &missing));
+        assert!(!is_absent(&s(&["inspect", "x"]), &EngineError::Command { message: "permission denied".into(), detail: None }));
+    }
 
     fn s(args: &[&str]) -> Vec<String> {
         args.iter().map(|a| a.to_string()).collect()

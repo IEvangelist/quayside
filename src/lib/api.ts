@@ -253,6 +253,11 @@ export const api = {
   appOpen: (engine: EngineKind, path: string) => call<ComposeProject>("app_open", { engine, path }),
   appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
   appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
+  watchList: (engine: EngineKind) => call<WatchStatus[]>("watch_list", { engine }),
+  watchStart: (engine: EngineKind, name: string, file: string) => call<WatchStatus>("watch_start", { engine, name, file }),
+  watchStop: (engine: EngineKind, name: string) => call<void>("watch_stop", { engine, name }),
+  watchProposal: (file: string) => call<WatchProposal>("watch_proposal", { file }),
+  watchApply: (file: string, hash: string) => call<void>("watch_apply", { file, hash }),
   appJob: (engine: EngineKind, op: AppOp, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -572,6 +577,94 @@ export interface AppModel {
   running: number;
   openedMs: number | null;
   missing: boolean;
+  /** What to watch while developing (Compose `develop.watch`); no workloads when the app declares none. */
+  watch: WatchSpec;
+}
+
+export type WatchAction = "sync" | "rebuild" | "restart" | "sync+restart" | "sync+exec";
+
+export interface WatchRule {
+  action: WatchAction;
+  /** An absolute path on this PC. */
+  path: string;
+  target: string | null;
+  ignore: string[];
+  include: string[];
+  initialSync: boolean;
+  exec: { command: string[]; user: string | null; workingDir: string | null } | null;
+}
+
+export interface WatchSpec {
+  workloads: { name: string; context: string | null; rules: WatchRule[] }[];
+  /** Rules that were left out, each with why. */
+  issues: string[];
+}
+
+export type WatchEventKind = "started" | "stopped" | "synced" | "restarted" | "ran" | "rebuilding" | "rebuilt" | "cancelled" | "failed" | "waiting" | "resumed";
+
+export interface WatchEvent {
+  id: number;
+  atMs: number;
+  kind: WatchEventKind;
+  service: string | null;
+  message: string;
+  detail: string | null;
+  files: string[];
+  moreFiles: number;
+  /** The rebuild's job, and its id in the build history. */
+  jobId: string | null;
+  tookMs: number | null;
+}
+
+export type WatchState = "watching" | "working" | "waiting" | "stopped";
+
+export interface WatchStatus {
+  engine: EngineKind;
+  app: string;
+  file: string;
+  state: WatchState;
+  activity: string | null;
+  services: string[];
+  startedMs: number;
+  stoppedReason: string | null;
+  /** Watching resumes when the app is started from Quayside. */
+  remembered: boolean;
+  /** Newest first. */
+  events: WatchEvent[];
+}
+
+/** What `watch://event` carries. */
+export interface WatchNotice {
+  engine: EngineKind;
+  app: string;
+  state: WatchState;
+  activity: string | null;
+  event: WatchEvent | null;
+}
+
+/** Progress of a rebuild a watch started, on `watch://build`. */
+export interface WatchBuildNotice {
+  jobId: string;
+  title: string;
+  engine: EngineKind;
+  progress: BuildProgress;
+}
+
+export interface ProposedWatchRule {
+  action: WatchAction;
+  /** As written in the compose file, relative to its folder. */
+  path: string;
+  target: string | null;
+  ignore: string[];
+  why: string;
+}
+
+export interface WatchProposal {
+  file: string;
+  services: { name: string; rules: ProposedWatchRule[]; snippet: string; afterLine: number | null }[];
+  canApply: boolean;
+  blocked: string | null;
+  hash: string;
 }
 
 export interface Preflight {

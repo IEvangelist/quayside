@@ -1,9 +1,22 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
-import { api, type EngineErrorPayload, type BuildProgress, type BuildSpec, type EngineInfo, type EngineKind, type ImageFileOp, type PullProgress } from "./api";
+import {
+  api,
+  type EngineErrorPayload,
+  type BuildProgress,
+  type BuildSpec,
+  type EngineInfo,
+  type EngineKind,
+  type ImageFileOp,
+  type PullProgress,
+  type WatchBuildNotice,
+  type WatchNotice,
+} from "./api";
+import { bindListener } from "./listen";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -275,6 +288,51 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const cancel = useCallback((id: string) => void api.cancelJob(id), []);
   const clearFinished = useCallback(() => setJobs((list) => list.filter((j) => j.status === "running")), []);
   const clearNotices = useCallback(() => setNotices([]), []);
+
+  // Watch sessions run in the background: their rebuilds join Activity like any build, and a
+  // failure says so wherever you are.
+  useEffect(() => {
+    const offs = [
+      bindListener(
+        listen<WatchNotice>("watch://event", ({ payload }) => {
+          void queryClient.invalidateQueries({ queryKey: [payload.engine, "watch"] });
+          const event = payload.event;
+          if (!event) return;
+          const href = `/apps/${encodeURIComponent(payload.app)}?tab=watch`;
+          if (event.kind === "rebuilding" && event.jobId) {
+            addJob({
+              id: event.jobId,
+              kind: "build",
+              title: `Rebuild ${event.service ?? payload.app}`,
+              engine: payload.engine,
+              status: "running",
+              output: [],
+              startedAt: event.atMs,
+              build: { steps: [], exporting: false, error: null },
+            });
+            void queryClient.invalidateQueries({ queryKey: ["builds"] });
+          } else if (event.jobId && (event.kind === "rebuilt" || event.kind === "failed" || event.kind === "cancelled")) {
+            finish(
+              event.jobId,
+              event.kind === "rebuilt" ? "succeeded" : event.kind === "cancelled" ? "cancelled" : "failed",
+              event.kind === "failed" ? { code: "command", message: event.detail ?? event.message, detail: null } : undefined,
+            );
+            void queryClient.invalidateQueries({ queryKey: ["builds"] });
+            void queryClient.invalidateQueries({ queryKey: [payload.engine, "images"] });
+          }
+          if (event.kind === "failed") {
+            notify({ tone: "danger", title: event.message, description: event.detail ?? undefined, action: { label: "View Watch", href } }, "failure");
+          }
+        }),
+        "watch://event",
+      ),
+      bindListener(
+        listen<WatchBuildNotice>("watch://build", ({ payload }) => patchJob(payload.jobId, { build: payload.progress })),
+        "watch://build",
+      ),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [addJob, finish, notify, patchJob, queryClient]);
 
   const value = useMemo<ActivityContextValue>(
     () => ({

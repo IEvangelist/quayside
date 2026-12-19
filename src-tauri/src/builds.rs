@@ -10,15 +10,18 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::{
-        build::{BuildProgress, BuildSpec, now_ms},
+        Backend,
+        build::{BuildProgress, BuildSpec, StepStatus, now_ms},
         error::{EngineError, EngineResult},
         model::EngineKind,
         parse::strip_ansi,
     },
     persist,
+    streams::{Signal, stream_lines},
 };
 
 pub const MAX_BUILDS: usize = 100;
@@ -144,6 +147,56 @@ impl BuildLog {
             let _ = file.flush();
         }
         save_logged(&self.data_dir, &self.record);
+    }
+}
+
+/// Runs a build and records it in the history under `id`, reporting step-by-step progress as it
+/// changes. Builds started from the Build dialog and by watch rebuilds both come through here, so
+/// both show on the Builds page with their log. Failures report the build's own error.
+pub async fn run(backend: &Backend, data_dir: &Path, id: &str, spec: &BuildSpec, token: CancellationToken, mut on_progress: impl FnMut(&BuildProgress)) -> EngineResult<()> {
+    let args = backend.args_build(spec)?;
+    let mut history = BuildLog::start(data_dir, id, backend.kind, spec)?;
+    let mut progress = BuildProgress::default();
+    let mut received = false;
+    let pty_result = crate::pty::stream_pty(&backend.exe, &args, token.clone(), |line| {
+        received = true;
+        history.line(&line);
+        if progress.apply(&line) {
+            history.progress(&progress);
+            on_progress(&progress);
+        }
+    })
+    .await;
+    let result = match pty_result {
+        Err(EngineError::Io(_)) if !received => {
+            let mut dirty = false;
+            stream_lines(&backend.exe, &args, token, |signal| match signal {
+                Signal::Line { text, .. } => {
+                    history.line(&text);
+                    dirty |= progress.apply(&text);
+                }
+                Signal::Tick if dirty => {
+                    history.progress(&progress);
+                    on_progress(&progress);
+                    dirty = false;
+                }
+                _ => {}
+            })
+            .await
+        }
+        other => other,
+    };
+    if result.is_ok() {
+        progress.complete();
+    }
+    on_progress(&progress);
+    history.finish(&progress, &result);
+    match (result, progress.error) {
+        (Err(EngineError::Command { .. }), Some(message)) => {
+            let detail = progress.steps.iter().find(|s| s.status == StepStatus::Failed).map(|s| format!("{}\n{}", s.instruction, s.output.join("\n")));
+            Err(EngineError::Command { message, detail })
+        }
+        (other, _) => other,
     }
 }
 

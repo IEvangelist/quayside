@@ -1,0 +1,339 @@
+//! Copying changes into a container: which files a rule takes, where each lands, and the archive
+//! that carries them. Everything a batch copies goes in one tar streamed to the engine's `cp -`, and
+//! everything it deletes goes in one `rm`, so a save that touches a thousand files is still two
+//! engine calls (on WSL Containers, about 30 ms for one file and 55 ms for a thousand).
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    io,
+    path::{Component, Path, PathBuf},
+};
+
+use super::{
+    ignore::{Patterns, always_skipped},
+    plan::Change,
+};
+use crate::engine::{
+    Backend, ACTION_TIMEOUT,
+    error::{EngineError, EngineResult},
+    files::container_path,
+};
+
+/// The most one sync copies. Beyond this, a rebuild (or a bind mount) is the better tool.
+pub const MAX_SYNC_BYTES: u64 = 256 << 20;
+/// The most files one sync copies, for the same reason.
+pub const MAX_SYNC_FILES: usize = 50_000;
+
+/// `path` under `root` as a slash-separated relative path (empty for the root itself), or `None`
+/// when it's outside. Windows paths compare without regard to case, as the file system does.
+pub fn relative(root: &Path, path: &Path) -> Option<String> {
+    let mut rest = path.components();
+    for part in root.components() {
+        let other = rest.next()?;
+        if !same(part, other) {
+            return None;
+        }
+    }
+    Some(rest.map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+}
+
+fn same(a: Component, b: Component) -> bool {
+    if cfg!(windows) { a.as_os_str().eq_ignore_ascii_case(b.as_os_str()) } else { a == b }
+}
+
+/// Where a path under a rule's root lands in the container: the target itself for the root (a
+/// watched file maps onto its target), otherwise the same relative path under the target.
+pub fn target_path(root: &Path, target: &str, path: &Path) -> Option<String> {
+    let rel = relative(root, path)?;
+    let joined = if rel.is_empty() { target.to_string() } else { format!("{}/{rel}", target.trim_end_matches('/')) };
+    container_path(&joined).ok()
+}
+
+/// Which files under a rule's root count: not Git's or scratch files, not left out by the rule's
+/// `ignore` or the build context's `.dockerignore`, and matching `include` when it's set.
+#[derive(Debug, Clone, Default)]
+pub struct Filter {
+    pub root: PathBuf,
+    pub ignore: Patterns,
+    pub include: Option<Patterns>,
+    /// The build context and its `.dockerignore`, which applies to every rule of a built service.
+    pub context: Option<(PathBuf, Patterns)>,
+}
+
+impl Filter {
+    pub fn skips(&self, path: &Path, is_dir: bool) -> bool {
+        let Some(rel) = relative(&self.root, path) else { return true };
+        if rel.is_empty() {
+            return false;
+        }
+        if always_skipped(&rel) || self.ignore.excludes(&rel) {
+            return true;
+        }
+        // `include` names files; folders are walked so the files in them can match.
+        if !is_dir && let Some(include) = &self.include && !include.excludes(&rel) {
+            return true;
+        }
+        if let Some((context, patterns)) = &self.context
+            && let Some(rel) = relative(context, path)
+            && patterns.excludes(&rel)
+        {
+            return true;
+        }
+        false
+    }
+
+    /// Whether a skipped folder can be passed over whole, rather than looked through for files a
+    /// `!` pattern brings back.
+    fn prunes(&self) -> bool {
+        !self.ignore.has_negations() && self.context.as_ref().is_none_or(|(_, p)| !p.has_negations())
+    }
+}
+
+/// What one sync does in the container.
+#[derive(Debug, Default, PartialEq)]
+pub struct SyncPlan {
+    /// Files to copy: where they are on this PC and where they land.
+    pub copies: Vec<(PathBuf, String)>,
+    /// Empty folders to create, so a new empty folder shows up too.
+    pub folders: Vec<String>,
+    /// Container paths whose originals are gone.
+    pub deletes: Vec<String>,
+    pub bytes: u64,
+    /// Where copies land, so a file reported on its own and inside a new folder is copied once.
+    seen: HashSet<String>,
+}
+
+impl SyncPlan {
+    pub fn is_empty(&self) -> bool {
+        self.copies.is_empty() && self.folders.is_empty() && self.deletes.is_empty()
+    }
+
+    pub fn extend(&mut self, other: SyncPlan) {
+        for (source, dest) in other.copies {
+            if self.seen.insert(dest.clone()) {
+                self.copies.push((source, dest));
+            }
+        }
+        self.folders.extend(other.folders);
+        self.deletes.extend(other.deletes);
+        self.bytes += other.bytes;
+    }
+}
+
+/// Works out what a rule's changed paths mean now: files that exist are copied, folders that
+/// appeared are copied whole, and anything gone is deleted. A folder that only reports a change
+/// (its children changed) needs nothing of its own.
+pub fn plan(filter: &Filter, target: &str, changes: &BTreeMap<PathBuf, Change>) -> EngineResult<SyncPlan> {
+    let mut plan = SyncPlan::default();
+    for (path, change) in changes {
+        let Some(dest) = target_path(&filter.root, target, path) else { continue };
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() => {
+                if *change == Change::Tree {
+                    walk(filter, path, &dest, &mut plan)?;
+                }
+            }
+            Ok(meta) if meta.is_file() => add_file(&mut plan, path, dest, meta.len())?,
+            // Links could point anywhere on this PC, so they're not followed.
+            Ok(_) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => plan.deletes.push(dest),
+            Err(e) => return Err(EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display()))),
+        }
+    }
+    plan.deletes.sort();
+    plan.deletes.dedup();
+    // A deleted folder takes what's in it, so its children needn't be named too.
+    let folders: Vec<String> = plan.deletes.clone();
+    plan.deletes.retain(|d| !folders.iter().any(|f| d.len() > f.len() && d.starts_with(f.as_str()) && d.as_bytes()[f.len()] == b'/'));
+    Ok(plan)
+}
+
+fn add_file(plan: &mut SyncPlan, path: &Path, dest: String, len: u64) -> EngineResult<()> {
+    if !plan.seen.insert(dest.clone()) {
+        return Ok(());
+    }
+    plan.bytes += len;
+    plan.copies.push((path.to_path_buf(), dest));
+    if plan.bytes > MAX_SYNC_BYTES || plan.copies.len() > MAX_SYNC_FILES {
+        return Err(EngineError::InvalidInput(format!(
+            "That's more than {} files or {} MB to copy at once, so Quayside didn't. Use a rebuild rule (or a bind mount) for folders this big.",
+            MAX_SYNC_FILES,
+            MAX_SYNC_BYTES >> 20
+        )));
+    }
+    Ok(())
+}
+
+fn walk(filter: &Filter, dir: &Path, dest: &str, plan: &mut SyncPlan) -> EngineResult<()> {
+    let entries = std::fs::read_dir(dir).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", dir.display())))?;
+    let mut any = false;
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        let path = entry.path();
+        let child = format!("{}/{}", dest.trim_end_matches('/'), entry.file_name().to_string_lossy());
+        if kind.is_dir() {
+            if filter.skips(&path, true) && filter.prunes() {
+                continue;
+            }
+            any = true;
+            walk(filter, &path, &child, plan)?;
+        } else if kind.is_file() && !filter.skips(&path, false) {
+            any = true;
+            add_file(plan, &path, child, entry.metadata().map(|m| m.len()).unwrap_or(0))?;
+        }
+    }
+    if !any && !filter.skips(dir, true) {
+        plan.folders.push(dest.to_string());
+    }
+    Ok(())
+}
+
+/// The tar `cp -` extracts at the container's root. Folders aren't written (except empty new ones),
+/// so the container's own folders keep their owners and permissions. Scripts that start with `#!`
+/// stay runnable, since Windows files carry no execute bit.
+pub fn archive(plan: &SyncPlan) -> io::Result<Vec<u8>> {
+    let mut builder = tar::Builder::new(Vec::with_capacity(plan.bytes as usize + plan.copies.len() * 1024));
+    for folder in &plan.folders {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Directory);
+        header.set_mode(0o755);
+        header.set_size(0);
+        header.set_mtime(now_secs());
+        builder.append_data(&mut header, format!("{}/", folder.trim_start_matches('/')), io::empty())?;
+    }
+    for (source, dest) in &plan.copies {
+        let bytes = match std::fs::read(source) {
+            Ok(bytes) => bytes,
+            // Gone since the plan was made: the change that removed it brings its own sync.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
+        let mtime = std::fs::metadata(source).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or_else(now_secs, |d| d.as_secs());
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_mode(if bytes.starts_with(b"#!") { 0o755 } else { 0o644 });
+        header.set_size(bytes.len() as u64);
+        header.set_mtime(mtime);
+        builder.append_data(&mut header, dest.trim_start_matches('/'), bytes.as_slice())?;
+    }
+    builder.into_inner()
+}
+
+fn now_secs() -> u64 {
+    crate::engine::build::now_ms() / 1000
+}
+
+/// The most paths one `rm` names, keeping the command line well inside Windows' limit.
+const RM_BATCH: usize = 200;
+
+/// Deletes what's gone, then copies the rest, in as few engine calls as the plan allows.
+pub async fn apply(backend: &Backend, container: &str, plan: &SyncPlan, archive: Vec<u8>) -> EngineResult<()> {
+    for chunk in plan.deletes.chunks(RM_BATCH) {
+        let mut args: Vec<String> = vec!["exec".into(), container.into(), "rm".into(), "-rf".into(), "--".into()];
+        args.extend(chunk.iter().filter(|p| p.as_str() != "/").cloned());
+        backend.run(args, ACTION_TIMEOUT).await.map_err(|e| match e {
+            EngineError::Command { message, .. } if message.contains("\"rm\"") => {
+                EngineError::Unsupported("The image has no rm command, so files deleted here stay in the container until it's rebuilt.".into())
+            }
+            other => other,
+        })?;
+    }
+    if !plan.copies.is_empty() || !plan.folders.is_empty() {
+        backend.copy_archive(container, archive).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("quayside-sync-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn host_paths_map_onto_the_target() {
+        let root = Path::new(r"C:\src\shop\web\public");
+        assert_eq!(target_path(root, "/app/public", Path::new(r"C:\src\shop\web\public\css\site.css")).as_deref(), Some("/app/public/css/site.css"));
+        assert_eq!(target_path(root, "/app/public/", Path::new(r"C:\src\shop\web\public")).as_deref(), Some("/app/public"));
+        assert_eq!(target_path(root, "/", Path::new(r"C:\src\shop\web\public\a b.txt")).as_deref(), Some("/a b.txt"));
+        assert_eq!(target_path(root, "/app", Path::new(r"C:\src\shop\api\x.js")), None, "outside the rule");
+        if cfg!(windows) {
+            assert_eq!(relative(root, Path::new(r"c:\SRC\shop\web\public\x.js")).as_deref(), Some("x.js"));
+        }
+        // A watched file maps onto its target exactly.
+        let file = Path::new(r"C:\src\shop\web\server.js");
+        assert_eq!(target_path(file, "/app/server.js", file).as_deref(), Some("/app/server.js"));
+    }
+
+    #[test]
+    fn plans_copies_deletions_and_new_folders() {
+        let root = temp("plan");
+        std::fs::create_dir_all(root.join("css")).unwrap();
+        std::fs::create_dir_all(root.join("new/deep")).unwrap();
+        std::fs::create_dir_all(root.join("new/empty")).unwrap();
+        std::fs::create_dir_all(root.join("new/node_modules/x")).unwrap();
+        std::fs::write(root.join("index.html"), "<h1>hi</h1>").unwrap();
+        std::fs::write(root.join("css/site.css"), "body{}").unwrap();
+        std::fs::write(root.join("new/deep/a.js"), "a").unwrap();
+        std::fs::write(root.join("new/deep/.a.js.swp"), "swap").unwrap();
+        std::fs::write(root.join("new/node_modules/x/i.js"), "x").unwrap();
+        std::fs::write(root.join("new/skip.tmp"), "t").unwrap();
+        std::fs::write(root.join("run.sh"), "#!/bin/sh\necho hi\n").unwrap();
+        let filter = Filter { root: root.clone(), ignore: Patterns::new(["**/*.tmp", "new/node_modules"]), include: None, context: None };
+        let changes: BTreeMap<PathBuf, Change> = [
+            (root.join("index.html"), Change::Path),
+            (root.join("css"), Change::Path),
+            (root.join("new"), Change::Tree),
+            (root.join("new/deep/a.js"), Change::Path),
+            (root.join("run.sh"), Change::Path),
+            (root.join("gone.txt"), Change::Path),
+            (root.join("old"), Change::Path),
+            (root.join("old/child.txt"), Change::Path),
+        ]
+        .into();
+        let plan = plan(&filter, "/app/public", &changes).unwrap();
+        let mut dests: Vec<&str> = plan.copies.iter().map(|(_, d)| d.as_str()).collect();
+        dests.sort();
+        assert_eq!(dests, ["/app/public/index.html", "/app/public/new/deep/a.js", "/app/public/run.sh"], "a folder that only changed copies nothing; a file in a new folder is copied once");
+        assert_eq!(plan.folders, ["/app/public/new/empty"]);
+        assert_eq!(plan.deletes, ["/app/public/gone.txt", "/app/public/old"], "a deleted folder covers its children");
+
+        let tar = archive(&plan).unwrap();
+        let mut entries = tar::Archive::new(tar.as_slice());
+        let mut seen = BTreeMap::new();
+        for entry in entries.entries().unwrap() {
+            let entry = entry.unwrap();
+            seen.insert(entry.path().unwrap().to_string_lossy().into_owned(), entry.header().mode().unwrap());
+        }
+        assert_eq!(seen["app/public/run.sh"], 0o755, "scripts stay runnable");
+        assert_eq!(seen["app/public/index.html"], 0o644);
+        assert!(seen.contains_key("app/public/new/empty/") || seen.contains_key("app/public/new/empty"));
+        assert!(!seen.keys().any(|k| k == "app/public/" || k == "app/public"), "the container's own folders are left alone");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn filters_combine_dockerignore_rule_patterns_and_include() {
+        let context = PathBuf::from(r"C:\src\web");
+        let filter = Filter {
+            root: context.join("src"),
+            ignore: Patterns::new(["*.test.js"]),
+            include: Some(Patterns::new(["**/*.js", "**/*.css"])),
+            context: Some((context.clone(), Patterns::new(["src/generated", "**/*.map"]))),
+        };
+        let at = |p: &str| context.join(p);
+        assert!(!filter.skips(&at(r"src\app.js"), false));
+        assert!(filter.skips(&at(r"src\app.test.js"), false), "the rule's ignore, relative to its path");
+        assert!(filter.skips(&at(r"src\generated\api.js"), false), ".dockerignore, relative to the build context");
+        assert!(filter.skips(&at(r"src\app.js.map"), false));
+        assert!(filter.skips(&at(r"src\notes.md"), false), "not included");
+        assert!(!filter.skips(&at(r"src\components"), true), "folders are walked for included files");
+        assert!(filter.skips(&at(r"src\.git\HEAD"), false));
+        assert!(filter.skips(&at(r"other\x.js"), false), "outside the rule");
+    }
+}

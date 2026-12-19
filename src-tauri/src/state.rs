@@ -66,6 +66,12 @@ impl AppState {
     pub fn activate(&self, app: &AppHandle, backend: Backend) -> ActiveEngine {
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let kind = backend.kind;
+        // Watching follows one engine's containers, so switching ends it (each app's choice is kept).
+        // Reconnecting to the same engine leaves it running.
+        let previous = self.active.read_safe().as_ref().map(|(b, _)| b.kind);
+        if previous.is_some_and(|p| p != kind) {
+            crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
+        }
         *self.active.write_safe() = Some((backend.clone(), generation));
 
         let cancel = CancellationToken::new();

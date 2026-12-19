@@ -10,7 +10,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{
-    compose::{self, MountKind, Project, Service},
+    compose::{self, MountKind, Project, Service, WatchRule},
+    error::EngineResult,
     model::{Container, ContainerState, EngineKind, Health, PortBinding},
 };
 
@@ -51,6 +52,46 @@ pub struct AppModel {
     pub opened_ms: Option<u64>,
     /// The compose file was opened before but is gone now.
     pub missing: bool,
+    /// What to watch while developing (Compose `develop.watch`); empty when the app declares nothing.
+    pub watch: WatchSpec,
+}
+
+/// An app's watch rules, per workload, in a shape every provider can fill.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchSpec {
+    pub workloads: Vec<WatchedWorkload>,
+    /// Rules that were left out, each with why.
+    pub issues: Vec<String>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchedWorkload {
+    pub name: String,
+    /// The folder its image is built from, whose `.dockerignore` applies to every rule.
+    pub context: Option<String>,
+    /// Every rule that matches a changed file acts on it, as in Docker Compose.
+    pub rules: Vec<WatchRule>,
+}
+
+impl WatchSpec {
+    pub fn is_empty(&self) -> bool {
+        self.workloads.iter().all(|w| w.rules.is_empty())
+    }
+
+    /// From a Compose project: each service's `develop.watch`.
+    pub fn from_compose(project: &Project) -> Self {
+        Self {
+            workloads: project
+                .services
+                .iter()
+                .filter(|s| !s.extras.watch.is_empty())
+                .map(|s| WatchedWorkload { name: s.name.clone(), context: s.build.as_ref().map(|b| b.context.clone()), rules: s.extras.watch.clone() })
+                .collect(),
+            issues: project.services.iter().flat_map(|s| s.extras.watch_issues.iter().cloned()).collect(),
+        }
+    }
 }
 
 /// One Compose service (or, later, one Kubernetes workload).
@@ -187,6 +228,8 @@ pub trait AppProvider {
     fn kind(&self) -> ProviderKind;
     /// Every app this provider knows on the engine: running ones and remembered sources.
     fn discover(&self, containers: &[Container]) -> Vec<AppModel>;
+    /// What to watch while developing, read fresh from the app's source (a compose file).
+    fn watch_spec(&self, source: &Path) -> EngineResult<WatchSpec>;
 }
 
 // ───────────── Roles ─────────────
@@ -387,6 +430,10 @@ impl AppProvider for ComposeProvider<'_> {
         list.sort_by(|a, b| (b.running > 0).cmp(&(a.running > 0)).then(b.opened_ms.cmp(&a.opened_ms)).then(a.name.cmp(&b.name)));
         list
     }
+
+    fn watch_spec(&self, source: &Path) -> EngineResult<WatchSpec> {
+        compose::load(source).map(|p| WatchSpec::from_compose(&p))
+    }
 }
 
 fn declared_ports(s: &Service) -> Vec<PortBinding> {
@@ -503,6 +550,7 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
         running,
         opened_ms: None,
         missing,
+        watch: project.map(WatchSpec::from_compose).unwrap_or_default(),
     }
 }
 

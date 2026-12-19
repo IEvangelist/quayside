@@ -39,6 +39,8 @@ tar = { version = "0.4.47", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = { version = "0.13", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
+# Native file events (FSEvents on macOS), never polling.
+notify = "9"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

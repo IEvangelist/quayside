@@ -44,6 +44,11 @@ pub fn forget(data_dir: &Path, engine: EngineKind, name: &str) {
 pub fn summarize(containers: &[Container], data_dir: &Path, engine: EngineKind) -> Vec<AppModel> {
     provider(data_dir, engine).discover(containers)
 }
+
+/// An app's watch rules, read fresh from its compose file.
+pub fn watch_spec(data_dir: &Path, engine: EngineKind, file: &Path) -> EngineResult<crate::appmodel::WatchSpec> {
+    provider(data_dir, engine).watch_spec(file)
+}
 // ───────────── Running ─────────────
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -288,14 +293,15 @@ async fn image_exists(backend: &Backend, image: &str) -> bool {
     backend.inspect(ObjectType::Image, image).await.is_ok()
 }
 
-async fn build_service(backend: &Backend, project: &Project, service: &Service, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    let Some(build) = &service.build else { return Ok(()) };
+/// What building a service's image takes, as `docker compose build` would run it.
+pub fn build_spec(project: &Project, service: &Service) -> Option<BuildSpec> {
+    let build = service.build.as_ref()?;
     // A Compose dockerfile path is relative to the build context.
     let dockerfile = build.dockerfile.as_ref().map(|f| {
         let p = Path::new(f);
         if p.is_absolute() { f.clone() } else { Path::new(&build.context).join(p).to_string_lossy().into_owned() }
     });
-    let spec = BuildSpec {
+    Some(BuildSpec {
         context: build.context.clone(),
         dockerfile,
         tags: vec![project.image(service)],
@@ -303,7 +309,11 @@ async fn build_service(backend: &Backend, project: &Project, service: &Service, 
         target: build.target.clone(),
         no_cache: false,
         pull: false,
-    };
+    })
+}
+
+async fn build_service(backend: &Backend, project: &Project, service: &Service, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let Some(spec) = build_spec(project, service) else { return Ok(()) };
     log(format!("{} | building {}", service.name, project.image(service)));
     stream(backend, backend.args_build(&spec)?, token, &service.name, log).await.map_err(|e| match e {
         EngineError::Command { message, detail } => EngineError::Command { message: format!("Building {} failed: {message}", service.name), detail },
@@ -320,12 +330,26 @@ async fn pull_service(backend: &Backend, project: &Project, service: &Service, t
 /// Brings the app up: networks and volumes, images, then each service in dependency order.
 /// Containers whose settings haven't changed are kept; changed ones are recreated.
 pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    for w in &project.warnings {
-        log(format!("Note | {w}"));
+    converge(backend, project, None, force_build, token, log).await.map(drop)
+}
+
+/// Recreates only these services from their current images (and the sidecars sharing their
+/// network), without waiting on what they depend on, as `docker compose up --no-deps` does after a
+/// rebuild. A service whose image didn't change keeps its container. Returns the services whose
+/// containers were created anew.
+pub async fn recreate(backend: &Backend, project: &Project, services: &[String], token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<String>> {
+    converge(backend, project, Some(services), false, token, log).await
+}
+
+async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<String>> {
+    if only.is_none() {
+        for w in &project.warnings {
+            log(format!("Note | {w}"));
+        }
     }
     ensure_resources(backend, project, log).await?;
     let ordered = compose::order(project)?;
-    for service in &ordered {
+    for service in ordered.iter().filter(|_| only.is_none()) {
         check(token)?;
         let image = project.image(service);
         if service.build.is_some() && (force_build || !image_exists(backend, &image).await) {
@@ -341,15 +365,21 @@ pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: 
     let mut fresh: HashSet<&str> = HashSet::new();
     for service in &ordered {
         check(token)?;
-        for dep in &service.depends_on {
-            wait_for(backend, project, dep, token, log).await?;
+        let follows = service.network_service().is_some_and(|main| fresh.contains(main));
+        if let Some(only) = only {
+            if !only.contains(&service.name) && !follows {
+                continue;
+            }
+        } else {
+            for dep in &service.depends_on {
+                wait_for(backend, project, dep, token, log).await?;
+            }
         }
         let name = project.container_name(service);
         // The image ID is part of the fingerprint, so a rebuilt or newly pulled image recreates the container.
         let image_id = backend.inspect(ObjectType::Image, &project.image(service)).await.ok().and_then(|i| i.get("Id").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         let hash = format!("{}-{}", project.config_hash(service), image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
         let current = existing.iter().find(|c| c.name == name).copied().or_else(|| all.iter().find(|c| c.name == name));
-        let follows = service.network_service().is_some_and(|main| fresh.contains(main));
         if let Some(c) = current {
             let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
             let same = info.as_ref().and_then(|i| label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
@@ -388,10 +418,10 @@ pub async fn up(backend: &Backend, project: &Project, force_build: bool, token: 
         log(format!("{} | started", service.name));
     }
     let known: HashSet<&str> = project.services.iter().map(|s| s.name.as_str()).collect();
-    for orphan in existing.iter().filter(|c| c.compose_service.as_deref().is_some_and(|s| !known.contains(s))) {
+    for orphan in existing.iter().filter(|c| only.is_none() && c.compose_service.as_deref().is_some_and(|s| !known.contains(s))) {
         log(format!("Note | {} isn't in the compose file anymore. Remove the app to clean it up.", orphan.name));
     }
-    Ok(())
+    Ok(ordered.iter().filter(|s| fresh.contains(s.name.as_str())).map(|s| s.name.clone()).collect())
 }
 
 /// Stops and removes the app's containers and networks; volumes too when asked.

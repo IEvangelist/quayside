@@ -178,6 +178,15 @@ impl Backend {
         self.run(vec!["cp".into(), source, format!("{id}:{target}")], ACTION_TIMEOUT).await.map(drop)
     }
 
+    /// Extracts a tar archive at the container's root (`cp - <id>:/`), so one call carries any
+    /// number of files to wherever their paths in the archive say. WSL Containers, Docker and
+    /// Podman all read the archive from stdin.
+    pub async fn copy_archive(&self, id: &str, archive: Vec<u8>) -> EngineResult<()> {
+        let id = operand(id, "container")?;
+        let args = self.argv(vec!["cp".into(), "-".into(), format!("{id}:/")]);
+        super::cli::run_with_input(&self.exe, &args, &archive, ACTION_TIMEOUT).await.map(drop)
+    }
+
     /// Reads at most `limit` bytes from the start of a container file, for previews.
     pub async fn read_file(&self, id: &str, path: &str, limit: u64) -> EngineResult<Vec<u8>> {
         let id = operand(id, "container")?;

@@ -29,7 +29,7 @@ Every view (app list, app graph, Network Map, logs, preflight, watch) reads this
 
 The model lives in `src-tauri/src/appmodel.rs` and is what `apps_list` returns (`AppModel` in `src/lib/api.ts`):
 
-- `AppModel`: name, provider, file and folder, `workloads`, `networks`, `volumes`, `endpoints`, `edges`, `status`, plus the list's own facts (running count, when the file was opened, whether it's missing).
+- `AppModel`: name, provider, file and folder, `workloads`, `networks`, `volumes`, `endpoints`, `edges`, `status`, `watch` (see [Watch](#watch)), plus the list's own facts (running count, when the file was opened, whether it's missing).
 - `Workload` → `AppContainer`: role, `sidecarOf`, the engine container (`containerId`, `containerName`), image and whether it's built, state, health, `exitCode` for stopped containers, ports (live once created, as declared before), network keys and mounts.
 - `Edge`: `dependsOn` (with its condition), `sharesNetwork` (main → sidecar), `network` (service → network key) and `volume` (service → volume key).
 - `AppStatus`: a phase (`notStarted`, `starting`, `up`, `partial`, `stopped`, `unhealthy`, `failed`, `missing`) with counts of long-running containers up and init steps done, and one sentence when something's wrong.
@@ -58,12 +58,30 @@ Start and Apply Changes run it first. Problems ask before going ahead (Start Any
 
 `src-tauri/src/mounts.rs` groups every mount of a container or an app by source (a folder on this PC, a named or anonymous volume, or tmpfs), from one inspect of every container, and adds services that aren't created yet from the compose file. Each source lists the paths it's mounted at in scope, who else mounts it, and for folders on this PC whether they exist and are empty. Volume sizes are counted on request with `du` in a read-only helper, since that reads every file.
 
+## Watch
+
+`develop.watch` (Compose's own rules for a development loop) is read by `compose.rs` with the rest of the file, interpolated like everything else, and checked: each rule needs a path and a known action (`sync`, `rebuild`, `restart`, `sync+restart`, `sync+exec`); sync actions need an absolute `target`; `rebuild` needs a `build:` section; `sync+exec` needs `exec.command`; a folder already bind-mounted where it would sync is skipped, as Compose does. Rules that don't pass are left out with a sentence each, shown on the app and in its Watch tab. Watch rules never join a service's config hash, so adding them doesn't recreate anything.
+
+The model carries them as `WatchSpec` (workloads, each with its build context and rules, plus the issues), which `AppProvider::watch_spec` reads fresh from the app's source. `src-tauri/src/watch/` runs them:
+
+- **Watching** (`mod.rs`): one session per app, with one native watcher (`notify`: ReadDirectoryChangesW on Windows) on each distinct rule path, recursive for folders. Paths inside an already-watched folder share its watch. Nothing polls: an idle session sleeps on its channels, and no engine command runs until a file changes. A watched folder that disappears, or a watcher error, pauses that path (Waiting) and looks again after 1, 2, 4… up to 30 seconds; when it's back, everything under it counts as changed. An overflowed event buffer counts as a change to every path.
+- **Which files count** (`ignore.rs`, `sync.rs`): a rule's `ignore` (relative to its path), the build context's `.dockerignore` (relative to the context, for every rule of a built service) and `include` when set. Patterns follow `.dockerignore`, not `.gitignore`: anchored at their root, `*` within a folder, `**` across folders, `!` brings files back even inside an excluded folder, and the last match wins. `.git`, `.idea` and `.vs` folders and editor and OS scratch files (Vim swap files and `4913`, `~` backups, Emacs locks, JetBrains safe-write copies, Office locks, `.DS_Store`, `Thumbs.db`) never count. Every rule a file matches acts on it, as in Docker Compose.
+- **Only real changes** (`fingerprint.rs`): each rule remembers the size, modification time and xxh3 hash of every file it took, and an event whose file still matches does nothing, since Windows, antivirus and indexers often report one save twice. Size and time decide when they can; the hash decides when the time changed (a touch) or is too close to when it was read to trust. Deletions and new folders always count, and when an action fails or you cancel it, what it took is forgotten so the next save counts.
+- **When things run** (`plan.rs`, pure and clock-free): changes wait for 400 ms of quiet, or at most 2 seconds while they keep coming, and become one batch per service. A service runs one batch at a time; changes during it become exactly one follow-up. A rebuild change while a rebuild is still building cancels it, and it starts over with everything both asked for; once it's replacing containers it finishes, and the change follows.
+- **Sync** (`sync.rs`): each changed path maps from the rule's path to its target (a watched file maps onto its target). What exists is copied as one tar through the engine's `cp - <container>:/`; what's gone is deleted with one `exec rm -rf --`; a folder that appeared is copied whole; a folder that only reports a change copies nothing. Folders already in the container aren't rewritten, so they keep their owners; empty new folders are created; files that start with `#!` stay runnable. `sync+restart` and `restart` restart the container afterward; `sync+exec` runs its command with `exec` (user, working folder and environment as written).
+- **Rebuild**: runs through `builds::run`, the Build dialog's path, so it shows on the Builds page with its log and in Activity, where Cancel stops it; then `apps::recreate` replaces the service's container (and sidecars sharing its network) the way Apply Changes does, without waiting on dependencies. An image that didn't change keeps its container. A rebuild skips the batch's syncs: the new container starts from the new image.
+
+Watching stops when the app is stopped or removed from Quayside, when its containers all stop (checked once, 1.5 s after a container stops, and never while Watch itself is restarting or rebuilding), when the engine changes, and when Quayside quits. Turning Watch on is remembered per app (`watch.json` beside the app list); starting the app from Quayside again (Start, Restart or Apply Changes) resumes it, and Apply Changes restarts a running session so it follows the file's latest rules. Turning Watch off forgets it. Nothing resumes on its own at launch.
+
+**Add Watch Rules** (`propose.rs`) suggests rules for each service built from source that has none, from its build context and its Dockerfile's last stage: dependency manifests (package.json and lock files, requirements.txt, pyproject.toml, Gemfile, composer.json) and the Dockerfile rebuild; what the Dockerfile copies (resolved against `WORKDIR`) syncs to the same place, restarting for code an interpreter loads at startup and not for static folders (`public`, `static`, `templates`…); a whole-context `COPY . <dir>` becomes one rule that ignores the manifests; compiled code (Go, Rust, .NET, Java), or a Dockerfile Quayside can't read, gets one rebuild rule for the context. Rules never overlap, so they behave the same in Docker Compose. The suggestion can always be copied; Quayside adds it to the file only when it can do so as text, keeping comments, quoting and line endings: each service's `develop:` block goes after its last line, indented like its keys, and only when the file reads back as the same app plus the new rules, and hasn't changed since the suggestion was made. A service written on one line (`web: { … }`), a file indented with tabs, or one that already has `develop:` is copy only.
+
 ## Providers
 
 ```rust
 trait AppProvider {
     fn kind(&self) -> ProviderKind;
     fn discover(&self, containers: &[Container]) -> Vec<AppModel>;   // what's known and running
+    fn watch_spec(&self, source: &Path) -> EngineResult<WatchSpec>;  // develop.watch, read fresh
 }
 ```
 
@@ -87,5 +105,5 @@ trait AppProvider {
 
 1. Introduce the model types and convert Compose's summary and graph to them (no behavior change). Done.
 2. Add roles to Compose (init and sidecar detection), shown in the graph and lists. Done.
-3. Move preflight, mounts and watch onto the model as they're built. Preflight and mounts are done; watch is next.
+3. Move preflight, mounts and watch onto the model as they're built. Done.
 4. Add the Kubernetes provider behind a capability check.

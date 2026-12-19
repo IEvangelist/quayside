@@ -22,6 +22,8 @@ import { validateReference } from "../lib/ui";
 import { readJson, readString, writeJson, writeString } from "../lib/storage";
 import { sanitizePreferences } from "../lib/preferences";
 import { crashReport, ErrorBoundary, type FallbackProps } from "../components/ErrorBoundary";
+import { formatTook, hasWatchRules, shownPath, watchLamp } from "../lib/watch";
+import type { WatchStatus } from "../lib/api";
 
 describe("pull progress", () => {
   const progress = (phases: PullProgress["layers"][number]["phase"][]): PullProgress => ({
@@ -510,5 +512,45 @@ describe("app roles", () => {
     expect(proxy.y).toBeGreaterThan(web.y + web.h);
     expect(g.sidecars).toEqual([{ main: "web", side: "proxy" }]);
     expect(g.height).toBeGreaterThanOrEqual(proxy.y + proxy.h);
+  });
+});
+
+describe("watch", () => {
+  const status = (over: Partial<WatchStatus>): WatchStatus => ({
+    engine: "wslc",
+    app: "shop",
+    file: "C:\\src\\shop\\compose.yaml",
+    state: "watching",
+    activity: null,
+    services: ["web"],
+    startedMs: 0,
+    stoppedReason: null,
+    remembered: true,
+    events: [],
+    ...over,
+  });
+
+  it("lights the header only while watching, saying what it's doing", () => {
+    expect(watchLamp(null)).toBeNull();
+    expect(watchLamp(status({ state: "stopped" }))).toBeNull();
+    expect(watchLamp(status({}))).toMatchObject({ tone: "info", label: "Watching" });
+    expect(watchLamp(status({ state: "working", activity: "Rebuilding web" }))).toMatchObject({ label: "Rebuilding web…", spin: true });
+    expect(watchLamp(status({ state: "waiting" }))?.tone).toBe("warn");
+  });
+
+  it("writes paths the way the compose file does", () => {
+    expect(shownPath("C:\\src\\shop\\web\\public", "C:\\src\\shop")).toBe("./web/public");
+    expect(shownPath("c:\\SRC\\shop\\web", "C:\\src\\shop\\")).toBe("./web");
+    expect(shownPath("C:\\src\\shop", "C:\\src\\shop")).toBe(".");
+    expect(shownPath("C:\\src\\shopping\\x", "C:\\src\\shop")).toBe("C:\\src\\shopping\\x");
+    expect(shownPath("D:\\other", null)).toBe("D:\\other");
+  });
+
+  it("reads rules and durations", () => {
+    expect(hasWatchRules({ workloads: [{ name: "web", context: null, rules: [] }], issues: ["skipped"] })).toBe(false);
+    expect(formatTook(38)).toBe("38 ms");
+    expect(formatTook(4200)).toBe("4.2 s");
+    expect(formatTook(65_000)).toBe("1 min 5 s");
+    expect(formatTook(null)).toBeNull();
   });
 });
