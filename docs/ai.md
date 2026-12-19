@@ -43,8 +43,20 @@ A new Settings section, **AI**:
 - Preview requests before sending (on by default).
 - MCP server: off by default; when on, shows the command to add Quayside to an agent, and which tools need confirmation.
 
-## Open questions
+## Decisions to make
 
-1. GitHub Copilot as a provider: through the Copilot SDK with the user's GitHub sign-in, or only through MCP (where Copilot is the client)?
-2. Should MCP tools that change state be allowed at all, or should the first version be read-only?
-3. Which assist first: Explain This Failure is the most broadly useful.
+Each has a recommendation; none is final until agreed.
+
+| Question | Options | Recommended | Why |
+|---|---|---|---|
+| How GitHub Copilot connects | MCP only, or also a provider in the app (Copilot SDK with your GitHub sign-in) | Also a provider in the app | Most people using Quayside already have Copilot, so in-app assists work with no setup. MCP stays available either way. |
+| What the first MCP server can do | Read-only, or read plus actions | Read plus actions, each confirmed in Quayside itself | The confirmation is the safety net; an agent that can see but not act is half as useful. |
+| First in-app assists | Explain This Failure, Explain on error log entries, Why? on a trace, Suggest a Fix for preflight | Explain This Failure and Explain on log entries | Broadest reach, one shared design: the error, its context and recent lines in; a plain explanation and a likely fix out. |
+| Other providers | OpenAI-compatible endpoint, local model | Both | One client serves both; a local model means nothing leaves the machine. |
+
+## Order of work, once agreed
+
+1. Settings › AI with Off as the default, the provider picker, request preview and redaction (shared with the Diagnostics call log masking).
+2. Explain This Failure on failed jobs, then Explain on error log entries.
+3. The MCP server: resources first, then actions with in-app confirmation.
+4. Why? on traces and Suggest a Fix on preflight findings.
