@@ -11,7 +11,14 @@
     "tauri": "tauri",
     "test": "vitest run",
     "test:engine": "cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored",
-    "a11y": "node e2e/a11y.mjs"
+    "a11y": "node e2e/a11y.mjs",
+    "demo:dev": "vite --config demo/vite.config.ts",
+    "demo:build": "vite build --config demo/vite.config.ts",
+    "site:shots": "node e2e/docs-shots.mjs",
+    "site:sync": "node website/scripts/sync.mjs",
+    "site:dev": "npm run site:sync && vite --config website/vite.config.ts",
+    "site:build": "npm run site:sync && node website/scripts/build.mjs",
+    "site:preview": "vite preview --config website/vite.config.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.7",

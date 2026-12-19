@@ -27,6 +27,13 @@ jobs:
         run: npm run build
       - name: Startup bundle budget
         run: node scripts/check-bundle.mjs
+      - name: Type check the docs site
+        run: npx tsc -p website/tsconfig.json --noEmit
+      # Screenshots are captured on deploy (pages.yml); here the site builds with stand-ins.
+      - name: Build the demo app and the docs site
+        run: npm run demo:build && npm run site:build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 

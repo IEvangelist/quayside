@@ -1,0 +1,202 @@
+// Pulls everything the site shows that lives elsewhere in the repo (or on GitHub) into
+// website/src/generated, so the site is rebuilt from the source of truth on every deploy:
+// the engine compatibility matrix, the latest release and its downloads, the changelog and the
+// screenshot manifest. Run by `npm run site:dev` and `npm run site:build`.
+import { execFileSync } from "node:child_process";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { marked } from "marked";
+
+const site = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = join(site, "..");
+const out = join(site, "src", "generated");
+const pub = join(site, "public");
+const REPO = "IEvangelist/quayside";
+
+mkdirSync(out, { recursive: true });
+const write = (name, data) => writeFileSync(join(out, name), typeof data === "string" ? data : `${JSON.stringify(data, null, 2)}\n`);
+const read = (...parts) => readFileSync(join(repo, ...parts), "utf8");
+
+// --- Static assets shared with the app --------------------------------------------------------
+cpSync(join(repo, "public", "brands"), join(pub, "brands"), { recursive: true });
+copyFileSync(join(repo, "public", "logo.svg"), join(pub, "logo.svg"));
+copyFileSync(join(repo, "docs", "images", "social-preview.png"), join(pub, "social-preview.png"));
+
+// --- Engine compatibility (docs/compatibility.md) ---------------------------------------------
+export function classify(text) {
+  const t = text.trim().replace(/`/g, "");
+  const m = /^([^(]+?)\s*(?:\((.*)\))?$/.exec(t);
+  const word = (m?.[1] ?? t).trim();
+  const note = m?.[2]?.trim() ?? "";
+  const w = word.toLowerCase();
+  const status =
+    w.startsWith("yes") || w.startsWith("not needed") || w.startsWith("polled")
+      ? "yes"
+      : w.startsWith("built")
+        ? "built"
+        : w.startsWith("unverified")
+          ? "unverified"
+          : w.startsWith("not yet")
+            ? "planned"
+            : w.startsWith("no")
+              ? "no"
+              : "built";
+  const label = status === "yes" && /^yes$/i.test(word) ? "Verified" : /^no$/i.test(word) ? "Not supported" : /^not yet$/i.test(word) ? "Planned" : word;
+  return { word, label, note, status };
+}
+
+function compatibility() {
+  const md = read("docs", "compatibility.md");
+  const lines = md.split(/\r?\n/);
+  const start = lines.findIndex((l) => l.startsWith("| Workflow |"));
+  if (start < 0) throw new Error("docs/compatibility.md: couldn't find the matrix (a table starting '| Workflow |').");
+  const rows = [];
+  for (const line of lines.slice(start + 2)) {
+    if (!line.startsWith("|")) break;
+    const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
+    const [workflow, wslc, docker, podman, evidence = ""] = cells;
+    rows.push({
+      workflow: marked.parseInline(workflow),
+      key: workflow.replace(/`/g, ""),
+      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman) },
+      evidence: marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#")),
+    });
+  }
+  const intro = lines.slice(1, start).join("\n").trim();
+  return { intro: marked.parse(intro), rows };
+}
+
+// --- Latest release (GitHub API, falls back to the version in tauri.conf.json) ----------------
+function token() {
+  if (process.env.GITHUB_TOKEN || process.env.GH_TOKEN) return process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  try {
+    return execFileSync("gh", ["auth", "token"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function pickAssets(assets) {
+  const find = (re) => {
+    const a = assets.find((x) => re.test(x.name));
+    return a ? { name: a.name, url: a.browser_download_url, size: a.size } : null;
+  };
+  return {
+    x64: find(/_x64-setup\.exe$/i),
+    arm64: find(/_arm64-setup\.exe$/i),
+    x64Msi: find(/_x64_.*\.msi$/i),
+    arm64Msi: find(/_arm64_.*\.msi$/i),
+  };
+}
+
+function summarize(r) {
+  return {
+    version: r.tag_name.replace(/^v/, ""),
+    tag: r.tag_name,
+    url: r.html_url,
+    publishedAt: r.published_at,
+    assets: pickAssets(r.assets ?? []),
+  };
+}
+
+async function release() {
+  const version = JSON.parse(read("src-tauri", "tauri.conf.json")).version;
+  const fallback = {
+    source: "fallback",
+    version,
+    tag: `v${version}`,
+    url: `https://github.com/${REPO}/releases/latest`,
+    publishedAt: null,
+    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null },
+    preview: null,
+  };
+  try {
+    const t = token();
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "quayside-site", ...(t ? { authorization: `Bearer ${t}` } : {}) },
+    });
+    if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+    const list = (await res.json()).filter((r) => !r.draft && /^v\d/.test(r.tag_name));
+    const stable = list.find((r) => !r.prerelease);
+    const preview = list.find((r) => r.prerelease);
+    if (!stable) return fallback;
+    const newerPreview = preview && new Date(preview.published_at) > new Date(stable.published_at) ? summarize(preview) : null;
+    return { source: "github", ...summarize(stable), preview: newerPreview };
+  } catch (error) {
+    console.warn(`site:sync: using the local version for downloads (${error.message}).`);
+    return fallback;
+  }
+}
+
+// --- Release notes (CHANGELOG.md) ------------------------------------------------------------
+function releaseNotes() {
+  const md = read("CHANGELOG.md");
+  const sections = md.split(/^## /m).slice(1);
+  const parts = sections.map((s) => {
+    const [head, ...body] = s.split(/\r?\n/);
+    const m = /^\[([^\]]+)\](?:\s*-\s*(\S+))?/.exec(head);
+    const name = m?.[1] ?? head;
+    const date = m?.[2];
+    const text = body.join("\n").trim();
+    if (name.toLowerCase() === "unreleased") {
+      return text ? `## Coming in the next release\n\nThese changes are on \`main\` and ship in the next release.\n\n${text}` : "";
+    }
+    const when = date ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
+    return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})\n\n${text}`;
+  });
+  return `---\ntitle: Release notes\ndescription: What changed in each Quayside release, straight from the changelog.\n---\n\nEvery release's notes, newest first. Quayside shows the same text in its update dialog.\n\n${parts.filter(Boolean).join("\n\n")}\n`;
+}
+
+// --- Screenshots -----------------------------------------------------------------------------
+// Captured from the demo build by e2e/docs-shots.mjs. Until a shot exists, the hand-captured
+// README images stand in where there is one.
+const legacy = {
+  containers: "containers",
+  "app-graph": "app-graph",
+  "container-logs": "logs",
+  networks: "networks",
+  security: "security",
+  "settings-appearance": "appearance",
+};
+
+function pngSize(file) {
+  const b = readFileSync(file);
+  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+}
+
+function shots() {
+  const manifestPath = join(site, "shots.json");
+  const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : [];
+  const indexPath = join(pub, "shots", "index.json");
+  const captured = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
+  const result = {};
+  for (const shot of manifest) {
+    const meta = captured.find((c) => c.id === shot.id);
+    if (meta && existsSync(join(pub, "shots", `${shot.id}-light.webp`))) {
+      result[shot.id] = {
+        alt: shot.alt,
+        light: `shots/${shot.id}-light.webp`,
+        dark: existsSync(join(pub, "shots", `${shot.id}-dark.webp`)) ? `shots/${shot.id}-dark.webp` : `shots/${shot.id}-light.webp`,
+        width: meta.width,
+        height: meta.height,
+      };
+    }
+  }
+  mkdirSync(join(pub, "legacy"), { recursive: true });
+  for (const [id, file] of Object.entries(legacy)) {
+    if (result[id]) continue;
+    for (const theme of ["light", "dark"]) copyFileSync(join(repo, "docs", "images", `${file}-${theme}.png`), join(pub, "legacy", `${file}-${theme}.png`));
+    const size = pngSize(join(repo, "docs", "images", `${file}-light.png`));
+    const alt = manifest.find((s) => s.id === id)?.alt ?? "";
+    result[id] = { alt, light: `legacy/${file}-light.png`, dark: `legacy/${file}-dark.png`, width: size.width / 2, height: size.height / 2 };
+  }
+  return result;
+}
+
+const [rel] = await Promise.all([release()]);
+write("compatibility.json", compatibility());
+write("release.json", rel);
+write("release-notes.md", releaseNotes());
+write("shots.json", shots());
+console.log(`site:sync: v${rel.version} (${rel.source}), ${Object.keys(JSON.parse(readFileSync(join(out, "shots.json"), "utf8"))).length} screenshots.`);

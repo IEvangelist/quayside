@@ -1,0 +1,163 @@
+// Vite plugin that turns Markdown into modules at build time.
+//   import doc from "./page.md"          -> { meta, headings, html }
+//   import doc from "./page.md?meta"     -> { meta, headings }          (navigation, cheap)
+//   import doc from "./page.md?search"   -> { meta, headings, text }    (search index)
+// Directives, each on its own line outside code fences:
+//   ::shot <id> [| caption]     a theme-aware screenshot from website/src/generated/shots.json
+//   ::engines <workflow text>   live engine support for a row of docs/compatibility.md
+// GitHub-style callouts (> [!NOTE], [!TIP], [!WARNING], [!IMPORTANT]) and fenced code highlighted
+// by Shiki in both themes.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Marked } from "marked";
+import { createHighlighter } from "shiki";
+import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
+
+const site = join(dirname(fileURLToPath(import.meta.url)), "..");
+const generated = join(site, "src", "generated");
+const langs = ["powershell", "bash", "shell", "yaml", "json", "jsonc", "dockerfile", "ts", "tsx", "js", "ini", "toml", "rust", "nginx", "text"];
+
+export function slugify(text) {
+  return text
+    .toLowerCase()
+    .replace(/<[^>]+>/g, "")
+    .replace(/&[a-z]+;/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
+}
+
+const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function frontmatter(raw) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
+  if (!m) return { meta: {}, body: raw };
+  const meta = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^(\w[\w-]*):\s*(.*)$/.exec(line);
+    if (kv) meta[kv[1]] = kv[2].replace(/^["']|["']$/g, "");
+  }
+  return { meta, body: raw.slice(m[0].length) };
+}
+
+function loadJson(name, fallback) {
+  const file = join(generated, name);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : fallback;
+}
+
+export function shotHtml(base, shots, id, caption) {
+  const shot = shots[id];
+  if (!shot) {
+    return `<figure class="shot shot-missing"><div class="shot-frame"><p>Screenshot <code>${escape(id)}</code> is captured from the demo build (<code>npm run site:shots</code>).</p></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
+  }
+  const alt = escape(shot.alt || caption || id);
+  const img = (theme) =>
+    `<img class="shot-${theme}" src="${base}${shot[theme]}" alt="${alt}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async">`;
+  return `<figure class="shot"><div class="shot-frame"><button type="button" class="shot-zoom" aria-label="Enlarge screenshot" aria-description="${alt}">${img("light")}${img("dark")}</button></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
+}
+
+export function supportHtml(compat, query) {
+  const row = compat.rows.find((r) => r.key.toLowerCase().includes(query.toLowerCase()));
+  if (!row) throw new Error(`::engines "${query}" doesn't match a row in docs/compatibility.md`);
+  const items = engines
+    .map((e) => {
+      const s = row.engines[e.kind];
+      return `<li class="lamp" data-tone="${lampTone[s.status]}">${lampSvg(s.status, 14)}<span><span class="support-engine">${e.name}</span> <strong>${escape(s.label)}</strong>${s.note ? ` <span class="support-note">${escape(s.note)}</span>` : ""}</span></li>`;
+    })
+    .join("");
+  return `<div class="support"><p class="support-title">Engine support: ${row.workflow}</p><ul>${items}</ul></div>`;
+}
+
+export function markdown({ base }) {
+  let highlighter;
+  const ready = () => (highlighter ??= createHighlighter({ themes: ["github-light", "github-dark"], langs }));
+
+  async function render(raw) {
+    const hl = await ready();
+    const shots = loadJson("shots.json", {});
+    const compat = loadJson("compatibility.json", { rows: [] });
+    const { meta, body } = frontmatter(raw);
+
+    let fenced = false;
+    const source = body
+      .split(/\r?\n/)
+      .map((line) => {
+        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+        if (fenced) return line;
+        const shot = /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+        if (shot) return `\n${shotHtml(base, shots, shot[1], shot[2])}\n`;
+        const eng = /^::engines\s+(.+?)\s*$/.exec(line);
+        if (eng) return `\n${supportHtml(compat, eng[1])}\n`;
+        return line;
+      })
+      .join("\n");
+
+    const headings = [];
+    const md = new Marked({ gfm: true });
+    md.use({
+      renderer: {
+        heading({ tokens, depth }) {
+          const html = this.parser.parseInline(tokens);
+          const id = slugify(html);
+          if (depth === 2 || depth === 3) headings.push({ depth, id, text: html.replace(/<[^>]+>/g, "") });
+          return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
+        },
+        code({ text, lang }) {
+          const language = langs.includes(lang ?? "") ? lang : "text";
+          const html = hl.codeToHtml(text, { lang: language, themes: { light: "github-light", dark: "github-dark" }, defaultColor: false });
+          return `<div class="code" data-lang="${escape(language)}">${html}</div>\n`;
+        },
+        blockquote({ tokens }) {
+          const inner = this.parser.parse(tokens);
+          const m = /^<p>\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*/.exec(inner);
+          if (!m) return `<blockquote>${inner}</blockquote>\n`;
+          const kind = m[1].toLowerCase();
+          const title = { note: "Note", tip: "Tip", warning: "Warning", important: "Important", caution: "Caution" }[kind];
+          return `<aside class="callout" data-kind="${kind}"><p class="callout-title">${title}</p><p>${inner.slice(m[0].length)}</aside>\n`;
+        },
+        link({ href, title, tokens }) {
+          const text = this.parser.parseInline(tokens);
+          const internal = href.startsWith("/") && !href.startsWith("//");
+          const url = internal ? `${base}${href.slice(1)}` : href;
+          const external = /^https?:/.test(href);
+          return `<a href="${escape(url)}"${title ? ` title="${escape(title)}"` : ""}${external ? ' class="ext"' : ""}>${text}</a>`;
+        },
+        table(token) {
+          const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</th>`).join("");
+          const rows = token.rows
+            .map((r) => `<tr>${r.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`)
+            .join("");
+          return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
+        },
+      },
+    });
+    const html = await md.parse(source);
+    const text = html
+      .replace(/<svg[\s\S]*?<\/svg>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&[a-z#0-9]+;/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return { meta, headings, html, text };
+  }
+
+  return {
+    name: "quayside-markdown",
+    enforce: "pre",
+    async load(id) {
+      const [file, query = ""] = id.split("?");
+      if (!file.endsWith(".md")) return null;
+      this.addWatchFile(join(generated, "shots.json"));
+      this.addWatchFile(join(generated, "compatibility.json"));
+      const doc = await render(readFileSync(file, "utf8"));
+      const params = new URLSearchParams(query);
+      const out = params.has("meta")
+        ? { meta: doc.meta, headings: doc.headings }
+        : params.has("search")
+          ? { meta: doc.meta, headings: doc.headings, text: doc.text }
+          : { meta: doc.meta, headings: doc.headings, html: doc.html };
+      return `export default ${JSON.stringify(out)};`;
+    },
+  };
+}

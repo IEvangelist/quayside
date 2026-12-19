@@ -1,0 +1,318 @@
+import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
+import { ArrowRight, Download, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
+import { lampIcons, lampTone } from "../lamps.mjs";
+import { REPO_URL, release, shots, type EngineKind, type Support } from "../data";
+
+export const BASE = import.meta.env.BASE_URL;
+
+export { BrandMark, GitHubMark };
+
+export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
+  if (kind === "docker") return <EngineGlyph kind="docker" size={size} />;
+  return (
+    <span className="engine-logo" data-engine={kind} style={{ width: size, height: size }} aria-hidden="true">
+      <img src={`${BASE}brands/${kind === "wslc" ? "wsl" : "podman"}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
+    </span>
+  );
+}
+
+export function LampIcon({ status, size = 16 }: { status: Support["status"]; size?: number }) {
+  return (
+    <svg
+      className="lamp-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      dangerouslySetInnerHTML={{ __html: lampIcons[status] }}
+    />
+  );
+}
+
+/** A lamp shape plus a word: status is never color alone. */
+export function SupportLamp({ support, showNote = true }: { support: Support; showNote?: boolean }) {
+  return (
+    <span className="lamp" data-tone={lampTone[support.status]}>
+      <LampIcon status={support.status} size={15} />
+      <span>
+        <strong className="lamp-word">{support.label}</strong>
+        {showNote && support.note && <span className="lamp-note"> · {support.note}</span>}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * A real screenshot from the app, in whichever theme the page is showing. Both variants render;
+ * the hidden one is display:none, so lazy loading means the browser never fetches it. For the hero,
+ * entry-server.tsx preloads the right one per color scheme, so lazy doesn't delay LCP.
+ * ocus crops to [x%, y%, zoom].
+ */
+export function Shot({ id, eager = false, className, focus }: { id: string; eager?: boolean; className?: string; focus?: [number, number, number] }) {
+  const shot = shots[id];
+  if (!shot) {
+    return (
+      <div className={`shot-frame shot-missing ${className ?? ""}`}>
+        <p>
+          Screenshot <code>{id}</code> comes from the demo build.
+        </p>
+      </div>
+    );
+  }
+  const img = (theme: "light" | "dark") => (
+    <img
+      className={`shot-${theme}`}
+      src={`${BASE}${shot[theme]}`}
+      alt={shot.alt}
+      width={shot.width}
+      height={shot.height}
+      loading="lazy"
+      fetchPriority={eager ? "high" : "auto"}
+      decoding="async"
+    />
+  );
+  return (
+    <div className={`shot-frame ${className ?? ""}`} style={focus ? ({ "--focus-x": `${focus[0]}%`, "--focus-y": `${focus[1]}%`, "--focus-zoom": focus[2] } as CSSProperties) : undefined}>
+      <button type="button" className="shot-zoom" aria-label="Enlarge screenshot" aria-description={shot.alt}>
+        {img("light")}
+        {img("dark")}
+      </button>
+    </div>
+  );
+}
+
+export function Kbd({ keys }: { keys: string[] }) {
+  return (
+    <span className="keys">
+      {keys.map((k, i) => (
+        <kbd key={i}>{k}</kbd>
+      ))}
+    </span>
+  );
+}
+
+type Theme = "system" | "light" | "dark";
+
+const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The new theme spreads out from the toggle as a circle of light. */
+function revealTheme(from: HTMLElement, apply: () => void) {
+  if (!document.startViewTransition || reducedMotion()) {
+    apply();
+    return;
+  }
+  const r = from.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.documentElement.dataset.themeSwap = "";
+  const transition = document.startViewTransition(apply);
+  void transition.ready.then(() => {
+    document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+      { duration: 520, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" },
+    );
+  });
+  void transition.finished.finally(() => delete document.documentElement.dataset.themeSwap);
+}
+
+const themeOrder: Theme[] = ["system", "light", "dark"];
+const themeInfo: Record<Theme, { icon: typeof Sun; name: string }> = {
+  system: { icon: Monitor, name: "System" },
+  light: { icon: Sun, name: "Light" },
+  dark: { icon: Moon, name: "Dark" },
+};
+
+function store(theme: Theme) {
+  try {
+    if (theme === "system") localStorage.removeItem("quayside-site.theme");
+    else localStorage.setItem("quayside-site.theme", theme);
+  } catch {
+    // Storage can be blocked (private windows, strict settings); the theme still applies for this visit.
+  }
+}
+
+function applyTheme(theme: Theme) {
+  if (theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  store(theme);
+}
+/** One button that cycles System, Light and Dark. */
+export function ThemeSwitch() {
+  const [theme, setTheme] = useState<Theme>("system");
+  // boot script in index.html already applied the saved theme; read it from the page, not storage.
+  useEffect(() => {
+    const shown = document.documentElement.dataset.theme;
+    if (shown === "light" || shown === "dark") setTheme(shown);
+  }, []);
+  const next = themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length];
+  const { icon: Icon, name } = themeInfo[theme];
+  const label = `Theme: ${name}. Switch to ${themeInfo[next].name.toLowerCase()}`;
+  return (
+    <button
+      type="button"
+      className="icon-button theme-toggle"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        setTheme(next);
+        revealTheme(e.currentTarget, () => applyTheme(next));
+      }}
+    >
+      <Icon key={theme} className="theme-icon" size={18} aria-hidden="true" />
+    </button>
+  );
+}
+/** Resolves to "arm64" on Windows on Arm, where the browser can tell; x64 otherwise. */
+function useArch(): "x64" | "arm64" {
+  const [arch, setArch] = useState<"x64" | "arm64">("x64");
+  useEffect(() => {
+    const data = (navigator as Navigator & { userAgentData?: { getHighEntropyValues(h: string[]): Promise<{ architecture?: string; platform?: string }> } }).userAgentData;
+    void data
+      ?.getHighEntropyValues(["architecture"])
+      .then((v) => v.platform === "Windows" && v.architecture === "arm" && setArch("arm64"))
+      .catch(() => undefined);
+  }, []);
+  return arch;
+}
+
+export function DownloadButton({ size = "md", children }: { size?: "sm" | "md" | "lg"; children?: ReactNode }) {
+  const arch = useArch();
+  const asset = arch === "arm64" ? (release.assets.arm64 ?? release.assets.x64) : release.assets.x64;
+  return (
+    <a className="button button-primary" data-size={size} href={asset?.url ?? release.url} data-arch={arch}>
+      <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
+      {children ?? (arch === "arm64" ? "Download for Windows on Arm" : "Download for Windows")}
+    </a>
+  );
+}
+export const headerLinks = [
+  { to: "/#features", label: "Features" },
+  { to: "/docs/compatibility", label: "Compatibility" },
+  { to: "/docs/introduction", label: "Docs" },
+];
+
+/** Docs owns every /docs page except the ones with their own header link. */
+function isCurrent(to: string, pathname: string) {
+  if (to.includes("#")) return false;
+  const path = pathname.replace(/\/$/, "");
+  const own = headerLinks.some((l) => l.label !== "Docs" && path === l.to);
+  if (to === "/docs/introduction") return path.startsWith("/docs") && !own;
+  return path === to;
+}
+export function SiteHeader() {
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.pathname, location.hash]);
+  return (
+    <header className="site-header" data-open={open || undefined} data-docs={location.pathname.startsWith("/docs") || undefined}>
+      <div className="site-header-inner">
+        <Link to="/" className="site-brand" aria-label="Quayside home">
+          <BrandMark size={28} />
+          <span>Quayside</span>
+        </Link>
+        <nav className="site-nav" aria-label="Site" id="site-nav">
+          <ul>
+            {headerLinks.map((l) => (
+              <li key={l.to}>
+                <Link to={l.to} aria-current={isCurrent(l.to, location.pathname) ? "page" : undefined}>
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="site-tools">
+          <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+            <GitHubMark size={18} />
+          </a>
+          <ThemeSwitch />
+          <DownloadButton size="sm">Download</DownloadButton>
+          <button type="button" className="icon-button site-menu-toggle" aria-expanded={open} aria-controls="site-nav" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen((o) => !o)}>
+            {open ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  const columns: [string, [string, string][]][] = [
+    [
+      "Product",
+      [
+        ["Download", release.url],
+        ["Release notes", "/docs/release-notes"],
+        ["Engine compatibility", "/docs/compatibility"],
+      ],
+    ],
+    [
+      "Docs",
+      [
+        ["Introduction", "/docs/introduction"],
+        ["Container details", "/docs/container-details"],
+        ["Keyboard shortcuts", "/docs/keyboard-shortcuts"],
+      ],
+    ],
+    [
+      "Project",
+      [
+        ["Source on GitHub", REPO_URL],
+        ["Report a bug", `${REPO_URL}/issues/new`],
+        ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
+      ],
+    ],
+  ];
+  return (
+    <footer className="site-footer">
+      <div className="site-footer-inner">
+        <div className="site-footer-brand">
+          <Link to="/" className="site-brand" aria-label="Quayside home">
+            <BrandMark size={32} />
+            <span>Quayside</span>
+          </Link>
+          <p>A native Windows app for containers on WSL Containers, Docker Engine or Podman.</p>
+          <div className="site-footer-actions">
+            <DownloadButton size="sm">Download {release.version}</DownloadButton>
+            <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+              <GitHubMark size={18} />
+            </a>
+          </div>
+        </div>
+        {columns.map(([title, links]) => (
+          <nav key={title} aria-label={title}>
+            <h2>{title}</h2>
+            <ul>
+              {links.map(([label, href]) => (
+                <li key={label}>{href.startsWith("/") ? <Link to={href}>{label}</Link> : <a href={href}>{label}</a>}</li>
+              ))}
+            </ul>
+          </nav>
+        ))}
+      </div>
+      <div className="site-footer-bar">
+        <p>© 2026-Present David Pine. MIT licensed.</p>
+        <p>Docker, Podman and WSL marks belong to their owners.</p>
+      </div>
+      <p className="site-footer-word" aria-hidden="true">
+        Quayside
+      </p>
+    </footer>
+  );
+}
+export function TextLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link className="text-link" to={to}>
+      {children}
+      <ArrowRight size={15} aria-hidden="true" />
+    </Link>
+  );
+}

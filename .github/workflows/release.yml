@@ -94,6 +94,9 @@ jobs:
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -109,3 +112,7 @@ jobs:
             gh release create channel-preview --prerelease --title "Preview channel" \
               --notes "Holds the Preview channel's update manifest. Quayside reads it; there's nothing to download here."
           gh release upload channel-preview manifest/latest.json --clobber
+      # Releases published with GITHUB_TOKEN don't trigger other workflows, so ask for the website
+      # rebuild directly; it picks up the new version and download links.
+      - name: Rebuild the website
+        run: gh workflow run pages.yml --ref main

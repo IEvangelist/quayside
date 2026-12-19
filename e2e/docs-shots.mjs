@@ -1,0 +1,216 @@
+// Captures every panel of the demo build (dist-demo/) for the docs website, in light and dark.
+// Usage: npm run demo:build && npm run site:shots [-- --only containers,images]
+// Reads website/shots.json; writes website/public/shots/<id>-<theme>.webp and index.json.
+// CHROME_PATH overrides the browser; otherwise the installed Chrome (or Edge) is used.
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const dist = join(repo, "dist-demo");
+const manifestPath = join(repo, "website", "shots.json");
+const outDir = join(repo, "website", "public", "shots");
+
+const argv = process.argv.slice(2);
+const flag = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i === -1) return argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+  return argv[i + 1];
+};
+const only = flag("only")?.split(",").map((s) => s.trim()).filter(Boolean);
+const verbose = argv.includes("--verbose");
+// Also keeps PNGs in e2e/_shots (ignored by git), handy for reviewing captures.
+const keepPng = argv.includes("--png");
+
+if (!existsSync(join(dist, "index.html"))) {
+  console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first.`);
+  process.exit(1);
+}
+
+/** @type {{id: string, alt: string, route: string, steps?: object[], width?: number, height?: number, theme?: "both"|"light"|"dark", settle?: number, toasts?: boolean}[]} */
+const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const ids = new Set();
+for (const shot of manifest) {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(shot.id)) throw new Error(`Shot id "${shot.id}" must be kebab-case`);
+  if (ids.has(shot.id)) throw new Error(`Shot id "${shot.id}" appears twice`);
+  ids.add(shot.id);
+}
+if (only) {
+  const unknown = only.filter((id) => !ids.has(id));
+  if (unknown.length) {
+    console.error(`Unknown shot ids: ${unknown.join(", ")}`);
+    process.exit(1);
+  }
+}
+const shots = only ? manifest.filter((s) => only.includes(s.id)) : manifest;
+
+// ───────────── A tiny static server for the SPA ─────────────
+
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".wasm": "application/wasm", ".ico": "image/x-icon" };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+  let file = normalize(join(dist, path));
+  if (!file.startsWith(dist + sep) && file !== dist) {
+    res.writeHead(403).end();
+    return;
+  }
+  if (path.endsWith("/") || !existsSync(file)) file = join(dist, "index.html");
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream", "cache-control": "no-store" }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}/`;
+
+// ───────────── Browser ─────────────
+
+async function launch() {
+  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+  try {
+    return await chromium.launch({ channel: "chrome", headless: true });
+  } catch (error) {
+    // Windows machines without Chrome still have Edge, which renders the same.
+    return chromium.launch({ channel: "msedge", headless: true }).catch(() => Promise.reject(error));
+  }
+}
+const browser = await launch();
+
+const STILL = `
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+    caret-color: transparent !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+`;
+const NO_TOASTS = `.toast-region { display: none !important; }`;
+
+const converter = await (await browser.newContext()).newPage();
+async function toWebp(png) {
+  const dataUrl = await converter.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d").drawImage(img, 0, 0);
+    return canvas.toDataURL("image/webp", 0.86);
+  }, png.toString("base64"));
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+}
+
+const asName = (name) => (typeof name === "string" && name.length > 2 && name.startsWith("/") && name.lastIndexOf("/") > 0 ? new RegExp(name.slice(1, name.lastIndexOf("/")), name.slice(name.lastIndexOf("/") + 1)) : name);
+
+function locate(page, target) {
+  if (typeof target === "string") return page.locator(target).first();
+  let loc = target.role ? page.getByRole(target.role, { name: asName(target.name), exact: target.exact }) : target.text ? page.getByText(asName(target.text), { exact: target.exact }) : target.label ? page.getByLabel(asName(target.label), { exact: target.exact }) : page.locator(target.selector);
+  if (target.within) loc = page.locator(target.within).locator(loc);
+  return target.nth === "last" ? loc.last() : target.nth != null ? loc.nth(target.nth) : loc.first();
+}
+
+async function runStep(page, step) {
+  if ("press" in step) await page.keyboard.press(step.press);
+  else if ("type" in step) await page.keyboard.type(step.type, { delay: 15 });
+  else if ("click" in step) await locate(page, step.click).click({ timeout: 8_000 });
+  else if ("hover" in step) await locate(page, step.hover).hover({ timeout: 8_000 });
+  else if ("fill" in step) await locate(page, step.fill).fill(step.fill.value, { timeout: 8_000 });
+  else if ("wait" in step) await page.waitForTimeout(step.wait);
+  else if ("waitFor" in step) await page.waitForSelector(step.waitFor, { state: "visible", timeout: 10_000 });
+  else if ("go" in step) {
+    // Replaces the current entry, so the title bar's Back stays disabled the way it is on launch.
+    await page.evaluate((hash) => location.replace(hash), step.go);
+    await page.waitForTimeout(150);
+  } else if ("scroll" in step) await page.locator(step.scroll.selector).first().evaluate((el, top) => el.scrollTo({ top }), step.scroll.top ?? 0);
+  else throw new Error(`Unknown step ${JSON.stringify(step)}`);
+}
+
+async function capture(shot, theme) {
+  const width = shot.width ?? 1280;
+  const height = shot.height ?? 800;
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, reducedMotion: "reduce", colorScheme: theme, locale: "en-US", timezoneId: "America/Chicago" });
+  await context.addInitScript(
+    ({ theme, css }) => {
+      localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, motion: "reduced" }));
+      localStorage.setItem("quayside.lastEngineName", "WSL Containers");
+      const style = () => {
+        const el = document.createElement("style");
+        el.dataset.shots = "";
+        el.textContent = css;
+        document.head.append(el);
+      };
+      if (document.head) style();
+      else document.addEventListener("DOMContentLoaded", style, { once: true });
+    },
+    { theme, css: STILL + (shot.toasts ? "" : NO_TOASTS) },
+  );
+  const page = await context.newPage();
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  page.on("console", (m) => {
+    const missing = /^\[demo\] No fixture for "([^"]+)"/.exec(m.text());
+    if (missing) unhandled.add(missing[1]);
+    if (verbose && (m.type() === "error" || m.type() === "warning")) console.log(`    [${m.type()}] ${m.text()}`);
+  });
+  try {
+    await page.goto(new URL(shot.route.replace(/^\//, ""), base).href, { waitUntil: "load" });
+    await page.waitForSelector(".splash", { state: "detached", timeout: 15_000 });
+    await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 5_000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
+    for (const step of shot.steps ?? []) await runStep(page, step);
+    await page.waitForTimeout(shot.settle ?? 700);
+    await page.evaluate(() => document.fonts.ready);
+    if (await page.locator(".crash-details").count()) problems.push("the view crashed");
+    const png = await page.screenshot({ type: "png" });
+    writeFileSync(join(outDir, `${shot.id}-${theme}.webp`), await toWebp(png));
+    if (keepPng) {
+      mkdirSync(join(repo, "e2e", "_shots"), { recursive: true });
+      writeFileSync(join(repo, "e2e", "_shots", `${shot.id}-${theme}.png`), png);
+    }
+    if (problems.length) throw new Error(problems.join("; "));
+  } finally {
+    await context.close();
+  }
+}
+
+mkdirSync(outDir, { recursive: true });
+const failures = [];
+const unhandled = new Set();
+const started = Date.now();
+for (const shot of shots) {
+  const themes = !shot.theme || shot.theme === "both" ? ["light", "dark"] : [shot.theme];
+  for (const theme of themes) {
+    const t = Date.now();
+    try {
+      await capture(shot, theme);
+      console.log(`  ✓ ${shot.id}-${theme} (${Date.now() - t} ms)`);
+    } catch (error) {
+      failures.push({ id: `${shot.id}-${theme}`, error: String(error?.message ?? error).split("\n")[0] });
+      console.log(`  ✗ ${shot.id}-${theme}: ${failures.at(-1).error}`);
+    }
+  }
+}
+
+const index = manifest
+  .filter((s) => (!s.theme || s.theme === "both" ? ["light", "dark"] : [s.theme]).every((t) => existsSync(join(outDir, `${s.id}-${t}.webp`))))
+  .map((s) => ({ id: s.id, alt: s.alt, width: s.width ?? 1280, height: s.height ?? 800, ...(s.theme && s.theme !== "both" ? { themes: [s.theme] } : {}) }));
+writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
+
+await browser.close();
+server.close();
+if (unhandled.size) console.warn(`\nCommands with no demo fixture (answered null): ${[...unhandled].join(", ")}`);
+console.log(`\n${shots.length} shots in ${((Date.now() - started) / 1000).toFixed(0)} s → ${outDir}`);
+if (failures.length) {
+  console.error(`\n${failures.length} capture${failures.length === 1 ? "" : "s"} failed:\n${failures.map((f) => `  - ${f.id}: ${f.error}`).join("\n")}`);
+  process.exit(1);
+}

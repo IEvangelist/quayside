@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-accent="pinkink">
+  <!--
+    THESIS: Quayside is engine-honest, so the page proves it: pick an engine and every feature lights its real status from the repo's compatibility matrix. Refuses the hero, screenshot and same-size feature-card grid every dev tool ships.
+    OWN-WORLD: The app's own world: galvanized neutrals, Pink Ink accent with its cyan partner, Segoe UI Variable, lamp shape plus word for every status, quietly lit plates, stencil labels only for container markings, real screenshots as the proof.
+    STORY: A Windows developer learns this is a native, free Docker Desktop replacement, sees exactly what works on the engine they have, and downloads it.
+    FIRST VIEWPORT: Left, the mark, name, headline and one-line offer with Download for Windows (version, architectures) and Read the docs. Right, the real Containers screenshot on a plate, bleeding to the edge. The engine switchboard starts at the fold.
+    FORM: Engine switchboard, position 4 of 7, conventional scroll staging, seed d33d647d.
+  -->
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script>
+      try {
+        var t = localStorage.getItem("quayside-site.theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <!--app-head-->
+  </head>
+  <body>
+    <div id="root"><!--app-html--></div>
+    <script type="module" src="/src/entry-client.tsx"></script>
+  </body>
+</html>

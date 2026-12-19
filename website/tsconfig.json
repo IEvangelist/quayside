@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "paths": {
+      "@app/*": ["../src/*"],
+      "@site/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "../src/vite-env.d.ts"],
+  "references": []
+}

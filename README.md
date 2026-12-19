@@ -14,7 +14,7 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a2433?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
 
-### [Download for Windows &rarr;](https://github.com/IEvangelist/quayside/releases/latest)
+### [Download for Windows &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
 
 </div>
 
@@ -144,10 +144,12 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 
 ## Learn more
 
+- [The Quayside website](https://ievangelist.github.io/quayside/): docs for every page of the app, with screenshots
 - [DESIGN.md](DESIGN.md): the visual system, tokens and UX rules
 - [PRODUCT.md](PRODUCT.md): who it's for and the principles behind it
 - [docs/compatibility.md](docs/compatibility.md): what each engine supports
 - [docs/releasing.md](docs/releasing.md): cutting a release, update channels and signing
+- [docs/website.md](docs/website.md): working on the website and its screenshots
 - [docs/backlog.md](docs/backlog.md): what's next
 - [CHANGELOG.md](CHANGELOG.md): release notes
 

@@ -1,0 +1,69 @@
+name: Website
+
+# Builds the docs site (website/) and deploys it to GitHub Pages. Screenshots are recaptured from
+# the demo build of the real app UI on every run, and the release, changelog and compatibility data
+# are read fresh, so the site follows main without anyone updating it. See docs/website.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "demo/**"
+      - "website/**"
+      - "docs/**"
+      - "public/**"
+      - "e2e/docs-shots.mjs"
+      - "CHANGELOG.md"
+      - "src-tauri/tauri.conf.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/pages.yml"
+  # release.yml dispatches this after publishing, so download links update right away.
+  workflow_dispatch:
+  # A weekly rebuild catches anything that changed outside the repo, like release assets.
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Windows, so screenshots render with the app's real fonts (Segoe UI Variable, Cascadia Mono).
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build the demo app (mocked backend)
+        run: npm run demo:build
+      - name: Capture screenshots of every panel
+        run: npm run site:shots
+      - name: Build the site
+        run: npm run site:build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
