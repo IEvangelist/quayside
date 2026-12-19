@@ -5794,13 +5794,14 @@ button.files-crumb[data-focus-visible] {
 }
 
 .diag-section[data-collapsed],
+.ai-section[data-collapsed],
 .settings-section[data-collapsed] {
   gap: 0;
 }
 
 /* Folded sections stack close, like a list of headings; an open section keeps the full gap on both
    sides. Containers set --stack-gap to the gap they use, so this one rule fits every stack. */
-:is(.settings-section, .diag-section, .summary-section)[data-collapsed] + :is(.settings-section, .diag-section, .summary-section)[data-collapsed] {
+:is(.settings-section, .diag-section, .ai-section, .summary-section)[data-collapsed] + :is(.settings-section, .diag-section, .ai-section, .summary-section)[data-collapsed] {
   margin-top: calc(var(--s1) - var(--stack-gap, 0));
 }
 
@@ -10793,7 +10794,7 @@ a.btn {
   font-size: var(--text-xs);
 }
 
-/* Settings › AI */
+/* AI setup rows (the AI page) */
 .ai-field {
   width: min(22rem, 100%);
 }
@@ -10841,7 +10842,7 @@ a.btn {
   background: transparent;
 }
 
-/* Settings › AI: where assists appear. */
+/* Where assists appear (the AI page). */
 .ai-places {
   display: grid;
   gap: var(--s2);
@@ -10872,4 +10873,466 @@ a.btn {
   padding-inline-start: calc(var(--icon-sm) + var(--s1-5));
   color: var(--ink-2);
   font-size: var(--text-sm);
+}
+
+/* ───────────── AI page (docs/ai.md) ───────────── */
+
+.ai-page > .page-header:has(+ .diag-intro) {
+  margin-bottom: calc(var(--s6) * -1 + var(--s2));
+}
+
+.ai-section {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+/* The header's status: a lamp and word, then which provider and model, then the MCP server. */
+.ai-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.ai-meta .lamp {
+  align-self: center;
+  color: var(--ink);
+}
+
+.ai-meta-detail,
+.ai-meta-mcp {
+  color: var(--ink-2);
+}
+
+.ai-meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--s2);
+  color: var(--ink-3);
+}
+
+/* Setup: the provider spans the plate; the rest pair up, text above control. */
+.ai-setup[data-layout="grid"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ai-setup[data-layout="grid"] .setting {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: start;
+  padding-block: var(--s3);
+}
+
+.ai-setup[data-layout="grid"] .setting-label {
+  font-weight: var(--weight-emphasis);
+}
+
+.ai-setup[data-layout="grid"] :is(.ai-buttons, .ai-key-form) {
+  justify-content: flex-start;
+}
+
+.ai-setup[data-layout="grid"] .setting[data-span],
+.ai-setup[data-layout="grid"] .setting:last-child:nth-child(even) {
+  grid-column: 1 / -1;
+}
+
+.ai-setup[data-layout="grid"] .setting[data-span] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: stretch;
+}
+
+@container page (max-width: 52rem) {
+  .ai-setup[data-layout="grid"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-setup[data-layout="grid"] .setting[data-span] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
+/* Ready to explain: one row per thing, columns shared through subgrid so facts line up. */
+.ai-explain {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, max-content) minmax(6rem, max-content) minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  list-style: none;
+  overflow: clip;
+}
+
+.ai-explain-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+  min-height: var(--row);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.ai-explain-row:first-child {
+  border-top: 0;
+}
+
+.ai-explain-icon {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+
+.ai-explain-what {
+  display: grid;
+  min-width: 0;
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.ai-explain-what > :first-child {
+  font-weight: var(--weight-medium);
+}
+
+.ai-explain-kind {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ai-explain-fact {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-explain-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  justify-self: end;
+  gap: var(--s1);
+}
+
+/* Narrow panes: the lamp and fact share a line under the name; the buttons stay on the right. */
+@container page (max-width: 48rem) {
+  .ai-explain {
+    grid-template-columns: auto max-content minmax(0, 1fr) auto;
+  }
+
+  .ai-explain-row {
+    row-gap: var(--s0-5);
+  }
+
+  .ai-explain-icon {
+    grid-row: 1;
+  }
+
+  .ai-explain-what {
+    grid-column: 2 / 4;
+  }
+
+  .ai-explain-status {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .ai-explain-fact {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .ai-explain-action {
+    grid-column: 4;
+    grid-row: 1 / span 2;
+  }
+}
+
+.ai-more {
+  justify-self: start;
+}
+
+/* Nothing to explain: calm, and specific about what's watched. */
+.ai-calm {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+}
+
+.ai-calm-icon {
+  flex: none;
+  margin-top: var(--s0-5);
+  color: var(--ok);
+}
+
+.ai-calm-text {
+  display: grid;
+  gap: var(--s1);
+  max-width: 80ch;
+}
+
+.ai-calm-title {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.ai-calm-body {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ai-disclosure > summary {
+  width: fit-content;
+  padding: var(--s0-5) var(--s1);
+  border-radius: var(--r1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.ai-disclosure > summary:hover {
+  color: var(--ink);
+}
+
+.ai-disclosure > summary:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+.ai-disclosure[open] {
+  display: grid;
+  gap: var(--s3);
+}
+
+.ai-disclosure-lead {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Recent explanations: a row per answer that opens to read it again. */
+.ai-history {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  list-style: none;
+  overflow: clip;
+}
+
+.ai-history-row + .ai-history-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.ai-history-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  width: 100%;
+  min-height: var(--row);
+  padding: var(--s1) var(--s4) var(--s1) var(--s3);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.ai-history-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.ai-history-toggle:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+}
+
+.ai-history-chevron {
+  color: var(--ink-3);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.ai-history-row[data-open] .ai-history-chevron {
+  transform: rotate(90deg);
+}
+
+.ai-history-question {
+  font-weight: var(--weight-medium);
+}
+
+.ai-history-subject {
+  color: var(--ink-2);
+}
+
+.ai-history-meta {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-history-body {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s1) var(--s4) var(--s4) calc(var(--s3) + var(--icon-sm) + var(--s2));
+}
+
+.ai-history-body .preview-markdown {
+  max-width: 80ch;
+}
+
+.ai-history-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ai-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+/* Agents: the server switch, then what agents did beside how to connect one. */
+.ai-agents {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.ai-agents-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--s5) var(--s6);
+}
+
+@container page (max-width: 60rem) {
+  .ai-agents-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ai-pane {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.ai-pane > .setting-hint {
+  margin: 0;
+}
+
+.ai-pane-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.ai-agent-list {
+  display: grid;
+  grid-template-columns: auto minmax(6rem, max-content) minmax(0, 1fr) auto;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  list-style: none;
+  overflow: clip;
+}
+
+.ai-agent-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s1-5) var(--s3);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.ai-agent-row:first-child {
+  border-top: 0;
+}
+
+.ai-agent-time {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ai-agent-who {
+  color: var(--ink-2);
+}
+
+.ai-agent-what {
+  display: grid;
+  min-width: 0;
+  line-height: var(--leading-snug);
+}
+
+.ai-agent-count {
+  color: var(--ink-2);
+}
+
+.ai-agent-tool {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* While AI is off: what it would do, and the choice that turns it on. */
+.ai-off {
+  display: grid;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.ai-off-text {
+  display: grid;
+  gap: var(--s2);
+  max-width: 72ch;
+}
+
+.ai-off-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.ai-off-text p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.ai-off-text .ai-off-now {
+  color: var(--ink);
 }

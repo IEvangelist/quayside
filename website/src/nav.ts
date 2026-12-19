@@ -23,6 +23,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Sparkles,
   Stethoscope,
   Telescope,
   type LucideIcon,
@@ -71,6 +72,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
       { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "ai", title: "AI and agents", icon: Sparkles },
       { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },
       { slug: "settings", title: "Settings", icon: Settings },
     ],

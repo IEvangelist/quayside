@@ -77,7 +77,7 @@ pub enum GitHubAuth {
     Token,
 }
 
-/// What Settings › AI saves. Secrets are absent by construction.
+/// What the AI page saves. Secrets are absent by construction.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiSettings {
@@ -208,12 +208,12 @@ pub fn normalize_endpoint(input: &str, sends_key: bool) -> Result<String, String
 /// Resolves the chosen provider into a plan, or says in a sentence what's missing.
 pub fn plan(settings: &AiSettings, provider_key: Option<String>, github_token: Option<String>) -> Result<Plan, String> {
     match settings.provider {
-        ProviderKind::Off => Err("AI is off. Choose a provider in Settings › AI.".into()),
+        ProviderKind::Off => Err("AI is off. Choose a provider on the AI page.".into()),
         ProviderKind::Copilot => {
             let model = Some(settings.copilot_model.trim().to_string()).filter(|m| !m.is_empty());
             let credential = match (settings.github_auth, github_token) {
                 (GitHubAuth::Token, Some(token)) => Credential::Token(token),
-                (GitHubAuth::Token, None) => return Err("Paste a GitHub token in Settings › AI, or switch back to your GitHub sign-in.".into()),
+                (GitHubAuth::Token, None) => return Err("Paste a GitHub token on the AI page, or switch back to your GitHub sign-in.".into()),
                 (GitHubAuth::Automatic, _) => Credential::LoggedInUser,
             };
             Ok(Plan { kind: ProviderKind::Copilot, label: "GitHub Copilot".into(), model_label: model.clone().unwrap_or_else(|| "Auto".into()), model, byok: None, credential })
@@ -223,7 +223,7 @@ pub fn plan(settings: &AiSettings, provider_key: Option<String>, github_token: O
             let base_url = normalize_endpoint(&settings.endpoint, key.is_some())?;
             let model = settings.endpoint_model.trim().to_string();
             if model.is_empty() {
-                return Err("Choose the model (or deployment) to use in Settings › AI.".into());
+                return Err("Choose the model (or deployment) to use on the AI page.".into());
             }
             let host = reqwest::Url::parse(&base_url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
             Ok(Plan {
@@ -239,7 +239,7 @@ pub fn plan(settings: &AiSettings, provider_key: Option<String>, github_token: O
             let base_url = normalize_endpoint(settings.local_endpoint_or_default(), false)?;
             let model = settings.local_model.trim().to_string();
             if model.is_empty() {
-                return Err("Choose the local model to use in Settings › AI.".into());
+                return Err("Choose the local model to use on the AI page.".into());
             }
             Ok(Plan {
                 kind: ProviderKind::Local,

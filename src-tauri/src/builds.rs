@@ -434,6 +434,13 @@ fn prune(data_dir: &Path) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn reads_build_history_written_by_0_1_0() {
+        let record: BuildRecord = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/build.json")).unwrap();
+        assert_eq!(record.status, BuildStatus::Failed);
+        assert_eq!(record.progress.steps.len(), 3);
+    }
+
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("quayside-builds-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);

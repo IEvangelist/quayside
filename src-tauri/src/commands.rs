@@ -797,7 +797,32 @@ fn sweep(dir: &std::path::Path, max_age: std::time::Duration) {
     }
 }
 
-/// Copies a file out to a temporary folder and opens it with the app Windows associates with it.
+/// Formats whose default Windows handler only shows them. Anything else, including scripts, HTML,
+/// SVG, shortcuts and programs, could run code when opened, so it opens in Notepad instead.
+const VIEWABLE: &[&str] = &[
+    "txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "toml", "ini", "conf", "cfg", "env", "log", "xml", "csv", "tsv", "png", "jpg", "jpeg", "gif", "webp", "bmp",
+    "ico", "pdf",
+];
+
+/// The program to open a copied-out file with: `None` for the user's default, which is only used
+/// for formats that can't run anything.
+fn opener_for(path: &std::path::Path) -> Option<&'static str> {
+    let viewable = path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIEWABLE.contains(&e.to_ascii_lowercase().as_str()));
+    if viewable { None } else { Some("notepad.exe") }
+}
+
+/// Opens a file copied out of a container, volume or image without letting it run, and marks it as
+/// coming from the internet so Windows treats it with the same caution as a download.
+pub fn open_copy(local: &std::path::Path) -> EngineResult<()> {
+    #[cfg(windows)]
+    {
+        let mark = format!("{}:Zone.Identifier", local.display());
+        let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    tauri_plugin_opener::open_path(local, opener_for(local)).map_err(|e| EngineError::Io(e.to_string()))
+}
+
+/// Copies a file out to a temporary folder and opens it: in its usual viewer when that's safe, in Notepad otherwise.
 #[tauri::command]
 pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String) -> EngineResult<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -813,7 +838,7 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
             FileSource::Container { id } => backend.copy_from(&id, &path, &destination, false).await?,
             FileSource::Volume { name } => backend.volume_copy_from(&name, &path, &destination, false).await?,
         }
-        tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
+        open_copy(&local)
     }
     .await;
     if result.is_err() {
@@ -824,6 +849,17 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn copied_out_files_that_could_run_open_in_notepad() {
+        use std::path::Path;
+        for viewable in ["notes.txt", "Compose.YAML", "logo.png", "report.pdf", "app.log"] {
+            assert_eq!(super::opener_for(Path::new(viewable)), None, "{viewable}");
+        }
+        for risky in ["server.js", "run.vbs", "readme.hta", "install.bat", "tool.exe", "go.lnk", "page.html", "icon.svg", "main.py", "setup.ps1", "Dockerfile", "x.url"] {
+            assert_eq!(super::opener_for(Path::new(risky)), Some("notepad.exe"), "{risky}");
+        }
+    }
+
     #[test]
     fn export_only_writes_graph_files() {
         assert!(super::export_allowed(std::path::Path::new(r"C:\x\graph.PNG")));

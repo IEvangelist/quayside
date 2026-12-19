@@ -227,6 +227,13 @@ export function useAiOn(): boolean {
   return !!data && data.settings.provider !== "off";
 }
 
+/** AI's state in a few words, for Settings and the status bar. The AI page says more. */
+export function aiStateLine(view: AiView | undefined): { tone: "ok" | "warn" | "idle"; text: string } | null {
+  if (!view) return null;
+  if (view.settings.provider === "off") return { tone: "idle", text: "Off" };
+  return view.ready && view.runtime.installed ? { tone: "ok", text: `Ready: ${view.ready}` } : { tone: "warn", text: "Almost ready" };
+}
+
 /** Saves a change and updates everything that reads the settings. */
 export function useAiUpdate() {
   const queryClient = useQueryClient();
@@ -304,6 +311,40 @@ export function containerTrouble(c: { state: string; health: string | null; stat
 }
 
 export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Explain Why It Stopped", unhealthy: "Explain Why It's Unhealthy" };
+
+/** What a build in the history is called: its first tag, or its folder. */
+export function buildName(record: { spec: { tags: string[]; context: string } }): string {
+  return record.spec.tags[0] || record.spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
+}
+
+/** Explain This Failure for a failed build in the history, the same from its page and the AI page. */
+export function buildFailureRequest(record: {
+  engine: EngineKind;
+  spec: { tags: string[]; context: string };
+  error: string | null;
+  progress: { steps: { status: string; instruction: string; output: string[] }[]; error: string | null };
+  startedMs: number;
+  finishedMs: number | null;
+}): AssistRequest {
+  const title = `Build ${buildName(record)}`;
+  return {
+    label: "Explain This Failure",
+    subject: title,
+    input: () => ({
+      assist: "failure",
+      engine: record.engine,
+      job: jobFacts({
+        kind: "build",
+        title,
+        error: { message: record.error ?? "The build failed.", detail: record.progress.error },
+        output: [],
+        startedAt: record.startedMs,
+        endedAt: record.finishedMs ?? undefined,
+        build: record.progress,
+      }),
+    }),
+  };
+}
 
 /** An assist someone can ask for: the button's label, what it's about, and its facts. */
 export interface AssistRequest {

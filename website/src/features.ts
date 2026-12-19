@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Database, Layers, Network, Palette, PanelsTopLeft, ShieldCheck, Stethoscope, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Layers, Network, Palette, PanelsTopLeft, ShieldCheck, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
 import { compatRow, type CompatRow } from "./data";
 
 /**
@@ -89,6 +89,17 @@ export const features: Feature[] = [
     doc: "/docs/image-details",
     docLabel: "Image details",
     rows: rows("Image pull with live", "Browse the files in a local image", "Browse the files in a registry image", "Tag and push"),
+  },
+  {
+    id: "ai",
+    icon: Sparkles,
+    layout: "bleed",
+    title: "Ask why, in plain words",
+    body: "Choose GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and the AI page lists everything Quayside could explain right now: a container that stopped, a failed build, an app that won't come up, a serious vulnerability. You see exactly what will be sent before it goes, with secrets already hidden. The same page turns on the MCP server, so the agent you already use can read your containers and act on them once you allow it.",
+    shot: "ai",
+    doc: "/docs/ai",
+    docLabel: "AI and agents",
+    rows: [],
   },
   {
     id: "security",

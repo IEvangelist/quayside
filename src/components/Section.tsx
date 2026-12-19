@@ -39,6 +39,7 @@ export function Section({
   titleClassName = "stencil",
   titleId,
   elementId,
+  defaultCollapsed = false,
 }: {
   /** The section element's own id, for in-page navigation. */
   elementId?: string;
@@ -51,21 +52,23 @@ export function Section({
   headClassName?: string;
   titleClassName?: string;
   titleId?: string;
+  /** Start folded until the user opens it; their choice is remembered like any other. */
+  defaultCollapsed?: boolean;
 }) {
   const location = useLocation();
   const generated = useId();
   const headingId = titleId ?? `section-${generated}`;
   const bodyId = `${headingId}-body`;
   const key = `${scopeOf(location.pathname)}:${id ?? (typeof title === "string" ? slug(title) : headingId)}`;
-  const [collapsed, setCollapsed] = useState(() => readCollapsed()[key] === true);
+  const [collapsed, setCollapsed] = useState(() => readCollapsed()[key] ?? defaultCollapsed);
   const label = typeof title === "string" ? title : "section";
 
   const toggle = () =>
     setCollapsed((was) => {
       const next = !was;
       const all = readCollapsed();
-      if (next) all[key] = true;
-      else delete all[key];
+      if (next === defaultCollapsed) delete all[key];
+      else all[key] = next;
       writeJson(STORAGE_KEY, all);
       return next;
     });

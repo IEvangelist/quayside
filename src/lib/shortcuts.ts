@@ -15,6 +15,7 @@ export const shortcutList: Shortcut[] = [
   { id: "volumes", label: "Go to Volumes", keys: ["Ctrl", "3"] },
   { id: "networks", label: "Go to Networks", keys: ["Ctrl", "4"] },
   { id: "storage", label: "Go to Storage", keys: ["Ctrl", "5"] },
+  { id: "ai", label: "Go to AI", keys: ["Ctrl", "I"] },
   { id: "settings", label: "Open Settings", keys: ["Ctrl", ","] },
   { id: "sidebar", label: "Collapse or expand the sidebar", keys: ["Ctrl", "B"] },
   { id: "expand", label: "Focus on the current detail panel", keys: ["Ctrl", "Shift", "F"] },
@@ -141,6 +142,8 @@ function matchShortcut(event: KeyboardEvent): ShortcutId | null {
       return "networks";
     case "5":
       return "storage";
+    case "i":
+      return "ai";
     case ",":
       return "settings";
     case "/":

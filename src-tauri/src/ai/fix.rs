@@ -85,6 +85,19 @@ fn trim_blank_edges(text: &str) -> String {
     lines[start..end].iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n")
 }
 
+/// Identifies each hidden value in a block by the text before it on its line (indentation aside),
+/// so the same setting can be recognized after the model moves it.
+fn mask_keys(block: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    for line in block.split('\n') {
+        let pieces: Vec<&str> = line.split(MASK).collect();
+        for k in 1..pieces.len() {
+            keys.push(pieces[..k].join(MASK).trim_start().to_string());
+        }
+    }
+    keys
+}
+
 /// Applies every edit to `source`, or says which one can't be applied and why.
 pub fn apply_edits(source: &str, edits: &[Edit]) -> Result<String, String> {
     if edits.is_empty() {
@@ -112,15 +125,23 @@ pub fn apply_edits(source: &str, edits: &[Edit]) -> Result<String, String> {
             _ => return Err(format!("{which} matches more than one place in the file, so Quayside can't tell which one to change.")),
         };
         let hidden: Vec<&str> = caps.iter().skip(1).map(|m| m.map_or("", |m| m.as_str())).collect();
-        let parts: Vec<&str> = replace.split(MASK).collect();
-        if parts.len() - 1 > hidden.len() {
-            return Err(format!("{which} needs a value Quayside hid from the model, so it can't be applied as written."));
+        // A hidden value goes back only where the same line asks for it (same key, same text before
+        // the mask), never by position: if the model drops or reorders a line, a secret must not
+        // land in another variable.
+        let mut known: std::collections::HashMap<String, Option<&str>> = std::collections::HashMap::new();
+        for (key, value) in mask_keys(&find).into_iter().zip(hidden.iter().copied()) {
+            known.entry(key).and_modify(|v| if *v != Some(value) { *v = None }).or_insert(Some(value));
         }
+        let parts: Vec<&str> = replace.split(MASK).collect();
+        let keys = mask_keys(&replace);
         let mut with_values = String::new();
         for (i, part) in parts.iter().enumerate() {
             with_values.push_str(part);
             if i + 1 < parts.len() {
-                with_values.push_str(hidden[i]);
+                let Some(Some(value)) = known.get(&keys[i]).copied() else {
+                    return Err(format!("{which} needs a value Quayside hid from the model, so it can't be applied as written."));
+                };
+                with_values.push_str(value);
             }
         }
         let whole = caps.get(0).expect("match");
@@ -309,6 +330,17 @@ mod tests {
         assert_eq!(out, "services:\n  api:\n    environment:\n      - DB_URL=postgres://shop:s3cret@db/shop\n      - PORT=5000\n      - HOST=0.0.0.0\n");
         let greedy = vec![Edit { find: "      - PORT=[redacted]".into(), replace: "      - PORT=[redacted]\n      - KEY=[redacted]".into() }];
         assert!(apply_edits(file, &greedy).unwrap_err().contains("hid"));
+
+        // Dropping or reordering a line must never move a secret into another variable.
+        let dropped = vec![Edit { find: "      - DB_URL=[redacted]\n      - PORT=[redacted]".into(), replace: "      - PORT=[redacted]".into() }];
+        assert_eq!(apply_edits(file, &dropped).unwrap(), "services:\n  api:\n    environment:\n      - PORT=5000\n");
+        let reordered = vec![Edit {
+            find: "      - DB_URL=[redacted]\n      - PORT=[redacted]".into(),
+            replace: "      - PORT=[redacted]\n      - DB_URL=[redacted]".into(),
+        }];
+        assert_eq!(apply_edits(file, &reordered).unwrap(), "services:\n  api:\n    environment:\n      - PORT=5000\n      - DB_URL=postgres://shop:s3cret@db/shop\n");
+        let renamed = vec![Edit { find: "      - DB_URL=[redacted]".into(), replace: "      - DATABASE_URL=[redacted]".into() }];
+        assert!(apply_edits(file, &renamed).unwrap_err().contains("hid"));
     }
 
     #[test]

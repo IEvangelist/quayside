@@ -1,4 +1,4 @@
-//! AI in Quayside (docs/ai.md): Settings › AI and four narrow assists that explain facts Quayside
+//! AI in Quayside (docs/ai.md): the AI page's setup and four narrow assists that explain facts Quayside
 //! already computed. Off until a provider is chosen; every request can be previewed; secrets are
 //! redacted before a request is built; nothing changes without the user confirming it.
 //!
@@ -132,7 +132,7 @@ impl Ai {
     /// A running client for this plan's sign-in, started if needed.
     async fn client(&self, plan: &Plan) -> EngineResult<Client> {
         let Some((exe, _)) = runtime::locate(&self.0.dir) else {
-            return Err(EngineError::InvalidInput("Download the Copilot runtime in Settings › AI first.".into()));
+            return Err(EngineError::InvalidInput("Download the Copilot runtime on the AI page first.".into()));
         };
         let key = match &plan.credential {
             Credential::None => format!("byok|{}", exe.display()),
@@ -429,7 +429,7 @@ pub struct Preview {
     system: String,
     prompt: String,
     redactions: usize,
-    /// Settings › AI's "Preview requests before sending".
+    /// The AI page's "Preview requests before sending".
     confirm: bool,
 }
 
@@ -449,7 +449,7 @@ fn failed_command(job: &JobFacts) -> Option<FailedCommand> {
 pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, input: AssistInput) -> EngineResult<Preview> {
     let plan = ai.plan()?;
     if runtime::locate(&ai.0.dir).is_none() {
-        return Err(EngineError::InvalidInput("Download the Copilot runtime in Settings › AI first.".into()));
+        return Err(EngineError::InvalidInput("Download the Copilot runtime on the AI page first.".into()));
     }
     let engine = input.engine();
     let mut fix_source = None;
@@ -731,14 +731,14 @@ async fn run_assist(ai: &Ai, prepared: &Prepared, token: &CancellationToken, emi
 fn model_error(plan: &Plan, raw: &str) -> EngineError {
     let lower = raw.to_ascii_lowercase();
     let message = if lower.contains("not available") || lower.contains("model_not_found") || lower.contains("does not exist") {
-        format!("{} isn't available from {}. Choose another model in Settings › AI.", plan.model_label, plan.label)
+        format!("{} isn't available from {}. Choose another model on the AI page.", plan.model_label, plan.label)
     } else if lower.contains("401") || lower.contains("unauthorized") || lower.contains("authenticat") || lower.contains("not signed in") || lower.contains("403") {
         match plan.kind {
-            ProviderKind::Copilot => "Copilot couldn't sign you in. Run `copilot login` or `gh auth login`, or paste a token in Settings › AI.".to_string(),
-            _ => format!("{} turned the request down. Check the key in Settings › AI.", plan.label),
+            ProviderKind::Copilot => "Copilot couldn't sign you in. Run `copilot login` or `gh auth login`, or paste a token on the AI page.".to_string(),
+            _ => format!("{} turned the request down. Check the key on the AI page.", plan.label),
         }
     } else if lower.contains("connect") || lower.contains("refused") || lower.contains("dns") {
-        format!("Quayside couldn't reach {}. Check that it's running and the address in Settings › AI.", plan.label)
+        format!("Quayside couldn't reach {}. Check that it's running and the address on the AI page.", plan.label)
     } else if lower.contains("rate limit") || lower.contains("429") || lower.contains("quota") {
         format!("{} is limiting requests right now. Try again in a minute.", plan.label)
     } else {

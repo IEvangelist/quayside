@@ -158,6 +158,12 @@ mod tests {
     use EngineKind::*;
 
     #[test]
+    fn reads_settings_written_by_0_1_0() {
+        let s: Settings = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/settings.json")).unwrap();
+        assert_eq!(s.engine, Some(Wslc));
+    }
+
+    #[test]
     fn startup_choice_never_switches_silently() {
         assert_eq!(choose_engine(Some(Podman), &[Wslc, Podman]), Some(Podman));
         assert_eq!(choose_engine(Some(Podman), &[Wslc]), None, "saved engine not ready: ask instead of switching");

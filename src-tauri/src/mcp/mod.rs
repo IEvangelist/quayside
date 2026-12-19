@@ -1,6 +1,6 @@
 //! Quayside as an MCP server (docs/ai.md). Agents run `quayside mcp`, which relays MCP over stdio
 //! to the running app through a per-user pipe; the app serves each connection with the same
-//! backend functions as its own commands. It's off until the user turns it on in Settings, and
+//! backend functions as its own commands. It's off until the user turns it on on the AI page, and
 //! every action waits for the user to allow it in a Quayside dialog.
 
 mod confirm;

@@ -1,0 +1,314 @@
+import { CircleX, TriangleExclamationPoint } from "lucide-react";
+import { containerLamp, statusText, type LampSpec } from "../components/status";
+import { buildFailureRequest, buildName, containerTrouble, jobFacts, TROUBLE_LABEL, type AssistRequest } from "./ai";
+import type { Job } from "./activity";
+import type { AppModel, BuildRecord, Container, EngineKind, Preflight, ScanReport, Severity, Vulnerability } from "./api";
+import { appLamp } from "./apps";
+import type { Call } from "./diagnostics";
+import { pluralize } from "./format";
+
+/**
+ * The AI page reads what Quayside already knows, from the lists and reports it keeps anyway, and
+ * turns it into what can be explained right now. Nothing here asks the engine anything.
+ */
+
+export type ExplainKind = "container" | "app" | "checks" | "job" | "build" | "vulnerability";
+
+export interface ExplainItem {
+  key: string;
+  kind: ExplainKind;
+  /** What it is: a container, app or image name, or a job's title. */
+  name: string;
+  /** Where it lives in Quayside. */
+  href: string | null;
+  /** A lamp in the app's own vocabulary, or a severity for vulnerabilities. */
+  status: { lamp: LampSpec } | { severity: Severity };
+  /** One line of fact Quayside already has. */
+  fact: string;
+  /** Lower comes first: 0 is still going wrong, 1 went wrong, 2 and 3 are critical and high findings. */
+  rank: number;
+  /** When it happened, for ordering within a rank. */
+  at: number;
+  request: AssistRequest;
+}
+
+export interface ExplainSources {
+  engine: EngineKind;
+  containers?: Container[];
+  apps?: AppModel[];
+  /** Preflight reports Quayside already ran, by compose file. Never run just for this. */
+  preflights?: Map<string, Preflight>;
+  jobs?: Job[];
+  builds?: BuildRecord[];
+  /** Full scan reports (with findings) for the riskiest images. */
+  reports?: ScanReport[];
+  now?: number;
+}
+
+/** Failed builds older than this have usually been dealt with, or forgotten on purpose. */
+export const BUILD_WINDOW_MS = 7 * 24 * 3_600_000;
+export const MAX_JOBS = 5;
+export const MAX_VULNERABILITIES = 5;
+
+const FAILED: LampSpec = { tone: "danger", label: "Failed", icon: CircleX };
+
+const firstLine = (text: string) => text.split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+
+/** Running app actions say "Start shop"; an app that's busy explains itself once it settles. */
+function busyApps(jobs: Job[]): Set<string> {
+  const busy = new Set<string>();
+  for (const j of jobs) {
+    if (j.status !== "running" || j.kind !== "task") continue;
+    const m = /^(?:Start|Stop|Restart|Remove|Build|Pull images for) (.+)$/.exec(j.title);
+    if (m) busy.add(m[1]);
+  }
+  return busy;
+}
+
+/** "Exited (3) 8 minutes ago" says the state twice beside its lamp; the fact leads with the code. */
+function stoppedFact(status: string): string {
+  const m = /^(?:Exited|Restarting) \((-?\d+)\)\s*(.*)$/i.exec(status.trim());
+  return m ? [`Exit code ${m[1]}`, m[2]].filter(Boolean).join(" · ") : status;
+}
+
+function containerItems(engine: EngineKind, containers: Container[]): ExplainItem[] {
+  return containers.flatMap((c) => {
+    const trouble = containerTrouble(c);
+    if (!trouble) return [];
+    const ongoing = trouble === "unhealthy" || c.state === "restarting" || c.state === "dead";
+    const state = trouble === "unhealthy" ? `Failing its health check · ${statusText(c.status)}` : stoppedFact(statusText(c.status));
+    return [
+      {
+        key: `container:${c.id}`,
+        kind: "container" as const,
+        name: c.name,
+        href: `/containers/${encodeURIComponent(c.id)}`,
+        status: { lamp: containerLamp(c) },
+        fact: [state, c.composeProject ? `in ${c.composeProject}` : c.image].filter(Boolean).join(" · "),
+        rank: ongoing ? 0 : 1,
+        at: (c.createdAt ?? 0) * 1000,
+        request: { label: TROUBLE_LABEL[trouble], subject: c.name, input: () => ({ assist: "container", engine, id: c.id, trouble }) },
+      },
+    ];
+  });
+}
+
+function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, preflights: Map<string, Preflight>): ExplainItem[] {
+  const items: ExplainItem[] = [];
+  for (const app of apps) {
+    const href = `/apps/${encodeURIComponent(app.name)}`;
+    const phase = app.status.phase;
+    if ((phase === "unhealthy" || phase === "failed" || phase === "partial") && !busy.has(app.name)) {
+      const lamp = appLamp(app);
+      const counts = app.status.longRunning ? `${app.status.longRunningUp} of ${pluralize(app.status.longRunning, "service")} running` : null;
+      items.push({
+        key: `app:${app.name}`,
+        kind: "app",
+        name: app.name,
+        href,
+        status: { lamp },
+        fact: app.status.detail ?? counts ?? lamp.label,
+        rank: phase === "partial" ? 1 : 0,
+        at: app.openedMs ?? 0,
+        request: { label: "Explain", subject: app.name, input: () => ({ assist: "app", engine, name: app.name }) },
+      });
+    }
+    const report = app.file ? preflights.get(app.file) : undefined;
+    const problems = (report?.findings ?? []).filter((f) => f.severity === "problem");
+    if (app.file && problems.length > 0) {
+      const file = app.file;
+      const first = problems[0];
+      items.push({
+        key: `checks:${app.name}`,
+        kind: "checks",
+        name: app.name,
+        href: `${href}?tab=checks`,
+        status: { lamp: { tone: "danger", label: pluralize(problems.length, "problem"), icon: TriangleExclamationPoint } },
+        fact: problems.length > 1 ? `${first.title}, and ${pluralize(problems.length - 1, "more problem")}` : first.title,
+        rank: 1,
+        at: report?.checkedMs ?? 0,
+        request: { label: "Suggest a Fix", subject: first.title, input: () => ({ assist: "fix", engine, file, finding: first }) },
+      });
+    }
+  }
+  return items;
+}
+
+function jobItems(jobs: Job[], builds: BuildRecord[]): ExplainItem[] {
+  const recorded = new Set(builds.map((b) => b.id));
+  return jobs
+    .filter((j) => j.status === "failed" && !recorded.has(j.id))
+    .sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt))
+    .slice(0, MAX_JOBS)
+    .map((j) => ({
+      key: `job:${j.id}`,
+      kind: "job" as const,
+      name: j.title,
+      href: null,
+      status: { lamp: FAILED },
+      fact: firstLine(j.error?.message ?? "") || "It failed without a message.",
+      rank: 1,
+      at: j.endedAt ?? j.startedAt,
+      request: { label: "Explain This Failure", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) },
+    }));
+}
+
+function buildItems(builds: BuildRecord[], now: number): ExplainItem[] {
+  const latest = new Map<string, BuildRecord>();
+  for (const b of builds) {
+    const key = buildName(b);
+    const seen = latest.get(key);
+    if (!seen || b.startedMs > seen.startedMs) latest.set(key, b);
+  }
+  return [...latest.values()]
+    .filter((b) => b.status === "failed" && now - (b.finishedMs ?? b.startedMs) <= BUILD_WINDOW_MS)
+    .map((b) => {
+      const step = b.progress.steps.find((s) => s.status === "failed");
+      return {
+        key: `build:${b.id}`,
+        kind: "build" as const,
+        name: buildName(b),
+        href: `/builds/${encodeURIComponent(b.id)}`,
+        status: { lamp: FAILED },
+        fact: [step ? `${step.instruction.split(/\s+/)[0]} step failed` : null, firstLine(b.error ?? b.progress.error ?? "")].filter(Boolean).join(": ") || "The build failed.",
+        rank: 1,
+        at: b.finishedMs ?? b.startedMs,
+        request: buildFailureRequest(b),
+      };
+    });
+}
+
+const SEVERITY_RANK: Partial<Record<Severity, number>> = { critical: 2, high: 3 };
+
+/**
+ * The most severe findings across scanned images: critical before high, then ones with a fix
+ * (something you can do now), then images a container uses.
+ */
+export function topVulnerabilities(reports: ScanReport[], inUse: Set<string>, limit = MAX_VULNERABILITIES): { report: ScanReport; vulnerability: Vulnerability }[] {
+  const all = reports.flatMap((report) =>
+    report.vulnerabilities.filter((v) => v.severity in SEVERITY_RANK).map((vulnerability) => ({ report, vulnerability })),
+  );
+  const seen = new Set<string>();
+  return all
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.vulnerability.severity]! - SEVERITY_RANK[b.vulnerability.severity]! ||
+        Number(!a.vulnerability.fixed) - Number(!b.vulnerability.fixed) ||
+        Number(!inUse.has(a.report.image)) - Number(!inUse.has(b.report.image)) ||
+        a.vulnerability.id.localeCompare(b.vulnerability.id),
+    )
+    .filter(({ report, vulnerability }) => {
+      const key = `${report.image}\u0000${vulnerability.id}\u0000${vulnerability.package}`;
+      return !seen.has(key) && (seen.add(key), true);
+    })
+    .slice(0, limit);
+}
+
+function vulnerabilityItems(engine: EngineKind, reports: ScanReport[], containers: Container[]): ExplainItem[] {
+  const inUse = new Set(containers.map((c) => c.image));
+  return topVulnerabilities(reports, inUse).map(({ report, vulnerability: v }) => ({
+    key: `vulnerability:${report.image}:${v.id}:${v.package}`,
+    kind: "vulnerability" as const,
+    name: v.id,
+    href: `/images/${encodeURIComponent(report.image)}?tab=security`,
+    status: { severity: v.severity },
+    fact: `${v.package} ${v.installed} in ${report.image} · ${v.fixed ? `fixed in ${v.fixed}` : "no fix yet"}`,
+    rank: SEVERITY_RANK[v.severity]!,
+    at: report.scannedMs,
+    request: {
+      label: "Explain",
+      subject: `${v.id} in ${v.package}`,
+      input: () => ({ assist: "vulnerability", engine, image: report.image, vulnerability: { id: v.id, severity: v.severity, package: v.package, installed: v.installed, fixed: v.fixed, title: v.title, url: v.url } }),
+    },
+  }));
+}
+
+/** Everything on this engine an assist could explain right now, most urgent first. */
+export function explainables(sources: ExplainSources): ExplainItem[] {
+  const { engine, containers = [], apps = [], jobs = [], builds = [], reports = [], preflights = new Map(), now = Date.now() } = sources;
+  const trouble = [
+    ...containerItems(engine, containers),
+    ...appItems(engine, apps, busyApps(jobs), preflights),
+    ...jobItems(jobs.filter((j) => j.engine === engine), builds),
+    ...buildItems(builds.filter((b) => b.engine === engine), now),
+  ].sort((a, b) => a.rank - b.rank || b.at - a.at || a.name.localeCompare(b.name));
+  // Findings come last, in the order topVulnerabilities chose.
+  return [...trouble, ...vulnerabilityItems(engine, reports, containers)];
+}
+
+/** "2 containers that stopped and 1 failed build": what's waiting, for when AI is off. */
+export function explainSummary(items: ExplainItem[]): string {
+  const count = (kinds: ExplainKind[]) => items.filter((i) => kinds.includes(i.kind)).length;
+  const parts = [
+    [count(["container"]), "container in trouble", "containers in trouble"],
+    [count(["app", "checks"]), "app in trouble", "apps in trouble"],
+    [count(["job", "build"]), "failed job or build", "failed jobs and builds"],
+    [count(["vulnerability"]), "serious vulnerability", "serious vulnerabilities"],
+  ] as const;
+  const said = parts.filter(([n]) => n > 0).map(([n, one, many]) => pluralize(n, one, many));
+  return said.length <= 1 ? (said[0] ?? "") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
+}
+
+// ───────────── Agents ─────────────
+
+export interface AgentCall {
+  key: string;
+  agent: string;
+  tool: string;
+  /** The resource it read (quayside://apps), when it read one rather than calling a tool. */
+  resource: string | null;
+  at: number;
+  /** Calls folded into this row: the same agent asking the same thing in a row. */
+  count: number;
+  outcome: { tone: "ok" | "warn" | "danger" | "idle"; label: string };
+  error: string | null;
+}
+
+/** Agent calls in the log look like "Visual Studio Code · list_containers {…}" or "… · read quayside://…". */
+export function parseAgentCall(call: Call): { agent: string; tool: string; resource: string | null } | null {
+  if (call.kind !== "mcp") return null;
+  const tool = call.operation.replace(/^MCP · /, "");
+  for (const [marker, resource] of [[` · ${tool}`, false], [" · read ", true]] as const) {
+    const at = call.detail.indexOf(marker);
+    const after = call.detail.charAt(at + marker.length);
+    if (at > 0 && (resource || after === "" || after === " ")) return { agent: call.detail.slice(0, at), tool, resource: resource ? call.detail.slice(at + marker.length).trim() || null : null };
+  }
+  return { agent: "An agent", tool, resource: null };
+}
+
+export function agentOutcome(call: Pick<Call, "outcome" | "status">): AgentCall["outcome"] {
+  switch (call.outcome) {
+    case "ok":
+      return { tone: "ok", label: call.status ?? "Answered" };
+    case "rejected":
+      return { tone: "warn", label: call.status ?? "Denied" };
+    case "timedOut":
+      return { tone: "warn", label: call.status ?? "Not answered" };
+    case "cancelled":
+      return { tone: "idle", label: "Cancelled" };
+    default:
+      return { tone: "danger", label: "Failed" };
+  }
+}
+
+/**
+ * What agents did, newest first. An agent asking the same thing several times in a row (polling a
+ * list, say) is one row with a count, as long as the answers match and no more than `gapMs` apart.
+ */
+export function agentActivity(calls: Call[], limit = 12, gapMs = 120_000): AgentCall[] {
+  const rows: AgentCall[] = [];
+  const ordered = calls.filter((c) => c.kind === "mcp").sort((a, b) => a.at - b.at);
+  for (const c of ordered) {
+    const parsed = parseAgentCall(c);
+    if (!parsed) continue;
+    const outcome = agentOutcome(c);
+    const last = rows.at(-1);
+    if (last && last.agent === parsed.agent && last.tool === parsed.tool && last.outcome.label === outcome.label && c.at - last.at <= gapMs && !c.error) {
+      last.count += 1;
+      last.at = c.at;
+      continue;
+    }
+    rows.push({ key: String(c.id), ...parsed, at: c.at, count: 1, outcome, error: c.error });
+  }
+  return rows.reverse().slice(0, limit);
+}

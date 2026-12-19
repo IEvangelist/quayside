@@ -81,8 +81,13 @@ fn is_env(key: &str) -> bool {
 }
 
 fn is_command(key: &str) -> bool {
-    ["cmd", "args", "entrypoint", "command"].iter().any(|k| key.eq_ignore_ascii_case(k))
+    // Podman's `CreateCommand` (and any other `…Command`) is the full command line the container was
+    // created with, `--env KEY=value` and all.
+    ["cmd", "args", "entrypoint"].iter().any(|k| key.eq_ignore_ascii_case(k)) || key.to_ascii_lowercase().ends_with("command")
 }
+
+/// Flags whose value is an environment variable, masked whatever its name.
+const ENV_FLAGS: &[&str] = &["-e", "--env"];
 
 /// `NAME=value` → `NAME=••••`, keeping only the name.
 fn mask_env_entry(entry: &str) -> String {
@@ -92,16 +97,25 @@ fn mask_env_entry(entry: &str) -> String {
     }
 }
 
-/// An argument list with the value after `--password` and the like masked.
+/// An argument list with the value after `--password` and the like masked, and every environment
+/// value given with `-e`/`--env` masked as `Env` is.
 fn mask_args(items: &mut [Value]) {
     let mut mask_next = false;
+    let mut env_next = false;
     for item in items {
         let Value::String(s) = item else { continue };
         if mask_next {
             *s = MASK.into();
             mask_next = false;
+        } else if env_next {
+            *s = mask_env_entry(s);
+            env_next = false;
         } else if SECRET_FLAGS.contains(&s.as_str()) {
             mask_next = true;
+        } else if ENV_FLAGS.contains(&s.as_str()) {
+            env_next = true;
+        } else if let Some(entry) = s.strip_prefix("--env=").or_else(|| s.strip_prefix("-e=")) {
+            *s = format!("{}={}", &s[..s.len() - entry.len() - 1], mask_env_entry(entry));
         } else {
             *s = line(s);
         }
@@ -145,6 +159,20 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn podman_create_commands_mask_environment_values() {
+        let mut value = json!({
+            "Config": {
+                "CreateCommand": ["podman", "run", "-d", "--env", "DB_PW=hunter2", "-e", "STRIPE=sk_live_abc", "--env=PORT=8080", "--name", "api", "shop/api"],
+                "Env": ["DB_PW=hunter2"]
+            }
+        });
+        json(&mut value);
+        let create: Vec<&str> = value["Config"]["CreateCommand"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(create, ["podman", "run", "-d", "--env", "DB_PW=••••", "-e", "STRIPE=••••", "--env=PORT=••••", "--name", "api", "shop/api"]);
+        assert!(!value.to_string().contains("hunter2") && !value.to_string().contains("sk_live"));
+    }
 
     #[test]
     fn log_lines_mask_secrets_and_keep_the_rest() {

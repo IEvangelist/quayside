@@ -1,4 +1,4 @@
-import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Wrench, X, RotateCw } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Sparkles, Wrench, X, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
@@ -11,7 +11,8 @@ import { RecentLog } from "./RecentLog";
 import { useUpdates } from "../lib/updates";
 import { useAppVersion } from "./Splash";
 import { useAssist } from "./ai/Assist";
-import { jobFacts } from "../lib/ai";
+import { aiStateLine, jobFacts, useAi } from "../lib/ai";
+import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -313,6 +314,29 @@ export function ActivityPanel() {
   );
 }
 
+/**
+ * A quiet sparkle among the status bar's tools while AI or the MCP server is on: its tooltip says
+ * where each stands, and it opens the AI page. Nothing shows while both are off.
+ */
+function AiIndicator() {
+  const ai = aiStateLine(useAi().data);
+  const mcp = useMcpStatus().data;
+  const agents = mcp?.enabled ? mcpStateLine(mcp) : null;
+  if (!ai || (ai.tone === "idle" && !agents)) return null;
+  const said = ai.tone === "idle" ? "AI is off" : ai.tone === "ok" ? `AI is ${ai.text.replace(/^Ready/, "ready")}` : "AI is almost ready";
+  const label = [said, agents].filter(Boolean).join(". ");
+  return (
+    <TooltipTrigger delay={500}>
+      <Link className="statusbar-button statusbar-icon" href="/ai" aria-label={`${label}. Open AI`}>
+        <Sparkles size={14} aria-hidden="true" />
+      </Link>
+      <Tooltip className="tooltip" offset={6}>
+        {label}
+      </Tooltip>
+    </TooltipTrigger>
+  );
+}
+
 export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen: boolean; onActivityOpenChange: (open: boolean) => void }) {
   const { activeInfo, connected, disconnectReason } = useEngine();
   const { jobs, runningCount } = useActivity();
@@ -350,6 +374,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </AriaButton>
       )}
       <span className="statusbar-tools">
+      <AiIndicator />
       <RecentLog />
       <TooltipTrigger delay={500}>
         <AriaButton className="statusbar-button statusbar-icon" aria-label="Keyboard shortcuts" aria-keyshortcuts="Shift+? Control+/" onPress={() => setShortcutsOpen(true)}>

@@ -25,7 +25,7 @@ import { readString, writeString } from "../../lib/storage";
 import { useUi } from "../../lib/ui";
 import { Button, FormDialog, SwitchControl } from "../ui";
 
-/** A Settings row, in the shape Settings › AI shares with every other section. */
+/** A setup row on the AI page, in the same shape as a Settings row. */
 export interface AiRow {
   id: string;
   label: string;
@@ -140,8 +140,15 @@ function ModelField({ label, value, suggestions, onCommit }: { label: string; va
   );
 }
 
-/** Settings › AI. Off by default; every other row appears once a provider is chosen. */
-export function useAiSection(): { id: string; title: string; rows: AiRow[] } {
+/** Where AI stands: off, almost ready (and what's missing), or ready with provider and model. */
+export interface AiReadiness {
+  state: "loading" | "off" | "setup" | "ready";
+  /** "GitHub Copilot · Auto" when ready; what to do next while setting up. */
+  line: string;
+}
+
+/** The AI page's setup rows. Off by default; every other row appears once a provider is chosen. */
+export function useAiSection(): { id: string; title: string; rows: AiRow[]; readiness: AiReadiness } {
   const ai = useAi();
   const update = useAiUpdate();
   const { notify, runTask } = useActivity();
@@ -182,31 +189,32 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[] } {
   };
   const saveWith = (change: Promise<AiView>, title: string) => update(change).catch(fail(title));
 
-  const section = { id: "ai", title: "AI", rows: [] as AiRow[] };
+  const section = { id: "ai", title: "AI", rows: [] as AiRow[], readiness: { state: "loading", line: "" } as AiReadiness };
   if (!view || !settings) return section;
   const rows = section.rows;
+  const signedOut = provider === "copilot" && !!copilot.data && !copilot.data.signedIn;
+  section.readiness =
+    provider === "off"
+      ? { state: "off", line: "Off" }
+      : !view.runtime.installed
+        ? { state: "setup", line: "Almost ready: download the Copilot runtime below." }
+        : !view.ready
+          ? { state: "setup", line: "Almost ready: finish the settings below." }
+          : signedOut
+            ? { state: "setup", line: "Almost ready: sign in to GitHub below." }
+            : { state: "ready", line: view.ready };
 
   rows.push({
     id: "ai-provider",
     label: "Provider",
     hint: PROVIDER_HINT[provider],
     keywords: "ai artificial intelligence copilot openai azure foundry ollama local model llm assist explain provider ready status",
-    preview: () => {
-      if (provider === "off") return null;
-      const signedOut = provider === "copilot" && copilot.data && !copilot.data.signedIn;
-      const line = !view.runtime.installed
-        ? "Almost ready: download the Copilot runtime below."
-        : !view.ready
-          ? "Almost ready: finish the settings below."
-          : signedOut
-            ? "Almost ready: sign in to GitHub below."
-            : `Ready: ${view.ready}`;
-      return (
-        <span className="setting-hint ai-status" data-tone={line.startsWith("Ready") ? "ok" : "warn"} role="status">
-          {line}
+    preview: () =>
+      section.readiness.state === "setup" && (
+        <span className="setting-hint ai-status" data-tone="warn" role="status">
+          {section.readiness.line}
         </span>
-      );
-    },
+      ),
     render: () => (
       <Choice
         label="AI provider"
@@ -216,7 +224,14 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[] } {
           save({ provider: next });
           if (provider === "off" && next !== "off" && !readString(ANNOUNCED)) {
             writeString(ANNOUNCED, "1");
-            notify({ tone: "info", title: "AI is on", description: "Look for Explain next to errors, failed jobs, traces, checks and vulnerabilities." }, "info");
+            notify(
+              {
+                tone: "info",
+                title: "AI is on",
+                description: "Ready to explain, on the AI page, lists what it can explain right now. Explain buttons also appear next to errors, failed jobs, traces, checks and vulnerabilities.",
+              },
+              "info",
+            );
           }
           if (next === "local" && !settings.localEndpoint) void aiApi.detectLocal(settings.localPreset).then((e) => e && save({ provider: next, localEndpoint: e }));
         }}
@@ -504,26 +519,23 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[] } {
     keywords: "preview privacy confirm request redact secrets",
     render: () => <SwitchControl label="Preview requests before sending" isSelected={settings.preview} onChange={(preview) => save({ preview })} />,
   });
-  rows.push({
-    id: "ai-places",
-    label: "Where you'll see AI",
-    hint: "Quiet Explain buttons appear next to facts Quayside found, and only when there's something to explain. They're in the command palette too while they're on screen.",
-    keywords: "where assists explain failure stopped unhealthy logs trace fix vulnerability palette help",
-    wide: true,
-    render: () => (
-      <dl className="ai-places">
-        {ASSIST_PLACES.map((p) => (
-          <div key={p.name} className="ai-place">
-            <dt>
-              <Sparkles size={14} aria-hidden="true" /> {p.name}
-            </dt>
-            <dd>
-              {p.what} <span className="subtle">{p.where}.</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    ),
-  });
   return section;
+}
+
+/** Every place an assist appears in Quayside, with what it explains. */
+export function AssistPlaces() {
+  return (
+    <dl className="ai-places">
+      {ASSIST_PLACES.map((p) => (
+        <div key={p.name} className="ai-place">
+          <dt>
+            <Sparkles size={14} aria-hidden="true" /> {p.name}
+          </dt>
+          <dd>
+            {p.what} <span className="subtle">{p.where}.</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

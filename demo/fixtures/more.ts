@@ -503,12 +503,19 @@ const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, s
   ["http", "GET ghcr.io", "GET https://ghcr.io/v2/", 133],
   ["command", "trivy image", "trivy.exe image --format json --quiet shop-api:latest", 14_820],
   ["http", "GET quay.io", "GET https://quay.io/api/v1/find/repositories?query=keycloak", 1_742, "timedOut", "Timed out"],
+  // An agent at work through the MCP server; for these the last field is what you answered.
+  ["mcp", "MCP · list_containers", 'Visual Studio Code · list_containers {"running":true}', 6],
+  ["mcp", "MCP · get_logs", 'Visual Studio Code · get_logs {"container":"shop-api-1","lines":200}', 41],
+  ["mcp", "MCP · get_preflight", "Visual Studio Code · read quayside://apps/shop/preflight", 312],
+  ["mcp", "MCP · restart_container", 'Visual Studio Code · restart_container {"container":"shop-api-1"}', 6_240, "ok", "Allowed by you"],
 ];
 
 function makeCall(at: number, template = CALL_TEMPLATES[callSeq % CALL_TEMPLATES.length]): Call {
   const [kind, operation, detail, ms, outcome, error] = template;
   const jitter = rng(`call${callSeq}`)();
-  return { id: ++callSeq, at, kind, operation, detail, durationMs: Math.round(ms * (0.7 + jitter * 0.6)), outcome: outcome ?? "ok", status: kind === "http" ? (outcome ? null : "200") : outcome ? null : "0", error: error ?? null };
+  const durationMs = Math.round(ms * (0.7 + jitter * 0.6));
+  if (kind === "mcp") return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: error ?? null, error: null };
+  return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: kind === "http" ? (outcome ? null : "200") : outcome ? null : "0", error: error ?? null };
 }
 
 const history: Call[] = [];

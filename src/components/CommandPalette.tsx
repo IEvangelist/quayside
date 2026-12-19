@@ -47,6 +47,7 @@ export function CommandPalette() {
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
       { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },

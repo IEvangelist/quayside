@@ -17,7 +17,8 @@ import {
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
@@ -52,6 +53,9 @@ const LOG_LIMIT = 250;
 type KindFilter = "all" | CallKind;
 type Show = "all" | "failed" | "slow";
 
+/** Links such as /diagnostics?calls=mcp (from the AI page) open the call log filtered to that kind. */
+const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp"];
+
 const time = callTime;
 
 export function DiagnosticsPage() {
@@ -64,6 +68,18 @@ export function DiagnosticsPage() {
     staleTime: Infinity,
   });
   const failures = useMemo(() => calls.filter(failed).length, [calls]);
+  const [params] = useSearchParams();
+  const wanted = params.get("calls") as KindFilter | null;
+  const initialKind = wanted && KINDS.includes(wanted) ? wanted : "all";
+  useEffect(() => {
+    if (initialKind === "all") return;
+    const id = window.setTimeout(() => {
+      const main = document.getElementById("main");
+      const log = document.getElementById("diag-call-log");
+      if (main && log) main.scrollTo({ top: log.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16 });
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [initialKind]);
   const since = calls[0]?.at;
 
   return (
@@ -114,7 +130,7 @@ export function DiagnosticsPage() {
 
       <Performance calls={calls} />
 
-      <CallLog calls={calls} paused={paused} onPause={() => setPaused((p) => !p)} />
+      <CallLog calls={calls} paused={paused} onPause={() => setPaused((p) => !p)} initialKind={initialKind} />
     </div>
   );
 }
@@ -228,9 +244,9 @@ function Performance({ calls }: { calls: Call[] }) {
   );
 }
 
-function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; onPause: () => void }) {
+function CallLog({ calls, paused, onPause, initialKind }: { calls: Call[]; paused: boolean; onPause: () => void; initialKind: KindFilter }) {
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
+  const [kind, setKind] = useState<KindFilter>(initialKind);
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<Call["id"] | null>(null);
 
@@ -251,6 +267,7 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
     <Section
       className="diag-section"
       id="call-log"
+      elementId="diag-call-log"
       titleId="diag-log"
       title="Call log"
       count={formatCount(matching.length)}

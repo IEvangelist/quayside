@@ -554,7 +554,7 @@ pub async fn layer_file_open(app: AppHandle, diff_id: String, path: String) -> E
         })
         .await,
     )
-    .and_then(|()| tauri_plugin_opener::open_path(&local, None::<&str>).map_err(|e| EngineError::Io(e.to_string())));
+    .and_then(|()| crate::commands::open_copy(&local));
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     }

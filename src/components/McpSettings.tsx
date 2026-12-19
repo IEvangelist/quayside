@@ -1,21 +1,10 @@
-import { listen } from "@tauri-apps/api/event";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, type McpStatus } from "../lib/api";
-import { MCP_AGENTS, mcpSnippet, type McpAgent } from "../lib/mcp";
+import { MCP_AGENTS, MCP_STATUS_KEY as KEY, mcpSnippet, useMcpStatus, type McpAgent } from "../lib/mcp";
 import { useActivity } from "../lib/activity";
-import { bindListener } from "../lib/listen";
 import { Snippet } from "./Snippet";
 import { Segmented, SwitchControl } from "./ui";
-
-const KEY = ["mcp-status"];
-
-/** The MCP server's state, refreshed whenever it starts, stops, or an agent connects or leaves. */
-function useMcpStatus() {
-  const client = useQueryClient();
-  useEffect(() => bindListener(listen("mcp://status", () => void client.invalidateQueries({ queryKey: KEY })), "mcp://status"), [client]);
-  return useQuery({ queryKey: KEY, queryFn: api.mcpStatus });
-}
 
 export function McpSwitch() {
   const client = useQueryClient();

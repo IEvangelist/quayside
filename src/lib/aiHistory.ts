@@ -1,0 +1,149 @@
+import { useSyncExternalStore } from "react";
+import type { EngineKind } from "./api";
+import type { AssistInput, ContainerTrouble } from "./ai";
+import { isRecord, readJson, writeJson } from "./storage";
+
+/**
+ * The answers assists gave, newest first, for the AI page's Recent explanations. What's kept is the
+ * question, its subject, who answered and the answer. The facts that were sent never are: they can
+ * hold log lines and config, and the answer already says what mattered.
+ */
+export interface Explanation {
+  id: string;
+  /** The assist's label: "Explain Why It Stopped". */
+  title: string;
+  subject: string;
+  provider: string;
+  model: string;
+  at: number;
+  text: string;
+  /** Cut to fit; the full answer was longer. */
+  truncated: boolean;
+  /** Where the subject lives in Quayside, when it has a page. */
+  href: string | null;
+  /** How to ask again across restarts: only assists whose facts Quayside gathers itself, by name. */
+  ask: AskAgain | null;
+}
+
+export type AskAgain = { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble } | { assist: "app"; engine: EngineKind; name: string };
+
+export const HISTORY_KEY = "quayside.ai.history.v1";
+export const MAX_EXPLANATIONS = 20;
+export const MAX_ANSWER_CHARS = 16_000;
+
+/** Facts for asking again this session, by entry. Never written to disk. */
+const inputs = new Map<string, AssistInput>();
+
+function isExplanation(value: unknown): value is Explanation {
+  if (!isRecord(value)) return false;
+  const strings = ["id", "title", "subject", "provider", "model", "text"] as const;
+  return strings.every((k) => typeof value[k] === "string") && typeof value.at === "number";
+}
+
+function sanitizeAsk(value: unknown): AskAgain | null {
+  if (!isRecord(value) || typeof value.engine !== "string") return null;
+  const engine = value.engine as EngineKind;
+  if (value.assist === "container" && typeof value.id === "string" && (value.trouble === "stopped" || value.trouble === "unhealthy")) return { assist: "container", engine, id: value.id, trouble: value.trouble };
+  if (value.assist === "app" && typeof value.name === "string") return { assist: "app", engine, name: value.name };
+  return null;
+}
+
+function load(): Explanation[] {
+  const raw = readJson<unknown[]>(HISTORY_KEY, []);
+  return raw
+    .filter(isExplanation)
+    .slice(0, MAX_EXPLANATIONS)
+    .map((e) => ({ ...e, truncated: e.truncated === true, href: typeof e.href === "string" ? e.href : null, ask: sanitizeAsk(e.ask) }));
+}
+
+let entries: Explanation[] | null = null;
+const listeners = new Set<() => void>();
+
+function current(): Explanation[] {
+  entries ??= load();
+  return entries;
+}
+
+function commit(next: Explanation[]) {
+  entries = next;
+  writeJson(HISTORY_KEY, next);
+  listeners.forEach((l) => l());
+}
+
+/** Where an assist's subject has a page of its own. */
+export function hrefFor(input: AssistInput): string | null {
+  switch (input.assist) {
+    case "container":
+      return `/containers/${encodeURIComponent(input.id)}`;
+    case "app":
+      return `/apps/${encodeURIComponent(input.name)}`;
+    case "vulnerability":
+      return `/images/${encodeURIComponent(input.image)}?tab=security`;
+    default:
+      return null;
+  }
+}
+
+/** The part of an input that can be kept: names Quayside looks up again, never gathered facts. */
+export function askAgainFor(input: AssistInput): AskAgain | null {
+  if (input.assist === "container") return { assist: "container", engine: input.engine, id: input.id, trouble: input.trouble };
+  if (input.assist === "app") return { assist: "app", engine: input.engine, name: input.name };
+  return null;
+}
+
+/** Keeps an answer that finished. The same question about the same subject replaces its older answer. */
+export function recordExplanation(answer: { title: string; subject: string; provider: string; model: string; text: string; input: AssistInput; at?: number }): Explanation | null {
+  const text = answer.text.trim();
+  if (!text) return null;
+  const truncated = text.length > MAX_ANSWER_CHARS;
+  const entry: Explanation = {
+    id: crypto.randomUUID(),
+    title: answer.title,
+    subject: answer.subject,
+    provider: answer.provider,
+    model: answer.model,
+    at: answer.at ?? Date.now(),
+    text: truncated ? text.slice(0, MAX_ANSWER_CHARS) : text,
+    truncated,
+    href: hrefFor(answer.input),
+    ask: askAgainFor(answer.input),
+  };
+  const kept = current().filter((e) => !(e.title === entry.title && e.subject === entry.subject));
+  const next = [entry, ...kept].slice(0, MAX_EXPLANATIONS);
+  for (const e of current()) if (!next.includes(e)) inputs.delete(e.id);
+  inputs.set(entry.id, answer.input);
+  commit(next);
+  return entry;
+}
+
+/** The facts to ask again with: this session's own, or a name Quayside can look up again. */
+export function askAgainInput(entry: Explanation): AssistInput | null {
+  return inputs.get(entry.id) ?? entry.ask;
+}
+
+export function removeExplanation(id: string) {
+  inputs.delete(id);
+  commit(current().filter((e) => e.id !== id));
+}
+
+export function clearExplanations() {
+  inputs.clear();
+  commit([]);
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export const explanationsNow = current;
+
+export function useExplanations(): Explanation[] {
+  return useSyncExternalStore(subscribe, current);
+}
+
+/** Tests start from what's on disk. */
+export function reloadExplanations() {
+  entries = null;
+  inputs.clear();
+}

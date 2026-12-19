@@ -10,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use super::pipe;
 
-pub const NOT_LISTENING: &str = "Quayside isn't running, or its MCP server is off. Open Quayside and turn on the MCP server in Settings > MCP Server, then restart this server in your agent.";
+pub const NOT_LISTENING: &str = "Quayside isn't running, or its MCP server is off. Open Quayside and turn on the MCP server on its AI page, then restart this server in your agent.";
 
 /// A JSON-RPC server error: the request was fine, the server just can't serve it right now.
 const UNAVAILABLE: i64 = -32000;

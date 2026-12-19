@@ -558,6 +558,12 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
 mod tests {
     use super::*;
 
+    #[test]
+    fn reads_the_app_list_written_by_0_1_0() {
+        let list: Vec<Recent> = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/apps.json")).unwrap();
+        assert_eq!((list[0].name.as_str(), list[0].engine), ("storefront", EngineKind::Wslc));
+    }
+
     fn project(yaml: &str) -> Project {
         compose::parse(yaml, Path::new(r"C:\shop\compose.yaml"), Path::new(r"C:\shop"), &HashMap::new()).unwrap()
     }

@@ -1,5 +1,5 @@
 import { NoResults } from "../components/NoResults";
-import { Check, ClipboardPaste, Copy, Download, KeyRound, Monitor, Moon, RefreshCw, RotateCcw, Sun, type LucideIcon } from "lucide-react";
+import { Check, ClipboardPaste, Copy, Download, KeyRound, Monitor, Moon, RefreshCw, RotateCcw, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
@@ -17,12 +17,12 @@ import { EngineResourcesPanel } from "../components/EngineResources";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
 import { Section } from "../components/Section";
 import { AboutPanel } from "../components/About";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { formatCount, formatRelative } from "../lib/format";
 import { PageHeading } from "../components/PageHeading";
 import { useUpdates } from "../lib/updates";
-import { McpSetup, McpStatusLine, McpSwitch, McpTools } from "../components/McpSettings";
-import { useAiSection } from "../components/ai/AiSettings";
+import { aiStateLine, useAi } from "../lib/ai";
+import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 
 interface SettingRow {
   id: string;
@@ -248,6 +248,20 @@ function StartAtLogin() {
   );
 }
 
+/** AI and the MCP server in one line, under Settings' pointer to the AI page. */
+function AiStatusLine() {
+  const ai = aiStateLine(useAi().data);
+  const mcp = mcpStateLine(useMcpStatus().data);
+  if (!ai) return null;
+  const said = ai.tone === "idle" ? "AI is off." : ai.tone === "ok" ? `AI is ${ai.text.replace(/^Ready/, "ready")}.` : "AI is almost ready.";
+  return (
+    <span className="setting-hint ai-status" data-tone={ai.tone === "idle" ? undefined : ai.tone}>
+      {said}
+      {mcp && ` ${mcp}.`}
+    </span>
+  );
+}
+
 /** How much of the scroll pane the pinned page header covers. */
 const stickyHead = (main: HTMLElement) => main.querySelector<HTMLElement>(".page > .page-header")?.offsetHeight ?? 0;
 
@@ -255,10 +269,10 @@ export function SettingsPage() {
   const { preferences, update, reset, replace } = usePreferences();
   const { engines, active, connected } = useEngine();
   const { notify } = useActivity();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("about");
   const registries = useRegistries();
-  const aiSection = useAiSection();
   const { openSignIn } = useUi();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
   const previewFont = useMemo(
@@ -626,35 +640,23 @@ export function SettingsPage() {
         },
       ],
     },
-    // AI, then the MCP server: providers and assists inside Quayside, then Quayside inside your agents.
-    aiSection,
+    // AI and the MCP server live on the AI page; this row is how searching Settings finds them.
     {
-      id: "mcp",
-      title: "MCP Server",
+      id: "ai",
+      title: "AI and Agents",
       rows: [
         {
-          id: "mcp-server",
-          label: "MCP server",
-          hint: "Lets agents such as GitHub Copilot and Claude read your containers, apps and findings through Quayside, and act on them after you allow it here. Nothing listens on the network.",
-          keywords: "mcp model context protocol agent ai copilot claude vscode tools server pipe",
-          render: () => <McpSwitch />,
-          preview: () => <McpStatusLine />,
-        },
-        {
-          id: "mcp-setup",
-          label: "Add Quayside to an agent",
-          hint: "The agent runs Quayside with mcp, which connects to this window. Quayside has to be running with the MCP server on.",
-          keywords: "mcp configuration json vscode copilot cli claude desktop command setup",
-          wide: true,
-          render: () => <McpSetup />,
-        },
-        {
-          id: "mcp-tools",
-          label: "What agents can do",
-          hint: "Reading answers right away. Every action waits for you to allow it in Quayside, and removing anything asks every time. Agent calls are listed in Diagnostics under Agents.",
-          keywords: "mcp tools confirmation allow deny permissions actions",
-          wide: true,
-          render: () => <McpTools />,
+          id: "ai-page",
+          label: "AI and agents",
+          hint: "The AI provider and model, GitHub sign-in, what Quayside can explain right now, and the MCP server that lets agents use Quayside are all on the AI page.",
+          keywords:
+            "ai artificial intelligence assist explain copilot github sign in token openai azure foundry ollama local model llm provider api key endpoint runtime preview mcp model context protocol server agent agents claude vscode tools",
+          preview: () => <AiStatusLine />,
+          render: () => (
+            <Button size="sm" icon={Sparkles} onPress={() => navigate("/ai")}>
+              Open AI
+            </Button>
+          ),
         },
       ],
     },
@@ -775,6 +777,11 @@ export function SettingsPage() {
   const [params] = useSearchParams();
   const wanted = params.get("section");
   useEffect(() => {
+    // AI and MCP Server used to be sections here; they're on the AI page now.
+    if (wanted === "ai" || wanted === "mcp") {
+      navigate(wanted === "mcp" ? "/ai?section=agents" : "/ai", { replace: true });
+      return;
+    }
     // Wait for the page to finish laying out (palette previews, fonts), or the scroll lands short.
     if (!wanted) return;
     const id = window.setTimeout(() => goToSection(wanted), 300);

@@ -347,4 +347,15 @@ mod tests {
         assert!(valid_sid(&current_user_sid().unwrap()));
         assert!(address().unwrap().starts_with(r"\\.\pipe\quayside-mcp"));
     }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_second_server_cant_take_the_pipe_and_the_user_can_connect() {
+        let name = format!(r"\\.\pipe\quayside-mcp-test-{}", std::process::id());
+        let mut first = Listener::bind_named(&name).await.unwrap();
+        assert!(Listener::bind_named(&name).await.is_err(), "a squatter must not create the same pipe");
+        let (client, accepted) = tokio::join!(connect_named(&name), first.accept());
+        assert!(client.is_ok(), "the user's own client connects: {:?}", client.err());
+        assert!(accepted.unwrap().is_some(), "and the server accepts it");
+    }
 }

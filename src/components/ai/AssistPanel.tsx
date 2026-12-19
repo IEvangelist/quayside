@@ -5,6 +5,7 @@ import { Link } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
 import { aiApi, visibleAnswer, type AssistAnswer, type AssistInput, type AssistPreview, type DiffLine, type FixProposal } from "../../lib/ai";
+import { recordExplanation } from "../../lib/aiHistory";
 import { formatCount, pluralize } from "../../lib/format";
 import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
@@ -133,6 +134,7 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
           buffer.current = answer.text;
           setText(answer.text);
           setPhase({ kind: "done", preview, answer });
+          recordExplanation({ title, subject, provider: preview.provider, model: preview.model, text: visibleAnswer(answer.text, input.assist).text, input });
         })
         .catch((error: EngineErrorPayload) => {
           cancelAnimationFrame(frame.current);
@@ -273,9 +275,9 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
           <p className="assist-error-title">{phase.error.message}</p>
           {phase.error.detail && <p className="assist-error-detail mono">{phase.error.detail}</p>}
           <div className="assist-actions">
-            {(phase.error.code === "invalidInput" || phase.error.message.includes("Settings › AI")) && (
-              <Link className="btn btn-sm btn-quiet" href="/settings?section=ai">
-                <span className="btn-label">Open Settings</span>
+            {(phase.error.code === "invalidInput" || phase.error.message.includes("AI page")) && (
+              <Link className="btn btn-sm btn-quiet" href="/ai">
+                <span className="btn-label">Open AI Setup</span>
               </Link>
             )}
             <Button size="sm" icon={RotateCw} onPress={start}>

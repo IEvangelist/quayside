@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -34,6 +34,7 @@ const pages = {
   explore: () => import("./pages/Explore"),
   exploreFiles: () => import("./pages/ExploreFiles"),
   deploy: () => import("./pages/Deploy"),
+  ai: () => import("./pages/Ai"),
   security: () => import("./pages/Security"),
   resources: () => import("./pages/Resources"),
   diagnostics: () => import("./pages/Diagnostics"),
@@ -58,6 +59,7 @@ const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
 const DeployPage = page(pages.deploy, (m) => m.DeployPage);
+const AiPage = page(pages.ai, (m) => m.AiPage);
 const SecurityPage = page(pages.security, (m) => m.SecurityPage);
 const NetworksPage = page(pages.resources, (m) => m.NetworksPage);
 const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
@@ -139,6 +141,7 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
+  [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
   [/^\/diagnostics/, "Diagnostics"],
 ];
@@ -194,6 +197,7 @@ function Sidebar() {
       <ul className="nav">
         <NavItem to="/explore" icon={Telescope} label="Explore" />
         <NavItem to="/deploy" icon={Rocket} label="Deploy" />
+        <NavItem to="/ai" icon={Sparkles} label="AI" />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
         <li>
@@ -289,6 +293,7 @@ function Workspace() {
     volumes: () => navigate("/volumes"),
     networks: () => navigate("/networks"),
     storage: () => navigate("/storage"),
+    ai: () => navigate("/ai"),
     settings: () => navigate("/settings"),
     pull: () => openPull(),
     activity: () => setActivityOpen(true),
@@ -317,6 +322,7 @@ function Workspace() {
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />
               <Route path="/deploy" element={<DeployPage />} />
+              <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />
               <Route path="/explore/files" element={<ExploreFilesPage />} />
