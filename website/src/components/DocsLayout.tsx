@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { docOrder, publishedNav, type Heading } from "../content";
 import { REPO_URL } from "../data";
+import { PageActions } from "./PageActions";
 import { headerLinks } from "./ui";
 
 function useActiveHeading(headings: Heading[]) {
@@ -108,6 +109,7 @@ export function DocsLayout({
         </div>
         <article className="doc">
           <header className="doc-header">
+            <PageActions slug={slug} title={title} />
             <h1>
               {Icon && (
                 <span className="icon-tile" aria-hidden="true">

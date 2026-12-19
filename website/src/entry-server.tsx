@@ -1,41 +1,197 @@
 import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router";
 import { App, LANDING_TITLE } from "./App";
-import { docDescription, docOrder, docTitle, hasDoc, loadDoc } from "./content";
-import { shots } from "./data";
+import { contextShortcuts, shortcutList, type ShortcutGroup } from "@app/lib/shortcuts";
+import { docDescription, docOrder, docShare, docShots, docTitle, hasDoc, loadDoc, publishedNav } from "./content";
+import { compatibility, release, REPO_URL, shots, type EngineKind } from "./data";
+import { engines } from "./lamps.mjs";
+import changelog from "../../CHANGELOG.md?raw";
 
 const BASE = import.meta.env.BASE_URL;
-const SITE = "https://ievangelist.github.io/quayside/";
+// SITE_URL lets a local build point share links at a local server, for previewing cards.
+const SITE = (import.meta.env.SITE_URL as string | undefined) ?? "https://ievangelist.github.io/quayside/";
 const LANDING_DESCRIPTION =
-  "Quayside is a fast, native Windows app for running containers on WSL Containers, Docker Engine or Podman. No Docker Desktop, no account, no telemetry.";
+  "A native Windows app for running containers on WSL Containers, Docker Engine or Podman. It doesn't need Docker Desktop or an account, and it sends no telemetry.";
+const LANDING_SHARE = "Quayside: containers on Windows without Docker Desktop";
 
 /** Every path to prerender, relative to the site root. */
 export function routes(): string[] {
   return ["/", ...docOrder.map((d) => `/docs/${d.slug}`)];
 }
 
+export type Card =
+  | { kind: "landing"; headline: string; sub: string; shot: string }
+  | { kind: "hub"; headline: string; sub: string; section: string; engines: { kind: string; name: string }[] }
+  | { kind: "shot"; headline: string; sub: string; section: string; shot: string | null }
+  | { kind: "engines"; headline: string; sub: string; section: string; tallies: { kind: string; name: string; verified: number; built: number; no: number; total: number }[] }
+  | { kind: "keys"; headline: string; sub: string; section: string; keys: { label: string; keys: string[] }[] }
+  | { kind: "release"; headline: string; sub: string; section: string; version: string; date: string | null; notes: string[] };
+
+export interface Share {
+  path: string;
+  /** The card's file name under og/. */
+  image: string;
+  title: string;
+  ogTitle: string;
+  description: string;
+  imageAlt: string;
+  card: Card;
+}
+
+/** The first sentence of each of a release's changelog entries, at most three. */
+function releaseHighlights(version: string): string[] {
+  const start = changelog.indexOf(`## [${version}]`);
+  if (start < 0) return [];
+  const rest = changelog.slice(start).split(/\r?\n/).slice(1);
+  const end = rest.findIndex((l) => l.startsWith("## "));
+  return rest
+    .slice(0, end < 0 ? undefined : end)
+    .filter((l) => l.startsWith("- "))
+    .slice(0, 3)
+    .map((l) => {
+      const text = l.slice(2).replace(/`/g, "").replace(/\*\*/g, "");
+      const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
+      return sentence.length > 150 ? `${sentence.slice(0, 147).replace(/\s+\S*$/, "")}…` : sentence;
+    });
+}
+
+function section(slug: string) {
+  return publishedNav.find((g) => g.items.some((i) => i.slug === slug))?.title ?? "Docs";
+}
+
+function shotAlt(id: string | null) {
+  return (id && shots[id]?.alt) || "";
+}
+
+/** What every page shows when it's shared: its title, copy and a card drawn just for it. */
+export function shares(): Share[] {
+  const landing: Share = {
+    path: "/",
+    image: "home.png",
+    title: LANDING_TITLE,
+    ogTitle: LANDING_SHARE,
+    description: LANDING_DESCRIPTION,
+    imageAlt: `Quayside: where your containers come ashore. ${shotAlt("containers")}`,
+    card: {
+      kind: "landing",
+      headline: "Where your containers come ashore.",
+      sub: "A native Windows app for WSL Containers, Docker Engine and Podman. No Docker Desktop, no account, no telemetry.",
+      shot: "containers",
+    },
+  };
+  const docs = docOrder.map(({ slug }): Share => {
+    const headline = slug === "release-notes" ? `What's new in Quayside ${release.version}` : docShare(slug);
+    const description = docDescription(slug);
+    const base = { path: `/docs/${slug}`, image: `${slug}.png`, title: `${docTitle(slug)} · Quayside docs`, ogTitle: headline, description };
+    const where = section(slug);
+    if (slug === "compatibility") {
+      const tallies = engines.map((e) => {
+        const kind = e.kind as EngineKind;
+        const count = (s: string) => compatibility.rows.filter((r) => r.engines[kind].status === s).length;
+        return { kind, name: e.name, verified: count("yes"), built: count("built") + count("unverified"), no: count("no"), total: compatibility.rows.length };
+      });
+      const summary = tallies.map((t) => `${t.name}: ${t.verified} verified`).join(", ");
+      return { ...base, imageAlt: `${headline}. ${summary}.`, card: { kind: "engines", headline, sub: description, section: where, tallies } };
+    }
+    if (slug === "introduction") {
+      const list = engines.map((e) => ({ kind: e.kind, name: e.name }));
+      return {
+        ...base,
+        imageAlt: `${headline}. The Quayside mark connected to the WSL Containers, Docker Engine and Podman logos.`,
+        card: { kind: "hub", headline, sub: description, section: where, engines: list },
+      };
+    }
+    if (slug === "keyboard-shortcuts") {
+      const keys = shortcutList.filter((s) => ["palette", "containers", "pull", "search", "help"].includes(s.id));
+      return {
+        ...base,
+        imageAlt: `${headline}. ${keys.map((k) => `${k.keys.join("+")}: ${k.label}`).join("; ")}.`,
+        card: { kind: "keys", headline, sub: description, section: where, keys },
+      };
+    }
+    if (slug === "release-notes") {
+      const date = release.publishedAt ? new Date(release.publishedAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : null;
+      const notes = releaseHighlights(release.version);
+      return {
+        ...base,
+        imageAlt: `${headline}${date ? `, released ${date}` : ""}. ${notes.join(" ")}`,
+        card: { kind: "release", headline, sub: description, section: where, version: release.version, date, notes },
+      };
+    }
+    const shot = docShots(slug)[0] ?? null;
+    return { ...base, imageAlt: `${headline}. ${shotAlt(shot)}`.trim(), card: { kind: "shot", headline, sub: description, section: where, shot } };
+  });
+  return [landing, ...docs];
+}
+
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const json = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
+
+function structuredData(share: Share, url: string) {
+  if (share.path === "/") {
+    return {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: "Quayside",
+      description: LANDING_DESCRIPTION,
+      url,
+      image: `${SITE}og/${share.image}`,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Windows",
+      softwareVersion: release.version,
+      downloadUrl: release.assets.x64?.url ?? release.url,
+      license: "https://opensource.org/licenses/MIT",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      author: { "@type": "Person", name: "David Pine", url: "https://github.com/IEvangelist" },
+      codeRepository: REPO_URL,
+    };
+  }
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Quayside", item: SITE },
+      { "@type": "ListItem", position: 2, name: "Docs", item: `${SITE}docs/introduction` },
+      { "@type": "ListItem", position: 3, name: share.title.replace(/ · Quayside docs$/, ""), item: url },
+    ],
+  };
+}
 
 function head(path: string, notFound: boolean) {
-  const slug = path === "/docs" ? "introduction" : path.startsWith("/docs/") ? path.slice(6) : null;
-  const title = notFound ? "Page not found · Quayside" : slug ? `${docTitle(slug)} · Quayside docs` : LANDING_TITLE;
-  const description = (slug && docDescription(slug)) || LANDING_DESCRIPTION;
+  const all = shares();
+  const share = all.find((s) => s.path === path) ?? all[0];
+  const title = notFound ? "Page not found · Quayside" : share.title;
   const url = `${SITE}${path.slice(1)}`;
+  const image = `${SITE}og/${share.image}`;
   return [
     `<title>${escape(title)}</title>`,
-    `<meta name="description" content="${escape(description)}">`,
+    `<meta name="description" content="${escape(share.description)}">`,
     notFound ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}">`,
-    `<meta property="og:type" content="website">`,
+    `<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f2f4">`,
+    `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1f23">`,
+    `<meta property="og:type" content="${path === "/" ? "website" : "article"}">`,
     `<meta property="og:site_name" content="Quayside">`,
-    `<meta property="og:title" content="${escape(title)}">`,
-    `<meta property="og:description" content="${escape(description)}">`,
-    `<meta property="og:url" content="${url}">`,
-    `<meta property="og:image" content="${SITE}social-preview.png">`,
+    `<meta property="og:locale" content="en_US">`,
+    `<meta property="og:title" content="${escape(notFound ? title : share.ogTitle)}">`,
+    `<meta property="og:description" content="${escape(share.description)}">`,
+    `<meta property="og:url" content="${notFound ? SITE : url}">`,
+    `<meta property="og:image" content="${image}">`,
+    ...(image.startsWith("https:") ? [`<meta property="og:image:secure_url" content="${image}">`] : []),
+    `<meta property="og:image:type" content="image/png">`,
+    `<meta property="og:image:width" content="1200">`,
+    `<meta property="og:image:height" content="630">`,
+    `<meta property="og:image:alt" content="${escape(share.imageAlt)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:title" content="${escape(notFound ? title : share.ogTitle)}">`,
+    `<meta name="twitter:description" content="${escape(share.description)}">`,
+    `<meta name="twitter:image" content="${image}">`,
+    `<meta name="twitter:image:alt" content="${escape(share.imageAlt)}">`,
+    ...(!notFound && path.startsWith("/docs/") ? [`<link rel="alternate" type="text/markdown" href="${url}.md" title="${escape(share.title)} (Markdown)">`] : []),
+    `<link rel="alternate" type="text/plain" href="${SITE}llms.txt" title="llms.txt">`,
+    ...(notFound ? [] : [`<script type="application/ld+json">${json(structuredData(share, url))}</script>`]),
     ...(path === "/" ? heroPreload() : []),
   ].join("\n    ");
 }
-
 /** The hero screenshot is lazy (one per theme); preload only the one the visitor's theme shows. */
 function heroPreload() {
   const shot = shots.containers;
@@ -56,4 +212,17 @@ export async function render(path: string) {
     </StaticRouter>,
   );
   return { html, head: head(path, notFound) };
+}
+
+/** What the Markdown export needs: every page in nav order, plus the generated pages' data. */
+export function markdownInput() {
+  const seen = new Map<string, ShortcutGroup>();
+  for (const [path, search] of [["/containers", ""], ["/containers/x", "?tab=inspect"], ["/containers/x", "?tab=logs"], ["/containers/x", "?tab=terminal"], ["/containers/x", "?tab=files"], ["/settings", ""]])
+    for (const g of contextShortcuts(path, search)) if (!seen.has(g.title)) seen.set(g.title, g);
+  return {
+    pages: docOrder.map(({ slug }) => ({ slug, title: docTitle(slug), description: docDescription(slug), group: section(slug) })),
+    shortcutList,
+    shortcutGroups: [...seen.values()],
+    release,
+  };
 }

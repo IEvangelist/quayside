@@ -145,7 +145,7 @@ function releaseNotes() {
     const when = date ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
     return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})\n\n${text}`;
   });
-  return `---\ntitle: Release notes\ndescription: What changed in each Quayside release, straight from the changelog.\n---\n\nEvery release's notes, newest first. Quayside shows the same text in its update dialog.\n\n${parts.filter(Boolean).join("\n\n")}\n`;
+  return `---\ntitle: Release notes\ndescription: Every Quayside release, newest first, with what changed for people using the app and the date it shipped.\nshare: What's new in Quayside\n---\n\nEvery release's notes, newest first. Quayside shows the same text in its update dialog.\n\n${parts.filter(Boolean).join("\n\n")}\n`;
 }
 
 // --- Screenshots -----------------------------------------------------------------------------

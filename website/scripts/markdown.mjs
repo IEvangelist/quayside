@@ -1,6 +1,6 @@
 // Vite plugin that turns Markdown into modules at build time.
 //   import doc from "./page.md"          -> { meta, headings, html }
-//   import doc from "./page.md?meta"     -> { meta, headings }          (navigation, cheap)
+//   import doc from "./page.md?meta"     -> { meta, headings, shots }   (navigation, sharing)
 //   import doc from "./page.md?search"   -> { meta, headings, text }    (search index)
 // Directives, each on its own line outside code fences:
 //   ::shot <id> [| caption]     a theme-aware screenshot from website/src/generated/shots.json
@@ -17,6 +17,11 @@ import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const generated = join(site, "src", "generated");
 const langs = ["powershell", "bash", "shell", "yaml", "json", "jsonc", "dockerfile", "ts", "tsx", "js", "ini", "toml", "rust", "nginx", "text"];
+
+const generatedDocs = ["compatibility", "keyboard-shortcuts", "release-notes"];
+export function docExists(slug) {
+  return generatedDocs.includes(slug) || existsSync(join(site, "content", "docs", `${slug}.md`));
+}
 
 export function slugify(text) {
   return text
@@ -80,13 +85,17 @@ export function markdown({ base }) {
     const { meta, body } = frontmatter(raw);
 
     let fenced = false;
+    const shotIds = [];
     const source = body
       .split(/\r?\n/)
       .map((line) => {
         if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
         if (fenced) return line;
         const shot = /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
-        if (shot) return `\n${shotHtml(base, shots, shot[1], shot[2])}\n`;
+        if (shot) {
+          shotIds.push(shot[1]);
+          return `\n${shotHtml(base, shots, shot[1], shot[2])}\n`;
+        }
         const eng = /^::engines\s+(.+?)\s*$/.exec(line);
         if (eng) return `\n${supportHtml(compat, eng[1])}\n`;
         return line;
@@ -118,6 +127,9 @@ export function markdown({ base }) {
         },
         link({ href, title, tokens }) {
           const text = this.parser.parseInline(tokens);
+          // Until a docs page is written, links to it stay plain text rather than 404.
+          const target = /^\/docs\/([\w-]+)/.exec(href)?.[1];
+          if (target && !docExists(target)) return text;
           const internal = href.startsWith("/") && !href.startsWith("//");
           const url = internal ? `${base}${href.slice(1)}` : href;
           const external = /^https?:/.test(href);
@@ -139,7 +151,7 @@ export function markdown({ base }) {
       .replace(/&[a-z#0-9]+;/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    return { meta, headings, html, text };
+    return { meta, headings, html, text, shots: shotIds };
   }
 
   return {
@@ -147,13 +159,13 @@ export function markdown({ base }) {
     enforce: "pre",
     async load(id) {
       const [file, query = ""] = id.split("?");
-      if (!file.endsWith(".md")) return null;
+      if (!file.endsWith(".md") || /(^|&)raw\b/.test(query)) return null;
       this.addWatchFile(join(generated, "shots.json"));
       this.addWatchFile(join(generated, "compatibility.json"));
       const doc = await render(readFileSync(file, "utf8"));
       const params = new URLSearchParams(query);
       const out = params.has("meta")
-        ? { meta: doc.meta, headings: doc.headings }
+        ? { meta: doc.meta, headings: doc.headings, shots: doc.shots }
         : params.has("search")
           ? { meta: doc.meta, headings: doc.headings, text: doc.text }
           : { meta: doc.meta, headings: doc.headings, html: doc.html };
