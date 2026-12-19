@@ -67,12 +67,12 @@ What changed:
 
 ## Budgets
 
-What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.
+Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.
 
 | Measure | Budget | Now |
 |---|---|---|
 | Idle CLI/min, any page, window visible | 16 | 4 to 16 |
 | Idle CLI/min, window hidden or in the tray | 2 | 0 |
-| Idle CPU %, any page | 3 | 0.4 to 2.9 |
-| First data after launch | 1.5 s | 1.2 s |
-| Startup JavaScript | 900 KB | 868 KB, checked in CI by `scripts/check-bundle.mjs` |
+| Idle CPU %, any page | 3 | 0.2 to 2.3 |
+| First data after launch | 1.5 s | 1.0 s |
+| Startup JavaScript | 900 KB | 871 KB, checked in CI by `scripts/check-bundle.mjs` |
