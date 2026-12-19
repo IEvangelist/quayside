@@ -7,6 +7,7 @@ import { countFindings, type NetFinding } from "../lib/netdiag";
 import { FindingsList } from "./NetDiag";
 import { Section } from "./Section";
 import { Banner, Button, EmptyState, SkeletonRows } from "./ui";
+import { useAssist } from "./ai/Assist";
 
 /** What preflight looks at, in the words the empty state uses. */
 const CHECKED =
@@ -80,12 +81,25 @@ export function ChecksPanel({ name, file }: { name: string; file: string | null 
               <p className="summary-empty" role="status">
                 <Counts findings={findings} />. Problems stop the app from starting as written; warnings and notes don't. Quayside runs these checks again each time you start the app.
               </p>
-              <FindingsList findings={findings} />
+              <FindingsList findings={findings} extra={(f) => f.severity !== "note" && <SuggestFix file={file} finding={f} />} />
             </>
           )}
         </div>
       </Section>
     </div>
+  );
+}
+
+/** Suggest a Fix on a finding: a proposed compose change, shown as a diff to apply after confirming. */
+function SuggestFix({ file, finding }: { file: string; finding: NetFinding }) {
+  const engine = useActiveKind();
+  const fix = useAssist({ label: "Suggest a Fix", subject: finding.title, input: () => ({ assist: "fix", engine, file, finding }) });
+  if (!fix.button) return null;
+  return (
+    <>
+      <div className="finding-assist">{fix.button}</div>
+      {fix.panel}
+    </>
   );
 }
 

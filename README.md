@@ -89,6 +89,7 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 - **Explore:** browse and pull from Docker Hub and Microsoft Artifact Registry.
 - **Storage:** see what's using disk and reclaim it.
 - **Diagnostics:** health checks, a call log of every engine command and a one-click support bundle.
+- **MCP server:** let GitHub Copilot, Claude or any MCP agent read your containers, apps and findings, and act on them only after you allow it in Quayside. Off until you turn it on ([details](docs/ai.md#the-mcp-server)).
 - **Updates:** Quayside keeps itself current on the Stable or Preview channel, automatically, when you're told, or only when you check.
 
 ## Engines

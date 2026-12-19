@@ -10,6 +10,8 @@ import { Button, IconButton, Kbd } from "./ui";
 import { RecentLog } from "./RecentLog";
 import { useUpdates } from "../lib/updates";
 import { useAppVersion } from "./Splash";
+import { useAssist } from "./ai/Assist";
+import { jobFacts } from "../lib/ai";
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -202,6 +204,8 @@ export function LayerBlocks({ job }: { job: Job }) {
 function JobRow({ job, now }: { job: Job; now: number }) {
   const { cancel } = useActivity();
   const running = job.status === "running";
+  const explain = useAssist({ label: "Explain This Failure", subject: job.title, enabled: job.status === "failed", input: () => ({ assist: "failure", engine: job.engine, job: jobFacts(job) }) });
+  const failed = job.status === "failed";
   return (
     <li className="job">
       <JobIcon job={job} />
@@ -230,6 +234,8 @@ function JobRow({ job, now }: { job: Job; now: number }) {
       {(job.kind === "prepare" || job.kind === "task") && job.output.length > 0 && (running || job.status === "failed") && (
         <pre className="detail-block output job-progress">{job.output.slice(-6).join("\n")}</pre>
       )}
+      {failed && explain.button && <div className="job-assist">{explain.button}</div>}
+      {failed && explain.panel && <div className="job-progress">{explain.panel}</div>}
     </li>
   );
 }

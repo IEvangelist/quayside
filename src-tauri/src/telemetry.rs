@@ -43,6 +43,8 @@ pub enum CallKind {
     Http,
     /// Quayside's own work, such as reading and saving its state.
     Ipc,
+    /// A request from an agent through Quayside's MCP server.
+    Mcp,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -218,18 +220,18 @@ pub fn operation(exe: &Path, args: &[String]) -> String {
     if words.is_empty() { program } else { format!("{program} {}", words.join(" ")) }
 }
 
-const SECRET_FLAGS: [&str; 5] = ["--password", "--token", "--secret", "--registry-token", "--identity-token"];
+pub(crate) const SECRET_FLAGS: [&str; 5] = ["--password", "--token", "--secret", "--registry-token", "--identity-token"];
 
-fn secretish(key: &str) -> bool {
+pub(crate) fn secretish(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
     ["pass", "secret", "token", "key", "credential", "auth", "pwd", "connectionstring"].iter().any(|s| k.contains(s))
 }
 
-fn looks_like_token(value: &str) -> bool {
+pub(crate) fn looks_like_token(value: &str) -> bool {
     ["ghp_", "gho_", "ghs_", "ghu_", "github_pat_", "glpat-", "eyJ"].iter().any(|p| value.starts_with(p))
 }
 
-fn redact_assignment(arg: &str) -> String {
+pub(crate) fn redact_assignment(arg: &str) -> String {
     match arg.split_once('=') {
         Some((key, _)) if secretish(key.trim_start_matches('-')) => format!("{key}=••••"),
         Some((key, value)) if looks_like_token(value) => format!("{key}=••••"),

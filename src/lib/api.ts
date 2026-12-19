@@ -380,6 +380,10 @@ export const api = {
   terminalWrite: (sessionId: string, data: string) => call<void>("terminal_write", { sessionId, data }),
   terminalResize: (sessionId: string, cols: number, rows: number) => call<void>("terminal_resize", { sessionId, cols, rows }),
   terminalClose: (sessionId: string) => call<void>("terminal_close", { sessionId }),
+  mcpStatus: () => call<McpStatus>("mcp_status"),
+  mcpSetEnabled: (enabled: boolean) => call<McpStatus>("mcp_set_enabled", { enabled }),
+  mcpPrompts: () => call<McpPrompt[]>("mcp_prompts"),
+  mcpRespond: (id: number, decision: McpDecision) => call<void>("mcp_respond", { id, decision }),
 };
 
 export type SearchSource = "hub" | "quay" | "mcr";
@@ -867,3 +871,37 @@ export interface UpdateInfo {
   notes: string | null;
   downloaded: boolean;
 }
+
+/** Quayside's MCP server, as Settings shows it. */
+export interface McpStatus {
+  enabled: boolean;
+  listening: boolean;
+  error: string | null;
+  clients: { id: number; name: string; connectedMs: number }[];
+  /** The program agents run with `mcp` as its argument. */
+  command: string | null;
+  address: string | null;
+  /** read answers at once; change asks first; destroy always asks. */
+  tools: { name: string; title: string; effect: "read" | "change" | "destroy" }[];
+}
+
+export type McpDecision = "allow" | "allowSession" | "deny";
+
+/** An agent's request waiting for the user's OK. */
+export interface McpPrompt {
+  id: number;
+  client: string;
+  tool: string;
+  title: string;
+  detail: string;
+  destructive: boolean;
+  engine: EngineKind;
+  expiresMs: number;
+}
+
+/** An agent's action in the Activity panel. */
+export type McpJobEvent =
+  | { phase: "started"; jobId: string; engine: EngineKind; kind: "task" | "pull"; title: string; client: string }
+  | { phase: "output"; jobId: string; line: string }
+  | { phase: "progress"; jobId: string; progress: PullProgress }
+  | { phase: "finished"; jobId: string; engine: EngineKind; status: "succeeded" | "failed" | "cancelled"; title: string; client: string; error: EngineErrorPayload | null };

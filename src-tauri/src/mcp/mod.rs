@@ -1,0 +1,363 @@
+//! Quayside as an MCP server (docs/ai.md). Agents run `quayside mcp`, which relays MCP over stdio
+//! to the running app through a per-user pipe; the app serves each connection with the same
+//! backend functions as its own commands. It's off until the user turns it on in Settings, and
+//! every action waits for the user to allow it in a Quayside dialog.
+
+mod confirm;
+mod pipe;
+mod redact;
+mod relay;
+mod server;
+mod tools;
+
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use rmcp::ServiceExt;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+use self::{
+    confirm::{Decision, Prompt, RespondError},
+    tools::{AppStage, JobEvent},
+};
+use crate::{
+    apps::AppOp,
+    engine::{
+        Backend,
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+    },
+    locks::LockExt,
+    persist,
+    state::AppState,
+};
+
+pub use relay::{requested, run as relay};
+
+pub const EVENT_STATUS: &str = "mcp://status";
+pub const EVENT_CONFIRM: &str = "mcp://confirm";
+pub const EVENT_CONFIRM_CLOSED: &str = "mcp://confirm-closed";
+pub const EVENT_JOB: &str = "mcp://job";
+
+/// A connection that hasn't finished its MCP handshake by then is dropped.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Serialize, Deserialize, Default)]
+struct Settings {
+    enabled: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct Client {
+    id: u64,
+    name: String,
+    connected_ms: u64,
+}
+
+#[derive(Default)]
+struct Inner {
+    /// The running listener, by generation, so a stopped one finishing late can't clear a newer one.
+    listener: Option<(u64, CancellationToken)>,
+    listening: bool,
+    error: Option<String>,
+    clients: BTreeMap<u64, Client>,
+}
+
+/// The MCP server's state in the app.
+pub struct Mcp {
+    settings: PathBuf,
+    enabled: AtomicBool,
+    inner: Mutex<Inner>,
+    book: confirm::Book,
+    next_session: AtomicU64,
+    next_listener: AtomicU64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolInfo {
+    name: &'static str,
+    title: &'static str,
+    /// read, change (asks; can be allowed for the session) or destroy (always asks).
+    effect: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    enabled: bool,
+    listening: bool,
+    error: Option<String>,
+    clients: Vec<Client>,
+    /// The program agents run, with `mcp` as its argument.
+    command: Option<String>,
+    /// The pipe (or socket) the app listens on.
+    address: Option<String>,
+    tools: Vec<ToolInfo>,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
+}
+
+impl Mcp {
+    fn status(&self) -> Status {
+        let inner = self.inner.lock_safe();
+        Status {
+            enabled: self.enabled.load(Ordering::SeqCst),
+            listening: inner.listening,
+            error: inner.error.clone(),
+            clients: inner.clients.values().cloned().collect(),
+            command: std::env::current_exe().ok().map(|p| p.display().to_string()),
+            address: pipe::address().ok(),
+            tools: tools::SPECS
+                .iter()
+                .map(|s| ToolInfo {
+                    name: s.name,
+                    title: s.title,
+                    effect: match s.effect {
+                        tools::Effect::Read => "read",
+                        tools::Effect::Change => "change",
+                        tools::Effect::Destroy => "destroy",
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+fn emit_status(app: &AppHandle) {
+    let _ = app.emit(EVENT_STATUS, ());
+}
+
+/// Loads the saved choice and starts listening if the user turned the server on.
+pub fn setup(app: &AppHandle, config_dir: PathBuf) {
+    let settings = config_dir.join("mcp.json");
+    let enabled = persist::load_json::<Settings>(&settings).is_some_and(|s| s.enabled);
+    app.manage(Mcp { settings, enabled: AtomicBool::new(enabled), inner: Mutex::default(), book: confirm::Book::default(), next_session: AtomicU64::new(0), next_listener: AtomicU64::new(0) });
+    if enabled {
+        start(app);
+    }
+}
+
+fn start(app: &AppHandle) {
+    let mcp = app.state::<Mcp>();
+    let cancel = CancellationToken::new();
+    let generation = mcp.next_listener.fetch_add(1, Ordering::Relaxed) + 1;
+    {
+        let mut inner = mcp.inner.lock_safe();
+        if inner.listener.is_some() {
+            return;
+        }
+        inner.listener = Some((generation, cancel.clone()));
+        inner.error = None;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        listen(&app, generation, cancel).await;
+        let mcp = app.state::<Mcp>();
+        let mut inner = mcp.inner.lock_safe();
+        match inner.listener {
+            Some((current, _)) if current != generation => {}
+            _ => {
+                inner.listener = None;
+                inner.listening = false;
+            }
+        }
+        drop(inner);
+        emit_status(&app);
+    });
+}
+
+fn stop(app: &AppHandle) {
+    let mcp = app.state::<Mcp>();
+    if let Some((_, cancel)) = mcp.inner.lock_safe().listener.take() {
+        cancel.cancel();
+    }
+}
+
+async fn listen(app: &AppHandle, generation: u64, cancel: CancellationToken) {
+    let mcp = app.state::<Mcp>();
+    let mut listener = match pipe::Listener::bind().await {
+        Ok(listener) => listener,
+        Err(e) => {
+            let message = format!("Quayside couldn't open its MCP pipe: {e}");
+            crate::telemetry::warn("MCP · listen", pipe::address().unwrap_or_default(), &message);
+            mcp.inner.lock_safe().error = Some(message);
+            return;
+        }
+    };
+    {
+        let mut inner = mcp.inner.lock_safe();
+        if inner.listener.as_ref().is_none_or(|(current, _)| *current != generation) {
+            return;
+        }
+        inner.listening = true;
+    }
+    emit_status(app);
+    let host: Arc<dyn tools::Host> = Arc::new(AppHost { app: app.clone() });
+    loop {
+        let stream = tokio::select! {
+            _ = cancel.cancelled() => break,
+            accepted = listener.accept() => match accepted {
+                Ok(Some(stream)) => stream,
+                Ok(None) => continue,
+                Err(e) => {
+                    let message = format!("Quayside's MCP pipe stopped accepting agents: {e}");
+                    crate::telemetry::warn("MCP · listen", pipe::address().unwrap_or_default(), &message);
+                    mcp.inner.lock_safe().error = Some(message);
+                    break;
+                }
+            },
+        };
+        let session = mcp.next_session.fetch_add(1, Ordering::Relaxed) + 1;
+        tauri::async_runtime::spawn(serve(app.clone(), host.clone(), stream, session, cancel.child_token()));
+    }
+}
+
+/// Serves one agent until it disconnects or the server is turned off.
+async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerStream, session: u64, cancel: CancellationToken) {
+    let mcp = app.state::<Mcp>();
+    mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: "Connecting…".into(), connected_ms: now_ms() });
+    emit_status(&app);
+    let named = {
+        let app = app.clone();
+        Arc::new(move |id: u64, name: &str| {
+            if let Some(client) = app.state::<Mcp>().inner.lock_safe().clients.get_mut(&id) {
+                client.name = name.to_string();
+            }
+            emit_status(&app);
+        })
+    };
+    let handler = server::Session::new(host, session, named);
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, handler.serve_with_ct(tokio::io::split(stream), cancel)).await {
+        Ok(Ok(running)) => {
+            let _ = running.waiting().await;
+        }
+        Ok(Err(e)) => crate::telemetry::warn("MCP · connect", "handshake", &format!("An agent's connection failed: {e}")),
+        Err(_) => crate::telemetry::warn("MCP · connect", "handshake", "An agent connected but didn't start MCP within 30 seconds."),
+    }
+    mcp.inner.lock_safe().clients.remove(&session);
+    for id in mcp.book.withdraw_session(session) {
+        let _ = app.emit(EVENT_CONFIRM_CLOSED, id);
+    }
+    emit_status(&app);
+}
+
+/// Shows the window if it's hidden or minimized and flashes it in the taskbar. It never asks for focus,
+/// and the dialog keeps Allow disabled for a moment, so typing meant for the editor can't answer it.
+fn draw_attention(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false) {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.emit(crate::tray::EVENT_WINDOW, "shown");
+        }
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+}
+
+struct AppHost {
+    app: AppHandle,
+}
+
+impl tools::Host for AppHost {
+    fn active(&self) -> Option<EngineKind> {
+        self.app.state::<AppState>().active().map(|a| a.kind)
+    }
+
+    fn backend(&self) -> EngineResult<Backend> {
+        let state = self.app.state::<AppState>();
+        let kind = state.active().ok_or(EngineError::NoEngine)?.kind;
+        state.backend_for(kind)
+    }
+
+    fn data_dir(&self) -> PathBuf {
+        self.app.state::<AppState>().data_dir()
+    }
+
+    fn start_job(&self, id: &str) -> EngineResult<CancellationToken> {
+        self.app.state::<AppState>().start_job(id)
+    }
+
+    fn finish_job(&self, id: &str) {
+        self.app.state::<AppState>().finish_job(id);
+    }
+
+    fn job(&self, event: JobEvent) {
+        let _ = self.app.emit(EVENT_JOB, event);
+    }
+
+    fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+        let opened = self.app.state::<Mcp>().book.open(session, prompt, now_ms());
+        let _ = self.app.emit(EVENT_CONFIRM, &opened.0);
+        draw_attention(&self.app);
+        opened
+    }
+
+    fn withdraw(&self, id: u64) {
+        if self.app.state::<Mcp>().book.withdraw(id) {
+            let _ = self.app.emit(EVENT_CONFIRM_CLOSED, id);
+        }
+    }
+
+    fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage) {
+        match stage {
+            AppStage::Before => crate::watch::before_app_action(&self.app, engine, &op.name, op.action),
+            AppStage::Succeeded => {
+                let (app, op) = (self.app.clone(), op.clone());
+                tauri::async_runtime::spawn(async move { crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await });
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn mcp_status(mcp: tauri::State<'_, Mcp>) -> Status {
+    mcp.status()
+}
+
+/// Turns the server on or off and remembers the choice. Turning it off disconnects every agent.
+#[tauri::command]
+pub fn mcp_set_enabled(app: AppHandle, mcp: tauri::State<'_, Mcp>, enabled: bool) -> EngineResult<Status> {
+    persist::write_json(&mcp.settings, &Settings { enabled }).map_err(|e| EngineError::Io(format!("Couldn't save the MCP setting: {e}")))?;
+    mcp.enabled.store(enabled, Ordering::SeqCst);
+    if enabled {
+        start(&app);
+    } else {
+        stop(&app);
+    }
+    emit_status(&app);
+    Ok(mcp.status())
+}
+
+/// Prompts still waiting, for a window that reloaded while one was open.
+#[tauri::command]
+pub fn mcp_prompts(mcp: tauri::State<'_, Mcp>) -> Vec<Prompt> {
+    mcp.book.open_prompts(now_ms())
+}
+
+/// The user's answer to a prompt.
+#[tauri::command]
+pub fn mcp_respond(app: AppHandle, mcp: tauri::State<'_, Mcp>, id: u64, decision: Decision) -> EngineResult<()> {
+    let result = mcp.book.respond(id, decision, now_ms());
+    let _ = app.emit(EVENT_CONFIRM_CLOSED, id);
+    result.map_err(|e| match e {
+        RespondError::Expired => EngineError::InvalidInput("That request waited more than 2 minutes, so it was already denied.".into()),
+        RespondError::Unknown => EngineError::InvalidInput("That request was already answered, or the agent gave up on it.".into()),
+    })
+}
+
+#[cfg(test)]
+mod tests;

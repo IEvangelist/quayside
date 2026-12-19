@@ -1,0 +1,150 @@
+//! The OS credential store, for the keys and tokens AI providers need. Settings name which secret
+//! exists; the value itself only ever lives here (Windows Credential Manager), never in Quayside's
+//! settings file, logs or the call log.
+
+use std::io;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Secret {
+    /// The API key for the OpenAI-compatible endpoint.
+    ProviderKey,
+    /// A GitHub token pasted for Copilot, when neither the Copilot CLI nor GitHub CLI is signed in.
+    GitHubToken,
+}
+
+impl Secret {
+    fn target(self) -> &'static str {
+        match self {
+            Secret::ProviderKey => "Quayside/ai/provider-key",
+            Secret::GitHubToken => "Quayside/ai/github-token",
+        }
+    }
+}
+
+/// Whether this platform has a credential store Quayside can use.
+pub const SUPPORTED: bool = cfg!(windows);
+
+pub fn get(secret: Secret) -> io::Result<Option<String>> {
+    imp::get(secret.target())
+}
+
+pub fn set(secret: Secret, value: &str) -> io::Result<()> {
+    imp::set(secret.target(), value)
+}
+
+pub fn delete(secret: Secret) -> io::Result<()> {
+    imp::delete(secret.target())
+}
+
+pub fn exists(secret: Secret) -> bool {
+    get(secret).ok().flatten().is_some()
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::{io, ptr};
+
+    use windows_sys::Win32::{
+        Foundation::{ERROR_NOT_FOUND, GetLastError},
+        Security::Credentials::{CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW, CredWriteW},
+    };
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    pub fn get(target: &str) -> io::Result<Option<String>> {
+        let name = wide(target);
+        let mut cred: *mut CREDENTIALW = ptr::null_mut();
+        // SAFETY: `name` is NUL-terminated and outlives the call; `cred` is freed with CredFree.
+        if unsafe { CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred) } == 0 {
+            // SAFETY: reads the calling thread's last error, set by CredReadW just above.
+            return match unsafe { GetLastError() } {
+                ERROR_NOT_FOUND => Ok(None),
+                code => Err(io::Error::from_raw_os_error(code as i32)),
+            };
+        }
+        // SAFETY: on success `cred` points at a valid CREDENTIALW whose blob holds `CredentialBlobSize` bytes.
+        let value = unsafe {
+            let c = &*cred;
+            let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
+            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect();
+            let text = String::from_utf16_lossy(&units);
+            CredFree(cred as *const _);
+            text
+        };
+        Ok(Some(value))
+    }
+
+    pub fn set(target: &str, value: &str) -> io::Result<()> {
+        let name = wide(target);
+        let user = wide("Quayside");
+        let blob: Vec<u8> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        // SAFETY: a zeroed CREDENTIALW is a valid "nothing set" value; every pointer set below
+        // outlives the CredWriteW call.
+        let mut cred: CREDENTIALW = unsafe { std::mem::zeroed() };
+        cred.Type = CRED_TYPE_GENERIC;
+        cred.TargetName = name.as_ptr() as *mut u16;
+        cred.UserName = user.as_ptr() as *mut u16;
+        cred.CredentialBlobSize = blob.len() as u32;
+        cred.CredentialBlob = blob.as_ptr() as *mut u8;
+        cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        // SAFETY: `cred` is fully initialized and its buffers live until the call returns.
+        if unsafe { CredWriteW(&cred, 0) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    pub fn delete(target: &str) -> io::Result<()> {
+        let name = wide(target);
+        // SAFETY: `name` is NUL-terminated and outlives the call.
+        if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
+            // SAFETY: reads the last error CredDeleteW set.
+            let code = unsafe { GetLastError() };
+            if code != ERROR_NOT_FOUND {
+                return Err(io::Error::from_raw_os_error(code as i32));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        #[ignore = "writes to Windows Credential Manager"]
+        fn round_trips_through_credential_manager() {
+            let target = format!("Quayside/test/{}", std::process::id());
+            assert_eq!(get(&target).unwrap(), None);
+            set(&target, "sk-test-ünïcode").unwrap();
+            assert_eq!(get(&target).unwrap().as_deref(), Some("sk-test-ünïcode"));
+            delete(&target).unwrap();
+            assert_eq!(get(&target).unwrap(), None);
+            delete(&target).unwrap();
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod imp {
+    use std::io;
+
+    fn unsupported() -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, "Quayside can't keep keys on this system yet.")
+    }
+
+    pub fn get(_target: &str) -> io::Result<Option<String>> {
+        Ok(None)
+    }
+
+    pub fn set(_target: &str, _value: &str) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub fn delete(_target: &str) -> io::Result<()> {
+        Ok(())
+    }
+}

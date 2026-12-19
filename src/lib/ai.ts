@@ -1,0 +1,378 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
+import { toEngineError, type EngineKind } from "./api";
+import { recordIpc } from "./diagnostics";
+import type { TraceReport } from "./netdiag";
+
+/** AI in Quayside (docs/ai.md): settings, the four assists, and Suggest a Fix's diff. */
+
+export type ProviderKind = "off" | "copilot" | "openAi" | "local";
+export type LocalPreset = "ollama" | "foundryLocal" | "other";
+export type WireApi = "completions" | "responses";
+export type GitHubAuth = "automatic" | "token";
+export type SecretKind = "providerKey" | "gitHubToken";
+
+export interface AiSettings {
+  provider: ProviderKind;
+  preview: boolean;
+  /** Empty is Auto. */
+  copilotModel: string;
+  githubAuth: GitHubAuth;
+  endpoint: string;
+  endpointModel: string;
+  wireApi: WireApi;
+  localPreset: LocalPreset;
+  /** Empty uses the preset's usual address. */
+  localEndpoint: string;
+  localModel: string;
+}
+
+export interface RuntimeStatus {
+  installed: boolean;
+  version: string;
+  sdkVersion: string;
+  /** "quayside" is Quayside's own copy; "sdk" is the SDK's build cache on a development machine. */
+  source: "quayside" | "sdk" | null;
+  downloadBytes: number | null;
+  supported: boolean;
+}
+
+export interface AiView {
+  settings: AiSettings;
+  hasProviderKey: boolean;
+  hasGithubToken: boolean;
+  credentialStore: boolean;
+  runtime: RuntimeStatus;
+  /** "GitHub Copilot · Auto" once the provider is set up and the runtime is here. */
+  ready: string | null;
+}
+
+export interface CopilotStatus {
+  signedIn: boolean;
+  login: string | null;
+  source: string | null;
+  message: string | null;
+}
+
+export interface ModelOption {
+  id: string;
+  name: string;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  message: string;
+  models: string[];
+}
+
+export type AssistKind = "failure" | "logEntry" | "trace" | "fix" | "containerStopped" | "containerUnhealthy" | "app" | "vulnerability";
+
+export interface JobFacts {
+  kind: string;
+  title: string;
+  error: string;
+  detail?: string | null;
+  output?: string[];
+  failedStep?: { instruction: string; output: string[] } | null;
+  startedMs?: number;
+  endedMs?: number;
+}
+
+export interface LogFacts {
+  container: string;
+  image?: string | null;
+  level?: string | null;
+  timestamp?: string | null;
+  format?: string | null;
+  message: string;
+  raw: string;
+  trace: string[];
+  fields: [string, string][];
+  before: string[];
+  after: string[];
+}
+
+export interface TraceFacts {
+  source: string;
+  target: string;
+  host: string;
+  port: number | null;
+  url: string | null;
+  targetContainer: string | null;
+  steps: { title: string; status: string; summary: string; explanation: string | null; evidence: { command: string; output: string }[] }[];
+  verdict: { status: string; summary: string; fix: string | null; snippet: string | null } | null;
+}
+
+export interface FindingFacts {
+  id: string;
+  kind: string;
+  severity: string;
+  containers: string[];
+  title: string;
+  detail: string;
+  fix: string;
+  snippet: string | null;
+}
+
+export type AssistInput =
+  | { assist: "failure"; engine: EngineKind; job: JobFacts }
+  | { assist: "logEntry"; engine: EngineKind; entry: LogFacts }
+  | { assist: "trace"; engine: EngineKind; trace: TraceFacts }
+  | { assist: "fix"; engine: EngineKind; file: string; finding: FindingFacts }
+  /** Quayside reads the container's state, health log and recent logs itself. */
+  | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble }
+  /** Quayside reads the app's containers, their logs and its checks itself. */
+  | { assist: "app"; engine: EngineKind; name: string }
+  | { assist: "vulnerability"; engine: EngineKind; image: string; vulnerability: VulnFacts };
+
+export type ContainerTrouble = "stopped" | "unhealthy";
+
+export interface VulnFacts {
+  id: string;
+  severity: string;
+  package: string;
+  installed: string;
+  fixed: string | null;
+  title: string | null;
+  url: string | null;
+}
+
+/** A request exactly as it will be sent. */
+export interface AssistPreview {
+  id: string;
+  assist: AssistKind;
+  name: string;
+  provider: string;
+  model: string;
+  system: string;
+  prompt: string;
+  redactions: number;
+  /** Whether to show this before sending (Settings › AI). */
+  confirm: boolean;
+}
+
+export type AssistEvent = { kind: "status"; text: string } | { kind: "delta"; text: string };
+
+export interface DiffLine {
+  kind: "context" | "add" | "remove" | "gap";
+  old: number | null;
+  new: number | null;
+  text: string;
+}
+
+export interface FixProposal {
+  file: string;
+  hash: string;
+  patched: string;
+  diff: DiffLine[];
+  canApply: boolean;
+  note: string | null;
+  resolves: boolean | null;
+}
+
+export interface AssistAnswer {
+  text: string;
+  fix: FixProposal | null;
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const at = Date.now();
+  const started = performance.now();
+  try {
+    const result = await invoke<T>(command, args);
+    recordIpc(command, at, performance.now() - started, null);
+    return result;
+  } catch (error) {
+    const engineError = toEngineError(error);
+    recordIpc(command, at, performance.now() - started, engineError);
+    throw engineError;
+  }
+}
+
+export const aiApi = {
+  settings: () => call<AiView>("ai_settings"),
+  save: (settings: AiSettings) => call<AiView>("ai_settings_save", { settings }),
+  saveSecret: (secret: SecretKind, value: string) => call<AiView>("ai_secret_save", { secret, value }),
+  forgetSecret: (secret: SecretKind) => call<AiView>("ai_secret_forget", { secret }),
+  installRuntime: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<AiView>("ai_runtime_install", { jobId, onOutput: channel });
+  },
+  removeRuntime: () => call<AiView>("ai_runtime_remove"),
+  copilotStatus: () => call<CopilotStatus>("ai_copilot_status"),
+  models: () => call<ModelOption[]>("ai_models"),
+  test: () => call<ConnectionTest>("ai_test"),
+  detectLocal: (preset: LocalPreset) => call<string | null>("ai_local_detect", { preset }),
+  prepare: (input: AssistInput) => call<AssistPreview>("ai_assist_prepare", { input }),
+  run: (id: string, jobId: string, onEvent: (event: AssistEvent) => void) => {
+    const channel = new Channel<AssistEvent>();
+    channel.onmessage = onEvent;
+    return call<AssistAnswer>("ai_assist_run", { id, jobId, onEvent: channel });
+  },
+  applyFix: (file: string, hash: string, patched: string) => call<void>("ai_fix_apply", { file, hash, patched }),
+};
+
+export const AI_KEY = ["ai", "settings"] as const;
+
+/** AI settings and status, shared by Settings and every assist button. */
+export function useAi() {
+  return useQuery({ queryKey: AI_KEY, queryFn: aiApi.settings, staleTime: Infinity });
+}
+
+/** Whether assists should show at all: a provider is chosen. Off shows nothing, anywhere. */
+export function useAiOn(): boolean {
+  const { data } = useAi();
+  return !!data && data.settings.provider !== "off";
+}
+
+/** Saves a change and updates everything that reads the settings. */
+export function useAiUpdate() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (change: AiView | Promise<AiView>) => {
+      const view = await change;
+      queryClient.setQueryData(AI_KEY, view);
+      void queryClient.invalidateQueries({ queryKey: ["ai"], predicate: (q) => q.queryKey[1] !== "settings" });
+      return view;
+    },
+    [queryClient],
+  );
+}
+
+/** The prose part of a Suggest a Fix answer while it streams: edit blocks are shown as a diff once done. */
+export function visibleAnswer(text: string, assist: AssistKind | AssistInput["assist"]): { text: string; editing: boolean } {
+  if (assist !== "fix") return { text, editing: false };
+  const at = text.search(/^\s*<{7}/m);
+  if (at < 0) return { text, editing: false };
+  const before = text.slice(0, at).replace(/\n\s*(```+|~~~+)[\w-]*\s*$/, "");
+  return { text: before.trimEnd(), editing: true };
+}
+
+/** A trace report's facts, as the trace panel has them. */
+export function traceFacts(report: TraceReport): TraceFacts {
+  return {
+    source: report.source,
+    target: report.target,
+    host: report.host,
+    port: report.port,
+    url: report.url,
+    targetContainer: report.targetContainer,
+    steps: report.steps.map((s) => ({ title: s.title, status: s.status, summary: s.summary, explanation: s.explanation, evidence: s.evidence })),
+    verdict: report.verdict,
+  };
+}
+
+/** A failed job's facts, as the Activity panel has them. */
+export function jobFacts(job: {
+  kind: string;
+  title: string;
+  error?: { message: string; detail: string | null } | null;
+  output: string[];
+  startedAt: number;
+  endedAt?: number;
+  build?: { steps: { status: string; instruction: string; output: string[] }[] } | null;
+}): JobFacts {
+  const failed = job.build?.steps.find((s) => s.status === "failed");
+  return {
+    kind: job.kind,
+    title: job.title,
+    error: job.error?.message ?? "It failed without a message.",
+    detail: job.error?.detail ?? null,
+    output: job.output.slice(-60),
+    failedStep: failed ? { instruction: failed.instruction, output: failed.output.slice(-60) } : null,
+    startedMs: job.startedAt,
+    endedMs: job.endedAt,
+  };
+}
+
+/**
+ * What's wrong with a container, when there's something an assist can explain: it exited with an
+ * error, was killed for memory, keeps restarting, or fails its health check. `inspect` (raw JSON)
+ * adds the exit code and out-of-memory flag the list's status text may not carry.
+ */
+export function containerTrouble(c: { state: string; health: string | null; status?: string }, inspect?: unknown): ContainerTrouble | null {
+  if (c.health === "unhealthy") return "unhealthy";
+  if (c.state === "restarting" || c.state === "dead") return "stopped";
+  if (c.state !== "exited") return null;
+  const root = inspect && typeof inspect === "object" ? (Array.isArray(inspect) ? inspect[0] : inspect) : null;
+  const state = (root as { State?: { ExitCode?: unknown; OOMKilled?: unknown } } | null)?.State;
+  if (state?.OOMKilled === true) return "stopped";
+  const code = typeof state?.ExitCode === "number" ? state.ExitCode : Number(/exited \((-?\d+)\)/i.exec(c.status ?? "")?.[1] ?? NaN);
+  return Number.isFinite(code) && code !== 0 ? "stopped" : null;
+}
+
+export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Explain Why It Stopped", unhealthy: "Explain Why It's Unhealthy" };
+
+/** An assist someone can ask for: the button's label, what it's about, and its facts. */
+export interface AssistRequest {
+  label: string;
+  subject: string;
+  input: () => AssistInput;
+}
+
+type Listener = () => void;
+
+function store<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<Listener>();
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+      listeners.forEach((l) => l());
+    },
+    subscribe: (l: Listener) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
+/** The assist open in a dialog: from a row's menu or the command palette, where there's no room inline. */
+const dialog = store<(AssistRequest & { key: number }) | null>(null);
+
+export function openAssist(request: AssistRequest) {
+  dialog.set({ ...request, key: Date.now() });
+}
+
+export function closeAssist() {
+  dialog.set(null);
+}
+
+export function useAssistDialog() {
+  return useSyncExternalStore(dialog.subscribe, dialog.get);
+}
+
+/** Assists showing on screen right now, so the command palette can offer them. */
+const shown = new Map<string, AssistRequest>();
+const explainables = store<AssistRequest[]>([]);
+
+export function registerExplainable(id: string, request: AssistRequest): () => void {
+  shown.set(id, request);
+  explainables.set([...shown.values()]);
+  return () => {
+    shown.delete(id);
+    explainables.set([...shown.values()]);
+  };
+}
+
+export const explainablesNow = explainables.get;
+export const subscribeExplainables = explainables.subscribe;
+
+export function useExplainables(): AssistRequest[] {
+  return useSyncExternalStore(explainables.subscribe, explainables.get);
+}
+
+/** Every place an assist appears, for Settings › AI. */
+export const ASSIST_PLACES: { name: string; where: string; what: string }[] = [
+  { name: "Explain This Failure", where: "Failed pulls, builds and app actions in Activity, and a failed build's page", what: "Why the job failed, from its error, the command and its last output." },
+  { name: "Explain Why It Stopped", where: "A container that exited with an error, ran out of memory or keeps restarting: its page and its row's menu", what: "What the exit code, memory flag and last log lines say." },
+  { name: "Explain Why It's Unhealthy", where: "A container failing its health check: its page and its row's menu", what: "Whether the app or the check is at fault, from the check's results and logs." },
+  { name: "Explain (apps)", where: "An app that's unhealthy, partly running, or whose init step failed: next to its status", what: "Which service is at fault and why, with its logs and the app's checks." },
+  { name: "Explain (logs)", where: "Error and warning entries in container and app logs, once opened", what: "What the entry means, from its trace, fields and the lines around it." },
+  { name: "Why?", where: "A network trace that ends in a warning or failure", what: "Why the request didn't get through, from each step's evidence." },
+  { name: "Suggest a Fix", where: "Problems and warnings in an app's Checks tab", what: "A compose change, shown as a diff you can apply after confirming." },
+  { name: "Explain (vulnerabilities)", where: "Each finding in an image's Security tab", what: "What it means for this image, whether it's running, and the upgrade that fixes it." },
+];

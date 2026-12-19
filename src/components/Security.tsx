@@ -1,7 +1,8 @@
 import { NoResults } from "./NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Download, ExternalLink, RefreshCw, ShieldCheck, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Download, ExternalLink, RefreshCw, ShieldCheck, Sparkles, Trash, TriangleExclamationPoint } from "lucide-react";
+import { openAssist, useAiOn } from "../lib/ai";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { api, type ScannerKind, type Severity, type SeveritySummary } from "../lib/api";
@@ -22,6 +23,9 @@ const VULN_COLUMNS: (ColumnSpec & { id: string; label: string; className: string
   { id: "fixed", label: "Fixed In", className: "col-size", min: 72, max: 200, hide: 3 },
   { id: "title", label: "Summary", className: "", min: 160, max: 640, grow: 1, hide: 4 },
 ];
+
+/** With AI on, each finding can be explained for this image. */
+const EXPLAIN_COLUMN = { id: "explain", label: "Explain", className: "col-actions", fixed: true };
 
 export const SEVERITIES: { id: Exclude<Severity, "unknown">; label: string; short: string }[] = [
   { id: "critical", label: "Critical", short: "C" },
@@ -216,7 +220,8 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
     return (r?.vulnerabilities ?? []).filter((v) => (!only || v.severity === only) && (!q || `${v.id} ${v.package} ${v.title ?? ""}`.toLowerCase().includes(q)));
   }, [r, query, only]);
 
-  const layout = useColumnLayout("vulnerabilities", VULN_COLUMNS, rows);
+  const aiOn = useAiOn();
+  const layout = useColumnLayout("vulnerabilities", aiOn ? [...VULN_COLUMNS, EXPLAIN_COLUMN] : VULN_COLUMNS, rows);
   const columns = layout.columns;
   if (report.isPending) return <SkeletonRows rows={4} label="Loading the security report" />;
   if (!r) {
@@ -325,6 +330,29 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
                           return (
                             <Cell textValue={v.fixed ?? "No fix yet"}>
                               {v.fixed ? <span className="mono">{v.fixed}</span> : <span className="subtle">No fix yet</span>}
+                            </Cell>
+                          );
+                        case "explain":
+                          return (
+                            <Cell textValue={`Explain ${v.id}`}>
+                              <IconButton
+                                size="sm"
+                                icon={Sparkles}
+                                label={`Explain ${v.id} in ${v.package}`}
+                                tooltip="Explain"
+                                onPress={() =>
+                                  openAssist({
+                                    label: "Explain",
+                                    subject: `${v.id} in ${v.package}`,
+                                    input: () => ({
+                                      assist: "vulnerability",
+                                      engine,
+                                      image: reference,
+                                      vulnerability: { id: v.id, severity: v.severity, package: v.package, installed: v.installed, fixed: v.fixed, title: v.title, url: v.url },
+                                    }),
+                                  })
+                                }
+                              />
                             </Cell>
                           );
                         default:

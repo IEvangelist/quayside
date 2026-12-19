@@ -1,0 +1,529 @@
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, Download, KeyRound, PlugZap, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import {
+  Button as AriaButton,
+  ComboBox,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  Popover,
+  Radio,
+  RadioGroup,
+  Select,
+  SelectValue,
+  TextField,
+  type Key,
+} from "react-aria-components";
+import { useActivity } from "../../lib/activity";
+import { aiApi, ASSIST_PLACES, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
+import type { EngineErrorPayload } from "../../lib/api";
+import { useEngine } from "../../lib/engine";
+import { formatBytes } from "../../lib/format";
+import { readString, writeString } from "../../lib/storage";
+import { useUi } from "../../lib/ui";
+import { Button, FormDialog, SwitchControl } from "../ui";
+
+/** A Settings row, in the shape Settings › AI shares with every other section. */
+export interface AiRow {
+  id: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+  tag?: string;
+  wide?: boolean;
+  render: () => ReactNode;
+  preview?: () => ReactNode;
+}
+
+/** Remembers that the "AI is on" toast was shown, so it's shown once. */
+const ANNOUNCED = "quayside.ai.announced";
+
+const PROVIDERS: { id: ProviderKind; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "copilot", label: "GitHub Copilot" },
+  { id: "openAi", label: "OpenAI-Compatible" },
+  { id: "local", label: "Local Model" },
+];
+
+const LOCAL_PRESETS: { id: LocalPreset; label: string }[] = [
+  { id: "ollama", label: "Ollama" },
+  { id: "foundryLocal", label: "Foundry Local" },
+  { id: "other", label: "Other" },
+];
+
+const PRESET_ADDRESS: Record<LocalPreset, string> = {
+  ollama: "http://localhost:11434/v1",
+  foundryLocal: "http://localhost:5273/v1",
+  other: "http://localhost:8000/v1",
+};
+
+/** Models people commonly run, offered until Test Connection lists the real ones. */
+const SUGGESTED: Record<"openAi" | LocalPreset, string[]> = {
+  openAi: ["gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4o-mini"],
+  ollama: ["llama3.2", "qwen2.5-coder", "mistral", "phi4-mini"],
+  foundryLocal: ["phi-4-mini", "qwen2.5-coder-7b", "mistral-7b-v0.2"],
+  other: [],
+};
+
+const PROVIDER_HINT: Record<ProviderKind, string> = {
+  off: "AI is off. Quayside sends nothing to any model, and no assists appear, until you choose a provider.",
+  copilot: "Assists ask GitHub Copilot, signed in with your GitHub account. Requests count toward your Copilot plan.",
+  openAi: "Assists ask the endpoint below with your key: OpenAI, Azure OpenAI, Microsoft Foundry, or anything that speaks the OpenAI API. Nothing goes to GitHub.",
+  local: "Assists ask a model server running on this PC, so requests stay here. Nothing goes to GitHub.",
+};
+
+function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <RadioGroup className="segmented choice" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
+      {options.map((o) => (
+        <Radio key={o.id} value={o.id} className="segment">
+          {o.label}
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** A text setting that saves when you leave it or press Enter. */
+function CommitField({ label, value, placeholder, onCommit, mono = true }: { label: string; value: string; placeholder?: string; onCommit: (v: string) => void; mono?: boolean }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft.trim() !== value && onCommit(draft.trim());
+  return (
+    <TextField className="ai-field" aria-label={label} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()}>
+      <Input className={mono ? "input mono" : "input"} placeholder={placeholder} spellCheck={false} autoComplete="off" />
+    </TextField>
+  );
+}
+
+/** A model name: pick a suggestion or type any name the provider knows. */
+function ModelField({ label, value, suggestions, onCommit }: { label: string; value: string; suggestions: string[]; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const items = [...new Set(suggestions)].map((id) => ({ id }));
+  const commit = (next: string) => next.trim() !== value && onCommit(next.trim());
+  return (
+    <ComboBox
+      className="ai-field"
+      aria-label={label}
+      allowsCustomValue
+      inputValue={draft}
+      onInputChange={setDraft}
+      onSelectionChange={(k) => {
+        if (k == null) return;
+        setDraft(String(k));
+        commit(String(k));
+      }}
+      onBlur={() => commit(draft)}
+      onKeyDown={(e) => e.key === "Enter" && commit(draft)}
+      menuTrigger="focus"
+      items={items}
+    >
+      <div className="combo">
+        <Input className="input mono" placeholder="Model name" spellCheck={false} autoComplete="off" />
+        <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label="Show models">
+          <ChevronDown size={14} aria-hidden="true" />
+        </AriaButton>
+      </div>
+      <Popover className="popover combo-popover" placement="bottom start">
+        <ListBox className="menu">
+          {(o: { id: string }) => (
+            <ListBoxItem id={o.id} className="menu-item" textValue={o.id}>
+              <span className="menu-item-label mono">{o.id}</span>
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </ComboBox>
+  );
+}
+
+/** Settings › AI. Off by default; every other row appears once a provider is chosen. */
+export function useAiSection(): { id: string; title: string; rows: AiRow[] } {
+  const ai = useAi();
+  const update = useAiUpdate();
+  const { notify, runTask } = useActivity();
+  const { confirm } = useUi();
+  const { active } = useEngine();
+  const [test, setTest] = useState<ConnectionTest | null>(null);
+  const [tokenOpen, setTokenOpen] = useState(false);
+  const [token, setToken] = useState("");
+  const [keyDraft, setKeyDraft] = useState("");
+  const [replacingKey, setReplacingKey] = useState(false);
+  const tokenId = useId();
+
+  const view = ai.data;
+  const settings = view?.settings;
+  const provider = settings?.provider ?? "off";
+  const runtimeReady = !!view?.runtime.installed;
+
+  const copilot = useQuery({
+    queryKey: ["ai", "copilot-status", settings?.githubAuth, view?.hasGithubToken],
+    queryFn: aiApi.copilotStatus,
+    enabled: provider === "copilot" && runtimeReady,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const copilotModels = useQuery({
+    queryKey: ["ai", "models", "copilot", copilot.data?.login],
+    queryFn: aiApi.models,
+    enabled: provider === "copilot" && runtimeReady && !!copilot.data?.signedIn,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  useEffect(() => setTest(null), [provider, settings?.endpoint, settings?.localEndpoint, settings?.localPreset]);
+
+  const fail = (title: string) => (e: unknown) => notify({ tone: "danger", title, description: (e as EngineErrorPayload).message }, "failure");
+  const save = (patch: Partial<AiSettings>) => {
+    if (!settings) return;
+    void update(aiApi.save({ ...settings, ...patch })).catch(fail("Couldn't save the AI settings"));
+  };
+  const saveWith = (change: Promise<AiView>, title: string) => update(change).catch(fail(title));
+
+  const section = { id: "ai", title: "AI", rows: [] as AiRow[] };
+  if (!view || !settings) return section;
+  const rows = section.rows;
+
+  rows.push({
+    id: "ai-provider",
+    label: "Provider",
+    hint: PROVIDER_HINT[provider],
+    keywords: "ai artificial intelligence copilot openai azure foundry ollama local model llm assist explain provider ready status",
+    preview: () => {
+      if (provider === "off") return null;
+      const signedOut = provider === "copilot" && copilot.data && !copilot.data.signedIn;
+      const line = !view.runtime.installed
+        ? "Almost ready: download the Copilot runtime below."
+        : !view.ready
+          ? "Almost ready: finish the settings below."
+          : signedOut
+            ? "Almost ready: sign in to GitHub below."
+            : `Ready: ${view.ready}`;
+      return (
+        <span className="setting-hint ai-status" data-tone={line.startsWith("Ready") ? "ok" : "warn"} role="status">
+          {line}
+        </span>
+      );
+    },
+    render: () => (
+      <Choice
+        label="AI provider"
+        value={provider}
+        options={PROVIDERS}
+        onChange={(next) => {
+          save({ provider: next });
+          if (provider === "off" && next !== "off" && !readString(ANNOUNCED)) {
+            writeString(ANNOUNCED, "1");
+            notify({ tone: "info", title: "AI is on", description: "Look for Explain next to errors, failed jobs, traces, checks and vulnerabilities." }, "info");
+          }
+          if (next === "local" && !settings.localEndpoint) void aiApi.detectLocal(settings.localPreset).then((e) => e && save({ provider: next, localEndpoint: e }));
+        }}
+      />
+    ),
+  });
+  if (provider === "off") return section;
+
+  const runtime = view.runtime;
+  const size = runtime.downloadBytes ? formatBytes(runtime.downloadBytes) : "about 120 MB";
+  rows.push({
+    id: "ai-runtime",
+    label: "Copilot runtime",
+    tag: runtime.installed ? "Installed" : undefined,
+    hint: runtime.installed
+      ? `Every provider is reached through the GitHub Copilot SDK's runtime ${runtime.version}${runtime.source === "sdk" ? ", from the copy a development build left on this PC" : ""}. It starts when you ask for an explanation and stops after a few idle minutes.`
+      : runtime.supported
+        ? `Every provider is reached through the GitHub Copilot SDK's runtime: a one-time ${size} download from GitHub, checked against its published checksum and kept in Quayside's own folder.`
+        : "The Copilot runtime isn't available for this system, so assists can't run here yet.",
+    keywords: "runtime download copilot sdk install remove",
+    render: () =>
+      runtime.installed ? (
+        runtime.source === "quayside" && (
+          <Button
+            size="sm"
+            variant="quiet"
+            icon={Trash2}
+            onPress={async () => {
+              const ok = await confirm({
+                title: "Remove the Copilot runtime?",
+                body: "Quayside deletes its copy of the runtime. Your AI settings stay; the next explanation asks to download it again.",
+                confirmLabel: "Remove Runtime",
+              });
+              if (ok) void saveWith(aiApi.removeRuntime(), "Couldn't remove the runtime");
+            }}
+          >
+            Remove
+          </Button>
+        )
+      ) : (
+        <Button
+          size="sm"
+          icon={Download}
+          isDisabled={!runtime.supported}
+          onPress={() =>
+            runTask(active?.kind ?? "wslc", "Download the Copilot runtime", (jobId, onOutput) => update(aiApi.installRuntime(jobId, onOutput)).then(() => undefined), {
+              title: "The Copilot runtime is ready",
+              invalidate: [],
+            })
+          }
+        >
+          Download Runtime
+        </Button>
+      ),
+  });
+
+  if (provider === "copilot") {
+    const status = copilot.data;
+    const usingToken = settings.githubAuth === "token" && view.hasGithubToken;
+    rows.push({
+      id: "ai-github",
+      label: "GitHub sign-in",
+      hint: "Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in Windows Credential Manager.",
+      keywords: "github sign in login token copilot cli gh auth account",
+      preview: () => (
+        <span className="setting-hint ai-status" data-tone={status?.signedIn ? "ok" : copilot.error || status ? "warn" : undefined} aria-live="polite">
+          {!runtimeReady
+            ? "Download the runtime to check."
+            : copilot.isFetching && !status
+              ? "Checking…"
+              : copilot.error
+                ? (copilot.error as unknown as EngineErrorPayload).message
+                : status?.signedIn
+                  ? `Signed in as ${status.login ?? "your account"} through ${status.source ?? "GitHub"}.`
+                  : `${status?.message ?? "Not signed in."} Run copilot login or gh auth login in a terminal, then Check Again, or use a token.`}
+        </span>
+      ),
+      render: () => (
+        <span className="ai-buttons">
+          <Button size="sm" variant="quiet" icon={RefreshCw} isDisabled={!runtimeReady} isPending={copilot.isFetching} onPress={() => void copilot.refetch()}>
+            Check Again
+          </Button>
+          {usingToken ? (
+            <Button
+              size="sm"
+              variant="quiet"
+              onPress={() => void saveWith(aiApi.forgetSecret("gitHubToken").then(() => aiApi.save({ ...settings, githubAuth: "automatic" })), "Couldn't forget the token")}
+            >
+              Forget Token
+            </Button>
+          ) : (
+            <Button size="sm" icon={KeyRound} isDisabled={!view.credentialStore} onPress={() => setTokenOpen(true)}>
+              Use a Token…
+            </Button>
+          )}
+          <FormDialog
+            isOpen={tokenOpen}
+            onOpenChange={(open) => {
+              setTokenOpen(open);
+              if (!open) setToken("");
+            }}
+            title="Use a GitHub token"
+            submitLabel="Save Token"
+            onSubmit={async () => {
+              if (!token.trim()) return false;
+              const saved = await saveWith(aiApi.saveSecret("gitHubToken", token).then(() => aiApi.save({ ...settings, githubAuth: "token" })), "Couldn't save the token");
+              setToken("");
+              return saved !== undefined;
+            }}
+          >
+            <TextField className="field" value={token} onChange={setToken} type="password" autoFocus aria-describedby={`${tokenId}-hint`}>
+              <Label className="field-label">Token</Label>
+              <Input className="input mono" spellCheck={false} autoComplete="off" />
+              <span className="field-description" id={`${tokenId}-hint`}>
+                A GitHub token for an account with Copilot. Quayside keeps it in Windows Credential Manager and uses it only to sign in to Copilot.
+              </span>
+            </TextField>
+          </FormDialog>
+        </span>
+      ),
+    });
+    const models = copilotModels.data ?? [];
+    const chosen = settings.copilotModel || "auto";
+    const items = [{ id: "auto", name: "Auto" }, ...models.filter((m) => m.id !== "auto")];
+    if (!items.some((m) => m.id === chosen)) items.push({ id: chosen, name: chosen });
+    rows.push({
+      id: "ai-copilot-model",
+      label: "Model",
+      hint: models.length ? "Auto lets Copilot choose. The list is what your Copilot plan offers." : "Auto lets Copilot choose. The full list appears once you're signed in.",
+      keywords: "model copilot claude gpt auto",
+      render: () => (
+        <Select className="ai-field" aria-label="Copilot model" selectedKey={chosen} onSelectionChange={(k: Key | null) => k != null && save({ copilotModel: k === "auto" ? "" : String(k) })}>
+          <AriaButton className="input select-trigger">
+            <SelectValue>{({ selectedText }) => <span className="truncate">{selectedText}</span>}</SelectValue>
+            <ChevronDown size={14} aria-hidden="true" className="subtle" />
+          </AriaButton>
+          <Popover className="popover" placement="bottom end">
+            <ListBox className="menu" items={items}>
+              {(m) => (
+                <ListBoxItem id={m.id} className="menu-item" textValue={m.name}>
+                  <span className="menu-item-label">{m.name}</span>
+                </ListBoxItem>
+              )}
+            </ListBox>
+          </Popover>
+        </Select>
+      ),
+    });
+  }
+
+  const testRow = (): AiRow => ({
+    id: "ai-test",
+    label: "Test connection",
+    hint: "Asks the endpoint which models it has. No prompt is sent.",
+    keywords: "test connection check endpoint models",
+    preview: () =>
+      test && (
+        <span className="setting-hint ai-status" data-tone={test.ok ? "ok" : "warn"} role="status">
+          {test.message}
+        </span>
+      ),
+    render: () => (
+      <Button size="sm" icon={PlugZap} onPress={() => void aiApi.test().then(setTest, fail("Couldn't test the connection"))}>
+        Test Connection
+      </Button>
+    ),
+  });
+
+  if (provider === "openAi") {
+    rows.push({
+      id: "ai-endpoint",
+      label: "Endpoint",
+      hint: "An OpenAI-compatible address, such as https://api.openai.com/v1, or an Azure OpenAI or Microsoft Foundry resource (…/openai/v1).",
+      keywords: "endpoint url address azure openai foundry base",
+      render: () => <CommitField label="Endpoint" value={settings.endpoint} placeholder="https://api.openai.com/v1" onCommit={(endpoint) => save({ endpoint })} />,
+    });
+    rows.push({
+      id: "ai-key",
+      label: "API key",
+      tag: view.hasProviderKey ? "Saved" : undefined,
+      hint: view.credentialStore
+        ? "Kept in Windows Credential Manager, never in Quayside's settings or logs, and sent only to the endpoint above."
+        : "Quayside can't keep keys on this system yet.",
+      keywords: "api key secret credential token azure openai",
+      render: () =>
+        view.hasProviderKey && !replacingKey ? (
+          <span className="ai-buttons">
+            <Button size="sm" variant="quiet" onPress={() => setReplacingKey(true)}>
+              Replace…
+            </Button>
+            <Button size="sm" variant="quiet" onPress={() => void saveWith(aiApi.forgetSecret("providerKey"), "Couldn't forget the key")}>
+              Forget
+            </Button>
+          </span>
+        ) : (
+          <form
+            className="ai-key-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!keyDraft.trim()) return;
+              void saveWith(aiApi.saveSecret("providerKey", keyDraft), "Couldn't save the key").then(() => {
+                setKeyDraft("");
+                setReplacingKey(false);
+              });
+            }}
+          >
+            <TextField className="ai-field" aria-label="API key" type="password" value={keyDraft} onChange={setKeyDraft} isDisabled={!view.credentialStore}>
+              <Input className="input mono" placeholder="Paste the key" spellCheck={false} autoComplete="off" />
+            </TextField>
+            <Button size="sm" type="submit" isDisabled={!keyDraft.trim()}>
+              Save Key
+            </Button>
+          </form>
+        ),
+    });
+    rows.push({
+      id: "ai-endpoint-model",
+      label: "Model",
+      hint: "The model, or for Azure OpenAI and Foundry the deployment name.",
+      keywords: "model deployment gpt name",
+      render: () => <ModelField label="Model" value={settings.endpointModel} suggestions={test?.models.length ? test.models : SUGGESTED.openAi} onCommit={(endpointModel) => save({ endpointModel })} />,
+    });
+    rows.push({
+      id: "ai-wire-api",
+      label: "API",
+      hint: "Most servers speak Chat Completions. Some newer OpenAI and Foundry models need Responses.",
+      keywords: "api chat completions responses wire",
+      render: () => (
+        <Choice<WireApi>
+          label="API"
+          value={settings.wireApi}
+          options={[
+            { id: "completions", label: "Chat Completions" },
+            { id: "responses", label: "Responses" },
+          ]}
+          onChange={(wireApi) => save({ wireApi })}
+        />
+      ),
+    });
+    rows.push(testRow());
+  }
+
+  if (provider === "local") {
+    const preset = settings.localPreset;
+    rows.push({
+      id: "ai-local-server",
+      label: "Model server",
+      hint: preset === "foundryLocal" ? "Foundry Local picks its own port; Quayside asks it which, when its CLI is installed." : "Choose what's serving the model on this PC.",
+      keywords: "ollama foundry local server preset",
+      render: () => (
+        <Choice<LocalPreset>
+          label="Model server"
+          value={preset}
+          options={LOCAL_PRESETS}
+          onChange={(next) =>
+            void aiApi.detectLocal(next).then(
+              (found) => save({ localPreset: next, localEndpoint: found ?? "" }),
+              () => save({ localPreset: next, localEndpoint: "" }),
+            )
+          }
+        />
+      ),
+    });
+    rows.push({
+      id: "ai-local-endpoint",
+      label: "Address",
+      hint: "Where the server answers OpenAI-style requests. Leave it empty to use the usual address.",
+      keywords: "address endpoint url port localhost",
+      render: () => <CommitField label="Address" value={settings.localEndpoint} placeholder={PRESET_ADDRESS[preset]} onCommit={(localEndpoint) => save({ localEndpoint })} />,
+    });
+    rows.push({
+      id: "ai-local-model",
+      label: "Model",
+      hint: preset === "ollama" ? "A model you've pulled with ollama pull." : preset === "foundryLocal" ? "A model you've downloaded with foundry model run." : "A model the server has loaded.",
+      keywords: "model llama phi qwen mistral",
+      render: () => <ModelField label="Model" value={settings.localModel} suggestions={test?.models.length ? test.models : SUGGESTED[preset]} onCommit={(localModel) => save({ localModel })} />,
+    });
+    rows.push(testRow());
+  }
+
+  rows.push({
+    id: "ai-preview",
+    label: "Preview requests before sending",
+    hint: "Each assist first shows exactly what it will send, with secrets already hidden, and waits for Send.",
+    keywords: "preview privacy confirm request redact secrets",
+    render: () => <SwitchControl label="Preview requests before sending" isSelected={settings.preview} onChange={(preview) => save({ preview })} />,
+  });
+  rows.push({
+    id: "ai-places",
+    label: "Where you'll see AI",
+    hint: "Quiet Explain buttons appear next to facts Quayside found, and only when there's something to explain. They're in the command palette too while they're on screen.",
+    keywords: "where assists explain failure stopped unhealthy logs trace fix vulnerability palette help",
+    wide: true,
+    render: () => (
+      <dl className="ai-places">
+        {ASSIST_PLACES.map((p) => (
+          <div key={p.name} className="ai-place">
+            <dt>
+              <Sparkles size={14} aria-hidden="true" /> {p.name}
+            </dt>
+            <dd>
+              {p.what} <span className="subtle">{p.where}.</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    ),
+  });
+  return section;
+}

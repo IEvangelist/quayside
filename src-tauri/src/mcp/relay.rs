@@ -1,0 +1,120 @@
+//! `quayside mcp`: what an agent runs. It speaks MCP over its standard input and output and relays
+//! every byte to the running app over the per-user pipe, where the server itself lives. It opens no
+//! window and starts nothing else. When Quayside isn't listening, it answers every request with an
+//! error that says what to do, rather than launching the app behind the user's back.
+
+use std::{ffi::OsString, io::Write as _, time::Duration};
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+use super::pipe;
+
+pub const NOT_LISTENING: &str = "Quayside isn't running, or its MCP server is off. Open Quayside and turn on the MCP server in Settings > MCP Server, then restart this server in your agent.";
+
+/// A JSON-RPC server error: the request was fine, the server just can't serve it right now.
+const UNAVAILABLE: i64 = -32000;
+
+/// `quayside mcp`, with anything after it ignored. The executable comes first.
+pub fn requested<I: IntoIterator<Item = OsString>>(args: I) -> bool {
+    args.into_iter().nth(1).is_some_and(|a| a == "mcp")
+}
+
+/// Runs the relay to completion and returns the process exit code.
+pub fn run() -> i32 {
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(e) => {
+            say(&format!("Quayside couldn't start its MCP relay: {e}"));
+            return 1;
+        }
+    };
+    let code = runtime.block_on(relay());
+    // A read of standard input may still be blocked; it ends with the process.
+    runtime.shutdown_timeout(Duration::from_millis(100));
+    code
+}
+
+/// Writes to standard error, which agents show in their MCP server log. Without one, nothing happens.
+fn say(message: &str) {
+    let _ = writeln!(std::io::stderr(), "{message}");
+}
+
+async fn relay() -> i32 {
+    let stream = match pipe::connect().await {
+        Ok(stream) => stream,
+        Err(e) => {
+            let message = if e.kind() == std::io::ErrorKind::PermissionDenied { format!("Quayside's MCP pipe isn't safe to use: {e}") } else { NOT_LISTENING.to_string() };
+            say(&message);
+            return refuse_all(&message).await;
+        }
+    };
+    let (mut from_app, mut to_app) = tokio::io::split(stream);
+    let mut stdin = tokio::io::stdin();
+    let mut stdout = tokio::io::stdout();
+    tokio::select! {
+        // The agent closed its end: it's done with the server.
+        _ = tokio::io::copy(&mut stdin, &mut to_app) => 0,
+        _ = tokio::io::copy(&mut from_app, &mut stdout) => {
+            let _ = stdout.flush().await;
+            say("Quayside closed the connection: it quit, or its MCP server was turned off.");
+            1
+        }
+    }
+}
+
+/// The reply to one message while Quayside isn't listening: an error for requests, nothing for
+/// notifications, responses or anything unreadable.
+pub fn refusal(message_line: &str, message: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(message_line.trim()).ok()?;
+    let id = value.get("id").filter(|id| !id.is_null())?;
+    value.get("method")?;
+    Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": UNAVAILABLE, "message": message } }).to_string())
+}
+
+/// Answers every request with `message` until the agent closes standard input.
+async fn refuse_all(message: &str) -> i32 {
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut stdout = tokio::io::stdout();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if let Some(reply) = refusal(&line, message)
+            && (stdout.write_all(format!("{reply}\n").as_bytes()).await.is_err() || stdout.flush().await.is_err())
+        {
+            break;
+        }
+    }
+    1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<OsString> {
+        list.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn only_the_mcp_subcommand_runs_the_relay() {
+        assert!(requested(args(&[r"C:\Program Files\Quayside\quayside.exe", "mcp"])));
+        assert!(requested(args(&["quayside", "mcp", "--verbose"])));
+        assert!(!requested(args(&["quayside"])));
+        assert!(!requested(args(&["quayside", "--minimized"])));
+        assert!(!requested(args(&["quayside", "--minimized", "mcp"])), "only as the first argument");
+        assert!(!requested(args(&["quayside", "MCP"])));
+        assert!(!requested(args(&["mcp"])), "the executable itself isn't the subcommand");
+    }
+
+    #[test]
+    fn requests_get_a_clear_error_while_quayside_is_away() {
+        let reply = refusal(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#, NOT_LISTENING).unwrap();
+        let reply: Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(reply["id"], 1);
+        assert_eq!(reply["error"]["code"], UNAVAILABLE);
+        assert!(reply["error"]["message"].as_str().unwrap().contains("turn on the MCP server"));
+        assert_eq!(serde_json::from_str::<Value>(&refusal(r#"{"jsonrpc":"2.0","id":"a","method":"tools/list"}"#, "x").unwrap()).unwrap()["id"], "a");
+        assert_eq!(refusal(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#, "x"), None);
+        assert_eq!(refusal(r#"{"jsonrpc":"2.0","id":2,"result":{}}"#, "x"), None);
+        assert_eq!(refusal("not json", "x"), None);
+    }
+}

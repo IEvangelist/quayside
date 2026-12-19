@@ -20,6 +20,9 @@ import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
 import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, type StatsSample } from "../lib/queries";
 import { useUi } from "../lib/ui";
+import { useEngine } from "../lib/engine";
+import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
+import { useAssist } from "../components/ai/Assist";
 
 const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
 
@@ -120,6 +123,14 @@ export function ContainerDetailPage() {
   const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
   const imageInspect = useInspect("image", container?.image);
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  const engine = useEngine().active?.kind;
+  const trouble = container ? containerTrouble(container, inspect.data) : null;
+  const explain = useAssist({
+    label: TROUBLE_LABEL[trouble ?? "stopped"],
+    subject: container?.name ?? "",
+    enabled: !!trouble && !!engine,
+    input: () => ({ assist: "container", engine: engine!, id: container!.id, trouble: trouble! }),
+  });
   const canEdit = !!container && !!inspect.data && !!container.name;
   const openEditor = (focus?: EditTarget["focus"]) => {
     if (!container || !inspect.data) return;
@@ -198,6 +209,7 @@ export function ContainerDetailPage() {
             <Lamp spec={containerLamp(container)} />
             {statusText(container.status) && <MetaItem>{statusText(container.status)}</MetaItem>}
             <MetaItem title={formatDateTime(container.createdAt)}>Created {formatRelative(container.createdAt)}</MetaItem>
+            {explain.button}
           </>
         }
         actions={
@@ -257,6 +269,7 @@ export function ContainerDetailPage() {
           </>
         }
       />
+      {explain.panel}
 
       <Facts label={`About ${container.name}`}>
         <Fact icon={Layers} label="Image">

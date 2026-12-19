@@ -1,0 +1,204 @@
+//! Confirmation for MCP actions. Every action that changes something waits for the user to allow
+//! it inside Quayside. This module is the bookkeeping: pending prompts with deadlines, the answers,
+//! and what "Allow for this session" covers. Time is passed in, so the rules are tested without a clock.
+
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
+
+use crate::{engine::model::EngineKind, locks::LockExt};
+
+/// How long a prompt waits for an answer before it counts as denied.
+pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(120);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    Allow,
+    /// Allow, and don't ask again for this tool until the agent disconnects.
+    AllowSession,
+    Deny,
+}
+
+/// What the user sees: who's asking, and exactly what will happen.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Prompt {
+    pub id: u64,
+    /// The agent, by the name its MCP client gave when it connected.
+    pub client: String,
+    pub tool: String,
+    /// A short question such as "Restart web-1?".
+    pub title: String,
+    /// Plain sentences naming everything the action does.
+    pub detail: String,
+    /// Destructive actions always ask, so they never offer "Allow for this session".
+    pub destructive: bool,
+    pub engine: EngineKind,
+    /// Unix milliseconds after which the prompt counts as denied.
+    pub expires_ms: u64,
+}
+
+/// The answer that applies: "Allow for this session" on a destructive action allows it once.
+pub fn effective(decision: Decision, destructive: bool) -> Decision {
+    match decision {
+        Decision::AllowSession if destructive => Decision::Allow,
+        other => other,
+    }
+}
+
+/// What one agent connection has been allowed to do without asking again.
+#[derive(Debug, Default)]
+pub struct Grants(HashSet<String>);
+
+impl Grants {
+    pub fn covers(&self, tool: &str, destructive: bool) -> bool {
+        !destructive && self.0.contains(tool)
+    }
+
+    /// Remembers an answer; only a session-wide allow of a non-destructive tool sticks.
+    pub fn record(&mut self, tool: &str, decision: Decision, destructive: bool) {
+        if effective(decision, destructive) == Decision::AllowSession {
+            self.0.insert(tool.to_string());
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RespondError {
+    /// Already answered, withdrawn, or never asked.
+    Unknown,
+    /// Answered after the deadline; it was already denied.
+    Expired,
+}
+
+struct Entry {
+    prompt: Prompt,
+    session: u64,
+    reply: oneshot::Sender<Decision>,
+}
+
+/// Prompts waiting for an answer, oldest first.
+#[derive(Default)]
+pub struct Book {
+    next: AtomicU64,
+    pending: Mutex<BTreeMap<u64, Entry>>,
+}
+
+impl Book {
+    /// Opens a prompt for `session`, filling in its id and deadline.
+    pub fn open(&self, session: u64, mut prompt: Prompt, now_ms: u64) -> (Prompt, oneshot::Receiver<Decision>) {
+        prompt.id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        prompt.expires_ms = now_ms + CONFIRM_TIMEOUT.as_millis() as u64;
+        let (reply, answer) = oneshot::channel();
+        self.pending.lock_safe().insert(prompt.id, Entry { prompt: prompt.clone(), session, reply });
+        (prompt, answer)
+    }
+
+    /// Delivers the user's answer. A late answer is refused: the agent was already told "denied".
+    pub fn respond(&self, id: u64, decision: Decision, now_ms: u64) -> Result<(), RespondError> {
+        let entry = self.pending.lock_safe().remove(&id).ok_or(RespondError::Unknown)?;
+        if now_ms > entry.prompt.expires_ms {
+            return Err(RespondError::Expired);
+        }
+        entry.reply.send(decision).map_err(|_| RespondError::Unknown)
+    }
+
+    /// Removes a prompt nobody will answer (timed out, or the agent gave up). True if it was pending.
+    pub fn withdraw(&self, id: u64) -> bool {
+        self.pending.lock_safe().remove(&id).is_some()
+    }
+
+    /// Removes every prompt from one connection (it disconnected), returning their ids.
+    pub fn withdraw_session(&self, session: u64) -> Vec<u64> {
+        let mut pending = self.pending.lock_safe();
+        let ids: Vec<u64> = pending.iter().filter(|(_, e)| e.session == session).map(|(id, _)| *id).collect();
+        for id in &ids {
+            pending.remove(id);
+        }
+        ids
+    }
+
+    /// Prompts still open, oldest first, so a reloaded window can show them again.
+    pub fn open_prompts(&self, now_ms: u64) -> Vec<Prompt> {
+        self.pending.lock_safe().values().filter(|e| e.prompt.expires_ms >= now_ms).map(|e| e.prompt.clone()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prompt(destructive: bool) -> Prompt {
+        Prompt {
+            id: 0,
+            client: "Visual Studio Code".into(),
+            tool: "restart_container".into(),
+            title: "Restart web-1?".into(),
+            detail: "Stops and starts web-1.".into(),
+            destructive,
+            engine: EngineKind::Wslc,
+            expires_ms: 0,
+        }
+    }
+
+    #[test]
+    fn an_answer_in_time_reaches_the_waiting_action() {
+        let book = Book::default();
+        let (p, mut answer) = book.open(1, prompt(false), 1_000);
+        assert_eq!(p.expires_ms, 1_000 + CONFIRM_TIMEOUT.as_millis() as u64);
+        assert_eq!(book.open_prompts(1_000).len(), 1);
+        assert_eq!(book.respond(p.id, Decision::Allow, 5_000), Ok(()));
+        assert_eq!(answer.try_recv(), Ok(Decision::Allow));
+        assert_eq!(book.respond(p.id, Decision::Allow, 5_000), Err(RespondError::Unknown), "answered once only");
+        assert!(book.open_prompts(5_000).is_empty());
+    }
+
+    #[test]
+    fn a_late_answer_is_refused_and_the_action_stays_denied() {
+        let book = Book::default();
+        let (p, mut answer) = book.open(1, prompt(false), 0);
+        let late = p.expires_ms + 1;
+        assert!(book.open_prompts(late).is_empty(), "expired prompts aren't shown again");
+        assert_eq!(book.respond(p.id, Decision::Allow, late), Err(RespondError::Expired));
+        assert!(answer.try_recv().is_err(), "nothing allowed it");
+    }
+
+    #[test]
+    fn withdrawing_closes_the_prompt() {
+        let book = Book::default();
+        let (a, mut first) = book.open(1, prompt(false), 0);
+        let (b, _second) = book.open(2, prompt(true), 0);
+        let (c, _third) = book.open(1, prompt(false), 0);
+        assert!(book.withdraw(a.id));
+        assert!(!book.withdraw(a.id));
+        assert!(first.try_recv().is_err(), "a withdrawn prompt never allows anything");
+        assert_eq!(book.withdraw_session(1), vec![c.id], "a disconnected agent's prompts close");
+        assert_eq!(book.open_prompts(0).iter().map(|p| p.id).collect::<Vec<_>>(), vec![b.id]);
+    }
+
+    #[test]
+    fn destructive_actions_always_ask() {
+        assert_eq!(effective(Decision::AllowSession, true), Decision::Allow);
+        assert_eq!(effective(Decision::AllowSession, false), Decision::AllowSession);
+
+        let mut grants = Grants::default();
+        grants.record("remove_container", Decision::AllowSession, true);
+        assert!(!grants.covers("remove_container", true));
+
+        grants.record("restart_container", Decision::Allow, false);
+        assert!(!grants.covers("restart_container", false), "allow once doesn't stick");
+        grants.record("restart_container", Decision::AllowSession, false);
+        assert!(grants.covers("restart_container", false));
+        assert!(!grants.covers("stop_container", false), "grants are per tool");
+        assert!(!Grants::default().covers("restart_container", false), "and per connection");
+    }
+}

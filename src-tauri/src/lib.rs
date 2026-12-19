@@ -1,4 +1,5 @@
 mod chrome;
+mod ai;
 mod apps;
 mod appmodel;
 mod builds;
@@ -10,6 +11,7 @@ mod http;
 mod hub;
 mod layers;
 mod locks;
+pub mod mcp;
 mod netdiag;
 mod mounts;
 mod persist;
@@ -36,6 +38,9 @@ fn shut_down(app: &AppHandle) {
         terminals.kill_all();
     }
     watch::stop_all(app, "Quayside closed");
+    if let Some(ai) = app.try_state::<ai::Ai>() {
+        ai.force_stop();
+    }
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
@@ -67,6 +72,8 @@ pub fn run() {
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
+            app.manage(ai::Ai::new(app.path().app_config_dir()?));
+            mcp::setup(app.handle(), app.path().app_config_dir()?);
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
@@ -182,6 +189,23 @@ pub fn run() {
             watch::watch_stop,
             watch::watch_proposal,
             watch::watch_apply,
+            ai::ai_settings,
+            ai::ai_settings_save,
+            ai::ai_secret_save,
+            ai::ai_secret_forget,
+            ai::ai_runtime_install,
+            ai::ai_runtime_remove,
+            ai::ai_copilot_status,
+            ai::ai_models,
+            ai::ai_test,
+            ai::ai_local_detect,
+            ai::ai_assist_prepare,
+            ai::ai_assist_run,
+            ai::ai_fix_apply,
+            mcp::mcp_status,
+            mcp::mcp_set_enabled,
+            mcp::mcp_prompts,
+            mcp::mcp_respond,
         ])
         .build(context)
         .expect("error while running Quayside")

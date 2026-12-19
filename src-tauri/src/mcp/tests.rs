@@ -1,0 +1,212 @@
+//! The server end to end in one process: a real pipe with the production ACL, the rmcp server
+//! with a stand-in for the app, and an rmcp client playing the agent.
+
+use std::sync::{Arc, Mutex};
+
+use rmcp::{
+    ServiceExt,
+    model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation},
+};
+use serde_json::{Value, json};
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    confirm::{Book, Decision, Prompt},
+    pipe, server,
+    tools::{AppStage, Host, JobEvent},
+};
+use crate::{
+    apps::AppOp,
+    engine::{
+        Backend,
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+    },
+    locks::LockExt,
+};
+
+/// The app, minus the window: an engine whose CLI doesn't exist, and a user who answers at once.
+struct FakeHost {
+    engine: Option<Backend>,
+    answer: Mutex<Decision>,
+    book: Book,
+    prompts: Mutex<Vec<Prompt>>,
+    jobs: Mutex<Vec<JobEvent>>,
+}
+
+impl Host for FakeHost {
+    fn active(&self) -> Option<EngineKind> {
+        self.engine.as_ref().map(|b| b.kind)
+    }
+
+    fn backend(&self) -> EngineResult<Backend> {
+        self.engine.clone().ok_or(EngineError::NoEngine)
+    }
+
+    fn data_dir(&self) -> std::path::PathBuf {
+        std::env::temp_dir().join("quayside-mcp-test")
+    }
+
+    fn start_job(&self, _id: &str) -> EngineResult<CancellationToken> {
+        Ok(CancellationToken::new())
+    }
+
+    fn finish_job(&self, _id: &str) {}
+
+    fn job(&self, event: JobEvent) {
+        self.jobs.lock_safe().push(event);
+    }
+
+    fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+        let (prompt, answer) = self.book.open(session, prompt, 0);
+        self.prompts.lock_safe().push(prompt.clone());
+        self.book.respond(prompt.id, *self.answer.lock_safe(), 1).unwrap();
+        (prompt, answer)
+    }
+
+    fn withdraw(&self, id: u64) {
+        self.book.withdraw(id);
+    }
+
+    fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
+}
+
+fn host(engine: Option<Backend>) -> Arc<FakeHost> {
+    Arc::new(FakeHost { engine, answer: Mutex::new(Decision::Deny), book: Book::default(), prompts: Mutex::default(), jobs: Mutex::default() })
+}
+
+fn missing_engine() -> Backend {
+    Backend { kind: EngineKind::Wslc, exe: std::env::temp_dir().join("quayside-no-such-engine").join("wslc.exe"), prefix: Vec::new() }
+}
+
+type Client = rmcp::service::RunningService<rmcp::RoleClient, ClientConfig>;
+
+/// Serves `host` on a pipe of its own and connects an agent named "Test Agent" to it.
+async fn connect(host: Arc<FakeHost>, tag: &str) -> (Client, CancellationToken) {
+    let name = pipe::pipe_name(&format!("{}-{tag}-{}", pipe::current_user_sid().unwrap(), std::process::id()), true).replace("-debug-", "-test-");
+    let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
+    let stop = CancellationToken::new();
+    let host: Arc<dyn Host> = host;
+    let serving = stop.clone();
+    tokio::spawn(async move {
+        let stream = listener.accept().await.unwrap().expect("the same user may connect");
+        let session = server::Session::new(host, 1, Arc::new(|_, _| {}));
+        if let Ok(running) = session.serve_with_ct(tokio::io::split(stream), serving).await {
+            let _ = running.waiting().await;
+        }
+    });
+    let stream = pipe::connect_named(&name).await.unwrap();
+    let agent = ClientConfig::new(ClientCapabilities::default(), Implementation::new("test-agent", "1.0").with_title("Test Agent"));
+    (agent.serve(tokio::io::split(stream)).await.unwrap(), stop)
+}
+
+async fn call(client: &Client, tool: &str, args: Value) -> (bool, String) {
+    let Value::Object(args) = args else { unreachable!() };
+    let result = client.call_tool(CallToolRequestParams::new(tool.to_string()).with_arguments(args)).await.unwrap();
+    let text = result.content.iter().filter_map(|c| c.as_text()).map(|t| t.text.clone()).collect::<Vec<_>>().join("\n");
+    (result.is_error == Some(true), text)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_list_tools_and_get_clear_errors() {
+    let (client, stop) = connect(host(None), "reads").await;
+    let info = client.peer_info().unwrap();
+    assert_eq!(info.server_info.as_ref().map(|s| s.name.as_str()), Some("quayside"));
+    assert!(info.instructions.as_deref().unwrap_or_default().contains("allows them in Quayside"));
+
+    let tools = client.list_all_tools().await.unwrap();
+    assert_eq!(tools.len(), super::tools::SPECS.len());
+    assert!(tools.iter().any(|t| t.name == "remove_container" && t.annotations.as_ref().and_then(|a| a.destructive_hint) == Some(true)));
+    assert!(!client.list_all_resources().await.unwrap().is_empty());
+
+    assert_eq!(call(&client, "list_containers", json!({})).await, (true, "Select a container engine to continue.".to_string()));
+    let (failed, text) = call(&client, "inspect", json!({ "kind": "container", "id": "--privileged" })).await;
+    assert!(failed && text.contains("can't start with a hyphen"), "{text}");
+    let (failed, text) = call(&client, "restart_container", json!({ "container": "web", "signal": "KILL" })).await;
+    assert!(failed && text.contains("unknown field `signal`"), "{text}");
+    let (failed, text) = call(&client, "get_logs", json!({ "tail": 5 })).await;
+    assert!(failed && text.contains("Select a container engine"), "{text}");
+
+    assert!(client.call_tool(CallToolRequestParams::new("format_disk")).await.is_err(), "unknown tools are protocol errors");
+    stop.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn actions_wait_for_the_user_and_remember_session_grants() {
+    let host = host(Some(missing_engine()));
+    let (client, stop) = connect(host.clone(), "actions").await;
+
+    let (failed, text) = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    {
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0].client, "Test Agent");
+        assert_eq!(prompts[0].title, "Pull alpine:3.20?");
+        assert!(prompts[0].detail.contains("WSL Containers") && !prompts[0].destructive);
+    }
+    assert!(host.jobs.lock_safe().is_empty(), "nothing ran");
+
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let (failed, _) = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
+    assert!(failed, "allowed, then the missing engine CLI fails it");
+    assert_eq!(host.prompts.lock_safe().len(), 2);
+    {
+        let jobs = host.jobs.lock_safe();
+        assert!(matches!(&jobs[0], JobEvent::Started { kind: "pull", title, client, .. } if title == "Pull alpine:3.20" && client == "Test Agent"));
+        assert!(matches!(jobs.last(), Some(JobEvent::Finished { status: "failed", .. })));
+    }
+
+    let _ = call(&client, "pull_image", json!({ "reference": "nginx:1.27" })).await;
+    assert_eq!(host.prompts.lock_safe().len(), 2, "allowed for this session: not asked again");
+
+    let (failed, text) = call(&client, "pull_image", json!({ "reference": "nginx; rm -rf /" })).await;
+    assert!(failed && text.contains("isn't an image reference"), "{text}");
+    assert_eq!(host.prompts.lock_safe().len(), 2, "invalid input never reaches the user");
+    stop.cancel();
+}
+
+/// The whole path an agent uses: `quayside mcp` (the real GUI-subsystem executable) on stdio,
+/// relaying over the real debug pipe to a server in this process. Skips itself when the debug
+/// executable hasn't been built or a debug Quayside already owns the pipe.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "runs target/debug/quayside.exe mcp; build first, with no debug Quayside running"]
+async fn quayside_mcp_relays_stdio_to_the_app() {
+    let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("debug").join(if cfg!(windows) { "quayside.exe" } else { "quayside" });
+    if !exe.exists() {
+        eprintln!("skipped: build {} first", exe.display());
+        return;
+    }
+    let Ok(mut listener) = pipe::Listener::bind().await else {
+        eprintln!("skipped: a debug Quayside is already listening");
+        return;
+    };
+    let host = host(Some(missing_engine()));
+    let served: Arc<dyn Host> = host.clone();
+    tokio::spawn(async move {
+        let stream = listener.accept().await.unwrap().expect("the same user may connect");
+        if let Ok(running) = server::Session::new(served, 1, Arc::new(|_, _| {})).serve(tokio::io::split(stream)).await {
+            let _ = running.waiting().await;
+        }
+    });
+
+    let mut relay = tokio::process::Command::new(&exe)
+        .arg("mcp")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let transport = (relay.stdout.take().unwrap(), relay.stdin.take().unwrap());
+    let agent = ClientConfig::new(ClientCapabilities::default(), Implementation::new("relay-agent", "1.0"));
+    let client = agent.serve(transport).await.unwrap();
+    assert_eq!(client.list_all_tools().await.unwrap().len(), super::tools::SPECS.len());
+    let (failed, text) = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    assert_eq!(host.prompts.lock_safe()[0].client, "relay-agent");
+    drop(client);
+    let status = tokio::time::timeout(std::time::Duration::from_secs(10), relay.wait()).await.unwrap().unwrap();
+    assert!(status.success(), "the relay exits cleanly when the agent closes stdin");
+}

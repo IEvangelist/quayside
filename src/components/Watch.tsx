@@ -8,7 +8,7 @@ import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { useUi } from "../lib/ui";
 import { eventLamp, formatTook, hasWatchRules, isWatching, shownPath, WATCH_ACTION_LABEL } from "../lib/watch";
-import { CopyButton } from "./DetailLayout";
+import { Snippet } from "./Snippet";
 import { Section } from "./Section";
 import { Lamp } from "./status";
 import { Banner, Button, EmptyState, IconButton, SkeletonRows } from "./ui";
@@ -199,12 +199,7 @@ function Proposal({ app, onClose }: { app: AppModel; onClose: () => void }) {
                     <li key={`${r.action}:${r.path}`}>{r.why}</li>
                   ))}
                 </ul>
-                <div className="net-snippet" data-copy-scope="">
-                  <pre className="net-snippet-code mono" translate="no">
-                    {s.snippet}
-                  </pre>
-                  <CopyButton value={s.snippet} label={`Copy ${s.name}'s develop section`} />
-                </div>
+                <Snippet text={s.snippet} lang="yaml" label={`Copy ${s.name}'s develop section`} />
                 <p className="watch-proposal-where subtle">
                   {s.afterLine ? `Goes under ${s.name}, after line ${s.afterLine} of ${fileName}.` : `Paste it under ${s.name} in ${fileName}, level with its other settings.`}
                 </p>

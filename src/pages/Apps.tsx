@@ -39,6 +39,7 @@ import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp }
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind } from "../lib/engine";
+import { useAssist } from "../components/ai/Assist";
 import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -508,6 +509,9 @@ export function AppDetailPage() {
   const watchStatus = useWatchStatus(name);
   const services = useMemo(() => (app ? appContainers(app) : []), [app]);
   const tab = params.get("tab") ?? "graph";
+  const engine = useActiveKind();
+  const troubled = !!app && ["unhealthy", "failed", "partial"].includes(app.status.phase);
+  const explain = useAssist({ label: "Explain", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
 
   if (apps.isPending) {
     return (
@@ -587,6 +591,7 @@ export function AppDetailPage() {
                 </MetaItem>
               )}
               {p && p.skipped.length > 0 && <MetaItem title={p.skipped.join(", ")}>{pluralize(p.skipped.length, "profile service")} skipped</MetaItem>}
+              {explain.button}
             </>
           }
           actions={
@@ -619,6 +624,7 @@ export function AppDetailPage() {
             </>
           }
         />
+        {explain.panel}
         <Facts label={`About ${name}`}>
           {app.file && (
             <Fact icon={FileText} label="Compose file" wide action={<CopyButton value={app.file} label="Copy compose file path" />}>

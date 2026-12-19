@@ -272,6 +272,7 @@ function CallLog({ calls, paused, onPause }: { calls: Call[]; paused: boolean; o
             { id: "stream", label: "Streams" },
             { id: "http", label: "Network" },
             { id: "ipc", label: "App" },
+            { id: "mcp", label: "Agents" },
           ]}
         />
         <Segmented<Show>
@@ -373,7 +374,7 @@ function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest:
         <tr className="diag-detail-row">
           <td colSpan={4} id={detailId}>
             <dl className="diag-detail">
-              <dt>{c.kind === "http" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
+              <dt>{c.kind === "http" || c.kind === "mcp" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
               <dd className="diag-detail-code">
                 <code className="mono">{c.detail}</code>
                 <CopyButton value={c.detail} label="Copy" />

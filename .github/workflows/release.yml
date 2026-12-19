@@ -79,6 +79,8 @@ jobs:
           # Signs the updater artifacts; Quayside only installs updates signed with this key.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # The Copilot SDK would cache its runtime on the build machine; Quayside downloads it on first use instead.
+          COPILOT_SKIP_CLI_DOWNLOAD: "1"
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Quayside ${{ needs.check.outputs.version }}

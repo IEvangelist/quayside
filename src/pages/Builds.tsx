@@ -45,6 +45,8 @@ import { suggestTag } from "../components/BuildDialog";
 import { useFileDrop } from "../lib/drop";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { useAssist } from "../components/ai/Assist";
+import { jobFacts } from "../lib/ai";
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
@@ -606,6 +608,36 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
   );
 }
 
+/** The failure, with Explain This Failure beside it when AI is on. */
+function BuildFailedBanner({ record }: { record: BuildRecord }) {
+  const name = record.spec.tags[0] || record.spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
+  const explain = useAssist({
+    label: "Explain This Failure",
+    subject: `Build ${name}`,
+    input: () => ({
+      assist: "failure",
+      engine: record.engine,
+      job: jobFacts({
+        kind: "build",
+        title: `Build ${name}`,
+        error: { message: record.error ?? "The build failed.", detail: record.progress.error },
+        output: [],
+        startedAt: record.startedMs,
+        endedAt: record.finishedMs ?? undefined,
+        build: record.progress,
+      }),
+    }),
+  });
+  return (
+    <>
+      <Banner tone="danger" icon={CircleX} title="The build failed" actions={explain.button}>
+        {record.error}
+      </Banner>
+      {explain.panel}
+    </>
+  );
+}
+
 export function BuildDetailPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -757,11 +789,7 @@ export function BuildDetailPage() {
         </Facts>
       </Collapsible>
 
-      {r.status === "failed" && r.error && (
-        <Banner tone="danger" icon={CircleX} title="The build failed">
-          {r.error}
-        </Banner>
-      )}
+      {r.status === "failed" && r.error && <BuildFailedBanner record={r} />}
       {r.status === "interrupted" && (
         <Banner tone="warn" icon={TriangleExclamationPoint} title="This build was cut short">
           Quayside closed while it was running, so it never finished. Build it again to get the image.

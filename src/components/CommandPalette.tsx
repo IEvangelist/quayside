@@ -1,5 +1,6 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -26,7 +27,9 @@ export function CommandPalette() {
   const updates = useUpdates();
   const { engines, active, select } = useEngine();
   const { update } = usePreferences();
-  const { notify } = useActivity();
+  const { notify, jobs } = useActivity();
+  const aiOn = useAiOn();
+  const onScreen = useExplainables();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { contains } = useFilter({ sensitivity: "base" });
@@ -86,12 +89,31 @@ export function CommandPalette() {
         },
       ];
     });
+    // What can be explained right now: assists on screen, then the latest failed jobs.
+    const requests: AssistRequest[] = aiOn
+      ? [
+          ...onScreen,
+          ...jobs
+            .filter((j) => j.status === "failed")
+            .slice(0, 3)
+            .map((j) => ({ label: "Explain This Failure", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+        ]
+      : [];
+    const seen = new Set<string>();
+    const explain: Command[] = requests
+      .filter((r) => {
+        const key = `${r.label}\u0000${r.subject}`;
+        return !seen.has(key) && (seen.add(key), true);
+      })
+      .slice(0, 8)
+      .map((r, i) => ({ id: `explain-${i}`, label: `${r.label}: ${r.subject}`, icon: Sparkles, run: () => openAssist(r) }));
     return [
+      ...(explain.length ? [{ id: "explain", title: "Explain", items: explain }] : []),
       { id: "go", title: "Go to", items: go },
       { id: "actions", title: "Actions", items: actions },
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, containers, engines, navigate, notify, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates]);
+  }, [active, aiOn, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates]);
 
   const byId = new Map(sections.flatMap((s) => s.items).map((c) => [c.id, c]));
 

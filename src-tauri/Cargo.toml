@@ -24,7 +24,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros"] }
+tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "net", "io-std"] }
 tokio-util = { version = "0.7.20", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 thiserror = "2.0.21"
@@ -41,6 +41,12 @@ zstd = { version = "0.13", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Native file events (FSEvents on macOS), never polling.
 notify = "9"
+# The MCP server (`quayside mcp`); the app side serves it over a per-user named pipe.
+rmcp = { version = "3.16", default-features = false, features = ["server"] }
+# AI assists (docs/ai.md). Only the client: the runtime is downloaded on first use, not bundled
+# (bundling adds about 170 MB). Keep `ai::runtime::SDK_VERSION` and its pins in step with this.
+copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runtime"] }
+regex = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -54,9 +60,10 @@ strip = true
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 http = "1"
+rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"

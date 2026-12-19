@@ -1,5 +1,6 @@
 import { NoResults } from "../components/NoResults";
-import { ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
+import { ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
+import { containerTrouble, openAssist, TROUBLE_LABEL, useAiOn } from "../lib/ai";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -52,9 +53,13 @@ function useContainerCommands() {
   const { activeInfo } = useEngine();
   const navigate = useNavigate();
   const pause = supportOf(activeInfo, "containers.pause");
+  const aiOn = useAiOn();
 
-  const menuFor = (c: Container): MenuAction[] => [
+  const menuFor = (c: Container): MenuAction[] => {
+    const trouble = aiOn ? containerTrouble(c) : null;
+    return [
     { id: "logs", label: "View Logs", icon: ScrollText },
+    ...(trouble ? [{ id: "explain", label: TROUBLE_LABEL[trouble], icon: Sparkles }] : []),
     { id: "restart", label: "Restart", icon: RotateCw, disabled: !isActive(c) },
     ...(c.state === "paused"
       ? [{ id: "unpause", label: "Resume", icon: PlayIcon }]
@@ -70,10 +75,17 @@ function useContainerCommands() {
     { id: "kill", label: "Kill", icon: Zap, disabled: !isActive(c) },
     { id: "copy", label: "Copy ID", icon: Copy, separatorBefore: true },
     { id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true },
-  ];
+    ];
+  };
 
   const run = async (c: Container, id: string) => {
     switch (id) {
+      case "explain": {
+        const trouble = containerTrouble(c) ?? "stopped";
+        const engine = activeInfo?.kind;
+        if (engine) openAssist({ label: TROUBLE_LABEL[trouble], subject: c.name, input: () => ({ assist: "container", engine, id: c.id, trouble }) });
+        return;
+      }
       case "logs":
         navigate(`/containers/${encodeURIComponent(c.id)}?tab=logs`);
         return;

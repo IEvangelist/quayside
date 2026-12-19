@@ -191,6 +191,11 @@ textarea {
   color: var(--ink-3);
 }
 
+/* The chrome dims with the window, as Windows does; the brand never does. */
+.titlebar[data-inactive] .titlebar-brand {
+  color: var(--ink);
+}
+
 .titlebar-brand {
   display: flex;
   align-items: center;
@@ -229,10 +234,6 @@ textarea {
   left: 100%;
   padding-right: 0;
   padding-left: var(--s2);
-}
-
-.titlebar[data-inactive] .brand-mark {
-  opacity: var(--opacity-soft);
 }
 
 .titlebar-center {
@@ -6886,6 +6887,20 @@ button.step-row[data-focus-visible] {
   scrollbar-width: thin;
 }
 
+/* Highlighted snippets: Shiki's own pre and code take the snippet's spacing, and its colors follow the theme. */
+.net-snippet-code pre,
+.net-snippet-code code {
+  margin: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  white-space: pre;
+}
+
+.net-snippet-code span {
+  color: light-dark(var(--shiki-light), var(--shiki-dark));
+}
+
 .banner[data-tone="ok"] {
   border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
   background: var(--ok-soft);
@@ -10445,4 +10460,416 @@ a.btn {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
+}
+
+/* ───────────── MCP server ───────────── */
+
+.mcp-confirm-who {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink);
+}
+
+.mcp-confirm-who svg {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.mcp-confirm .dialog-body p {
+  margin: 0;
+}
+
+.mcp-confirm-note {
+  font-size: var(--text-sm);
+}
+
+.mcp-status[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.mcp-status[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.mcp-setup,
+.mcp-tools {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+}
+
+.mcp-setup .segmented {
+  justify-self: start;
+}
+
+.mcp-tools-group {
+  display: grid;
+  gap: var(--s0);
+}
+
+.mcp-tools-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.mcp-tools-list {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* ───────────── AI assists (docs/ai.md) ───────────── */
+
+/* An assist's trigger sits with the facts it explains, as a quiet secondary action. */
+.job-assist {
+  grid-column: 2 / 4;
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--s2));
+}
+
+.finding-assist {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--s2));
+}
+
+.assist {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin-top: var(--s1);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+
+.assist-loading {
+  min-height: var(--s10);
+}
+
+.assist-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.assist-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.assist-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.assist-via {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.assist-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.assist-note[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.assist-note[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.assist-request {
+  display: grid;
+  gap: var(--s1);
+}
+
+.assist-part > summary {
+  width: fit-content;
+  padding: var(--s0-5) 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.assist-text {
+  max-height: 16rem;
+  margin: var(--s1) 0 0;
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+  font-size: var(--text-xs);
+  line-height: var(--leading-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.assist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.assist-answer:empty {
+  display: none;
+}
+
+.assist-answer .preview-markdown {
+  padding: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.assist-answer .preview-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.assist-plain {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.assist-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.assist-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.assist-error {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid color-mix(in srgb, var(--danger) 40%, var(--line));
+  border-radius: var(--r2);
+  background: var(--danger-soft);
+}
+
+.assist-error-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.assist-error-detail {
+  max-height: 8rem;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+
+.assist-fix {
+  display: grid;
+  gap: var(--s2);
+}
+
+/* Suggest a Fix's change: a sign and a hidden word mark each line, the tint only repeats them. */
+.assist-diff {
+  min-width: 0;
+  margin: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+  overflow: clip;
+}
+
+.assist-diff-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  min-width: 0;
+  padding: var(--s1) var(--s3);
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.assist-diff-body {
+  max-height: 20rem;
+  margin: 0;
+  padding: var(--s1) 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-code);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.diff-line {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding-inline-end: var(--s3);
+  white-space: pre;
+}
+
+.diff-line[data-kind="add"] {
+  background: var(--ok-soft);
+}
+
+.diff-line[data-kind="remove"] {
+  background: var(--danger-soft);
+}
+
+.diff-line[data-kind="gap"] {
+  color: var(--ink-3);
+}
+
+.diff-no {
+  display: inline-block;
+  width: 4ch;
+  padding-inline-end: var(--s1);
+  color: var(--ink-3);
+  text-align: end;
+  user-select: none;
+}
+
+.diff-sign {
+  display: inline-block;
+  width: 3ch;
+  text-align: center;
+  user-select: none;
+}
+
+.diff-line[data-kind="add"] .diff-sign {
+  color: var(--ok);
+}
+
+.diff-line[data-kind="remove"] .diff-sign {
+  color: var(--danger);
+}
+
+.assist-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.assist-disclaimer {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+/* Settings › AI */
+.ai-field {
+  width: min(22rem, 100%);
+}
+
+.ai-buttons,
+.ai-key-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.ai-key-form .ai-field {
+  width: min(16rem, 100%);
+}
+
+.ai-status[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.ai-status[data-tone="warn"] {
+  color: var(--warn);
+}
+
+@media (forced-colors: active) {
+  .diff-line[data-kind="add"],
+  .diff-line[data-kind="remove"] {
+    background: Canvas;
+  }
+}
+/* An assist opened from a row's menu or the command palette. */
+.assist-modal {
+  width: min(42rem, 100%);
+}
+
+.assist-dialog {
+  padding: var(--s2);
+  outline: none;
+}
+
+.assist-dialog > .assist {
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* Settings › AI: where assists appear. */
+.ai-places {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.ai-place {
+  display: grid;
+  gap: var(--s0);
+}
+
+.ai-place dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ai-place dt svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.ai-place dd {
+  max-width: 72ch;
+  margin: 0;
+  padding-inline-start: calc(var(--icon-sm) + var(--s1-5));
+  color: var(--ink-2);
+  font-size: var(--text-sm);
 }

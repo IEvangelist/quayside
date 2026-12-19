@@ -1,0 +1,121 @@
+import { listen } from "@tauri-apps/api/event";
+import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+import { Bot } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { api, engineNames, type McpDecision, type McpPrompt } from "../lib/api";
+import { bindListener } from "../lib/listen";
+import { usePreferences } from "../lib/preferences";
+import { Button } from "./ui";
+
+/** Allow stays off this long after a request appears, so a click or key meant for something else can't answer it. */
+const ARMING_MS = 800;
+
+/**
+ * Asks before an agent changes anything through Quayside's MCP server: who's asking, exactly what
+ * will happen, and Allow or Deny. Deny has focus and Escape denies; destructive actions never offer
+ * "Allow for This Session". Mounted once for the whole app.
+ */
+export function McpConfirm() {
+  const { preferences } = usePreferences();
+  const notifyRef = useRef(preferences.desktopNotifications);
+  notifyRef.current = preferences.desktopNotifications;
+  const [queue, setQueue] = useState<McpPrompt[]>([]);
+  const [armed, setArmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const current = queue[0];
+
+  useEffect(() => {
+    const add = (prompt: McpPrompt) => setQueue((q) => (q.some((p) => p.id === prompt.id) ? q : [...q, prompt]));
+    const remove = (id: number) => setQueue((q) => q.filter((p) => p.id !== id));
+    void api.mcpPrompts().then((list) => list.forEach(add), () => undefined);
+    const offs = [
+      bindListener(
+        listen<McpPrompt>("mcp://confirm", ({ payload }) => {
+          add(payload);
+          if (notifyRef.current && !document.hasFocus()) {
+            void isPermissionGranted().then((granted) => granted && sendNotification({ title: `${payload.client} is asking`, body: payload.title }));
+          }
+        }),
+        "mcp://confirm",
+      ),
+      bindListener(
+        listen<number>("mcp://confirm-closed", ({ payload }) => remove(payload)),
+        "mcp://confirm-closed",
+      ),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
+
+  const id = current?.id;
+  useEffect(() => {
+    if (id === undefined) return;
+    setArmed(false);
+    const arm = window.setTimeout(() => setArmed(true), ARMING_MS);
+    // Past the deadline the agent has already been told no; the prompt goes away on its own.
+    const expire = window.setTimeout(() => setQueue((q) => q.filter((p) => p.id !== id)), Math.max(0, (current?.expiresMs ?? 0) - Date.now()));
+    return () => {
+      window.clearTimeout(arm);
+      window.clearTimeout(expire);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const answer = async (decision: McpDecision) => {
+    if (!current || busy) return;
+    setBusy(true);
+    try {
+      await api.mcpRespond(current.id, decision);
+    } catch {
+      // Already answered, withdrawn or expired: the agent has its answer either way.
+    } finally {
+      setBusy(false);
+      setQueue((q) => q.filter((p) => p.id !== current.id));
+    }
+  };
+
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={!!current} onOpenChange={(open) => !open && void answer("deny")}>
+      <Modal className="modal">
+        <Dialog key={current?.id} className="dialog mcp-confirm" role="alertdialog" aria-describedby={current ? `mcp-confirm-detail-${current.id}` : undefined}>
+          {current && (
+            <>
+              <Heading slot="title" className="dialog-title">
+                {current.title}
+              </Heading>
+              <div className="dialog-body">
+                <p className="mcp-confirm-who">
+                  <Bot size={16} aria-hidden="true" />
+                  <span>
+                    <strong>{current.client}</strong> is asking through Quayside's MCP server.
+                  </span>
+                </p>
+                <p id={`mcp-confirm-detail-${current.id}`}>{current.detail}</p>
+                <p className="mcp-confirm-note">
+                  {current.destructive
+                    ? "Quayside asks every time an agent wants to delete something."
+                    : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
+                  Unanswered requests are denied after 2 minutes. Engine: {engineNames[current.engine]}.
+                </p>
+                {queue.length > 1 && <p className="mcp-confirm-note">{queue.length - 1} more waiting after this one.</p>}
+              </div>
+              <div className="dialog-actions">
+                <Button autoFocus isDisabled={busy} onPress={() => void answer("deny")}>
+                  Deny
+                </Button>
+                {!current.destructive && (
+                  <Button isDisabled={!armed || busy} onPress={() => void answer("allowSession")}>
+                    Allow for This Session
+                  </Button>
+                )}
+                <Button variant={current.destructive ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
+                  Allow
+                </Button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

@@ -12,6 +12,7 @@ import {
   type EngineInfo,
   type EngineKind,
   type ImageFileOp,
+  type McpJobEvent,
   type PullProgress,
   type WatchBuildNotice,
   type WatchNotice,
@@ -329,6 +330,27 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       bindListener(
         listen<WatchBuildNotice>("watch://build", ({ payload }) => patchJob(payload.jobId, { build: payload.progress })),
         "watch://build",
+      ),
+      // Agents act through Quayside's MCP server once you allow it; their actions join Activity too.
+      bindListener(
+        listen<McpJobEvent>("mcp://job", ({ payload: e }) => {
+          if (e.phase === "started") {
+            const progress = e.kind === "pull" ? { layers: [], message: null } : undefined;
+            addJob({ id: e.jobId, kind: e.kind, title: `${e.title} · asked by ${e.client}`, engine: e.engine, status: "running", output: [], startedAt: Date.now(), progress });
+          } else if (e.phase === "output") {
+            patchJob(e.jobId, (job) => ({ output: [...job.output, e.line].slice(-MAX_OUTPUT_LINES) }));
+          } else if (e.phase === "progress") {
+            patchJob(e.jobId, { progress: e.progress });
+          } else {
+            finish(e.jobId, e.status, e.error ?? undefined);
+            for (const key of ["containers", "images", "apps", "networks", "volumes", "preflight", "mounts", "security"]) {
+              void queryClient.invalidateQueries({ queryKey: [e.engine, key] });
+            }
+            if (e.status === "succeeded") notify({ tone: "ok", title: e.title, description: `Asked by ${e.client}.` }, "success");
+            if (e.status === "failed") notify({ tone: "danger", title: e.title, description: e.error?.message ?? `Asked by ${e.client}.` }, "failure");
+          }
+        }),
+        "mcp://job",
       ),
     ];
     return () => offs.forEach((off) => off());

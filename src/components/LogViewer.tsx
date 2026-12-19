@@ -24,6 +24,8 @@ import { api, type ContainerState, type LogLevel, type LogStyle } from "../lib/a
 import { useActivity } from "../lib/activity";
 import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
+import { useAiOn, type AssistInput } from "../lib/ai";
+import { useAssist } from "./ai/Assist";
 import { formatCount } from "../lib/format";
 import {
   ansiProps,
@@ -277,14 +279,21 @@ function LogDetail({
   query,
   onFilter,
   onCopy,
+  explainInput,
+  subject,
 }: {
   entry: LogEntry;
   query: string;
   onFilter: (key: string, value: string) => void;
   onCopy: (what: "json" | "entry") => void;
+  /** Error entries can be explained when AI is on. */
+  explainInput?: () => AssistInput;
+  subject: string;
 }) {
   const { line, more } = entry;
   const structured = isStructured(line);
+  const explain = useAssist({ label: "Explain", subject, enabled: !!explainInput, input: () => explainInput!() });
+  const canExplain = !!explainInput && !!explain.button;
   return (
     <div className="log-detail">
       {more.length > 0 && (
@@ -320,6 +329,7 @@ function LogDetail({
         </p>
       )}
       <div className="log-detail-actions">
+        {canExplain && explain.button}
         {structured && (
           <Button size="sm" variant="quiet" icon={Braces} onPress={() => onCopy("json")}>
             Copy as JSON
@@ -329,6 +339,7 @@ function LogDetail({
           {more.length ? "Copy Entry" : "Copy Line"}
         </Button>
       </div>
+      {canExplain && explain.panel}
     </div>
   );
 }
@@ -365,6 +376,33 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
 
   const view = useMemo(() => viewEntries(entries, { query, levels, fields: fieldFilters, hidden }), [entries, query, levels, fieldFilters, hidden]);
   const { shown } = view;
+  // With AI on, error and warning entries open too, so they can be explained.
+  const aiOn = useAiOn();
+  const engine = useActiveKind();
+  const explainable = (entry: LogEntry) => aiOn && (entry.bucket === "errors" || entry.bucket === "warnings");
+  const canOpen = (entry: LogEntry) => isExpandable(entry) || explainable(entry);
+  const anyOpenable = view.anyExpandable || (aiOn && (view.counts.errors > 0 || view.counts.warnings > 0));
+  const sourceName = (entry: LogEntry) => sourceInfo.get(entry.source)?.name ?? label;
+  const explainInput = (entry: LogEntry) => (): AssistInput => {
+    const at = entries.findIndex((e) => e.id === entry.id);
+    const near = (from: number, to: number) => entries.slice(Math.max(0, from), Math.max(0, to)).filter((e) => e.source === entry.source).map((e) => e.line.text);
+    return {
+      assist: "logEntry",
+      engine,
+      entry: {
+        container: sourceName(entry),
+        level: entry.line.level ?? null,
+        timestamp: entry.line.timestamp,
+        format: entry.label,
+        message: entry.line.message ?? entry.line.text,
+        raw: entry.line.text,
+        trace: entry.more.map((m) => m.text),
+        fields: entry.line.fields ?? [],
+        before: near(at - 60, at).slice(-15),
+        after: near(at + 1, at + 20).slice(0, 5),
+      },
+    };
+  };
   const filtered = query.trim() !== "" || levels.size > 0 || fieldFilters.length > 0 || hidden.size > 0;
   const summary = formatSummary(view.formats, formatCount);
   const errorIndexes = view.errors;
@@ -492,7 +530,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
       actions: [
         ...(entry ? [{ id: "line", label: entry.more.length ? "Copy Entry" : "Copy Line", icon: Copy }] : []),
         ...(entry && isStructured(entry.line) ? [{ id: "json", label: "Copy as JSON", icon: Braces }] : []),
-        ...(entry && isExpandable(entry) ? [{ id: "details", label: open.has(entry.id) ? "Hide Details" : "Show Details", icon: ChevronRight }] : []),
+        ...(entry && canOpen(entry) ? [{ id: "details", label: open.has(entry.id) ? "Hide Details" : "Show Details", icon: ChevronRight }] : []),
         { id: "all", label: copyAllLabel, icon: Copy, disabled: shown.length === 0, separatorBefore: !!entry },
         { id: "follow", label: follow ? "Stop Following" : "Follow Latest", icon: ArrowDown, separatorBefore: true },
         { id: "time", label: showTime ? "Hide Timestamps" : "Show Timestamps", icon: Clock },
@@ -659,7 +697,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
               {virtualizer.getVirtualItems().map((item) => {
                 const entry = shown[item.index];
                 const { line, more } = entry;
-                const expandable = isExpandable(entry);
+                const expandable = canOpen(entry);
                 const isOpen = expandable && open.has(entry.id);
                 const source = multi ? sourceInfo.get(entry.source) : undefined;
                 return (
@@ -695,7 +733,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                           : undefined
                       }
                     >
-                      {view.anyExpandable &&
+                      {anyOpenable &&
                         (expandable ? (
                           <button
                             type="button"
@@ -728,6 +766,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                         entry={entry}
                         query={query}
                         onFilter={addField}
+                        explainInput={explainable(entry) ? explainInput(entry) : undefined}
+                        subject={`${sourceName(entry)}: ${line.message ?? line.text}`.slice(0, 160)}
                         onCopy={(what) =>
                           what === "json" ? void copy(entryJson(entry), "entry as JSON") : void copyEntries([entry], more.length ? "log entry" : "log line")
                         }

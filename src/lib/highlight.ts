@@ -56,6 +56,7 @@ const grammars: Record<string, () => Promise<unknown>> = {
   log: () => import("@shikijs/langs/log"),
   rst: () => import("@shikijs/langs/rst"),
   docker: () => import("@shikijs/langs/docker"),
+  nginx: () => import("@shikijs/langs/nginx"),
   make: () => import("@shikijs/langs/make"),
   ignore: () => import("@shikijs/langs/codeowners"),
 };

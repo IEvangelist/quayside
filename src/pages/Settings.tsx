@@ -21,6 +21,8 @@ import { useSearchParams } from "react-router";
 import { formatCount, formatRelative } from "../lib/format";
 import { PageHeading } from "../components/PageHeading";
 import { useUpdates } from "../lib/updates";
+import { McpSetup, McpStatusLine, McpSwitch, McpTools } from "../components/McpSettings";
+import { useAiSection } from "../components/ai/AiSettings";
 
 interface SettingRow {
   id: string;
@@ -256,6 +258,7 @@ export function SettingsPage() {
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("about");
   const registries = useRegistries();
+  const aiSection = useAiSection();
   const { openSignIn } = useUi();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
   const previewFont = useMemo(
@@ -620,6 +623,38 @@ export function SettingsPage() {
               />
             </div>
           ),
+        },
+      ],
+    },
+    // AI, then the MCP server: providers and assists inside Quayside, then Quayside inside your agents.
+    aiSection,
+    {
+      id: "mcp",
+      title: "MCP Server",
+      rows: [
+        {
+          id: "mcp-server",
+          label: "MCP server",
+          hint: "Lets agents such as GitHub Copilot and Claude read your containers, apps and findings through Quayside, and act on them after you allow it here. Nothing listens on the network.",
+          keywords: "mcp model context protocol agent ai copilot claude vscode tools server pipe",
+          render: () => <McpSwitch />,
+          preview: () => <McpStatusLine />,
+        },
+        {
+          id: "mcp-setup",
+          label: "Add Quayside to an agent",
+          hint: "The agent runs Quayside with mcp, which connects to this window. Quayside has to be running with the MCP server on.",
+          keywords: "mcp configuration json vscode copilot cli claude desktop command setup",
+          wide: true,
+          render: () => <McpSetup />,
+        },
+        {
+          id: "mcp-tools",
+          label: "What agents can do",
+          hint: "Reading answers right away. Every action waits for you to allow it in Quayside, and removing anything asks every time. Agent calls are listed in Diagnostics under Agents.",
+          keywords: "mcp tools confirmation allow deny permissions actions",
+          wide: true,
+          render: () => <McpTools />,
         },
       ],
     },

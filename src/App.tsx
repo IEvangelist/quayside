@@ -6,10 +6,12 @@ import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
+import { AssistHost } from "./components/ai/Assist";
 import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
 import { EngineSwitcher } from "./components/EngineSwitcher";
 import { canGoBack, TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
+import { McpConfirm } from "./components/McpConfirm";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { formatCount } from "./lib/format";
@@ -354,7 +356,9 @@ export function App() {
         </div>
       </div>
       <CommandPalette />
+      <AssistHost />
       <Toasts />
+      <McpConfirm />
     </RouterProvider>
   );
 }

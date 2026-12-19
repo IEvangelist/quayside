@@ -14,7 +14,7 @@ import {
   Route,
   TriangleExclamationPoint,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Button as AriaButton,
   ComboBox,
@@ -56,8 +56,11 @@ import {
 } from "../lib/netdiag";
 import { CopyButton } from "./DetailLayout";
 import { Section } from "./Section";
+import { Snippet } from "./Snippet";
 import { Lamp, type LampSpec } from "./status";
 import { Banner, Button, SkeletonRows } from "./ui";
+import { useAssist } from "./ai/Assist";
+import { traceFacts } from "../lib/ai";
 
 export const severityLamp: Record<FindingSeverity, LampSpec> = {
   problem: { tone: "danger", label: "Problem", icon: TriangleExclamationPoint },
@@ -74,20 +77,9 @@ const stepLamp: Record<StepStatus, LampSpec> = {
   skipped: { tone: "idle", label: stepStatusLabel.skipped, icon: CircleDashed },
 };
 
-/** Config or a command, shown as written, with a copy button. */
-function Snippet({ text, label }: { text: string; label: string }) {
-  return (
-    <div className="net-snippet" data-copy-scope="">
-      <pre className="net-snippet-code mono" translate="no">
-        {text}
-      </pre>
-      <CopyButton value={text} label={label} />
-    </div>
-  );
-}
 
 /** Known-failure findings, most serious first, each with what it means and how to fix it. */
-export function FindingsList({ findings }: { findings: NetFinding[] }) {
+export function FindingsList({ findings, extra }: { findings: NetFinding[]; extra?: (finding: NetFinding) => ReactNode }) {
   return (
     <ul className="findings">
       {findings.map((f) => (
@@ -102,6 +94,7 @@ export function FindingsList({ findings }: { findings: NetFinding[] }) {
           </p>
           {f.snippet && <Snippet text={f.snippet} label="Copy fix" />}
           {f.containers.length > 1 && <p className="finding-involves subtle">Involves {f.containers.join(", ")}</p>}
+          {extra?.(f)}
         </li>
       ))}
     </ul>
@@ -224,6 +217,8 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
   const look = verdict && verdict.status in verdictBanner ? verdictBanner[verdict.status as keyof typeof verdictBanner] : null;
   const latest = [...report.steps].reverse().find((s) => s.status !== "pending" && s.status !== "running");
   const copy = () => void navigator.clipboard.writeText(traceMarkdown(report)).then(() => notify({ tone: "ok", title: "Copied the trace report" }, "info"));
+  const why = useAssist({ label: "Why?", subject: `${report.source} to ${report.target}`, enabled: !!report.verdict && report.verdict.status !== "pass", input: () => ({ assist: "trace", engine: report.engine, trace: traceFacts(report) }) });
+  const explainable = !!verdict && verdict.status !== "pass";
   return (
     <div className="trace-result">
       <p className="visually-hidden" role="status">
@@ -235,15 +230,19 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
           icon={look.icon}
           title={`${look.word}: ${verdict.summary}`}
           actions={
-            <Button size="sm" icon={Copy} onPress={copy}>
-              Copy Report
-            </Button>
+            <>
+              {explainable && why.button}
+              <Button size="sm" icon={Copy} onPress={copy}>
+                Copy Report
+              </Button>
+            </>
           }
         >
           {verdict.fix && <p className="trace-fix">{verdict.fix}</p>}
           {verdict.snippet && <Snippet text={verdict.snippet} label="Copy fix" />}
         </Banner>
       )}
+      {explainable && why.panel}
       <ol className="steps trace-steps" aria-label={`Steps tracing ${report.source} to ${report.target}`} aria-busy={running || undefined}>
         {report.steps.map((step, i) => {
           const open = toggled[step.id] ?? step.status === "fail";

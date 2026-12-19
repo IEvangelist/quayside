@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. Nothing leaves the machine. */
-export type CallKind = "command" | "stream" | "http" | "ipc";
+export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp";
 export type Outcome = "ok" | "rejected" | "error" | "cancelled" | "timedOut";
 
 export interface Call {

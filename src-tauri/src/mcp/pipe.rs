@@ -1,0 +1,350 @@
+//! The local channel between `quayside mcp` and the running app: a named pipe on Windows that only
+//! the signed-in user can open, and a `0600` Unix socket in a private folder elsewhere. Nothing
+//! listens on the network. The relay also checks that the pipe's server runs as the same user, so
+//! another account can't stand in for Quayside.
+
+/// The pipe for one user, keeping debug builds apart from the installed app as their data is.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn pipe_name(sid: &str, debug: bool) -> String {
+    format!(r"\\.\pipe\quayside-mcp{}-{sid}", if debug { "-debug" } else { "" })
+}
+
+/// A DACL granting the user full access and nobody else, not even administrators or SYSTEM.
+/// `P` stops inherited entries from widening it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn pipe_sddl(sid: &str) -> String {
+    format!("D:P(A;;GA;;;{sid})")
+}
+
+/// A string SID such as `S-1-5-21-…`; anything else would change what the pipe name or ACL means.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn valid_sid(sid: &str) -> bool {
+    sid.len() <= 184 && sid.strip_prefix("S-").is_some_and(|rest| !rest.is_empty() && rest.split('-').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+}
+
+#[cfg(windows)]
+pub use self::windows::*;
+
+#[cfg(windows)]
+mod windows {
+    use std::{
+        ffi::c_void,
+        io,
+        os::windows::io::AsRawHandle,
+        time::{Duration, Instant},
+    };
+
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions};
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, LocalFree},
+        Security::{
+            Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
+            GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        },
+        System::{
+            Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId},
+            Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
+        },
+    };
+
+    use super::{pipe_name, pipe_sddl, valid_sid};
+
+    pub type ServerStream = NamedPipeServer;
+
+    struct Owned(HANDLE);
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            // SAFETY: the handle came from a successful Open* call and is closed once.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    fn wide_to_string(ptr: *const u16) -> String {
+        // SAFETY: `ptr` is a NUL-terminated string returned by the OS.
+        unsafe {
+            let len = (0..).take_while(|&i| *ptr.add(i) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
+        }
+    }
+
+    /// The user SID of a process, as a string.
+    fn process_sid(process: HANDLE) -> io::Result<String> {
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: `process` is a valid process handle and `token` receives a new handle on success.
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let token = Owned(token);
+        let mut len = 0u32;
+        // SAFETY: a null buffer of size 0 only asks for the size needed.
+        unsafe { GetTokenInformation(token.0, TokenUser, std::ptr::null_mut(), 0, &mut len) };
+        if len == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // u64s keep the buffer aligned for TOKEN_USER.
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+        // SAFETY: `buf` holds at least `len` bytes.
+        if unsafe { GetTokenInformation(token.0, TokenUser, buf.as_mut_ptr().cast(), len, &mut len) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the call above filled `buf` with a TOKEN_USER.
+        let sid = unsafe { (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid };
+        let mut text: *mut u16 = std::ptr::null_mut();
+        // SAFETY: `sid` points into `buf`, which is alive; `text` is freed with LocalFree below.
+        if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let out = wide_to_string(text);
+        // SAFETY: allocated by ConvertSidToStringSidW.
+        unsafe { LocalFree(text.cast()) };
+        Ok(out)
+    }
+
+    pub fn current_user_sid() -> io::Result<String> {
+        // SAFETY: the pseudo handle for the current process needs no closing.
+        process_sid(unsafe { GetCurrentProcess() })
+    }
+
+    fn sid_of_pid(pid: u32) -> io::Result<String> {
+        // SAFETY: opening with query-only rights; the handle is closed by `Owned`.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if process.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = Owned(process);
+        process_sid(process.0)
+    }
+
+    fn user_sid() -> io::Result<String> {
+        let sid = current_user_sid()?;
+        if !valid_sid(&sid) {
+            return Err(io::Error::other(format!("Unexpected user SID {sid}")));
+        }
+        Ok(sid)
+    }
+
+    /// Where the running app listens for this user.
+    pub fn address() -> io::Result<String> {
+        Ok(pipe_name(&user_sid()?, cfg!(debug_assertions)))
+    }
+
+    struct Descriptor(PSECURITY_DESCRIPTOR);
+
+    // SAFETY: the descriptor is immutable once built and only read by CreateNamedPipe.
+    unsafe impl Send for Descriptor {}
+    unsafe impl Sync for Descriptor {}
+
+    impl Drop for Descriptor {
+        fn drop(&mut self) {
+            // SAFETY: allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
+            unsafe { LocalFree(self.0) };
+        }
+    }
+
+    fn descriptor(sddl: &str) -> io::Result<Descriptor> {
+        let wide: Vec<u16> = sddl.encode_utf16().chain(Some(0)).collect();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `wide` is NUL-terminated; `sd` receives a LocalAlloc'd descriptor on success.
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(wide.as_ptr(), SDDL_REVISION_1, &mut sd, std::ptr::null_mut()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Descriptor(sd))
+    }
+
+    /// The app's end: one pipe instance always waiting, each limited to the current user.
+    pub struct Listener {
+        name: String,
+        sid: String,
+        descriptor: Descriptor,
+        next: NamedPipeServer,
+    }
+
+    impl Listener {
+        /// Creates the first instance. Failing when the name already exists means another program
+        /// got there first, and Quayside won't share it.
+        pub async fn bind() -> io::Result<Self> {
+            Self::bind_named(&address()?).await
+        }
+
+        pub async fn bind_named(name: &str) -> io::Result<Self> {
+            let sid = user_sid()?;
+            let name = name.to_string();
+            let descriptor = descriptor(&pipe_sddl(&sid))?;
+            // A pipe from a moment ago may still be closing after the server was turned off and on.
+            let mut attempt = 0;
+            let next = loop {
+                match create(&name, &descriptor, true) {
+                    Ok(pipe) => break pipe,
+                    Err(_) if attempt < 10 => {
+                        attempt += 1;
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                    Err(e) => return Err(e),
+                }
+            };
+            Ok(Self { name, sid, descriptor, next })
+        }
+
+        /// The next client, or `None` when one connected but was turned away (or left at once).
+        /// An error means no further instance could be created.
+        pub async fn accept(&mut self) -> io::Result<Option<NamedPipeServer>> {
+            let result = self.next.connect().await;
+            let connected = std::mem::replace(&mut self.next, create(&self.name, &self.descriptor, false)?);
+            if result.is_err() {
+                return Ok(None);
+            }
+            let mut pid = 0u32;
+            // SAFETY: the handle belongs to `connected`, which is alive.
+            let ok = unsafe { GetNamedPipeClientProcessId(connected.as_raw_handle() as HANDLE, &mut pid) } != 0;
+            // The DACL already limits the pipe to this user; this turns away anything that's
+            // positively someone else. An elevated agent's token can't always be read from here,
+            // and that isn't a reason to refuse it.
+            if !ok || sid_of_pid(pid).is_ok_and(|sid| sid != self.sid) {
+                crate::telemetry::warn("MCP · connect", &self.name, "Turned away a client running as a different user.");
+                return Ok(None);
+            }
+            Ok(Some(connected))
+        }
+    }
+
+    fn create(name: &str, descriptor: &Descriptor, first: bool) -> io::Result<NamedPipeServer> {
+        let mut attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor.0, bInheritHandle: 0 };
+        // SAFETY: `attributes` and the descriptor it points to outlive the call.
+        unsafe {
+            ServerOptions::new()
+                .first_pipe_instance(first)
+                .reject_remote_clients(true)
+                .create_with_security_attributes_raw(name, (&mut attributes as *mut SECURITY_ATTRIBUTES).cast::<c_void>())
+        }
+    }
+
+    /// The `quayside mcp` end. Checks that the pipe really belongs to this user's Quayside.
+    pub async fn connect() -> io::Result<NamedPipeClient> {
+        connect_named(&address()?).await
+    }
+
+    pub async fn connect_named(name: &str) -> io::Result<NamedPipeClient> {
+        let sid = user_sid()?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let client = loop {
+            match ClientOptions::new().open(name) {
+                Ok(client) => break client,
+                // Every instance is busy for a moment while the app makes the next one.
+                Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) && Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let mut pid = 0u32;
+        // SAFETY: the handle belongs to `client`, which is alive.
+        let ok = unsafe { GetNamedPipeServerProcessId(client.as_raw_handle() as HANDLE, &mut pid) } != 0;
+        if !ok || sid_of_pid(pid)? != sid {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The pipe doesn't belong to Quayside running as you."));
+        }
+        Ok(client)
+    }
+}
+
+#[cfg(unix)]
+pub use self::unix::*;
+
+#[cfg(unix)]
+mod unix {
+    use std::{
+        io,
+        os::unix::fs::{DirBuilderExt, PermissionsExt},
+        path::PathBuf,
+    };
+
+    use tokio::net::{UnixListener, UnixStream};
+
+    pub type ServerStream = UnixStream;
+
+    /// A private folder for the socket: the user's runtime folder where there is one.
+    fn dir() -> PathBuf {
+        let base = std::env::var_os("XDG_RUNTIME_DIR")
+            .or_else(|| std::env::var_os("TMPDIR"))
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        base.join(format!("quayside-{}", std::env::var("USER").unwrap_or_default()))
+    }
+
+    fn socket() -> PathBuf {
+        dir().join(if cfg!(debug_assertions) { "mcp-debug.sock" } else { "mcp.sock" })
+    }
+
+    pub fn address() -> io::Result<String> {
+        Ok(socket().display().to_string())
+    }
+
+    pub struct Listener {
+        inner: UnixListener,
+        path: PathBuf,
+    }
+
+    impl Listener {
+        pub async fn bind() -> io::Result<Self> {
+            let dir = dir();
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+            let path = socket();
+            if UnixStream::connect(&path).await.is_ok() {
+                return Err(io::Error::new(io::ErrorKind::AddrInUse, "Another Quayside is already listening."));
+            }
+            let _ = std::fs::remove_file(&path);
+            let inner = UnixListener::bind(&path)?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+            Ok(Self { inner, path })
+        }
+
+        pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
+            Ok(self.inner.accept().await.ok().map(|(stream, _)| stream))
+        }
+    }
+
+    impl Drop for Listener {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+
+    pub async fn connect() -> io::Result<UnixStream> {
+        UnixStream::connect(socket()).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pipes_are_per_user_and_per_build() {
+        let sid = "S-1-5-21-1004336348-1177238915-682003330-512";
+        assert_eq!(pipe_name(sid, false), r"\\.\pipe\quayside-mcp-S-1-5-21-1004336348-1177238915-682003330-512");
+        assert_eq!(pipe_name(sid, true), r"\\.\pipe\quayside-mcp-debug-S-1-5-21-1004336348-1177238915-682003330-512");
+    }
+
+    #[test]
+    fn only_the_user_is_granted_access() {
+        assert_eq!(pipe_sddl("S-1-5-21-1-2-3-1001"), "D:P(A;;GA;;;S-1-5-21-1-2-3-1001)");
+    }
+
+    #[test]
+    fn sids_are_checked_before_use() {
+        assert!(valid_sid("S-1-5-21-1004336348-1177238915-682003330-512"));
+        assert!(!valid_sid("S-1-5-21-1;(A;;GA;;;WD)"), "no SDDL injection");
+        assert!(!valid_sid(r"S-1-5\..\x"));
+        assert!(!valid_sid("S-"));
+        assert!(!valid_sid("S-1--5"));
+        assert!(!valid_sid("WD"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_current_user_has_a_sid() {
+        assert!(valid_sid(&current_user_sid().unwrap()));
+        assert!(address().unwrap().starts_with(r"\\.\pipe\quayside-mcp"));
+    }
+}
