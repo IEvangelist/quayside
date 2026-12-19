@@ -2,7 +2,7 @@ import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router";
 import { App, LANDING_TITLE } from "./App";
 import { contextShortcuts, shortcutList, type ShortcutGroup } from "@app/lib/shortcuts";
-import { docDescription, docOrder, docShare, docShots, docTitle, hasDoc, loadDoc, publishedNav } from "./content";
+import { docCardShot, docDescription, docOrder, docShare, docShots, docTitle, hasDoc, loadDoc, publishedNav } from "./content";
 import { compatibility, release, REPO_URL, shots, type EngineKind } from "./data";
 import { engines } from "./lamps.mjs";
 import changelog from "../../CHANGELOG.md?raw";
@@ -47,9 +47,12 @@ function releaseHighlights(version: string): string[] {
   return rest
     .slice(0, end < 0 ? undefined : end)
     .filter((l) => l.startsWith("- "))
-    .slice(0, 3)
+    .slice(0, 4)
     .map((l) => {
       const text = l.slice(2).replace(/`/g, "").replace(/\*\*/g, "");
+      // Entries that open with a short title ("Watch and rebuild: …") show just the title.
+      const label = /^([^:]{6,60}):\s/.exec(text)?.[1];
+      if (label) return label;
       const sentence = /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
       return sentence.length > 150 ? `${sentence.slice(0, 147).replace(/\s+\S*$/, "")}…` : sentence;
     });
@@ -118,7 +121,7 @@ export function shares(): Share[] {
         card: { kind: "release", headline, sub: description, section: where, version: release.version, date, notes },
       };
     }
-    const shot = docShots(slug)[0] ?? null;
+    const shot = docCardShot(slug) ?? docShots(slug)[0] ?? null;
     return { ...base, imageAlt: `${headline}. ${shotAlt(shot)}`.trim(), card: { kind: "shot", headline, sub: description, section: where, shot } };
   });
   return [landing, ...docs];

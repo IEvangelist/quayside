@@ -252,6 +252,67 @@ function aiView() {
   };
 }
 
+type AssistInput = {
+  assist: string;
+  engine?: string;
+  id?: string;
+  trouble?: string;
+  name?: string;
+  image?: string;
+  vulnerability?: { id: string; severity?: string; package: string; installed: string; fixed: string | null; title?: string | null };
+};
+
+/** The answer each prepared request will stream, keyed by its id. */
+const assistAnswers = new Map<string, string>();
+
+/** Written answers for the findings the demo's scans report; anything else gets a plain template. */
+const vulnAnswers: Record<string, string> = {
+  "CVE-2025-22871":
+    "**CVE-2025-22871 is a request smuggling bug in Go's `net/http` server, and postgres:17-alpine only carries it inside `gosu`.**\n\n`net/http` accepted a bare line feed in chunked request bodies, which can let a crafted request slip a second one past a proxy. The postgres image includes Go's standard library because `gosu`, the small tool it uses to drop root at startup, is written in Go. `gosu` never runs an HTTP server, so nothing in this container reaches the vulnerable code.\n\n**What to do:** nothing urgent. The fix is in Go 1.24.2 and 1.23.8; pull `postgres:17-alpine` again once the image is rebuilt with it, then scan again.",
+  "CVE-2025-7783":
+    "**CVE-2025-7783 lets an attacker predict multipart boundaries in form-data 4.0.0.**\n\n`form-data` picks its boundary with `Math.random()`. If an attacker can see a few values from the same process, they can guess the next boundary and inject extra fields into a request the api sends to another service.\n\n**shop-api:latest is exposed** because it posts uploads to the payments service with `axios`, which uses `form-data`.\n\n**To fix it**, update the dependency and rebuild the image:\n\n```bash\nnpm install form-data@4.0.4\n```\n\nThen scan `shop-api` again; the finding should be gone.",
+};
+
+const containerAnswer =
+  "**shop-worker-1 stopped because Postgres refused its connection.**\n\nThe worker started 4 seconds before `db` finished its first-run setup, tried `db:5432` once, got `connection refused` and exited with code 1. Its restart policy is `no`, so it stayed down.\n\n**To fix it**, make the worker wait for the database in `compose.yaml`:\n\n```yaml\nworker:\n  depends_on:\n    db:\n      condition: service_healthy\n```\n\n`db` already has a health check (`pg_isready`), so this is the only change needed.";
+
+let prepared = 0;
+
+function assistPreview(input: AssistInput) {
+  const id = `assist-${++prepared}`;
+  const v = input.vulnerability;
+  if (input.assist === "vulnerability" && v) {
+    const image = input.image ?? "shop-api:latest";
+    assistAnswers.set(
+      id,
+      vulnAnswers[v.id] ??
+        `**${v.id} affects ${v.package} ${v.installed} in ${image}.**\n\n${v.title ?? "The scanner reports a known vulnerability in this package."}\n\n**To fix it**, ${v.fixed ? `move ${v.package} to ${v.fixed} or later and rebuild the image` : "watch for a fixed version; none is published yet"}, then scan ${image} again.`,
+    );
+    return {
+      id,
+      assist: "vulnerability",
+      name: "Explain This Vulnerability",
+      provider: "GitHub Copilot",
+      model: "Auto",
+      system: "You explain container vulnerabilities to a developer using Quayside on Windows. Use only the facts given. Say how exposed this image really is, then what to do.",
+      prompt: `Explain ${v.id} in ${image}.\n\nFacts:\n- severity: ${v.severity ?? "critical"}\n- package: ${v.package} ${v.installed}\n- fixed in: ${v.fixed ?? "no fix yet"}\n- found by: Trivy 0.67.2, scanned 2 hours ago\n- image: ${image}, used by 1 running container\n- registry credentials: [redacted]\n- scan cache path: [redacted]`,
+      redactions: 2,
+      confirm: true,
+    };
+  }
+  assistAnswers.set(id, containerAnswer);
+  return {
+    id,
+    assist: input.trouble === "unhealthy" ? "containerUnhealthy" : "containerStopped",
+    name: "Explain Why It Stopped",
+    provider: "GitHub Copilot",
+    model: "Auto",
+    system: "You explain container problems to a developer using Quayside on Windows. Use only the facts given. Lead with the cause in one sentence, then the fix.",
+    prompt: `Explain why ${input.id ?? "shop-worker-1"} stopped.\n\nFacts:\n- engine: WSL Containers 3.1.0\n- state: exited (1) 2 minutes ago, restart policy no\n- last log lines:\n  {"level":50,"msg":"connect ECONNREFUSED 172.21.0.4:5432"}\n  worker exiting\n- DATABASE_URL: [redacted]\n- depends_on: db (started)`,
+    redactions: 1,
+    confirm: true,
+  };
+}
 function mcpStatus() {
   const tool = (name: string, title: string, effect: "read" | "change" | "destroy") => ({ name, title, effect });
   return {
@@ -403,7 +464,11 @@ export const handlers: Record<string, Handler> = {
     mcpEnabled = Boolean(a.enabled);
     return mcpStatus();
   },
-  mcp_prompts: () => [],
+  // ?scenario=mcp-confirm shows an agent waiting for approval, for the docs screenshot.
+  mcp_prompts: () =>
+    scenario === "mcp-confirm"
+      ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
+      : [],
   mcp_respond: noop,
 
   ai_settings: () => aiView(),
@@ -423,11 +488,14 @@ export const handlers: Record<string, Handler> = {
   ],
   ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
   ai_local_detect: () => null,
-  // The docs don't capture an assist in flight; answer plainly if one is asked for.
-  ai_assist_prepare: () => {
-    throw { code: "aiUnavailable", message: "AI assists aren't part of the demo." };
+  ai_assist_prepare: (a) => assistPreview(a.input as AssistInput),
+  ai_assist_run: (a) => {
+    const send = sender<{ kind: "status" | "delta"; text: string }>(a.onEvent);
+    const text = assistAnswers.get(a.id as string) ?? containerAnswer;
+    const chunks = text.match(/[\s\S]{1,48}(\s|$)/g) ?? [text];
+    const steps = [() => send({ kind: "status", text: "Asking GitHub Copilot…" }), ...chunks.map((c) => () => send({ kind: "delta", text: c }))];
+    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null }));
   },
-  ai_assist_run: noop,
   ai_fix_apply: noop,
 
   // Files

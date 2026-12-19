@@ -1,0 +1,73 @@
+---
+title: MCP server
+description: Let GitHub Copilot, Claude or any MCP client read your containers through Quayside, and change them only after you allow it.
+card: mcp-confirm
+share: Your agent can see your containers. You decide what it changes.
+---
+
+Quayside is an MCP server. Turn it on and the agent you already use, GitHub Copilot in VS Code or the CLI, Claude Desktop, or any other MCP client, can list your containers and apps, read their logs, check an app before it starts and read your vulnerability scans. Anything that changes something waits for you to allow it in Quayside first.
+
+::shot ai-agents | The Agents section of the AI page: the server on, an agent connected and its recent calls
+
+## Turn it on
+
+Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server** in the Agents section. Nothing listens on the network: agents start Quayside with `mcp` as its argument, and that process reaches the running app through a named pipe only your Windows account can open. Quayside has to be running with the server on.
+
+## Add Quayside to your agent
+
+The Agents section shows the configuration for each agent with the real path to Quayside on your PC and a copy button. It looks like this for VS Code, in `.vscode/mcp.json` or your user configuration (run **MCP: Open User Configuration**):
+
+```json
+{
+  "servers": {
+    "quayside": {
+      "type": "stdio",
+      "command": "C:\\Users\\you\\AppData\\Local\\Quayside\\quayside.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| Agent | Where the configuration goes |
+|---|---|
+| VS Code | `.vscode/mcp.json` in a workspace, or **MCP: Open User Configuration** for every workspace |
+| GitHub Copilot CLI | `%USERPROFILE%\.copilot\mcp-config.json`, or `/mcp add` in the CLI |
+| Claude Desktop | `claude_desktop_config.json` (**Settings** > **Developer** > **Edit Config**), then restart Claude |
+
+## Reading answers right away
+
+Tools that only read answer at once, on whichever engine is active:
+
+| Tool | What it returns |
+|---|---|
+| `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active |
+| `list_containers` | Containers with their state, health, image, ports and Compose app |
+| `list_images`, `list_volumes`, `list_networks` | Images with tags, sizes and usage; volumes; networks |
+| `list_apps`, `get_app` | Compose apps, and one app's services, roles, ports, mounts, networks and dependency graph |
+| `get_logs` | Recent log lines from a container or a whole app, with secrets masked |
+| `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
+| `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |
+| `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
+
+## Changes ask you first
+
+When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes.
+
+::shot mcp-confirm | Visual Studio Code asking to restart shop-api-1, with Deny, Allow for This Session and Allow
+
+| Asks first (you can allow it for the session) | Asks every time |
+|---|---|
+| `start_container`, `stop_container`, `restart_container` | `remove_container` |
+| `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
+| `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | |
+| `run_network_trace` | |
+
+**Allow for This Session** lets that agent do the same thing again without asking until it disconnects. Removing anything never offers it.
+
+> [!TIP]
+> Try asking your agent "Why can't the api in my shop app reach the database?" It can read the app, its logs and the network findings, and it asks you before running a trace.
+
+## Seeing what agents did
+
+**Recent activity** in the Agents section lists each call with the agent, the tool and how it ended: Answered, Allowed by you or Denied by you. **Open Call Log** shows every call in Diagnostics under Agents, with secrets masked. While the server is on, a small sparkle in the status bar shows where it stands and opens the AI page.

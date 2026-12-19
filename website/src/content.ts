@@ -12,6 +12,8 @@ export interface DocMeta {
   description?: string;
   /** The headline on the page's share card and its og:title. */
   share?: string;
+  /** The screenshot on the share card, when it isn't the page's first. */
+  card?: string;
 }
 
 export interface Doc {
@@ -62,6 +64,10 @@ export function docDescription(slug: string): string {
 /** The share card headline: the page's `share` front matter, else its title. */
 export function docShare(slug: string): string {
   return reactDocs[slug]?.share ?? metaBySlug.get(slug)?.meta.share ?? docTitle(slug);
+}
+
+export function docCardShot(slug: string): string | undefined {
+  return metaBySlug.get(slug)?.meta.card;
 }
 
 /** The screenshots a page shows, in order; the first one goes on its share card. */

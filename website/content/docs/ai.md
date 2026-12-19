@@ -1,5 +1,7 @@
 ---
 title: AI and agents
+share: Ask Quayside why a container stopped, in plain words
+card: ai-answer
 description: Plain-words explanations of what went wrong, from a model you choose, and an MCP server that lets your own agent work with your containers.
 ---
 
@@ -30,6 +32,12 @@ This list is everything on the current engine that an assist can explain, worked
 
 Each row links to what it's about and has its own button, such as **Explain Why It Stopped** or **Suggest a Fix**, and the answer opens in a dialog. With **Preview requests before sending** on (the default), you first see exactly what Quayside will send, with secrets, keys and environment values already hidden, and nothing goes until you press **Send**.
 
+::shot ai-preview | Before anything is sent: the facts for one vulnerability, with two values hidden
+
+The answer streams into the same dialog. It leads with the cause, says how much it matters here, and ends with what to do, often a command or a compose change you can copy.
+
+::shot ai-answer | The answer: what the vulnerability is, why this image carries it, and what to do
+
 When nothing needs explaining, the page says so and lists what it watches for. The same Explain buttons also sit next to the facts they explain across Quayside, and the command palette offers the ones on screen.
 
 > [!NOTE]
@@ -41,7 +49,7 @@ Your last 20 answers stay on the page, newest first, so you can read one again, 
 
 ## Agents and MCP
 
-Quayside is also an MCP server, so the agent you already use can list your containers, images and apps, read recent logs, run checks and read scan reports. Turn on **MCP server** in the Agents section, then add Quayside to your agent with the configuration for VS Code, the GitHub Copilot CLI or Claude Desktop. Each one has the real path to Quayside and a copy button.
+Quayside is also an MCP server ([MCP server](/docs/mcp-server) has the setup and every tool), so the agent you already use can list your containers, images and apps, read recent logs, run checks and read scan reports. Turn on **MCP server** in the Agents section, then add Quayside to your agent with the configuration for VS Code, the GitHub Copilot CLI or Claude Desktop. Each one has the real path to Quayside and a copy button.
 
 ::shot ai-agents | The Agents section: the MCP server on, an agent's recent calls and the configuration for VS Code
 

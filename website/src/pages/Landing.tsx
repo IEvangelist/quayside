@@ -1,11 +1,11 @@
-import { ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
 import { BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink } from "../components/ui";
 import { compatibility, formatSize, release, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
-import { features, type Feature } from "../features";
+import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
 
 const where: Record<EngineKind, string> = {
@@ -419,6 +419,13 @@ export function Landing() {
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-field" aria-hidden="true" />
         <div className="hero-copy">
+          {release.version === announcement.version && (
+            <Link className="hero-news" to={announcement.to}>
+              <span className="hero-news-tag">New in {announcement.version}</span>
+              <span>{announcement.text}</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          )}
           <h1 id="hero-title">Where your containers come ashore.</h1>
           <div className="hero-side">
             <p className="lede">

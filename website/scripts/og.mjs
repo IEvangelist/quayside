@@ -137,7 +137,7 @@ const css = `
 
   /* Release notes: the version, large, beside the update dialog. */
   .card-release h1 { font-size: 50px; }
-  .notes { position: absolute; left: 676px; right: 60px; top: 150px; display: grid; gap: 18px; padding: 0; list-style: none; }
+  .notes { position: absolute; left: 676px; right: 60px; top: 120px; display: grid; gap: 14px; padding: 0; list-style: none; }
   .notes li { display: flex; gap: 14px; padding: 18px 22px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 14px; background: rgb(255 255 255 / 0.04);
     font: 21px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #dfe3e7; }
   .notes svg { flex: none; color: #4fc483; margin-top: 2px; }

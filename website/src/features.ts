@@ -27,6 +27,9 @@ export interface Feature {
 
 const rows = (...queries: string[]) => queries.map(compatRow);
 
+/** The hero's pointer to what's new; shown only while it matches the latest release. */
+export const announcement = { version: "0.1.2", text: "AI that explains what went wrong, and an MCP server for your agent", to: "/docs/ai" };
+
 export const features: Feature[] = [
   {
     id: "containers",
@@ -93,10 +96,16 @@ export const features: Feature[] = [
   {
     id: "ai",
     icon: Sparkles,
-    layout: "bleed",
-    title: "Ask why, in plain words",
-    body: "Choose GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and the AI page lists everything Quayside could explain right now: a container that stopped, a failed build, an app that won't come up, a serious vulnerability. You see exactly what will be sent before it goes, with secrets already hidden. The same page turns on the MCP server, so the agent you already use can read your containers and act on them once you allow it.",
-    shot: "ai",
+    layout: "tour",
+    title: "Ask why, and let your agent look",
+    body: "Pick GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC, and Explain buttons appear next to what went wrong: a container that stopped, a failed build, a serious vulnerability. You see exactly what will be sent first. Turn on the MCP server and the agent you already use can read your containers too, asking you before it changes anything.",
+    shot: "ai-answer",
+    tabs: [
+      ["Explain", "ai-answer"],
+      ["Before it's sent", "ai-preview"],
+      ["Agents", "ai-agents"],
+      ["Approval", "mcp-confirm"],
+    ],
     doc: "/docs/ai",
     docLabel: "AI and agents",
     rows: [],
