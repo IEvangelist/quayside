@@ -10,12 +10,15 @@ export interface Heading {
 export interface DocMeta {
   title?: string;
   description?: string;
+  /** The headline on the page's share card and its og:title. */
+  share?: string;
 }
 
 export interface Doc {
   meta: DocMeta;
   headings: Heading[];
   html: string;
+  shots?: string[];
 }
 
 const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
@@ -31,14 +34,16 @@ const loaders = new Map(Object.entries(markdownLoaders).map(([path, load]) => [s
 const metaBySlug = new Map(Object.entries(metas).map(([path, m]) => [slugOf(path), m]));
 
 /** Docs written as React pages rather than Markdown, because they render generated data. */
-export const reactDocs: Record<string, { title: string; description: string }> = {
+export const reactDocs: Record<string, { title: string; description: string; share: string }> = {
   compatibility: {
     title: "Engine compatibility",
     description: "What every workflow does on WSL Containers, Docker Engine and Podman, and how each was verified.",
+    share: "What works on WSL Containers, Docker Engine and Podman",
   },
   "keyboard-shortcuts": {
     title: "Keyboard shortcuts",
     description: "Every keyboard shortcut in Quayside, from the command palette to moving between tabs.",
+    share: "Every Quayside action, from the keyboard",
   },
 };
 
@@ -52,6 +57,16 @@ export function docTitle(slug: string): string {
 
 export function docDescription(slug: string): string {
   return reactDocs[slug]?.description ?? metaBySlug.get(slug)?.meta.description ?? "";
+}
+
+/** The share card headline: the page's `share` front matter, else its title. */
+export function docShare(slug: string): string {
+  return reactDocs[slug]?.share ?? metaBySlug.get(slug)?.meta.share ?? docTitle(slug);
+}
+
+/** The screenshots a page shows, in order; the first one goes on its share card. */
+export function docShots(slug: string): string[] {
+  return metaBySlug.get(slug)?.shots ?? [];
 }
 
 /** The nav, minus pages that don't exist yet. */

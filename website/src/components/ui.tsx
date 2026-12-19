@@ -260,6 +260,8 @@ export function SiteFooter() {
         ["Introduction", "/docs/introduction"],
         ["Container details", "/docs/container-details"],
         ["Keyboard shortcuts", "/docs/keyboard-shortcuts"],
+        ["llms.txt", `${BASE}llms.txt`],
+        ["All docs as one file", `${BASE}llms-full.txt`],
       ],
     ],
     [
@@ -292,7 +294,7 @@ export function SiteFooter() {
             <h2>{title}</h2>
             <ul>
               {links.map(([label, href]) => (
-                <li key={label}>{href.startsWith("/") ? <Link to={href}>{label}</Link> : <a href={href}>{label}</a>}</li>
+                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href}>{label}</a>}</li>
               ))}
             </ul>
           </nav>

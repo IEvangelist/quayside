@@ -2490,3 +2490,174 @@ html:has(.lightbox[open]) {
 .engine-card[data-selected] {
   box-shadow: 0 0 0 var(--hairline) var(--accent), inset 0 1px 0 var(--sheen), 0 1px 2px rgb(0 0 0 / 0.3);
 }
+/* ───────────── Scrollbars ─────────────
+   The thumb is the brand's two inks; the gutter is the page surface 20% lighter in dark and 20%
+   darker in light, fading into the page at both ends. No arrow buttons. */
+
+:root {
+  --sb-size: 12px;
+  --sb-track: light-dark(color-mix(in oklab, var(--surface-0), black 20%), color-mix(in oklab, var(--surface-0), white 20%));
+}
+
+::-webkit-scrollbar {
+  width: var(--sb-size);
+  height: var(--sb-size);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track:vertical {
+  background: linear-gradient(to bottom, var(--surface-0), var(--sb-track) 8%, var(--sb-track) 92%, var(--surface-0));
+}
+
+::-webkit-scrollbar-track:horizontal {
+  background: linear-gradient(to right, var(--surface-0), var(--sb-track) 8%, var(--sb-track) 92%, var(--surface-0));
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--r-pill);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+  background-image: linear-gradient(to bottom, var(--accent), var(--accent-2));
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+  background-image: linear-gradient(to right, var(--accent), var(--accent-2));
+}
+
+::-webkit-scrollbar-thumb:hover {
+  border-width: 2px;
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--sb-track);
+}
+
+/* Browsers without the WebKit pseudo-elements (Firefox) take the closest standard colors. Chromium
+   ignores the pseudo-elements once scrollbar-color is set, so it only applies here. */
+@supports not selector(::-webkit-scrollbar) {
+  :root {
+    scrollbar-color: var(--accent) var(--sb-track);
+  }
+}
+/* ───────────── Page actions ───────────── */
+
+.doc-header {
+  position: relative;
+}
+
+.page-actions {
+  display: flex;
+  float: right;
+  margin: var(--s1) 0 var(--s4) var(--s4);
+}
+
+.page-actions .page-copy {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.page-actions .page-more {
+  width: 2rem;
+  padding: 0;
+  margin-left: calc(-1 * var(--hairline));
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.page-actions .page-more[data-pressed],
+.page-actions .page-more[aria-expanded="true"] {
+  background: var(--surface-pressed);
+}
+
+.page-actions .page-more[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.page-menu-popover {
+  min-width: 17rem;
+  padding: var(--s1);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-float);
+}
+
+.page-menu-popover[data-entering] {
+  animation: menu-in var(--dur-2) var(--ease-out);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.page-menu {
+  outline: none;
+}
+
+.page-menu-head {
+  padding: var(--s2) var(--s3) var(--s1);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.page-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2-5);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
+  color: var(--ink);
+  font-size: var(--type-small);
+  outline: none;
+  cursor: pointer;
+}
+
+.page-menu-item > svg:first-child {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.page-menu-item small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.page-menu-item[data-focused] {
+  background: var(--surface-hover);
+}
+
+.page-menu-item[data-focused] > svg:first-child {
+  color: var(--accent);
+}
+
+.page-menu-ext {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+
+.page-menu-sep {
+  height: var(--hairline);
+  margin: var(--s1) var(--s2);
+  background: var(--line);
+}
+
+@media (max-width: 40rem) {
+  .page-actions {
+    float: none;
+    margin: 0 0 var(--s4);
+  }
+}

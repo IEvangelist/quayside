@@ -31,9 +31,19 @@ npm run site:shots -- --only containers  # just some
 
 Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. Without them the site falls back to the images in `docs/images/` where one exists. `npm run demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
 
+## Sharing and Markdown
+
+`site:build` also writes, for every page:
+
+- A 1200x630 share card at `og/<page>.png`, drawn by `website/scripts/og.mjs` with the page's headline, description and first screenshot (the landing, introduction, compatibility, shortcuts and release notes pages have their own layouts). The page's `og:title` comes from a `share` line in its front matter, falling back to its title.
+- OpenGraph, Twitter and JSON-LD metadata (`website/src/entry-server.tsx`).
+- A Markdown copy at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
+
+To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `npm run site:preview`, and open a page in an OpenGraph previewer.
+
 ## Writing a page
 
-Docs are Markdown in `website/content/docs/`, with a `title` and `description` in the front matter. Add the slug to `website/src/nav.ts` to put it in the sidebar; pages without a file are left out. Each of these goes on its own line:
+Docs are Markdown in `website/content/docs/`, with a `title`, `description` and `share` headline in the front matter. Links to docs pages that aren't written yet render as plain text until the page exists. Add the slug to `website/src/nav.ts` to put it in the sidebar; pages without a file are left out. Each of these goes on its own line:
 
 - `::shot <id> | caption` shows a screenshot from `website/shots.json`, in the reader's theme, click to zoom.
 - `::engines <workflow>` shows that workflow's support on each engine, from `docs/compatibility.md`. The build fails if nothing matches.

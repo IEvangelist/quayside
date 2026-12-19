@@ -1,6 +1,7 @@
 ---
 title: Introduction
-description: Quayside runs containers on Windows on top of WSL Containers, Docker Engine or Podman.
+share: Containers on Windows, with the engine you already have
+description: Quayside runs containers on Windows on top of WSL Containers, Docker Engine or Podman, without Docker Desktop, an account or telemetry.
 ---
 
 Quayside is a Windows desktop app for running containers. It works with an engine you already have (WSL Containers, Docker Engine or Podman) and shows what's running, its logs, a shell and its files in one window. It doesn't need Docker Desktop or an account, and it sends no telemetry.

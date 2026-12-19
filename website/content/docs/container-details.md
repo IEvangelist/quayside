@@ -1,5 +1,6 @@
 ---
 title: Container details
+share: Logs, a shell, files and live stats for every container
 description: One page per container, with its logs, a shell, its files, networks, mounts, live usage and raw inspect output.
 ---
 
