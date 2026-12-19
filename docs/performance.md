@@ -72,7 +72,7 @@ What each release is held to. The bundle budget fails CI; the others are re-meas
 | Measure | Budget | Now |
 |---|---|---|
 | Idle CLI/min, any page, window visible | 16 | 4 to 16 |
-| Idle CLI/min, window hidden or in the tray | 2 | not yet measured |
+| Idle CLI/min, window hidden or in the tray | 2 | 0 |
 | Idle CPU %, any page | 3 | 0.4 to 2.9 |
 | First data after launch | 1.5 s | 1.2 s |
 | Startup JavaScript | 900 KB | 868 KB, checked in CI by `scripts/check-bundle.mjs` |
