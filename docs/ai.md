@@ -43,18 +43,23 @@ A new Settings section, **AI**:
 - Preview requests before sending (on by default).
 - MCP server: off by default; when on, shows the command to add Quayside to an agent, and which tools need confirmation.
 
-## Decisions to make
+## Decisions
 
-Each has a recommendation; none is final until agreed.
+Agreed on 2026-12-18.
 
-| Question | Options | Recommended | Why |
-|---|---|---|---|
-| How GitHub Copilot connects | MCP only, or also a provider in the app (Copilot SDK with your GitHub sign-in) | Also a provider in the app | Most people using Quayside already have Copilot, so in-app assists work with no setup. MCP stays available either way. |
-| What the first MCP server can do | Read-only, or read plus actions | Read plus actions, each confirmed in Quayside itself | The confirmation is the safety net; an agent that can see but not act is half as useful. |
-| First in-app assists | Explain This Failure, Explain on error log entries, Why? on a trace, Suggest a Fix for preflight | Explain This Failure and Explain on log entries | Broadest reach, one shared design: the error, its context and recent lines in; a plain explanation and a likely fix out. |
-| Other providers | OpenAI-compatible endpoint, local model | Both | One client serves both; a local model means nothing leaves the machine. |
+- **Principles:** as above.
+- **GitHub Copilot** is both an MCP client of Quayside and a provider inside the app, signed in with GitHub.
+- **The MCP server** offers read resources and actions; every action that changes something is confirmed in Quayside itself.
+- **Assists:** all four (Explain This Failure, Explain on error log entries, Why? on traces, Suggest a Fix on preflight findings).
+- **Providers:** GitHub Copilot, any OpenAI-compatible endpoint (including Azure OpenAI and Microsoft Foundry), and local models (Foundry Local, Ollama).
 
-## Order of work, once agreed
+## How it's built
+
+- **One client for every provider:** the Copilot SDK's Rust crate (`copilot-sdk`) runs the agent runtime inside Quayside. GitHub Copilot uses the user's GitHub sign-in; every other provider is the SDK's bring-your-own-key mode with `github.capi.enabled: false`, so nothing goes to GitHub when you pick another provider.
+- **Assists are narrow sessions:** a system prompt per assist, the facts Quayside already computed as context, and no tools that change anything.
+- **The MCP server** is the official Rust SDK (`rmcp`). `quayside mcp` speaks stdio and relays to the running app over a per-user named pipe, so agents configure it like any local MCP server and no network port opens.
+
+## Order of work
 
 1. Settings › AI with Off as the default, the provider picker, request preview and redaction (shared with the Diagnostics call log masking).
 2. Explain This Failure on failed jobs, then Explain on error log entries.
