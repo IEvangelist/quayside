@@ -630,7 +630,7 @@ html:has(.lightbox[open]) {
 }
 
 /* ───────────── Landing: hero ─────────────
-   A lit field in the brand's own two inks, over corrugated ribs taken from the mark's container.
+   A lit field in the brand's own two inks, over a faint dot grid and grain.
    The screenshot runs the full width and fades out at both edges and into the next section. */
 
 .hero {
@@ -659,11 +659,10 @@ html:has(.lightbox[open]) {
   pointer-events: none;
 }
 
-/* Corrugation: the ribs of the container in the mark, as faint vertical steel. */
+/* A faint dot grid, like a quay's survey plan: texture without a direction to strain against. */
 .hero-field::before {
-  background: repeating-linear-gradient(to right, var(--rib) 0 var(--hairline), transparent var(--hairline) 22px, var(--rib-shade) 22px 23px, transparent 23px 44px);
-  mask-image: radial-gradient(70% 60% at 50% 30%, var(--mask-solid), transparent 75%);
-  opacity: var(--opacity-quiet);
+  background: radial-gradient(circle at center, var(--dot) 1px, transparent 1.5px) 0 0 / 28px 28px;
+  mask-image: radial-gradient(75% 65% at 50% 32%, var(--mask-solid), transparent 78%);
 }
 
 .hero-field::after {
@@ -676,8 +675,7 @@ html:has(.lightbox[open]) {
   --hero-ink-1: light-dark(oklch(0.86 0.09 350 / 0.55), oklch(0.45 0.14 350 / 0.42));
   --hero-ink-2: light-dark(oklch(0.9 0.07 195 / 0.6), oklch(0.5 0.09 195 / 0.3));
   --hero-ink-3: light-dark(oklch(0.93 0.04 320 / 0.5), oklch(0.35 0.08 330 / 0.3));
-  --rib: light-dark(rgb(16 24 32 / 0.07), rgb(255 255 255 / 0.05));
-  --rib-shade: light-dark(rgb(255 255 255 / 0.7), rgb(0 0 0 / 0.35));
+  --dot: light-dark(rgb(16 24 32 / 0.13), rgb(255 255 255 / 0.09));
 }
 
 .hero-copy {
@@ -787,7 +785,7 @@ html:has(.lightbox[open]) {
   position: absolute;
   inset: 0;
   z-index: var(--z-under);
-  background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 22px, rgb(0 0 0 / 0.3) 22px 23px, transparent 23px 44px);
+  background: radial-gradient(circle at center, rgb(255 255 255 / 0.08) 1px, transparent 1.5px) 0 0 / 28px 28px;
   mask-image: linear-gradient(to bottom, var(--mask-solid), transparent 80%);
   pointer-events: none;
 }

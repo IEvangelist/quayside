@@ -225,6 +225,56 @@ function buildProgress(args: Args) {
 
 const noop = () => null;
 
+let mcpEnabled = true;
+
+// AI assists (Settings > AI): GitHub Copilot, signed in, with the runtime installed.
+let aiSettings = {
+  provider: "copilot",
+  preview: true,
+  copilotModel: "",
+  githubAuth: "automatic",
+  endpoint: "",
+  endpointModel: "",
+  wireApi: "responses",
+  localPreset: "ollama",
+  localEndpoint: "",
+  localModel: "",
+};
+
+function aiView() {
+  return {
+    settings: aiSettings,
+    hasProviderKey: false,
+    hasGithubToken: false,
+    credentialStore: true,
+    runtime: { installed: true, version: "0.9.2", sdkVersion: "0.9.2", source: "quayside", downloadBytes: null, supported: true },
+    ready: aiSettings.provider === "off" ? null : "GitHub Copilot · Auto",
+  };
+}
+
+function mcpStatus() {
+  const tool = (name: string, title: string, effect: "read" | "change" | "destroy") => ({ name, title, effect });
+  return {
+    enabled: mcpEnabled,
+    listening: mcpEnabled,
+    error: null,
+    clients: mcpEnabled ? [{ id: 1, name: "Visual Studio Code", connectedMs: Date.now() - 42 * 60_000 }] : [],
+    command: "C:\\Users\\dev\\AppData\\Local\\Quayside\\quayside.exe",
+    address: mcpEnabled ? "\\\\.\\pipe\\quayside-mcp" : null,
+    tools: [
+      tool("list_containers", "List Containers", "read"),
+      tool("list_images", "List Images", "read"),
+      tool("get_logs", "Get Logs", "read"),
+      tool("list_apps", "List Apps", "read"),
+      tool("get_scan_report", "Get Scan Report", "read"),
+      tool("start_container", "Start Container", "change"),
+      tool("stop_container", "Stop Container", "change"),
+      tool("pull_image", "Pull Image", "change"),
+      tool("remove_container", "Remove Container", "destroy"),
+    ],
+  };
+}
+
 export const handlers: Record<string, Handler> = {
   // Engines
   engines_bootstrap: () => ({ engines, active: activeKind ? ({ kind: activeKind, generation } satisfies ActiveEngine) : null }),
@@ -344,6 +394,39 @@ export const handlers: Record<string, Handler> = {
     terminals.delete(a.sessionId);
     return null;
   },
+
+  // MCP server (Settings > AI): on, with one agent connected and nothing waiting for approval.
+  mcp_status: () => mcpStatus(),
+  mcp_set_enabled: (a) => {
+    mcpEnabled = Boolean(a.enabled);
+    return mcpStatus();
+  },
+  mcp_prompts: () => [],
+  mcp_respond: noop,
+
+  ai_settings: () => aiView(),
+  ai_settings_save: (a) => {
+    aiSettings = { ...aiSettings, ...(a.settings as typeof aiSettings) };
+    return aiView();
+  },
+  ai_secret_save: () => aiView(),
+  ai_secret_forget: () => aiView(),
+  ai_runtime_install: () => aiView(),
+  ai_runtime_remove: () => aiView(),
+  ai_copilot_status: () => ({ signedIn: true, login: "octocat", source: "GitHub CLI", message: null }),
+  ai_models: () => [
+    { id: "", name: "Auto" },
+    { id: "gpt-5", name: "GPT-5" },
+    { id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5" },
+  ],
+  ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
+  ai_local_detect: () => null,
+  // The docs don't capture an assist in flight; answer plainly if one is asked for.
+  ai_assist_prepare: () => {
+    throw { code: "aiUnavailable", message: "AI assists aren't part of the demo." };
+  },
+  ai_assist_run: noop,
+  ai_fix_apply: noop,
 
   // Files
   container_files: (a) => {
