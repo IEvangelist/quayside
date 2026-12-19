@@ -537,6 +537,27 @@
 [data-sev="low"] { --sev: light-dark(#0b6bcb, #6cb6ff); --sev-bg: light-dark(#e6f1ff, #13304f); }
 [data-sev="unknown"] { --sev: var(--ink-2); --sev-bg: var(--surface-hover); }
 
+/* ANSI colors in logs: the 16 standard colors, each 4.5:1 or better on every palette's log surface
+   in its theme. "Black" and "white" become readable grays so they never vanish into the surface. */
+:root {
+  --ansi-0: light-dark(#24292f, #9aa4ae);
+  --ansi-1: light-dark(#c4262e, #ff7b72);
+  --ansi-2: light-dark(#1a7f37, #56d364);
+  --ansi-3: light-dark(#8a6100, #e3b341);
+  --ansi-4: light-dark(#0a5fc2, #6cb6ff);
+  --ansi-5: light-dark(#8a3fbf, #d2a8ff);
+  --ansi-6: light-dark(#0b6f80, #56d4dd);
+  --ansi-7: light-dark(#5c6670, #c9d1d9);
+  --ansi-8: light-dark(#57606a, #8b949e);
+  --ansi-9: light-dark(#a40e26, #ffa198);
+  --ansi-10: light-dark(#116329, #7ee787);
+  --ansi-11: light-dark(#6f4a00, #f2cc60);
+  --ansi-12: light-dark(#0550ae, #a5d6ff);
+  --ansi-13: light-dark(#6e40c9, #e2c5ff);
+  --ansi-14: light-dark(#0a5c66, #87e4ec);
+  --ansi-15: light-dark(#32383f, #f0f6fc);
+}
+
 :root[data-motion="reduced"] {
   --dur-1: 0ms;
   --dur-2: 0ms;

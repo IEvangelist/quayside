@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { focusManager } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 import { useEffect } from "react";
@@ -34,6 +35,17 @@ export function useTrayBridge() {
     const text = !activeInfo ? "No engine selected" : `${activeInfo.displayName} · ${restarting ? "Restarting…" : engineLamp(activeInfo.state, connected).label}`;
     void invoke("tray_set_status", { text });
   }, [activeInfo, connected, restarting]);
+
+  useEffect(() => {
+    // Started at sign-in straight into the tray: nothing to keep fresh until the window opens.
+    void invoke<boolean>("launched_minimized").then((minimized) => minimized && focusManager.setFocused(false));
+    // While the window is in the tray or minimized nobody is looking, so polling pauses; WebView2
+    // still reports the page as visible then. Showing it again refreshes what's on screen.
+    return bindListener(
+      listen<string>("quayside://window", ({ payload }) => focusManager.setFocused(payload === "hidden" || payload === "minimized" ? false : undefined)),
+      "quayside://window",
+    );
+  }, []);
 
   useEffect(
     () =>

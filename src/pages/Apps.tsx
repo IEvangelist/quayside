@@ -1,5 +1,5 @@
 import { ServiceGraph } from "../components/Graphs";
-import { NoResults } from "../components/NoResults";
+import { Logs } from "../components/LogViewer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -21,7 +21,7 @@ import { Rocket,
   Trash,
   TriangleExclamationPoint,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -29,9 +29,10 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { CodeView } from "../components/FilePreview";
 import { ListStates } from "../components/ListStates";
+import { AppNetworkPanel } from "../components/NetDiag";
 import { containerLamp, Lamp, openPort, portUrl, Ports, type LampSpec } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
-import { api, type AppAction, type AppService, type AppSummary, type ComposeProject, type LogLine } from "../lib/api";
+import { api, type AppAction, type AppService, type AppSummary, type ComposeProject } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind } from "../lib/engine";
@@ -368,128 +369,14 @@ export function AppsPage() {
 
 // ───────────── Merged logs ─────────────
 
-type MergedLine = LogLine & { service: string; key: number };
-const MAX_MERGED = 5000;
-
-const time = (ts: string | null) => (ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "");
-
 /** Every service's log in one stream, in time order, each line tagged with its service. */
-function AppLogs({ services }: { services: AppService[] }) {
-  const engine = useActiveKind();
-  const [lines, setLines] = useState<MergedLine[]>([]);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
-  const counter = useRef(0);
-  const withContainers = services.filter((s) => s.containerId);
-  const signature = withContainers.map((s) => `${s.name}:${s.containerId}`).join(",");
-  const palette = useMemo(() => new Map(services.map((s, i) => [s.name, i % 8])), [services]);
-
-  useEffect(() => {
-    setLines([]);
-    const jobs: string[] = [];
-    for (const s of withContainers) {
-      const job = crypto.randomUUID();
-      jobs.push(job);
-      void api
-        .followLogs(engine, s.containerId!, 300, job, (batch) =>
-          setLines((prev) => {
-            const tagged = batch.map((l) => ({ ...l, service: s.name, key: counter.current++ }));
-            const next = [...prev, ...tagged];
-            // Batches from different services interleave; keep the whole stream in time order.
-            if (prev.length && tagged.length && (prev[prev.length - 1].timestamp ?? "") > (tagged[0].timestamp ?? "")) {
-              next.sort((a, b) => (a.timestamp ?? "").localeCompare(b.timestamp ?? "") || a.key - b.key);
-            }
-            return next.length > MAX_MERGED ? next.slice(-MAX_MERGED) : next;
-          }),
-        )
-        .catch(() => {});
-    }
-    return () => jobs.forEach((j) => void api.cancelJob(j));
-    // The signature captures which containers to follow.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, signature]);
-
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return lines.filter((l) => !hidden.has(l.service) && (!q || l.text.toLowerCase().includes(q)));
-  }, [lines, hidden, query]);
-
-  const ref = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [shown]);
-
-  if (withContainers.length === 0) return <EmptyState title="Nothing to show yet">Start the app, and every service's output streams here together.</EmptyState>;
-  return (
-    <div className="build-log">
-      <div className="build-log-bar">
-        <SearchFilter label="Filter the logs" value={query} onChange={setQuery} placeholder="Filter lines…" />
-        <span className="suggest-row" role="group" aria-label="Services to show">
-          {withContainers.map((s) => (
-            <AriaButton
-              key={s.name}
-              className="suggest-chip app-log-chip"
-              data-color={palette.get(s.name)}
-              aria-pressed={!hidden.has(s.name)}
-              onPress={() =>
-                setHidden((h) => {
-                  const next = new Set(h);
-                  if (next.has(s.name)) next.delete(s.name);
-                  else next.add(s.name);
-                  return next;
-                })
-              }
-            >
-              <span className="app-dot" aria-hidden="true" />
-              {s.name}
-            </AriaButton>
-          ))}
-        </span>
-        <span className="toolbar-spacer" />
-        <span className="subtle num">{pluralize(shown.length, "line")}</span>
-      </div>
-      <div
-        className="build-log-body mono"
-        ref={ref}
-        tabIndex={0}
-        aria-label="App logs"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-        }}
-      >
-        {shown.length === 0 ? (
-          query || hidden.size ? (
-            <div className="logs-no-results">
-              <NoResults
-                what="lines"
-                query={query}
-                onClear={() => {
-                  setQuery("");
-                  setHidden(new Set());
-                }}
-                clearLabel="Show Everything"
-              />
-            </div>
-          ) : (
-            <p className="app-log-empty">Waiting for output…</p>
-          )
-        ) : (
-          shown.map((l) => (
-            <div key={l.key} className="build-log-line app-log-line" data-error={l.stream === "stderr" || undefined}>
-              <span className="build-log-n">{time(l.timestamp)}</span>
-              <span className="app-log-service" data-color={palette.get(l.service)} translate="no">
-                {l.service}
-              </span>
-              <span translate="no">{l.text || " "}</span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+function AppLogs({ name, services }: { name: string; services: AppService[] }) {
+  const sources = useMemo(
+    () => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.name, state: s.state, color: i % 8 }] : [])),
+    [services],
   );
+  if (sources.length === 0) return <EmptyState title="Nothing to show yet">Start the app, and every service's output streams here together.</EmptyState>;
+  return <Logs sources={sources} label={name} initialTail={300} emptyText="Waiting for output…" />;
 }
 
 // ───────────── Detail ─────────────
@@ -741,6 +628,9 @@ export function AppDetailPage() {
             <Tab id="logs" className="tab">
               Logs
             </Tab>
+            <Tab id="network" className="tab">
+              Network
+            </Tab>
             {p && (
               <Tab id="file" className="tab">
                 Compose File
@@ -756,7 +646,10 @@ export function AppDetailPage() {
           <ServicesTable app={app} project={p} />
         </TabPanel>
         <TabPanel id="logs" className="tab-panel">
-          <AppLogs services={app.services} />
+          <AppLogs name={app.name} services={app.services} />
+        </TabPanel>
+        <TabPanel id="network" className="tab-panel">
+          <AppNetworkPanel name={app.name} />
         </TabPanel>
         {p && (
           <TabPanel id="file" className="tab-panel">

@@ -61,11 +61,15 @@ export function contextShortcuts(pathname: string, search: string): ShortcutGrou
   };
   const groups: ShortcutGroup[] = [];
   if (["containers", "images", "volumes", "networks"].includes(section ?? "")) groups.push(id ? detail : list);
-  if (section === "containers" && id && tab === "logs")
+  if ((section === "containers" || section === "apps") && id && tab === "logs")
     groups.push({
       title: "Logs",
       items: [
         { label: "Search the logs", keys: ["Ctrl", "F"] },
+        { label: "Move between lines", keys: ["↑", "↓"] },
+        { label: "Next error", keys: ["F8"] },
+        { label: "Previous error", keys: ["Shift", "F8"] },
+        { label: "Show or hide a line's details", keys: ["Enter"] },
         { label: "Copy a line or the logs", keys: ["Shift", "F10"] },
       ],
     });

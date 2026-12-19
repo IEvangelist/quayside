@@ -4,7 +4,7 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
 
 ## Cut a release
 
-1. Add a `## [x.y.z] - yyyy-mm-dd` section to [`CHANGELOG.md`](../CHANGELOG.md). It becomes the GitHub release notes and the "What's new" text in the update dialog, so write it for people using the app.
+1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes and the "What's new" text in the update dialog, so write it for people using the app.
 2. Set the version everywhere it's written:
    ```powershell
    node scripts/version.mjs 0.2.0

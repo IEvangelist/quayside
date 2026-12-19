@@ -40,11 +40,31 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented against docum
 | Disk usage and targeted cleanup | Yes (computed; shows the virtual disk) | Built (`system df`) | Built (`system df`) | WSLc has no `system df`: Quayside sums image sizes and `ps --size` writable layers; volume sizes aren't reported |
 | Volume browse, export, import, clone, used by | Yes | Built | Built | A short-lived helper (`busybox`/`alpine` already present, else `busybox:1.37`) mounts the volume; verified browse, clone and export, and that no helper is left behind |
 | Network details, connect and disconnect | Yes | Built | Built | Members come from container inspect on every engine; the alias flag is `--network-alias` on WSLc and `--alias` elsewhere. Verified connect with alias, IP shown, disconnect |
+| Trace a request (DNS, shared network, listening, TCP, HTTP) | Yes | Built (unverified) | Built (unverified) | A `busybox` helper joins the source with `--network container:<id>`; see [Network diagnostics](#network-diagnostics) |
+| Network findings (localhost references, port mismatches and conflicts, internal networks, duplicate aliases, nginx proxies) | Yes | Built | Built | From container, network and image inspect; nginx configs read with `exec head`, like file previews |
 | Image search in Pull (Docker Hub, Quay, Microsoft) and tags for any registry | Yes | Yes | Yes | Registry APIs, the same for every engine: Hub search, Quay v1 search, MCR catalog (cached, matched locally); tags via Hub/Quay/MCR APIs or OCI `tags/list` with an anonymous token (GHCR, ECR, others). GHCR has no search API, so `ghcr.io/<owner>/` lists that owner's packages through GitHub's REST API with the GitHub CLI's token (needs `read:packages`; Quayside stores no token) |
 | Diagnostics: call log, latency, health checks, log files | Yes | Yes | Yes | Every engine command, stream and registry request is timed and recorded with secrets masked; daily JSONL files in Quayside's log folder, last 7 days kept |
 | Tray icon, close to tray, start at sign-in | Yes | Yes | Yes | Tauri tray with engine status and quick actions; autostart through the OS (Windows Run key, macOS launch agent, Linux autostart entry) launching to the tray; verified on Windows |
 | Troubleshooting: diagnostics bundle, clear logs, reset Quayside | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Quayside's own settings |
 | Compose up and down, Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
+
+## Network diagnostics
+
+Traces run every probe from a short-lived helper (`quayside-helper-trace-*`, `busybox:1.37`, or `alpine` when that's already present) that joins the source container's network namespace, so they work for any image, distroless included. The helper runs `sleep 120` with `--rm` and is removed with `remove --force` (`rm --force` on Docker and Podman) when the trace ends, fails or is cancelled; the sleep and `--rm` clean it up even if Quayside can't. A second one-shot helper joins the target's namespace to list listening sockets. Values reach the probe scripts only as positional arguments (`sh -c '<script>' sh <host> <port>`), never interpolated, and every operand is checked so it can't start with `-`.
+
+Verified on WSL Containers 3.1.0 with the storefront demo:
+
+| Probe | Command (in the source's namespace unless noted) | Result on WSLc |
+|---|---|---|
+| Join a namespace | `wslc run -d --rm --name quayside-helper-x --network container:storefront-api-1 busybox:1.37 sleep 120` | Works; `run --rm` ≈ 210 ms, `exec` ≈ 105 ms |
+| DNS server | `cat /etc/resolv.conf` | `nameserver 127.0.0.11`, `options ndots:0`, plus the host's search domains. On the default `bridge` network: the host's resolver (`192.168.0.1` here), and container names don't resolve |
+| Resolve a service | `nslookup db. 127.0.0.11` | `Address: 172.21.0.2`. The trailing dot skips search domains; without it BusyBox tries every one and exits 1. An unknown name returns no records with exit code 0, so Quayside reads the answers rather than the exit code |
+| Listening sockets (target's namespace) | `wslc run --rm --network container:<target> busybox:1.37 netstat -tln` | `:::8080` for the API; `127.0.0.1:9000` for a server bound to loopback. The engine's DNS listener (`127.0.0.11:<port>`) is ignored |
+| TCP connect | `nc -z -w 4 <ip> <port>` | Exit 0 when open, 1 otherwise, with no message; Quayside tells refused (instant) from timed out (the full wait) by timing it with `/proc/uptime` (10 ms resolution; `date +%N` isn't supported) |
+| HTTP | `wget -S --spider -T 8 http://web:80/` | Status line and headers (`HTTP/1.1 200 OK`, `Server: nginx/1.29.8`); errors read `Connection refused`, `download timed out` or `server returned error: HTTP/1.1 404 Not Found`. HTTPS works, but BusyBox doesn't check certificates |
+| `alpine:3.20` as the helper | Same commands | Same results |
+
+Docker Engine follows the same design per its documentation: user-defined networks answer container names at `127.0.0.11`, and the default `bridge` network doesn't. Podman answers names with aardvark-dns at each network's gateway (the `nameserver` in the container's `/etc/resolv.conf`), and its default `podman` network has DNS turned off; Quayside reads `dns_enabled` from `podman network inspect` and suggests the gateway as nginx's `resolver`. Both are unverified, and traces say so on those engines.
 
 ## WSL Containers SDK
 

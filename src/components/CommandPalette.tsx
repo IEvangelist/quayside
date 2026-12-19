@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
@@ -53,6 +53,7 @@ export function CommandPalette() {
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
+      ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines

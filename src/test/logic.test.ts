@@ -1,12 +1,11 @@
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mergeLogLines } from "../components/LogViewer";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
-import type { LogLine, PullProgress } from "../lib/api";
+import type { PullProgress } from "../lib/api";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
@@ -21,22 +20,6 @@ import { validateReference } from "../lib/ui";
 import { readJson, readString, writeJson, writeString } from "../lib/storage";
 import { sanitizePreferences } from "../lib/preferences";
 import { crashReport, ErrorBoundary, type FallbackProps } from "../components/ErrorBoundary";
-
-const line = (timestamp: string, text: string, stream: LogLine["stream"] = "stdout"): LogLine => ({ timestamp, text, stream });
-
-describe("mergeLogLines", () => {
-  it("restores write order across stdout and stderr batches, even with uneven fractional seconds", () => {
-    const stdout = [line("2026-12-17T04:09:20.5Z", "a"), line("2026-12-17T04:09:21.25Z", "c")];
-    const stderr = [line("2026-12-17T04:09:20.75Z", "b", "stderr")];
-    const merged = mergeLogLines(mergeLogLines([], stdout, 100), stderr, 100);
-    expect(merged.map((l) => l.text)).toEqual(["a", "b", "c"]);
-  });
-
-  it("caps the buffer at the newest lines", () => {
-    const batch = Array.from({ length: 5 }, (_, i) => line(`2026-12-17T04:09:2${i}Z`, String(i)));
-    expect(mergeLogLines([], batch, 3).map((l) => l.text)).toEqual(["2", "3", "4"]);
-  });
-});
 
 describe("pull progress", () => {
   const progress = (phases: PullProgress["layers"][number]["phase"][]): PullProgress => ({

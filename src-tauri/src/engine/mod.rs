@@ -6,6 +6,7 @@ mod docker;
 pub mod error;
 pub mod files;
 pub mod images;
+pub mod logs;
 pub mod model;
 pub mod networks;
 pub mod parse;

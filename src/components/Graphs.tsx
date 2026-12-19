@@ -16,6 +16,7 @@ import {
   Network as NetworkIcon,
   Plus,
   RotateCw,
+  Route,
   Scan,
   ScrollText,
   SquareTerminal,
@@ -370,6 +371,7 @@ function useContainerNodeMenu() {
       { id: "open", label: "Open Container", icon: Box, disabled: !created },
       { id: "logs", label: "View Logs", icon: ScrollText, disabled: !created },
       { id: "terminal", label: "Open Terminal", icon: SquareTerminal, disabled: !running, hint: created && !running ? "Not running" : undefined },
+      { id: "trace", label: "Trace a Request…", icon: Route, disabled: !running, hint: created && !running ? "Not running" : undefined },
       ...(url ? [{ id: "browser", label: "Open in Browser", icon: ExternalLink, hint: url.replace(/^https?:\/\//, "") }] : []),
       active
         ? { id: "stop", label: "Stop", icon: StopIcon, separatorBefore: true }
@@ -388,6 +390,7 @@ function useContainerNodeMenu() {
         if (id === "open" && href) navigate(href);
         else if (id === "logs" && href) navigate(`${href}?tab=logs`);
         else if (id === "terminal" && href) navigate(`${href}?tab=terminal`);
+        else if (id === "trace" && href) navigate(`${href}?tab=network`);
         else if (id === "browser" && url) openPort(url);
         else if ((id === "start" || id === "stop" || id === "restart") && t.id) action.mutate({ id: t.id, name: t.name, action: id });
         else if (id === "pin") onPin();

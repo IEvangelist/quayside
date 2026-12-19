@@ -7,7 +7,7 @@ use crate::{
         self, ContainerAction, ObjectType, PruneTarget, RunSpec,
         error::{EngineError, EngineResult},
         model::*,
-        parse::{apply_pull_line, split_log_timestamp, strip_ansi},
+        parse::{apply_pull_line, strip_ansi},
     },
     state::{ActiveEngine, AppState, choose_engine},
     streams::{Signal, stream_lines},
@@ -250,20 +250,28 @@ pub async fn logs_follow(
     let args = backend.args_logs(&id, tail)?;
     let token = state.start_job(&job_id)?;
     let mut batch: Vec<LogLine> = Vec::new();
+    // Each pipe keeps its own reading state, so a stack trace only ever joins an entry from its own stream.
+    let mut streams = [engine::logs::LogStream::default(), engine::logs::LogStream::default()];
     let result = stream_lines(&backend.exe, &args, token, |signal| match signal {
         Signal::Line { stderr, text } => {
-            let (timestamp, text) = split_log_timestamp(&strip_ansi(&text));
-            batch.push(LogLine { stream: if stderr { "stderr" } else { "stdout" }, timestamp, text });
+            streams[usize::from(stderr)].push(if stderr { "stderr" } else { "stdout" }, &text, &mut batch);
             if batch.len() >= LOG_BATCH {
                 let _ = on_lines.send(std::mem::take(&mut batch));
             }
         }
-        Signal::Tick if !batch.is_empty() => {
-            let _ = on_lines.send(std::mem::take(&mut batch));
+        Signal::Tick => {
+            streams.iter_mut().for_each(|s| s.tick(&mut batch));
+            if !batch.is_empty() {
+                let _ = on_lines.send(std::mem::take(&mut batch));
+            }
         }
         _ => {}
     })
     .await;
+    streams.iter_mut().for_each(|s| s.finish(&mut batch));
+    if !batch.is_empty() {
+        let _ = on_lines.send(batch);
+    }
     state.finish_job(&job_id);
     match result {
         Err(EngineError::Cancelled) => Ok(()),

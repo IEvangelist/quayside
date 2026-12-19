@@ -240,10 +240,4 @@ pub struct PullProgress {
     pub message: Option<String>,
 }
 
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct LogLine {
-    pub stream: &'static str,
-    pub timestamp: Option<String>,
-    pub text: String,
-}
+pub use super::logs::LogLine;

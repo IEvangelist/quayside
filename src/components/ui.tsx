@@ -309,14 +309,14 @@ export function Banner({
   children,
   actions,
 }: {
-  tone: "warn" | "danger" | "info";
+  tone: "warn" | "danger" | "info" | "ok";
   icon: LucideIcon;
   title: string;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="banner" data-tone={tone} role={tone === "info" ? "status" : "alert"}>
+    <div className="banner" data-tone={tone} role={tone === "info" || tone === "ok" ? "status" : "alert"}>
       <Icon className="banner-icon" size={18} aria-hidden="true" />
       <div className="banner-body">
         <p className="banner-title">{title}</p>

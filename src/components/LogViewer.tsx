@@ -1,17 +1,50 @@
-import { NoResults } from "./NoResults";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Clock, Copy, Eraser, WrapText } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Switch, ToggleButton } from "react-aria-components";
-import { api, type ContainerState, type LogLine } from "../lib/api";
+import {
+  ArrowDown,
+  Braces,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  CircleDashed,
+  CircleDotDashed,
+  CircleX,
+  Clock,
+  Copy,
+  Eraser,
+  Info,
+  OctagonX,
+  TriangleExclamationPoint,
+  WrapText,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Button as AriaButton, Switch, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { api, type ContainerState, type LogLevel, type LogStyle } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
 import { formatCount } from "../lib/format";
+import {
+  ansiProps,
+  capEntries,
+  entryJson,
+  entryText,
+  formatSummary,
+  isExpandable,
+  isStructured,
+  LEVEL_FILTERS,
+  mergeEntries,
+  nextError,
+  segments,
+  viewEntries,
+  type LevelFilter,
+  type LogEntry,
+} from "../lib/logs";
 import { usePreferences } from "../lib/preferences";
-import { Button, SearchFilter } from "./ui";
-
-const INITIAL_TAIL = 1_000;
+import { NoResults } from "./NoResults";
+import { Lamp, type LampSpec, type Tone } from "./status";
+import { Button, ButtonGroup, IconButton, SearchFilter } from "./ui";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false });
 
@@ -21,51 +54,168 @@ function formatLogTime(ts: string | null) {
   return Number.isNaN(d.getTime()) ? ts : timeFormat.format(d);
 }
 
+/** Levels in the one status vocabulary: a lamp shape, its signal color and the word. */
+const LEVEL_LAMPS: Record<LogLevel, LampSpec> = {
+  fatal: { tone: "danger", label: "Fatal", icon: OctagonX },
+  error: { tone: "danger", label: "Error", icon: CircleX },
+  warn: { tone: "warn", label: "Warning", icon: TriangleExclamationPoint },
+  info: { tone: "info", label: "Info", icon: Info },
+  debug: { tone: "idle", label: "Debug", icon: CircleDashed },
+  trace: { tone: "idle", label: "Trace", icon: CircleDotDashed },
+};
+
+const FILTER_INFO: Record<LevelFilter, { label: string; tone: Tone; icon: LucideIcon }> = {
+  errors: { label: "Errors", tone: "danger", icon: CircleX },
+  warnings: { label: "Warnings", tone: "warn", icon: TriangleExclamationPoint },
+  info: { label: "Info", tone: "info", icon: Info },
+  debug: { label: "Debug", tone: "idle", icon: CircleDashed },
+};
+
+const NO_LEVELS: ReadonlySet<LevelFilter> = new Set();
+const NO_SOURCES: ReadonlySet<string> = new Set();
+
 type StreamState = "connecting" | "live" | "ended" | "error";
 
-/** Sortable key for RFC 3339 timestamps whose fractional seconds vary in length. */
-function timeKey(ts: string | null): string {
-  if (!ts) return "";
-  const fraction = /\.(\d+)/.exec(ts)?.[1] ?? "";
-  return `${ts.slice(0, 19)}.${fraction.padEnd(9, "0")}`;
+interface SourceStatus {
+  state: StreamState;
+  error?: string;
 }
 
-/**
- * stdout and stderr arrive on separate pipes, so a batch can interleave out of order.
- * Re-sort only the recent window by the engine's timestamps; older lines are already settled.
- */
-export function mergeLogLines(existing: LogLine[], batch: LogLine[], max: number): LogLine[] {
-  const merged = existing.concat(batch);
-  const window = Math.min(merged.length, batch.length + 2_000);
-  const settled = merged.slice(0, merged.length - window);
-  const recent = merged.slice(merged.length - window).sort((a, b) => {
-    const x = timeKey(a.timestamp);
-    const y = timeKey(b.timestamp);
-    return x < y ? -1 : x > y ? 1 : 0;
-  });
-  const out = settled.concat(recent);
-  return out.length > max ? out.slice(out.length - max) : out;
+/** A container whose logs to follow. Several make a merged view, each tagged with its name. */
+export interface LogSource {
+  id: string;
+  name: string;
+  state: ContainerState | null;
+  /** One of the eight service colors. */
+  color?: number;
 }
 
-function Highlight({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const lower = text.toLowerCase();
-  const q = query.toLowerCase();
-  const parts: React.ReactNode[] = [];
-  let from = 0;
-  let index = lower.indexOf(q);
-  while (index !== -1 && parts.length < 50) {
-    parts.push(text.slice(from, index));
-    parts.push(
-      <mark key={index} className="log-match">
-        {text.slice(index, index + q.length)}
-      </mark>,
-    );
-    from = index + q.length;
-    index = lower.indexOf(q, from);
-  }
-  parts.push(text.slice(from));
-  return <>{parts}</>;
+const isRunning = (state: ContainerState | null) => state === "running" || state === "restarting";
+
+/** Follows every source's logs into one time-ordered list of entries, capped at `maxLines`. */
+function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number) {
+  const engine = useActiveKind();
+  const [entries, setEntries] = useState<LogEntry[]>([]);
+  const [trimmed, setTrimmed] = useState(0);
+  const [status, setStatus] = useState<Record<string, SourceStatus>>({});
+  const buffer = useRef<LogEntry[]>([]);
+  const trimmedRef = useRef(0);
+  const ids = useRef(0);
+  const maxRef = useRef(maxLines);
+  maxRef.current = maxLines;
+  const stops = useRef(new Map<string, () => void>());
+  const frame = useRef(0);
+
+  // Batches from several sources land in the same frame; render them once.
+  const publish = useCallback(() => {
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      setEntries(buffer.current);
+      setTrimmed(trimmedRef.current);
+    });
+  }, []);
+
+  const setSource = useCallback(
+    (id: string, next: SourceStatus) => setStatus((s) => (s[id]?.state === next.state && s[id]?.error === next.error ? s : { ...s, [id]: next })),
+    [],
+  );
+
+  const start = useCallback(
+    (id: string, tail: number) => {
+      stops.current.get(id)?.();
+      const jobId = crypto.randomUUID();
+      let disposed = false;
+      let live = false;
+      const goLive = () => {
+        if (live) return;
+        live = true;
+        setSource(id, { state: "live" });
+      };
+      setSource(id, { state: "connecting" });
+      // Streams only deliver batches when there's output, so a quiet container would look stuck.
+      const settle = window.setTimeout(() => !disposed && goLive(), 1500);
+      api
+        .followLogs(engine, id, tail, jobId, (batch) => {
+          if (disposed) return;
+          goLive();
+          const merged = mergeEntries(buffer.current, batch, id, maxRef.current, () => ++ids.current);
+          buffer.current = merged.entries;
+          trimmedRef.current += merged.trimmed;
+          publish();
+        })
+        .then(() => !disposed && setSource(id, { state: "ended" }))
+        .catch((e: { message: string }) => !disposed && setSource(id, { state: "error", error: e.message }));
+      stops.current.set(id, () => {
+        disposed = true;
+        window.clearTimeout(settle);
+        void api.cancelJob(jobId);
+      });
+    },
+    [engine, publish, setSource],
+  );
+
+  const clear = useCallback(() => {
+    buffer.current = [];
+    trimmedRef.current = 0;
+    setEntries([]);
+    setTrimmed(0);
+  }, []);
+
+  const signature = sources.map((s) => s.id).join("\n");
+  useEffect(() => {
+    clear();
+    setStatus({});
+    for (const id of signature ? signature.split("\n") : []) start(id, initialTail);
+    const all = stops.current;
+    return () => {
+      for (const stop of all.values()) stop();
+      all.clear();
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
+  }, [signature, start, clear, initialTail]);
+
+  // When a stopped container starts again, pick its stream back up without repeating history.
+  useEffect(() => {
+    const timers = sources.flatMap((s) => {
+      const state = status[s.id]?.state;
+      if (!isRunning(s.state) || (state !== "ended" && state !== "error")) return [];
+      return [window.setTimeout(() => start(s.id, 0), state === "error" ? 2000 : 250)];
+    });
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [sources, status, start]);
+
+  // Lowering the cap applies to what's already on screen, not just to new lines.
+  useEffect(() => {
+    const capped = capEntries(buffer.current, maxLines);
+    if (!capped.trimmed) return;
+    buffer.current = capped.entries;
+    trimmedRef.current += capped.trimmed;
+    setEntries(capped.entries);
+    setTrimmed(trimmedRef.current);
+  }, [maxLines]);
+
+  return { entries, trimmed, status, clear };
+}
+
+/** Text with its ANSI styles, and search matches marked. */
+function Styled({ text, styles, query }: { text: string; styles?: LogStyle[]; query: string }) {
+  if (!styles?.length && !query) return <>{text}</>;
+  return (
+    <>
+      {segments(text, styles, query).map((seg, i) => {
+        const node = seg.style ? <span {...ansiProps(seg.style)}>{seg.text}</span> : seg.text;
+        return seg.match ? (
+          <mark key={i} className="log-match">
+            {node}
+          </mark>
+        ) : (
+          <Fragment key={i}>{node}</Fragment>
+        );
+      })}
+    </>
+  );
 }
 
 function InlineSwitch({ label, isSelected, onChange }: { label: string; isSelected: boolean; onChange: (v: boolean) => void }) {
@@ -79,219 +229,522 @@ function InlineSwitch({ label, isSelected, onChange }: { label: string; isSelect
   );
 }
 
+/** All, or any mix of Errors, Warnings, Info and Debug, each with how many entries it holds. */
+function LevelFilterControl({
+  levels,
+  counts,
+  onChange,
+}: {
+  levels: ReadonlySet<LevelFilter>;
+  counts: Record<LevelFilter, number>;
+  onChange: (levels: ReadonlySet<LevelFilter>) => void;
+}) {
+  return (
+    <ToggleButtonGroup
+      className="segmented log-levels"
+      aria-label="Levels to show"
+      selectionMode="multiple"
+      selectedKeys={levels.size ? [...levels] : ["all"]}
+      onSelectionChange={(keys) => {
+        const next = new Set([...keys].map(String));
+        if (next.has("all") && levels.size > 0) return onChange(NO_LEVELS);
+        next.delete("all");
+        onChange(next as Set<LevelFilter>);
+      }}
+    >
+      <ToggleButton id="all" className="segment">
+        All
+      </ToggleButton>
+      {LEVEL_FILTERS.map((level) => {
+        const info = FILTER_INFO[level];
+        return (
+          <ToggleButton key={level} id={level} className="segment">
+            <span className="lamp" data-tone={info.tone}>
+              <info.icon className="lamp-icon" size={12} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+            {info.label}
+            <span className="segment-count num">{formatCount(counts[level])}</span>
+          </ToggleButton>
+        );
+      })}
+    </ToggleButtonGroup>
+  );
+}
+
+/** An open entry: its stack trace, its fields (each value filters the view), the raw line and copy actions. */
+function LogDetail({
+  entry,
+  query,
+  onFilter,
+  onCopy,
+}: {
+  entry: LogEntry;
+  query: string;
+  onFilter: (key: string, value: string) => void;
+  onCopy: (what: "json" | "entry") => void;
+}) {
+  const { line, more } = entry;
+  const structured = isStructured(line);
+  return (
+    <div className="log-detail">
+      {more.length > 0 && (
+        <div className="log-trace">
+          {more.map((m, i) => (
+            <div key={i} className="log-trace-line" translate="no">
+              <Styled text={m.text} styles={m.styles} query={query} />
+            </div>
+          ))}
+        </div>
+      )}
+      {line.fields && line.fields.length > 0 && (
+        <dl className="log-fields">
+          {line.fields.map(([key, value], i) => (
+            <div key={i} className="log-field">
+              <dt translate="no">{key}</dt>
+              <dd>
+                <button type="button" className="log-field-value" translate="no" title={`Show only entries where ${key} is ${value}`} onClick={() => onFilter(key, value)}>
+                  <Styled text={value} query={query} />
+                </button>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {line.fieldsTruncated && <p className="log-detail-note">Some fields aren't listed. The raw line has all of them.</p>}
+      {structured && (
+        <p className="log-raw">
+          <span className="log-detail-note">Raw</span>
+          <code translate="no">
+            <Styled text={line.text} styles={line.styles} query={query} />
+          </code>
+        </p>
+      )}
+      <div className="log-detail-actions">
+        {structured && (
+          <Button size="sm" variant="quiet" icon={Braces} onPress={() => onCopy("json")}>
+            Copy as JSON
+          </Button>
+        )}
+        <Button size="sm" variant="quiet" icon={Copy} onPress={() => onCopy("entry")}>
+          {more.length ? "Copy Entry" : "Copy Line"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A container's logs: the Logs tab on a container. */
 export function LogViewer({ containerId, containerName, state }: { containerId: string; containerName: string; state: ContainerState }) {
-  const engine = useActiveKind();
+  const sources = useMemo(() => [{ id: containerId, name: containerName, state }], [containerId, containerName, state]);
+  return <Logs sources={sources} label={containerName} initialTail={1_000} emptyText="This container hasn't written any logs yet." />;
+}
+
+/**
+ * Logs that read themselves: levels, messages and fields from structured lines, ANSI colors, and
+ * stack traces folded into the entry they belong to. Follows one container, or several merged
+ * in time order (an app's services).
+ */
+export function Logs({ sources, label, initialTail, emptyText }: { sources: LogSource[]; label: string; initialTail: number; emptyText: string }) {
   const { preferences, update } = usePreferences();
   const { notify } = useActivity();
-  const [lines, setLines] = useState<LogLine[]>([]);
-  const [stream, setStream] = useState<StreamState>("connecting");
-  const [streamError, setStreamError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [follow, setFollow] = useState(true);
-  const [session, setSession] = useState(0);
-  const buffer = useRef<LogLine[]>([]);
-  /** Lines that rolled out of the window since the view started or was cleared. */
-  const [trimmed, setTrimmed] = useState(0);
   const maxLines = preferences.logMaxLines;
-  const maxRef = useRef(maxLines);
-  maxRef.current = maxLines;
+  const wrap = preferences.logWrap;
+  const showTime = preferences.logTimestamps;
+  const { entries, trimmed, status, clear } = useLogFeed(sources, initialTail, maxLines);
+  const [query, setQuery] = useState("");
+  const [levels, setLevels] = useState<ReadonlySet<LevelFilter>>(NO_LEVELS);
+  const [fieldFilters, setFieldFilters] = useState<[string, string][]>([]);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(NO_SOURCES);
+  const [follow, setFollow] = useState(true);
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const [current, setCurrent] = useState<number | null>(null);
+  const [atTop, setAtTop] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const isRunning = state === "running" || state === "restarting";
+  const multi = sources.length > 1;
+  const sourceInfo = useMemo(() => new Map(sources.map((s, i) => [s.id, { name: s.name, color: s.color ?? i % 8 }])), [sources]);
 
-  useEffect(() => {
-    const jobId = crypto.randomUUID();
-    let disposed = false;
-    setStream("connecting");
-    setStreamError(null);
-    const tail = session === 0 ? INITIAL_TAIL : 0;
-    // Streams only deliver batches when there's output, so a quiet container would look stuck.
-    const settle = window.setTimeout(() => !disposed && setStream((s) => (s === "connecting" ? "live" : s)), 1500);
-    api
-      .followLogs(engine, containerId, tail, jobId, (batch) => {
-        if (disposed) return;
-        setStream("live");
-        const before = buffer.current.length + batch.length;
-        buffer.current = mergeLogLines(buffer.current, batch, maxRef.current);
-        if (before > buffer.current.length) setTrimmed((n) => n + before - buffer.current.length);
-        setLines(buffer.current);
-      })
-      .then(() => !disposed && setStream("ended"))
-      .catch((e: { message: string }) => {
-        if (disposed) return;
-        setStream("error");
-        setStreamError(e.message);
-      });
-    return () => {
-      disposed = true;
-      window.clearTimeout(settle);
-      void api.cancelJob(jobId);
-    };
-  }, [engine, containerId, session]);
-
-  // When a stopped container starts again, pick the stream back up without duplicating history.
-  useEffect(() => {
-    if (isRunning && (stream === "ended" || stream === "error")) setSession((n) => n + 1);
-  }, [isRunning, stream]);
-
-  const filtered = useMemo(() => (query ? lines.filter((l) => l.text.toLowerCase().includes(query.toLowerCase())) : lines), [lines, query]);
+  const view = useMemo(() => viewEntries(entries, { query, levels, fields: fieldFilters, hidden }), [entries, query, levels, fieldFilters, hidden]);
+  const { shown } = view;
+  const filtered = query.trim() !== "" || levels.size > 0 || fieldFilters.length > 0 || hidden.size > 0;
+  const summary = formatSummary(view.formats, formatCount);
+  const errorIndexes = view.errors;
+  const currentIndex = current === null ? -1 : shown.findIndex((e) => e.id === current);
 
   const virtualizer = useVirtualizer({
-    count: filtered.length,
+    count: shown.length,
     getScrollElement: () => scroller.current,
     estimateSize: () => 20,
     overscan: 24,
-    measureElement: preferences.logWrap ? (el) => el.getBoundingClientRect().height : undefined,
+    getItemKey: (i) => shown[i]?.id ?? i,
   });
 
   useEffect(() => {
-    if (follow && filtered.length > 0) virtualizer.scrollToIndex(filtered.length - 1, { align: "end" });
-  }, [filtered.length, follow, virtualizer]);
+    if (follow && shown.length > 0) virtualizer.scrollToIndex(shown.length - 1, { align: "end" });
+  }, [shown, follow, virtualizer]);
 
-  // Lowering the cap applies to what's already on screen, not just to new lines.
-  useEffect(() => {
-    if (buffer.current.length <= maxLines) return;
-    const extra = buffer.current.length - maxLines;
-    buffer.current = buffer.current.slice(extra);
-    setTrimmed((n) => n + extra);
-    setLines(buffer.current);
-  }, [maxLines]);
+  // Only the person scrolling turns following off. Rows measured after a batch lands move the
+  // content too, and those scrolls shouldn't count.
+  const intent = useRef(0);
+  const holding = useRef(false);
+  const markIntent = () => {
+    intent.current = performance.now();
+  };
+  const uid = useId();
 
-  const [atTop, setAtTop] = useState(false);
+  /** ↑ and ↓ move between entries; each entry's details button (or the entry itself) takes focus. */
+  const onScrollerKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    markIntent();
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || shown.length === 0) return;
+    const row = (e.target as HTMLElement).closest<HTMLElement>(".log-entry");
+    const down = e.key === "ArrowDown";
+    const range = virtualizer.range;
+    const index = row ? Number(row.dataset.index) + (down ? 1 : -1) : down ? (range?.startIndex ?? 0) : (range?.endIndex ?? shown.length - 1);
+    e.preventDefault();
+    const target = Math.max(0, Math.min(shown.length - 1, index));
+    virtualizer.scrollToIndex(target, { align: "auto" });
+    requestAnimationFrame(() => focusEntry(target));
+  };
+
+  function focusEntry(index: number) {
+    const row = scroller.current?.querySelector<HTMLElement>(`.log-entry[data-index="${index}"]`);
+    (row?.querySelector<HTMLElement>("button.log-disclose") ?? row)?.focus({ preventScroll: true });
+  }
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-    if (atBottom !== follow) setFollow(atBottom);
+    if (atBottom) {
+      if (!follow) setFollow(true);
+    } else if (holding.current || performance.now() - intent.current < 800) {
+      if (follow) setFollow(false);
+    } else if (follow) {
+      el.scrollTop = el.scrollHeight;
+    }
     setAtTop(el.scrollTop < 8 && el.scrollHeight > el.clientHeight);
   };
 
-  const copyLines = async (list: LogLine[], what: string) => {
-    await navigator.clipboard.writeText(list.map((l) => (preferences.logTimestamps && l.timestamp ? `${l.timestamp} ${l.text}` : l.text)).join("\n"));
+  const toggle = useCallback((id: number) => {
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    // Reading an entry shouldn't be scrolled away by the next batch.
+    setFollow(false);
+  }, []);
+
+  const addField = useCallback((key: string, value: string) => setFieldFilters((f) => (f.some(([k, v]) => k === key && v === value) ? f : [...f, [key, value]])), []);
+
+  const showEverything = () => {
+    setQuery("");
+    setLevels(NO_LEVELS);
+    setFieldFilters([]);
+    setHidden(NO_SOURCES);
+  };
+
+  const clearAll = () => {
+    clear();
+    setOpen(new Set());
+    setCurrent(null);
+  };
+
+  /** Moves to the next or previous error, from the current one or from what's on screen. */
+  const jump = (direction: 1 | -1) => {
+    if (errorIndexes.length === 0) return;
+    let from = currentIndex;
+    if (from < 0) {
+      const range = virtualizer.range;
+      from = direction === 1 ? (range?.startIndex ?? 0) - 1 : (range?.endIndex ?? shown.length - 1) + 1;
+    }
+    const target = nextError(shown, from, direction);
+    if (target < 0) return;
+    const id = shown[target].id;
+    setFollow(false);
+    setCurrent(id);
+    virtualizer.scrollToIndex(target, { align: "center" });
+    if (scroller.current?.contains(document.activeElement)) {
+      requestAnimationFrame(() => focusEntry(target));
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "F8" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      jump(e.shiftKey ? -1 : 1);
+    } else if (e.key === "Escape" && current !== null && scroller.current?.contains(e.target as Node)) {
+      setCurrent(null);
+    }
+  };
+
+  const copy = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text);
     notify({ tone: "ok", title: `Copied ${what}` }, "info");
   };
+  const copyEntries = (list: LogEntry[], what: string) => copy(list.map((e) => entryText(e, showTime)).join("\n"), what);
+  const copyAllLabel = filtered ? `Copy ${formatCount(view.lines)} Matching Lines` : "Copy All Lines";
+
   const logMenu = useMenuResolver((target) => {
-    const index = Number(target.closest(".log-line")?.getAttribute("data-index"));
-    const line = Number.isNaN(index) ? undefined : filtered[index];
+    const index = Number(target.closest(".log-entry")?.getAttribute("data-index"));
+    const entry = Number.isNaN(index) ? undefined : shown[index];
     return {
       label: "Logs",
       actions: [
-        ...(line ? [{ id: "line", label: "Copy Line", icon: Copy }] : []),
-        { id: "all", label: query ? `Copy ${formatCount(filtered.length)} Matching Lines` : "Copy All Lines", icon: Copy, disabled: filtered.length === 0 },
+        ...(entry ? [{ id: "line", label: entry.more.length ? "Copy Entry" : "Copy Line", icon: Copy }] : []),
+        ...(entry && isStructured(entry.line) ? [{ id: "json", label: "Copy as JSON", icon: Braces }] : []),
+        ...(entry && isExpandable(entry) ? [{ id: "details", label: open.has(entry.id) ? "Hide Details" : "Show Details", icon: ChevronRight }] : []),
+        { id: "all", label: copyAllLabel, icon: Copy, disabled: shown.length === 0, separatorBefore: !!entry },
         { id: "follow", label: follow ? "Stop Following" : "Follow Latest", icon: ArrowDown, separatorBefore: true },
-        { id: "time", label: preferences.logTimestamps ? "Hide Timestamps" : "Show Timestamps", icon: Clock },
-        { id: "wrap", label: preferences.logWrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText },
-        { id: "clear", label: "Clear", icon: Eraser, separatorBefore: true, disabled: lines.length === 0 },
+        { id: "time", label: showTime ? "Hide Timestamps" : "Show Timestamps", icon: Clock },
+        { id: "wrap", label: wrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText },
+        { id: "clear", label: "Clear", icon: Eraser, separatorBefore: true, disabled: entries.length === 0 },
       ],
       onAction: (id) => {
-        if (id === "line" && line) void copyLines([line], "log line");
-        else if (id === "all") void copyLines(filtered, `${formatCount(filtered.length)} log lines`);
+        if (id === "line" && entry) void copyEntries([entry], entry.more.length ? "log entry" : "log line");
+        else if (id === "json" && entry) void copy(entryJson(entry), "entry as JSON");
+        else if (id === "details" && entry) toggle(entry.id);
+        else if (id === "all") void copyEntries(shown, `${formatCount(view.lines)} log lines`);
         else if (id === "follow") setFollow(!follow);
-        else if (id === "time") update({ logTimestamps: !preferences.logTimestamps });
-        else if (id === "wrap") update({ logWrap: !preferences.logWrap });
-        else if (id === "clear") {
-          buffer.current = [];
-          setTrimmed(0);
-          setLines([]);
-        }
+        else if (id === "time") update({ logTimestamps: !showTime });
+        else if (id === "wrap") update({ logWrap: !wrap });
+        else if (id === "clear") clearAll();
       },
     };
   });
 
-  const status =
-    stream === "connecting"
+  const states = sources.map((s) => status[s.id]?.state ?? "connecting");
+  const connecting = states.every((s) => s === "connecting");
+  let statusText: string;
+  if (!multi) {
+    const state = states[0];
+    statusText =
+      state === "connecting"
+        ? "Connecting…"
+        : state === "live"
+          ? follow
+            ? "Following"
+            : "Paused while you scroll"
+          : state === "ended"
+            ? isRunning(sources[0]?.state ?? null)
+              ? "Reconnecting…"
+              : "Stream ended. Logs resume when the container starts."
+            : `Logs unavailable: ${status[sources[0]?.id]?.error ?? "the engine didn't say why."}`;
+  } else {
+    const live = states.filter((s) => s === "live").length;
+    statusText = connecting
       ? "Connecting…"
-      : stream === "live"
-        ? follow
-          ? "Following"
-          : "Paused while you scroll"
-        : stream === "ended"
-          ? isRunning
-            ? "Reconnecting…"
-            : "Stream ended. Logs resume when the container starts."
-          : `Logs unavailable: ${streamError}`;
+      : live === 0
+        ? "No service is streaming. Logs resume when the app starts."
+        : !follow
+          ? "Paused while you scroll"
+          : live === sources.length
+            ? `Following ${sources.length} services`
+            : `Following ${live} of ${sources.length} services`;
+  }
+  const errorPosition = currentIndex >= 0 ? errorIndexes.indexOf(currentIndex) : -1;
 
   return (
-    <div className="logs" data-wrap={preferences.logWrap} ref={logMenu}>
+    <div className="logs" data-wrap={wrap} ref={logMenu} onKeyDown={onKeyDown}>
       <div className="logs-toolbar">
-        <SearchFilter label={`Search logs for ${containerName}`} value={query} onChange={setQuery} placeholder="Search logs…" />
-        <InlineSwitch label="Timestamps" isSelected={preferences.logTimestamps} onChange={(v) => update({ logTimestamps: v })} />
-        <InlineSwitch label="Wrap Lines" isSelected={preferences.logWrap} onChange={(v) => update({ logWrap: v })} />
+        <SearchFilter label={`Search logs for ${label}`} value={query} onChange={setQuery} placeholder="Search logs…" />
+        <LevelFilterControl levels={levels} counts={view.counts} onChange={setLevels} />
+        {summary && (
+          <span className="tag log-format" title={summary.detail}>
+            <span className="visually-hidden">Format: </span>
+            {summary.label}
+          </span>
+        )}
+        <InlineSwitch label="Timestamps" isSelected={showTime} onChange={(v) => update({ logTimestamps: v })} />
+        <InlineSwitch label="Wrap Lines" isSelected={wrap} onChange={(v) => update({ logWrap: v })} />
         <span className="toolbar-spacer" />
+        <ButtonGroup label="Errors">
+          <IconButton size="sm" variant="default" icon={ChevronUp} label="Previous Error" tooltip="Previous Error (Shift+F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(-1)} />
+          <IconButton size="sm" variant="default" icon={ChevronDown} label="Next Error" tooltip="Next Error (F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(1)} />
+        </ButtonGroup>
         <ToggleButton className="btn btn-sm" isSelected={follow} onChange={setFollow}>
           Follow
         </ToggleButton>
-        <Button
-          size="sm"
-          variant="quiet"
-          icon={Copy}
-          isDisabled={filtered.length === 0}
-          onPress={() => copyLines(filtered, `${formatCount(filtered.length)} log lines`)}
-        >
+        <Button size="sm" variant="quiet" icon={Copy} isDisabled={shown.length === 0} onPress={() => copyEntries(shown, `${formatCount(view.lines)} log lines`)}>
           Copy
         </Button>
-        <Button
-          size="sm"
-          variant="quiet"
-          icon={Eraser}
-          isDisabled={lines.length === 0}
-          onPress={() => {
-            buffer.current = [];
-            setTrimmed(0);
-            setLines([]);
-          }}
-        >
+        <Button size="sm" variant="quiet" icon={Eraser} isDisabled={entries.length === 0} onPress={clearAll}>
           Clear
         </Button>
       </div>
-      <div className="logs-body">
-      <div
-        ref={scroller}
-        className="logs-scroller"
-        onScroll={onScroll}
-        tabIndex={0}
-        role="log"
-        aria-label={`Logs for ${containerName}`}
-        aria-live="off"
-      >
-        {filtered.length === 0 ? (
-          query ? (
-            <div className="logs-no-results">
-              <NoResults what="lines" query={query} onClear={() => setQuery("")} clearLabel="Clear Search" />
-            </div>
-          ) : (
-            <p className="palette-empty" style={{ fontFamily: "var(--font-ui)" }}>
-              {stream === "connecting" ? "Loading logs…" : "This container hasn't written any logs yet."}
-            </p>
-          )
-        ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-            {virtualizer.getVirtualItems().map((item) => {
-              const line = filtered[item.index];
-              return (
-                <div
-                  key={item.key}
-                  ref={preferences.logWrap ? virtualizer.measureElement : undefined}
-                  data-index={item.index}
-                  className="log-line"
-                  data-stream={line.stream}
-                  style={{ position: "absolute", top: 0, left: 0, right: preferences.logWrap ? 0 : undefined, transform: `translateY(${item.start}px)` }}
+      {(multi || fieldFilters.length > 0) && (
+        <div className="logs-filters">
+          {multi && (
+            <span className="suggest-row" role="group" aria-label="Services to show">
+              {sources.map((s) => (
+                <AriaButton
+                  key={s.id}
+                  className="suggest-chip app-log-chip"
+                  data-color={sourceInfo.get(s.id)?.color}
+                  aria-pressed={!hidden.has(s.id)}
+                  onPress={() =>
+                    setHidden((h) => {
+                      const next = new Set(h);
+                      if (next.has(s.id)) next.delete(s.id);
+                      else next.add(s.id);
+                      return next;
+                    })
+                  }
                 >
-                  {preferences.logTimestamps && <span className="log-time">{formatLogTime(line.timestamp)}</span>}
-                  <span className="log-text">
-                    <Highlight text={line.text} query={query} />
+                  <span className="app-dot" aria-hidden="true" />
+                  {s.name}
+                </AriaButton>
+              ))}
+            </span>
+          )}
+          {fieldFilters.length > 0 && (
+            <span className="suggest-row" role="group" aria-label="Field filters">
+              {fieldFilters.map(([key, value]) => (
+                <AriaButton
+                  key={`${key}\n${value}`}
+                  className="suggest-chip log-field-chip"
+                  aria-label={`Remove the filter ${key}: ${value}`}
+                  onPress={() => setFieldFilters((f) => f.filter(([k, v]) => k !== key || v !== value))}
+                >
+                  <span className="log-field-chip-text" translate="no">
+                    {key}: {value}
                   </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-        {trimmed > 0 && atTop && !query && (
+                  <X size={12} aria-hidden="true" />
+                </AriaButton>
+              ))}
+              {fieldFilters.length > 1 && (
+                <Button size="sm" variant="quiet" onPress={() => setFieldFilters([])}>
+                  Clear Fields
+                </Button>
+              )}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="logs-body">
+        <div
+          ref={scroller}
+          className="logs-scroller"
+          onScroll={onScroll}
+          onWheel={markIntent}
+          onTouchMove={markIntent}
+          onKeyDown={onScrollerKey}
+          onPointerDown={() => {
+            holding.current = true;
+            const release = () => (holding.current = false);
+            window.addEventListener("pointerup", release, { once: true });
+            window.addEventListener("pointercancel", release, { once: true });
+          }}
+          tabIndex={0}
+          role="log"
+          aria-label={`Logs for ${label}`}
+          aria-live="off"
+        >
+          {shown.length === 0 ? (
+            filtered && entries.length > 0 ? (
+              <div className="logs-no-results">
+                <NoResults
+                  what="lines"
+                  query={query}
+                  onClear={showEverything}
+                  clearLabel={levels.size || fieldFilters.length || hidden.size ? "Show Everything" : "Clear Search"}
+                />
+              </div>
+            ) : (
+              <p className="palette-empty" style={{ fontFamily: "var(--font-ui)" }}>
+                {connecting ? "Loading logs…" : emptyText}
+              </p>
+            )
+          ) : (
+            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+              {virtualizer.getVirtualItems().map((item) => {
+                const entry = shown[item.index];
+                const { line, more } = entry;
+                const expandable = isExpandable(entry);
+                const isOpen = expandable && open.has(entry.id);
+                const source = multi ? sourceInfo.get(entry.source) : undefined;
+                return (
+                  <div
+                    key={item.key}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    data-id={entry.id}
+                    className="log-entry"
+                    data-level={entry.bucket ?? undefined}
+                    data-open={isOpen || undefined}
+                    data-current={entry.id === current || undefined}
+                    tabIndex={-1}
+                    onKeyDown={(e) => {
+                      if (expandable && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        toggle(entry.id);
+                      }
+                    }}
+                    style={{ position: "absolute", top: 0, left: 0, right: wrap ? 0 : undefined, minWidth: "100%", transform: `translateY(${item.start}px)` }}
+                  >
+                    <div
+                      className="log-line"
+                      data-stream={line.stream}
+                      data-expandable={expandable || undefined}
+                      onClick={
+                        expandable
+                          ? (e) => {
+                              // Selecting text to copy isn't a click on the line.
+                              if (window.getSelection()?.toString() || (e.target as HTMLElement).closest("button")) return;
+                              toggle(entry.id);
+                            }
+                          : undefined
+                      }
+                    >
+                      {view.anyExpandable &&
+                        (expandable ? (
+                          <button
+                            type="button"
+                            className="log-disclose"
+                            tabIndex={-1}
+                            aria-expanded={isOpen}
+                            aria-label={isOpen ? "Hide details" : "Show details"}
+                            aria-describedby={`${uid}-${entry.id}`}
+                            onClick={() => toggle(entry.id)}
+                          >
+                            <ChevronRight size={12} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <span className="log-disclose" aria-hidden="true" />
+                        ))}
+                      {showTime && <span className="log-time">{formatLogTime(line.timestamp)}</span>}
+                      {source && (
+                        <span className="log-source" data-color={source.color} translate="no">
+                          {source.name}
+                        </span>
+                      )}
+                      {view.anyLevel && <span className="log-level">{line.level && <Lamp spec={LEVEL_LAMPS[line.level]} size={12} />}</span>}
+                      <span className="log-text" id={`${uid}-${entry.id}`} translate="no">
+                        {line.message !== undefined ? <Styled text={line.message} query={query} /> : <Styled text={line.text} styles={line.styles} query={query} />}
+                        {more.length > 0 && !isOpen && <span className="log-more">+{formatCount(more.length)} {more.length === 1 ? "line" : "lines"}</span>}
+                      </span>
+                    </div>
+                    {isOpen && (
+                      <LogDetail
+                        entry={entry}
+                        query={query}
+                        onFilter={addField}
+                        onCopy={(what) =>
+                          what === "json" ? void copy(entryJson(entry), "entry as JSON") : void copyEntries([entry], more.length ? "log entry" : "log line")
+                        }
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        {trimmed > 0 && atTop && !filtered && (
           <p className="logs-trimmed" role="status">
             {formatCount(trimmed)} earlier {trimmed === 1 ? "line" : "lines"} trimmed · keeping the newest {formatCount(maxLines)}
           </p>
         )}
-        {!follow && filtered.length > 0 && (
+        {!follow && shown.length > 0 && (
           <Button className="logs-jump" size="sm" variant="primary" icon={ArrowDown} onPress={() => setFollow(true)}>
             Jump to Latest
           </Button>
@@ -299,10 +752,11 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
       </div>
       <div className="logs-foot" role="status">
         <span className="num">
-          {query ? `${formatCount(filtered.length)} of ${formatCount(lines.length)} lines` : `${formatCount(lines.length)} lines`}
+          {filtered ? `${formatCount(view.lines)} of ${formatCount(view.total)} lines` : `${formatCount(view.total)} lines`}
           {trimmed > 0 && ` · ${formatCount(trimmed)} earlier trimmed`}
+          {errorPosition >= 0 && ` · Error ${formatCount(errorPosition + 1)} of ${formatCount(errorIndexes.length)}`}
         </span>
-        <span>{status}</span>
+        <span>{statusText}</span>
       </div>
     </div>
   );

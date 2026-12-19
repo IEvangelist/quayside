@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
+import type { NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
 export type EngineKind = "wslc" | "docker" | "podman";
 
@@ -122,10 +123,37 @@ export interface PullProgress {
   message: string | null;
 }
 
+export type LogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace";
+export type LogFormat = "json" | "logfmt" | "syslog" | "text";
+
+/** ANSI styling over `text[s, e)` (UTF-16 offsets). Colors are a palette index (0–255) or "#rrggbb". */
+export interface LogStyle {
+  s: number;
+  e: number;
+  fg?: number | string;
+  bg?: number | string;
+  /** Bits: 1 bold, 2 dim, 4 italic, 8 underline, 16 inverse, 32 strikethrough. */
+  a?: number;
+}
+
+/** One line of container output, as read by Quayside. Optional parts are left out when a line doesn't have them. */
 export interface LogLine {
   stream: "stdout" | "stderr";
   timestamp: string | null;
+  /** The line as written, without ANSI codes: what search matches and copy copies. */
   text: string;
+  level?: LogLevel;
+  /** Missing means plain text. */
+  format?: LogFormat;
+  /** The library or convention that wrote it: "Serilog", "pino", ".NET". */
+  flavor?: string;
+  /** The human message, when it isn't simply `text`. */
+  message?: string;
+  fields?: [string, string][];
+  fieldsTruncated?: boolean;
+  styles?: LogStyle[];
+  /** Continues the previous entry on the same stream (a stack frame, an indented body line). */
+  cont?: boolean;
 }
 
 export type ObjectType = "container" | "image" | "volume" | "network";
@@ -294,6 +322,12 @@ export const api = {
   networkMembers: (engine: EngineKind, name: string) => call<NetworkMember[]>("network_members", { engine, name }),
   networkConnect: (engine: EngineKind, name: string, container: string, alias?: string) => call<void>("network_connect", { engine, name, container, alias }),
   networkDisconnect: (engine: EngineKind, name: string, container: string) => call<void>("network_disconnect", { engine, name, container }),
+  netdiagOverview: (engine: EngineKind, scope: NetScope) => call<NetOverview>("netdiag_overview", { engine, scope }),
+  netdiagTrace: (engine: EngineKind, request: TraceRequest, jobId: string, onProgress: (report: TraceReport) => void) => {
+    const channel = new Channel<TraceReport>();
+    channel.onmessage = onProgress;
+    return call<TraceReport>("netdiag_trace", { engine, request, jobId, onProgress: channel });
+  },
   volumeFiles: (engine: EngineKind, name: string, path: string) => call<FileEntry[]>("volume_files", { engine, name, path }),
   volumeCopyFrom: (engine: EngineKind, name: string, path: string, destination: string, isDir: boolean) =>
     call<void>("volume_copy_from", { engine, name, path, destination, isDir }),

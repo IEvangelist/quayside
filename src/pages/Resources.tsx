@@ -1,4 +1,4 @@
-import { Check, Copy, Ellipsis, Eraser, Plus, Trash } from "lucide-react";
+import { Check, Copy, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Checkbox, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -7,6 +7,7 @@ import { ListStates } from "../components/ListStates";
 import { IdCode } from "../components/status";
 import { ActionMenu, Button, EmptyState, FormDialog, SearchFilter, Segmented } from "../components/ui";
 import { NetworkMap } from "../components/Graphs";
+import { TraceDialog } from "../components/NetDiag";
 import type { Network } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
@@ -344,6 +345,9 @@ export function NetworksPage() {
           >
             Remove Unused
           </Button>
+          <Button icon={Route} isDisabled={!containers.data?.some((c) => c.state === "running")} onPress={() => setParams((p) => (p.set("trace", "1"), p), { replace: true })}>
+            Trace a Request…
+          </Button>
           <Button variant="primary" icon={Plus} onPress={openCreate}>
             Create Network
           </Button>
@@ -491,6 +495,8 @@ export function NetworksPage() {
           )}
         </ListStates>
       </div>
+
+      <TraceDialog isOpen={params.has("trace")} onClose={() => setParams((p) => (p.delete("trace"), p), { replace: true })} />
 
       <FormDialog
         isOpen={creating}

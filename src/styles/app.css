@@ -2171,6 +2171,7 @@ a.port:hover {
 .log-line {
   display: flex;
   gap: var(--s3);
+  min-height: 1lh;
   padding: 0 var(--s3);
 }
 
@@ -2225,6 +2226,276 @@ input[type="search"]::-webkit-search-cancel-button {
   background: var(--surface-1);
   color: var(--ink-3);
   font-size: var(--text-xs);
+}
+
+/* Field and service filters, under the toolbar while any apply. */
+.logs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding: var(--s1-5) var(--s3);
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+}
+
+.logs-filters .suggest-row {
+  margin-top: 0;
+}
+
+.log-field-chip {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.log-field-chip-text {
+  max-width: 40ch;
+  overflow: clip;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-levels .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.segment-count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-format {
+  cursor: help;
+}
+
+/* Entries: a line, with its stack trace, fields and raw text folded beneath it. Errors and
+   warnings carry a faint wash so they stand out while scrolling; the lamp and word say which. */
+.log-entry {
+  outline: none;
+}
+
+.log-entry:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.log-entry[data-level="errors"] {
+  background: color-mix(in oklab, var(--danger-soft), transparent 35%);
+}
+
+.log-entry[data-level="warnings"] {
+  background: color-mix(in oklab, var(--warn-soft), transparent 45%);
+}
+
+.log-entry[data-current] {
+  background: var(--surface-hover);
+  box-shadow: inset var(--stripe) 0 0 var(--accent);
+}
+
+.log-line[data-expandable] {
+  cursor: pointer;
+}
+
+.log-line[data-expandable]:hover {
+  background-color: color-mix(in oklab, var(--surface-hover), transparent 30%);
+}
+
+.log-disclose {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--s4);
+  height: 1lh;
+  margin-right: calc(-1 * var(--s1));
+  padding: 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.log-disclose:hover {
+  color: var(--ink);
+}
+
+.log-disclose:focus-visible {
+  outline: var(--ring) solid var(--focus);
+}
+
+.log-disclose svg {
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.log-entry[data-open] .log-disclose svg {
+  transform: rotate(90deg);
+}
+
+.log-source {
+  flex: none;
+  width: 10ch;
+  overflow: clip;
+  color: var(--svc);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-level {
+  flex: none;
+  width: 10ch;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.log-level .lamp {
+  gap: var(--s1);
+}
+
+.log-entry[data-level="errors"] .log-level {
+  color: var(--danger);
+}
+
+.log-entry[data-level="warnings"] .log-level {
+  color: var(--warn);
+}
+
+.log-more {
+  margin-left: var(--s2);
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.log-detail {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s1) var(--s3) var(--s3) calc(var(--s3) + var(--s4) + var(--s2));
+  cursor: auto;
+}
+
+.log-trace {
+  color: var(--ink-2);
+}
+
+.log-trace-line {
+  min-height: 1lh;
+  white-space: pre;
+}
+
+.logs[data-wrap="true"] .log-trace-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-fields {
+  display: grid;
+  grid-template-columns: minmax(8ch, max-content) minmax(0, 1fr);
+  /* Rows a line plus --s1 apart keep each value a 24px pointer target. */
+  gap: var(--s1) var(--s3);
+  margin: 0;
+}
+
+.log-field {
+  display: contents;
+}
+
+.log-fields dt {
+  color: var(--ink-3);
+}
+
+.log-fields dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.log-field-value {
+  max-width: 100%;
+  margin-left: calc(-1 * var(--s1));
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-field-value:hover {
+  background: var(--surface-hover);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-3);
+}
+
+.log-field-value:focus-visible {
+  outline: var(--ring) solid var(--focus);
+}
+
+.log-raw {
+  display: flex;
+  gap: var(--s3);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.log-raw code {
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log-detail-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+}
+
+.log-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  font-family: var(--font-ui);
+}
+
+/* ANSI attributes; colors come inline from the --ansi-* tokens. */
+.ansi-b {
+  font-weight: var(--weight-bold);
+}
+
+.ansi-d {
+  color: var(--ink-3);
+}
+
+.ansi-i {
+  font-style: italic;
+}
+
+.ansi-u {
+  text-decoration: underline;
+}
+
+.ansi-s {
+  text-decoration: line-through;
+}
+
+.ansi-u.ansi-s {
+  text-decoration: underline line-through;
+}
+
+@media (forced-colors: active) {
+  .log-entry[data-current] {
+    outline: var(--ring) solid Highlight;
+    outline-offset: calc(-1 * var(--ring));
+  }
 }
 
 /* ───────────── JSON ───────────── */
@@ -6200,6 +6471,267 @@ button.step-row[data-focus-visible] {
   line-height: var(--leading-loose);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Network diagnostics: findings, traces and their evidence */
+.net-stack {
+  display: grid;
+  gap: var(--s3);
+}
+
+.net-ok-icon {
+  vertical-align: -0.125em;
+  color: var(--ok);
+}
+
+.net-ports {
+  margin-top: var(--s2);
+}
+
+.findings {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: clip;
+}
+
+.finding {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+}
+
+.finding + .finding {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.finding-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+
+.finding-title {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.finding-detail,
+.finding-fix,
+.finding-involves {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.finding-fix-label {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.finding-involves {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.net-snippet,
+.trace-command {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s0) var(--s1) var(--s0) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+}
+
+.net-snippet {
+  align-items: flex-start;
+  margin-top: var(--s1);
+}
+
+.net-snippet-code,
+.trace-command code {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--s1) 0;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.banner[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok) 35%, var(--line));
+  background: var(--ok-soft);
+}
+
+.banner[data-tone="ok"] .banner-icon {
+  color: var(--ok);
+}
+
+.trace {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.trace-form {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) minmax(12rem, 1fr) 6.5rem auto;
+  align-items: end;
+  gap: var(--s2) var(--s3);
+}
+
+.trace-form:not(:has(.trace-source)) {
+  grid-template-columns: minmax(12rem, 1fr) 6.5rem auto;
+}
+
+.trace-hint,
+.trace-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@container (width < 36rem) {
+  .trace-form,
+  .trace-form:not(:has(.trace-source)) {
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
+  }
+
+  .trace-source,
+  .trace-buttons {
+    grid-column: 1 / -1;
+  }
+}
+
+.trace-buttons {
+  display: flex;
+  gap: var(--s2);
+}
+
+.trace-port-picks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.combo {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.combo .input {
+  padding-inline-end: var(--s8);
+}
+
+.combo-toggle {
+  position: absolute;
+  inset-inline-end: var(--s1);
+}
+
+.combo-popover {
+  width: var(--trigger-width);
+}
+
+.trace-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.trace-note svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--info);
+}
+
+.trace-result {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.trace-fix {
+  margin: 0;
+  color: var(--ink);
+}
+
+.trace-actions {
+  display: flex;
+  gap: var(--s2);
+}
+
+.trace-step .step-row {
+  padding-block: var(--s2);
+}
+
+.trace-step[data-status="fail"] {
+  background: var(--danger-soft);
+}
+
+.trace-step-text {
+  display: grid;
+  flex: 1;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.trace-step-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.trace-step[data-status="pending"] .trace-step-title {
+  color: var(--ink-3);
+}
+
+.trace-step-summary {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.trace-detail {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: 0 var(--s4) var(--s3) calc(var(--s4) + var(--icon-sm) + 3ch + 2 * var(--s3));
+}
+
+.trace-explanation {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.trace-evidence {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.trace-output {
+  max-height: 16rem;
+  overflow: auto;
 }
 
 /* Full log */

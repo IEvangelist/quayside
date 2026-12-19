@@ -7,6 +7,7 @@ import { Chart, JsonView } from "../components/Inspect";
 import { LogViewer } from "../components/LogViewer";
 import { ContainerTerminal } from "../components/Terminal";
 import { ContainerFiles } from "../components/Files";
+import { ContainerNetworkPanel } from "../components/NetDiag";
 import { ContainerSummary } from "../components/ContainerSummary";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { containerLamp, IdCode, Lamp, openPort, portUrl, statusText } from "../components/status";
@@ -316,6 +317,9 @@ export function ContainerDetailPage() {
           <Tab id="files" className="tab">
             Files
           </Tab>
+          <Tab id="network" className="tab">
+            Network
+          </Tab>
           <Tab id="stats" className="tab">
             Stats
           </Tab>
@@ -344,6 +348,9 @@ export function ContainerDetailPage() {
             state={container.state}
             onStart={() => action.mutate({ id: container.id, name: container.name, action: "start" })}
           />
+        </TabPanel>
+        <TabPanel id="network" className="tab-panel">
+          <ContainerNetworkPanel id={container.id} name={container.name} running={container.state === "running"} />
         </TabPanel>
         <TabPanel id="stats" className="tab-panel">
           <StatsPanel container={container} />

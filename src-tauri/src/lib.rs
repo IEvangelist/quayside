@@ -8,6 +8,7 @@ pub mod engine;
 mod http;
 mod hub;
 mod locks;
+mod netdiag;
 mod persist;
 mod pty;
 mod state;
@@ -140,6 +141,8 @@ pub fn run() {
             commands::network_members,
             commands::network_connect,
             commands::network_disconnect,
+            netdiag::netdiag_overview,
+            netdiag::netdiag_trace,
             commands::volume_files,
             commands::volume_copy_from,
             commands::volume_copy_to,

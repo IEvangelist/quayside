@@ -18,10 +18,13 @@ use crate::locks::LockExt;
 pub const MINIMIZED_FLAG: &str = "--minimized";
 const TRAY_ID: &str = "quayside";
 pub const EVENT_TRAY: &str = "quayside://tray";
+/// The main window was hidden to the tray, minimized, or shown again, so the UI can stop polling.
+pub const EVENT_WINDOW: &str = "quayside://window";
 
 #[derive(Default)]
 pub struct Tray {
     close_to_tray: AtomicBool,
+    minimized: AtomicBool,
     status: Mutex<Option<MenuItem<Wry>>>,
 }
 
@@ -30,6 +33,7 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        let _ = window.emit(EVENT_WINDOW, "shown");
     }
 }
 
@@ -87,12 +91,24 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
 
 /// Closing the window hides it to the tray when the user wants Quayside to keep running.
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event
-        && window.label() == "main" && window.app_handle().state::<Tray>().close_to_tray.load(Ordering::Relaxed)
-    {
-        api.prevent_close();
-        let _ = window.hide();
-        let _ = window.emit(EVENT_TRAY, "hidden");
+    if window.label() != "main" {
+        return;
+    }
+    match event {
+        WindowEvent::CloseRequested { api, .. } if window.app_handle().state::<Tray>().close_to_tray.load(Ordering::Relaxed) => {
+            api.prevent_close();
+            let _ = window.hide();
+            let _ = window.emit(EVENT_TRAY, "hidden");
+            let _ = window.emit(EVENT_WINDOW, "hidden");
+        }
+        WindowEvent::Resized(_) => {
+            let minimized = window.is_minimized().unwrap_or(false);
+            let state = window.app_handle().state::<Tray>();
+            if state.minimized.swap(minimized, Ordering::Relaxed) != minimized {
+                let _ = window.emit(EVENT_WINDOW, if minimized { "minimized" } else { "shown" });
+            }
+        }
+        _ => {}
     }
 }
 

@@ -13,7 +13,7 @@ use super::{
 };
 
 const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
-const HELPER_PULL: &str = "busybox:1.37";
+pub const HELPER_PULL: &str = "busybox:1.37";
 pub const HELPER_PREFIX: &str = "quayside-helper-";
 
 /// Whether a container is one of Quayside's short-lived volume helpers, which lists hide.
@@ -89,15 +89,20 @@ impl Backend {
 
     /// A small image to run helpers from, pulling one only when none is present.
     pub async fn helper_image(&self) -> EngineResult<String> {
+        if let Some(found) = self.installed_helper_image().await? {
+            return Ok(found);
+        }
+        self.run(vec!["pull".into(), HELPER_PULL.into()], ACTION_TIMEOUT).await?;
+        Ok(HELPER_PULL.to_string())
+    }
+
+    /// The helper image already on the engine, if there is one.
+    pub async fn installed_helper_image(&self) -> EngineResult<Option<String>> {
         let images = self.images().await?;
         let present = |r: &str| {
             images.iter().any(|i| i.repository.as_deref().map(|repo| format!("{repo}:{}", i.tag.as_deref().unwrap_or("latest"))).as_deref() == Some(r))
         };
-        if let Some(found) = HELPER_CANDIDATES.iter().find(|c| present(c)) {
-            return Ok(found.to_string());
-        }
-        self.run(vec!["pull".into(), HELPER_PULL.into()], ACTION_TIMEOUT).await?;
-        Ok(HELPER_PULL.to_string())
+        Ok(HELPER_CANDIDATES.iter().find(|c| present(c)).map(|c| c.to_string()))
     }
 
     fn helper_run(&self, mounts: &[String], image: &str, command: &[&str]) -> Vec<String> {
