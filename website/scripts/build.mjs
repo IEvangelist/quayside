@@ -1,6 +1,6 @@
 // Builds the site for GitHub Pages: the client bundle, a server bundle, then static HTML for every
 // route (plus 404.html, sitemap.xml and robots.txt) so every page works without JavaScript.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
@@ -43,7 +43,20 @@ const exported = writeMarkdown({ dist, site, siteUrl: SITE, ...markdownInput() }
 console.log(`Wrote ${exported} Markdown pages, llms.txt and llms-full.txt.`);
 
 // /docs and /docs/ (GitHub Pages serves docs/index.html for the slash) land on the first page.
-const redirect = `<!doctype html><meta charset="utf-8"><title>Quayside docs</title><link rel="icon" type="image/svg+xml" href="/quayside/logo.svg"><meta name="robots" content="noindex"><link rel="canonical" href="${SITE}docs/introduction"><meta http-equiv="refresh" content="0; url=/quayside/docs/introduction"><a href="/quayside/docs/introduction">Quayside docs</a>`;
+// Link previews don't follow redirects, so the stub carries the Introduction's share metadata.
+const intro = (await render("/docs/introduction")).head;
+const redirect = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/svg+xml" href="/quayside/logo.svg">
+    ${intro}
+    <meta http-equiv="refresh" content="0; url=/quayside/docs/introduction">
+  </head>
+  <body><a href="/quayside/docs/introduction">Quayside docs</a></body>
+</html>
+`;
 writeFileSync(join(dist, "docs.html"), redirect);
 writeFileSync(join(dist, "docs", "index.html"), redirect);
 
@@ -57,4 +70,21 @@ writeFileSync(
 writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n# Plain-text docs for language models: ${SITE}llms.txt\n`);
 writeFileSync(join(dist, ".nojekyll"), "");
 rmSync(ssr, { recursive: true, force: true });
+
+// Every page a link can land on must unfurl: title, description, image (that exists) and alt text.
+const required = ["og:title", "og:description", "og:image", "og:image:alt", "og:url", "twitter:card", "twitter:image"];
+const missing = [];
+const htmlFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlFiles(join(dir, e.name)) : e.name.endsWith(".html") && !dir.endsWith("og") ? [join(dir, e.name)] : []));
+for (const file of htmlFiles(dist)) {
+  const html = readFileSync(file, "utf8");
+  const tag = (k) => new RegExp(`<meta (?:property|name)="${k.replace(/:/g, ":")}" content="([^"]+)"`).exec(html)?.[1];
+  const lacks = required.filter((k) => !tag(k));
+  const image = tag("og:image");
+  if (image && !existsSync(join(dist, image.replace(/^https?:\/\/[^/]+\/quayside\//, "")))) lacks.push(`og:image file (${image})`);
+  if (lacks.length) missing.push(`${file.slice(dist.length + 1)}: ${lacks.join(", ")}`);
+}
+if (missing.length) {
+  console.error(`Share metadata check failed:\n${missing.map((m) => `  ${m}`).join("\n")}`);
+  process.exit(1);
+}
 console.log(`Built ${paths.length + 1} pages into ${dist}`);
