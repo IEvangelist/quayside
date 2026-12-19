@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Lightbox } from "./components/Lightbox";
+import { ScrollToTop } from "./components/Search";
 import { loadDoc } from "./content";
 import { SiteFooter, SiteHeader } from "./components/ui";
 import { DocPage } from "./pages/Doc";
@@ -65,6 +66,7 @@ export function App() {
       </Suspense>
       <SiteFooter />
       <Lightbox />
+      <ScrollToTop />
     </>
   );
 }

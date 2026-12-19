@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
 import { REPO_URL, release, shots, type EngineKind, type Support } from "../data";
+import { Search } from "./Search";
 
 export const BASE = import.meta.env.BASE_URL;
 
@@ -230,6 +231,7 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="site-tools">
+          <Search />
           <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
             <GitHubMark size={18} />
           </a>

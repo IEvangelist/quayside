@@ -41,6 +41,10 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 
 To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `npm run site:preview`, and open a page in an OpenGraph previewer.
 
+## Search
+
+Ctrl+K or / opens search. The index (`website/src/search-index.ts`) is built from every doc's sections, the compatibility matrix, the shortcuts and the landing features, and loads the first time search opens. New Markdown pages are indexed automatically.
+
 ## Writing a page
 
 Docs are Markdown in `website/content/docs/`, with a `title`, `description` and `share` headline in the front matter. Links to docs pages that aren't written yet render as plain text until the page exists. Add the slug to `website/src/nav.ts` to put it in the sidebar; pages without a file are left out. Each of these goes on its own line:

@@ -1,7 +1,7 @@
 // Vite plugin that turns Markdown into modules at build time.
 //   import doc from "./page.md"          -> { meta, headings, html }
 //   import doc from "./page.md?meta"     -> { meta, headings, shots }   (navigation, sharing)
-//   import doc from "./page.md?search"   -> { meta, headings, text }    (search index)
+//   import doc from "./page.md?search"   -> { meta, sections }          (search index)
 // Directives, each on its own line outside code fences:
 //   ::shot <id> [| caption]     a theme-aware screenshot from website/src/generated/shots.json
 //   ::engines <workflow text>   live engine support for a row of docs/compatibility.md
@@ -32,6 +32,21 @@ export function slugify(text) {
     .trim()
     .replace(/\s+/g, "-");
 }
+
+const plain = (html) =>
+  html
+    .replace(/<svg[\s\S]*?<\/svg>/g, " ")
+    .replace(/<figure[\s\S]*?<\/figure>/g, " ")
+    .replace(/<a class="anchor"[^>]*>#<\/a>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;|&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&[a-z#0-9]+;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -145,13 +160,17 @@ export function markdown({ base }) {
       },
     });
     const html = await md.parse(source);
-    const text = html
-      .replace(/<svg[\s\S]*?<\/svg>/g, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/&[a-z#0-9]+;/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return { meta, headings, html, text, shots: shotIds };
+    const text = plain(html);
+    // Sections for search: the text under each h2/h3, keyed by its anchor.
+    const sections = [];
+    const parts = html.split(/(?=<h[23] id=")/);
+    for (const part of parts) {
+      const h = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(part);
+      const body = plain(h ? part.slice(h[0].length) : part);
+      if (!h && !body) continue;
+      sections.push({ id: h ? h[1] : "", heading: h ? plain(h[2]).replace(/^#/, "").trim() : "", text: body });
+    }
+    return { meta, headings, html, text, sections, shots: shotIds };
   }
 
   return {
@@ -167,7 +186,7 @@ export function markdown({ base }) {
       const out = params.has("meta")
         ? { meta: doc.meta, headings: doc.headings, shots: doc.shots }
         : params.has("search")
-          ? { meta: doc.meta, headings: doc.headings, text: doc.text }
+          ? { meta: doc.meta, sections: doc.sections }
           : { meta: doc.meta, headings: doc.headings, html: doc.html };
       return `export default ${JSON.stringify(out)};`;
     },
