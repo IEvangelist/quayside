@@ -200,7 +200,7 @@ export function buildLog(id: string): string {
 // ───────────── Security ─────────────
 
 export const scanners: Scanner[] = [
-  { kind: "trivy", path: "C:\\Users\\dev\\AppData\\Local\\Quayside\\tools\\trivy\\trivy.exe", version: "0.67.2", managed: true },
+  { kind: "trivy", path: "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside.app\\tools\\trivy\\trivy.exe", version: "0.67.2", managed: true },
   { kind: "grype", path: "C:\\Users\\dev\\AppData\\Local\\Microsoft\\WinGet\\Links\\grype.exe", version: "0.102.0", managed: false },
 ];
 
@@ -479,9 +479,9 @@ export const healthChecks = (engine: EngineKind | null): HealthCheck[] => [
   { id: "registry-ghcr", label: "GitHub Container Registry", status: "ok", summary: "Reachable in 131 ms", detail: "ghcr.io", durationMs: 131 },
   { id: "registry-quay", label: "Quay", status: "warn", summary: "Reachable in 1,742 ms", detail: "quay.io", durationMs: 1_742 },
   { id: "registry-mcr", label: "Microsoft Artifact Registry", status: "ok", summary: "Reachable in 88 ms", detail: "mcr.microsoft.com", durationMs: 88 },
-  { id: "data-folder", label: "Quayside data folder", status: "ok", summary: "Writable", detail: "C:\\Users\\dev\\AppData\\Local\\Quayside", durationMs: null },
+  { id: "data-folder", label: "Quayside data folder", status: "ok", summary: "Writable", detail: "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside.app", durationMs: null },
   { id: "disk", label: "Free disk space", status: "ok", summary: "212 GB free", detail: null, durationMs: null },
-  { id: "logs", label: "Quayside logs", status: "info", summary: "7 files · 3.8 MB · keeping 7 days, up to 100.0 MB", detail: "C:\\Users\\dev\\AppData\\Local\\Quayside\\logs", durationMs: null },
+  { id: "logs", label: "Quayside logs", status: "info", summary: "7 files · 3.8 MB · keeping 7 days, up to 100.0 MB", detail: "C:\\Users\\dev\\AppData\\Local\\dev.quayside.app\\logs", durationMs: null },
 ];
 
 let callSeq = 0;

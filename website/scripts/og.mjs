@@ -142,6 +142,19 @@ const css = `
     font: 21px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #dfe3e7; }
   .notes svg { flex: none; color: #4fc483; margin-top: 2px; }
   .card-release .date { margin-top: 14px; font: 21px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #55e6e6; }
+
+  /* Pages without a screenshot: a terminal with the page's own commands. */
+  .term { position: absolute; left: 676px; top: 120px; width: 600px; height: 420px; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgb(255 255 255 / 0.14); background: #0c0e10;
+    box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.8), 0 0 80px -30px rgb(85 230 230 / 0.25);
+    mask-image: linear-gradient(to right, #000 70%, transparent 98%); }
+  .term .bar-t { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; background: #1b1f23; border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    font: 16px "Segoe UI Variable Text", "Segoe UI", sans-serif; color: #939da7; }
+  .term .bar-t i { width: 12px; height: 12px; border-radius: 50%; background: #3d454d; }
+  .term .bar-t span { margin-left: 10px; }
+  .term pre { margin: 0; padding: 24px 26px; display: grid; gap: 12px; font: 21px/1.3 "Cascadia Code", "Cascadia Mono", Consolas, monospace; color: #dfe3e7; white-space: pre; }
+  .term b { font-weight: 600; color: #ff4fa3; }
+  .term u { display: inline-block; width: 12px; height: 24px; vertical-align: -4px; background: #55e6e6; text-decoration: none; }
 `;
 
 function cardHtml(share) {
@@ -193,7 +206,12 @@ function cardHtml(share) {
     const notes = c.notes.map((n) => `<li>${lampSvg("yes", 22)}<span>${escape(n)}</span></li>`).join("");
     body = `<div class="copy">${brand}<h1>${escape(c.headline)}</h1>${c.date ? `<p class="date">Released ${escape(c.date)}</p>` : ""}<p class="sub">${escape(c.sub)}</p>${url}</div><ul class="notes">${notes}</ul>`;
   } else {
-    body = `<div class="copy">${brand}<h1>${escape(c.headline)}</h1><p class="sub">${escape(c.sub)}</p>${url}</div>${shot(c.shot)}`;
+    const terminal = (cmds) =>
+      `<div class="term"><div class="bar-t"><i></i><i></i><i></i><span>PowerShell</span></div><pre>${cmds
+        .map((x) => `<div><b>PS&gt;</b> ${escape(x)}</div>`)
+        .join("")}<div><b>PS&gt;</b> <u></u></div></pre></div>`;
+    const art = c.shot ? shot(c.shot) : c.commands?.length ? terminal(c.commands) : "";
+    body = `<div class="copy">${brand}<h1>${escape(c.headline)}</h1><p class="sub">${escape(c.sub)}</p>${url}</div>${art}`;
   }
   return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body class="card-${c.kind}">${body}</body></html>`;
 }

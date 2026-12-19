@@ -1,0 +1,80 @@
+---
+title: Images
+description: The images on your engine with their sizes and usage, and how to pull, tag, push, save, load and clean them up.
+share: Pull, tag, push and clean up your images
+---
+
+The Images page lists every image on the active engine with its tag, size, age and how many containers use it. Open it from **Images** in the sidebar, with <kbd>Ctrl</kbd> <kbd>2</kbd>, or with **Go to Images** in the [command palette](/docs/command-palette). Open a row to see the image's [details](/docs/image-details).
+
+::shot images | The Images page with ten images and an untagged previous build
+
+## The list
+
+| Column | Shows |
+|---|---|
+| Image | The repository, with a registry host like `ghcr.io/` set apart. An image with no name shows as *Untagged* |
+| Tag | The tag, or a dash when there isn't one |
+| ID | The image ID |
+| Size | The image's size on disk |
+| Created | How long ago the image was built, with the exact time on hover |
+| In Use | How many containers use the image, or *Unused* |
+
+Every column sorts. <kbd>Ctrl</kbd> <kbd>F</kbd> filters by name, tag or ID, and **All**, **In Use** and **Unused** narrow the list to the images containers use or don't.
+
+The **Run** button on a row opens the Run a Container dialog (see [Containers](/docs/containers)). The row menu holds **Run…**, **Pull Again**, **Copy Reference** (**Copy ID** for an untagged image), **Tag…**, **Push**, **Save to File…** and **Remove…**. Tagging, pushing and saving need a name, so an untagged image can't use them. Tick the checkboxes to **Save to File…** or **Remove…** several images at once.
+
+::engines Image list, remove, prune
+
+## Pull an image
+
+**Pull Image** in the header, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> anywhere in the app, or **Pull an Image…** in the command palette opens the Pull an Image dialog. Type two or more characters to search Docker Hub, Quay and Microsoft's registry together. With **All** chosen, each registry shows its top four results and **Show all** lists the rest. Choose one registry to search only that one; Quayside remembers the choice. Docker Hub results mark official images, and results show stars and pulls where the registry reports them.
+
+::shot pull-dialog | Searching for redis on Docker Hub and Quay
+
+Choosing a result lists its tags under the search box, with a filter once there are more than 12. The pull button names exactly what it pulls, like **Pull redis:7-alpine**. If you leave the tag off and the repository has no `latest` tag, as with most of Microsoft's, Quayside pulls the newest tag instead and says which.
+
+For any other registry, type the full name, like `ghcr.io/org/app`, and the dialog lists its tags. GitHub's registry has no search, but typing `ghcr.io/owner/` lists that user's or organization's container packages. That uses your GitHub CLI sign-in with the `read:packages` scope; without it, the dialog shows the `gh` command to run, with a copy button.
+
+::engines Image search in Pull
+
+### Follow a pull
+
+The [Activity](/docs/activity) panel opens as a pull starts, and you can close it and keep working (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> brings it back). It shows the percentage done, the bytes downloaded out of the total, and a bar for each layer as it waits, downloads, verifies and extracts. The cancel button beside the pull stops it. When a registry refuses a pull because it needs a sign-in, the notification offers **Sign In…**.
+
+::shot activity | Pulling node:24-alpine, with a bar for each layer
+
+::engines Image pull with live
+
+## Tag and push
+
+**Tag…** opens Tag an Image, which adds another name for the same image without copying anything. To push, the new name needs the registry and your account in it, like `ghcr.io/you/app:1.0`, or `you/app:1.0` for Docker Hub.
+
+**Push** uploads the image with a bar for each layer in Activity. Docker Hub only accepts images under your own account, so pushing a name like `nginx:latest` stops before it starts and offers **Tag…** instead. Sign in to registries in [Settings](/docs/settings) under Registries. A push the registry refuses also offers **Sign In…**.
+
+::engines Tag and push
+
+## Save, load and import
+
+**Save to File…** writes one image, or all the selected ones, to a single `.tar` archive. When it's done, **Show in Folder** opens it in File Explorer. The **Import** menu in the header reads archives back in:
+
+| Choice | Takes | Makes |
+|---|---|---|
+| **Load Image Archive…** | A `.tar`, `.gz` or `.tgz` made with Save | The images in the archive, with their names and layers |
+| **Import Filesystem Tarball…** | A root filesystem, such as one exported from a container | A single-layer image, named from the file unless you change it |
+
+Saving, loading and importing run in Activity, where you can cancel them.
+
+::engines Save, load and import
+
+## Remove and clean up
+
+**Remove…** asks first and reminds you that you can pull the image again later. An image a container uses can't be removed, so its menu item is disabled and marked *In use*. Removing several selected images lists them in the confirmation and warns that the engine refuses any still in use.
+
+**Clean Up** in the header removes images in bulk:
+
+| Choice | Removes | Keeps |
+|---|---|---|
+| **Remove Untagged Images…** | Images with no name or tag, such as earlier builds of an image | Tagged images and anything a container uses |
+| **Remove Unused Images…** | Every image no container uses, tagged or not | Images that containers use |
+
+The [Storage](/docs/storage) page shows how much space unused images take.

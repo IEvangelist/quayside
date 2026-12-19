@@ -1,0 +1,74 @@
+---
+title: Image details
+description: One page per image, with the files each layer adds, its configuration, the containers that use it, its vulnerability scan and inspect output.
+share: See which files each layer of an image added
+---
+
+Open any image from the [Images](/docs/images) list to see its details. The header shows the image's platform, size, layer count, when it was built and how many containers use it. Its actions are **Run…**, **Pull Again** for a tagged image, **More** with **Tag…**, **Push** and **Save to File…**, and a remove button that asks first. If containers still use the image, the confirmation tells you the engine will refuse until they're gone.
+
+::shot image-layers | The Layers tab for shop-api:latest, with the files one step added
+
+Under the header is a row of facts from the image's configuration and its OCI labels:
+
+| Fact | Shows |
+|---|---|
+| Runs | The entrypoint and command, or *No default command* |
+| Exposed ports | The ports the image declares, or *None declared* |
+| Image ID and Digest | The ID and registry digest, each with a copy button |
+| Working directory, User, Volumes | Shown when the image sets them |
+| Based on | The base image, from the `org.opencontainers.image.base.name` label |
+| Version, Source, License | From the OCI labels. Source, and a license given as a link, open in your browser |
+
+<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> folds the header away so the current tab fills the window, and <kbd>Esc</kbd> brings it back.
+
+## Layers
+
+The Layers tab shows what's inside the image without running a container. On the left is every step of the build in order, base first. A step that made a layer shows its number, the Dockerfile instruction, a short digest and its size as a bar. Steps that only change settings, like `ENV` or `CMD`, sit between them tagged *No files*.
+
+Quayside exports the image through the engine's own `save` and reads each layer once. Layers become browsable as soon as they're read, with progress like "Reading layer 3 of 7" and a **Cancel** button. Images up to 1 GB are read when you open the tab; larger ones wait for **Read Files**. Quayside keeps what it read for next time. On WSL Containers, which has no `image history`, the step instructions appear once the files are read.
+
+On the right are the files for the selected layer:
+
+| Control | Does |
+|---|---|
+| **This Layer** | Shows only what this step changed, marked *Added*, *Modified* or *Removed* |
+| **Everything Up to Here** | Shows the whole filesystem as of this layer, which is where local images start |
+| Filter by path | Keeps the matches and the folders above them |
+| **Name** or **Size** | Sorts folders first by name, or largest first |
+
+A line above the tree counts the files and bytes and what the layer changed. Folders you open stay open as you move between layers. The tree takes the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Page Up</kbd> or <kbd>Page Down</kbd>; <kbd>←</kbd> and <kbd>→</kbd> fold and unfold folders.
+
+Opening a file previews it in place: text and code with highlighting, Markdown, images, audio, video, or a hex view for binary data. **Download…** saves the file to your PC, and **Open** opens it in its Windows app. <kbd>Esc</kbd> goes back to the tree. A symbolic link offers **Go to Target**.
+
+> [!NOTE]
+> Deleting a file in a later step doesn't make the image smaller. Open a removed file and **Show in Layer** takes you to the layer that still carries it.
+
+::engines Browse the files in a local image
+
+## Config
+
+The Config tab lists the image's environment variables and labels, each with a copy button. Values whose names look like secrets stay hidden until you press **Show Secrets**.
+
+::shot image-config | Environment variables and labels for shop-api:latest
+
+::engines Image details: config
+
+## Containers
+
+The Containers tab lists the containers created from this image with their state, and the tab's label carries the count. Each one opens its [container details](/docs/container-details). When nothing uses the image, the tab says so: removing it frees its space, and you can pull it again later.
+
+::shot image-containers | The one container that uses shop-api:latest
+
+## Security
+
+The Security tab holds the image's latest vulnerability scan. Until there is one, **Scan Image** runs a scan with Trivy or Grype; after that, **Scan Again** replaces it. The report shows counts by severity, how many fixes are available, and when and with which scanner it ran. If the image changed after the scan, a warning says the report is for an older version.
+
+Filter the vulnerabilities by ID, package or summary, or press a severity chip to see only that severity. Each one lists its ID (linked to the advisory), severity, the package and installed version, the version that fixes it or *No fix yet*, and a summary. With [AI](/docs/ai) turned on, **Explain** beside a vulnerability asks your model what it means for this image. The [Security](/docs/security) page covers the scanners and scanning every image.
+
+::shot image-security | A Trivy report for shop-api:latest
+
+## Inspect
+
+The Inspect tab shows the engine's full JSON for the image, highlighted, with **Copy JSON**. Use it for anything the other tabs don't cover.
+
+::shot image-inspect | Inspect output for shop-api:latest

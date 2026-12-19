@@ -1,0 +1,67 @@
+---
+title: Diagnostics
+description: Health checks for your engine and registries, timings for everything Quayside runs, a searchable call log and tools for reporting a problem.
+share: See every command Quayside runs, and how long it took
+---
+
+The Diagnostics page shows every engine command, registry request and app call Quayside makes, how long each took and how it ended. It also runs health checks and has the tools for reporting a bug. Open it from **Diagnostics** in the sidebar, from **Open Diagnostics** in the command palette or the status bar's recent log, or from **Diagnostics** in Settings > About. Nothing on this page leaves your PC.
+
+::shot diagnostics | Health checks for the engine, four registries, the data folder, disk space and logs, with one registry slow
+
+The header counts the calls recorded so far and how many failed. **Open Log Folder** opens the folder of log files, and **Run Checks** runs the health checks again.
+
+## Health
+
+Each check is a tile with a lamp, a word (Healthy, Needs attention, Failing or Info), a one-line result and how long the check took.
+
+| Check | Looks at |
+|---|---|
+| The engine, by name | Whether it's installed and ready, with its version and the path to its CLI |
+| Engine response | How long the engine takes to list containers. Over 2 seconds needs attention |
+| Docker Hub, GitHub Container Registry, Quay, Microsoft Artifact Registry | Whether each registry answers, and how fast. Over 1.5 seconds needs attention, and no answer within 6 seconds fails |
+| Quayside data folder | Whether Quayside can save its settings there |
+| Free disk space | Free space on the drive with Quayside's data. Under 5 GB needs attention, since pulls and builds may fail |
+| Quayside logs | How many log files there are, their size, and how many days and megabytes Quayside keeps |
+
+When a registry can't be reached, its tile tells you to check your connection, proxy or VPN.
+
+## Troubleshoot
+
+| Tool | What it does |
+|---|---|
+| **Export…** | Saves a diagnostics bundle: a zip with Quayside's version, your operating system, every engine Quayside can find, the health checks, recent calls and the daily log files. Secrets are masked. Attach it to a bug report |
+| **Clear Logs** | After you confirm, deletes the call log on this page and Quayside's log files. Engines and their own logs aren't affected |
+| **Reset…** | After you confirm, puts appearance, notifications, startup and remembered choices back to their defaults, and forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched. Quayside reloads afterward |
+
+::engines Troubleshooting: diagnostics bundle
+
+## Performance
+
+The Performance table groups calls by operation, such as `wslc container list` or `GET hub.docker.com`, and shows the number of calls, how many failed, and the median, 95th percentile and slowest durations. It sorts by the 95th percentile, slowest first, and you can sort by any column. Times of a second or more are highlighted. Streams such as followed logs are left out, because they run for as long as you watch them.
+
+## Call log
+
+The call log lists each call as it happens, newest first, with its time, operation, duration and result. The result reads OK, an exit code, an HTTP status, Rejected, Failed, Cancelled or Timed out. Select a row to see the full command line or request with a copy button, the error if there was one, when it started and how long it took in milliseconds.
+
+Narrow the list with the toolbar:
+
+| Control | Options |
+|---|---|
+| Filter | Matches the command, URL, error or status |
+| Kind | **All**, **Engine** (CLI commands), **Streams** (logs, events, pulls, builds), **Network** (registry and API requests), **App** (Quayside's own calls) and **Agents** (requests through the [MCP server](/docs/mcp-server)) |
+| Show | **Everything**, **Failed** or **Slow** (a second or longer) |
+
+**Pause** stops the list from moving while you read, and **Resume** catches it up. The page shows the latest 250 calls that match. For older ones, narrow the filters or open the log folder.
+
+Quayside masks passwords, tokens, secret-looking environment values and URL parameters before it records a call, so commands keep their shape without the secrets.
+
+::engines Diagnostics: call log
+
+## Log files
+
+Quayside writes the call log to one file per day, named like `quayside-2026-12-19.jsonl`, in `%LOCALAPPDATA%\dev.quayside.app\logs`. By default it keeps 7 days and up to 100 MB. Change both under **Quayside's own logs** in [Settings](/docs/settings) > Logs. Older days go first, and today's file is always kept.
+
+The status bar's recent log shows the same calls from any page. See [Activity and notifications](/docs/activity).
+
+> [!TIP]
+> To report a problem, select **Clear Logs**, reproduce it, then **Export…** a bundle and attach it to your issue. [Troubleshooting](/docs/troubleshooting) covers common problems and their fixes.

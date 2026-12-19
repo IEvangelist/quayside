@@ -1,0 +1,69 @@
+---
+title: Apps
+description: Open a compose.yaml as an app, then start, stop, restart and apply changes to all of its services together, with checks before it starts.
+share: Run a whole Compose stack from its compose.yaml
+---
+
+An app is a set of services described in a compose.yaml. The Apps page lists the apps Quayside knows about, and you start or stop each one as a whole. Open it from **Apps** in the sidebar or **Go to Apps** in the [command palette](/docs/command-palette). Select an app to open its page, covered in [App details](/docs/app-details).
+
+::shot apps | Two Compose apps: shop, running with its five services, and blog, not started yet
+
+## Opening a compose file
+
+Select **Open Compose File…** and choose a `.yaml` or `.yml` file, or drop a compose.yaml (or a folder with one in it) anywhere on the page. Quayside reads the file, adds the app to the list and opens it. If the file can't be read as an app, a notification says why.
+
+Apps you started with Compose outside Quayside appear too, found through their containers. When those containers don't record where the compose file is, the app's page says *Started outside Quayside* and offers **Open Compose File…**. Until you open the file, **Start** only starts the containers that already exist, and **Apply Changes** and **Pull Images** aren't available.
+
+## The list
+
+| Column | Shows |
+|---|---|
+| App | The app's name and its folder. Apps published from Aspire carry an *Aspire* mark |
+| Status | The app's lamp |
+| Services | Up to six services, each with a dot for its state, then a count of the rest |
+
+The filter box matches app names, folders and service names. Each row has a start or stop button and a **More actions** menu with **Open in Browser** (when a running service publishes a web port), **Restart**, **Pull Images**, **Show in Folder** and **Remove…**. An app with no containers yet has **Forget** in place of **Remove…**, which takes it off the list.
+
+The status lamp reads the whole app:
+
+| Lamp | Means |
+|---|---|
+| Not started | None of its containers exist yet |
+| Running | Every service runs and every init container finished |
+| Starting | Services are still starting |
+| *2 of 5 running* | Some of its long-running services are up |
+| Stopped | Its containers exist but none is running |
+| Unhealthy | A service is failing its health check |
+| Init failed | An init container exited with an error |
+| File missing | The compose file isn't where it was |
+
+## Starting, stopping and applying changes
+
+The app's page has **Start**, **Stop**, **Restart** and **Apply Changes** in its header. **Start** creates and starts everything in the compose file. Once every service runs, the button becomes **Open in Browser** if a service publishes a web port. After you edit the compose file, **Apply Changes** updates the running app to match it.
+
+Each action runs as a job in [Activity](/docs/activity), where you can follow its output or cancel it. While it runs, the app's lamp names the action and the page header shows the latest line of output.
+
+**Remove app** (the trash button on the app's page) and **Remove…** in the list delete the app's containers and networks after you confirm. Volumes keep their data, and starting the app again recreates the rest.
+
+Apps with `develop.watch` rules also get a **Watch** switch, which syncs, restarts or rebuilds services as you save. [App details](/docs/app-details) covers the Watch tab.
+
+::engines Watch and rebuild
+
+## Checks before starting
+
+Starting an app from its compose file runs its checks first. They look for missing variables and env files, bind-mounted files and folders that don't exist, ports already taken, services that don't wait for a health check, images built for another processor, and secrets, networks or volumes that aren't defined or don't exist.
+
+When a check finds a problem that will likely stop the app from starting, Quayside asks before going ahead. The dialog lists each problem with its fix, and **Start Anyway** starts the app as written. Warnings and notes don't interrupt the start. If the checks can't run at all, the app starts and the engine reports any error itself.
+
+> [!TIP]
+> The app's Checks tab runs the same checks without starting anything, with a fix to copy for each finding.
+
+## Init and sidecar containers
+
+Quayside gives each service a role. An init container, such as a database migration, runs once before the services that wait on it. Its lamp reads *Completed*, or *Failed* with its exit code, where another container would read Exited. A sidecar shares another service's network (`network_mode: service:web`) and is listed right after that service. In the Services tab its Ports column reads *Uses web's*.
+
+An app counts as running once its other services are up and every init container has completed, so finished init steps don't make it look partly running. The page header keeps count, as in *2 of 2 init steps done*.
+
+## Apps from Aspire
+
+**Publish from Aspire…** opens [Deploy](/docs/deploy), which publishes an Aspire AppHost to Docker Compose. Aspire writes the compose file to an `aspire-output` folder, and apps opened from there carry the *Aspire* mark in the list and run like any other app.

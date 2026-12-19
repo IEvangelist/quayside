@@ -1,0 +1,68 @@
+---
+title: Troubleshooting
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, and collecting details for a bug report.
+share: Get Quayside and your engine talking again
+---
+
+For a closer look at what Quayside is doing, open **Diagnostics** from the sidebar or with **Open Diagnostics** in the command palette. It runs health checks on the engine, registries, disk and logs, and keeps a call log of every engine command; [Diagnostics](/docs/diagnostics) covers it.
+
+::shot diagnostics | Diagnostics, with health checks above the troubleshooting tools
+
+## SmartScreen warns about the installer
+
+The installers aren't code-signed yet, so Windows may show "Windows protected your PC" the first time you run one. Choose **More info**, then **Run anyway**. Updates don't show this prompt; see [Install](/docs/install).
+
+## No engine is ready on the welcome screen
+
+The welcome screen appears when Quayside has no engine to open with. Each card shows what Quayside found and one button for the next step: **Get** to install a missing engine, **Update** for one that's too old, **Start** or **Set Up** for Podman, or **Check Again**. If Docker Engine is installed in a WSL distro, start that distro, then press **Check Again**: Quayside doesn't start stopped distros on its own. [Choose an engine](/docs/engines) explains each state.
+
+If the welcome screen says "Quayside couldn't check for engines", detection itself failed. Press **Try Again**.
+
+## Can't reach the engine
+
+When the engine in use stops answering, a bar above the page says **Can't reach** and the engine's name, with the reason. The lists on screen may be out of date while Quayside keeps trying to reconnect in the background.
+
+Press **Try Again** to reconnect now instead of waiting for the next attempt. If that doesn't help, **Restart Engine** restarts the engine's VM or service. It asks first and tells you how many running containers will stop. Containers with a restart policy start again on their own; the others stay stopped until you start them.
+
+While the engine restarts, the bar reads **Restarting** and the engine's name. Quayside reconnects as soon as the engine answers.
+
+## The engine's session is stuck
+
+WSL Containers sometimes reports "The group or resource is not in the correct state to perform the requested operation". Quayside shows this as "The engine's session is stuck. Restarting the engine usually fixes it." and makes **Restart Engine** the main button in the **Can't reach** bar. Press it, and Quayside ends the WSL Containers session, starts it again, and restarts once more if the session is still stuck.
+
+## A request fails after switching engines
+
+"The active engine changed before this request finished. Try again." means you switched engines while something was still running against the old one. Quayside stops that request so it can't act on the new engine, and you can run it again.
+
+## A page shows "This view hit a problem"
+
+One page crashed while drawing, and the sidebar, title bar, status bar and other pages keep working. **Reload View** tries the page again, as does moving to another page and back. **Copy Details** copies the Quayside version, the page and the error for a bug report.
+
+If the whole window shows "Quayside hit a problem", press **Reload Quayside**. If it keeps happening, use **Copy Details** and include the text in a bug report.
+
+## Quayside closes with "Quayside couldn't keep running"
+
+Quayside shows this message box before it exits after an internal error. If the details mention `0x8007139F`, another copy of Quayside is using its data folder: close it (check the notification area), then open Quayside again. For anything else, report it on [GitHub](https://github.com/IEvangelist/quayside/issues) with the details from the message.
+
+## An update won't download or install
+
+"Couldn't reach the update server. Check your connection." means Quayside couldn't reach GitHub. "There's no release on this channel yet." means the channel you picked has nothing published. A failed download or install leaves your current version in place, and the update dialog's **Try Again** downloads it again. See [Updates](/docs/updates).
+
+## Collect details for a bug report
+
+The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:
+
+| Tool | Button | Does |
+|---|---|---|
+| Diagnostics bundle | **Export…** | Saves a zip with the Quayside version, your operating system, every engine Quayside can find, the health checks, recent calls and Quayside's log files. Secrets are masked. **Show in Folder** in the toast opens it |
+| Quayside's logs | **Clear Logs** | After you confirm, deletes the call log and the log files from the last week, so you can reproduce a problem from a clean start. Engines and their own logs aren't affected |
+| Reset Quayside | **Reset…** | After you confirm, returns appearance, notifications, startup and remembered choices to their defaults, and forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched |
+
+::engines Troubleshooting: diagnostics bundle
+
+> [!NOTE]
+> Quayside doesn't upload the bundle anywhere. Share it only with people you trust.
+
+## Quayside's log files
+
+Quayside writes a log file a day to `%LOCALAPPDATA%\dev.quayside.app\logs`, and the **Quayside logs** health check in Diagnostics shows the exact folder. The recent log in the status bar lists Quayside's latest engine commands and requests, with a **Failed** filter, **Open Log Folder** and **Open Diagnostics**. You choose how many days and megabytes of logs to keep in [Settings](/docs/settings) under Logs.

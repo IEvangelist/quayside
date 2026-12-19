@@ -1,0 +1,53 @@
+---
+title: Security
+description: Scan your images for known vulnerabilities with Trivy or Grype, see which are fixable and which images are in use, and read each report.
+share: See which of your images carry known vulnerabilities
+---
+
+The Security page scans the images on your engine for known vulnerabilities and ranks them riskiest first. Open it from **Security** in the sidebar, or with **Go to Security** in the command palette. Scans run on your PC with Trivy or Grype, both free and open source, and your images never leave it.
+
+::shot security | The Security page with both scanners, totals by severity and scanned images
+
+## Scanners
+
+The Scanners panel at the top has a row for each scanner:
+
+| Scanner | Maker | Severity ratings |
+|---|---|---|
+| Trivy | Aqua Security | Each Linux distribution's own, so they're close to what the distribution will patch |
+| Grype | Anchore | CVSS, so it often rates more findings high |
+
+When a scanner is missing, **Get Trivy** or **Get Grype** downloads it after you confirm. Quayside fetches the official GitHub release into its own folder and checks it against the published checksum. Nothing is installed system-wide. The download runs in [Activity](/docs/activity). The row also shows the `winget install` command if you'd rather install it yourself.
+
+A scanner that's present shows its version and whether Quayside downloaded it or it was already installed on your PC. A copy Quayside downloaded has a remove button on its row; a scanner you installed yourself doesn't.
+
+With both scanners present, **Scan with** picks the one that scans, and its row is tagged *Scans*. If the one you picked goes away, Quayside scans with whichever is left.
+
+## Scan images
+
+**Scan All** in the header scans every tagged image on the engine. To scan one, use the button at the end of its row, which reads **Scan** or **Rescan**. Both stay disabled until a scanner is present. Quayside exports each image through the engine's own `save`, so scanning works the same on WSL Containers, Docker Engine and Podman. Each scan is a job in Activity that streams its progress and can be cancelled. When it finishes, the notification offers **View Report**.
+
+## The image table
+
+Above the table, the totals add up every scanned image's vulnerabilities by severity, with how many fixes are available. The header counts how many images have been scanned so far. Filter the table by image name.
+
+| Column | Shows |
+|---|---|
+| Image | The name and tag, with the registry below (*Docker Hub* when there's no host) |
+| Vulnerabilities | Critical, high, medium and low counts, *Not scanned*, or *Scanning…* |
+| Fixable | Vulnerabilities with a fixed version available |
+| In Use | How many containers use the image, or *Unused* |
+| Scanned | How long ago the last scan ran |
+| Scanner | Trivy or Grype, with its version |
+| Size | The image's size on disk |
+
+The list starts sorted by risk: critical counts first, then high, medium and low, with unscanned images last. Every column sorts, so sorting by **In Use** brings the images your containers run to the top. A clean image reads *No known vulnerabilities*.
+
+## Reports
+
+Open a row, or choose **View Report** from its menu, to go to the Security tab on the image's [details page](/docs/image-details). The report lists every vulnerability with its severity, package, installed version and the version that fixes it, and you can filter it or narrow it to one severity. If the image changed after the scan, a warning says the report is out of date, and **Scan Again** refreshes it.
+
+Trivy and Grype sometimes file the same problem under different IDs. When Grype reports a GitHub advisory that has a CVE, Quayside shows the CVE, so reports from both scanners use the same ID.
+
+> [!TIP]
+> With [AI](/docs/ai) turned on, each vulnerability in a report has an **Explain** button that asks your model what it means for this image and how to fix it. With **Preview requests before sending** on (the default), you see the request before anything is sent.

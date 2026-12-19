@@ -1,0 +1,101 @@
+---
+title: Settings
+description: Each Settings section in order, covering version details, updates, appearance, engine resources, registries, startup, notifications, logs and backup.
+share: Themes, engine limits, sign-ins and log retention
+---
+
+Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. Selecting a section in the list on the left scrolls to it. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
+
+Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, such as "cpu" or "token".
+
+::shot settings-about | Settings open on About, with the version, system details and links to report a bug or open Diagnostics
+
+## About
+
+About shows the Quayside version with **Release Notes** and **View on GitHub**, and under **System**, the engine, platform, WebView2 and Tauri versions, with **Copy**. **Report a bug** opens a GitHub issue with those details filled in, and **Diagnostics** opens [Diagnostics](/docs/diagnostics). After Quayside updates itself, **Update history** lists each version change.
+
+## Updates
+
+| Setting | What it does |
+|---|---|
+| Check for updates | **Check Now** looks for a newer version. When one is available it becomes **Get** plus the version, then **Restart to Update** once downloaded |
+| Install updates | **Automatic** (default) downloads in the background and asks before restarting. **Notify Me** only tells you. **Manual** waits for you to check |
+| Channel | **Stable** (default) gets features once they've settled. **Preview** gets them as soon as they're built |
+
+See [Updates](/docs/updates).
+
+## Appearance
+
+::shot settings-appearance | Theme choices and palette previews
+
+| Setting | Options |
+|---|---|
+| Theme | **System** (default) follows Windows, including high contrast. **Light** and **Dark** fix it |
+| Palette | Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each previewed as a small Quayside window |
+| Accent color | The color of primary actions, selection and progress. Pink Ink is the default |
+| Accent reach | **Subtle** keeps the accent to controls. **Tinted** (default) washes the title bar, sidebar and status bar with it. **Vivid** also fills the status bar and the current page in the sidebar |
+| Text size | **Small**, **Default**, **Large** or **Larger**, scaling text, spacing and controls together |
+| Interface font, Code font, Reading font | Any installed font for the interface, for logs, the terminal and files, and for READMEs |
+| Density | **Comfortable** (default) or **Compact**, which fits more rows and hides secondary row details |
+| Motion | **System** (default) follows the Windows animation effects setting. **Reduce** turns off transitions and spinners |
+
+## Engines
+
+Each engine is a row with its lamp, version and next action, such as **Use Docker Engine** to switch to it or **Start** to get it running. The engine you're on says **In use**. Quayside opens with the engine you last used, and asks you if that one isn't ready. See [Engines](/docs/engines).
+
+## Engine resources
+
+Once an engine is in use, this section sets what it may use. Changes apply when the engine restarts: **Save and Restart** applies them now, and **Save** waits.
+
+::shot settings-resources | Resource sliders for WSL Containers and the switch to publish ports to your network
+
+| Setting | Engines | WSL Containers default |
+|---|---|---|
+| Processors | WSL Containers, Podman | All of this PC's |
+| Memory | WSL Containers, Podman | Half of this PC's |
+| Disk limit | WSL Containers, Podman | 1 TB |
+| Shut down when idle after | WSL Containers | 30 seconds |
+| Publish ports to your network | WSL Containers | Off, so published ports only answer on 127.0.0.1 |
+
+On Podman, the sliders start at the machine's current settings. **Use Default** puts a slider back to its default. Docker Engine's resources are set where it runs: in `.wslconfig` for a WSL distro, or on the host for a remote engine.
+
+## Registries
+
+Each registry you're signed in to has a **Sign Out** button. **Sign In…** asks for the registry, user name and a password or access token, and an empty registry means Docker Hub. The engine stores the token, and Quayside only remembers which registries you used. Each engine keeps its own sign-ins.
+
+::shot settings-registries | Sign-ins for ghcr.io, an Azure container registry and Docker Hub
+
+::engines Registry sign-in
+
+## Startup
+
+**Start Quayside when you sign in** opens Quayside in the notification area when you sign in to Windows. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
+
+::engines Tray icon
+
+## Notifications
+
+**Windows notifications**, **When a job finishes**, **When a job fails** and **When the engine stops responding** are all on by default. See [Activity and notifications](/docs/activity).
+
+## Logs
+
+::shot settings-logs | Log display switches and retention for container logs and Quayside's own logs
+
+| Setting | Default |
+|---|---|
+| Show timestamps | Off |
+| Wrap long lines | On |
+| Container log history | 50,000 lines. Presets go up to 250,000, and **Custom** takes 1,000 to 1,000,000. The engine still has the full log |
+| Quayside's own logs | 7 days and up to 100 MB of the Diagnostics call log on disk. **Custom** takes 1 to 365 days and 10 to 10,240 MB |
+
+## AI and agents
+
+The AI provider, its model and the MCP server are on the AI page, and **Open AI** goes there. See [AI and agents](/docs/ai).
+
+## Keyboard
+
+Keyboard lists the global shortcuts. See [Keyboard shortcuts](/docs/keyboard-shortcuts).
+
+## Backup
+
+**Copy Settings** puts your settings on the clipboard as JSON. **Import from Clipboard** reads that JSON back and replaces your current settings, keeping the default for any value it doesn't recognize.

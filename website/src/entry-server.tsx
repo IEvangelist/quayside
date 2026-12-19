@@ -7,6 +7,21 @@ import { compatibility, release, REPO_URL, shots, type EngineKind } from "./data
 import { engines } from "./lamps.mjs";
 import changelog from "../../CHANGELOG.md?raw";
 
+const rawDocs = import.meta.glob<string>("../content/docs/*.md", { query: "?raw", import: "default", eager: true });
+
+// Share cards for pages without a screenshot show the page's own shell commands instead.
+function docCommands(slug: string): string[] {
+  const src = (rawDocs[`../content/docs/${slug}.md`] ?? "").replace(/\r\n/g, "\n");
+  const lines: string[] = [];
+  for (const block of src.matchAll(/```(?:powershell|pwsh|sh|bash|shell)\n([\s\S]*?)```/g)) {
+    for (const line of block[1].split("\n")) {
+      const cmd = line.replace(/\s+#.*$/, "").trim();
+      if (cmd && !cmd.startsWith("#")) lines.push(cmd);
+    }
+  }
+  return lines.slice(0, 7);
+}
+
 const BASE = import.meta.env.BASE_URL;
 // SITE_URL lets a local build point share links at a local server, for previewing cards.
 const SITE = (import.meta.env.SITE_URL as string | undefined) ?? "https://ievangelist.github.io/quayside/";
@@ -22,7 +37,7 @@ export function routes(): string[] {
 export type Card =
   | { kind: "landing"; headline: string; sub: string; shot: string }
   | { kind: "hub"; headline: string; sub: string; section: string; engines: { kind: string; name: string }[] }
-  | { kind: "shot"; headline: string; sub: string; section: string; shot: string | null }
+  | { kind: "shot"; headline: string; sub: string; section: string; shot: string | null; commands?: string[] }
   | { kind: "engines"; headline: string; sub: string; section: string; tallies: { kind: string; name: string; verified: number; built: number; no: number; total: number }[] }
   | { kind: "keys"; headline: string; sub: string; section: string; keys: { label: string; keys: string[] }[] }
   | { kind: "release"; headline: string; sub: string; section: string; version: string; date: string | null; notes: string[] };
@@ -122,6 +137,16 @@ export function shares(): Share[] {
       };
     }
     const shot = docCardShot(slug) ?? docShots(slug)[0] ?? null;
+    if (!shot) {
+      const commands = docCommands(slug);
+      if (commands.length) {
+        return {
+          ...base,
+          imageAlt: `${headline}. A PowerShell window with the commands ${commands.join(", ")}.`,
+          card: { kind: "shot", headline, sub: description, section: where, shot, commands },
+        };
+      }
+    }
     return { ...base, imageAlt: `${headline}. ${shotAlt(shot)}`.trim(), card: { kind: "shot", headline, sub: description, section: where, shot } };
   });
   return [landing, ...docs];
