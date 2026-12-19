@@ -1,0 +1,98 @@
+import {
+  BellRing,
+  Blocks,
+  BookOpen,
+  Boxes,
+  Code,
+  Command,
+  Compass,
+  Contrast,
+  Cpu,
+  Database,
+  Download,
+  Grid3x3,
+  Hammer,
+  HardDrive,
+  Keyboard,
+  Layers,
+  LifeBuoy,
+  Network,
+  PanelsTopLeft,
+  RefreshCw,
+  Rocket,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Stethoscope,
+  Telescope,
+  type LucideIcon,
+} from "lucide-react";
+
+export interface NavItem {
+  slug: string;
+  title: string;
+  icon: LucideIcon;
+}
+
+export interface NavGroup {
+  title: string;
+  items: NavItem[];
+}
+
+/** The docs, grouped the way the app's sidebar is. Pages without content yet are left out of the nav. */
+export const docsNav: NavGroup[] = [
+  {
+    title: "Get started",
+    items: [
+      { slug: "introduction", title: "Introduction", icon: Compass },
+      { slug: "install", title: "Install", icon: Download },
+      { slug: "engines", title: "Choose an engine", icon: Cpu },
+      { slug: "updates", title: "Updates", icon: RefreshCw },
+    ],
+  },
+  {
+    title: "Run and manage",
+    items: [
+      { slug: "containers", title: "Containers", icon: Boxes },
+      { slug: "container-details", title: "Container details", icon: PanelsTopLeft },
+      { slug: "apps", title: "Apps", icon: Blocks },
+      { slug: "app-details", title: "App details", icon: PanelsTopLeft },
+      { slug: "images", title: "Images", icon: Layers },
+      { slug: "image-details", title: "Image details", icon: PanelsTopLeft },
+      { slug: "builds", title: "Builds", icon: Hammer },
+      { slug: "volumes", title: "Volumes", icon: HardDrive },
+      { slug: "networks", title: "Networks", icon: Network },
+      { slug: "storage", title: "Storage", icon: Database },
+      { slug: "security", title: "Security", icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Go further",
+    items: [
+      { slug: "explore", title: "Explore", icon: Telescope },
+      { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },
+      { slug: "settings", title: "Settings", icon: Settings },
+    ],
+  },
+  {
+    title: "Everywhere in the app",
+    items: [
+      { slug: "command-palette", title: "Command palette", icon: Command },
+      { slug: "keyboard-shortcuts", title: "Keyboard shortcuts", icon: Keyboard },
+      { slug: "activity", title: "Activity and notifications", icon: BellRing },
+      { slug: "accessibility", title: "Accessibility", icon: Contrast },
+    ],
+  },
+  {
+    title: "Reference",
+    items: [
+      { slug: "compatibility", title: "Engine compatibility", icon: Grid3x3 },
+      { slug: "release-notes", title: "Release notes", icon: ScrollText },
+      { slug: "troubleshooting", title: "Troubleshooting", icon: LifeBuoy },
+      { slug: "build-from-source", title: "Build from source", icon: Code },
+    ],
+  },
+];
+
+export const docsIcon = BookOpen;

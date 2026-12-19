@@ -25,3 +25,15 @@ dist-ssr
 
 # Scratch scripts and captures from local runs
 e2e/_*
+
+# Docs website: generated data, screenshots and builds
+website/src/generated
+website/public/shots
+website/.ssr
+dist-demo
+website/public/brands
+website/public/legacy
+website/public/logo.svg
+website/public/social-preview.png
+.impeccable/hook.cache.json
+.impeccable/critique

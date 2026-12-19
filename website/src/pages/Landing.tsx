@@ -1,0 +1,471 @@
+import { ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
+import { Link } from "react-router";
+import { shortcutList } from "@app/lib/shortcuts";
+import { BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink } from "../components/ui";
+import { compatibility, formatSize, release, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
+import { features, type Feature } from "../features";
+import { engines, lampTone } from "../lamps.mjs";
+
+const where: Record<EngineKind, string> = {
+  wslc: "Built into WSL on Windows",
+  docker: "The Windows CLI, or docker in a WSL distro",
+  podman: "Podman Machine on Windows",
+};
+
+const statusOrder: SupportStatus[] = ["yes", "built", "unverified", "no", "planned"];
+const statusWord: Record<SupportStatus, string> = {
+  yes: "verified",
+  built: "built",
+  unverified: "unverified",
+  no: "not supported",
+  planned: "planned",
+};
+
+function tally(engine: EngineKind) {
+  const counts = Object.fromEntries(statusOrder.map((s) => [s, 0])) as Record<SupportStatus, number>;
+  for (const row of compatibility.rows) counts[row.engines[engine].status]++;
+  return counts;
+}
+
+const statusMeaning: Record<SupportStatus, string> = {
+  yes: "Run on a real engine and checked.",
+  built: "Implemented and unit-tested, not yet run on that engine.",
+  unverified: "Built, but this engine's behavior hasn't been checked.",
+  no: "The engine can't do it. Quayside turns it off and says why.",
+  planned: "Not built yet.",
+};
+
+function Legend() {
+  return (
+    <dl className="legend">
+      {statusOrder.map((s) => (
+        <div key={s} className="lamp" data-tone={lampTone[s]}>
+          <LampIcon status={s} size={14} />
+          <dt>{statusWord[s][0].toUpperCase() + statusWord[s].slice(1)}</dt>
+          <dd>{statusMeaning[s]}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function engineStanding(engine: EngineKind): { status: SupportStatus; text: string } {
+  const c = tally(engine);
+  return c.yes >= c.built ? { status: "yes", text: "Verified on real hardware" } : { status: "built", text: "Built and unit-tested" };
+}
+
+function EnginePicker({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  return (
+    <RadioGroup className="engine-picker" aria-label="Engine" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
+      {engines.map((e) => {
+        const standing = engineStanding(e.kind as EngineKind);
+        return (
+          <Radio key={e.kind} value={e.kind} className="engine-card">
+            <span className="engine-card-head">
+              <EngineLogo kind={e.kind as EngineKind} size={32} />
+              <span className="engine-card-name">{e.name}</span>
+            </span>
+            <span className="engine-card-where">{where[e.kind as EngineKind]}</span>
+            <span className="lamp" data-tone={lampTone[standing.status]}>
+              <LampIcon status={standing.status} size={14} />
+              {standing.text}
+            </span>
+          </Radio>
+        );
+      })}
+    </RadioGroup>
+  );
+}
+
+function EngineTabs({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  return (
+    <RadioGroup className="engine-tabs" aria-label="Show engine support for" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
+      {engines.map((e) => (
+        <Radio key={e.kind} value={e.kind} className="engine-tab">
+          <EngineLogo kind={e.kind as EngineKind} size={16} />
+          {e.short}
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
+function Tally({ engine }: { engine: EngineKind }) {
+  const counts = tally(engine);
+  const name = engines.find((e) => e.kind === engine)!.name;
+  return (
+    <div className="tally" aria-live="polite">
+      <p className="tally-title">
+        On {name}, across {compatibility.rows.length} workflows:
+      </p>
+      <ul key={engine}>
+        {statusOrder
+          .filter((s) => counts[s] > 0)
+          .map((s, i) => (
+            <li key={s} className="lamp ignite" data-tone={lampTone[s]} style={{ "--i": i } as CSSProperties}>
+              <LampIcon status={s} size={16} />
+              <span>
+                <strong>{counts[s]}</strong> {statusWord[s]}
+              </span>
+            </li>
+          ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One line saying how much of this feature the chosen engine supports, with the rows on demand. */
+function SupportList({ rows, engine }: { rows: CompatRow[]; engine: EngineKind }) {
+  if (rows.length === 0) return null;
+  const name = engines.find((e) => e.kind === engine)!.name;
+  const verified = rows.filter((r) => r.engines[engine].status === "yes").length;
+  const worst = statusOrder.slice().reverse().find((s) => rows.some((r) => r.engines[engine].status === s)) ?? "yes";
+  const summary = verified === rows.length ? `All ${rows.length} verified on ${name}` : `${verified} of ${rows.length} verified on ${name}`;
+  return (
+    <details className="support" key={engine}>
+      <summary>
+        <span className="lamp ignite" data-tone={lampTone[verified === rows.length ? "yes" : worst === "planned" ? "built" : worst]}>
+          <LampIcon status={verified === rows.length ? "yes" : worst === "planned" ? "built" : worst} size={16} />
+          <span>{summary}</span>
+        </span>
+        <ChevronDown className="support-chevron" size={16} aria-hidden="true" />
+      </summary>
+      <ul className="support-list" aria-label={`Engine support on ${name}`}>
+        {rows.map((row, i) => (
+          <li key={row.key} className="ignite" style={{ "--i": i } as CSSProperties}>
+            <span className="support-workflow" dangerouslySetInnerHTML={{ __html: row.workflow }} />
+            <SupportLamp support={row.engines[engine]} showNote={false} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+function Aside({ kind }: { kind: Feature["aside"] }) {
+  if (kind === "keys")
+    return (
+      <ul className="key-list" aria-label="A few shortcuts">
+        {shortcutList
+          .filter((s) => ["palette", "pull"].includes(s.id))
+          .map((s) => (
+            <li key={s.id}>
+              <Kbd keys={s.keys} />
+              <span>{s.label}</span>
+            </li>
+          ))}
+      </ul>
+    );
+  if (kind === "scanners")
+    return (
+      <ul className="tag-list" aria-label="Scanners">
+        <li>Trivy</li>
+        <li>Grype</li>
+      </ul>
+    );
+  return null;
+}
+
+function FeatureHead({ feature }: { feature: Feature }) {
+  const Icon = feature.icon;
+  return (
+    <h2 id={`${feature.id}-title`} className="feature-title">
+      <Icon className="feature-icon" size={22} aria-hidden="true" />
+      {feature.title}
+    </h2>
+  );
+}
+
+/** Full width: the heading and copy share a row, then the screenshot runs edge to edge. */
+function Showcase({ feature, engine }: { feature: Feature; engine: EngineKind }) {
+  return (
+    <section className="feature" data-layout="showcase" id={feature.id} aria-labelledby={`${feature.id}-title`}>
+      <div className="feature-copy">
+        <FeatureHead feature={feature} />
+        <div>
+          <p>{feature.body}</p>
+          <TextLink to={feature.doc}>Read about {feature.docLabel}</TextLink>
+        </div>
+        <SupportList rows={feature.rows} engine={engine} />
+      </div>
+      <div className="feature-wide">
+        <Shot id={feature.shot} />
+      </div>
+    </section>
+  );
+}
+
+/** A container's tabs, one screenshot at a time, like clicking through them in the app. */
+function Tour({ feature, engine }: { feature: Feature; engine: EngineKind }) {
+  const tabs = feature.tabs ?? [];
+  return (
+    <section className="feature" data-layout="tour" id={feature.id} aria-labelledby={`${feature.id}-title`}>
+      <div className="feature-copy">
+        <FeatureHead feature={feature} />
+        <div>
+          <p>{feature.body}</p>
+          <TextLink to={feature.doc}>Read about {feature.docLabel}</TextLink>
+        </div>
+        <SupportList rows={feature.rows} engine={engine} />
+      </div>
+      <Tabs className="tour" defaultSelectedKey={tabs[0]?.[1]}>
+        <TabList className="tour-tabs" aria-label="Container views">
+          {tabs.map(([label, id]) => (
+            <Tab key={id} id={id} className="tour-tab">
+              {label}
+            </Tab>
+          ))}
+        </TabList>
+        {tabs.map(([, id]) => (
+          <TabPanel key={id} id={id} className="feature-wide tour-panel">
+            <Shot id={id} />
+          </TabPanel>
+        ))}
+      </Tabs>
+    </section>
+  );
+}
+
+/** Copy beside a large screenshot that runs off the page edge and fades into it. */
+function Bleed({ feature, engine, side }: { feature: Feature; engine: EngineKind; side: "left" | "right" }) {
+  return (
+    <section className="feature" data-layout="bleed" data-side={side} id={feature.id} aria-labelledby={`${feature.id}-title`}>
+      <div className="feature-copy">
+        <FeatureHead feature={feature} />
+        <p>{feature.body}</p>
+        <SupportList rows={feature.rows} engine={engine} />
+        <TextLink to={feature.doc}>Read about {feature.docLabel}</TextLink>
+      </div>
+      <div className="feature-bleed">
+        <Shot id={feature.shot} />
+      </div>
+    </section>
+  );
+}
+
+function Tiles({ items }: { items: Feature[] }) {
+  return (
+    <section className="tiles" aria-labelledby="tiles-title">
+      <h2 id="tiles-title" className="tiles-title">
+        Also in Quayside
+      </h2>
+      <div className="tiles-grid">
+        {items.map((f) => {
+          const Icon = f.icon;
+          return (
+            <article key={f.id} className="tile" id={f.id} aria-labelledby={`${f.id}-title`}>
+              <div className="tile-copy">
+                <h3 id={`${f.id}-title`}>
+                  <Icon size={18} aria-hidden="true" />
+                  {f.title}
+                </h3>
+                <p>{f.body}</p>
+                <Aside kind={f.aside} />
+                <TextLink to={f.doc}>{f.docLabel}</TextLink>
+              </div>
+              <Shot id={f.shot} className="tile-shot" focus={f.focus} />
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function FeatureRun({ engine }: { engine: EngineKind }) {
+  let bleeds = 0;
+  const tiles = features.filter((f) => f.layout === "tile");
+  return (
+    <>
+      {features.map((f) => {
+        if (f.layout === "showcase") return <Showcase key={f.id} feature={f} engine={engine} />;
+        if (f.layout === "tour") return <Tour key={f.id} feature={f} engine={engine} />;
+        if (f.layout === "bleed") return <Bleed key={f.id} feature={f} engine={engine} side={bleeds++ % 2 === 0 ? "right" : "left"} />;
+        return null;
+      })}
+      <Tiles items={tiles} />
+    </>
+  );
+}
+function Matrix({ engine }: { engine: EngineKind }) {
+  const [all, setAll] = useState(false);
+  const rows = all ? compatibility.rows : compatibility.rows.slice(0, 10);
+  return (
+    <section className="matrix" aria-labelledby="matrix-title">
+      <div className="matrix-head">
+        <h2 id="matrix-title">The full compatibility matrix</h2>
+        <p>
+          The matrix is a Markdown file in the repo, and this site is rebuilt from it whenever it changes.
+        </p>
+      </div>
+      <div className="table-wrap" role="region" aria-label="Engine compatibility" tabIndex={0}>
+        <table className="matrix-table">
+          <thead>
+            <tr>
+              <th scope="col">Workflow</th>
+              {engines.map((e) => (
+                <th key={e.kind} scope="col" data-current={e.kind === engine || undefined}>
+                  <span className="th-engine">
+                    <EngineLogo kind={e.kind as EngineKind} size={16} />
+                    {e.name}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.key}>
+                <th scope="row" dangerouslySetInnerHTML={{ __html: row.workflow }} />
+                {engines.map((e) => (
+                  <td key={e.kind} data-current={e.kind === engine || undefined}>
+                    <SupportLamp support={row.engines[e.kind as EngineKind]} showNote={false} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="matrix-actions">
+        {!all && (
+          <button type="button" className="button" onClick={() => setAll(true)}>
+            <ChevronDown size={16} aria-hidden="true" />
+            Show all {compatibility.rows.length} workflows
+          </button>
+        )}
+        <TextLink to="/docs/compatibility">Evidence for every row</TextLink>
+      </div>
+    </section>
+  );
+}
+
+/** Adds data-landed once the element scrolls into view, for one-time arrival motion. */
+function useLanded<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        el.dataset.landed = "";
+        io.disconnect();
+      },
+      { threshold: 0.4 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return ref;
+}
+
+function Closer() {
+  const a = release.assets;
+  const ref = useLanded<HTMLElement>();
+  return (
+    <section ref={ref} className="closer" aria-labelledby="closer-title">
+      <BrandMark size={88} />
+      <h2 id="closer-title">Download Quayside</h2>
+      <p>It's free and open source. The setup installs per user without an admin prompt, and Quayside keeps itself up to date after that.</p>
+      <div className="closer-actions">
+        <DownloadButton size="lg">Download for Windows x64</DownloadButton>
+        <a className="button" data-size="lg" href={a.arm64?.url ?? release.url}>
+          Windows on Arm
+        </a>
+      </div>
+      <ul className="closer-meta">
+        <li>Version {release.version}</li>
+        {a.x64 && <li>{formatSize(a.x64.size)}</li>}
+        <li>
+          <a href={a.x64Msi?.url ?? release.url}>.msi for managed installs</a>
+        </li>
+        <li>
+          <Link to="/docs/release-notes">What's new</Link>
+        </li>
+      </ul>
+      <details className="closer-note">
+        <summary>Windows warns about the installer?</summary>
+        <p>The installers aren't code-signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway. Updates are signed and checked by the app.</p>
+      </details>
+    </section>
+  );
+}
+export function Landing() {
+  const [engine, setEngine] = useState<EngineKind>("wslc");
+  const [pinned, setPinned] = useState(false);
+  const board = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+
+  // React Aria focuses a radio's input when it's pressed. Inside a sticky bar, Chromium scrolls the
+  // page back to the bar's unpinned position to show it, so these inputs focus without scrolling.
+  useEffect(() => {
+    for (const input of bar.current?.querySelectorAll("input") ?? []) {
+      input.focus = (options?: FocusOptions) => HTMLElement.prototype.focus.call(input, { ...options, preventScroll: true });
+    }
+  });
+
+  useEffect(() => {
+    const el = board.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setPinned(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <main id="main" className="landing">
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-field" aria-hidden="true" />
+        <div className="hero-copy">
+          <h1 id="hero-title">Where your containers come ashore.</h1>
+          <div className="hero-side">
+            <p className="lede">
+              A native Windows app for running containers on WSL Containers, Docker Engine or Podman. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+            </p>
+            <div className="hero-actions">
+              <DownloadButton size="lg" />
+              <Link className="button" data-size="lg" to="/docs/introduction">
+                Read the docs
+              </Link>
+            </div>
+            <p className="hero-meta">
+              Version {release.version} · x64 and Arm64 · <a href={REPO_URL}>MIT licensed on GitHub</a>
+            </p>
+          </div>
+        </div>
+        <div className="hero-shot">
+          <Shot id="containers" eager />
+        </div>
+      </section>
+
+      <section id="engines" ref={board} className="switchboard" aria-labelledby="engines-title">
+        <div className="switchboard-inner">
+          <div className="switchboard-copy">
+            <h2 id="engines-title">Pick your engine</h2>
+            <p>
+              Quayside uses the engine you choose and never switches on its own. Choose one here and every lamp below shows what that engine supports, read from the compatibility matrix in the repo.
+            </p>
+          </div>
+          <EnginePicker value={engine} onChange={setEngine} />
+          <Tally engine={engine} />
+          <Legend />
+        </div>
+      </section>
+
+      <div id="features" className="features">
+        <div ref={bar} className="engine-bar" data-pinned={pinned || undefined} inert={!pinned}>
+          <div className="engine-bar-inner">
+            <span className="engine-bar-label">Engine support shown for</span>
+            <EngineTabs value={engine} onChange={setEngine} />
+          </div>
+        </div>
+        <FeatureRun engine={engine} />
+      </div>
+
+      <Matrix engine={engine} />
+      <Closer />
+    </main>
+  );
+}
