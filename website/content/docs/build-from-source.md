@@ -33,6 +33,8 @@ npm run test:engine    # Rust tests, including a live WSL Containers round trip
 
 `test:engine` runs `cargo test` with the ignored tests included, which talk to a real WSL Containers engine, so it needs `wslc` installed. Plain `cargo test --manifest-path src-tauri/Cargo.toml` skips them.
 
+Frontend tests run in Node by default. A test that clicks and types through a component starts with `// @vitest-environment jsdom` and uses Testing Library, like `src/test/insights.dom.test.tsx`.
+
 ## Checks CI runs
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request. To catch failures before you push, run the same steps locally:
