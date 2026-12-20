@@ -665,7 +665,7 @@ mod tests {
         assert_eq!(second.next, build.record.log_bytes);
 
         build.line("three");
-        build.finish(&BuildProgress::default(), &Ok(()));
+        build.finish(&BuildProgress::default(), &Ok(()), None);
         let text: String = rest(task, rx).await.into_iter().map(|c| c.text).collect();
         assert_eq!(text, "three\n", "and the rest when it ends");
         let _ = fs::remove_dir_all(&data);
@@ -684,7 +684,7 @@ mod tests {
         }
         tokio::task::yield_now().await;
         build.line("last");
-        build.finish(&BuildProgress::default(), &Ok(()));
+        build.finish(&BuildProgress::default(), &Ok(()), None);
         let chunks = rest(task, rx).await;
         let text: String = chunks.iter().map(|c| c.text.as_str()).collect();
         assert_eq!(text, format!("{}\nlast\n", lines.join("\n")), "every line once, in order");
@@ -698,7 +698,7 @@ mod tests {
         let mut build = BuildLog::start(&data, "done-1", EngineKind::Docker, &BuildSpec::default()).unwrap();
         build.line("one");
         build.line("two");
-        build.finish(&BuildProgress::default(), &Ok(()));
+        build.finish(&BuildProgress::default(), &Ok(()), None);
         let (task, rx) = follower(&data, "done-1", 4);
         let chunks = rest(task, rx).await;
         assert_eq!(chunks.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["two\n"], "from where the viewer left off");
