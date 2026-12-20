@@ -152,7 +152,7 @@ where
     }
 }
 
-async fn http_get(url: &str, limit: Duration) -> (u16, String) {
+pub async fn http_get(url: &str, limit: Duration) -> (u16, String) {
     let started = Instant::now();
     loop {
         match reqwest::get(url).await {
@@ -652,17 +652,13 @@ async fn exec_detached(b: Backend) {
 }
 
 /// Opens an interactive shell the way the terminal does, types into it and reads the exit code.
-async fn interactive_exec(b: Backend) {
+/// Opens `argv` in a 100x30 pseudo-console, waits for a shell prompt, then types `echo marker-$((6*7));
+/// stty size; exit 7`. Returns what the terminal showed and the exit code.
+pub async fn drive_shell(exe: PathBuf, argv: Vec<String>) -> (String, Option<u32>) {
     use portable_pty::{CommandBuilder, PtySize, native_pty_system};
     use std::io::{Read, Write};
 
-    let name = "quayside-live-tty";
-    clear(&b, name).await;
-    ensure_image(&b, ALPINE).await;
-    b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
-    let exe = b.exe.clone();
-    let argv = b.argv(args(&["exec", "-it", name, "sh", "-c", crate::terminal::SHELL_PICKER]));
-    let (output, code) = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let pty = native_pty_system().openpty(PtySize { rows: 30, cols: 100, pixel_width: 0, pixel_height: 0 }).unwrap();
         let mut command = CommandBuilder::new(&exe);
         command.args(&argv);
@@ -701,7 +697,16 @@ async fn interactive_exec(b: Backend) {
         (seen, None)
     })
     .await
-    .unwrap();
+    .unwrap()
+}
+
+async fn interactive_exec(b: Backend) {
+    let name = "quayside-live-tty";
+    clear(&b, name).await;
+    ensure_image(&b, ALPINE).await;
+    b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
+    let argv = b.argv(args(&["exec", "-it", name, "sh", "-c", crate::terminal::SHELL_PICKER]));
+    let (output, code) = drive_shell(b.exe.clone(), argv).await;
     assert!(output.contains("marker-42"), "{output}");
     assert!(output.contains("30 100"), "the shell sees the terminal size: {output}");
     assert_eq!(code, Some(7), "{output}");
