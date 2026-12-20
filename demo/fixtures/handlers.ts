@@ -8,6 +8,7 @@ import type {
   AppOp,
   BuildProgress,
   BuildSpec,
+  CompareEvent,
   DataPlace,
   EngineErrorPayload,
   EngineInfo,
@@ -25,7 +26,7 @@ import type {
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import type { AssistEvent } from "../../src/lib/ai";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
-import { findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
+import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
 import {
   APP_VERSION,
@@ -422,6 +423,7 @@ function mcpStatus() {
       tool("get_disk_usage", "Get Disk Usage", "read"),
       tool("get_image_history", "Get Image Layers", "read"),
       tool("image_efficiency", "Get Image Efficiency", "read"),
+      tool("compare_images", "Compare Images", "read"),
       tool("start_container", "Start Container", "change"),
       tool("stop_container", "Stop Container", "change"),
       tool("restart_container", "Restart Container", "change"),
@@ -731,6 +733,15 @@ export const handlers: Record<string, Handler> = {
   },
   layer_tree: (a) => layerTree(a.chain, a.layer, a.merged),
   layer_efficiency: (a) => layerEfficiency(a.chain, a.instructions ?? []),
+  layers_compare: (a) => {
+    const send = sender<CompareEvent>(a.onEvent);
+    const chain = (side: { summary: ImageLayers }) => side.summary.layers.map((l) => l.diffId);
+    const events = compareImages(chain(a.a), chain(a.b));
+    return timeline(a.jobId, 150, events.map((e) => () => send(e)), () => null);
+  },
+  layers_compare_file: (a) => compareFile(a.path),
+  layers_diff_tool: () => true,
+  layers_diff_open: noop,
 
   // Apps and watch
   apps_list: () => (activeKind ? [shopApp(), blogApp()] : []),

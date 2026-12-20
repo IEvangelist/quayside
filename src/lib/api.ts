@@ -394,6 +394,14 @@ export const api = {
   },
   layerTree: (chain: string[], layer: number, merged: boolean) => call<LayerTree>("layer_tree", { chain, layer, merged }),
   layerEfficiency: (chain: string[], instructions: string[]) => call<ImageEfficiency>("layer_efficiency", { chain, instructions }),
+  layersCompare: (a: CompareSide, b: CompareSide, jobId: string, onEvent: (e: CompareEvent) => void) => {
+    const channel = new Channel<CompareEvent>();
+    channel.onmessage = onEvent;
+    return call<void>("layers_compare", { a, b, jobId, onEvent: channel });
+  },
+  layersCompareFile: (a: string, b: string, path: string) => call<TextDiff>("layers_compare_file", { a, b, path }),
+  layersDiffTool: () => call<boolean>("layers_diff_tool"),
+  layersDiffOpen: (a: string, b: string, path: string, names: [string, string]) => call<void>("layers_diff_open", { a, b, path, names }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
@@ -957,6 +965,82 @@ export interface LayerTree {
 }
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
+
+/** One image in a comparison: its layers, every one read, and the engine a local one is on. */
+export interface CompareSide {
+  summary: ImageLayers;
+  engine: EngineKind | null;
+}
+
+/** A value on each side of a comparison, null where that image doesn't have it. */
+export interface ComparePair {
+  key: string;
+  a: string | null;
+  b: string | null;
+}
+
+export interface OsRelease {
+  id: string;
+  name: string;
+  version: string;
+  pretty: string;
+}
+
+/** What two images are and run with; see layers/compare.rs. Every list pairs both values by key. */
+export interface CompareSemantic {
+  os: [OsRelease | null, OsRelease | null];
+  platform: [string | null, string | null];
+  /** Every layer's uncompressed size, added up. */
+  bytes: [number, number];
+  layers: [number, number];
+  /** Whether each image's run settings are known. */
+  config: [boolean, boolean];
+  settings: ComparePair[];
+  env: ComparePair[];
+  labels: ComparePair[];
+  ports: ComparePair[];
+  volumes: ComparePair[];
+}
+
+export interface CompareLayerRef {
+  index: number;
+  diffId: string;
+  size: number;
+  files: number;
+  instruction: string;
+}
+
+export interface CompareLayers {
+  pairs: { status: "shared" | "changed" | "added" | "removed"; a: CompareLayerRef | null; b: CompareLayerRef | null }[];
+  totals: { shared: number; sharedBytes: number; changed: number; added: number; removed: number; onlyBytes: [number, number] };
+}
+
+/** `[path, change, kind, sizeA, sizeB, modeA, modeB, layerA, layerB, what, linkA, linkB]`; see layers/compare.rs. */
+export type CompareRow = [string, number, number, number, number, number, number, number, number, number, string, string];
+
+export interface CompareTotals {
+  added: number;
+  addedBytes: number;
+  removed: number;
+  removedBytes: number;
+  changed: number;
+  changedBytes: [number, number];
+  unchanged: number;
+  files: [number, number];
+  bytes: [number, number];
+}
+
+export type CompareEvent =
+  | { kind: "summary"; semantic: CompareSemantic; layers: CompareLayers }
+  | { kind: "files"; rows: CompareRow[] }
+  | { kind: "done"; totals: CompareTotals };
+
+/** A line diff of two versions of a file; `binary` when either isn't text. */
+export interface TextDiff {
+  binary: boolean;
+  truncated: boolean;
+  lines: { kind: "context" | "add" | "remove" | "gap"; old: number | null; new: number | null; text: string }[];
+}
 
 /** One time a path shows up in a layer: written, or deleted. Layers count from 0, base first. */
 export interface EfficiencySighting {

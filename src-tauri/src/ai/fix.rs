@@ -261,11 +261,14 @@ pub fn diff(old: &str, new: &str, context: usize) -> Vec<DiffLine> {
     }));
 
     let changed: Vec<usize> = ops.iter().enumerate().filter(|(_, o)| o.0 != DiffKind::Context).map(|(i, _)| i).collect();
-    let near = |i: usize| changed.iter().any(|&c| c.abs_diff(i) <= context);
+    let mut near = vec![false; ops.len()];
+    for &c in &changed {
+        near[c.saturating_sub(context)..(c + context + 1).min(ops.len())].fill(true);
+    }
     let mut out = Vec::new();
     let mut skipped = false;
     for (i, (kind, o, n)) in ops.into_iter().enumerate() {
-        if kind == DiffKind::Context && !near(i) {
+        if kind == DiffKind::Context && !near[i] {
             skipped = true;
             continue;
         }

@@ -33,6 +33,7 @@ import { Splash } from "./components/Splash";
 const pages = {
   containerDetail: () => import("./pages/ContainerDetail"),
   imageDetail: () => import("./pages/ImageDetail"),
+  compare: () => import("./pages/Compare"),
   images: () => import("./pages/Images"),
   builds: () => import("./pages/Builds"),
   apps: () => import("./pages/Apps"),
@@ -56,6 +57,7 @@ function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
 
 const ContainerDetailPage = page(pages.containerDetail, (m) => m.ContainerDetailPage);
 const ImageDetailPage = page(pages.imageDetail, (m) => m.ImageDetailPage);
+const ComparePage = page(pages.compare, (m) => m.ComparePage);
 const ImagesPage = page(pages.images, (m) => m.ImagesPage);
 const BuildsPage = page(pages.builds, (m) => m.BuildsPage);
 const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
@@ -375,6 +377,7 @@ function Workspace() {
               <Route path="/containers" element={<ContainersPage />} />
               <Route path="/containers/:id" element={<ContainerDetailPage />} />
               <Route path="/images" element={<ImagesPage />} />
+            <Route path="/images/compare" element={<ComparePage />} />
               <Route path="/images/:ref" element={<ImageDetailPage />} />
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />

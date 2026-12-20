@@ -1,19 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Download, Fingerprint, Tag } from "lucide-react";
-import { lazy, Suspense, useMemo } from "react";
+import { ChevronDown, Download, Fingerprint, GitCompareArrows, Tag } from "lucide-react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { CopyButton, DetailHeader, MetaItem } from "../components/DetailLayout";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
 import { ActionMenu, Button, EmptyState, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { compareHref } from "../lib/compare";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
 import { layerParams } from "../lib/efficiency";
 import { useUi } from "../lib/ui";
 
 const ImageEfficiency = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.ImageEfficiency })));
+const CompareDialog = lazy(() => import("../components/CompareDialog").then((m) => ({ default: m.CompareDialog })));
 
 /** `ghcr.io/owner/app:1.0` → repository `ghcr.io/owner/app`, tag `1.0`. */
 export function splitReference(reference: string) {
@@ -38,6 +40,8 @@ export function ExploreFilesPage() {
   const engine = useActiveKind();
   const { pull } = useActivity();
   const { setActivityOpen } = useUi();
+  const navigate = useNavigate();
+  const [comparing, setComparing] = useState(false);
   const source = useMemo<LayerSource>(() => ({ kind: "remote", reference, platform }), [reference, platform]);
   // The same query the browser runs, so the header shares its result.
   const meta = useQuery({
@@ -116,6 +120,9 @@ export function ExploreFilesPage() {
                 }
               />
             )}
+            <Button icon={GitCompareArrows} onPress={() => setComparing(true)}>
+              Compare With…
+            </Button>
             <Button variant="primary" icon={Download} onPress={() => (pull(engine, reference), setActivityOpen(true))}>
               Pull
             </Button>
@@ -143,6 +150,17 @@ export function ExploreFilesPage() {
           </Suspense>
         </TabPanel>
       </Tabs>
+      {comparing && (
+        <Suspense fallback={null}>
+          <CompareDialog
+            isOpen
+            title="Compare With Another Image"
+            submitLabel="Compare"
+            onClose={() => setComparing(false)}
+            onPick={(other) => navigate(compareHref({ kind: "remote", ref: reference, platform }, other))}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

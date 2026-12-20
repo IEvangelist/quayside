@@ -55,6 +55,7 @@ Tools that only read answer at once, on whichever engine is active:
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
 | `image_efficiency` | How efficiently an image is built, scored the way Dive scores it: the wasted space and the files behind it, the largest files, folders and layers, and suggestions with the files and steps involved. Reads the image's layers the first time |
+| `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values stay hidden. Reads the images' layers the first time |
 
 ## Changes ask you first
 

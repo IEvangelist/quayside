@@ -48,6 +48,8 @@ Browse Files starts on the top layer and shows only that layer's files, so Quays
 
 The **Efficiency** tab beside **Files** scores the image before you pull it, the same way as an image's [Efficiency tab](/docs/image-details#efficiency). It needs every layer, so it shows the download size and waits for **Download Layers**.
 
+**Compare With…** in the header puts the image beside another one, on your engine or in a registry, to see what differs in their settings, layers and files before you pull (see [Compare with another image](/docs/image-details#compare-with-another-image)).
+
 Private images use the sign-ins Docker already saved (with `docker login` or a credential helper), and the GitHub CLI's sign-in for `ghcr.io`.
 
 ::engines Browse the files in a registry image

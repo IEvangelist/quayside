@@ -83,7 +83,7 @@ pub(super) fn apply<'a>(map: &mut Merged<'a>, layers: &'a [Arc<LayerIndex>], n: 
     }
 }
 
-fn merged(layers: &[Arc<LayerIndex>], upto: usize) -> Merged<'_> {
+pub(super) fn merged(layers: &[Arc<LayerIndex>], upto: usize) -> Merged<'_> {
     let mut map = Merged::new();
     for n in 0..upto {
         apply(&mut map, layers, n);

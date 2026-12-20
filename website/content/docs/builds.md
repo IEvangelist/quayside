@@ -44,7 +44,7 @@ Filter by image, folder or status. A row's menu has **Build Again** (**Cancel Bu
 
 ## Build details
 
-Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**. The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them.
+Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**, and once a build succeeded, **Compare with Previous Build** when the build before it of the same tag made a different image that's still on the engine. It opens the two images side by side, from the earlier to this one, with what changed in their settings, layers and files (see [Compare with another image](/docs/image-details#compare-with-another-image)). The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them.
 
 ### Efficiency
 

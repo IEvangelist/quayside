@@ -14,6 +14,9 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - **Suggestions tied to what's in the image.** Package caches left behind (apt, apk, npm, pip and more) point you to cleaning them in the same `RUN`, compilers and build tools in the final image point you to a multi-stage build, and `.git`, `node_modules`, tests or `.env` files copied from your folder come with the `.dockerignore` lines to add. Each suggestion lists the files it's about.
 - **Efficiency after every build.** A finished build's page shows its image's score, wasted space and size next to the previous build of the same tag, so you can see whether a change helped.
 - **Agents can check efficiency too.** The new `image_efficiency` MCP tool answers right away with the score, the waste and the suggestions, and **Optimize Dockerfile** uses it to find what to change.
+- **Compare two images.** Pick two tags, builds or digests, on your engine or straight from a registry without pulling, and see what changed: the base OS, platform, size, command, user, environment, labels, ports and volumes first, then which layers they share and which changed (with the step that made each), then every file added, removed or changed between their filesystems, by folder. Click a changed text file for a line-by-line diff, or open it side by side in VS Code. Start from **Compare With…** on an image or on Browse Files in Explore.
+- **Compare with Previous Build.** A finished build's page compares its image with the one the build before it made, so you can see exactly what a Dockerfile change did.
+- **Agents can compare images.** The new `compare_images` MCP tool reports what differs between two images on your engine.
 
 ### Changed
 

@@ -3,7 +3,7 @@
  * the files they add, change or remove. Layer trees, sizes, inspect output, history and container
  * filesystems are all derived from these, so every view of an image agrees with the others.
  */
-import type { EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree } from "../../src/lib/api";
+import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, OsRelease, TextDiff } from "../../src/lib/api";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, rng, sha } from "./util";
 
 export interface FileDef {
@@ -1067,6 +1067,139 @@ export function layerEfficiency(chain: string[], instructions: string[]): ImageE
     layers,
     suggestions,
   };
+}
+
+// ───────────── Comparing ─────────────
+
+const byChain = (chain: string[]) => built.find((i) => i.layers.length === chain.length && chain.every((d, n) => i.layers[n].diffId === d)) ?? built[0];
+
+function osOf(fs: Map<string, Entry>): OsRelease | null {
+  if (fs.has("/etc/alpine-release")) return { id: "alpine", name: "Alpine Linux", version: "3.22.2", pretty: "Alpine Linux v3.22" };
+  const release = fs.get("/usr/lib/os-release");
+  if (!release) return null;
+  return release.size === 386
+    ? { id: "ubuntu", name: "Ubuntu", version: "24.04", pretty: "Ubuntu 24.04.3 LTS" }
+    : { id: "debian", name: "Debian GNU/Linux", version: "12", pretty: "Debian GNU/Linux 12 (bookworm)" };
+}
+
+function pairsOf(a: Record<string, string>, b: Record<string, string>): ComparePair[] {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].sort().map((key) => ({ key, a: a[key] ?? null, b: b[key] ?? null }));
+}
+
+const envMap = (env: string[]) => Object.fromEntries(env.map((line) => [line.split("=")[0], line.slice(line.indexOf("=") + 1)]));
+const setMap = (items: string[]) => Object.fromEntries(items.map((i) => [i, ""]));
+const argv = (items: string[] | null) => (items?.length ? JSON.stringify(items) : null);
+
+/** The same comparison as layers/compare.rs, over the fixture's images: what they are, their layers, then their files. */
+export function compareImages(chainA: string[], chainB: string[]): CompareEvent[] {
+  const [a, b] = [byChain(chainA), byChain(chainB)];
+  const [fa, fb] = [mergedFs(a), mergedFs(b)];
+  const [ca, cb] = [a.def.config, b.def.config];
+  const instruction = (image: BuiltImage, i: number) => image.def.steps[image.layers[i].step].instruction.replace(/ # buildkit$/, "");
+  const settings = (
+    [
+      ["entrypoint", argv(ca.entrypoint), argv(cb.entrypoint)],
+      ["cmd", argv(ca.cmd), argv(cb.cmd)],
+      ["user", ca.user || null, cb.user || null],
+      ["workdir", ca.workdir || null, cb.workdir || null],
+      ["healthcheck", argv(ca.healthcheck ?? null), argv(cb.healthcheck ?? null)],
+    ] as [string, string | null, string | null][]
+  )
+    .filter(([, x, y]) => x != null || y != null)
+    .map(([key, x, y]) => ({ key, a: x, b: y }));
+  const semantic: CompareSemantic = {
+    os: [osOf(fa), osOf(fb)],
+    platform: ["linux/amd64", "linux/amd64"],
+    bytes: [a.size, b.size],
+    layers: [a.layers.length, b.layers.length],
+    config: [true, true],
+    settings,
+    env: pairsOf(envMap(ca.env), envMap(cb.env)),
+    labels: pairsOf(ca.labels, cb.labels),
+    ports: pairsOf(setMap(ca.exposed), setMap(cb.exposed)),
+    volumes: pairsOf(setMap(ca.volumes), setMap(cb.volumes)),
+  };
+
+  // Shared layers line up by diff_id in order; between them, layers pair up as changed.
+  const ref = (image: BuiltImage, i: number) => ({ index: i, diffId: image.layers[i].diffId, size: image.layers[i].size, files: image.layers[i].files.filter((f) => f.kind !== "dir" && !f.removed).length, instruction: instruction(image, i) });
+  const pairs: CompareLayers["pairs"] = [];
+  const totals: CompareLayers["totals"] = { shared: 0, sharedBytes: 0, changed: 0, added: 0, removed: 0, onlyBytes: [0, 0] };
+  let [i, j] = [0, 0];
+  while (i < a.layers.length || j < b.layers.length) {
+    const x = i < a.layers.length ? ref(a, i) : null;
+    const y = j < b.layers.length ? ref(b, j) : null;
+    if (x && y && x.diffId === y.diffId) {
+      pairs.push({ status: "shared", a: x, b: y });
+      totals.shared++;
+      totals.sharedBytes += x.size;
+    } else {
+      const status = x && y ? "changed" : x ? "removed" : "added";
+      pairs.push({ status, a: x, b: y });
+      totals[status]++;
+      totals.onlyBytes[0] += x?.size ?? 0;
+      totals.onlyBytes[1] += y?.size ?? 0;
+    }
+    i++;
+    j++;
+  }
+
+  const rows: CompareRow[] = [];
+  const files: CompareTotals = { added: 0, addedBytes: 0, removed: 0, removedBytes: 0, changed: 0, changedBytes: [0, 0], unchanged: 0, files: [0, 0], bytes: [0, 0] };
+  const children = (fs: Map<string, Entry>, dir: string) => [...fs.keys()].some((p) => p.startsWith(`${dir}/`));
+  for (const path of [...new Set([...fa.keys(), ...fb.keys()])].sort()) {
+    const x = fa.get(path);
+    const y = fb.get(path);
+    if (x && x.kind !== KIND.dir) (files.files[0]++, (files.bytes[0] += x.size));
+    if (y && y.kind !== KIND.dir) (files.files[1]++, (files.bytes[1] += y.size));
+    if (x && !y) {
+      if (x.kind === KIND.dir && children(fa, path)) continue;
+      if (x.kind !== KIND.dir) (files.removed++, (files.removedBytes += x.size));
+      rows.push([path, 3, x.kind, x.size, 0, x.mode, 0, x.layer, -1, 0, x.link, ""]);
+    } else if (y && !x) {
+      if (y.kind === KIND.dir && children(fb, path)) continue;
+      if (y.kind !== KIND.dir) (files.added++, (files.addedBytes += y.size));
+      rows.push([path, 1, y.kind, 0, y.size, 0, y.mode, -1, y.layer, 0, "", y.link]);
+    } else if (x && y) {
+      const sameLayer = a.layers[x.layer].diffId === b.layers[y.layer].diffId;
+      let what = 0;
+      if (x.kind !== y.kind) what |= 1;
+      if (x.kind === KIND.file && y.kind === KIND.file && x.size !== y.size) what |= 2 | 4;
+      else if (x.kind === KIND.file && !sameLayer) what |= 4;
+      if (x.mode !== y.mode) what |= 8;
+      if (x.uid !== y.uid || x.gid !== y.gid) what |= 16;
+      if (x.link !== y.link) what |= 32;
+      if (!what || (x.kind === KIND.dir && y.kind === KIND.dir && !(what & 24))) {
+        if (y.kind !== KIND.dir) files.unchanged++;
+        continue;
+      }
+      files.changed++;
+      files.changedBytes[0] += x.size;
+      files.changedBytes[1] += y.size;
+      rows.push([path, 2, y.kind, x.size, y.size, x.mode, y.mode, x.layer, y.layer, what, x.link, y.link]);
+    }
+  }
+  const folder = (p: string) => p.slice(0, p.lastIndexOf("/"));
+  rows.sort((r, s) => (folder(r[0]) < folder(s[0]) ? -1 : folder(r[0]) > folder(s[0]) ? 1 : r[0] < s[0] ? -1 : 1));
+  const chunks: CompareEvent[] = [];
+  for (let k = 0; k < rows.length; k += 400) chunks.push({ kind: "files", rows: rows.slice(k, k + 400) });
+  return [{ kind: "summary", semantic, layers: { pairs, totals } }, ...chunks, { kind: "done", totals: files }];
+}
+
+/** A line diff of a changed text file, made up from its name so every change reads plausibly. */
+export function compareFile(path: string): TextDiff {
+  const name = path.split("/").pop() ?? path;
+  const lines: TextDiff["lines"] = [
+    { kind: "context", old: 1, new: 1, text: `// ${name}` },
+    { kind: "context", old: 2, new: 2, text: "'use strict';" },
+    { kind: "remove", old: 3, new: null, text: "const timeout = 5000;" },
+    { kind: "add", old: null, new: 3, text: "const timeout = Number(process.env.TIMEOUT ?? 5000);" },
+    { kind: "context", old: 4, new: 4, text: "" },
+    { kind: "gap", old: null, new: null, text: "" },
+    { kind: "context", old: 40, new: 40, text: "module.exports = {" },
+    { kind: "add", old: null, new: 41, text: "  timeout," },
+    { kind: "context", old: 41, new: 42, text: "};" },
+  ];
+  return { binary: !/\.(m?js|ts|json|ya?ml|conf|txt|md|py|sh|cfg|ini|toml|html|css)$/.test(name), truncated: false, lines };
 }
 
 export const IMAGE_SIZES = () => built.map((b) => [b.reference, b.size] as const);
