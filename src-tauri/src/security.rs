@@ -265,7 +265,7 @@ pub fn parse_grype(json: &str) -> EngineResult<Vec<Vulnerability>> {
 // ───────────── Scanners ─────────────
 
 fn tools_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("tools")
+    crate::places::under(data_dir, "tools")
 }
 
 fn exe_name(name: &str) -> String {
@@ -505,7 +505,7 @@ pub async fn scan(
 
         log(format!("Scanning with {}…", if scanner.kind == ScannerKind::Trivy { "Trivy" } else { "Grype" }));
         let out = work.join("report.json");
-        let args: Vec<String> = match scanner.kind {
+        let mut args: Vec<String> = match scanner.kind {
             // The first run downloads Trivy's vulnerability database into its cache.
             ScannerKind::Trivy => vec![
                 "image".into(),
@@ -521,6 +521,10 @@ pub async fn scan(
             ],
             ScannerKind::Grype => vec![format!("docker-archive:{}", tar.to_string_lossy()), "-o".into(), "json".into(), "--file".into(), out.to_string_lossy().into_owned(), "-q".into()],
         };
+        // With a data folder chosen, Trivy's vulnerability database lives there too.
+        if scanner.kind == ScannerKind::Trivy && let Some(folder) = crate::places::folder() {
+            args.extend(["--cache-dir".into(), folder.join("tools").join("trivy-cache").to_string_lossy().into_owned()]);
+        }
         let mut last_error = String::new();
         stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
             if let Signal::Line { text, .. } = signal {

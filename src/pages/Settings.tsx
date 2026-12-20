@@ -518,6 +518,17 @@ export function SettingsPage() {
           ),
         },
         {
+          id: "engine-data-location",
+          label: "Where data lives",
+          hint: "See which folder and drive Quayside and each engine keep their data on, and move it to a drive with more room.",
+          keywords: "storage location folder drive disk space move data vhdx path",
+          render: () => (
+            <Button size="sm" onPress={() => navigate("/storage")}>
+              Open Storage
+            </Button>
+          ),
+        },
+        {
           id: "engine-default",
           label: "Which engine opens",
           hint: "Quayside opens with the engine you last used. If it isn't ready, Quayside asks you instead of switching on its own.",

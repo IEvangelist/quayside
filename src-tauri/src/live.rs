@@ -203,7 +203,55 @@ on_every_engine!(
     prune,
     compose_app,
     versions,
+    data_moves_and_comes_back,
 );
+
+/// Moves the engine's data into `QUAYSIDE_LIVE_MOVE_TO` and back where it was, the way Storage's
+/// Move… does, and checks the engine answers with the same containers each time. Moving copies the
+/// engine's whole disk, so it runs only when that folder is given.
+async fn data_moves_and_comes_back(b: Backend) {
+    let Some(to) = std::env::var_os("QUAYSIDE_LIVE_MOVE_TO").map(PathBuf::from) else {
+        eprintln!("skipped: set QUAYSIDE_LIVE_MOVE_TO to a folder on another drive to move engine data");
+        return;
+    };
+    let before = b.data_location().await;
+    eprintln!("{before:?}");
+    assert_eq!(before.support, engine::model::Support::Available, "{before:?}");
+    let home = before.path.clone().expect("where the data is");
+    let names = |list: Vec<engine::model::Container>| {
+        let mut n: Vec<String> = list.into_iter().map(|c| c.name).collect();
+        n.sort();
+        n
+    };
+    let containers = names(b.containers().await.unwrap());
+    let mut log = |line: String| eprintln!("{line}");
+
+    let to = to.join(format!("{:?}-{}", b.kind, std::process::id()).to_lowercase());
+    b.move_data(&to, &mut log).await.unwrap();
+    let moved = b.data_location().await;
+    assert!(moved.path.as_deref().is_some_and(|p| p.starts_with(&to)), "{moved:?}");
+    assert_eq!(names(b.containers().await.unwrap()), containers, "the same containers, from the new folder");
+
+    match b.kind {
+        EngineKind::Wslc => b.move_data(home.parent().and_then(Path::parent).unwrap(), &mut log).await.unwrap(),
+        _ => {
+            let distro = b.distro().await.unwrap();
+            if b.kind == EngineKind::Podman {
+                let _ = b.run(args(&["machine", "stop", &distro]), engine::ACTION_TIMEOUT).await;
+            }
+            let wsl = engine::cli::find_executable("wsl", &[]).unwrap();
+            engine::wsl::release(&wsl, &distro).await;
+            let _ = std::fs::remove_dir(&home);
+            engine::location::move_distro(&distro, &home, &mut log).await.unwrap();
+            if b.kind == EngineKind::Podman {
+                b.run(args(&["machine", "start", &distro]), engine::ACTION_TIMEOUT).await.unwrap();
+            }
+        }
+    }
+    assert_eq!(b.data_location().await.path.as_deref(), Some(home.as_path()), "back where it was");
+    assert_eq!(names(b.containers().await.unwrap()), containers);
+    let _ = std::fs::remove_dir_all(&to);
+}
 
 /// Installed and released versions, read the same way Settings reads them.
 async fn versions(b: Backend) {

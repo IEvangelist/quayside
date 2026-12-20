@@ -222,6 +222,12 @@ export const api = {
     channel.onmessage = onProgress;
     return call<MoveProgress>("move_run", { request, jobId, onProgress: channel });
   },
+  storageOverview: () => call<StorageOverview>("storage_overview"),
+  storageMove: (engine: EngineKind | null, to: string | null, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("storage_move", { engine, to, jobId, onOutput: channel });
+  },
   engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -424,6 +430,22 @@ export interface ResourceValues {
 export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts" | "rootful";
 
 export type InstallAction = "install" | "update";
+
+/** Quayside's own data (`engine: null`) or one engine's, on this PC (`src-tauri/src/storage.rs`). */
+export type DataPlace = {
+  engine: EngineKind | null;
+  label: string;
+  detail: string;
+  path: string | null;
+  sizeBytes: number | null;
+  /** Moved away from where it started. */
+  custom: boolean;
+} & ({ support: "available" } | { support: "unsupported"; reason: string });
+
+export interface StorageOverview {
+  places: DataPlace[];
+  drives: { root: string; freeBytes: number; totalBytes: number }[];
+}
 
 /** Something on an engine that can move to another one (`src-tauri/src/migrate.rs`). */
 export interface MovePlan {

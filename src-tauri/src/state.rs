@@ -149,6 +149,10 @@ impl AppState {
         self.jobs.lock_safe().contains_key(id)
     }
 
+    pub fn running_jobs(&self) -> usize {
+        self.jobs.lock_safe().len()
+    }
+
     pub fn cancel_job(&self, id: &str) -> bool {
         match self.jobs.lock_safe().remove(id) {
             Some(token) => {

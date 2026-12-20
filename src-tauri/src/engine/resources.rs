@@ -153,6 +153,64 @@ pub fn write_wslc_settings(existing: &str, values: &ResourceValues) -> String {
     text
 }
 
+/// `session.storagePath` from WSL Containers' settings: the folder its session disks live under.
+pub fn read_wslc_storage_path(text: &str) -> Option<String> {
+    let mut in_session = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') || trimmed.is_empty() {
+            continue;
+        }
+        if !line.starts_with(' ') {
+            in_session = trimmed.trim_end_matches(':') == "session";
+            continue;
+        }
+        if in_session && let Some(("storagePath", value)) = trimmed.split_once(':').map(|(k, v)| (k.trim(), v)) {
+            let value = value.split(" #").next().unwrap_or_default().trim().trim_matches('"');
+            return (!value.is_empty() && !value.eq_ignore_ascii_case("default")).then(|| value.to_string());
+        }
+    }
+    None
+}
+
+/// Sets (or, with `None`, removes) `session.storagePath`, keeping everything else in the file.
+pub fn write_wslc_storage_path(existing: &str, path: Option<&str>) -> String {
+    let line = path.map(|p| format!("  storagePath: \"{}\"", p.replace('"', "")));
+    let mut out: Vec<String> = Vec::new();
+    let mut in_session = false;
+    let mut found_session = false;
+    for l in existing.lines() {
+        let trimmed = l.trim();
+        if !l.starts_with(' ') && !trimmed.is_empty() && !trimmed.starts_with('#') {
+            in_session = trimmed.trim_end_matches(':') == "session";
+            out.push(l.to_string());
+            if in_session {
+                found_session = true;
+                out.extend(line.clone());
+            }
+            continue;
+        }
+        let is_path = in_session && trimmed.split_once(':').is_some_and(|(k, _)| k.trim() == "storagePath");
+        if !is_path {
+            out.push(l.to_string());
+        }
+    }
+    if !found_session && let Some(line) = line {
+        if out.last().is_some_and(|l| !l.trim().is_empty()) {
+            out.push(String::new());
+        }
+        out.push("session:".into());
+        out.push(line);
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    text
+}
+
+pub fn wslc_settings_file() -> Option<PathBuf> {
+    wslc_settings_path()
+}
+
 fn host_memory() -> Option<u64> {
     #[cfg(windows)]
     {
@@ -338,6 +396,18 @@ mod tests {
         let machine: serde_json::Value = serde_json::from_str(r#"{"ConnectionInfo":{"PodmanPipe":{"Path":"\\\\.\\pipe\\podman-machine-default"}}}"#).unwrap();
         assert_eq!(podman_api_endpoint(&machine).as_deref(), Some("npipe:////./pipe/podman-machine-default"));
         assert_eq!(podman_api_endpoint(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn storage_path_is_read_and_written_in_place() {
+        let text = "# mine\nsession:\n  cpuCount: 4\n  storagePath: \"D:\\data\" # moved\n";
+        assert_eq!(read_wslc_storage_path(text).as_deref(), Some(r"D:\data"));
+        let moved = write_wslc_storage_path(text, Some(r"E:\wslc"));
+        assert_eq!(moved, "# mine\nsession:\n  storagePath: \"E:\\wslc\"\n  cpuCount: 4\n");
+        assert_eq!(read_wslc_storage_path(&moved).as_deref(), Some(r"E:\wslc"));
+        assert_eq!(read_wslc_storage_path(&write_wslc_storage_path(&moved, None)), None);
+        assert_eq!(write_wslc_storage_path("", Some(r"E:\w")), "session:\n  storagePath: \"E:\\w\"\n");
+        assert_eq!(read_wslc_settings(&moved).cpus, Some(4), "other settings stay");
     }
 
     #[test]

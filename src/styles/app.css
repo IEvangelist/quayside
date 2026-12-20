@@ -11963,3 +11963,30 @@ a.btn {
   flex: 1 1 20rem;
   font-size: var(--text-sm);
 }
+.data-locations {
+  display: grid;
+  gap: var(--s3);
+  margin-top: var(--s6);
+}
+
+.data-locations > h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.data-location-path {
+  overflow-wrap: anywhere;
+  font-size: var(--text-xs);
+}
+
+.data-locations .storage-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.data-location-actions {
+  display: flex;
+  justify-content: end;
+  gap: var(--s2);
+}

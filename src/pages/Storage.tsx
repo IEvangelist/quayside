@@ -8,6 +8,7 @@ import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
+import { DataLocations } from "../components/DataLocations";
 
 const meta: Record<UsageKind, { label: string; noun: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
@@ -176,6 +177,8 @@ export function StoragePage() {
           )}
         </>
       )}
+
+      <DataLocations />
     </div>
   );
 }

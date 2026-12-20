@@ -8,6 +8,7 @@ import type {
   AppOp,
   BuildProgress,
   BuildSpec,
+  DataPlace,
   EngineErrorPayload,
   EngineInfo,
   EngineKind,
@@ -138,6 +139,14 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 
 let generation = 1;
 let activeKind: EngineKind | null = scenario === "welcome" ? null : "wslc";
+
+const GB = 1024 ** 3;
+const dataPlaces: DataPlace[] = [
+  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads and the image layer cache", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+  { engine: "wslc", label: "WSL Containers", detail: "Session disks with its images, containers and volumes", path: "C:\\Users\\you\\AppData\\Local\\wslc\\sessions", sizeBytes: 18.6 * GB, support: "available", custom: false },
+  { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
+  { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
+];
 
 function emit(event: string, payload: unknown) {
   void internals().invoke("plugin:event|emit", { event, payload });
@@ -475,6 +484,16 @@ export const handlers: Record<string, Handler> = {
       ...r.containers.map((name) => ({ kind: "container", name })),
     ].map((i) => ({ ...i, status: "done", detail: null }));
     return timeline(a.jobId, 600, [() => send({ items, line: null })], () => ({ items, line: null }));
+  },
+  storage_overview: () => ({ places: dataPlaces, drives: [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
+  storage_move: (a) => {
+    const send = sender<string>(a.onOutput);
+    const place = dataPlaces.find((p) => p.engine === a.engine)!;
+    const to = a.to as string | null;
+    return timeline(a.jobId, 500, lines(send, [`Moving ${place.label}'s data to ${to ?? "its app folders"}…`, "Copied 256 MB", "Done"]), () => {
+      Object.assign(place, { path: to ?? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", custom: to != null });
+      return null;
+    });
   },
   engine_select: (a) => {
     activeKind = a.kind;

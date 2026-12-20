@@ -25,6 +25,10 @@ const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 pub fn command(exe: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // wsl.exe writes UTF-16 unless asked for UTF-8.
+    if exe.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("wsl")) {
+        cmd.env("WSL_UTF8", "1");
+    }
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd

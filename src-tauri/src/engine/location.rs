@@ -1,0 +1,332 @@
+//! Where each engine keeps its data on this PC, and moving it to another folder. Callers use
+//! `data_location` and `move_data` the same way for every engine; what differs lives here:
+//!
+//! - WSL Containers: session disks under `session.storagePath`. They're copied to the new folder,
+//!   the setting points there, and the old copy goes only once the engine answers from it.
+//! - Docker Engine in WSL and Podman: a WSL distro (Podman's machine is one), moved with
+//!   `wsl --manage <distro> --move`, stopped first and started again after.
+//! - A Docker Engine reached through the Windows CLI (Docker Desktop's, say) is kept where its host
+//!   decides, so the capability says so.
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use serde_json::Value;
+
+use super::{
+    ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, docker,
+    error::{EngineError, EngineResult},
+    model::{EngineKind, Support},
+    resources, strings, wsl,
+};
+
+/// Where an engine's data is, and whether Quayside can move it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DataLocation {
+    /// What's kept there, like "WSL distro Ubuntu-24.04".
+    pub detail: String,
+    pub path: Option<PathBuf>,
+    pub size_bytes: Option<u64>,
+    pub support: Support,
+    /// Moved away from the engine's default place.
+    pub custom: bool,
+}
+
+/// Whether Quayside can move this engine's data, from how it's reached.
+pub fn location_support(kind: EngineKind, prefix: &[String]) -> Support {
+    match kind {
+        EngineKind::Docker if wsl::distro_of(prefix).is_none() => Support::Unsupported {
+            reason: "This Docker Engine runs outside a WSL distro Quayside manages, such as Docker Desktop's. Set its disk location where it's hosted.".into(),
+        },
+        _ => Support::Available,
+    }
+}
+
+/// The bytes in a folder and everything under it.
+pub fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(_) => e.metadata().map(|m| m.len()).unwrap_or(0),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+async fn size_of(path: &Path) -> u64 {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || dir_size(&path)).await.unwrap_or(0)
+}
+
+fn copy_dir(from: &Path, to: &Path, copied: &mut u64, log: &mut dyn FnMut(u64)) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target, copied, log)?;
+        } else {
+            *copied += std::fs::copy(entry.path(), &target)?;
+            log(*copied);
+        }
+    }
+    Ok(())
+}
+
+/// Copies a folder and everything in it, reporting progress every 256 MB.
+pub async fn copy_folder(from: PathBuf, to: PathBuf, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<u64>();
+    let work = tokio::task::spawn_blocking(move || {
+        let (mut copied, mut last) = (0, 0);
+        copy_dir(&from, &to, &mut copied, &mut |n| {
+            if n - last >= 256 << 20 {
+                last = n;
+                let _ = tx.send(n);
+            }
+        })
+    });
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            Some(n) = rx.recv() => log(format!("Copied {} MB", n >> 20)),
+            done = &mut work => return done.map_err(|e| EngineError::Io(e.to_string()))?.map_err(|e| EngineError::Io(e.to_string())),
+        }
+    }
+}
+
+/// WSL's distros and the folders their disks live in, from its registry entries.
+async fn wsl_distros() -> BTreeMap<String, PathBuf> {
+    const SCRIPT: &str = r"@(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DistributionName -and $_.BasePath } | Select-Object DistributionName, BasePath) | ConvertTo-Json -Compress";
+    let Some(powershell) = cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]) else { return BTreeMap::new() };
+    let out = cli::run(&powershell, &strings(&["-NoProfile", "-NonInteractive", "-Command", SCRIPT]), Duration::from_secs(30)).await.unwrap_or_default();
+    parse_distros(&out)
+}
+
+pub fn parse_distros(json: &str) -> BTreeMap<String, PathBuf> {
+    let items = match serde_json::from_str::<Value>(json.trim()) {
+        Ok(Value::Array(items)) => items,
+        Ok(other) => vec![other],
+        Err(_) => Vec::new(),
+    };
+    items
+        .iter()
+        .filter_map(|v| Some((v["DistributionName"].as_str()?.to_string(), PathBuf::from(v["BasePath"].as_str()?.trim_start_matches(r"\\?\")))))
+        .collect()
+}
+
+fn local_app_data() -> PathBuf {
+    PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
+}
+
+fn wslc_base() -> PathBuf {
+    let text = resources::wslc_settings_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    resources::read_wslc_storage_path(&text).map(PathBuf::from).unwrap_or_else(local_app_data)
+}
+
+fn wslc_sessions(base: &Path) -> PathBuf {
+    base.join("wslc").join("sessions")
+}
+
+async fn wsl_exe() -> EngineResult<PathBuf> {
+    cli::find_executable("wsl", &[r"C:\Windows\System32\wsl.exe"]).ok_or_else(|| EngineError::Unsupported("WSL isn't available.".into()))
+}
+
+/// Moves a WSL distro's disk into `to`, stopping the distro first.
+pub(crate) async fn move_distro(distro: &str, to: &Path, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let wsl = wsl_exe().await?;
+    if to.join("ext4.vhdx").exists() {
+        return Err(EngineError::InvalidInput(format!("{} already holds a WSL disk. Choose an empty folder.", to.display())));
+    }
+    std::fs::create_dir_all(to)?;
+    log(format!("Stopping {distro}…"));
+    let _ = cli::run(&wsl, &strings(&["--terminate", distro]), ACTION_TIMEOUT).await;
+    log(format!("Moving {distro} to {}…", to.display()));
+    let args = ["--manage".into(), distro.into(), "--move".into(), to.display().to_string()];
+    // WSL keeps a stopped distro's disk open until its VM shuts down, about a minute after the last
+    // distro stops, so a move waits for that. With other distros running it never would.
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let out = cli::capture(&wsl, &args, Duration::from_secs(60 * 60)).await?;
+        if out.success {
+            return Ok(());
+        }
+        let code = cli::wsl_error_code(&out.stdout).or(cli::wsl_error_code(&out.stderr));
+        if attempt == 60 || !code.is_some_and(|c| c.ends_with("ERROR_SHARING_VIOLATION")) {
+            return Err(cli::command_error(&out.stderr, &out.stdout));
+        }
+        let running = running_distros(&wsl).await;
+        if !running.is_empty() {
+            return Err(EngineError::Command {
+                message: format!("WSL keeps {distro}'s disk open while other distros run: {}. Stop them, or run wsl --shutdown, and move again.", running.join(", ")),
+                detail: None,
+            });
+        }
+        if attempt == 1 {
+            log("Waiting for WSL to shut down and let go of the disk…".into());
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+}
+
+async fn running_distros(wsl: &Path) -> Vec<String> {
+    let out = cli::run(wsl, &strings(&["--list", "--running", "--quiet"]), QUERY_TIMEOUT).await.unwrap_or_default();
+    out.lines().map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+impl Backend {
+    /// The Podman machine this backend runs, named like its WSL distro.
+    async fn podman_machine(&self) -> Option<String> {
+        let out = self.run(strings(&["machine", "list", "--format", "json"]), QUERY_TIMEOUT).await.ok()?;
+        let machines = super::podman::machines(&out);
+        machines.iter().find(|m| m.default).or(machines.first()).map(|m| m.name.clone())
+    }
+
+    /// The WSL distro holding this engine's data, for engines kept in one.
+    pub(crate) async fn distro(&self) -> Option<String> {
+        match self.kind {
+            EngineKind::Docker => wsl::distro_of(&self.prefix).map(str::to_string),
+            EngineKind::Podman => self.podman_machine().await,
+            EngineKind::Wslc => None,
+        }
+    }
+
+    pub async fn data_location(&self) -> DataLocation {
+        if let Support::Unsupported { reason } = location_support(self.kind, &self.prefix) {
+            return DataLocation { detail: "Kept by its host".into(), path: None, size_bytes: None, support: Support::Unsupported { reason }, custom: false };
+        }
+        if self.kind == EngineKind::Wslc {
+            let base = wslc_base();
+            let sessions = wslc_sessions(&base);
+            return DataLocation {
+                detail: "Session disks with its images, containers and volumes".into(),
+                size_bytes: Some(size_of(&sessions).await),
+                path: Some(sessions),
+                support: Support::Available,
+                custom: base != local_app_data(),
+            };
+        }
+        let Some(distro) = self.distro().await else {
+            return DataLocation {
+                detail: "No machine yet".into(),
+                path: None,
+                size_bytes: None,
+                support: Support::Unsupported { reason: "Set up the engine first; its data has nowhere to live yet.".into() },
+                custom: false,
+            };
+        };
+        let detail = if self.kind == EngineKind::Podman { format!("Machine {distro}") } else { format!("WSL distro {distro}") };
+        match wsl_distros().await.remove(&distro) {
+            Some(path) => DataLocation { detail, size_bytes: Some(size_of(&path).await), path: Some(path), support: Support::Available, custom: false },
+            None => DataLocation {
+                detail,
+                path: None,
+                size_bytes: None,
+                support: Support::Unsupported { reason: format!("WSL doesn't list where {distro} is kept, so it may not be a WSL distro.") },
+                custom: false,
+            },
+        }
+    }
+
+    /// Moves this engine's data into `to`. The engine stops while it moves and starts again after.
+    pub async fn move_data(&self, to: &Path, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+        if let Support::Unsupported { reason } = self.data_location().await.support {
+            return Err(EngineError::Unsupported(reason));
+        }
+        match self.kind {
+            EngineKind::Wslc => self.move_wslc(to, log).await,
+            EngineKind::Docker => {
+                let distro = self.distro().await.unwrap_or_default();
+                let wsl = wsl_exe().await?;
+                wsl::release(&wsl, &distro).await;
+                move_distro(&distro, &to.join(&distro), log).await?;
+                log("Starting Docker Engine…".into());
+                cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await.map(drop)
+            }
+            EngineKind::Podman => {
+                let machine = self.distro().await.unwrap_or_default();
+                log(format!("Stopping the {machine} machine…"));
+                let _ = self.run(vec!["machine".into(), "stop".into(), machine.clone()], ACTION_TIMEOUT).await;
+                move_distro(&machine, &to.join(&machine), log).await?;
+                log(format!("Starting the {machine} machine…"));
+                self.run(vec!["machine".into(), "start".into(), machine], ACTION_TIMEOUT).await.map(drop)
+            }
+        }
+    }
+
+    async fn move_wslc(&self, to: &Path, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+        let settings = resources::wslc_settings_file().ok_or_else(|| EngineError::Io("Couldn't find your local app data folder.".into()))?;
+        let existing = std::fs::read_to_string(&settings).unwrap_or_default();
+        let (old, new) = (wslc_sessions(&wslc_base()), wslc_sessions(to));
+        if old == new {
+            return Ok(());
+        }
+        log("Stopping WSL Containers…".into());
+        let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
+        if old.exists() {
+            copy_folder(old.clone(), new.clone(), log).await?;
+        }
+        if let Some(parent) = settings.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        crate::persist::write_atomic(&settings, resources::write_wslc_storage_path(&existing, (to != local_app_data()).then(|| to.display().to_string()).as_deref()).as_bytes())?;
+        log("Starting WSL Containers from the new folder…".into());
+        match self.containers().await {
+            Ok(_) => {
+                if old.exists() && std::fs::remove_dir_all(&old).is_err() {
+                    log(format!("Some files in {} are in use and stay there; remove them later.", old.display()));
+                }
+                Ok(())
+            }
+            Err(e) => {
+                // The old disks were never touched, so putting the setting back restores everything.
+                let _ = crate::persist::write_atomic(&settings, existing.as_bytes());
+                let _ = std::fs::remove_dir_all(&new);
+                Err(EngineError::Command { message: "WSL Containers didn't start from the new folder, so Quayside left its data where it was.".into(), detail: Some(e.to_string()) })
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_wsl_distro_folders() {
+        let json = r#"[{"DistributionName":"Ubuntu-24.04","BasePath":"C:\\Users\\me\\AppData\\Local\\wsl\\{ba83}"},{"DistributionName":"docker-desktop","BasePath":"\\\\?\\C:\\Users\\me\\AppData\\Local\\Docker\\wsl\\main"}]"#;
+        let d = parse_distros(json);
+        assert_eq!(d["Ubuntu-24.04"], PathBuf::from(r"C:\Users\me\AppData\Local\wsl\{ba83}"));
+        assert_eq!(d["docker-desktop"], PathBuf::from(r"C:\Users\me\AppData\Local\Docker\wsl\main"), "the long-path prefix goes");
+        assert_eq!(parse_distros(r#"{"DistributionName":"One","BasePath":"D:\\one"}"#).len(), 1, "one distro arrives as an object");
+        assert!(parse_distros("").is_empty());
+    }
+
+    #[test]
+    fn every_engine_can_move_its_data_unless_its_host_keeps_it() {
+        let in_wsl: Vec<String> = ["-d", "Ubuntu", "--exec", "docker"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(location_support(EngineKind::Docker, &in_wsl), Support::Available);
+        assert!(matches!(location_support(EngineKind::Docker, &[]), Support::Unsupported { .. }), "Docker Desktop keeps its own disk");
+        assert_eq!(location_support(EngineKind::Podman, &[]), Support::Available);
+        assert_eq!(location_support(EngineKind::Wslc, &[]), Support::Available);
+    }
+
+    #[test]
+    fn copies_folders_whole() {
+        let dir = std::env::temp_dir().join(format!("quayside-location-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("from/a/b")).unwrap();
+        std::fs::write(dir.join("from/a/b/c.txt"), "hello").unwrap();
+        std::fs::write(dir.join("from/top.txt"), "top").unwrap();
+        let mut copied = 0;
+        copy_dir(&dir.join("from"), &dir.join("to"), &mut copied, &mut |_| {}).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("to/a/b/c.txt")).unwrap(), "hello");
+        assert_eq!((copied, dir_size(&dir.join("to"))), (8, 8));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
