@@ -3,7 +3,7 @@ import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Eraser, Plug, Unplug } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ContainerState } from "../lib/api";
+import { api, type ContainerState, type TerminalEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { Button, EmptyState, PlayIcon } from "./ui";
@@ -50,12 +50,15 @@ export function ContainerTerminal({
   state,
   isVisible,
   onStart,
+  open,
 }: {
   containerId: string;
   containerName: string;
   state: ContainerState;
   isVisible: boolean;
-  onStart: () => void;
+  onStart?: () => void;
+  /** Opens a session somewhere other than the active engine, such as `kubectl exec` into a pod. */
+  open?: (sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => Promise<void>;
 }) {
   const engine = useActiveKind();
   const { notify } = useActivity();
@@ -153,17 +156,17 @@ export function ContainerTerminal({
     setSession({ kind: "connecting" });
     fit.current?.fit();
     t.reset();
-    api
-      .terminalOpen(engine, containerId, id, t.cols, t.rows, (event) => {
-        if (disposed) return;
-        if (event.kind === "data") {
-          t.write(event.data);
-          setSession((s) => (s.kind === "connecting" ? { kind: "open" } : s));
-        } else {
-          sessionId.current = null;
-          setSession({ kind: "closed", code: event.code });
-        }
-      })
+    const connect = open ?? ((session: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => api.terminalOpen(engine, containerId, session, cols, rows, onEvent));
+    connect(id, t.cols, t.rows, (event) => {
+      if (disposed) return;
+      if (event.kind === "data") {
+        t.write(event.data);
+        setSession((s) => (s.kind === "connecting" ? { kind: "open" } : s));
+      } else {
+        sessionId.current = null;
+        setSession({ kind: "closed", code: event.code });
+      }
+    })
       .then(() => {
         if (disposed) return;
         // Size changes during startup arrive before the session exists, so sync once it does.
@@ -239,9 +242,11 @@ export function ContainerTerminal({
             <EmptyState
               title="Start the container to open a shell"
               actions={
-                <Button variant="primary" icon={PlayIcon} onPress={onStart}>
-                  Start
-                </Button>
+                onStart && (
+                  <Button variant="primary" icon={PlayIcon} onPress={onStart}>
+                    Start
+                  </Button>
+                )
               }
             >
               A shell runs inside the container itself, so it has to be running first.

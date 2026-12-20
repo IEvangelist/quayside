@@ -1,0 +1,654 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "creationTimestamp": "2026-12-20T16:00:00Z",
+                "generation": 1,
+                "labels": {
+                    "app": "api"
+                },
+                "name": "api",
+                "namespace": "default",
+                "resourceVersion": "51002",
+                "uid": "a1000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "replicas": 1,
+                "selector": {
+                    "matchLabels": {
+                        "app": "api"
+                    }
+                },
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": "api"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "ghcr.io/acme/api:nope",
+                                "name": "api",
+                                "ports": [
+                                    {
+                                        "containerPort": 3000,
+                                        "protocol": "TCP"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-12-20T16:00:00Z",
+                        "lastUpdateTime": "2026-12-20T16:00:00Z",
+                        "message": "Deployment does not have minimum availability.",
+                        "reason": "MinimumReplicasUnavailable",
+                        "status": "False",
+                        "type": "Available"
+                    }
+                ],
+                "observedGeneration": 1,
+                "replicas": 1,
+                "unavailableReplicas": 1,
+                "updatedReplicas": 1
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "metadata": {
+                "labels": {
+                    "app": "api",
+                    "pod-template-hash": "5f6d7c8b9"
+                },
+                "name": "api-5f6d7c8b9",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "blockOwnerDeletion": true,
+                        "controller": true,
+                        "kind": "Deployment",
+                        "name": "api",
+                        "uid": "a1000000-0000-4000-8000-000000000001"
+                    }
+                ],
+                "uid": "a1000000-0000-4000-8000-000000000002"
+            },
+            "spec": {
+                "replicas": 1,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": "api"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "ghcr.io/acme/api:nope",
+                                "name": "api"
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "replicas": 1
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "labels": {
+                    "app": "api",
+                    "pod-template-hash": "5f6d7c8b9"
+                },
+                "name": "api-5f6d7c8b9-q7w8e",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "blockOwnerDeletion": true,
+                        "controller": true,
+                        "kind": "ReplicaSet",
+                        "name": "api-5f6d7c8b9",
+                        "uid": "a1000000-0000-4000-8000-000000000002"
+                    }
+                ],
+                "uid": "a1000000-0000-4000-8000-000000000003"
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "image": "ghcr.io/acme/api:nope",
+                        "name": "api"
+                    }
+                ],
+                "nodeName": "quayside-test-control-plane"
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-20T16:00:00Z",
+                        "message": "containers with unready status: [api]",
+                        "reason": "ContainersNotReady",
+                        "status": "False",
+                        "type": "Ready"
+                    }
+                ],
+                "containerStatuses": [
+                    {
+                        "image": "ghcr.io/acme/api:nope",
+                        "imageID": "",
+                        "lastState": {},
+                        "name": "api",
+                        "ready": false,
+                        "restartCount": 0,
+                        "started": false,
+                        "state": {
+                            "waiting": {
+                                "message": "Back-off pulling image \"ghcr.io/acme/api:nope\"",
+                                "reason": "ImagePullBackOff"
+                            }
+                        }
+                    }
+                ],
+                "phase": "Pending",
+                "qosClass": "BestEffort",
+                "startTime": "2026-12-20T16:00:00Z"
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "labels": {
+                    "app": "worker"
+                },
+                "name": "worker",
+                "namespace": "default",
+                "uid": "b2000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "replicas": 1,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": "worker"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "python:3.12-slim",
+                                "name": "worker",
+                                "resources": {
+                                    "limits": {
+                                        "memory": "64Mi"
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "replicas": 1,
+                "unavailableReplicas": 1
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "metadata": {
+                "name": "worker-6c8d9e7f5",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "controller": true,
+                        "kind": "Deployment",
+                        "name": "worker",
+                        "uid": "b2000000-0000-4000-8000-000000000001"
+                    }
+                ],
+                "uid": "b2000000-0000-4000-8000-000000000002"
+            },
+            "spec": {
+                "replicas": 1
+            },
+            "status": {
+                "replicas": 1
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "labels": {
+                    "app": "worker"
+                },
+                "name": "worker-6c8d9e7f5-m4n5b",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "controller": true,
+                        "kind": "ReplicaSet",
+                        "name": "worker-6c8d9e7f5",
+                        "uid": "b2000000-0000-4000-8000-000000000002"
+                    }
+                ],
+                "uid": "b2000000-0000-4000-8000-000000000003"
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "image": "python:3.12-slim",
+                        "name": "worker"
+                    }
+                ],
+                "nodeName": "quayside-test-control-plane"
+            },
+            "status": {
+                "containerStatuses": [
+                    {
+                        "containerID": "containerd://5e6f7a8b",
+                        "image": "docker.io/library/python:3.12-slim",
+                        "lastState": {
+                            "terminated": {
+                                "containerID": "containerd://5e6f7a8b",
+                                "exitCode": 137,
+                                "finishedAt": "2026-12-20T16:09:40Z",
+                                "reason": "OOMKilled",
+                                "startedAt": "2026-12-20T16:09:38Z"
+                            }
+                        },
+                        "name": "worker",
+                        "ready": false,
+                        "restartCount": 6,
+                        "started": false,
+                        "state": {
+                            "waiting": {
+                                "message": "back-off 5m0s restarting failed container=worker pod=worker-6c8d9e7f5-m4n5b_default(b2000000-0000-4000-8000-000000000003)",
+                                "reason": "CrashLoopBackOff"
+                            }
+                        }
+                    }
+                ],
+                "phase": "Running"
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "labels": {
+                    "app": "big"
+                },
+                "name": "big",
+                "namespace": "default",
+                "uid": "c3000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "replicas": 1,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": "big"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "redis:7",
+                                "name": "cache",
+                                "resources": {
+                                    "requests": {
+                                        "memory": "64Gi"
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "replicas": 1,
+                "unavailableReplicas": 1
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "ReplicaSet",
+            "metadata": {
+                "name": "big-7f8a9b6c4",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "controller": true,
+                        "kind": "Deployment",
+                        "name": "big",
+                        "uid": "c3000000-0000-4000-8000-000000000001"
+                    }
+                ],
+                "uid": "c3000000-0000-4000-8000-000000000002"
+            },
+            "spec": {
+                "replicas": 1
+            },
+            "status": {
+                "replicas": 1
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "labels": {
+                    "app": "big"
+                },
+                "name": "big-7f8a9b6c4-z8x9c",
+                "namespace": "default",
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "controller": true,
+                        "kind": "ReplicaSet",
+                        "name": "big-7f8a9b6c4",
+                        "uid": "c3000000-0000-4000-8000-000000000002"
+                    }
+                ],
+                "uid": "c3000000-0000-4000-8000-000000000003"
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "image": "redis:7",
+                        "name": "cache"
+                    }
+                ]
+            },
+            "status": {
+                "conditions": [
+                    {
+                        "lastProbeTime": null,
+                        "lastTransitionTime": "2026-12-20T16:00:00Z",
+                        "message": "0/1 nodes are available: 1 Insufficient memory. preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.",
+                        "reason": "Unschedulable",
+                        "status": "False",
+                        "type": "PodScheduled"
+                    }
+                ],
+                "phase": "Pending",
+                "qosClass": "Burstable"
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "labels": {
+                    "run": "debug"
+                },
+                "name": "debug",
+                "namespace": "default",
+                "uid": "d4000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "image": "busybox:1.37",
+                        "name": "debug"
+                    }
+                ],
+                "nodeName": "quayside-test-control-plane"
+            },
+            "status": {
+                "containerStatuses": [
+                    {
+                        "image": "docker.io/library/busybox:1.37",
+                        "lastState": {},
+                        "name": "debug",
+                        "ready": true,
+                        "restartCount": 0,
+                        "started": true,
+                        "state": {
+                            "running": {
+                                "startedAt": "2026-12-20T16:01:00Z"
+                            }
+                        }
+                    }
+                ],
+                "phase": "Running"
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {
+                "labels": {
+                    "component": "apiserver",
+                    "provider": "kubernetes"
+                },
+                "name": "kubernetes",
+                "namespace": "default",
+                "uid": "e5000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "clusterIP": "10.96.0.1",
+                "ports": [
+                    {
+                        "name": "https",
+                        "port": 443,
+                        "protocol": "TCP",
+                        "targetPort": 6443
+                    }
+                ],
+                "type": "ClusterIP"
+            },
+            "status": {
+                "loadBalancer": {}
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": {
+                "name": "api",
+                "namespace": "default",
+                "uid": "e5000000-0000-4000-8000-000000000002"
+            },
+            "spec": {
+                "clusterIP": "10.96.200.7",
+                "ports": [
+                    {
+                        "nodePort": 31080,
+                        "port": 80,
+                        "protocol": "TCP",
+                        "targetPort": 3000
+                    }
+                ],
+                "selector": {
+                    "app": "api"
+                },
+                "type": "LoadBalancer"
+            },
+            "status": {
+                "loadBalancer": {
+                    "ingress": [
+                        {
+                            "ip": "172.18.255.200",
+                            "ipMode": "VIP"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "metadata": {
+                "labels": {
+                    "app.kubernetes.io/instance": "reports"
+                },
+                "name": "reports",
+                "namespace": "batch",
+                "uid": "f6000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "replicas": 0,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app.kubernetes.io/instance": "reports"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "ghcr.io/acme/reports:2.1",
+                                "name": "reports"
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "observedGeneration": 2
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "DaemonSet",
+            "metadata": {
+                "annotations": {
+                    "meta.helm.sh/release-name": "node-agent",
+                    "meta.helm.sh/release-namespace": "kube-system"
+                },
+                "labels": {
+                    "app.kubernetes.io/managed-by": "Helm"
+                },
+                "name": "node-agent",
+                "namespace": "kube-system",
+                "uid": "f7000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "name": "node-agent"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "ghcr.io/acme/node-agent:1.0",
+                                "name": "agent"
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "desiredNumberScheduled": 1,
+                "numberReady": 1
+            }
+        },
+        {
+            "apiVersion": "apps/v1",
+            "kind": "DaemonSet",
+            "metadata": {
+                "annotations": {
+                    "meta.helm.sh/release-name": "logging",
+                    "meta.helm.sh/release-namespace": "observability"
+                },
+                "name": "collector",
+                "namespace": "observability",
+                "uid": "f8000000-0000-4000-8000-000000000001"
+            },
+            "spec": {
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "name": "collector"
+                        }
+                    },
+                    "spec": {
+                        "containers": [
+                            {
+                                "image": "otel/opentelemetry-collector:0.116.0",
+                                "name": "collector"
+                            }
+                        ]
+                    }
+                }
+            },
+            "status": {
+                "desiredNumberScheduled": 1,
+                "numberReady": 1
+            }
+        },
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": "collector-9wq2t",
+                "namespace": "observability",
+                "labels": {
+                    "name": "collector"
+                },
+                "ownerReferences": [
+                    {
+                        "apiVersion": "apps/v1",
+                        "controller": true,
+                        "kind": "DaemonSet",
+                        "name": "collector",
+                        "uid": "f8000000-0000-4000-8000-000000000001"
+                    }
+                ],
+                "uid": "f8000000-0000-4000-8000-000000000002"
+            },
+            "spec": {
+                "containers": [
+                    {
+                        "image": "otel/opentelemetry-collector:0.116.0",
+                        "name": "collector"
+                    }
+                ]
+            },
+            "status": {
+                "containerStatuses": [
+                    {
+                        "lastState": {},
+                        "name": "collector",
+                        "ready": true,
+                        "restartCount": 0,
+                        "state": {
+                            "running": {
+                                "startedAt": "2026-12-20T16:01:00Z"
+                            }
+                        }
+                    }
+                ],
+                "phase": "Running"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

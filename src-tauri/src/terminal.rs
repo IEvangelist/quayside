@@ -1,5 +1,5 @@
-//! Interactive container terminals: `exec -it` inside a pseudo-console, with input, resize and
-//! output streamed to the UI.
+//! Interactive container terminals: `exec -it` (or `kubectl exec -it` into a pod) inside a
+//! pseudo-console, with input, resize and output streamed to the UI.
 
 use std::{
     collections::HashMap,

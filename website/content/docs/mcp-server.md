@@ -44,7 +44,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active |
 | `list_containers` | Containers with their state, health, image, ports and Compose app |
 | `list_images`, `list_volumes`, `list_networks` | Images with tags, sizes and usage; volumes; networks |
-| `list_apps`, `get_app` | Compose apps, and one app's services, roles, ports, mounts, networks and dependency graph |
+| `list_apps`, `get_app` | Compose apps and [Kubernetes apps](/docs/kubernetes) (by ids like `k8s/shop/web`), and one app's services, roles, ports, mounts, networks and dependency graph |
 | `get_logs` | Recent log lines from a container or a whole app, with secrets masked |
 | `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
 | `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |

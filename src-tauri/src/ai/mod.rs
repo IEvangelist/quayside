@@ -6,7 +6,7 @@
 //! the first request and stops after a few idle minutes, so AI costs nothing while unused.
 
 mod agent;
-mod context;
+pub(crate) mod context;
 pub(crate) mod fix;
 mod provider;
 pub mod redact;
@@ -616,6 +616,21 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             };
             context::app(engine, &model, &logs, &findings)
         }
+        AssistInput::KubeApp { id, .. } => {
+            let (k, model) = crate::kube::find_app(&state.data_dir(), id, &[]).await?;
+            let ns = model.kube.as_ref().map(|i| i.namespace.clone()).unwrap_or_default();
+            let mut logs = Vec::new();
+            let troubled = model.workloads.iter().flat_map(|w| &w.containers).filter(|c| c.reason.is_some() || struggling(c) || c.health == Some(crate::engine::model::Health::Starting));
+            for c in troubled.take(3) {
+                // A finished Job or a scaled-down workload stands in for its pod; there are no logs to read then.
+                if let (Some(pod), Some(container)) = (c.container_id.as_deref().filter(|p| !p.contains('/')), &c.container_name)
+                    && let Ok(lines) = crate::kube::actions::recent_logs(&k, &ns, pod, container, 20).await
+                {
+                    logs.push((format!("{} in {pod}", c.name), lines.into_iter().map(|(_, l)| l).collect()));
+                }
+            }
+            context::kube_app(&model, &logs)
+        }
         AssistInput::Vulnerability { image, vulnerability, .. } => {
             let backend = state.backend_for(engine)?;
             let ctx = image_context(&state, &backend, engine, image).await;
@@ -760,6 +775,16 @@ async fn image_context(state: &AppState, backend: &crate::engine::Backend, engin
 async fn ask_facts(state: &AppState, engine: crate::engine::model::EngineKind, page: &context::AskContext) -> context::AskFacts {
     use crate::engine::model::{ContainerState, Health};
     let mut facts = context::AskFacts::default();
+    if let Some(subject) = page.subject.as_ref().filter(|s| s.kind == "app" && s.id.starts_with("k8s/"))
+        && let Ok((k, model)) = crate::kube::find_app(&state.data_dir(), &subject.id, &[]).await
+    {
+        facts.subject.push(format!("Kubernetes app: {} (id {}), context {}", model.name, subject.id, k.context));
+        facts.subject.push(format!("Status: {}", model.status.detail.clone().unwrap_or_else(|| format!("{:?}", model.status.phase))));
+        facts.subject.extend(context::app_lines(&model));
+        if let Some(info) = &model.kube {
+            facts.subject.extend(info.events.iter().take(5).map(|e| format!("Event {}/{} {}: {}", e.object_kind, e.object_name, e.reason, e.message)));
+        }
+    }
     let Ok(backend) = state.backend_for(engine) else { return facts };
     if let Ok(containers) = backend.containers().await {
         let running = containers.iter().filter(|c| c.state == ContainerState::Running).count();

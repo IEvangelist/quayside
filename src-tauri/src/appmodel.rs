@@ -1,6 +1,7 @@
 //! The provider-neutral app model (docs/app-model.md): an app is workloads made of containers, each
 //! with a role (main, init or sidecar), plus the networks, volumes, endpoints and edges between them.
-//! Compose is the only provider so far; it builds the model from a compose file and live containers.
+//! The Compose provider here builds the model from a compose file and live containers; the
+//! Kubernetes provider (`crate::kube`) builds it from what a cluster reports.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -19,6 +20,7 @@ use crate::engine::{
 #[serde(rename_all = "lowercase")]
 pub enum ProviderKind {
     Compose,
+    Kubernetes,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,9 @@ pub struct AppModel {
     pub missing: bool,
     /// What to watch while developing (Compose `develop.watch`); empty when the app declares nothing.
     pub watch: WatchSpec,
+    /// Where a Kubernetes app lives and what else belongs to it: Services, claims and events.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kube: Option<crate::kube::KubeInfo>,
 }
 
 /// An app's watch rules, per workload, in a shape every provider can fill.
@@ -94,13 +99,28 @@ impl WatchSpec {
     }
 }
 
-/// One Compose service (or, later, one Kubernetes workload).
+/// One Compose service or Kubernetes workload.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Workload {
     pub name: String,
     pub replicas: u32,
     pub containers: Vec<AppContainer>,
+    /// Kubernetes: Deployment, StatefulSet, DaemonSet, Job or Pod.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// Kubernetes: replicas that are ready.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready: Option<u32>,
+    /// Kubernetes: its pods; each of the workload's containers runs once in every one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pods: Vec<crate::kube::PodSummary>,
+}
+
+impl Workload {
+    fn compose(name: &str, container: AppContainer) -> Self {
+        Workload { name: name.to_string(), replicas: 1, containers: vec![container], kind: None, ready: None, pods: Vec::new() }
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -128,6 +148,12 @@ pub struct AppContainer {
     /// Network keys it joins.
     pub networks: Vec<String>,
     pub mounts: Vec<AppMount>,
+    /// Kubernetes: why it's waiting or how it ended (`CrashLoopBackOff`, `ImagePullBackOff`, `OOMKilled`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Kubernetes: restarts across its pods.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub restarts: Option<u32>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -476,6 +502,8 @@ fn container_from(name: &str, c: Option<&Container>, s: Option<&Service>, projec
                     .collect()
             })
             .unwrap_or_default(),
+        reason: None,
+        restarts: None,
     }
 }
 
@@ -488,14 +516,14 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
     let mut workloads: Vec<Workload> = Vec::new();
     if let Some(p) = project {
         for s in &p.services {
-            workloads.push(Workload { name: s.name.clone(), replicas: 1, containers: vec![container_from(&s.name, live_for(&s.name), Some(s), Some(p), role_of(&s.name))] });
+            workloads.push(Workload::compose(&s.name, container_from(&s.name, live_for(&s.name), Some(s), Some(p), role_of(&s.name))));
         }
     }
     // Containers the file doesn't describe (or every container, without a file) still belong to the app.
     for c in live {
         let service = c.compose_service.clone().unwrap_or_else(|| c.name.clone());
         if !workloads.iter().any(|w| w.name == service) {
-            workloads.push(Workload { name: service.clone(), replicas: 1, containers: vec![container_from(&service, Some(c), None, project, role_of(&service))] });
+            workloads.push(Workload::compose(&service, container_from(&service, Some(c), None, project, role_of(&service))));
         }
     }
     workloads.sort_by(|a, b| a.name.cmp(&b.name));
@@ -551,6 +579,7 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
         opened_ms: None,
         missing,
         watch: project.map(WatchSpec::from_compose).unwrap_or_default(),
+        kube: None,
     }
 }
 

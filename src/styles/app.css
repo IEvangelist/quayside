@@ -12938,3 +12938,193 @@ a.btn {
   justify-content: end;
   gap: var(--s2);
 }
+
+/* ───────────── Kubernetes apps ───────────── */
+
+.kube-trigger {
+  max-width: 22rem;
+}
+
+.kube-popover {
+  width: min(24rem, 92vw);
+}
+
+.kube-dialog {
+  outline: none;
+}
+
+.kube-setup,
+.kube-picker {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+}
+
+.kube-setup p,
+.kube-picker p {
+  margin: 0;
+}
+
+.kube-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.kube-note {
+  font-size: var(--text-xs);
+}
+
+.kube-workloads,
+.kube-services {
+  display: grid;
+  gap: var(--s3);
+}
+
+.kube-workload,
+.kube-service,
+.kube-forwards {
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  overflow: clip;
+}
+
+.kube-workload-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.kube-workload-name {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-containers,
+.kube-pods,
+.kube-claims,
+.kube-events,
+.kube-forwards ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kube-claims,
+.kube-events {
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  overflow: clip;
+}
+
+.kube-container,
+.kube-forward {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: 2.25rem;
+  padding: var(--s1) var(--s3) var(--s1) var(--s4);
+}
+
+.kube-container + .kube-container,
+.kube-forward + .kube-forward,
+.kube-event + .kube-event {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.kube-container[data-role="sidecar"] {
+  padding-left: var(--s8);
+}
+
+.kube-container-name {
+  flex: none;
+  font-size: var(--text-sm);
+}
+
+.kube-container-state {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.kube-container .code {
+  min-width: 0;
+  max-width: 28ch;
+}
+
+.kube-container-note {
+  font-size: var(--text-xs);
+}
+
+.kube-pods {
+  padding: var(--s2) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+  gap: var(--s1);
+}
+
+.kube-pod {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.kube-section-title {
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-event {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s1) var(--s2);
+  padding: var(--s2) var(--s4);
+}
+
+.kube-event-icon {
+  margin-top: 0.15em;
+  color: var(--warn);
+}
+
+.kube-event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.kube-event-message {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.kube-logs-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+  font-size: var(--text-sm);
+}

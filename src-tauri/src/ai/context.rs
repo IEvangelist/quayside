@@ -19,6 +19,8 @@ pub enum AssistKind {
     ContainerStopped,
     ContainerUnhealthy,
     App,
+    /// A Kubernetes app that isn't fully running.
+    KubeApp,
     Vulnerability,
     Insight,
     /// An open question from the Ask panel.
@@ -36,7 +38,7 @@ pub enum AssistKind {
 impl AssistKind {
     pub fn name(self) -> &'static str {
         match self {
-            AssistKind::Failure | AssistKind::Trace | AssistKind::ContainerStopped | AssistKind::ContainerUnhealthy | AssistKind::App => "Diagnose",
+            AssistKind::Failure | AssistKind::Trace | AssistKind::ContainerStopped | AssistKind::ContainerUnhealthy | AssistKind::App | AssistKind::KubeApp => "Diagnose",
             AssistKind::LogEntry | AssistKind::Vulnerability => "Explain",
             AssistKind::Fix | AssistKind::Insight => "Fix with AI",
             AssistKind::Ask => "Ask Quayside",
@@ -212,6 +214,9 @@ pub enum AssistInput {
     /// Quayside reads the app's containers, their logs and its preflight findings itself.
     #[serde(rename_all = "camelCase")]
     App { engine: EngineKind, name: String },
+    /// Quayside reads the Kubernetes app's workloads, pods, events and troubled containers' logs itself.
+    #[serde(rename_all = "camelCase")]
+    KubeApp { engine: EngineKind, id: String },
     #[serde(rename_all = "camelCase")]
     Vulnerability { engine: EngineKind, image: String, vulnerability: VulnFacts },
     /// A pattern Quayside's detectors noticed; for a container, Quayside also reads its state and recent logs.
@@ -263,6 +268,7 @@ impl AssistInput {
             | AssistInput::Fix { engine, .. }
             | AssistInput::Container { engine, .. }
             | AssistInput::App { engine, .. }
+            | AssistInput::KubeApp { engine, .. }
             | AssistInput::Vulnerability { engine, .. }
             | AssistInput::Insight { engine, .. }
             | AssistInput::Ask { engine, .. }
@@ -323,6 +329,12 @@ Then give the most likely fix after **Likely fix:**.";
 const APP: &str = "Find out why this app isn't fully running. In two to four sentences, name the service at fault and the fact that shows it (its state, exit code, health, or log lines), \
 and say what's waiting on it when that matters. Use the preflight findings when they explain it. Then give the most likely fix after **Likely fix:**.";
 
+const KUBE_APP: &str = "Find out why this Kubernetes app isn't fully running. In two to four sentences, name the workload and container at fault and the fact that shows it: its waiting reason, exit code, restarts, a Warning event or log lines. \
+Common causes: ImagePullBackOff or ErrImagePull (a wrong image name or tag, or a private registry without imagePullSecrets), CrashLoopBackOff (the program exits; its logs say why), OOMKilled (the memory limit is below what it uses), \
+FailedScheduling (requests no node can satisfy, taints, or a claim that can't bind), failing readiness or liveness probes (a wrong path or port, or a probe that runs before the program is ready), and CreateContainerConfigError (a Secret or ConfigMap that doesn't exist). \
+get_app and get_logs take the app's id for more; once the cause is fixed in the manifests, restart_service rolls the workload out again. Commands you suggest use kubectl with the app's context and namespace. \
+Then give the most likely fix after **Likely fix:**, as the manifest change or kubectl command that makes it.";
+
 const VULNERABILITY: &str = "Explain what this vulnerability means for this image, in two to four plain sentences: what the affected package is for, how serious the finding is, \
 and whether running containers use the image. Stay with the facts given and what the advisory ID and title say; don't invent exploit details. \
 Then give the concrete fix after **Fix:**: the package version that fixes it, and whether that comes from rebuilding on a newer base image tag or upgrading the package in the Dockerfile. \
@@ -378,6 +390,7 @@ pub fn system_prompt(kind: AssistKind) -> String {
         AssistKind::ContainerStopped => CONTAINER_STOPPED,
         AssistKind::ContainerUnhealthy => CONTAINER_UNHEALTHY,
         AssistKind::App => APP,
+        AssistKind::KubeApp => KUBE_APP,
         AssistKind::Vulnerability => VULNERABILITY,
         AssistKind::Insight => INSIGHT,
         AssistKind::Ask => ASK,
@@ -712,9 +725,59 @@ pub fn app_lines(app: &crate::appmodel::AppModel) -> Vec<String> {
                 state = format!("{state}, {}", word(h));
             }
             let image = c.image.as_deref().map(|i| format!(" · {i}")).unwrap_or_default();
+            if let Some(reason) = &c.reason {
+                state = format!("{state}, {reason}");
+            }
+            if let Some(n) = c.restarts.filter(|n| *n > 0) {
+                state = format!("{state}, restarted {n} times");
+            }
             format!("{} ({role}): {state}{image}", c.name)
         })
         .collect()
+}
+
+/// A Kubernetes app: its workloads and pods, the Warning events about them, and the last lines of
+/// the containers in trouble.
+pub fn kube_app(model: &crate::appmodel::AppModel, logs: &[(String, Vec<String>)]) -> Built {
+    let mut d = Doc::default();
+    d.heading("A Kubernetes app that isn't fully running.");
+    d.fact("App", &model.name);
+    if let Some(k) = &model.kube {
+        d.fact("App id (for the tools)", &k.id);
+        d.fact("kubectl context", &k.context);
+        d.fact("Namespace", &k.namespace);
+    }
+    d.fact("Status", &word(&model.status.phase));
+    d.fact("Quayside's summary", model.status.detail.as_deref().unwrap_or_default());
+    d.fact("Running", &format!("{} of {} long-running containers ready; {} of {} init steps completed", model.status.long_running_up, model.status.long_running, model.status.inits_done, model.status.inits));
+    let workloads: Vec<String> = model
+        .workloads
+        .iter()
+        .map(|w| format!("{} ({}): {} of {} ready", w.name, w.kind.as_deref().unwrap_or("workload"), w.ready.unwrap_or(0), w.replicas))
+        .collect();
+    d.block("Workloads", &workloads, 20, "text");
+    d.block("Containers", &app_lines(model), 40, "text");
+    let pods: Vec<String> = model
+        .workloads
+        .iter()
+        .flat_map(|w| &w.pods)
+        .map(|p| format!("{}: {}, {} of {} ready, {} restarts{}", p.name, p.phase, p.ready, p.containers, p.restarts, p.reason.as_deref().map(|r| format!(", {r}")).unwrap_or_default()))
+        .collect();
+    d.block("Pods", &pods, 20, "text");
+    if let Some(k) = &model.kube {
+        let events: Vec<String> = k.events.iter().map(|e| format!("{}/{} {} (x{}): {}", e.object_kind, e.object_name, e.reason, e.count, e.message)).collect();
+        d.block("Warning events, newest first", &events, 15, "text");
+        let services: Vec<String> = k
+            .services
+            .iter()
+            .map(|s| format!("{} ({}) → {}: {}", s.name, s.kind, s.workloads.join(", "), s.ports.iter().map(|p| format!("{}→{}", p.port, p.target_port.unwrap_or(p.port))).collect::<Vec<_>>().join(", ")))
+            .collect();
+        d.block("Services", &services, 10, "text");
+    }
+    for (name, lines) in logs.iter().take(3) {
+        d.block(&format!("Last log lines from {name}"), lines, 20, "text");
+    }
+    d.finish(AssistKind::KubeApp)
 }
 
 pub fn app(engine: EngineKind, model: &crate::appmodel::AppModel, logs: &[(String, Vec<String>)], findings: &[crate::netdiag::findings::Finding]) -> Built {

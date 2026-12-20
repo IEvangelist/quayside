@@ -11,6 +11,7 @@ mod explorers;
 mod http;
 mod hub;
 mod insights;
+mod kube;
 mod layers;
 #[cfg(test)]
 mod live;
@@ -47,6 +48,9 @@ fn shut_down(app: &AppHandle) {
         terminals.kill_all();
     }
     watch::stop_all(app, "Quayside closed");
+    if let Some(forwards) = app.try_state::<kube::Forwards>() {
+        forwards.stop_all();
+    }
     if let Some(ai) = app.try_state::<ai::Ai>() {
         ai.force_stop();
     }
@@ -83,6 +87,7 @@ pub fn run() {
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
+            app.manage(kube::Forwards::default());
             let ai = ai::Ai::new(app.path().app_config_dir()?);
             // After an update that moved the Copilot runtime on, the old one goes, off the startup path.
             let pruner = ai.clone();
@@ -188,6 +193,16 @@ pub fn run() {
             commands::app_load,
             commands::app_forget,
             commands::app_job,
+            kube::kube_status,
+            kube::kube_select,
+            kube::kube_namespaces,
+            kube::kube_apps,
+            kube::actions::kube_job,
+            kube::actions::kube_can_i,
+            kube::actions::kube_logs_follow,
+            kube::actions::kube_terminal_open,
+            kube::actions::kube_forward_start,
+            kube::actions::kube_forward_stop,
             commands::builds_list,
             commands::build_get,
             commands::build_log,

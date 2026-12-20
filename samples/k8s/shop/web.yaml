@@ -1,0 +1,74 @@
+# A small app for trying Quayside's Kubernetes provider on kind, k3d or minikube:
+#   kubectl create namespace shop
+#   kubectl apply -n shop -f samples/k8s/shop
+# Every object carries app.kubernetes.io/part-of: shop, so Quayside shows them as one app.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: shop
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: shop
+      annotations:
+        # The main container, when a pod has several.
+        kubectl.kubernetes.io/default-container: web
+    spec:
+      initContainers:
+        # Runs once, before the others start: an init step.
+        - name: migrate
+          image: busybox:1.37
+          command: ["sh", "-c", "echo migrating; sleep 2; echo schema is up to date"]
+        # restartPolicy: Always makes it a native sidecar (Kubernetes 1.28+): it starts first and keeps running.
+        - name: log-shipper
+          image: busybox:1.37
+          restartPolicy: Always
+          command: ["sh", "-c", "while true; do echo \"shipped $(ls /var/cache/nginx | wc -l) cache entries\"; sleep 10; done"]
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+              readOnly: true
+      containers:
+        - name: web
+          image: nginx:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+        # A second container in the pod: a sidecar of web.
+        - name: metrics
+          image: busybox:1.37
+          command: ["sh", "-c", "while true; do wget -qO- http://127.0.0.1/ >/dev/null && echo up || echo down; sleep 15; done"]
+      volumes:
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels:
+    app.kubernetes.io/part-of: shop
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

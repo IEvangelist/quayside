@@ -1,0 +1,21 @@
+# A Job that runs once: Quayside counts it as one of the app's init steps.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+  labels:
+    app.kubernetes.io/name: seed
+    app.kubernetes.io/part-of: shop
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seed
+        app.kubernetes.io/part-of: shop
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed
+          image: busybox:1.37
+          command: ["sh", "-c", "echo seeding the catalog; sleep 3; echo inserted 48 products"]

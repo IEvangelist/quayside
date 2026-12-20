@@ -1,0 +1,91 @@
+---
+title: Kubernetes apps
+description: See the apps on a Kubernetes cluster beside your Compose apps, with the same graph, roles and logs, and restart, scale, delete, port-forward and open a shell from Quayside.
+share: Kubernetes apps beside Compose apps, with the same graph, roles and logs
+---
+
+Apps running on a Kubernetes cluster (kind, k3d, minikube, Docker Desktop's or Rancher Desktop's cluster, or a remote one) show on the [Apps](/docs/apps) page beside your Compose apps, marked *Kubernetes*. Their pages have the same graph, roles and merged logs as a Compose app, plus their pods, Services, claims and the events Kubernetes reports.
+
+## Setting it up
+
+Quayside works with Kubernetes through `kubectl`, the one on your PATH, and never installs or bundles it. It reads your kubeconfig as kubectl does (including `KUBECONFIG`) and never changes it.
+
+On the Apps page, select **Kubernetes** in the header and choose a **Context** and a **Namespace** (or **All namespaces**). Quayside remembers the choice. The button then shows the context and namespace, and **Don't show Kubernetes apps** under Context turns them off again.
+
+::shot kube-context | Choosing the context and namespace
+
+If kubectl isn't on your PATH, or it has no contexts, the button reads *Kubernetes isn't set up* and says what's missing. Once a context works in a terminal, select **Check Again**.
+
+> [!NOTE]
+> With **All namespaces**, Quayside leaves out the namespaces the cluster runs itself in, such as `kube-system`. Choose one of them as the namespace to see it.
+
+## Which objects make an app
+
+Quayside reads Deployments, StatefulSets, DaemonSets, Jobs, Pods, Services and PersistentVolumeClaims, and groups the workloads into apps by their labels, in this order:
+
+| First found | App name |
+|---|---|
+| `app.kubernetes.io/part-of` | Its value |
+| `app.kubernetes.io/instance` | Its value |
+| Helm's `meta.helm.sh/release-name` annotation | The release name |
+| None of these | The namespace's name: the rest of the namespace is one app |
+
+Labels on the workload or on its pod template both count. Services and claims join the app of the workloads they select or mount; on their own they don't make an app. Jobs a CronJob starts aren't listed.
+
+## Roles and status
+
+Each workload's pod template sets its containers' roles, as Compose apps have them:
+
+| Role | From |
+|---|---|
+| Main | The container `kubectl.kubernetes.io/default-container` names, or the first in `containers` |
+| Sidecar | The other `containers`, and `initContainers` with `restartPolicy: Always` (native sidecars) |
+| Init | The other `initContainers`, and every container of a Job, which runs to completion |
+
+A container's state is the worst of it across the workload's pods. The app is running when every main and sidecar container is ready and every init step completed, the same rule as for Compose. When it isn't, the page says why, from what the pods and events report:
+
+| You see | It means |
+|---|---|
+| *ImagePullBackOff* | The image can't be pulled; the message says what the registry answered |
+| *CrashLoopBackOff* | The container keeps exiting; its exit code and restarts are shown, and its logs say why |
+| *OOMKilled* | It ran out of memory at its limit |
+| *Can't be scheduled* | No node can take the pod, with the scheduler's reason |
+| *Scaled to 0* | The workload has no replicas, so the app reads Stopped |
+
+Readiness and liveness probe failures show as the container's health, with the probe's message.
+
+::shot kube-app-workloads | payments: its worker was killed for running out of memory
+
+## The app's page
+
+::shot kube-app-graph | The shop app on kind: an init container and two sidecars around web, and the database's claim
+
+| Tab | Shows |
+|---|---|
+| Graph | Containers by role: init steps in order before the main container, sidecars under it |
+| Workloads | Each workload with its kind, ready replicas, containers and pods, and its actions |
+| Logs | Every container in every pod, merged in time order and filterable like any log |
+| Events | Warning events about the app's objects, newest first |
+| Services | Each Service's ports and the workloads it selects, with **Forward to This PC** |
+| Storage | Its PersistentVolumeClaims: status, size, storage class and who mounts them |
+
+**Diagnose** appears while the app isn't fully running and sends the workloads, pods, events and the last lines of the containers in trouble to the [AI assistant](/docs/ai).
+
+## Actions
+
+Every action runs as a job in [Activity](/docs/activity), where you can follow kubectl's output or cancel it:
+
+| Action | What it does |
+|---|---|
+| **Restart** | Rolls out new pods for each Deployment, StatefulSet and DaemonSet (`kubectl rollout restart`). Each workload also has its own |
+| **Scale** | Sets a Deployment's or StatefulSet's replicas. 0 stops its pods and keeps the workload |
+| **Delete** | Removes a workload, or the whole app's workloads and Services. Claims and their data stay |
+| **Apply Manifest…**, **Apply Folder…** | Under the **Kubernetes** button: `kubectl apply` on a file or a folder, in the chosen namespace |
+| **Logs**, **Open Shell** | On a container: its logs, or a shell (`kubectl exec`) in a new Shell tab |
+| **Forward to This PC** | On a Service port: forwards a free port on 127.0.0.1 to it. The graph shows the port, **Open in Browser** opens it, and the forward runs until you stop it or quit Quayside |
+
+Quayside asks the cluster (`kubectl auth can-i`) which of these your account may do when you open an app, and turns off the rest with the reason. Anything the account can't list is reported on the Apps page as the API server said it.
+
+## Agents
+
+The [MCP server](/docs/mcp-server) lists Kubernetes apps in `list_apps` with ids like `k8s/shop/web`, and `get_app`, `get_logs`, `restart_app`, `restart_service` and `remove_app` take them. They use the context and namespace chosen on the Apps page.

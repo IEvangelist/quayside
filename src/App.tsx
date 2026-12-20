@@ -37,6 +37,7 @@ const pages = {
   images: () => import("./pages/Images"),
   builds: () => import("./pages/Builds"),
   apps: () => import("./pages/Apps"),
+  kubeApp: () => import("./pages/KubeApp"),
   explore: () => import("./pages/Explore"),
   exploreFiles: () => import("./pages/ExploreFiles"),
   exploreManifest: () => import("./pages/ExploreManifest"),
@@ -64,6 +65,7 @@ const BuildsPage = page(pages.builds, (m) => m.BuildsPage);
 const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
+const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
@@ -383,6 +385,7 @@ function Workspace() {
               <Route path="/images/:ref" element={<ImageDetailPage />} />
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />
+            <Route path="/apps/k8s/:namespace/:name" element={<KubeAppPage />} />
               <Route path="/deploy" element={<DeployPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />

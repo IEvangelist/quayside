@@ -29,7 +29,7 @@ Small, specific moments where the assistant saves real time: a button next to th
 | Where | Assist |
 |---|---|
 | A failed job (pull, build, Compose up) | **Diagnose:** the error, the last log lines and the command as the starting point; the assistant investigates and fixes |
-| A container that stopped or is unhealthy, an app that isn't fully running | **Diagnose** |
+| A container that stopped or is unhealthy, an app that isn't fully running | **Diagnose** (for a Kubernetes app, with its workloads, pods, Warning events and the troubled containers' last lines) |
 | A network trace verdict | **Diagnose**, with the evidence the trace collected |
 | Preflight findings on an app | **Fix with AI:** the assistant edits the compose file once you approve the diff, then runs the checks again |
 | An error entry in logs, a vulnerability | **Explain:** what it means and what to do, looking further when that helps |
