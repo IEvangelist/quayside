@@ -6167,6 +6167,11 @@ button.files-crumb[data-focus-visible] {
   background: var(--surface-hover);
 }
 
+/* The call someone followed here from the recent log, until it fades back. */
+.diag-row[data-focused] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
 .diag-row[data-outcome="error"] .diag-col-time,
 .diag-row[data-outcome="timedOut"] .diag-col-time {
   box-shadow: inset var(--ring) 0 0 var(--danger);
@@ -6752,15 +6757,23 @@ button.files-crumb[data-focus-visible] {
 
 .ledger-row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto 6.5rem;
+  grid-template-columns: 5.5rem auto minmax(0, 1fr) auto 6.5rem;
   align-items: center;
   gap: var(--s0) var(--s3);
   padding: calc(var(--s1) + var(--hairline)) var(--s4);
+  color: inherit;
   font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
 }
 
 .ledger-row:hover {
   background: var(--surface-hover);
+}
+
+.ledger-row[data-focus-visible] {
+  box-shadow: var(--focus-ring-inset);
 }
 
 .ledger-row[data-outcome="error"],
@@ -6769,8 +6782,11 @@ button.files-crumb[data-focus-visible] {
 }
 
 .ledger-time {
+  overflow: hidden;
   color: var(--ink-3);
   font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ledger-op {
