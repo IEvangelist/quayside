@@ -3,7 +3,7 @@
  * the files they add, change or remove. Layer trees, sizes, inspect output, history and container
  * filesystems are all derived from these, so every view of an image agrees with the others.
  */
-import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, OsRelease, TextDiff } from "../../src/lib/api";
+import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, CompareOs, TextDiff } from "../../src/lib/api";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, rng, sha } from "./util";
 
 export interface FileDef {
@@ -1073,7 +1073,7 @@ export function layerEfficiency(chain: string[], instructions: string[]): ImageE
 
 const byChain = (chain: string[]) => built.find((i) => i.layers.length === chain.length && chain.every((d, n) => i.layers[n].diffId === d)) ?? built[0];
 
-function osOf(fs: Map<string, Entry>): OsRelease | null {
+function osOf(fs: Map<string, Entry>): CompareOs | null {
   if (fs.has("/etc/alpine-release")) return { id: "alpine", name: "Alpine Linux", version: "3.22.2", pretty: "Alpine Linux v3.22" };
   const release = fs.get("/usr/lib/os-release");
   if (!release) return null;

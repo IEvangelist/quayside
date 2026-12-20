@@ -41,7 +41,6 @@ export function ExploreFilesPage() {
   const navigate = useNavigate();
   const { pull } = useActivity();
   const { setActivityOpen } = useUi();
-  const navigate = useNavigate();
   const [comparing, setComparing] = useState(false);
   const source = useMemo<LayerSource>(() => ({ kind: "remote", reference, platform }), [reference, platform]);
   // The same query the browser runs, so the header shares its result.

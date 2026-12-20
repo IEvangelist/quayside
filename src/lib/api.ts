@@ -1112,7 +1112,7 @@ export interface ComparePair {
   b: string | null;
 }
 
-export interface OsRelease {
+export interface CompareOs {
   id: string;
   name: string;
   version: string;
@@ -1121,7 +1121,7 @@ export interface OsRelease {
 
 /** What two images are and run with; see layers/compare.rs. Every list pairs both values by key. */
 export interface CompareSemantic {
-  os: [OsRelease | null, OsRelease | null];
+  os: [CompareOs | null, CompareOs | null];
   platform: [string | null, string | null];
   /** Every layer's uncompressed size, added up. */
   bytes: [number, number];
