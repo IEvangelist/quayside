@@ -37,7 +37,7 @@ export const toastQueue = new ToastQueue<ToastContent>({
     const reduced =
       document.documentElement.dataset.motion === "reduced" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if ("startViewTransition" in document && !reduced) {
-      document.startViewTransition(() => flushSync(fn));
+      document.startViewTransition(() => flushSync(fn)).ready.catch(() => {});
     } else {
       fn();
     }

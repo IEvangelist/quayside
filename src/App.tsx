@@ -145,6 +145,8 @@ function useShownLocation() {
       if (hero) hero.style.viewTransitionName = "";
       flushSync(() => setShown(location));
     });
+    // A newer navigation skips this transition, which rejects `ready`; the swap still happens.
+    transition.ready.catch(() => {});
     void transition.finished.finally(() => {
       if (root.dataset.vt) delete root.dataset.vt;
     });

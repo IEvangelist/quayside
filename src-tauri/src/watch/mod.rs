@@ -1187,6 +1187,15 @@ pub fn watch_apply(file: String, hash: String) -> EngineResult<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_watch_list_remembered_by_0_1_2_still_loads() {
+        let list: Vec<Remembered> = crate::persist::fixtures::load("v0.1.2/watch.json");
+        assert_eq!(
+            list,
+            vec![Remembered { engine: EngineKind::Wslc, app: "storefront".into(), file: r"C:\Users\ana\src\storefront\compose.yaml".into() }]
+        );
+    }
+
     fn rule(action: WatchAction, path: &str, target: Option<&str>) -> WatchRule {
         WatchRule { action, path: path.into(), target: target.map(str::to_string), ignore: Vec::new(), include: Vec::new(), initial_sync: false, exec: None }
     }

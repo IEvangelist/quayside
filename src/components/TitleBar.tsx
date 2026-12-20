@@ -71,7 +71,7 @@ function ThemeToggle() {
       tooltip={`${current.label} theme · switch to ${next.label}`}
       icon={current.icon}
       onPress={() => {
-        if (!reduced && document.startViewTransition) document.startViewTransition(apply);
+        if (!reduced && document.startViewTransition) document.startViewTransition(apply).ready.catch(() => {});
         else apply();
       }}
     />
