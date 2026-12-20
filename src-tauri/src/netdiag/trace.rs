@@ -19,6 +19,11 @@ pub const HELPER_LABEL: &str = "dev.quayside.helper=netdiag";
 pub const HELPER_LIFETIME_SECS: u32 = 120;
 /// How long a TCP connect waits before calling it a timeout.
 pub const CONNECT_WAIT_SECS: u32 = 4;
+/// How long a DNS query over UDP waits for an answer.
+pub const DNS_WAIT_SECS: u32 = 3;
+/// The name a DNS reachability query asks for. Any answer, even “no such name”, proves the server
+/// is reachable over UDP.
+pub const DNS_PROBE_NAME: &str = "example.com";
 
 /// Ports where an HTTP request is worth trying after a successful connect.
 const HTTP_PORTS: [u16; 15] = [80, 443, 3000, 4000, 4200, 5000, 5173, 8000, 8008, 8080, 8081, 8443, 8888, 9000, 9090];
@@ -49,6 +54,18 @@ pub fn http_script() -> String {
     format!("{STAMP}\ntimeout 20 wget -S --spider -T 8 -U quayside-trace \"$1\" 2>&1\n{STAMP_END}")
 }
 
+/// `$1`: name to ask for, `$2`: server address, `$3`: port, `$4`: seconds to wait. One A query
+/// over UDP, sent once and retried once within the wait.
+pub fn dns_query_script() -> String {
+    format!("{STAMP}\ntimeout 10 nslookup -type=a -timeout=\"$4\" -retry=2 -port=\"$3\" \"$1\" \"$2\" 2>&1\n{STAMP_END}")
+}
+
+/// Images that run a DNS server, so a trace to them without a port means UDP port 53.
+pub fn is_dns_image(image: &str) -> bool {
+    let name = image.rsplit('/').next().unwrap_or(image).split([':', '@']).next().unwrap_or_default().to_ascii_lowercase();
+    ["coredns", "bind9", "bind", "dnsmasq", "pihole", "unbound", "adguardhome", "technitium", "powerdns", "pdns-recursor", "knot-resolver", "blocky"].contains(&name.as_str())
+}
+
 /// What the user asked to reach.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TargetSpec {
@@ -57,6 +74,8 @@ pub struct TargetSpec {
     /// Set for URLs: the full URL to request.
     pub url: Option<String>,
     pub https: bool,
+    /// `Some(true)` for `host:port/udp`, `Some(false)` for `/tcp`; `None` to decide from the target.
+    pub udp: Option<bool>,
 }
 
 fn valid_host(host: &str) -> bool {
@@ -64,11 +83,16 @@ fn valid_host(host: &str) -> bool {
         || (!host.is_empty() && host.len() <= 253 && !host.starts_with(['-', '.']) && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_')))
 }
 
-/// Reads `db`, `db:5432`, `[::1]:80` or `http(s)://host[:port]/path`.
+/// Reads `db`, `db:5432`, `dns:53/udp`, `[::1]:80` or `http(s)://host[:port]/path`.
 pub fn parse_target(input: &str) -> EngineResult<TargetSpec> {
     let input = operand(input, "target")?;
     let bad = || EngineError::InvalidInput(format!("“{input}” isn't a name, host:port or URL Quayside can trace."));
     let lower = input.to_ascii_lowercase();
+    let udp = match lower.rsplit_once('/') {
+        Some((_, p @ ("udp" | "tcp"))) if !lower.contains("://") => Some(p == "udp"),
+        _ => None,
+    };
+    let body = if udp.is_some() { &input[..input.len() - 4] } else { input.as_str() };
     let (scheme, rest) = if let Some(rest) = lower.strip_prefix("http://") {
         (Some(false), &input[7..7 + rest.len()])
     } else if let Some(rest) = lower.strip_prefix("https://") {
@@ -76,7 +100,7 @@ pub fn parse_target(input: &str) -> EngineResult<TargetSpec> {
     } else if lower.contains("://") {
         return Err(EngineError::InvalidInput("Quayside traces http:// and https:// URLs, or a host and port.".into()));
     } else {
-        (None, input.as_str())
+        (None, body)
     };
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     if authority.contains('@') {
@@ -105,6 +129,7 @@ pub fn parse_target(input: &str) -> EngineResult<TargetSpec> {
         url: scheme.map(|_| input.clone()),
         https,
         host,
+        udp,
     })
 }
 
@@ -148,8 +173,8 @@ pub fn helper_args(_kind: EngineKind, name: &str, source: &str, image: &str) -> 
     ])
 }
 
-/// A one-shot helper in `target`'s namespace that lists listening TCP sockets.
-pub fn listen_args(_kind: EngineKind, name: &str, target: &str, image: &str) -> EngineResult<Vec<String>> {
+/// A one-shot helper in `target`'s namespace that lists listening TCP (or UDP) sockets.
+pub fn listen_args(_kind: EngineKind, name: &str, target: &str, image: &str, udp: bool) -> EngineResult<Vec<String>> {
     Ok(vec![
         "run".into(),
         "--rm".into(),
@@ -161,8 +186,12 @@ pub fn listen_args(_kind: EngineKind, name: &str, target: &str, image: &str) -> 
         namespace(target)?,
         operand(image, "image")?,
         "netstat".into(),
-        "-tln".into(),
+        netstat_flags(udp).into(),
     ])
+}
+
+pub fn netstat_flags(udp: bool) -> &'static str {
+    if udp { "-uln" } else { "-tln" }
 }
 
 /// Runs `script` in the probe with `args` as `$1…`, never interpolated into the script.
@@ -287,13 +316,16 @@ pub struct Listener {
     pub port: u16,
 }
 
-/// Reads `netstat -tln`, leaving out the engine's own DNS listener on 127.0.0.11.
-pub fn parse_listeners(out: &str) -> Vec<Listener> {
+/// Reads `netstat -tln` (or `-uln`), leaving out the engine's own DNS listener on 127.0.0.11.
+/// UDP sockets have no LISTEN state; every bound one counts.
+pub fn parse_listeners(out: &str, udp: bool) -> Vec<Listener> {
     let mut found: Vec<Listener> = out
         .lines()
         .filter_map(|line| {
             let cols: Vec<&str> = line.split_whitespace().collect();
-            if !cols.first()?.starts_with("tcp") || !line.contains("LISTEN") {
+            let proto = cols.first()?;
+            let wanted = if udp { proto.starts_with("udp") } else { proto.starts_with("tcp") && line.contains("LISTEN") };
+            if !wanted {
                 return None;
             }
             let (address, port) = cols.get(3)?.rsplit_once(':')?;
@@ -354,6 +386,41 @@ pub fn parse_connect(probe: &ProbeOutput, wait_secs: u32) -> Connection {
         Some(_) => Connection::Refused,
         None => Connection::Error(if probe.text.is_empty() { "The probe didn't finish.".into() } else { probe.text.clone() }),
     }
+}
+
+/// What a DNS query over UDP got back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DnsAnswer {
+    /// `Open` when any DNS reply came back, even one saying the name doesn't exist.
+    pub connection: Connection,
+    /// The reply in a few words: addresses, or a code like `NXDOMAIN` or `REFUSED`.
+    pub answer: Option<String>,
+}
+
+/// Reads the DNS query probe. BusyBox `nslookup` prints `Server:` only once a reply arrives, and
+/// reports an ICMP “port unreachable” as a refused read before timing out.
+pub fn parse_dns_answer(probe: &ProbeOutput) -> DnsAnswer {
+    let lower = probe.text.to_ascii_lowercase();
+    if probe.text.lines().any(|l| l.trim_start().starts_with("Server:")) {
+        let code = probe.text.lines().find(|l| l.to_ascii_lowercase().contains("can't find")).and_then(|l| l.rsplit_once(": ")).map(|(_, c)| c.trim().to_string());
+        let answer = code.or_else(|| {
+            let addresses = parse_lookup(probe).addresses;
+            (!addresses.is_empty()).then(|| addresses.join(", "))
+        });
+        return DnsAnswer { connection: Connection::Open, answer };
+    }
+    let connection = if lower.contains("connection refused") {
+        Connection::Refused
+    } else if lower.contains("bad address") {
+        Connection::Error("The address didn't resolve.".into())
+    } else if probe.rc.is_some_and(|rc| rc == 124 || rc == 143) || lower.contains("timed out") || lower.contains("no servers could be reached") {
+        Connection::TimedOut
+    } else if probe.rc.is_none() {
+        Connection::Error(if probe.text.is_empty() { "The probe didn't finish.".into() } else { probe.text.clone() })
+    } else {
+        Connection::Error(if probe.text.is_empty() { "No DNS reply came back.".into() } else { probe.text.clone() })
+    };
+    DnsAnswer { connection, answer: None }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -501,6 +568,10 @@ pub struct Outcomes {
     pub host: String,
     pub port: Option<u16>,
     pub url: bool,
+    /// The trace went over UDP: a DNS query on port 53, or only a listen check elsewhere.
+    pub udp: bool,
+    /// What the DNS server said, for UDP traces that queried one.
+    pub dns_answer: Option<String>,
     pub target_running: Option<bool>,
     pub resolution: Resolution,
     pub sharing: Sharing,
@@ -597,8 +668,9 @@ pub fn verdict(o: &Outcomes) -> Verdict {
             );
         }
         Listening::Nothing(others) => {
+            let what = if o.udp { "UDP port" } else { "port" };
             return fail(
-                format!("Nothing in {target} listens on port {p}."),
+                format!("Nothing in {target} listens on {what} {p}."),
                 if others.is_empty() {
                     format!("Check that the app in {target} started; its logs usually say which port it uses.")
                 } else {
@@ -608,6 +680,9 @@ pub fn verdict(o: &Outcomes) -> Verdict {
             );
         }
         _ => {}
+    }
+    if o.udp {
+        return udp_verdict(o, p);
     }
     match &o.connection {
         Connection::Refused => {
@@ -648,14 +723,55 @@ pub fn verdict(o: &Outcomes) -> Verdict {
     }
 }
 
+/// UDP has no handshake: a DNS query proves reachability on port 53; elsewhere only the listen
+/// check says anything.
+fn udp_verdict(o: &Outcomes, p: u16) -> Verdict {
+    let (source, target) = (o.source.as_str(), o.target.as_str());
+    match &o.connection {
+        Connection::Open => Verdict {
+            status: StepStatus::Pass,
+            summary: format!(
+                "{source} can reach {target} on UDP port {p}; its DNS server answered{}.",
+                o.dns_answer.as_deref().map(|a| format!(" ({a})")).unwrap_or_default()
+            ),
+            fix: None,
+            snippet: None,
+        },
+        Connection::Refused => fail(
+            format!("Nothing in {target} answers on UDP port {p}: the query was turned away."),
+            format!("Check that the DNS server in {target} is running and listening on UDP port {p}."),
+            None,
+        ),
+        Connection::TimedOut => fail(
+            format!("{}:{p} didn't answer a DNS query over UDP.", o.host),
+            format!("Check that the DNS server is up and accepts queries from {source}. A firewall or a missing route may also be dropping UDP."),
+            None,
+        ),
+        Connection::Error(e) => fail(format!("Quayside couldn't query {}:{p} over UDP. {e}", o.host), "Check the address and try again.", None),
+        Connection::NotTried => Verdict {
+            status: StepStatus::Warn,
+            summary: match o.listening {
+                Listening::All | Listening::Specific(_) => format!("{target} listens on UDP port {p}, and {source} can find it. UDP has no handshake, so Quayside can't test it further."),
+                _ => format!("UDP has no handshake, so Quayside can't test port {p} on {} without speaking the app's protocol.", o.host),
+            },
+            fix: Some("Test it with the app's own client. For a DNS server, trace port 53.".into()),
+            snippet: None,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn targets_parse_names_ports_and_urls() {
-        assert_eq!(parse_target("db").unwrap(), TargetSpec { host: "db".into(), port: None, url: None, https: false });
+        assert_eq!(parse_target("db").unwrap(), TargetSpec { host: "db".into(), port: None, url: None, https: false, udp: None });
         assert_eq!(parse_target("db:5432").unwrap().port, Some(5432));
+        let dns = parse_target("dns:53/UDP").unwrap();
+        assert_eq!((dns.host.as_str(), dns.port, dns.udp), ("dns", Some(53), Some(true)));
+        assert_eq!(parse_target("db:5432/tcp").unwrap().udp, Some(false));
+        assert_eq!(parse_target("http://web/udp").unwrap().udp, None, "a URL path isn't a protocol");
         assert_eq!(parse_target("[::1]:8080").unwrap().host, "::1");
         let url = parse_target("HTTPS://api.example.com/health?x=1").unwrap();
         assert_eq!((url.host.as_str(), url.port, url.https), ("api.example.com", Some(443), true));
@@ -677,7 +793,8 @@ mod tests {
                     "120"
                 ]
             );
-            assert_eq!(listen_args(kind, "quayside-helper-cd34", "db", "busybox:1.37").unwrap()[7..], ["container:db", "busybox:1.37", "netstat", "-tln"]);
+            assert_eq!(listen_args(kind, "quayside-helper-cd34", "db", "busybox:1.37", false).unwrap()[7..], ["container:db", "busybox:1.37", "netstat", "-tln"]);
+            assert_eq!(listen_args(kind, "quayside-helper-cd34", "dns", "busybox:1.37", true).unwrap()[10], "-uln");
         }
         assert!(helper_args(EngineKind::Wslc, "quayside-helper-1", "--privileged", "busybox").is_err());
         assert!(helper_args(EngineKind::Wslc, "quayside-helper-1", "a;b", "busybox").is_err());
@@ -694,7 +811,7 @@ mod tests {
 
     #[test]
     fn scripts_take_values_only_as_arguments() {
-        for script in [resolve_script(), connect_script(), http_script()] {
+        for script in [resolve_script(), connect_script(), http_script(), dns_query_script()] {
             assert!(script.contains("\"$1"), "{script}");
             assert!(script.ends_with("echo \"@@ rc=$rc cs=$((b - a))\""));
         }
@@ -731,14 +848,38 @@ mod tests {
 
     #[test]
     fn listeners_tell_all_addresses_from_loopback() {
-        let all = parse_listeners(NETSTAT_ALL);
+        let all = parse_listeners(NETSTAT_ALL, false);
         assert_eq!(all, [Listener { address: "::".into(), port: 8080 }]);
         assert_eq!(listening_on(&all, 8080), Listening::All);
         assert_eq!(listening_on(&all, 80), Listening::Nothing(vec![8080]));
-        let local = parse_listeners(NETSTAT_LOCAL);
+        let local = parse_listeners(NETSTAT_LOCAL, false);
         assert_eq!(listening_on(&local, 9000), Listening::Loopback("127.0.0.1".into()));
-        assert_eq!(listening_on(&parse_listeners("tcp 0 0 172.22.0.3:80 0.0.0.0:* LISTEN"), 80), Listening::Specific("172.22.0.3".into()));
+        assert_eq!(listening_on(&parse_listeners("tcp 0 0 172.22.0.3:80 0.0.0.0:* LISTEN", false), 80), Listening::Specific("172.22.0.3".into()));
         assert_eq!(listening_on(&[], 80), Listening::Nothing(vec![]));
+    }
+
+    /// `netstat -uln` in a CoreDNS container's namespace: UDP sockets have no state column.
+    const NETSTAT_UDP: &str = "Active Internet connections (only servers)\nProto Recv-Q Send-Q Local Address           Foreign Address         State       \nudp        0      0 127.0.0.11:51023        0.0.0.0:*                           \nudp        0      0 :::53                   :::*                                \n";
+
+    #[test]
+    fn udp_listeners_have_no_state() {
+        let udp = parse_listeners(NETSTAT_UDP, true);
+        assert_eq!(udp, [Listener { address: "::".into(), port: 53 }]);
+        assert!(parse_listeners(NETSTAT_UDP, false).is_empty());
+        assert!(parse_listeners(NETSTAT_ALL, true).is_empty());
+    }
+
+    #[test]
+    fn dns_queries_tell_answers_from_silence() {
+        let ok = parse_dns_answer(&parse_probe("Server:\t\t172.21.0.5\nAddress:\t172.21.0.5:53\n\nNon-authoritative answer:\nName:\texample.com\nAddress: 93.184.215.14\n\n@@ rc=0 cs=2"));
+        assert_eq!(ok, DnsAnswer { connection: Connection::Open, answer: Some("93.184.215.14".into()) });
+        let refused = parse_dns_answer(&parse_probe("Server:\t\t172.21.0.5\nAddress:\t172.21.0.5:53\n\n** server can't find example.com: REFUSED\n\n@@ rc=1 cs=1"));
+        assert_eq!(refused, DnsAnswer { connection: Connection::Open, answer: Some("REFUSED".into()) }, "any reply proves the server is reachable");
+        let closed = parse_dns_answer(&parse_probe("nslookup: read: Connection refused\nnslookup: read: Connection refused\n;; connection timed out; no servers could be reached\n\n@@ rc=1 cs=300"));
+        assert_eq!(closed.connection, Connection::Refused);
+        let silent = parse_dns_answer(&parse_probe(";; connection timed out; no servers could be reached\n\n@@ rc=1 cs=300"));
+        assert_eq!(silent.connection, Connection::TimedOut);
+        assert!(is_dns_image("coredns/coredns:1.12.0") && is_dns_image("pihole/pihole:latest") && !is_dns_image("nginx:alpine"));
     }
 
     #[test]
@@ -773,6 +914,8 @@ mod tests {
             host: "db".into(),
             port: Some(5432),
             url: false,
+            udp: false,
+            dns_answer: None,
             target_running: Some(true),
             resolution: Resolution::Found(vec!["172.21.0.2".into()]),
             sharing: Sharing::Shared(vec!["storefront_backend".into()]),
@@ -826,5 +969,18 @@ mod tests {
         assert_eq!(verdict(&Outcomes { http: HttpResult::NoResponse("x".into()), url: true, ..outcomes() }).status, StepStatus::Fail);
         assert_eq!(verdict(&Outcomes { http: HttpResult::NoResponse("x".into()), url: false, ..outcomes() }).status, StepStatus::Pass);
         assert_eq!(verdict(&Outcomes { port: None, ..outcomes() }).status, StepStatus::Warn);
+    }
+
+    #[test]
+    fn udp_verdicts_read_dns_answers() {
+        let dns = || Outcomes { target: "dns".into(), host: "dns".into(), port: Some(53), udp: true, ..outcomes() };
+        let ok = verdict(&Outcomes { dns_answer: Some("NXDOMAIN".into()), ..dns() });
+        assert_eq!((ok.status, ok.summary.as_str()), (StepStatus::Pass, "api can reach dns on UDP port 53; its DNS server answered (NXDOMAIN)."));
+        assert_eq!(verdict(&Outcomes { connection: Connection::TimedOut, ..dns() }).status, StepStatus::Fail);
+        assert!(verdict(&Outcomes { connection: Connection::Refused, ..dns() }).summary.contains("turned away"));
+        let other = verdict(&Outcomes { port: Some(5000), connection: Connection::NotTried, ..dns() });
+        assert_eq!(other.status, StepStatus::Warn);
+        assert!(other.summary.starts_with("dns listens on UDP port 5000"));
+        assert_eq!(verdict(&Outcomes { listening: Listening::Nothing(vec![]), connection: Connection::NotTried, ..dns() }).summary, "Nothing in dns listens on UDP port 53.");
     }
 }

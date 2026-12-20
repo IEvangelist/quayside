@@ -1,5 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { latestTrace, useActivity, useTraceWatch, type Job } from "./activity";
 import { api, engineNames, type EngineErrorPayload, type EngineKind } from "./api";
 import { useActiveKind } from "./engine";
 
@@ -26,7 +27,9 @@ export interface NetEndpoint {
   service: string | null;
   project: string | null;
   running: boolean;
+  /** TCP ports it declares or publishes. */
   ports: number[];
+  udpPorts: number[];
   networks: string[];
 }
 
@@ -41,11 +44,20 @@ export interface NetworkView {
   aliases: string[];
 }
 
+export interface ProxyCheck {
+  kind: "nginx" | "caddy" | "traefik";
+  container: string;
+  files: string[];
+  /** Upstreams for nginx and Caddy, routers for Traefik. */
+  targets: number;
+  note: string | null;
+}
+
 export interface NetOverview {
   findings: NetFinding[];
   endpoints: NetEndpoint[];
   container: { networkMode: string | null; networks: NetworkView[]; ports: number[] } | null;
-  nginx: { container: string; files: string[]; targets: number; note: string | null }[];
+  proxies: ProxyCheck[];
   helper: { image: string; installed: boolean };
   support: { verified: boolean; note: string | null };
 }
@@ -78,6 +90,8 @@ export interface TraceReport {
   target: string;
   host: string;
   port: number | null;
+  /** UDP for DNS queries and UDP ports; everything else is TCP. */
+  protocol: "tcp" | "udp";
   url: string | null;
   targetContainer: string | null;
   helperImage: string;
@@ -101,15 +115,16 @@ export function countFindings(findings: NetFinding[]) {
   return counts;
 }
 
-/** Splits what someone typed into host and port, the way the backend reads it. */
-export function splitTarget(input: string): { host: string; port: number | null; url: boolean } {
+/** Splits what someone typed into host, port and protocol (`dns:53/udp`), the way the backend reads it. */
+export function splitTarget(input: string): { host: string; port: number | null; url: boolean; protocol: "tcp" | "udp" | null } {
   const text = input.trim();
   const url = /^https?:\/\//i.test(text);
   const authority = text.replace(/^https?:\/\//i, "").split(/[/?#]/)[0] ?? "";
   const v6 = authority.match(/^\[([^\]]+)\](?::(\d+))?$/);
   const [host, port] = v6 ? [v6[1], v6[2]] : authority.split(":");
   const parsed = port && /^\d+$/.test(port) ? Number(port) : null;
-  return { host: host ?? "", port: parsed ?? (url ? (/^https:/i.test(text) ? 443 : 80) : null), url };
+  const suffix = url ? null : (text.match(/\/(udp|tcp)$/i)?.[1]?.toLowerCase() as "tcp" | "udp" | undefined);
+  return { host: host ?? "", port: parsed ?? (url ? (/^https:/i.test(text) ? 443 : 80) : null), url, protocol: suffix ?? null };
 }
 
 /** The name a container is reached by from `source`: its service name inside the same app, else its container name. */
@@ -160,13 +175,15 @@ const fence = (text: string, lang = "") => {
 
 /** A trace as Markdown, for issues and chat. */
 export function traceMarkdown(report: TraceReport): string {
-  const target = report.port != null && !report.url && !report.target.includes(":") ? `${report.target}:${report.port}` : report.target;
+  const udp = report.protocol === "udp";
+  const bare = report.target.replace(/\/(udp|tcp)$/i, "");
+  const target = report.port != null && !report.url && !bare.includes(":") ? `${bare}:${report.port}${udp ? "/udp" : ""}` : report.target;
   const lines = [
     `# Trace: ${report.source} → ${target}`,
     "",
     `- Engine: ${engineNames[report.engine]}`,
     `- From: ${report.source}`,
-    `- To: ${report.target}${report.targetContainer && report.targetContainer !== report.target ? ` (${report.targetContainer})` : ""}${report.port != null ? `, port ${report.port}` : ""}`,
+    `- To: ${report.target}${report.targetContainer && report.targetContainer !== report.target ? ` (${report.targetContainer})` : ""}${report.port != null ? `, ${udp ? "UDP " : ""}port ${report.port}` : ""}`,
     `- When: ${new Date(report.startedMs).toISOString()}`,
     "",
   ];
@@ -207,54 +224,46 @@ export type TraceState =
   | { phase: "cancelled"; report: TraceReport | null }
   | { phase: "error"; error: EngineErrorPayload; report: TraceReport | null };
 
-/** Runs one trace at a time as a cancellable job; leaving the page cancels it, which removes its helpers. */
-export function useTrace() {
+/** A trace job's state, as the trace panel shows it. */
+export function traceState(job: Job | undefined): TraceState {
+  if (!job) return { phase: "idle" };
+  const report = job.trace?.report ?? null;
+  switch (job.status) {
+    case "running":
+      return { phase: "running", report };
+    case "succeeded":
+      return report ? { phase: "done", report } : { phase: "idle" };
+    case "cancelled":
+      return { phase: "cancelled", report };
+    case "failed":
+      return { phase: "error", error: job.error ?? { code: "command", message: "The trace failed.", detail: null }, report };
+  }
+}
+
+/**
+ * Runs traces for one panel as Activity jobs. Leaving the page doesn't stop them: coming back
+ * shows the latest one, still running or finished. Cancel stops it and removes its helpers.
+ */
+export function useTrace(key: string, href?: string) {
   const engine = useActiveKind();
-  const queryClient = useQueryClient();
-  const [state, setState] = useState<TraceState>({ phase: "idle" });
-  const job = useRef<string | null>(null);
+  const { jobs, trace, cancel: cancelJob } = useActivity();
+  const scoped = `${engine}:${key}`;
+  useTraceWatch(scoped);
+  const job = latestTrace(jobs, scoped);
+  const state = traceState(job);
+  const running = job?.status === "running" ? job.id : null;
 
   const cancel = useCallback(() => {
-    if (job.current) void api.cancelJob(job.current);
-  }, []);
-
-  useEffect(() => cancel, [cancel]);
+    if (running) cancelJob(running);
+  }, [cancelJob, running]);
 
   const start = useCallback(
-    (request: TraceRequest) => {
-      cancel();
-      const id = crypto.randomUUID();
-      job.current = id;
-      setState({ phase: "running", report: null });
-      const mine = () => job.current === id;
-      api
-        .netdiagTrace(engine, request, id, (report) => {
-          if (mine()) setState({ phase: "running", report });
-        })
-        .then((report) => {
-          if (mine()) setState({ phase: "done", report });
-        })
-        .catch((error: EngineErrorPayload) => {
-          if (!mine()) return;
-          setState((s) => {
-            const report = "report" in s ? s.report : null;
-            return error.code === "cancelled" ? { phase: "cancelled", report } : { phase: "error", error, report };
-          });
-        })
-        .finally(() => {
-          if (mine()) job.current = null;
-          // The helper image may have just been pulled.
-          if (request.allowPull) void queryClient.invalidateQueries({ queryKey: [engine, "netdiag"] });
-        });
+    (request: TraceRequest, title: string) => {
+      if (running) cancelJob(running);
+      trace(engine, request, { key: scoped, title, href });
     },
-    [cancel, engine, queryClient],
+    [cancelJob, engine, href, running, scoped, trace],
   );
 
-  const reset = useCallback(() => {
-    cancel();
-    job.current = null;
-    setState({ phase: "idle" });
-  }, [cancel]);
-
-  return { state, start, cancel, reset };
+  return { state, start, cancel };
 }

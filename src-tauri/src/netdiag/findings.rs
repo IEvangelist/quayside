@@ -527,6 +527,7 @@ pub fn check(topo: &Topology, in_use: &BTreeSet<u16>) -> Vec<Finding> {
     }
     conflict_checks(topo, in_use, &mut out);
     alias_checks(topo, &mut out);
+    super::traefik::check(topo, &mut out);
     let mut seen = BTreeSet::new();
     out.retain(|f| seen.insert(f.id.clone()));
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.containers.cmp(&b.containers)));

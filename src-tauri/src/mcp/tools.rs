@@ -261,7 +261,7 @@ pub const SPECS: &[Spec] = &[
     changer(
         "run_network_trace",
         "Trace a Request",
-        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP. Runs a short-lived helper container in the source's network. Quayside asks the user to allow this first.",
+        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP, or a DNS query for UDP port 53. Runs a short-lived helper container in the source's network. Quayside asks the user to allow this first.",
         false,
     ),
     changer(
@@ -354,7 +354,7 @@ fn schema(name: &str) -> Value {
         "run_network_trace" => object(
             json!({
                 "from": { "type": "string", "description": "The running container the request starts in." },
-                "to": { "type": "string", "description": "A container or service name, host:port, or URL." },
+                "to": { "type": "string", "description": "A container or service name, host:port, or URL. Add /udp for UDP, like dns:53/udp." },
                 "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "The port, when `to` doesn't include one." },
                 "allow_helper_pull": { "type": "boolean", "description": "Pull Quayside's small helper image if the engine doesn't have it. Default false." }
             }),
@@ -1010,7 +1010,7 @@ async fn network_findings(ctx: &Ctx, a: ScopeArgs) -> Result<Value, Stop> {
         "engine": backend.kind,
         "findings": capped(overview.findings, MAX_ITEMS),
         "container": overview.container,
-        "nginx": overview.nginx,
+        "proxies": overview.proxies,
         "endpoints": capped(overview.endpoints, 100),
         "traceSupport": overview.support,
     }))

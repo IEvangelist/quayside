@@ -7,10 +7,14 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 ### Added
 
 - **Start Watching** and **Stop Watching** in the command palette, for the app whose page is open.
+- **Checks find networking mistakes before the first Start.** An app's Checks tab now reads its compose file for settings that point at `localhost`, names a service can't reach from its networks, published ports the image doesn't listen on, and Traefik labels that don't add up, before anything runs.
+- **Trace DNS and other UDP ports.** Trace `dns:53/udp`, or any DNS server on port 53, and Quayside sends a real DNS query from the source and tells you whether the server answered. On other UDP ports it checks that something is listening there.
+- **Traefik and Caddy checks.** Network findings now read Traefik labels (a port the container doesn't listen on, a router pointing at a service that doesn't exist, a network Traefik can't reach) and Caddyfiles (`reverse_proxy` and `php_fastcgi` upstreams that point at `localhost`, at a service on another network, or at the wrong port), alongside nginx.
 
 ### Changed
 
 - A running build's log now streams onto the Builds page as the build prints it, instead of being read again every second.
+- **Traces keep going when you switch tabs.** A trace now runs as a job in Activity: switch tabs or pages and come back to see it still running or finished, or open it with **View Trace** in Activity. Cancel still stops it and removes its helper right away.
 
 ### Fixed
 

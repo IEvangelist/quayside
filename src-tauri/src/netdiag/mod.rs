@@ -1,10 +1,13 @@
 //! Network diagnostics: known-failure findings from inspect data, nginx proxy checks, and traces
 //! that probe from inside a container's own network namespace through a short-lived helper.
 
+pub mod caddy;
+pub mod compose;
 pub mod facts;
 pub mod findings;
 pub mod nginx;
 pub mod trace;
+pub mod traefik;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -32,8 +35,8 @@ use trace::*;
 
 /// How long one probe may run; the scripts time their own commands out well before this.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
-const NGINX_FILE_LIMIT: u64 = 256 << 10;
-const NGINX_MAX_FILES: usize = 32;
+const CONFIG_FILE_LIMIT: u64 = 256 << 10;
+const CONFIG_MAX_FILES: usize = 32;
 
 fn inspect_args(kind: EngineKind, object: &str, ids: Vec<String>) -> Vec<String> {
     let mut args: Vec<String> = match (kind, object) {
@@ -72,7 +75,7 @@ pub async fn topology(backend: &Backend) -> EngineResult<Topology> {
     let mut containers = facts::containers_from_inspect(&container_json);
     let images: BTreeSet<String> = containers.iter().map(|c| c.image.clone()).filter(|i| !i.is_empty()).collect();
     if !images.is_empty() {
-        let mut exposed: BTreeMap<String, BTreeSet<u16>> = BTreeMap::new();
+        let mut exposed: BTreeMap<String, facts::ImagePorts> = BTreeMap::new();
         for (refs, ports) in facts::image_exposed(&inspect_json(backend, inspect_args(kind, "image", images.into_iter().collect())).await) {
             for r in refs {
                 exposed.insert(image_key(&r), ports.clone());
@@ -80,7 +83,8 @@ pub async fn topology(backend: &Backend) -> EngineResult<Topology> {
         }
         for c in &mut containers {
             if let Some(ports) = exposed.get(&image_key(&c.image)) {
-                c.image_ports = ports.clone();
+                c.image_ports = ports.tcp.clone();
+                c.udp_ports.extend(&ports.udp);
             }
         }
     }
@@ -115,7 +119,7 @@ async fn ports_in_use(topo: &Topology) -> BTreeSet<u16> {
 async fn nginx_files(backend: &Backend, id: &str) -> (Vec<(String, String)>, Option<String>) {
     let mut files: Vec<(String, String)> = Vec::new();
     let mut note = None;
-    let read = |path: String| async move { backend.read_file(id, &path, NGINX_FILE_LIMIT).await.map(|b| (path, String::from_utf8_lossy(&b).into_owned())) };
+    let read = |path: String| async move { backend.read_file(id, &path, CONFIG_FILE_LIMIT).await.map(|b| (path, String::from_utf8_lossy(&b).into_owned())) };
     let mut patterns = match read("/etc/nginx/nginx.conf".into()).await {
         Ok(main) => {
             let found = nginx::parse(&main.1).map(|t| nginx::includes(&t)).unwrap_or_default();
@@ -144,8 +148,8 @@ async fn nginx_files(backend: &Backend, id: &str) -> (Vec<(String, String)>, Opt
                 vec![pattern]
             };
             for path in paths {
-                if files.len() >= NGINX_MAX_FILES {
-                    note = Some(format!("Quayside read the first {NGINX_MAX_FILES} config files only."));
+                if files.len() >= CONFIG_MAX_FILES {
+                    note = Some(format!("Quayside read the first {CONFIG_MAX_FILES} config files only."));
                     break;
                 }
                 if !seen.insert(path.clone()) || path.ends_with("mime.types") || path.ends_with("_params") {
@@ -153,6 +157,58 @@ async fn nginx_files(backend: &Backend, id: &str) -> (Vec<(String, String)>, Opt
                 }
                 if let Ok(file) = read(path).await {
                     next.extend(nginx::parse(&file.1).map(|t| nginx::includes(&t)).unwrap_or_default());
+                    files.push(file);
+                }
+            }
+        }
+        patterns = next;
+    }
+    (files, note)
+}
+
+/// Reads a Caddyfile and the files it imports, two levels deep, through the same `exec head` path
+/// as nginx configs.
+async fn caddy_files(backend: &Backend, id: &str, main: &str) -> (Vec<(String, String)>, Option<String>) {
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut note = None;
+    let read = |path: String| async move { backend.read_file(id, &path, CONFIG_FILE_LIMIT).await.map(|b| (path, String::from_utf8_lossy(&b).into_owned())) };
+    let mut patterns = match read(main.to_string()).await {
+        Ok(file) => {
+            let found = caddy::parse(&file.1).map(|t| caddy::imports(&t, main)).unwrap_or_default();
+            files.push(file);
+            found
+        }
+        Err(e @ EngineError::Unsupported(_)) => return (files, Some(e.to_string())),
+        Err(_) => return (files, Some(format!("Quayside couldn't read {main}."))),
+    };
+    let mut seen: BTreeSet<String> = BTreeSet::from([main.to_string()]);
+    for _depth in 0..2 {
+        let mut next = Vec::new();
+        for pattern in std::mem::take(&mut patterns) {
+            let paths: Vec<String> = if pattern.contains('*') {
+                let dir = pattern.rsplit_once('/').map(|(d, _)| if d.is_empty() { "/" } else { d }).unwrap_or("/").to_string();
+                match backend.list_files(id, &dir).await {
+                    Ok(entries) => entries
+                        .into_iter()
+                        .filter(|e| !e.is_dir)
+                        .map(|e| format!("{}/{}", dir.trim_end_matches('/'), e.name))
+                        .filter(|p| nginx::glob_match(&pattern, p))
+                        .collect(),
+                    Err(_) => Vec::new(),
+                }
+            } else {
+                vec![pattern]
+            };
+            for path in paths {
+                if files.len() >= CONFIG_MAX_FILES {
+                    note = Some(format!("Quayside read the first {CONFIG_MAX_FILES} config files only."));
+                    break;
+                }
+                if !seen.insert(path.clone()) {
+                    continue;
+                }
+                if let Ok(file) = read(path.clone()).await {
+                    next.extend(caddy::parse(&file.1).map(|t| caddy::imports(&t, &path)).unwrap_or_default());
                     files.push(file);
                 }
             }
@@ -179,6 +235,7 @@ pub struct Endpoint {
     pub project: Option<String>,
     pub running: bool,
     pub ports: Vec<u16>,
+    pub udp_ports: Vec<u16>,
     pub networks: Vec<String>,
 }
 
@@ -205,11 +262,15 @@ pub struct ContainerNet {
     pub ports: Vec<u16>,
 }
 
+/// Proxy settings Quayside read for one container: nginx or Caddy config files, or Traefik labels.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct NginxCheck {
+pub struct ProxyCheck {
+    /// `nginx`, `caddy` or `traefik`.
+    pub kind: &'static str,
     pub container: String,
     pub files: Vec<String>,
+    /// Upstreams for nginx and Caddy, routers for Traefik.
     pub targets: usize,
     pub note: Option<String>,
 }
@@ -241,7 +302,7 @@ pub struct Overview {
     /// Containers a trace can start from or go to.
     pub endpoints: Vec<Endpoint>,
     pub container: Option<ContainerNet>,
-    pub nginx: Vec<NginxCheck>,
+    pub proxies: Vec<ProxyCheck>,
     pub helper: HelperStatus,
     pub support: TraceSupport,
 }
@@ -282,22 +343,49 @@ pub async fn overview(backend: &Backend, scope: &Scope) -> EngineResult<Overview
     let names: BTreeSet<&str> = in_scope.iter().map(|c| c.name.as_str()).collect();
     all.retain(|f| f.containers.iter().any(|c| names.contains(c.as_str())));
 
-    let mut nginx_checks = Vec::new();
+    let mut proxies = Vec::new();
     if !matches!(scope, Scope::All) {
         for c in in_scope.iter().filter(|c| nginx::is_nginx(c)) {
             if !c.running {
-                nginx_checks.push(NginxCheck { container: c.name.clone(), files: Vec::new(), targets: 0, note: Some(format!("Start {} to check its proxy settings.", c.label())) });
+                proxies.push(ProxyCheck { kind: "nginx", container: c.name.clone(), files: Vec::new(), targets: 0, note: Some(format!("Start {} to check its proxy settings.", c.label())) });
                 continue;
             }
             let (files, note) = nginx_files(backend, &c.id).await;
             let analysis = nginx::analyze(&files);
             all.extend(nginx::check(&analysis, &topo, c));
-            nginx_checks.push(NginxCheck {
+            proxies.push(ProxyCheck {
+                kind: "nginx",
                 container: c.name.clone(),
                 files: files.into_iter().map(|(p, _)| p).collect(),
                 targets: analysis.targets.len(),
                 note: note.or_else(|| analysis.targets.is_empty().then(|| "It serves files only; it doesn't proxy to other containers.".into())),
             });
+        }
+        for c in in_scope.iter().filter(|c| caddy::is_caddy(c)) {
+            if !c.running {
+                proxies.push(ProxyCheck { kind: "caddy", container: c.name.clone(), files: Vec::new(), targets: 0, note: Some(format!("Start {} to check its proxy settings.", c.label())) });
+                continue;
+            }
+            let (files, note) = match caddy::config_path(c) {
+                Ok(main) => caddy_files(backend, &c.id, &main).await,
+                Err(e) => (Vec::new(), Some(e)),
+            };
+            let analysis = caddy::analyze(&files, &c.env);
+            all.extend(caddy::check(&analysis, &topo, c));
+            proxies.push(ProxyCheck {
+                kind: "caddy",
+                container: c.name.clone(),
+                files: files.into_iter().map(|(p, _)| p).collect(),
+                targets: analysis.targets.len(),
+                note: note.or_else(|| analysis.targets.is_empty().then(|| "It serves files only; it doesn't proxy to other containers.".into())),
+            });
+        }
+    }
+    for c in &in_scope {
+        let labels = traefik::parse(&c.labels);
+        if !labels.is_empty() && labels.enabled != Some(false) && !traefik::is_traefik(c) {
+            let summary = traefik::summary(&labels, c);
+            proxies.push(ProxyCheck { kind: "traefik", container: c.name.clone(), files: Vec::new(), targets: labels.routers.len(), note: (!summary.is_empty()).then_some(summary) });
         }
     }
     all.sort_by_key(|f| f.severity);
@@ -312,6 +400,7 @@ pub async fn overview(backend: &Backend, scope: &Scope) -> EngineResult<Overview
             project: c.project.clone(),
             running: c.running,
             ports: c.known_ports().into_iter().collect(),
+            udp_ports: c.known_udp_ports().into_iter().collect(),
             networks: c.networks().map(str::to_string).collect(),
         })
         .collect();
@@ -325,7 +414,7 @@ pub async fn overview(backend: &Backend, scope: &Scope) -> EngineResult<Overview
             Scope::Container { .. } => in_scope.first().map(|c| container_net(&topo, c)),
             _ => None,
         },
-        nginx: nginx_checks,
+        proxies,
         helper: HelperStatus { image: installed.clone().unwrap_or_else(|| HELPER_PULL.into()), installed: installed.is_some() },
         support: trace_support(backend.kind),
     })
@@ -352,6 +441,8 @@ pub struct TraceReport {
     pub target: String,
     pub host: String,
     pub port: Option<u16>,
+    /// `tcp`, or `udp` for DNS queries and UDP ports.
+    pub protocol: &'static str,
     pub url: Option<String>,
     /// The container the target turned out to be, if any.
     pub target_container: Option<String>,
@@ -456,14 +547,28 @@ pub async fn run_trace(backend: &Backend, request: TraceRequest, cancel: Cancell
             .map(|(c, _)| (*c).clone())
             .or_else(|| topo.by_name_anywhere(&spec.host, source.project.as_deref()).into_iter().find(|c| c.id != source.id).cloned())
     };
-    let known: Vec<u16> = target.as_ref().map(|t| t.known_ports().into_iter().collect()).unwrap_or_default();
-    let mut port = spec.port.or(request.port).or_else(|| (known.len() == 1).then(|| known[0]));
+    let known_tcp: Vec<u16> = target.as_ref().map(|t| t.known_ports().into_iter().collect()).unwrap_or_default();
+    let known_udp: Vec<u16> = target.as_ref().map(|t| t.known_udp_ports().into_iter().collect()).unwrap_or_default();
+    let mut port = spec.port.or(request.port);
+    let dns_server = target.as_ref().is_some_and(|t| is_dns_image(&t.image));
+    if port.is_none() && dns_server && spec.udp != Some(false) && (known_udp.is_empty() || known_udp.contains(&53)) {
+        port = Some(53);
+    }
+    // DNS is UDP first; elsewhere UDP is chosen when it's the only way the target takes that port.
+    let udp = match (spec.udp, port) {
+        (Some(udp), _) => udp,
+        (None, Some(p)) => spec.url.is_none() && (p == 53 || (known_udp.contains(&p) && !known_tcp.contains(&p))),
+        (None, None) => known_tcp.is_empty() && !known_udp.is_empty(),
+    };
+    let known = if udp { known_udp } else { known_tcp };
+    port = port.or_else(|| (known.len() == 1).then(|| known[0]));
+    let proto = if udp { "UDP " } else { "" };
     if port.is_none() {
         match &target {
             None => return Err(EngineError::InvalidInput(format!("Add a port to trace, like {}:80.", spec.host))),
             Some(t) if known.len() > 1 => {
                 return Err(EngineError::InvalidInput(format!(
-                    "{} listens on more than one port ({}). Choose one to trace.",
+                    "{} listens on more than one {proto}port ({}). Choose one to trace.",
                     t.label(),
                     known.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")
                 )));
@@ -479,12 +584,13 @@ pub async fn run_trace(backend: &Backend, request: TraceRequest, cancel: Cancell
     let target_label = target.as_ref().map(|t| t.label().to_string()).unwrap_or_else(|| if loopback { source.label().to_string() } else { spec.host.clone() });
     let source_label = source.label().to_string();
 
+    let dns = udp && port == Some(53);
     let steps = vec![
         Step::pending(StepId::Probe, format!("Start a probe in {source_label}'s network")),
         Step::pending(StepId::Resolve, format!("Look up {}", spec.host)),
         Step::pending(StepId::Network, "Check for a shared network"),
-        Step::pending(StepId::Listen, format!("Check what {target_label} listens on")),
-        Step::pending(StepId::Connect, format!("Connect to {}", spec.host)),
+        Step::pending(StepId::Listen, format!("Check what {target_label} listens on{}", if udp { " over UDP" } else { "" })),
+        Step::pending(StepId::Connect, if dns { format!("Query DNS at {} over UDP", spec.host) } else if udp { format!("Reach {} over UDP", spec.host) } else { format!("Connect to {}", spec.host) }),
         Step::pending(StepId::Http, "Send an HTTP request"),
     ];
     let started_ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
@@ -498,6 +604,7 @@ pub async fn run_trace(backend: &Backend, request: TraceRequest, cancel: Cancell
             target: request.target.trim().to_string(),
             host: spec.host.clone(),
             port,
+            protocol: if udp { "udp" } else { "tcp" },
             url: spec.url.clone(),
             target_container: target.as_ref().map(|t| t.name.clone()),
             helper_image: image.clone(),
@@ -722,11 +829,13 @@ async fn trace_steps<F: Fn(&TraceReport)>(
 
     // Listening.
     run.start(StepId::Listen);
+    let udp = run.report.protocol == "udp";
+    let netstat = format!("netstat {}", netstat_flags(udp));
     let mut target_running = target.map(|t| t.running);
     let listening = if loopback {
         // The target is the source itself; the probe already shares its namespace.
-        let out = run.exec(probe_args(helper, "netstat -tln", &[])?, PROBE_TIMEOUT).await?;
-        listen_step(run, &out.stdout, port, &source_label, &shown_reproduce(kind, &source.name, image, "netstat -tln"))
+        let out = run.exec(probe_args(helper, &netstat, &[])?, PROBE_TIMEOUT).await?;
+        listen_step(run, &out.stdout, port, &source_label, &shown_reproduce(kind, &source.name, image, &netstat), udp)
     } else {
         match target {
             None => {
@@ -739,9 +848,9 @@ async fn trace_steps<F: Fn(&TraceReport)>(
             }
             Some(t) => {
                 *listen_started = true;
-                let out = run.exec(listen_args(kind, listener, &t.id, image)?, PROBE_TIMEOUT).await?;
+                let out = run.exec(listen_args(kind, listener, &t.id, image, udp)?, PROBE_TIMEOUT).await?;
                 if out.success {
-                    listen_step(run, &out.stdout, port, &target_label, &shown_reproduce(kind, &t.name, image, "netstat -tln"))
+                    listen_step(run, &out.stdout, port, &target_label, &shown_reproduce(kind, &t.name, image, &netstat), udp)
                 } else {
                     let e = cli::command_error(&out.stderr, &out.stdout).to_string();
                     if e.to_lowercase().contains("not running") || e.to_lowercase().contains("is not running") {
@@ -754,8 +863,15 @@ async fn trace_steps<F: Fn(&TraceReport)>(
         }
     };
     run.report.port = *port;
+    let dns_query = udp && *port == Some(53);
     if let Some(p) = *port {
-        run.step(StepId::Connect).title = format!("Connect to {}:{p}", spec.host);
+        run.step(StepId::Connect).title = if dns_query {
+            format!("Query DNS at {}:{p} over UDP", spec.host)
+        } else if udp {
+            format!("Reach {}:{p} over UDP", spec.host)
+        } else {
+            format!("Connect to {}:{p}", spec.host)
+        };
     }
     run.publish();
 
@@ -767,6 +883,7 @@ async fn trace_steps<F: Fn(&TraceReport)>(
         (Resolution::NotFound(_), _) => None,
         _ => addresses.first().cloned(),
     };
+    let mut dns_answer = None;
     let connection = match (address.as_deref(), *port) {
         (_, None) => {
             run.step(StepId::Connect).skip("No port to try.");
@@ -775,6 +892,44 @@ async fn trace_steps<F: Fn(&TraceReport)>(
         (None, _) => {
             run.step(StepId::Connect).skip(format!("Nothing to connect to: {} didn't resolve.", spec.host));
             Connection::NotTried
+        }
+        (Some(_), Some(p)) if udp && !dns_query => {
+            run.step(StepId::Connect).skip(format!(
+                "UDP has no handshake, so Quayside can't test port {p} without speaking the app's protocol. The listen check shows whether something is bound to it."
+            ));
+            Connection::NotTried
+        }
+        (Some(addr), Some(p)) if udp => {
+            let probe = run.probe(helper, &dns_query_script(), &[DNS_PROBE_NAME, addr, &p.to_string(), &DNS_WAIT_SECS.to_string()]).await?;
+            let answer = parse_dns_answer(&probe);
+            let step = run.step(StepId::Connect);
+            step.elapsed_ms = probe.elapsed_ms;
+            step.evidence.push(Evidence {
+                command: shown_reproduce(kind, &source.name, image, &format!("nslookup -type=a -port={p} {DNS_PROBE_NAME} {addr}")),
+                output: if probe.text.is_empty() { format!("(no output; exit code {})", probe.rc.unwrap_or(-1)) } else { probe.text.clone() },
+            });
+            let shown_addr = if addr.contains(':') { format!("[{addr}]:{p}") } else { format!("{addr}:{p}") };
+            match &answer.connection {
+                Connection::Open => step.set(
+                    StepStatus::Pass,
+                    format!("{shown_addr} answered in {}{}", ms(probe.elapsed_ms), answer.answer.as_deref().map(|a| format!(": {a}")).unwrap_or_default()),
+                    Some(format!("Quayside asked it for {DNS_PROBE_NAME} over UDP. Any reply, even “no such name”, shows the DNS server is reachable.")),
+                ),
+                Connection::Refused => step.set(
+                    StepStatus::Fail,
+                    format!("{shown_addr} turned the query away"),
+                    Some("The address answered that nothing listens on that UDP port.".into()),
+                ),
+                Connection::TimedOut => step.set(
+                    StepStatus::Fail,
+                    format!("No DNS answer from {shown_addr} after {DNS_WAIT_SECS} seconds"),
+                    Some("The query went out and nothing came back. The server may be down, refusing to answer this client, or a firewall may be dropping UDP.".into()),
+                ),
+                Connection::Error(e) => step.set(StepStatus::Fail, format!("Couldn't query {shown_addr}"), Some(e.clone())),
+                Connection::NotTried => {}
+            }
+            dns_answer = answer.answer;
+            answer.connection
         }
         (Some(addr), Some(p)) => {
             let probe = run.probe(helper, &connect_script(), &[addr, &p.to_string(), &CONNECT_WAIT_SECS.to_string()]).await?;
@@ -810,6 +965,10 @@ async fn trace_steps<F: Fn(&TraceReport)>(
     run.start(StepId::Http);
     let wanted = spec.url.is_some() || port.is_some_and(is_http_port);
     let http = match (*port, &connection) {
+        _ if udp => {
+            run.step(StepId::Http).skip("Not for UDP: HTTP runs over TCP.");
+            HttpResult::NotTried
+        }
         (_, c) if *c != Connection::Open => {
             run.step(StepId::Http).skip("Skipped: the connection didn't succeed.");
             HttpResult::NotTried
@@ -873,6 +1032,8 @@ async fn trace_steps<F: Fn(&TraceReport)>(
         host: spec.host.clone(),
         port: *port,
         url: spec.url.is_some(),
+        udp,
+        dns_answer,
         target_running,
         resolution,
         sharing,
@@ -891,9 +1052,11 @@ fn shown_reproduce(kind: EngineKind, namespace_of: &str, image: &str, command: &
     reproduce(kind, namespace_of, image, command.trim_end())
 }
 
-/// Reads `netstat -tln` into the listen step, inferring the port when there's only one choice.
-fn listen_step<F: Fn(&TraceReport)>(run: &mut Run<'_, F>, netstat: &str, port: &mut Option<u16>, label: &str, command: &str) -> Listening {
-    let listeners = parse_listeners(netstat);
+/// Reads `netstat -tln` (or `-uln`) into the listen step, inferring the port when there's only one choice.
+fn listen_step<F: Fn(&TraceReport)>(run: &mut Run<'_, F>, netstat: &str, port: &mut Option<u16>, label: &str, command: &str, udp: bool) -> Listening {
+    let listeners = parse_listeners(netstat, udp);
+    let proto = if udp { "UDP" } else { "TCP" };
+    let what = if udp { "UDP port" } else { "port" };
     let mut ports: Vec<u16> = listeners.iter().map(|l| l.port).collect();
     ports.dedup();
     let mut inferred = false;
@@ -907,11 +1070,12 @@ fn listen_step<F: Fn(&TraceReport)>(run: &mut Run<'_, F>, netstat: &str, port: &
     };
     let step = run.step(StepId::Listen);
     step.evidence.push(Evidence { command: command.to_string(), output: excerpt(netstat.trim_end()) });
-    let note = if inferred { format!(" It's the only port {label} listens on, so Quayside traces that one.") } else { String::new() };
+    let note = if inferred { format!(" It's the only {what} {label} listens on, so Quayside traces that one.") } else { String::new() };
     let p = port.map(|p| p.to_string()).unwrap_or_default();
+    let reach = if udp { "Other containers can send to it." } else { "Other containers can connect to it." };
     match &listening {
-        Listening::All => step.set(StepStatus::Pass, format!("{label} listens on port {p} on all addresses"), Some(format!("Other containers can connect to it.{note}"))),
-        Listening::Specific(a) => step.set(StepStatus::Pass, format!("{label} listens on {a}:{p}"), Some(format!("It accepts connections on that address only.{note}"))),
+        Listening::All => step.set(StepStatus::Pass, format!("{label} listens on {what} {p} on all addresses"), Some(format!("{reach}{note}"))),
+        Listening::Specific(a) => step.set(StepStatus::Pass, format!("{label} listens on {a}:{p}"), Some(format!("It accepts {} on that address only.{note}", if udp { "packets" } else { "connections" }))),
         Listening::Loopback(a) => step.set(
             StepStatus::Fail,
             format!("{label} listens on {a}:{p} only"),
@@ -919,14 +1083,14 @@ fn listen_step<F: Fn(&TraceReport)>(run: &mut Run<'_, F>, netstat: &str, port: &
         ),
         Listening::Nothing(others) if port.is_none() => step.set(
             StepStatus::Warn,
-            if others.is_empty() { format!("Nothing in {label} listens on TCP") } else { format!("{label} listens on {}", others.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")) },
+            if others.is_empty() { format!("Nothing in {label} listens on {proto}") } else { format!("{label} listens on {}", others.iter().map(u16::to_string).collect::<Vec<_>>().join(", ")) },
             Some("Pick one of these ports to trace.".into()),
         ),
         Listening::Nothing(others) => step.set(
             StepStatus::Fail,
-            format!("Nothing in {label} listens on port {p}"),
+            format!("Nothing in {label} listens on {what} {p}"),
             Some(if others.is_empty() {
-                format!("{label} has no listening TCP sockets at all. The app may have crashed or not started yet.")
+                format!("{label} has no listening {proto} sockets at all. The app may have crashed or not started yet.")
             } else {
                 format!("It listens on {} instead.", others.iter().map(u16::to_string).collect::<Vec<_>>().join(", "))
             }),
@@ -1048,7 +1212,7 @@ mod tests {
         let all = overview(&backend, &Scope::App { name: "storefront".into() }).await.unwrap();
         println!("storefront findings: {:#?}", all.findings);
         let nginx = overview(&backend, &Scope::Container { id: "quayside-nd-nginx".into() }).await.unwrap();
-        println!("nginx: {:#?}\n{:#?}", nginx.nginx, nginx.findings);
+        println!("nginx: {:#?}\n{:#?}", nginx.proxies, nginx.findings);
         assert!(nginx.findings.iter().any(|f| f.kind == "nginx-stale-dns"));
 
         let leftovers = backend.containers().await.unwrap();
@@ -1057,7 +1221,7 @@ mod tests {
         let everything = overview(&backend, &Scope::All).await.unwrap();
         println!("all findings: {:#?}", everything.findings);
         let web = overview(&backend, &Scope::Container { id: "storefront-web-1".into() }).await.unwrap();
-        println!("web nginx: {:#?}", web.nginx);
+        println!("web nginx: {:#?}", web.proxies);
 
         // Cancelling mid-probe stops the trace and still removes its helper.
         let cancel = CancellationToken::new();

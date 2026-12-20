@@ -22,6 +22,7 @@ use crate::{
         model::{ContainerState, EngineKind},
     },
     netdiag::{
+        facts::ImagePorts,
         findings::{Finding, Severity, cli_name},
         image_key,
     },
@@ -41,6 +42,8 @@ pub struct ImageFacts {
     pub arch: Option<String>,
     /// The image defines its own HEALTHCHECK.
     pub healthcheck: bool,
+    /// Ports the image declares with `EXPOSE`.
+    pub ports: ImagePorts,
 }
 
 /// What preflight knows about this PC and the engine, gathered once so the checks stay pure.
@@ -166,8 +169,16 @@ pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding>
     platforms(project, facts, &mut out);
     references(project, &mut out);
     externals(project, facts, &mut out);
+    network(project, facts, &mut out);
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
     out
+}
+
+/// Network diagnostics' static checks, run against the file: settings that point at localhost,
+/// names a service can't reach, port mismatches and Traefik labels.
+fn network(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    let ports: HashMap<String, ImagePorts> = facts.images.iter().map(|(r, i)| (r.clone(), i.ports.clone())).collect();
+    out.extend(crate::netdiag::compose::check(facts.engine, project, &ports));
 }
 
 /// The file itself can't be read, so nothing else can be checked.
@@ -522,9 +533,20 @@ fn image_facts(json: &str) -> HashMap<String, ImageFacts> {
     let mut out = HashMap::new();
     for i in &items {
         let test = i.pointer("/Config/Healthcheck/Test").and_then(Value::as_array);
+        let mut ports = ImagePorts::default();
+        for key in i.pointer("/Config/ExposedPorts").and_then(Value::as_object).into_iter().flat_map(|m| m.keys()) {
+            let (port, proto) = key.split_once('/').unwrap_or((key, "tcp"));
+            if let Ok(port) = port.parse() {
+                match proto {
+                    "udp" => ports.udp.insert(port),
+                    _ => ports.tcp.insert(port),
+                };
+            }
+        }
         let facts = ImageFacts {
             arch: i.get("Architecture").and_then(Value::as_str).filter(|a| !a.is_empty()).map(str::to_string),
             healthcheck: test.is_some_and(|t| !t.is_empty() && t[0].as_str() != Some("NONE")),
+            ports,
         };
         for tag in i.get("RepoTags").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
             out.insert(image_key(tag), facts.clone());
@@ -711,7 +733,7 @@ mod tests {
     #[test]
     fn health_gated_dependencies() {
         let mut facts = facts();
-        facts.images.insert("redis".into(), ImageFacts { arch: Some("amd64".into()), healthcheck: false });
+        facts.images.insert("redis".into(), ImageFacts { arch: Some("amd64".into()), healthcheck: false, ..Default::default() });
         let f = run_checks(
             "services:\n  web:\n    image: nginx\n    depends_on: [db]\n  api:\n    image: api\n    depends_on: { cache: { condition: service_healthy } }\n  db:\n    image: postgres\n    healthcheck: { test: [\"CMD\", \"pg_isready\"] }\n  cache:\n    image: redis\n",
             &[],
@@ -725,7 +747,7 @@ mod tests {
     #[test]
     fn platforms_and_references() {
         let mut facts = facts();
-        facts.images.insert("arm/thing".into(), ImageFacts { arch: Some("arm64".into()), healthcheck: false });
+        facts.images.insert("arm/thing".into(), ImageFacts { arch: Some("arm64".into()), healthcheck: false, ..Default::default() });
         let f = run_checks(
             "services:\n  a:\n    image: arm/thing\n    secrets: [db_password]\n    configs: [{ source: site }]\n  b:\n    image: x\n    platform: linux/arm64\nsecrets:\n  other: { file: ./o.txt }\n",
             &[],
@@ -751,10 +773,20 @@ mod tests {
     }
 
     #[test]
+    fn network_checks_run_against_the_file() {
+        let mut facts = facts();
+        facts.images.insert("nginx".into(), ImageFacts { ports: ImagePorts { tcp: BTreeSet::from([80]), ..Default::default() }, ..Default::default() });
+        let f = run_checks("services:\n  web:\n    image: nginx\n    ports: [\"8080:3000\"]\n  api:\n    image: api\n    environment:\n      DB: postgres://localhost:5432/x\n", &[], &facts);
+        assert_eq!(kinds(&f), ["localhost-reference", "port-mismatch"]);
+        assert!(f.iter().all(|f| f.severity == Severity::Warning), "they don't stop the app from starting");
+    }
+
+    #[test]
     fn reads_image_facts() {
-        let facts = image_facts(r#"[{"RepoTags":["postgres:17-alpine"],"Architecture":"amd64","Config":{"Healthcheck":{"Test":["CMD-SHELL","pg_isready"]}}},{"RepoTags":["docker.io/library/redis:8"],"Architecture":"arm64","Config":{"Healthcheck":{"Test":["NONE"]}}}]"#);
-        assert_eq!(facts[&image_key("postgres:17-alpine")], ImageFacts { arch: Some("amd64".into()), healthcheck: true });
-        assert_eq!(facts[&image_key("redis:8")], ImageFacts { arch: Some("arm64".into()), healthcheck: false });
+        let facts = image_facts(r#"[{"RepoTags":["postgres:17-alpine"],"Architecture":"amd64","Config":{"Healthcheck":{"Test":["CMD-SHELL","pg_isready"]},"ExposedPorts":{"5432/tcp":{}}}},{"RepoTags":["docker.io/library/redis:8"],"Architecture":"arm64","Config":{"Healthcheck":{"Test":["NONE"]}}}]"#);
+        let postgres = ImageFacts { arch: Some("amd64".into()), healthcheck: true, ports: ImagePorts { tcp: BTreeSet::from([5432]), ..Default::default() } };
+        assert_eq!(facts[&image_key("postgres:17-alpine")], postgres);
+        assert_eq!(facts[&image_key("redis:8")], ImageFacts { arch: Some("arm64".into()), healthcheck: false, ..Default::default() });
     }
 
     #[test]

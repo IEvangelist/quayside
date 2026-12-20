@@ -11,7 +11,7 @@ import { useAssist } from "./ai/Assist";
 
 /** What preflight looks at, in the words the empty state uses. */
 const CHECKED =
-  "required variables and env files, bind-mounted folders and files, host ports, start order behind health checks, image platforms, secrets and configs, and networks and volumes";
+  "required variables and env files, bind-mounted folders and files, host ports and the ports images listen on, start order behind health checks, image platforms, secrets and configs, networks and volumes, settings that point at localhost or at services they can't reach, and Traefik labels";
 
 export const preflightKey = (engine: string, file: string | null | undefined) => [engine, "preflight", file] as const;
 

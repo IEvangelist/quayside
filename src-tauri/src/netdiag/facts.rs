@@ -39,6 +39,9 @@ pub struct ContainerFacts {
     pub exposed: BTreeSet<u16>,
     /// TCP ports the image itself declares with `EXPOSE`; publishing a port doesn't add to these.
     pub image_ports: BTreeSet<u16>,
+    /// UDP ports the container or its image declares, published or not.
+    pub udp_ports: BTreeSet<u16>,
+    pub labels: Vec<(String, String)>,
     pub env: Vec<(String, String)>,
     /// Entrypoint and command, joined.
     pub command: Vec<String>,
@@ -58,6 +61,13 @@ impl ContainerFacts {
         let mut ports = self.exposed.clone();
         ports.extend(&self.image_ports);
         ports.extend(self.published.iter().filter(|p| p.protocol == "tcp").map(|p| p.container_port));
+        ports
+    }
+
+    /// UDP ports it declares or publishes.
+    pub fn known_udp_ports(&self) -> BTreeSet<u16> {
+        let mut ports = self.udp_ports.clone();
+        ports.extend(self.published.iter().filter(|p| p.protocol == "udp").map(|p| p.container_port));
         ports
     }
 
@@ -140,13 +150,15 @@ fn port_key(key: &str) -> Option<(u16, String)> {
 }
 
 /// Reads a Docker-shaped `{"80/tcp": [{"HostIp": "...", "HostPort": "8080"}]}` map.
-fn port_map(v: Option<&Value>, exposed: &mut BTreeSet<u16>, published: &mut Vec<Published>) {
+fn port_map(v: Option<&Value>, exposed: &mut BTreeSet<u16>, udp: &mut BTreeSet<u16>, published: &mut Vec<Published>) {
     let Some(Value::Object(map)) = v else { return };
     for (key, bindings) in map {
         let Some((port, protocol)) = port_key(key) else { continue };
-        if protocol == "tcp" {
-            exposed.insert(port);
-        }
+        match protocol.as_str() {
+            "tcp" => exposed.insert(port),
+            "udp" => udp.insert(port),
+            _ => false,
+        };
         for b in bindings.as_array().into_iter().flatten() {
             let host_port = b.get("HostPort").and_then(|p| p.as_str().and_then(|s| s.parse().ok()).or_else(|| p.as_u64().and_then(|n| u16::try_from(n).ok())));
             if let Some(host_port) = host_port.filter(|p| *p > 0) {
@@ -169,13 +181,27 @@ pub fn containers_from_inspect(json: &str) -> Vec<ContainerFacts> {
         .iter()
         .map(|c| {
             let mut exposed = BTreeSet::new();
+            let mut udp = BTreeSet::new();
             let mut published = Vec::new();
             if let Some(Value::Object(ports)) = c.pointer("/Config/ExposedPorts") {
-                exposed.extend(ports.keys().filter_map(|k| port_key(k)).filter(|(_, p)| p == "tcp").map(|(n, _)| n));
+                for (n, p) in ports.keys().filter_map(|k| port_key(k)) {
+                    match p.as_str() {
+                        "tcp" => exposed.insert(n),
+                        "udp" => udp.insert(n),
+                        _ => false,
+                    };
+                }
             }
-            port_map(c.pointer("/NetworkSettings/Ports"), &mut exposed, &mut published);
-            port_map(c.get("Ports").filter(|p| p.is_object()), &mut exposed, &mut published);
-            port_map(c.pointer("/HostConfig/PortBindings"), &mut exposed, &mut published);
+            port_map(c.pointer("/NetworkSettings/Ports"), &mut exposed, &mut udp, &mut published);
+            port_map(c.get("Ports").filter(|p| p.is_object()), &mut exposed, &mut udp, &mut published);
+            port_map(c.pointer("/HostConfig/PortBindings"), &mut exposed, &mut udp, &mut published);
+            let mut labels: Vec<(String, String)> = c
+                .pointer("/Config/Labels")
+                .or_else(|| c.get("Labels"))
+                .and_then(Value::as_object)
+                .map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
+                .unwrap_or_default();
+            labels.sort();
             let mut attachments: Vec<Attachment> = match c.pointer("/NetworkSettings/Networks") {
                 Some(Value::Object(networks)) => networks
                     .iter()
@@ -209,6 +235,8 @@ pub fn containers_from_inspect(json: &str) -> Vec<ContainerFacts> {
                 published,
                 exposed,
                 image_ports: BTreeSet::new(),
+                udp_ports: udp,
+                labels,
                 env,
                 command,
             }
@@ -217,15 +245,28 @@ pub fn containers_from_inspect(json: &str) -> Vec<ContainerFacts> {
         .collect()
 }
 
-/// TCP ports each image declares with `EXPOSE`, keyed by every name the image goes by.
-pub fn image_exposed(json: &str) -> Vec<(Vec<String>, BTreeSet<u16>)> {
+/// Ports an image declares with `EXPOSE`, split by protocol.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ImagePorts {
+    pub tcp: BTreeSet<u16>,
+    pub udp: BTreeSet<u16>,
+}
+
+/// The ports each image declares with `EXPOSE`, keyed by every name the image goes by.
+pub fn image_exposed(json: &str) -> Vec<(Vec<String>, ImagePorts)> {
     items(json)
         .iter()
         .map(|i| {
-            let ports = match i.pointer("/Config/ExposedPorts") {
-                Some(Value::Object(map)) => map.keys().filter_map(|k| port_key(k)).filter(|(_, p)| p == "tcp").map(|(n, _)| n).collect(),
-                _ => BTreeSet::new(),
-            };
+            let mut ports = ImagePorts::default();
+            if let Some(Value::Object(map)) = i.pointer("/Config/ExposedPorts") {
+                for (n, p) in map.keys().filter_map(|k| port_key(k)) {
+                    match p.as_str() {
+                        "tcp" => ports.tcp.insert(n),
+                        "udp" => ports.udp.insert(n),
+                        _ => false,
+                    };
+                }
+            }
             (strings(i.get("RepoTags")).into_iter().chain(text(i.get("Id"))).collect(), ports)
         })
         .collect()
@@ -379,6 +420,7 @@ pub(crate) mod tests {
             "HostConfig":{"PortBindings":{"80/tcp":[{"HostIp":"","HostPort":"8080"}]}},"NetworkSettings":{"Ports":{}}}"#;
         let c = &containers_from_inspect(json)[0];
         assert_eq!(c.exposed.iter().copied().collect::<Vec<_>>(), [80, 3000]);
+        assert_eq!(c.known_udp_ports().into_iter().collect::<Vec<_>>(), [53]);
         assert_eq!(c.published[0].host_port, 8080);
         assert_eq!(c.published[0].container_port, 80);
         assert_eq!(c.published[0].host_ip, None);
@@ -429,10 +471,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn image_exposed_ports_are_tcp_only() {
+    fn image_exposed_ports_split_by_protocol() {
         let json = r#"[{"Id":"sha256:1","RepoTags":["nginx:1.29-alpine"],"Config":{"ExposedPorts":{"80/tcp":{},"53/udp":{}}}}]"#;
         let images = image_exposed(json);
         assert!(images[0].0.contains(&"nginx:1.29-alpine".to_string()));
-        assert_eq!(images[0].1.iter().copied().collect::<Vec<_>>(), [80]);
+        assert_eq!(images[0].1.tcp.iter().copied().collect::<Vec<_>>(), [80]);
+        assert_eq!(images[0].1.udp.iter().copied().collect::<Vec<_>>(), [53]);
     }
 }
