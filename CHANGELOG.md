@@ -4,6 +4,8 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
 - Move to another engine: bring apps, containers, volumes and images from Docker Desktop, Docker Engine, Podman or WSL Containers to another engine from Settings › Engines › Move. Volumes and images an app or container uses come along, databases keep their data, and standalone containers come back with their ports, environment, mounts and restart policy. Nothing is deleted from the engine you moved from; what moved is only stopped there.
 - Choose where data lives: Storage › Where data lives shows the folder and drive Quayside and each installed engine keep their data on, how much each takes and how much room each drive has left, and moves any of them to another folder. Every engine moves the same way from there: WSL Containers' session disks, Docker Engine's WSL distro and Podman's machine move with their images, containers and volumes, and the engine starts again from the new folder. Quayside's build history, scanners, AI runtime, downloads and layer cache can move too, and come back with Use Default Folder. A Docker Engine hosted elsewhere, like Docker Desktop's, says where to change it instead.
 - Docker Engine and Podman are now tested end to end, every workflow, the same way as WSL Containers. Along the way: pushing to a registry on your PC works on Podman, Podman finds its volume and trace helper images instead of pulling them again, Podman changes a restart policy without recreating the container (Podman 5.1 and later), and a rejected registry token is recognized on every engine.
