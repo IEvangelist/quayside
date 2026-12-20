@@ -83,6 +83,34 @@ textarea {
   outline-offset: var(--ring);
 }
 
+/* Forced colors drop box-shadow, which draws many of the focus rings and selection marks here.
+   Outlines survive, so in that mode every focus ring is one, and a selection gets one too. */
+@media (forced-colors: active) {
+  :is(:focus-visible, [data-focus-visible]):not(.main, .ask-dock) {
+    outline: var(--ring) solid Highlight !important;
+  }
+
+  .tree:focus-visible .tree-row[data-active] {
+    outline: var(--ring) solid Highlight;
+    outline-offset: calc(-1 * var(--ring));
+  }
+
+  :is(
+      .layer-step[data-selected],
+      .tree-row[data-selected],
+      .table .react-aria-Row[data-selected],
+      .settings-link[aria-current="location"],
+      .engine-card2[data-current],
+      .scanner-row[data-active],
+      .palette-card[data-selected],
+      .accent-swatch[data-selected],
+      .btn[data-selected]
+    ) {
+    outline: var(--hairline) solid Highlight;
+    outline-offset: calc(-1 * var(--hairline));
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -384,6 +412,13 @@ textarea {
   border-right: var(--hairline) solid var(--line);
 }
 
+/* Large text can make the full sidebar taller than the window; it scrolls rather than hide its last
+   items. The rail stays unclipped so its hover labels can reach past its edge. */
+:root[data-sidebar="full"] .sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -469,6 +504,11 @@ textarea {
 
 .main:focus {
   outline: none;
+}
+
+/* While a toast shows, keyboard focus scrolls clear of it instead of landing underneath (WCAG 2.4.11). */
+:root:has(.toast-region .toast) .main {
+  scroll-padding-bottom: 7rem;
 }
 
 /* The sidebar and title bar share one column, so both glide together when the sidebar collapses. */
@@ -7094,7 +7134,7 @@ button.files-crumb[data-focus-visible] {
   background: none;
   color: var(--ink-2);
   font: inherit;
-  cursor: help;
+  cursor: pointer;
   outline: none;
 }
 
@@ -12488,6 +12528,13 @@ a.btn {
   font-size: var(--text-xs);
 }
 
+/* In a line of text, a link needs more than a lighter neighbor to stand out (WCAG 1.4.1). */
+.insight-subject .cell-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor, transparent 55%);
+  text-underline-offset: var(--stripe);
+}
+
 .insight-detail {
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -12775,24 +12822,24 @@ a.btn {
 
 /* In a narrow window the dock lays over the page rather than squeezing it. */
 @media (max-width: 860px) {
-  .shell {
-    position: relative;
-  }
-
   :root[data-sidebar] .shell {
     grid-template-columns: 3.5rem minmax(0, 1fr) auto;
   }
+}
 
-  .ask-dock {
-    position: absolute;
-    grid-area: auto;
-    inset-block: 0 var(--statusbar-h);
-    inset-inline-end: 0;
-    z-index: var(--z-drawer);
-    inline-size: min(100%, 24rem);
-    box-shadow: var(--shadow-pop);
-  }
+/* AskDock sets data-overlay when a column beside the page would leave it too little room (narrow window, large text). */
+.shell:has(> .ask-dock[data-overlay]) {
+  position: relative;
+}
 
+.ask-dock[data-overlay] {
+  position: absolute;
+  grid-area: auto;
+  inset-block: 0 var(--statusbar-h);
+  inset-inline-end: 0;
+  z-index: var(--z-drawer);
+  inline-size: min(100%, 24rem);
+  box-shadow: var(--shadow-pop);
 }
 /* Move to another engine */
 .move-engines {

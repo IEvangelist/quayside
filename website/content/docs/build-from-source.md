@@ -65,6 +65,8 @@ npm run a11y                     # axe across every route and theme
 node e2e/review.mjs screens r1   # screenshots: wide, narrow, dark, high contrast
 ```
 
+The web demo needs no running app: `npm run demo:build`, then `npm run a11y:demo` checks every route and tab in every mode against its own build (see `docs/accessibility.md`).
+
 ## The docs website
 
 This website lives in `website/`. It's a Vite and React app that shares the desktop app's design tokens and components, prerendered to static HTML.

@@ -12,11 +12,11 @@ Quayside targets WCAG 2.2 AA in every palette, in both light and dark themes. It
 
 Each palette is chosen to pass WCAG AA text contrast in both themes, and each accent color to pass 4.5:1 as text on every palette's surfaces. The **High Contrast** palette draws stronger rules and full-strength text if you want more contrast without changing Windows itself.
 
-Quayside's accessibility check (`npm run a11y`) runs axe against the WCAG 2.2 A and AA rules in a running copy of the app. It visits the main pages, a container's logs, terminal, files, stats and inspect tabs, and an app's and an image's details, in the light and dark themes, and fails on any violation. It isn't part of the automated build, so it's run by hand.
+Quayside's accessibility checks run axe against the WCAG 2.2 A and AA rules. `npm run a11y` checks a running copy of the app in the light and dark themes. `npm run a11y:demo` checks the web demo instead: every page and tab, the dialogs, menus and popovers, the Ask Quayside dock, streamed AI answers and approval cards, in light, dark, high contrast, reduced motion, 200% text and the smallest window with compact density. Beyond axe it checks that every control shows a pointer and a visible focus ring that nothing covers, that nothing overlaps or runs off the window, and that tables keep chips and badges whole. Neither is part of the automated build, so they're run by hand.
 
 ## Windows high contrast
 
-With **Theme** set to **System**, Quayside follows Windows, including its contrast themes. When a contrast theme is on, Quayside hands every color role to the Windows system colors: backgrounds, text, lines, focus and selection all come from your theme, and shadows are dropped. Status colors become the text color, so the lamp's shape and word carry the meaning.
+With **Theme** set to **System**, Quayside follows Windows, including its contrast themes. When a contrast theme is on, Quayside hands every color role to the Windows system colors: backgrounds, text, lines, focus and selection all come from your theme, and shadows are dropped. Every focus ring becomes an outline in your theme's highlight color, and the selected row, layer, file or Settings section gets one too. Status colors become the text color, so the lamp's shape and word carry the meaning.
 
 ## Status without color
 
@@ -61,6 +61,8 @@ See [Keyboard shortcuts](/docs/keyboard-shortcuts) for the full list.
 ## Screen readers
 
 Narrator support is a design goal. Controls, icon-only buttons, tables and dialogs have accessible names, and each lamp's word is read out with it. The status bar's recent log, for example, is named "Recent log, 2 new failures" when two calls have failed since you last opened it. Progress bars describe their state in words, such as how many layers of a pull are done, and output that updates while you wait, like an Aspire publish on the Deploy page, is announced as it arrives.
+
+In a log, the arrow keys move line by line and each line is read as its level and message; <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> jump between errors and say which one you're on. New lines streaming in aren't read out. A network trace announces each step as it finishes, then the verdict. An image's file tree is a tree, read with each item's change and size; <kbd>H</kbd> opens a file's history. AI answers stream in silently and are read once they're complete, with "the answer is ready". When the assistant asks before changing something, its approval card takes focus and reads what will happen, with Deny first.
 
 ## Reporting an accessibility bug
 

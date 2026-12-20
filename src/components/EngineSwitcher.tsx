@@ -294,16 +294,10 @@ function EngineCard({ info, isCurrent, connected, onDone }: { info: EngineInfo; 
   }
   return (
     <li>
-      <AriaButton
-        className="engine-card2"
-        data-ready={ready || undefined}
-        isPending={step.pending}
-        onPress={step.run}
-        aria-label={`${step.label}. ${info.displayName}, ${lamp.label}. ${engineSentence(info)}`}
-      >
+      <AriaButton className="engine-card2" data-ready={ready || undefined} isPending={step.pending} onPress={step.run}>
         {body}
-        <span className="engine-card2-action btn btn-sm" data-primary={step.primary || undefined} aria-hidden="true">
-          {step.pending ? <LoaderCircle size={14} className="pull-spinner" /> : null}
+        <span className="engine-card2-action btn btn-sm" data-primary={step.primary || undefined}>
+          {step.pending ? <LoaderCircle size={14} className="pull-spinner" aria-hidden="true" /> : null}
           {step.label}
         </span>
       </AriaButton>

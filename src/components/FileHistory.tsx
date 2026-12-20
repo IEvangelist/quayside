@@ -79,14 +79,23 @@ export default function FileHistory({
       <>
         <ol className="file-history-list" aria-label={`Layers that touched ${path}`}>
           {sightings.map((s, i) => (
+            // Named by what it shows, with a little hidden punctuation so it reads as sentences.
             <li key={`${s.layer}-${i}`}>
-              <AriaButton className="file-history-row" onPress={() => onShow(s.layer)} aria-label={`Layer ${s.layer + 1}: ${SIGHTING_LABEL[s.change]}. ${describeSighting(s, sightings[i - 1])}. Show it in layer ${s.layer + 1}.`}>
-                <span className="layer-step-index num">{s.layer + 1}</span>
+              <AriaButton className="file-history-row" onPress={() => onShow(s.layer)}>
+                <span className="layer-step-index num">
+                  <span className="visually-hidden">Layer </span>
+                  {s.layer + 1}
+                  <span className="visually-hidden">: </span>
+                </span>
                 <span className="file-history-body">
                   <span className="file-history-what">
                     <Mark sighting={s} />
-                    <span className="file-history-detail">{describeSighting(s, sightings[i - 1])}</span>
+                    <span className="file-history-detail">
+                      <span className="visually-hidden">. </span>
+                      {describeSighting(s, sightings[i - 1])}
+                    </span>
                   </span>
+                  <span className="visually-hidden">. </span>
                   <code className="layer-step-text mono clamp-2" translate="no" title={instruction(s.layer) || undefined}>
                     {instruction(s.layer) ? <Instruction text={instruction(s.layer)} /> : <span className="subtle">{`Layer ${s.layer + 1}`}</span>}
                   </code>

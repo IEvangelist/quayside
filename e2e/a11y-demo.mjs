@@ -1,0 +1,593 @@
+// Audits every route and tab of the web demo (dist-demo/, the real UI over mocked IPC) for WCAG 2.2 AA
+// and Quayside's own rules, in light, dark, forced colors, reduced motion, 200% text and the minimum
+// window (960x640, compact density). See docs/accessibility.md.
+//
+// Usage: npm run demo:build && npm run a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
+//        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
+// Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
+// Exits 1 when anything fails; --report-only always exits 0.
+import { AxeBuilder } from "@axe-core/playwright";
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+
+const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const argv = process.argv.slice(2);
+const flag = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i === -1) return argv.find((a) => a.startsWith(`--${name}=`))?.split("=").slice(1).join("=");
+  return argv[i + 1];
+};
+const only = flag("only")?.split(",").map((s) => s.trim()).filter(Boolean);
+const ALL_MODES = ["light", "dark", "forced", "reduced", "text200", "narrow"];
+const modes = flag("modes")?.split(",").map((s) => s.trim()) ?? ALL_MODES;
+const shotsDir = flag("shots");
+const tabStops = Number(flag("tabs") ?? 30);
+const jsonOut = flag("json") ?? join(repo, "e2e", "_a11y", "report.json");
+const reportOnly = argv.includes("--report-only");
+for (const m of modes) if (!ALL_MODES.includes(m)) throw new Error(`Unknown mode "${m}"; use ${ALL_MODES.join(", ")}`);
+
+// ───────────── Server ─────────────
+
+let base = flag("url");
+let server = null;
+if (!base) {
+  const dist = join(repo, "dist-demo");
+  if (!existsSync(join(dist, "index.html"))) {
+    console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first, or pass --url.`);
+    process.exit(1);
+  }
+  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+  server = createServer(async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    let file = normalize(join(dist, path));
+    if (!file.startsWith(dist + sep) && file !== dist) return void res.writeHead(403).end();
+    if (path.endsWith("/") || !existsSync(file)) file = join(dist, "index.html");
+    try {
+      res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(await readFile(file));
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}/`;
+}
+if (!base.endsWith("/")) base += "/";
+
+// ───────────── What to visit ─────────────
+
+const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
+const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
+const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
+const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "startup", "notifications", "logs", "keyboard", "backup"];
+
+/**
+ * Each entry: `id`, the `route` (hash, optionally with a ?scenario= search before it) and `steps` that
+ * open whatever it shows (dialogs, popovers, streamed answers). `probe` captures the accessibility
+ * tree of a region for the live-region review.
+ */
+const ROUTES = [
+  { id: "containers", route: "#/containers" },
+  { id: "containers-menu", route: "#/containers", steps: [{ click: { role: "button", name: "More actions for shop-web-1" } }] },
+  ...["logs", "terminal", "files", "network", "stats", "inspect"].map((tab) => ({ id: `container-${tab}`, route: `#/containers/shop-api-1?tab=${tab}` })),
+  { id: "container-storage", route: "#/containers/shop-db-1?tab=storage" },
+  { id: "container-logs-f8", route: "#/containers/shop-api-1?tab=logs", steps: [{ wait: 900 }, { focus: ".logs-scroller" }, { press: "F8" }, { wait: 200 }], probe: ".logs" },
+  { id: "apps", route: "#/apps" },
+  ...["graph", "services", "logs", "watch", "network", "storage", "checks", "file"].map((tab) => ({ id: `app-${tab}`, route: `#/apps/shop?tab=${tab}` })),
+  { id: "images", route: "#/images" },
+  ...["layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),
+  { id: "image-layer-files", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), probe: "[role=tree]" },
+  { id: "image-file-history", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), steps: [{ wait: 600 }, { focus: "[role=tree]" }, { press: "ArrowDown" }, { press: "ArrowDown" }, { press: "h" }, { wait: 700 }], probe: ".file-history" },
+  { id: "image-explorers-menu", route: img("shop-api:latest"), steps: [{ click: { role: "button", name: "Open in another tool" } }] },
+  { id: "run-dialog", route: img("nginx:1.29-alpine"), steps: [{ click: { role: "button", name: /^Run/ } }] },
+  { id: "pull-dialog", route: "#/images", steps: [{ press: "Control+Shift+D" }, { wait: 300 }, { type: "redis" }, { wait: 900 }] },
+  ...["summary", "layers", "files"].map((tab) => ({ id: `compare-${tab}`, route: `#/images/compare?a=shop-api%3Alatest&b=node%3A22-alpine&tab=${tab}` })),
+  { id: "compare-dialog", route: img("shop-api:latest"), steps: [{ click: { role: "button", name: "More image actions" } }, { click: { role: "menuitem", name: /^Compare With/ } }] },
+  { id: "builds", route: "#/builds" },
+  ...["steps", "dockerfile"].map((tab) => ({ id: `build-${tab}`, route: `#/builds/${BUILD}?tab=${tab}` })),
+  { id: "build-log", route: `#/builds/${BUILD_LOG}?tab=log` },
+  { id: "volumes", route: "#/volumes" },
+  ...["files", "users", "inspect"].map((tab) => ({ id: `volume-${tab}`, route: `#/volumes/shop_pgdata?tab=${tab}` })),
+  { id: "networks", route: "#/networks" },
+  { id: "networks-list", route: "#/networks?view=list" },
+  ...["containers", "inspect"].map((tab) => ({ id: `network-${tab}`, route: `#/networks/shop_backend?tab=${tab}` })),
+  {
+    id: "network-trace",
+    route: "#/networks?trace=1",
+    steps: [{ wait: 600 }, { fill: { role: "combobox", name: /To/, value: "api" } }, { press: "Escape" }, { click: { role: "button", name: "Trace", exact: true } }, { wait: 2600 }],
+    probe: ".trace",
+  },
+  { id: "activity", route: "#/networks?trace=1", steps: [{ wait: 600 }, { fill: { role: "combobox", name: /To/, value: "api" } }, { press: "Escape" }, { click: { role: "button", name: "Trace", exact: true } }, { wait: 400 }, { press: "Control+Shift+A" }, { wait: 400 }] },
+  { id: "storage", route: "#/storage" },
+  { id: "move", route: "#/move" },
+  { id: "security", route: "#/security" },
+  { id: "explore", route: "#/explore?q=redis" },
+  { id: "explore-repo", route: "#/explore/repo?name=library%2Fnginx" },
+  { id: "explore-tags", route: "#/explore/repo?name=library%2Fnginx&tab=tags" },
+  ...["layers", "efficiency"].map((tab) => ({ id: `explore-files-${tab}`, route: `#/explore/files?ref=nginx%3A1.29-alpine&layer=2&tab=${tab}` })),
+  ...["platforms", "referrers", "json"].map((view) => ({ id: `manifest-${view}`, route: `#/explore/manifest?ref=nginx%3A1.29-alpine&view=${view}` })),
+  { id: "manifest-image", route: "#/explore/manifest?ref=nginx%3A1.29-alpine", steps: [{ click: { role: "link", name: /linux\/amd64/ } }, { wait: 900 }] },
+  { id: "deploy", route: "#/deploy" },
+  { id: "diagnostics", route: "#/diagnostics" },
+  ...SETTINGS.map((section) => ({ id: `settings-${section}`, route: `#/settings?section=${section}` })),
+  { id: "ai", route: "#/ai" },
+  { id: "ai-agents", route: "#/ai?section=agents" },
+  { id: "ai-preview", route: "?scenario=ai-preview#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 700 }] },
+  { id: "ai-answer", route: "#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 4200 }], probe: ".assist" },
+  { id: "ai-approval", route: "?scenario=approval#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 1600 }], probe: ".assist" },
+  { id: "mcp-confirm", route: "?scenario=mcp-confirm#/ai?section=agents", steps: [{ wait: 1000 }] },
+  { id: "ask-dock", route: "#/containers", steps: [{ press: "Control+j" }, { wait: 500 }], probe: ".ask-dock" },
+  { id: "ask-answer", route: "#/containers", steps: [{ press: "Control+j" }, { wait: 500 }, { type: "What needs attention?" }, { press: "Enter" }, { wait: 4500 }], probe: ".ask-dock" },
+  { id: "palette", route: "#/containers", steps: [{ press: "Control+k" }, { wait: 300 }, { type: "watch" }, { wait: 400 }] },
+  { id: "engine-switcher", route: "#/containers", steps: [{ click: { role: "button", name: /^Engine/ } }] },
+  { id: "shortcuts", route: "#/containers", steps: [{ press: "?" }] },
+  { id: "welcome", route: "?scenario=welcome#/" },
+  { id: "update-dialog", route: "#/settings?section=updates", steps: [{ click: { role: "button", name: "Check Now" } }, { wait: 700 }, { click: { role: "button", name: /^Get / } }] },
+];
+
+const routes = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.startsWith(`${o}-`) || r.id.includes(o))) : ROUTES;
+
+// ───────────── Modes ─────────────
+
+/** What each mode sets up and which checks it runs. */
+const MODE = {
+  light: { theme: "light", viewport: { width: 1280, height: 800 }, checks: ["axe", "cursor", "focus", "overlap", "clip"] },
+  dark: { theme: "dark", viewport: { width: 1280, height: 800 }, checks: ["axe"] },
+  forced: { theme: "dark", viewport: { width: 1280, height: 800 }, forced: true, checks: ["focus", "forced"] },
+  reduced: { theme: "light", viewport: { width: 1280, height: 800 }, reduced: true, checks: ["motion"] },
+  // WCAG 1.4.4 at the window size people use: the root font size is what Quayside's own text size setting changes.
+  text200: { theme: "light", viewport: { width: 1920, height: 1080 }, rootFont: "200%", checks: ["clip", "overlap", "tables"] },
+  narrow: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", checks: ["axe", "clip", "overlap", "tables"] },
+};
+
+// Transitions would leave focus mid-flight when it's checked; reduced motion keeps them to see what still moves.
+const STILL = `*, *::before, *::after { caret-color: transparent !important; transition-duration: 0s !important; transition-delay: 0s !important; }`;
+
+// ───────────── In-page checks ─────────────
+
+/** Runs in the page: returns [{ check, target, detail }]. Kept self-contained for page.evaluate. */
+function inPageAudit(checks) {
+  const issues = [];
+  const css = (el) => getComputedStyle(el);
+  const path = (el) => {
+    const parts = [];
+    for (let e = el, n = 0; e && e.nodeType === 1 && n < 4; e = e.parentElement, n++) {
+      let s = e.localName;
+      if (e.id && !/^(react-aria|:r)/.test(e.id)) s += `#${e.id}`;
+      const cls = [...e.classList].filter((c) => !/^react-aria/.test(c)).slice(0, 2);
+      if (cls.length) s += `.${cls.join(".")}`;
+      const label = e.getAttribute("aria-label");
+      if (n === 0 && label) s += `[aria-label="${label.slice(0, 40)}"]`;
+      parts.unshift(s);
+      if (e.id && !/^(react-aria|:r)/.test(e.id)) break;
+    }
+    return parts.join(" > ");
+  };
+  const text = (el) => (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const hiddenFromUser = (el) => {
+    if (el.closest("[inert], [hidden]")) return true;
+    // Inside a closed <details>, or otherwise not rendered.
+    if (el.checkVisibility && !el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) return true;
+    const s = css(el);
+    if (s.visibility === "hidden" || s.display === "none") return true;
+    const r = el.getBoundingClientRect();
+    return r.width < 2 || r.height < 2;
+  };
+  /** The part of an element left visible by clipping ancestors (scrollers included). */
+  const visibleRect = (el) => {
+    let r = el.getBoundingClientRect();
+    let { left, top, right, bottom } = r;
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const s = css(a);
+      if (s.position === "fixed") break;
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") {
+        const ar = a.getBoundingClientRect();
+        if (s.overflowX !== "visible") (left = Math.max(left, ar.left)), (right = Math.min(right, ar.right));
+        if (s.overflowY !== "visible") (top = Math.max(top, ar.top)), (bottom = Math.min(bottom, ar.bottom));
+      }
+    }
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
+  const modal = document.querySelector("[role=dialog][aria-modal=true], [role=alertdialog][aria-modal=true], .react-aria-ModalOverlay");
+  const behindModal = (el) => modal && !modal.contains(el) && !el.closest("[data-react-aria-top-layer], .popover, [role=menu], [role=listbox]");
+
+  const INTERACTIVE = "button, a[href], summary, select, input:not([type=hidden]), textarea, [role=button], [role=link], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=tab], [role=option], [role=switch], [role=checkbox], [role=radio], [role=treeitem], [role=combobox], [role=slider], [role=row][data-href], [tabindex='0']";
+  const reactProps = (el) => {
+    const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"));
+    return key ? el[key] : null;
+  };
+
+  if (checks.includes("cursor")) {
+    const CLICK_ROLES = new Set(["button", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "switch", "checkbox", "radio", "treeitem"]);
+    const textual = (el) => el.matches("input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=color]):not([type=file]), textarea, [role=combobox], [role=searchbox], [role=textbox], [contenteditable=true]");
+    const seen = new Set();
+    for (const el of document.querySelectorAll("*")) {
+      const role = el.getAttribute("role");
+      const props = reactProps(el);
+      const native = el.matches("button, a[href], summary, select, input[type=checkbox], input[type=radio], input[type=button], input[type=submit], input[type=range], input[type=color], input[type=file]");
+      // Containers that only catch clicks bubbling up from links and buttons inside them aren't controls.
+      const handler = props && (props.onClick || props.onPress) && !el.matches("main, body, form, [role=dialog], [role=grid], [role=tree], [role=tablist], [role=listbox], [role=menu], [role=toolbar], [role=group], [role=region], dialog, label, .preview-markdown");
+      if (!(native || handler || (role && CLICK_ROLES.has(role)))) continue;
+      if (textual(el) || hiddenFromUser(el) || behindModal(el)) continue;
+      // Disabled controls, and rows that do nothing (an empty folder doesn't open), keep the arrow.
+      if (el.matches(":disabled, [aria-disabled=true], [data-disabled], [role=row][data-empty]")) continue;
+      // Labels focus their control; they aren't controls themselves.
+      if (el.id && document.querySelector(`[aria-labelledby~="${CSS.escape(el.id)}"]`)) continue;
+      const seenRect = visibleRect(el);
+      if (seenRect.width < 2 || seenRect.height < 2) continue;
+      // React Aria's visually hidden inputs are clicked through their label.
+      if (el.matches("input") && el.closest("label")) continue;
+      const s = css(el);
+      if (s.pointerEvents === "none") continue;
+      const cursor = s.cursor;
+      // An I-beam is right where a click starts typing (a path bar that turns into a field).
+      const ok = cursor === "pointer" || cursor === "text" || (cursor === "auto" && el.matches("a[href]")) || /resize|grab|move|zoom|crosshair/.test(cursor);
+      if (!ok) {
+        const key = path(el);
+        if (!seen.has(key)) seen.add(key), issues.push({ check: "cursor", target: key, detail: `cursor: ${cursor} on "${text(el)}"` });
+        continue;
+      }
+      // A child that resets the cursor makes part of the control look dead. (An I-beam area that only
+      // edits when its own background is clicked leaves its children alone.)
+      if (cursor === "text") continue;
+      for (const child of el.querySelectorAll("*")) {
+        if (child.matches(INTERACTIVE) || hiddenFromUser(child)) continue;
+        const c = css(child).cursor;
+        if (c !== cursor && !/resize|grab|move|zoom|crosshair/.test(c) && css(child).pointerEvents !== "none") {
+          const key = path(child);
+          if (!seen.has(key)) seen.add(key), issues.push({ check: "cursor", target: key, detail: `cursor: ${c} inside clickable "${text(el)}" (${cursor})` });
+          break;
+        }
+      }
+    }
+  }
+
+  const controls = () =>
+    [...document.querySelectorAll(INTERACTIVE)].filter((el) => {
+      if (hiddenFromUser(el) || behindModal(el) || el.closest("[aria-hidden=true]")) return false;
+      if (el.matches("input") && el.closest("label")) return false;
+      const v = visibleRect(el);
+      return v.width > 1 && v.height > 1;
+    });
+
+  if (checks.includes("overlap")) {
+    // Canvases and scrollers carry floating toolbars by design; compare controls, not surfaces.
+    const list = controls().filter((el) => {
+      const r = el.getBoundingClientRect();
+      const s = css(el);
+      return r.width * r.height < innerWidth * innerHeight * 0.2 && !/auto|scroll/.test(s.overflowY + s.overflowX) && !el.closest(".graph-canvas");
+    });
+    // Content scrolls beneath sticky headers, and drawers lay over the page, by design.
+    const pinned = (el) => {
+      for (let a = el; a; a = a.parentElement) if (/sticky|fixed/.test(css(a).position) || a.matches("[data-overlay], .popover, .toast-region, [role=dialog]")) return a;
+      return null;
+    };
+    const rects = list.map(visibleRect);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (a.contains(b) || b.contains(a)) continue;
+        // A field's own adornments (clear, show list) sit inside its box.
+        const field = (x, y) => x.matches("input, textarea") && x.parentElement?.contains(y);
+        if (field(a, b) || field(b, a)) continue;
+        if (pinned(a) !== pinned(b)) continue;
+        const ra = rects[i];
+        const rb = rects[j];
+        const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
+        const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (w > 3 && h > 3) issues.push({ check: "overlap", target: `${path(a)}  ×  ${path(b)}`, detail: `"${text(a)}" and "${text(b)}" overlap by ${Math.round(w)}×${Math.round(h)}px` });
+      }
+    }
+  }
+
+  if (checks.includes("clip")) {
+    // Content the window cuts off with no way to scroll to it.
+    const W = innerWidth;
+    const H = innerHeight;
+    const reported = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.closest("svg") && el.localName !== "svg") continue;
+      if (hiddenFromUser(el) || el.closest(".visually-hidden, [aria-hidden=true] .visually-hidden")) continue;
+      const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || el.matches(INTERACTIVE) || el.localName === "svg";
+      if (!own) continue;
+      const r = el.getBoundingClientRect();
+      if (r.right <= W + 1 && r.bottom <= H + 1) continue;
+      let scrolls = false;
+      let { right, bottom } = r;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const s = css(a);
+        const ar = a.getBoundingClientRect();
+        if ((r.right > W + 1 && /auto|scroll/.test(s.overflowX)) || (r.bottom > H + 1 && /auto|scroll/.test(s.overflowY))) {
+          scrolls = true;
+          break;
+        }
+        if (s.overflowX !== "visible") right = Math.min(right, ar.right);
+        if (s.overflowY !== "visible") bottom = Math.min(bottom, ar.bottom);
+        if (s.position === "fixed") break;
+      }
+      if (scrolls) continue;
+      const cutX = right > W + 1;
+      const cutY = bottom > H + 1;
+      if (!cutX && !cutY) continue;
+      if (reported.some((p) => p.contains(el))) continue;
+      reported.push(el);
+      issues.push({ check: "clip", target: path(el), detail: `"${text(el)}" runs past the window (${cutX ? `right ${Math.round(r.right)} > ${W}` : ""}${cutX && cutY ? ", " : ""}${cutY ? `bottom ${Math.round(r.bottom)} > ${H}` : ""}) with nothing to scroll` });
+    }
+  }
+
+  if (checks.includes("tables")) {
+    // Chips and badges must show whole; long names may truncate when the full text is on hover.
+    const BADGE = ".badge, .chip, .pill, .tag, .tag-chip, .port, .port-link, .endpoint, .lamp, .status, [class*=badge], [class*=chip], [class*=pill]";
+    const LINKS = "a, [role=link], button";
+    for (const cell of document.querySelectorAll("table.table td, table.table th, [role=gridcell], [role=rowheader]")) {
+      if (hiddenFromUser(cell)) continue;
+      const cr = visibleRect(cell);
+      for (const el of cell.querySelectorAll(`${BADGE}, ${LINKS}`)) {
+        if (hiddenFromUser(el) || el.closest(".column-resizer")) continue;
+        const s = css(el);
+        const truncated = s.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 1;
+        const r = el.getBoundingClientRect();
+        const clipped = r.right > cr.right + 1 || r.left < cr.left - 1;
+        if (!truncated && !clipped) continue;
+        if (!el.matches(BADGE)) {
+          const ellipsis = [el, ...[...cell.querySelectorAll("*")].filter((a) => a.contains(el))].some((a) => css(a).textOverflow === "ellipsis");
+          const titledAncestor = el.closest("[title]");
+          const titled = !!el.title || !!el.querySelector("[title]") || (!!titledAncestor && cell.contains(titledAncestor));
+          if (ellipsis && titled) continue;
+        }
+        const table = cell.closest("table");
+        const index = [...cell.parentElement.children].indexOf(cell);
+        const header = table?.querySelectorAll("thead th")[index]?.textContent?.trim() || `column ${index + 1}`;
+        issues.push({ check: "tables", target: path(el), detail: `${truncated ? "truncated" : "clipped"} "${text(el)}" in "${header}" of ${table?.getAttribute("aria-label") ?? "a table"}${el.title ? " (has a title)" : ""}` });
+      }
+    }
+  }
+
+  if (checks.includes("forced")) {
+    // In forced colors, borders and outlines survive; backgrounds and shadows don't. A control drawn
+    // only by its background disappears.
+    for (const el of controls()) {
+      if (!el.matches("button, [role=button], [role=tab], [role=switch], [role=checkbox], [role=radio], [role=option], select")) continue;
+      const s = css(el);
+      const hasBorder = ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== "none");
+      const hasText = (el.textContent || "").trim().length > 0 || el.querySelector("svg");
+      if (!hasBorder && !hasText) issues.push({ check: "forced", target: path(el), detail: `"${text(el)}" has no border, text or icon in forced colors` });
+    }
+  }
+
+  if (checks.includes("motion")) {
+    for (const a of document.getAnimations()) {
+      if (a.playState !== "running") continue;
+      const t = a.effect?.getComputedTiming?.();
+      const target = a.effect?.target;
+      if (!t || !target || t.duration === 0 || (typeof t.duration === "number" && t.duration < 2)) continue;
+      if (!(target instanceof Element) || hiddenFromUser(target)) continue;
+      // Scroll-driven animations follow the scroll, not time.
+      if (a.timeline && !(a.timeline instanceof DocumentTimeline)) continue;
+      issues.push({ check: "motion", target: path(target), detail: `${a.animationName ?? a.constructor.name} runs ${t.iterations === Infinity ? "forever" : `${Math.round(t.duration)}ms`} under reduced motion` });
+    }
+  }
+
+  return issues;
+}
+
+/** Runs in the page on the focused element: whether focus shows, and isn't hidden. */
+function inPageFocus(forced) {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { skip: true };
+  const css = (e) => getComputedStyle(e);
+  const label = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 50);
+  const path = (e) => {
+    const parts = [];
+    for (let n = 0; e && e.nodeType === 1 && n < 4; e = e.parentElement, n++) {
+      const cls = [...e.classList].filter((c) => !/^react-aria/.test(c)).slice(0, 2);
+      parts.unshift(e.localName + (cls.length ? `.${cls.join(".")}` : ""));
+    }
+    return parts.join(" > ");
+  };
+  // Terminals and editors capture Tab; the check moves on.
+  if (el.closest(".xterm")) return { skip: true, trap: true };
+  const shows = (e) => {
+    const s = css(e);
+    if (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) return true;
+    if (!forced && s.boxShadow !== "none") return true;
+    for (const pseudo of ["::before", "::after"]) {
+      const p = getComputedStyle(e, pseudo);
+      if (p.content !== "none" && ((p.outlineStyle !== "none" && parseFloat(p.outlineWidth) > 0) || (!forced && p.boxShadow !== "none") || (parseFloat(p.borderTopWidth) > 0 && p.borderTopStyle !== "none"))) return true;
+    }
+    return false;
+  };
+  // React Aria focuses hidden inputs and rows; the ring is on the control around them.
+  const candidates = [el];
+  for (let a = el.parentElement, n = 0; a && n < 3; a = a.parentElement, n++) if (a.matches("[data-focus-visible], [data-focus-within], label, .switch, .checkbox, .radio-chip")) candidates.push(a);
+  for (const c of el.querySelectorAll(":scope > *")) candidates.push(c);
+  const visible = candidates.some(shows);
+  // 2.4.11: the focused element is at least partly in view and not covered by something sticky.
+  const r = el.getBoundingClientRect();
+  const big = r.width > 2 && r.height > 2;
+  const probe = big ? el : candidates.find((c) => c !== el && c.getBoundingClientRect().width > 2) ?? el;
+  const pr = probe.getBoundingClientRect();
+  const points = [
+    [pr.left + pr.width / 2, pr.top + pr.height / 2],
+    [pr.left + 3, pr.top + 3],
+    [pr.right - 3, pr.bottom - 3],
+  ];
+  const unobscured = points.some(([x, y]) => {
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+    const hit = document.elementFromPoint(x, y);
+    return !!hit && (probe.contains(hit) || hit.contains(probe) || el.contains(hit) || hit === el);
+  });
+  return { skip: false, target: path(el), label, visible, unobscured };
+}
+
+// ───────────── Run ─────────────
+
+async function launch() {
+  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
+  try {
+    return await chromium.launch({ channel: "msedge", headless: true });
+  } catch (error) {
+    return chromium.launch({ channel: "chrome", headless: true }).catch(() => Promise.reject(error));
+  }
+}
+
+function locate(page, target) {
+  if (typeof target === "string") return page.locator(target).first();
+  return page.getByRole(target.role, { name: target.name, exact: target.exact }).first();
+}
+
+/**
+ * Entrances and exits (rows fading in, popovers closing) would otherwise be measured mid-fade, and a
+ * smooth scroll to a section mid-scroll.
+ */
+async function settle(page) {
+  await page.waitForFunction(
+    async () => {
+      const offsets = () => [...document.querySelectorAll("main, main *")].reduce((n, e) => n + e.scrollTop, 0);
+      const before = offsets();
+      await new Promise((r) => setTimeout(r, 120));
+      return offsets() === before;
+    },
+    null,
+    { timeout: 3000 },
+  ).catch(() => {});
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) {
+      try {
+        if (a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity) a.finish();
+      } catch {
+        // Some animations can't jump to their end; they don't matter here.
+      }
+    }
+  });
+}
+
+/** Whether a target is partly behind a sticky header (scrolled content, not a small target). */
+function underStickyHeader(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return [...document.querySelectorAll("main *")].some((s) => {
+      if (getComputedStyle(s).position !== "sticky" || s.contains(el)) return false;
+      const h = s.getBoundingClientRect();
+      return r.top < h.bottom && r.bottom > h.top && r.left < h.right && r.right > h.left;
+    });
+  }, selector);
+}
+
+async function runSteps(page, steps = []) {
+  for (const step of steps) {
+    if (step.wait) await page.waitForTimeout(step.wait);
+    else if (step.press) await page.keyboard.press(step.press);
+    else if (step.type) await page.keyboard.type(step.type);
+    else if (step.focus) await page.locator(step.focus).first().focus();
+    else if (step.click) await locate(page, step.click).click({ timeout: 10000 });
+    else if (step.fill) await locate(page, step.fill).fill(step.fill.value, { timeout: 5000 });
+    else if (step.go) await page.evaluate((h) => (location.hash = h), step.go);
+    if (!step.wait) await page.waitForTimeout(250);
+  }
+}
+
+const browser = await launch();
+const results = [];
+const probes = {};
+const add = (route, mode, check, target, detail) => results.push({ route, mode, check, target, detail });
+const started = Date.now();
+
+for (const modeName of modes) {
+  const mode = MODE[modeName];
+  const context = await browser.newContext({ viewport: mode.viewport, reducedMotion: mode.reduced ? "reduce" : "no-preference", forcedColors: mode.forced ? "active" : "none", colorScheme: mode.theme });
+  await context.addInitScript(
+    ([theme, density]) => {
+      if (location.protocol.startsWith("http")) localStorage.setItem("quayside.preferences.v1", JSON.stringify({ theme, ...(density ? { density } : {}) }));
+    },
+    [mode.theme, mode.density ?? null],
+  );
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+
+  for (const r of routes) {
+    const [search, hash] = r.route.startsWith("?") ? [r.route.slice(0, r.route.indexOf("#")), r.route.slice(r.route.indexOf("#"))] : ["", r.route];
+    try {
+      // A fresh load each time: a hash change alone would keep the last route's dialogs and state.
+      await page.goto("about:blank");
+      await page.goto(`${base}${search}${hash}`, { waitUntil: "load" });
+      if (!mode.reduced) await page.addStyleTag({ content: STILL });
+      if (mode.rootFont) await page.evaluate((size) => (document.documentElement.style.fontSize = size), mode.rootFont);
+      await page.waitForTimeout(1100);
+      await runSteps(page, r.steps);
+      await page.waitForTimeout(300);
+    } catch (error) {
+      add(r.id, modeName, "steps", r.route, String(error.message).split("\n")[0]);
+      continue;
+    }
+
+    if (!mode.reduced) await settle(page);
+
+    if (mode.checks.includes("axe")) {
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      for (const v of violations) {
+        for (const n of v.nodes.slice(0, 4)) {
+          // Scrolled content slides under the pinned page header; a target caught there isn't too small.
+          if (v.id === "target-size" && /obscured/.test(n.failureSummary ?? "") && (await underStickyHeader(page, n.target[0]))) continue;
+          add(r.id, modeName, `axe:${v.id}`, n.target.join(" "), `${v.impact}: ${n.failureSummary?.split("\n").slice(1, 2).join(" ").trim() ?? v.help} ${n.html.slice(0, 120)}`);
+        }
+      }
+    }
+    for (const issue of await page.evaluate(inPageAudit, mode.checks)) add(r.id, modeName, issue.check, issue.target, issue.detail);
+
+    if (mode.checks.includes("focus") && !r.steps?.some((s) => s.click || s.press)) {
+      await page.evaluate(() => document.querySelector("main")?.focus());
+      const seen = new Set();
+      for (let i = 0; i < tabStops; i++) {
+        await page.keyboard.press("Tab");
+        await settle(page);
+        const f = await page.evaluate(inPageFocus, !!mode.forced);
+        if (f.trap) break;
+        if (f.skip) continue;
+        const key = `${f.target}|${f.label}`;
+        if (seen.has(key)) break;
+        seen.add(key);
+        if (!f.visible) add(r.id, modeName, "focus-visible", f.target, `no focus indicator on "${f.label}"`);
+        if (!f.unobscured) add(r.id, modeName, "focus-obscured", f.target, `"${f.label}" is hidden or covered when focused`);
+      }
+    }
+
+    if (r.probe && modeName === "light") {
+      probes[r.id] = await page
+        .locator(r.probe)
+        .first()
+        .ariaSnapshot({ timeout: 2000 })
+        .catch((e) => `(no ${r.probe}: ${String(e.message).split("\n")[0]})`);
+      const live = await page.evaluate(() => [...document.querySelectorAll("[aria-live], [role=status], [role=alert], [role=log]")].map((e) => `${e.localName}.${[...e.classList].slice(0, 2).join(".")} role=${e.getAttribute("role") ?? ""} live=${e.getAttribute("aria-live") ?? ""} busy=${e.getAttribute("aria-busy") ?? ""} "${(e.textContent ?? "").trim().slice(0, 60)}"`));
+      probes[`${r.id} (live regions)`] = live.join("\n");
+    }
+
+    if (shotsDir && ["forced", "narrow", "text200"].includes(modeName)) {
+      mkdirSync(join(shotsDir, modeName), { recursive: true });
+      await page.screenshot({ path: join(shotsDir, modeName, `${r.id}.png`) });
+    }
+  }
+  for (const e of [...new Set(errors)]) add("(page)", modeName, "pageerror", "", e);
+  await context.close();
+}
+
+await browser.close();
+server?.close();
+
+// ───────────── Report ─────────────
+
+mkdirSync(dirname(jsonOut), { recursive: true });
+writeFileSync(jsonOut, JSON.stringify({ base, modes, routes: routes.map((r) => r.id), results, probes }, null, 2));
+const byCheck = new Map();
+for (const r of results) byCheck.set(r.check, (byCheck.get(r.check) ?? 0) + 1);
+for (const r of results) console.log(`${r.route} [${r.mode}] ${r.check}: ${r.target}\n    ${r.detail}`);
+console.log(`\n${routes.length} routes × ${modes.length} modes in ${Math.round((Date.now() - started) / 1000)}s. Report: ${jsonOut}`);
+console.log(results.length === 0 ? "PASS: no issues" : `FAIL: ${results.length} issues (${[...byCheck].map(([k, v]) => `${k} ${v}`).join(", ")})`);
+process.exit(results.length === 0 || reportOnly ? 0 : 1);

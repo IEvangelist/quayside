@@ -435,7 +435,7 @@ function ManifestPage({ reference }: { reference: string }) {
     (value, key) => {
       const target = key && LINKED_KEYS.has(key) ? links.get(value) : undefined;
       return target ? (
-        <Link className="json-link" href={target.href} aria-label={`${target.label}, ${shortId(value)}`}>
+        <Link className="json-link" href={target.href} aria-label={`${value}, ${target.label}`}>
           {value}
         </Link>
       ) : null;

@@ -695,6 +695,18 @@ export const handlers: Record<string, Handler> = {
       }),
       ...chunks.map((c) => () => send({ kind: "delta", text: c })),
     ];
+    // ?scenario=approval stops at an approval card with a diff, for the accessibility audit.
+    if (scenario === "approval") {
+      const step = { id: planned.length + 1, tool: "edit_compose_file", title: "Changing compose.yaml", status: "running" as const, effect: "change" as const, evidence: null };
+      const diff = [
+        { kind: "context" as const, old: 11, new: 11, text: "  api:" },
+        { kind: "context" as const, old: 12, new: 12, text: "    image: shop-api:latest" },
+        { kind: "remove" as const, old: 13, new: null, text: "    mem_limit: 512m" },
+        { kind: "add" as const, old: null, new: 13, text: "    mem_limit: 1g" },
+      ];
+      const prompt = { id: 9, client: "Quayside", tool: step.tool, title: "Change compose.yaml?", detail: "Raises api's memory limit from 512 MB to 1 GB in C:\\src\\shop\\compose.yaml.", destructive: true, engine: "wslc" as const, expiresMs: Date.now() + 120_000, diff };
+      return timeline(a.jobId as string, 45, [...steps.slice(0, -chunks.length || undefined), () => send({ kind: "step", step }), () => send({ kind: "approval", step: step.id, prompt })], () => new Promise<never>(() => {}));
+    }
     return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0, usage: demoUsage(text, planned.length + 1) }));
   },
   ai_assist_follow_up: (a) => {

@@ -46,6 +46,16 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - Opening an app's page right after it was started by an agent or from outside Quayside no longer says "This app isn't here anymore". Quayside checks for the app again before saying it's gone.
 - A container's Stats charts take in every sample, even while its usage holds steady or another view also reads live usage, and start fresh after you switch engines.
 - **Reading an image's files again is as quick as the first time, or quicker.** Layers saved compressed (Docker Engine's containerd image store does this) are recognized when the image is read again, instead of being decompressed and indexed all over, and the layer cache no longer waits for the disk after every layer, which on a busy disk took longer than reading the layer.
+- **Focus shows in Windows contrast themes everywhere.** The app graph and network map, an image's layer list and file trees, filter chips, build steps and Explore's cards now draw a focus outline in high contrast, and the selected layer, file, table row and Settings section are outlined too.
+- **Screen readers hear less noise and more of what matters in logs.** The line count no longer speaks every time new lines stream in; F8 says which error it landed on ("Error 3 of 7: checkout failed"); and moving through lines reads each one's level and message instead of "Show details".
+- A network trace's verdict is announced once instead of twice, and a layer's file totals no longer run two numbers together for screen readers.
+- Engine cards, file history rows, the status bar's version and insight marks are now named with the words they show, so voice control can reach them by what's on screen.
+- **Ask Quayside lays over the page when there's no room beside it,** as in a 960-pixel window with the full sidebar or with large text, instead of squeezing the page until table buttons were cut off.
+- With large text, the sidebar scrolls instead of hiding its last items under the status bar, and the rows of Compare's file list and an image's Packages tab no longer overlap or clip.
+- The Images list keeps tags whole in narrow windows, and long image, build, volume and network names show in full when you point at them.
+- Keyboard focus no longer lands under a notification; the page scrolls it clear.
+- Dockerfile comments and step keywords meet 4.5:1 contrast in the light theme, and the container or image named under an insight on the AI page is underlined as a link.
+- The file permission labels in a container's or volume's Files tab show the pointer, like every other control.
 
 ## [0.2.1] - 2026-12-20
 

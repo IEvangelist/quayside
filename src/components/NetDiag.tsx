@@ -236,6 +236,7 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
           tone={look.tone}
           icon={look.icon}
           title={`${look.word}: ${verdict.summary}`}
+          quiet
           actions={
             <>
               {explainable && why.button}

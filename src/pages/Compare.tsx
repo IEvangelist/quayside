@@ -713,6 +713,7 @@ function FileList({
             key: v.index,
             id: `${id}-${v.index}`,
             "data-index": v.index,
+            ref: virtual.measureElement,
             "data-active": v.index === current || undefined,
             className: "tree-row",
             style: { transform: `translateY(${v.start}px)`, "--depth": item.kind === "folder" ? 0 : 1 } as CSSProperties,
