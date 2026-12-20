@@ -8,6 +8,7 @@ import type {
   AppOp,
   BuildProgress,
   BuildSpec,
+  DataPlace,
   EngineErrorPayload,
   EngineInfo,
   EngineKind,
@@ -138,6 +139,14 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 
 let generation = 1;
 let activeKind: EngineKind | null = scenario === "welcome" ? null : "wslc";
+
+const GB = 1024 ** 3;
+const dataPlaces: DataPlace[] = [
+  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads and the image layer cache", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+  { engine: "wslc", label: "WSL Containers", detail: "Session disks with its images, containers and volumes", path: "C:\\Users\\you\\AppData\\Local\\wslc\\sessions", sizeBytes: 18.6 * GB, support: "available", custom: false },
+  { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
+  { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
+];
 
 function emit(event: string, payload: unknown) {
   void internals().invoke("plugin:event|emit", { event, payload });
@@ -448,6 +457,43 @@ export const handlers: Record<string, Handler> = {
     const send = sender<string>(a.onOutput);
     const info = engines.find((e) => e.kind === a.kind)!;
     return timeline(a.jobId, 450, lines(send, ["Updating Docker Engine in Ubuntu-24.04…", "Setting up docker-ce (5:28.5.2-1~ubuntu.24.04~noble) ...", "Docker Engine 28.5.2 is running"]), () => info);
+  },
+  move_plan: (a) => ({
+    source: a.engine,
+    apps: [
+      { name: "storefront", file: "C:\\src\\storefront\\compose.yaml", services: ["api", "cache", "db", "web", "worker"], running: true, volumes: ["storefront_db-data"], images: ["postgres:17-alpine", "redis:8-alpine"], skip: null },
+    ],
+    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", running: true, volumes: [], skip: null }],
+    volumes: [
+      { name: "storefront_db-data", usedBy: ["storefront-db-1"] },
+      { name: "scratch", usedBy: [] },
+    ],
+    images: [
+      { reference: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
+      { reference: "postgres:17-alpine", sizeBytes: 278_000_000, usedBy: ["storefront-db-1"] },
+      { reference: "redis:8-alpine", sizeBytes: 61_000_000, usedBy: ["storefront-cache-1"] },
+    ],
+  }),
+  move_run: (a) => {
+    const send = sender<unknown>(a.onProgress);
+    const r = a.request as { apps: string[]; containers: string[]; volumes: string[]; images: string[] };
+    const items = [
+      ...r.images.map((name) => ({ kind: "image", name })),
+      ...r.volumes.map((name) => ({ kind: "volume", name })),
+      ...r.apps.map((name) => ({ kind: "app", name })),
+      ...r.containers.map((name) => ({ kind: "container", name })),
+    ].map((i) => ({ ...i, status: "done", detail: null }));
+    return timeline(a.jobId, 600, [() => send({ items, line: null })], () => ({ items, line: null }));
+  },
+  storage_overview: () => ({ places: dataPlaces, drives: [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
+  storage_move: (a) => {
+    const send = sender<string>(a.onOutput);
+    const place = dataPlaces.find((p) => p.engine === a.engine)!;
+    const to = a.to as string | null;
+    return timeline(a.jobId, 500, lines(send, [`Moving ${place.label}'s data to ${to ?? "its app folders"}…`, "Copied 256 MB", "Done"]), () => {
+      Object.assign(place, { path: to ?? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", custom: to != null });
+      return null;
+    });
   },
   engine_select: (a) => {
     activeKind = a.kind;

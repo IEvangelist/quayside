@@ -141,7 +141,7 @@ impl Reporter {
 }
 
 fn cache_of(app: &AppHandle) -> EngineResult<Cache> {
-    app.path().app_cache_dir().map(|d| Cache::new(d.join("layers"))).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
+    app.path().app_cache_dir().map(|d| Cache::new(crate::places::under(&d, "layers"))).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
 }
 
 fn joined<T>(result: Result<EngineResult<T>, tauri::Error>) -> EngineResult<T> {

@@ -16,6 +16,8 @@ import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
 import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
+import { useActivity } from "./lib/activity";
+import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
 import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
@@ -43,6 +45,7 @@ const pages = {
   diagnostics: () => import("./pages/Diagnostics"),
   settings: () => import("./pages/Settings"),
   storage: () => import("./pages/Storage"),
+  move: () => import("./pages/Move"),
   volumeDetail: () => import("./pages/VolumeDetail"),
   networkDetail: () => import("./pages/NetworkDetail"),
 };
@@ -69,6 +72,7 @@ const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
 const DiagnosticsPage = page(pages.diagnostics, (m) => m.DiagnosticsPage);
 const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
 const StoragePage = page(pages.storage, (m) => m.StoragePage);
+const MovePage = page(pages.move, (m) => m.MovePage);
 const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
@@ -160,6 +164,7 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
+  [/^\/move/, "Move to Another Engine"],
   [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
   [/^\/diagnostics/, "Diagnostics"],
@@ -244,8 +249,10 @@ function Sidebar() {
 
 /** A slim bar pinned above the page while the engine is unreachable or restarting. */
 function ConnectionBanner() {
-  const { connected, restarting, activeInfo, disconnectReason, reconnect } = useEngine();
+  const { connected, restarting, active, activeInfo, engines, disconnectReason, disconnectCode, reconnect } = useEngine();
   const restartEngine = useRestartEngine();
+  const navigate = useNavigate();
+  const { notify } = useActivity();
   const [trying, setTrying] = useState(false);
   const name = activeInfo?.displayName ?? "the engine";
 
@@ -262,8 +269,9 @@ function ConnectionBanner() {
   }
   if (connected) return null;
 
-  // The backend turns WSL's "not in the correct state" into this sentence; a restart is the fix.
-  const stuck = disconnectReason?.includes("Restarting the engine usually fixes it") ?? false;
+  // A WSL session in the wrong state comes back after a restart.
+  const stuck = disconnectCode === "sessionStuck";
+  const others = engines.some((e) => e.kind !== active?.kind && e.state.kind === "ready");
   return (
     <div className="connection-bar" data-tone="warn" role="status">
       <Unplug className="connection-bar-icon" size={16} aria-hidden="true" />
@@ -280,6 +288,9 @@ function ConnectionBanner() {
             setTrying(true);
             try {
               await reconnect();
+            } catch (e) {
+              const error = e as EngineErrorPayload;
+              notify({ tone: "danger", title: `${name} still isn't answering`, description: error.detail ?? error.message }, "failure");
             } finally {
               setTrying(false);
             }
@@ -290,6 +301,11 @@ function ConnectionBanner() {
         <Button size="sm" variant={stuck ? "primary" : "default"} icon={RotateCw} onPress={() => void restartEngine()}>
           Restart Engine
         </Button>
+        {others && (
+          <Button size="sm" variant="default" onPress={() => navigate("/settings?section=engines")}>
+            Choose Another Engine
+          </Button>
+        )}
       </span>
     </div>
   );
@@ -372,6 +388,7 @@ function Workspace() {
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/networks/:name" element={<NetworkDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
+              <Route path="/move" element={<MovePage />} />
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/diagnostics" element={<DiagnosticsPage />} />

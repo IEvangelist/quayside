@@ -61,7 +61,7 @@ pub struct BuildRecord {
 }
 
 fn dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("builds")
+    crate::places::under(data_dir, "builds")
 }
 
 /// Build ids come from the frontend; keep them to UUID characters so they can't name other files.

@@ -25,32 +25,85 @@ async fn detect_all() -> Vec<engine::Detection> {
     vec![wslc, docker, podman]
 }
 
+/// Whether a ready engine runs commands. An engine can answer `version` and `info` while every
+/// real command fails, like a WSL Containers session that can't start.
+async fn answers(backend: &engine::Backend) -> Result<(), String> {
+    backend.containers().await.map(drop).map_err(|e| e.to_string())
+}
+
+/// Shows a ready engine that failed when it was used as not responding, with the engine's error.
+fn mark_failed(detection: &mut engine::Detection, reason: String) {
+    if let EngineState::Ready { version } = &detection.state {
+        detection.state = EngineState::Unreachable { version: Some(version.clone()), reason };
+    }
+}
+
+/// Activates `detection` only if it runs commands; otherwise remembers why, and marks it.
+async fn try_activate(app: &AppHandle, state: &AppState, detection: &mut engine::Detection) -> Result<ActiveEngine, String> {
+    let backend = detection.backend().ok_or_else(|| "Not installed.".to_string())?;
+    match answers(&backend).await {
+        Ok(()) => {
+            state.set_failure(detection.kind, None);
+            Ok(state.activate(app, backend))
+        }
+        Err(reason) => {
+            state.set_failure(detection.kind, Some(reason.clone()));
+            mark_failed(detection, reason.clone());
+            Err(reason)
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> EngineResult<Bootstrap> {
-    let detections = detect_all().await;
+    let mut detections = detect_all().await;
+    for d in &mut detections {
+        if let Some(reason) = state.failure(d.kind) {
+            mark_failed(d, reason);
+        }
+    }
     let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
     let current = state.active().filter(|a| ready.contains(&a.kind));
     let active = match current {
         Some(a) => Some(a),
-        None => choose_engine(state.saved_engine(), &ready)
-            .and_then(|kind| detections.iter().find(|d| d.kind == kind))
-            .and_then(|d| d.backend())
-            .map(|backend| state.activate(&app, backend)),
+        // A chosen engine that fails isn't swapped for another: the welcome screen says why.
+        None => match choose_engine(state.saved_engine(), &ready).and_then(|kind| detections.iter_mut().find(|d| d.kind == kind)) {
+            Some(d) => try_activate(&app, &state, d).await.ok(),
+            None => None,
+        },
     };
     Ok(Bootstrap { engines: detections.iter().map(|d| d.info()).collect(), active })
 }
 
+/// Detects every engine again. An engine that failed when used is tried again, since this is
+/// the user asking to check.
 #[tauri::command]
-pub async fn engines_detect() -> EngineResult<Vec<EngineInfo>> {
-    Ok(detect_all().await.iter().map(|d| d.info()).collect())
+pub async fn engines_detect(state: State<'_, AppState>) -> EngineResult<Vec<EngineInfo>> {
+    let mut detections = detect_all().await;
+    for d in &mut detections {
+        if state.failure(d.kind).is_none() || !d.state.is_ready() {
+            continue;
+        }
+        let Some(backend) = d.backend() else { continue };
+        match answers(&backend).await {
+            Ok(()) => state.set_failure(d.kind, None),
+            Err(reason) => {
+                state.set_failure(d.kind, Some(reason.clone()));
+                mark_failed(d, reason);
+            }
+        }
+    }
+    Ok(detections.iter().map(|d| d.info()).collect())
 }
 
 #[tauri::command]
 pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> EngineResult<ActiveEngine> {
-    let detection = engine::detect(kind).await;
-    match (&detection.state, detection.backend()) {
-        (EngineState::Ready { .. }, Some(backend)) => Ok(state.activate(&app, backend)),
-        (other, _) => Err(EngineError::NotReady { engine: kind.display_name().into(), detail: other.summary() }),
+    let mut detection = engine::detect(kind).await;
+    match &detection.state {
+        EngineState::Ready { .. } => {
+            try_activate(&app, &state, &mut detection).await.map_err(|detail| EngineError::NotReady { engine: kind.display_name().into(), detail })
+        }
+        other => Err(EngineError::NotReady { engine: kind.display_name().into(), detail: other.summary() }),
     }
 }
 

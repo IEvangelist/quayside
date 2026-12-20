@@ -114,6 +114,8 @@ export interface ConnectionChange {
   generation: number;
   connected: boolean;
   reason: string | null;
+  /** The error's code, such as "sessionStuck", so the UI can offer the fix that works. */
+  code: string | null;
 }
 
 export type LayerPhase = "queued" | "downloading" | "verifying" | "extracting" | "done";
@@ -214,6 +216,18 @@ export const api = {
     return call<EngineInfo>("engine_prepare", { kind, jobId, onOutput: channel });
   },
   engineVersions: (refresh = false) => call<EngineVersions[]>("engines_versions", { refresh }),
+  movePlan: (engine: EngineKind) => call<MovePlan>("move_plan", { engine }),
+  moveRun: (request: MoveRequest, jobId: string, onProgress: (progress: MoveProgress) => void) => {
+    const channel = new Channel<MoveProgress>();
+    channel.onmessage = onProgress;
+    return call<MoveProgress>("move_run", { request, jobId, onProgress: channel });
+  },
+  storageOverview: () => call<StorageOverview>("storage_overview"),
+  storageMove: (engine: EngineKind | null, to: string | null, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("storage_move", { engine, to, jobId, onOutput: channel });
+  },
   engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -422,6 +436,48 @@ export interface ResourceValues {
 export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts" | "rootful";
 
 export type InstallAction = "install" | "update";
+
+/** Quayside's own data (`engine: null`) or one engine's, on this PC (`src-tauri/src/storage.rs`). */
+export type DataPlace = {
+  engine: EngineKind | null;
+  label: string;
+  detail: string;
+  path: string | null;
+  sizeBytes: number | null;
+  /** Moved away from where it started. */
+  custom: boolean;
+} & ({ support: "available" } | { support: "unsupported"; reason: string });
+
+export interface StorageOverview {
+  places: DataPlace[];
+  drives: { root: string; freeBytes: number; totalBytes: number }[];
+}
+
+/** Something on an engine that can move to another one (`src-tauri/src/migrate.rs`). */
+export interface MovePlan {
+  source: EngineKind;
+  apps: { name: string; file: string | null; services: string[]; running: boolean; volumes: string[]; images: string[]; skip: string | null }[];
+  containers: { name: string; image: string; running: boolean; volumes: string[]; skip: string | null }[];
+  volumes: { name: string; usedBy: string[] }[];
+  images: { reference: string; sizeBytes: number | null; usedBy: string[] }[];
+}
+
+export interface MoveRequest {
+  source: EngineKind;
+  target: EngineKind;
+  apps: string[];
+  containers: string[];
+  volumes: string[];
+  images: string[];
+}
+
+export type MoveItemKind = "image" | "volume" | "app" | "container";
+export type MoveItemStatus = "pending" | "running" | "done" | "skipped" | "failed";
+
+export interface MoveProgress {
+  items: { kind: MoveItemKind; name: string; status: MoveItemStatus; detail: string | null }[];
+  line: string | null;
+}
 export type AdviceKind = "updateAvailable" | "majorAvailable" | "belowMinimum" | "clientServerSkew";
 
 export interface EngineRelease {

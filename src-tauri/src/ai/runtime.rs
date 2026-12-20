@@ -60,7 +60,7 @@ pub struct RuntimeStatus {
 }
 
 fn own_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("ai").join("runtime").join(RUNTIME_VERSION)
+    crate::places::under(data_dir, "ai").join("runtime").join(RUNTIME_VERSION)
 }
 
 /// The SDK's own build-machine cache, which a development build of Quayside already populated.
@@ -274,7 +274,7 @@ fn unpack(archive: &Path, dest: &Path, platform: &str, cancel: &CancellationToke
 
 /// Removes Quayside's copy of the runtime (never the SDK's build cache).
 pub fn remove(data_dir: &Path) -> EngineResult<()> {
-    let dir = data_dir.join("ai").join("runtime");
+    let dir = crate::places::under(data_dir, "ai").join("runtime");
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|e| EngineError::Io(format!("Quayside couldn't remove the runtime: {e}. Close anything using it and try again.")))?;
     }

@@ -1,0 +1,191 @@
+//! Where Quayside and every installed engine keep their data on this PC, how much room each takes
+//! and how much each drive has left, and moving any of them to another folder. Engines all go
+//! through `Backend::data_location` and `Backend::move_data`; how each one stores its data is
+//! `engine::location`'s business. Quayside's own bulky folders are copied to the new folder, which
+//! then takes over, and the old copies are removed.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use tauri::{Manager, State, ipc::Channel};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    engine::{
+        self, cli,
+        error::{EngineError, EngineResult},
+        location::{copy_folder, dir_size},
+        model::{EngineKind, EngineState, Support},
+    },
+    places,
+    state::AppState,
+};
+
+/// Quayside's own data (no `engine`) or one engine's.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    pub engine: Option<EngineKind>,
+    pub label: String,
+    /// What's kept there, like "WSL distro Ubuntu-24.04".
+    pub detail: String,
+    pub path: Option<String>,
+    pub size_bytes: Option<u64>,
+    #[serde(flatten)]
+    pub support: Support,
+    /// Moved away from where it started.
+    pub custom: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Drive {
+    pub root: String,
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageOverview {
+    pub places: Vec<Place>,
+    pub drives: Vec<Drive>,
+}
+
+/// Free and total bytes on the drive holding `path`.
+#[cfg(windows)]
+fn drive_space(path: &Path) -> Option<Drive> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let root: String = path.to_string_lossy().trim_start_matches(r"\\?\").chars().take(3).collect();
+    if !root.ends_with(":\\") {
+        return None;
+    }
+    let wide: Vec<u16> = std::ffi::OsStr::new(&root).encode_wide().chain(std::iter::once(0)).collect();
+    let (mut free, mut total) = (0u64, 0u64);
+    // SAFETY: `wide` is NUL-terminated; the out pointers are valid u64s.
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, std::ptr::null_mut()) };
+    (ok != 0).then(|| Drive { root: root.to_ascii_uppercase(), free_bytes: free, total_bytes: total })
+}
+
+#[cfg(not(windows))]
+fn drive_space(_path: &Path) -> Option<Drive> {
+    None
+}
+
+/// An installed engine's backend, whether or not it's running.
+async fn installed(kind: EngineKind) -> Option<engine::Backend> {
+    let detection = engine::detect(kind).await;
+    if matches!(detection.state, EngineState::Missing { .. }) {
+        return None;
+    }
+    detection.backend()
+}
+
+async fn quayside_place(config_dir: &Path) -> Place {
+    let folders: Vec<PathBuf> = places::current(places::folder().as_deref()).into_iter().map(|(_, p)| p).collect();
+    let size = tokio::task::spawn_blocking(move || folders.iter().map(|f| dir_size(f)).sum::<u64>()).await.unwrap_or(0);
+    Place {
+        engine: None,
+        label: "Quayside".into(),
+        detail: "Build history, scanners, the AI runtime, downloads and the image layer cache".into(),
+        path: Some(places::folder().unwrap_or_else(|| config_dir.to_path_buf()).display().to_string()),
+        size_bytes: Some(size),
+        support: Support::Available,
+        custom: places::folder().is_some(),
+    }
+}
+
+pub async fn overview(config_dir: &Path, cache_dir: &Path) -> StorageOverview {
+    let mut places = vec![quayside_place(config_dir).await];
+    for kind in EngineKind::ALL {
+        let Some(backend) = installed(kind).await else { continue };
+        let at = backend.data_location().await;
+        places.push(Place {
+            engine: Some(kind),
+            label: kind.display_name().into(),
+            detail: at.detail,
+            path: at.path.map(|p| p.display().to_string()),
+            size_bytes: at.size_bytes,
+            support: at.support,
+            custom: at.custom,
+        });
+    }
+    let mut drives: Vec<Drive> = Vec::new();
+    for path in places.iter().filter_map(|p| p.path.as_deref()).map(PathBuf::from).chain([cache_dir.to_path_buf()]) {
+        if let Some(d) = drive_space(&path)
+            && !drives.iter().any(|x| x.root == d.root)
+        {
+            drives.push(d);
+        }
+    }
+    drives.sort_by(|a, b| a.root.cmp(&b.root));
+    StorageOverview { places, drives }
+}
+
+/// A folder to move into: absolute, and an existing folder or one that can be made.
+fn destination(to: &str) -> EngineResult<PathBuf> {
+    let path = PathBuf::from(cli::operand(to, "folder")?);
+    if !path.is_absolute() {
+        return Err(EngineError::InvalidInput("Choose a folder on a drive, like D:\\Containers.".into()));
+    }
+    std::fs::create_dir_all(&path).map_err(|e| EngineError::Io(format!("Couldn't use {}: {e}", path.display())))?;
+    Ok(path)
+}
+
+async fn move_quayside(to: Option<PathBuf>, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let from = places::current(places::folder().as_deref());
+    let next = places::current(to.as_deref());
+    for ((name, old), (_, new)) in from.iter().zip(next.iter()) {
+        if old == new || !old.exists() {
+            continue;
+        }
+        log(format!("Copying {name}…"));
+        copy_folder(old.clone(), new.clone(), log).await?;
+    }
+    places::set(to).map_err(|e| EngineError::Io(e.to_string()))?;
+    for ((_, old), (_, new)) in from.iter().zip(next.iter()) {
+        if old != new && old.exists() && std::fs::remove_dir_all(old).is_err() {
+            log(format!("Some files in {} are in use and stay there; remove them later.", old.display()));
+        }
+    }
+    Ok(())
+}
+
+pub async fn move_place(state: &AppState, engine: Option<EngineKind>, to: Option<&str>, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let to = to.map(destination).transpose()?;
+    let Some(kind) = engine else { return move_quayside(to, log).await };
+    let to = to.ok_or_else(|| EngineError::InvalidInput("Choose a folder to move to.".into()))?;
+    let backend = installed(kind).await.ok_or_else(|| EngineError::Unsupported(format!("{} isn't installed.", kind.display_name())))?;
+    backend.move_data(&to, log).await?;
+    // Moving stops the engine, so the active one is held up again.
+    if state.active().is_some_and(|a| a.kind == kind) {
+        backend.keep_alive();
+    }
+    Ok(())
+}
+
+/// Where data lives, how big it is and how much room each drive has.
+#[tauri::command]
+pub async fn storage_overview(app: tauri::AppHandle) -> EngineResult<StorageOverview> {
+    let config = app.path().app_config_dir().map_err(|e| EngineError::Io(e.to_string()))?;
+    let cache = app.path().app_cache_dir().map_err(|e| EngineError::Io(e.to_string()))?;
+    Ok(overview(&config, &cache).await)
+}
+
+/// Moves Quayside's data (no `engine`) or an engine's data to `to`. `None` puts Quayside's back in
+/// its app folders. Engines stop while they move. Only ever run from an explicit user action.
+#[tauri::command]
+pub async fn storage_move(state: State<'_, AppState>, engine: Option<EngineKind>, to: Option<String>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    if engine.is_none() && state.running_jobs() > 0 {
+        return Err(EngineError::InvalidInput("Wait for running jobs to finish before moving Quayside's data.".into()));
+    }
+    let token: CancellationToken = state.start_job(&job_id)?;
+    let mut log = |line: String| drop(on_output.send(line));
+    let result = tokio::select! {
+        r = move_place(&state, engine, to.as_deref(), &mut log) => r,
+        () = token.cancelled() => Err(EngineError::Cancelled),
+    };
+    state.finish_job(&job_id);
+    result
+}

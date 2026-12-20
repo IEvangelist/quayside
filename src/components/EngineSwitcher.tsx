@@ -73,7 +73,9 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
         primary: true,
         pending,
         run: run(() =>
-          select(info.kind).catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.message }, "failure")),
+          select(info.kind).catch((e: { message: string; detail?: string | null }) =>
+            notify({ tone: "danger", title: `Couldn't switch to ${info.displayName}`, description: e.detail ?? e.message }, "failure"),
+          ),
         ),
       };
     case "stopped":

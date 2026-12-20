@@ -123,6 +123,8 @@ pub struct ConnectionChange {
     pub generation: u64,
     pub connected: bool,
     pub reason: Option<String>,
+    /// The error's code (`sessionStuck`, `timeout`, ...), so the UI can offer the right fix.
+    pub code: Option<&'static str>,
 }
 
 /// Follows the engine's event stream for one generation, reconnecting with capped backoff.
@@ -134,7 +136,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
             let args = backend.args_events();
             let result = stream_lines(&backend.exe, &args, cancel.clone(), |signal| match signal {
                 Signal::Started => {
-                    let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: true, reason: None });
+                    let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: true, reason: None, code: None });
                 }
                 Signal::Line { stderr: false, text } => {
                     if let Some(event) = backend.parse_event(&text, generation) {
@@ -149,11 +151,11 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
             if cancel.is_cancelled() {
                 return;
             }
-            let reason = match result {
-                Err(e) => e.to_string(),
-                Ok(()) => "The engine closed its event stream.".to_string(),
+            let (reason, code) = match result {
+                Err(e) => (e.to_string(), Some(e.code())),
+                Ok(()) => ("The engine closed its event stream.".to_string(), None),
             };
-            let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: false, reason: Some(reason) });
+            let _ = app.emit(EVENT_CONNECTION, ConnectionChange { engine: backend.kind, generation, connected: false, reason: Some(reason), code });
             if started.elapsed() > Duration::from_secs(30) {
                 backoff = 1;
             }

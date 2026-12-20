@@ -212,7 +212,7 @@ async fn podman(data_dir: &Path, detection: &Detection, action: InstallAction, v
     }
     log("Checksum verified".into());
 
-    let dir = data_dir.join("downloads");
+    let dir = crate::places::under(data_dir, "downloads");
     std::fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
     let file = dir.join(&asset.name);
     std::fs::write(&file, &bytes).map_err(|e| EngineError::Io(e.to_string()))?;

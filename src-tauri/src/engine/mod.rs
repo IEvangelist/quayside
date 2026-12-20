@@ -14,6 +14,7 @@ pub mod parse;
 mod podman;
 pub mod registry;
 pub mod resources;
+pub mod location;
 pub mod versions;
 pub mod volumes;
 pub mod wsl;

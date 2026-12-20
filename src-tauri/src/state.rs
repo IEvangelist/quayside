@@ -42,11 +42,33 @@ pub struct AppState {
     jobs: Mutex<HashMap<String, CancellationToken>>,
     events: Mutex<Option<CancellationToken>>,
     settings_path: PathBuf,
+    /// Engines that detection calls ready but that failed when Quayside tried to use them, with the
+    /// engine's error. Checked again only when asked.
+    failed: Mutex<HashMap<EngineKind, String>>,
 }
 
 impl AppState {
     pub fn new(settings_path: PathBuf) -> Self {
-        Self { active: RwLock::new(None), generation: AtomicU64::new(0), jobs: Mutex::new(HashMap::new()), events: Mutex::new(None), settings_path }
+        Self {
+            active: RwLock::new(None),
+            generation: AtomicU64::new(0),
+            jobs: Mutex::new(HashMap::new()),
+            events: Mutex::new(None),
+            settings_path,
+            failed: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn failure(&self, kind: EngineKind) -> Option<String> {
+        self.failed.lock_safe().get(&kind).cloned()
+    }
+
+    pub fn set_failure(&self, kind: EngineKind, reason: Option<String>) {
+        let mut failed = self.failed.lock_safe();
+        match reason {
+            Some(r) => failed.insert(kind, r),
+            None => failed.remove(&kind),
+        };
     }
 
     pub fn active(&self) -> Option<ActiveEngine> {
@@ -125,6 +147,10 @@ impl AppState {
 
     pub fn job_running(&self, id: &str) -> bool {
         self.jobs.lock_safe().contains_key(id)
+    }
+
+    pub fn running_jobs(&self) -> usize {
+        self.jobs.lock_safe().len()
     }
 
     pub fn cancel_job(&self, id: &str) -> bool {

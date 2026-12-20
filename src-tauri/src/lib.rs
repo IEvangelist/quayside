@@ -16,11 +16,14 @@ mod live;
 mod locks;
 pub mod mcp;
 mod netdiag;
+mod migrate;
 mod mounts;
 mod persist;
+mod places;
 mod preflight;
 mod pty;
 mod state;
+mod storage;
 mod streams;
 mod telemetry;
 mod terminal;
@@ -71,6 +74,7 @@ pub fn run() {
         .setup(|app| {
             telemetry::init(app.path().app_log_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
+            places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -90,6 +94,10 @@ pub fn run() {
             commands::engine_prepare,
             commands::engines_versions,
             commands::engine_install,
+            migrate::move_plan,
+            migrate::move_run,
+            storage::storage_overview,
+            storage::storage_move,
             commands::containers_list,
             commands::images_list,
             commands::volumes_list,

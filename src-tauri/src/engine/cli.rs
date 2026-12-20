@@ -25,6 +25,10 @@ const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 pub fn command(exe: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // wsl.exe writes UTF-16 unless asked for UTF-8.
+    if exe.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("wsl")) {
+        cmd.env("WSL_UTF8", "1");
+    }
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
@@ -175,6 +179,9 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
     fn meaningful(text: &str) -> Vec<&str> {
         text.lines().map(str::trim).filter(|l| !l.is_empty()).filter(|l| !is_noise(l)).collect()
     }
+    if wsl_error_code(stderr) == Some("ERROR_INVALID_STATE") {
+        return EngineError::SessionStuck;
+    }
     let mut lines = meaningful(stderr);
     if lines.is_empty() {
         lines = meaningful(stdout);
@@ -188,6 +195,11 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
     EngineError::Command { message: capitalize(&message), detail }
 }
 
+/// The code WSL prints on its own `Error code: <code>` line.
+pub fn wsl_error_code(text: &str) -> Option<&str> {
+    text.lines().find_map(|l| l.trim().strip_prefix("Error code:")).map(str::trim).filter(|c| !c.is_empty())
+}
+
 /// Banners, warnings and footers that engines print around the actual error.
 fn is_noise(line: &str) -> bool {
     let lower = line.to_lowercase();
@@ -199,14 +211,8 @@ fn is_noise(line: &str) -> bool {
         || lower.contains("does not support swap limit")
 }
 
-/// The message WSL gives when its container session is wedged; a restart clears it.
-pub const STUCK_SESSION: &str = "The engine's session is stuck. Restarting the engine usually fixes it.";
-
 /// Runtime errors arrive as a chain of `layer: layer: cause`; people need the cause.
 fn plain_error(line: &str) -> String {
-    if line.contains("not in the correct state to perform the requested operation") || line.contains("ERROR_INVALID_STATE") {
-        return STUCK_SESSION.to_string();
-    }
     if let Some(rest) = line.split("exec: \"").nth(1) && let Some((command, tail)) = rest.split_once('"') {
         if tail.contains("not found") {
             return format!("The command \"{command}\" wasn't found in the image.");
@@ -293,9 +299,12 @@ mod tests {
     }
 
     #[test]
-    fn a_stuck_wsl_session_reads_as_plain_language() {
+    fn a_stuck_wsl_session_is_told_by_its_error_code() {
         let stderr = "The group or resource is not in the correct state to perform the requested operation. \nError code: ERROR_INVALID_STATE\nIf this error was unexpected, please consider searching for existing issues";
-        assert_eq!(command_error(stderr, "").to_string(), STUCK_SESSION);
+        assert!(matches!(command_error(stderr, ""), EngineError::SessionStuck));
+        let other = "A fatal error was returned by plugin 'DefenderforEndpointPlug-in'\nError code: E_UNEXPECTED";
+        assert_eq!(wsl_error_code(other), Some("E_UNEXPECTED"));
+        assert!(matches!(command_error(other, ""), EngineError::Command { .. }), "other WSL errors pass through as the engine said them");
     }
 
     #[test]

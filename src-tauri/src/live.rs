@@ -203,7 +203,55 @@ on_every_engine!(
     prune,
     compose_app,
     versions,
+    data_moves_and_comes_back,
 );
+
+/// Moves the engine's data into `QUAYSIDE_LIVE_MOVE_TO` and back where it was, the way Storage's
+/// Move… does, and checks the engine answers with the same containers each time. Moving copies the
+/// engine's whole disk, so it runs only when that folder is given.
+async fn data_moves_and_comes_back(b: Backend) {
+    let Some(to) = std::env::var_os("QUAYSIDE_LIVE_MOVE_TO").map(PathBuf::from) else {
+        eprintln!("skipped: set QUAYSIDE_LIVE_MOVE_TO to a folder on another drive to move engine data");
+        return;
+    };
+    let before = b.data_location().await;
+    eprintln!("{before:?}");
+    assert_eq!(before.support, engine::model::Support::Available, "{before:?}");
+    let home = before.path.clone().expect("where the data is");
+    let names = |list: Vec<engine::model::Container>| {
+        let mut n: Vec<String> = list.into_iter().map(|c| c.name).collect();
+        n.sort();
+        n
+    };
+    let containers = names(b.containers().await.unwrap());
+    let mut log = |line: String| eprintln!("{line}");
+
+    let to = to.join(format!("{:?}-{}", b.kind, std::process::id()).to_lowercase());
+    b.move_data(&to, &mut log).await.unwrap();
+    let moved = b.data_location().await;
+    assert!(moved.path.as_deref().is_some_and(|p| p.starts_with(&to)), "{moved:?}");
+    assert_eq!(names(b.containers().await.unwrap()), containers, "the same containers, from the new folder");
+
+    match b.kind {
+        EngineKind::Wslc => b.move_data(home.parent().and_then(Path::parent).unwrap(), &mut log).await.unwrap(),
+        _ => {
+            let distro = b.distro().await.unwrap();
+            if b.kind == EngineKind::Podman {
+                let _ = b.run(args(&["machine", "stop", &distro]), engine::ACTION_TIMEOUT).await;
+            }
+            let wsl = engine::cli::find_executable("wsl", &[]).unwrap();
+            engine::wsl::release(&wsl, &distro).await;
+            let _ = std::fs::remove_dir(&home);
+            engine::location::move_distro(&distro, &home, &mut log).await.unwrap();
+            if b.kind == EngineKind::Podman {
+                b.run(args(&["machine", "start", &distro]), engine::ACTION_TIMEOUT).await.unwrap();
+            }
+        }
+    }
+    assert_eq!(b.data_location().await.path.as_deref(), Some(home.as_path()), "back where it was");
+    assert_eq!(names(b.containers().await.unwrap()), containers);
+    let _ = std::fs::remove_dir_all(&to);
+}
 
 /// Installed and released versions, read the same way Settings reads them.
 async fn versions(b: Backend) {
@@ -254,6 +302,90 @@ async fn podman_update_job() {
     let after = engine::versions::installed(&engine::detect(EngineKind::Podman).await).await;
     assert_eq!(after.0.as_deref(), Some(target.as_str()), "the CLI is at the version offered");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Moves the storefront app (with a row in its database), a standalone container built on a
+/// local-only image, and its volume from one engine to another, then checks they arrived.
+async fn move_between(from: EngineKind, to: EngineKind) {
+    let (Some(src), Some(dst)) = (backend(from).await, backend(to).await) else { return };
+    let project = compose::load(&fixture("storefront/compose.yaml")).unwrap();
+    let token = CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let (name, volume, image) = ("quayside-live-move", "quayside-live-move-data", "quayside-live/moved:1");
+    for b in [&src, &dst] {
+        let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
+        clear(b, name).await;
+        let _ = b.remove(ObjectType::Volume, volume, true).await;
+        let _ = b.remove(ObjectType::Image, image, true).await;
+    }
+
+    crate::apps::up(&src, &project, false, &token, &mut log).await.unwrap();
+    wait_for("db healthy", Duration::from_secs(90), || async { container(&src, "storefront-db-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
+    run(&src, &["exec", "storefront-db-1", "psql", "-U", "shop", "-d", "shop", "-c", "create table moved(x int); insert into moved values (42);"]).await;
+    ensure_image(&src, ALPINE).await;
+    src.tag_image(ALPINE, image).await.unwrap();
+    src.create_volume(volume).await.unwrap();
+    let host_port = port(&src, 18500);
+    src.run_container(&RunSpec {
+        volumes: vec![engine::VolumeSpec { source: volume.into(), target: "/data".into(), read_only: false }],
+        env: vec![engine::EnvVar { key: "MODE".into(), value: "moved".into() }],
+        ports: vec![engine::PortSpec { host_ip: None, host_port: Some(host_port), container_port: 80, protocol: "tcp".into() }],
+        restart: Some("unless-stopped".into()),
+        ..spec(name, image, "sleep 600")
+    })
+    .await
+    .unwrap();
+    run(&src, &["exec", name, "sh", "-c", "echo kept > /data/file"]).await;
+
+    let request = crate::migrate::MoveRequest { source: from, target: to, apps: vec!["storefront".into()], containers: vec![name.into()], volumes: vec![], images: vec![] };
+    let started = Instant::now();
+    let report = crate::migrate::run(&request, None, &token, &|p| {
+        if let Some(line) = &p.line {
+            eprintln!("  {line}");
+        }
+    })
+    .await
+    .unwrap();
+    eprintln!("moved in {:?}: {:#?}", started.elapsed(), report.items);
+    assert!(report.items.iter().all(|i| i.status == crate::migrate::ItemStatus::Done), "{:#?}", report.items);
+    assert!(report.items.iter().any(|i| i.name == volume) && report.items.iter().any(|i| i.name == "storefront_db-data"), "volumes came along");
+
+    wait_for("api healthy on the target", Duration::from_secs(90), || async { container(&dst, "storefront-api-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
+    wait_for("db healthy on the target", Duration::from_secs(90), || async { container(&dst, "storefront-db-1").await.is_some_and(|c| c.health == Some(Health::Healthy)) }).await;
+    assert_eq!(run(&dst, &["exec", "storefront-db-1", "psql", "-U", "shop", "-d", "shop", "-tAc", "select x from moved"]).await.trim(), "42", "the database's data moved");
+    let (status, body) = http_get("http://localhost:18088/api/health", Duration::from_secs(30)).await;
+    assert_eq!((status, body.trim()), (200, r#"{"ok":true}"#));
+
+    let moved = container(&dst, name).await.expect("the container moved");
+    assert_eq!(moved.state, ContainerState::Running);
+    assert_eq!(moved.ports.first().and_then(|p| p.host_port), Some(host_port));
+    assert_eq!(run(&dst, &["exec", name, "cat", "/data/file"]).await.trim(), "kept");
+    assert_eq!(run(&dst, &["exec", name, "printenv", "MODE"]).await.trim(), "moved");
+    let inspect = dst.inspect(ObjectType::Container, name).await.unwrap();
+    assert_eq!(inspect.pointer("/HostConfig/RestartPolicy/Name").and_then(|v| v.as_str()), Some("unless-stopped"));
+    assert!(dst.inspect(ObjectType::Image, image).await.is_ok(), "the local-only image moved");
+
+    assert!(src.containers().await.unwrap().iter().filter(|c| c.compose_project.as_deref() == Some("storefront") || c.name == name).all(|c| c.state != ContainerState::Running), "the source is stopped, not removed");
+    assert!(container(&src, name).await.is_some());
+
+    for b in [&src, &dst] {
+        let _ = crate::apps::down(b, &project.name, Some(&project), true, &token, &mut log).await;
+        clear(b, name).await;
+        let _ = b.remove(ObjectType::Volume, volume, true).await;
+        let _ = b.remove(ObjectType::Image, image, true).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine and Podman"]
+async fn move_docker_to_podman() {
+    move_between(EngineKind::Docker, EngineKind::Podman).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs Docker Engine and Podman"]
+async fn move_podman_to_docker() {
+    move_between(EngineKind::Podman, EngineKind::Docker).await;
 }
 
 /// Docker Engine's WSL distro stays up while it's held, and goes idle once released.
