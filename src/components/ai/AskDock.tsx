@@ -8,6 +8,7 @@ import { closeAsk, useAsk } from "../../lib/ask";
 import { askContext, contextLabel, followUpText, starterQuestions } from "../../lib/askContext";
 import type { BuildRecord, Container, EngineKind } from "../../lib/api";
 import { useActiveKind } from "../../lib/engine";
+import { shortcutText } from "../../lib/platform";
 import { Button, IconButton } from "../ui";
 import { AssistPanel } from "./AssistPanel";
 
@@ -206,7 +207,7 @@ export function AskDock() {
         </h2>
         <span className="ask-dock-tools">
           {conversation && <IconButton size="sm" icon={MessageSquarePlus} label="New conversation" tooltip="New Conversation" onPress={newConversation} />}
-          <IconButton size="sm" icon={X} label="Close Ask Quayside" tooltip="Close (Ctrl+J)" onPress={closeAsk} />
+          <IconButton size="sm" icon={X} label="Close Ask Quayside" tooltip={`Close (${shortcutText("Ctrl+J")})`} onPress={closeAsk} />
         </span>
       </header>
       <div className="ask-dock-body">

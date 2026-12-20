@@ -58,10 +58,11 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     )?;
     *app.state::<Tray>().status.lock_safe() = Some(status);
 
+    // A menu bar extra opens its menu on click, as macOS expects; elsewhere a click opens Quayside.
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Quayside")
         .menu(&menu)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
             match id {
@@ -74,10 +75,18 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+                && !cfg!(target_os = "macos")
+            {
                 show_main(tray.app_handle());
             }
         });
+    // The menu bar wants a template image: macOS tints it for light, dark and highlighted bars.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.icon(tauri::include_image!("icons/tray-template.png")).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         builder = builder.icon(icon.clone());
     }

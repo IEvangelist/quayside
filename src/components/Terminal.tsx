@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ContainerState, type TerminalEvent } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { shortcutText } from "../lib/platform";
 import { Button, EmptyState, PlayIcon } from "./ui";
 
 type SessionState = { kind: "idle" } | { kind: "connecting" } | { kind: "open" } | { kind: "closed"; code: number | null } | { kind: "error"; message: string };
@@ -95,12 +96,12 @@ export function ContainerTerminal({
         toolbar.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
         return false;
       }
-      if (e.ctrlKey && e.shiftKey && e.code === "KeyC") {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyC") {
         const text = t.getSelection();
         if (text) void navigator.clipboard.writeText(text).catch(() => notifyRef.current({ tone: "danger", title: "Couldn't copy the selection" }, "info"));
         return false;
       }
-      if (e.ctrlKey && e.shiftKey && e.code === "KeyV") {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyV") {
         navigator.clipboard.readText().then(
           (text) => {
             if (text && sessionId.current) void api.terminalWrite(sessionId.current, text).catch(() => undefined);
@@ -257,7 +258,7 @@ export function ContainerTerminal({
       <div className="logs-foot" role="status">
         <span>{status}</span>
         <span className="toolbar-spacer" />
-        <span className="terminal-hint">Ctrl+Shift+C to copy · Ctrl+Shift+V to paste · F6 to leave the terminal</span>
+        <span className="terminal-hint">{`${shortcutText("Ctrl+Shift+C")} to copy · ${shortcutText("Ctrl+Shift+V")} to paste · F6 to leave the terminal`}</span>
       </div>
     </div>
   );

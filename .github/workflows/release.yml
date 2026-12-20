@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build signed installers and the
-# updater manifest. See docs/releasing.md.
+# Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build installers for Windows,
+# macOS and Linux and the updater manifest. See docs/releasing.md.
 on:
   push:
     tags: ["v*"]
@@ -44,8 +44,18 @@ jobs:
       matrix:
         include:
           - target: x86_64-pc-windows-msvc
+            os: windows-latest
           - target: aarch64-pc-windows-msvc
-    runs-on: windows-latest
+            os: windows-latest
+          # One universal app for Apple silicon and Intel. Unsigned and not notarized until the
+          # project has an Apple Developer ID (docs/releasing.md, "macOS").
+          - target: universal-apple-darwin
+            os: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          # The oldest supported Ubuntu, so the AppImage and packages run on older glibc too.
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: write
       # SignPath fetches the unsigned installers and checks the job with this workflow's token.
@@ -62,7 +72,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust-targets || matrix.target }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npm test
       - name: Release notes from CHANGELOG.md
@@ -113,7 +128,7 @@ jobs:
       # draft and latest.json before the release goes public.
       - name: Collect the installers for signing
         id: unsigned
-        if: vars.SIGNPATH_ENABLED == 'true'
+        if: vars.SIGNPATH_ENABLED == 'true' && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ matrix.target }}
@@ -122,7 +137,7 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/msi/Quayside_${{ needs.check.outputs.version }}_*.msi
           if-no-files-found: error
       - name: Sign the installers
-        if: vars.SIGNPATH_ENABLED == 'true'
+        if: vars.SIGNPATH_ENABLED == 'true' && runner.os == 'Windows'
         uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -137,7 +152,7 @@ jobs:
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed
       - name: Re-sign the signed installers for the updater
-        if: vars.SIGNPATH_ENABLED == 'true'
+        if: vars.SIGNPATH_ENABLED == 'true' && runner.os == 'Windows'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -152,7 +167,7 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Hand the signed installers to publish
-        if: vars.SIGNPATH_ENABLED == 'true'
+        if: vars.SIGNPATH_ENABLED == 'true' && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-${{ matrix.target }}
@@ -239,6 +254,7 @@ jobs:
           merge-multiple: true
       # latest.json points each platform at an installer's asset API URL, and replacing an asset gives
       # it a new one, so note which file each entry points at before swapping in the signed installers.
+      # Only the Windows installers go through SignPath; the macOS and Linux entries stay as built.
       - name: Swap in the signed installers
         if: vars.SIGNPATH_ENABLED == 'true'
         run: |
@@ -255,10 +271,13 @@ jobs:
           jq --slurpfile before before.json --slurpfile after after.json --slurpfile sigs signatures.json '
             .platforms |= with_entries(
               ($before[0][.value.url] // error("latest.json points at an unknown asset: \(.value.url)")) as $name
-              | .value.signature = ($sigs[0][$name] // error("no new signature for \($name)"))
-              | if .value.url | test("/releases/assets/")
-                then .value.url = ($after[0][$name] // error("\($name) is missing from the release"))
-                else . end
+              | if ($name | test("\\.(exe|msi)$") | not) then .
+                else
+                  .value.signature = ($sigs[0][$name] // error("no new signature for \($name)"))
+                  | if .value.url | test("/releases/assets/")
+                    then .value.url = ($after[0][$name] // error("\($name) is missing from the release"))
+                    else . end
+                end
             )' unsigned/latest.json > latest.json
           gh release upload "$GITHUB_REF_NAME" latest.json --clobber
       - name: Publish the release

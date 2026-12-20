@@ -862,7 +862,7 @@ async fn save_load_import(b: Backend) {
     clear(&b, name).await;
     run(&b, &["create", "--name", name, ALPINE, "true"]).await;
     let rootfs = dir.join("rootfs.tar");
-    let out = if b.prefix.is_empty() { rootfs.display().to_string() } else { engine::wsl_path(&rootfs.display().to_string()) };
+    let out = if !b.in_wsl() { rootfs.display().to_string() } else { engine::wsl_path(&rootfs.display().to_string()) };
     run(&b, &["export", "--output", &out, name]).await;
     clear(&b, name).await;
     let reference = "quayside-live/imported:1";

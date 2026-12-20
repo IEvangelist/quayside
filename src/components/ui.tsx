@@ -1,6 +1,7 @@
 import { Play, Search, Square, X, type LucideIcon, type LucideProps } from "lucide-react";
 import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { registerMenu } from "../lib/contextMenu";
+import { shortcutKeys, shortcutText } from "../lib/platform";
 import {
   Button as AriaButton,
   Dialog,
@@ -116,7 +117,7 @@ export function ActionMenu({
             <MenuItem key={action.id} id={action.id} className="menu-item" data-danger={action.danger || undefined} textValue={action.label}>
               {action.icon && <action.icon size={16} aria-hidden="true" />}
               <span className="menu-item-label">{action.label}</span>
-              {action.hint && <span className="menu-item-hint">{action.hint}</span>}
+              {action.hint && <span className="menu-item-hint">{shortcutText(action.hint)}</span>}
             </MenuItem>,
           ])}
         </Menu>
@@ -364,7 +365,7 @@ export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor
 export function Kbd({ keys }: { keys: string[] }) {
   return (
     <span>
-      {keys.map((k) => (
+      {shortcutKeys(keys).map((k) => (
         <kbd key={k} className="kbd">
           {k}
         </kbd>

@@ -254,13 +254,18 @@ pub use self::unix::*;
 mod unix {
     use std::{
         io,
-        os::unix::fs::{DirBuilderExt, PermissionsExt},
-        path::PathBuf,
+        os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
+        path::{Path, PathBuf},
     };
 
     use tokio::net::{UnixListener, UnixStream};
 
     pub type ServerStream = UnixStream;
+
+    fn uid() -> u32 {
+        // SAFETY: getuid has no preconditions and can't fail.
+        unsafe { libc::getuid() }
+    }
 
     /// A private folder for the socket: the user's runtime folder where there is one.
     fn dir() -> PathBuf {
@@ -268,7 +273,7 @@ mod unix {
             .or_else(|| std::env::var_os("TMPDIR"))
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
-        base.join(format!("quayside-{}", std::env::var("USER").unwrap_or_default()))
+        base.join(format!("quayside-{}", uid()))
     }
 
     fn socket() -> PathBuf {
@@ -279,6 +284,35 @@ mod unix {
         Ok(socket().display().to_string())
     }
 
+    fn denied(message: String) -> io::Error {
+        io::Error::new(io::ErrorKind::PermissionDenied, message)
+    }
+
+    /// The socket's folder has to be this user's and closed to everyone else: in a shared folder
+    /// such as `/tmp`, another account could have made it first to stand in for Quayside. The app
+    /// creates it (or closes up one of its own); `quayside mcp` only checks.
+    fn private_dir(dir: &Path, create: bool) -> io::Result<()> {
+        if create {
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        }
+        let meta = std::fs::symlink_metadata(dir)?;
+        if !meta.is_dir() || meta.uid() != uid() {
+            return Err(denied(format!("{} doesn't belong to you.", dir.display())));
+        }
+        if meta.mode() & 0o077 != 0 {
+            if !create {
+                return Err(denied(format!("{} is open to other users.", dir.display())));
+            }
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+
+    /// Whether the other end of a connection runs as this user.
+    fn same_user(stream: &UnixStream) -> bool {
+        stream.peer_cred().is_ok_and(|peer| peer.uid() == uid())
+    }
+
     pub struct Listener {
         inner: UnixListener,
         path: PathBuf,
@@ -286,10 +320,12 @@ mod unix {
 
     impl Listener {
         pub async fn bind() -> io::Result<Self> {
-            let dir = dir();
-            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
-            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-            let path = socket();
+            Self::bind_named(&address()?).await
+        }
+
+        pub async fn bind_named(path: &str) -> io::Result<Self> {
+            let path = PathBuf::from(path);
+            private_dir(path.parent().ok_or_else(|| io::Error::other("The socket needs a folder."))?, true)?;
             if UnixStream::connect(&path).await.is_ok() {
                 return Err(io::Error::new(io::ErrorKind::AddrInUse, "Another Quayside is already listening."));
             }
@@ -299,8 +335,16 @@ mod unix {
             Ok(Self { inner, path })
         }
 
+        /// The next client, or `None` when one connected but was turned away.
         pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
-            Ok(self.inner.accept().await.ok().map(|(stream, _)| stream))
+            let Ok((stream, _)) = self.inner.accept().await else { return Ok(None) };
+            // The folder and the socket's mode already keep other users out; this turns away
+            // anything that's positively someone else, such as root's processes.
+            if !same_user(&stream) {
+                crate::telemetry::warn("MCP · connect", self.path.display().to_string(), "Turned away a client running as a different user.");
+                return Ok(None);
+            }
+            Ok(Some(stream))
         }
     }
 
@@ -310,11 +354,36 @@ mod unix {
         }
     }
 
+    /// The `quayside mcp` end. Checks that the socket really belongs to this user's Quayside.
     pub async fn connect() -> io::Result<UnixStream> {
-        UnixStream::connect(socket()).await
+        connect_named(&address()?).await
+    }
+
+    pub async fn connect_named(path: &str) -> io::Result<UnixStream> {
+        let path = Path::new(path);
+        if let Some(dir) = path.parent() {
+            private_dir(dir, false)?;
+        }
+        let stream = UnixStream::connect(path).await?;
+        if !same_user(&stream) {
+            return Err(denied("The socket doesn't belong to Quayside running as you.".into()));
+        }
+        Ok(stream)
     }
 }
 
+/// A channel of its own for one test, so tests never meet the app's.
+#[cfg(test)]
+pub fn test_address(tag: &str) -> String {
+    #[cfg(windows)]
+    {
+        pipe_name(&format!("{}-{tag}-{}", current_user_sid().unwrap(), std::process::id()), true).replace("-debug-", "-test-")
+    }
+    #[cfg(unix)]
+    {
+        std::env::temp_dir().join(format!("quayside-test-{}", std::process::id())).join(format!("{tag}.sock")).display().to_string()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +426,32 @@ mod tests {
         let (client, accepted) = tokio::join!(connect_named(&name), first.accept());
         assert!(client.is_ok(), "the user's own client connects: {:?}", client.err());
         assert!(accepted.unwrap().is_some(), "and the server accepts it");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_socket_is_private_and_serves_its_own_user() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let path = std::env::temp_dir().join(format!("quayside-pipe-test-{}", std::process::id())).join("mcp.sock").display().to_string();
+        let dir = std::path::Path::new(&path).parent().unwrap().to_path_buf();
+        let mut listener = Listener::bind_named(&path).await.unwrap();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(std::path::Path::new(&path)), 0o600, "only the user can open the socket");
+        assert_eq!(mode(&dir), 0o700, "in a folder only the user can enter");
+        assert!(matches!(Listener::bind_named(&path).await, Err(e) if e.kind() == std::io::ErrorKind::AddrInUse), "a second server can't take it");
+        let (client, accepted) = tokio::join!(connect_named(&path), listener.accept());
+        assert!(client.is_ok(), "the user's own client connects: {:?}", client.err());
+        assert!(accepted.unwrap().is_some(), "and the server accepts it");
+        drop(listener);
+        assert!(!std::path::Path::new(&path).exists(), "the socket goes with the server");
+
+        // A folder others can enter isn't trusted by the client, and the server closes it up.
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(connect_named(&path).await, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied));
+        let listener = Listener::bind_named(&path).await.unwrap();
+        assert_eq!(mode(&dir), 0o700);
+        drop(listener);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

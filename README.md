@@ -97,12 +97,12 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 | Engine | Windows | macOS | Linux |
 |---|---|---|---|
 | WSL Containers | ✅ Verified (3.1.0) | n/a | n/a |
-| Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Planned | Planned |
-| Podman | ✅ Verified (5.8.11, rootful machine) | Planned | Planned |
+| Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Preview: Docker contexts (Colima, OrbStack, Lima, remote) | Preview: dockerd, rootful or rootless |
+| Podman | ✅ Verified (5.8.11, rootful machine) | Preview: Podman machine | Preview: rootless Podman, no machine |
 
-Quayside can install and update each engine from Settings › Engines, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
+Quayside can install and update each engine from Settings › Engines on Windows, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
-Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux ports share the same UI.
+Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux builds share the same UI. Those builds are previews: the Linux one builds and passes the unit tests on Linux, the macOS one is built and tested only in CI, and neither has been checked end to end against a live engine yet.
 
 ## Install
 
@@ -110,6 +110,8 @@ Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https
 
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
+
+Previews for macOS (`Quayside_x.y.z_universal.dmg`, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
 
 ## Build from source
 

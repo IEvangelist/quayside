@@ -6,11 +6,13 @@
 /// never act on another app.
 #[tauri::command]
 pub fn window_snap_layouts(window: tauri::WebviewWindow) {
-    if !window.is_focused().unwrap_or(false) {
-        return;
-    }
+    #[cfg(not(windows))]
+    let _ = window;
     #[cfg(windows)]
     {
+        if !window.is_focused().unwrap_or(false) {
+            return;
+        }
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_LWIN};
         const VK_Z: u16 = b'Z' as u16;
         let key = |vk: u16, flags: u32| INPUT {

@@ -37,6 +37,11 @@ pub struct DataLocation {
 
 /// Whether Quayside can move this engine's data, from how it's reached.
 pub fn location_support(kind: EngineKind, prefix: &[String]) -> Support {
+    if !cfg!(windows) {
+        return Support::Unsupported {
+            reason: format!("Quayside moves engine data on Windows only for now. Move {}'s storage with its own settings.", kind.display_name()),
+        };
+    }
     match kind {
         EngineKind::Docker if wsl::distro_of(prefix).is_none() => Support::Unsupported {
             reason: "This Docker Engine runs outside a WSL distro Quayside manages, such as Docker Desktop's. Set its disk location where it's hosted.".into(),
@@ -307,6 +312,7 @@ mod tests {
         assert!(parse_distros("").is_empty());
     }
 
+    #[cfg(windows)]
     #[test]
     fn every_engine_can_move_its_data_unless_its_host_keeps_it() {
         let in_wsl: Vec<String> = ["-d", "Ubuntu", "--exec", "docker"].iter().map(|s| s.to_string()).collect();

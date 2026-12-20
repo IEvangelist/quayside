@@ -11,6 +11,9 @@ pub enum EngineKind {
 impl EngineKind {
     pub const ALL: [EngineKind; 3] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman];
 
+    /// The engines this OS can run: WSL Containers is Windows only.
+    pub const HERE: &[EngineKind] = if cfg!(windows) { &Self::ALL } else { &[EngineKind::Docker, EngineKind::Podman] };
+
     pub fn display_name(self) -> &'static str {
         match self {
             EngineKind::Wslc => "WSL Containers",

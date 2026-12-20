@@ -21,8 +21,7 @@ pub struct Bootstrap {
 }
 
 async fn detect_all() -> Vec<engine::Detection> {
-    let (wslc, docker, podman) = tokio::join!(engine::detect(EngineKind::Wslc), engine::detect(EngineKind::Docker), engine::detect(EngineKind::Podman));
-    vec![wslc, docker, podman]
+    engine::detect_here().await
 }
 
 /// Whether a ready engine runs commands. An engine can answer `version` and `info` while every
@@ -158,13 +157,14 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
 #[tauri::command]
 pub async fn engines_versions(state: State<'_, AppState>, refresh: bool) -> EngineResult<Vec<engine::versions::EngineVersions>> {
     let data_dir = state.data_dir();
-    let d = detect_all().await;
-    let (a, b, c) = tokio::join!(
-        engine::versions::versions(&data_dir, &d[0], refresh),
-        engine::versions::versions(&data_dir, &d[1], refresh),
-        engine::versions::versions(&data_dir, &d[2], refresh)
-    );
-    Ok(vec![a, b, c])
+    let mut checks = tokio::task::JoinSet::new();
+    for (i, detection) in detect_all().await.into_iter().enumerate() {
+        let data_dir = data_dir.clone();
+        checks.spawn(async move { (i, engine::versions::versions(&data_dir, &detection, refresh).await) });
+    }
+    let mut versions = checks.join_all().await;
+    versions.sort_by_key(|(i, _)| *i);
+    Ok(versions.into_iter().map(|(_, v)| v).collect())
 }
 
 /// Installs or updates an engine. Only ever invoked from an explicit user action.
@@ -442,8 +442,8 @@ pub async fn container_recreate(
 pub async fn registries_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<engine::registry::Registry>> {
     let backend = state.backend_for(engine)?;
     let mut list: Vec<_> = engine::registry::load(&state.data_dir()).into_iter().filter(|r| r.engine == engine).collect();
-    if engine == EngineKind::Docker && backend.prefix.is_empty() {
-        let config = std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join(".docker").join("config.json"));
+    if engine == EngineKind::Docker && !backend.in_wsl() {
+        let config = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| std::path::PathBuf::from(h).join(".docker").join("config.json"));
         if let Some(text) = config.and_then(|p| std::fs::read_to_string(p).ok()) {
             for server in engine::registry::docker_config_servers(&text) {
                 if !list.iter().any(|r| r.server == server) {
@@ -993,29 +993,62 @@ fn sweep(dir: &std::path::Path, max_age: std::time::Duration) {
     }
 }
 
-/// Formats whose default Windows handler only shows them. Anything else, including scripts, HTML,
-/// SVG, shortcuts and programs, could run code when opened, so it opens in Notepad instead.
+/// Formats whose default handler only shows them. Anything else, including scripts, HTML, SVG,
+/// shortcuts, desktop entries and programs, could run code when opened, so it opens as text.
 const VIEWABLE: &[&str] = &[
     "txt", "md", "markdown", "json", "jsonc", "yaml", "yml", "toml", "ini", "conf", "cfg", "env", "log", "xml", "csv", "tsv", "png", "jpg", "jpeg", "gif", "webp", "bmp",
     "ico", "pdf",
 ];
 
-/// The program to open a copied-out file with: `None` for the user's default, which is only used
-/// for formats that can't run anything.
-fn opener_for(path: &std::path::Path) -> Option<&'static str> {
-    let viewable = path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIEWABLE.contains(&e.to_ascii_lowercase().as_str()));
-    if viewable { None } else { Some("notepad.exe") }
+/// How a copied-out file opens.
+#[derive(Debug, PartialEq)]
+enum Opener {
+    /// The user's default app, only for formats that can't run anything.
+    Default,
+    /// A plain text editor: Notepad on Windows, TextEdit on macOS.
+    Editor(&'static str),
+    /// Linux has no one text editor, so the copy gets a `.txt` name and opens in the default one.
+    AsText,
 }
 
-/// Opens a file copied out of a container, volume or image without letting it run, and marks it as
-/// coming from the internet so Windows treats it with the same caution as a download.
+fn opener_for(path: &std::path::Path) -> Opener {
+    let viewable = path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIEWABLE.contains(&e.to_ascii_lowercase().as_str()));
+    if viewable {
+        Opener::Default
+    } else if cfg!(windows) {
+        Opener::Editor("notepad.exe")
+    } else if cfg!(target_os = "macos") {
+        Opener::Editor("TextEdit")
+    } else {
+        Opener::AsText
+    }
+}
+
+/// Opens a file copied out of a container, volume or image without letting it run. On Windows it's
+/// marked as coming from the internet, so Windows treats it with the same caution as a download;
+/// elsewhere it loses any execute permission.
 pub fn open_copy(local: &std::path::Path) -> EngineResult<()> {
     #[cfg(windows)]
     {
         let mark = format!("{}:Zone.Identifier", local.display());
         let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
     }
-    tauri_plugin_opener::open_path(local, opener_for(local)).map_err(|e| EngineError::Io(e.to_string()))
+    #[cfg(unix)]
+    if local.is_file() {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(local, std::fs::Permissions::from_mode(0o600))?;
+    }
+    let open = |path: &std::path::Path, with: Option<&str>| tauri_plugin_opener::open_path(path, with).map_err(|e| EngineError::Io(e.to_string()));
+    match opener_for(local) {
+        Opener::Default => open(local, None),
+        Opener::Editor(editor) => open(local, Some(editor)),
+        Opener::AsText => {
+            let mut text = local.as_os_str().to_owned();
+            text.push(".txt");
+            std::fs::rename(local, &text)?;
+            open(std::path::Path::new(&text), None)
+        }
+    }
 }
 
 /// Copies a file out to a temporary folder and opens it: in its usual viewer when that's safe, in Notepad otherwise.
@@ -1046,13 +1079,25 @@ pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn copied_out_files_that_could_run_open_in_notepad() {
+    fn copied_out_files_that_could_run_open_as_text() {
         use std::path::Path;
+
+        use super::Opener;
         for viewable in ["notes.txt", "Compose.YAML", "logo.png", "report.pdf", "app.log"] {
-            assert_eq!(super::opener_for(Path::new(viewable)), None, "{viewable}");
+            assert_eq!(super::opener_for(Path::new(viewable)), Opener::Default, "{viewable}");
         }
-        for risky in ["server.js", "run.vbs", "readme.hta", "install.bat", "tool.exe", "go.lnk", "page.html", "icon.svg", "main.py", "setup.ps1", "Dockerfile", "x.url"] {
-            assert_eq!(super::opener_for(Path::new(risky)), Some("notepad.exe"), "{risky}");
+        let as_text = if cfg!(windows) {
+            Opener::Editor("notepad.exe")
+        } else if cfg!(target_os = "macos") {
+            Opener::Editor("TextEdit")
+        } else {
+            Opener::AsText
+        };
+        for risky in [
+            "server.js", "run.vbs", "readme.hta", "install.bat", "tool.exe", "go.lnk", "page.html", "icon.svg", "main.py", "setup.ps1", "Dockerfile", "x.url", "app.desktop", "run.sh",
+            "Tool.app", "script.command",
+        ] {
+            assert_eq!(super::opener_for(Path::new(risky)), as_text, "{risky}");
         }
     }
 

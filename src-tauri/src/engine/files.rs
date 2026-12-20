@@ -134,7 +134,7 @@ pub fn container_path(path: &str) -> EngineResult<String> {
 impl Backend {
     fn local_path(&self, path: &str) -> EngineResult<String> {
         let path = operand(path, "file location")?;
-        Ok(if self.prefix.is_empty() { path } else { wsl_path(&path) })
+        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
     }
 
     pub async fn list_files(&self, id: &str, path: &str) -> EngineResult<Vec<FileEntry>> {
@@ -164,7 +164,7 @@ impl Backend {
         let path = container_path(path)?;
         let mut destination = self.local_path(destination)?;
         if is_dir && !destination.ends_with(['\\', '/']) {
-            destination.push(if self.prefix.is_empty() { '\\' } else { '/' });
+            destination.push(if cfg!(windows) && !self.in_wsl() { '\\' } else { '/' });
         }
         self.run(vec!["cp".into(), format!("{id}:{path}"), destination], ACTION_TIMEOUT).await.map(drop)
     }

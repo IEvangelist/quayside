@@ -238,13 +238,60 @@ fn capitalize(s: &str) -> String {
 
 /// Finds an executable on PATH, then in the provided well-known locations.
 pub fn find_executable(name: &str, fallbacks: &[&str]) -> Option<PathBuf> {
-    let file = format!("{name}.exe");
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     std::env::var_os("PATH")
         .into_iter()
         .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
         .map(|dir| dir.join(&file))
         .chain(fallbacks.iter().map(PathBuf::from))
-        .find(|p| p.is_file())
+        .find(|p| is_executable(p))
+}
+
+/// Apps opened from the Dock, Finder or a desktop launcher get a minimal PATH, without the folders
+/// where Homebrew, Colima, OrbStack, Podman, Docker's credential helpers and the user's own tools
+/// live. This adds the usual ones that exist, so engine CLIs and the helpers they run are found
+/// as they are in a terminal. Call it first thing in `main`, before any thread starts.
+pub fn complete_path() {
+    #[cfg(unix)]
+    {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let mut usual: Vec<PathBuf> = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/opt/podman/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin", "/snap/bin"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        if let Some(home) = home {
+            usual.extend([".local/bin", ".orbstack/bin", ".rd/bin", ".docker/bin", ".aspire/bin", "bin"].map(|d| home.join(d)));
+        }
+        usual.retain(|d| d.is_dir());
+        if let Some(path) = completed_path(&std::env::var_os("PATH").unwrap_or_default(), &usual) {
+            // SAFETY: `main` calls this before it starts any thread, so nothing reads the
+            // environment concurrently.
+            unsafe { std::env::set_var("PATH", path) };
+        }
+    }
+}
+
+/// `current` with the folders in `usual` it lacks added at the end, or `None` when it has them all.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn completed_path(current: &std::ffi::OsStr, usual: &[PathBuf]) -> Option<std::ffi::OsString> {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(current).collect();
+    let missing: Vec<PathBuf> = usual.iter().filter(|d| !dirs.contains(d)).cloned().collect();
+    if missing.is_empty() {
+        return None;
+    }
+    dirs.extend(missing);
+    std::env::join_paths(dirs).ok()
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }
 
 /// Validates a user- or UI-supplied operand so it can't be interpreted as a CLI flag.
@@ -288,6 +335,14 @@ mod tests {
     async fn stderr_keeps_only_its_tail() {
         let tail = read_tail(Some(&b"0123456789"[..]), 4).await.unwrap();
         assert_eq!(tail, b"6789");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_path_gains_only_the_usual_folders_it_lacks() {
+        let usual = [PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/bin")];
+        assert_eq!(completed_path("/usr/bin:/bin".as_ref(), &usual).unwrap(), "/usr/bin:/bin:/opt/homebrew/bin");
+        assert_eq!(completed_path("/opt/homebrew/bin:/usr/bin".as_ref(), &usual), None);
     }
 
     #[test]

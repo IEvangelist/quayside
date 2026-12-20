@@ -90,7 +90,7 @@ pub fn parse_history(out: &str) -> Vec<HistoryEntry> {
 impl Backend {
     fn host_path(&self, path: &str) -> EngineResult<String> {
         let path = operand(path, "file")?;
-        Ok(if self.prefix.is_empty() { path } else { wsl_path(&path) })
+        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
     }
 
     pub fn args_push(&self, reference: &str) -> EngineResult<Vec<String>> {

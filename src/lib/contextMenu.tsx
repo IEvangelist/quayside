@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { flushSync } from "react-dom";
 import { Menu, MenuItem, Popover, Separator, type Key } from "react-aria-components";
 import type { MenuAction } from "../components/ui";
+import { shortcutText } from "./platform";
 
 /** A menu any element can offer on right-click, Shift+F10 or the Menu key. */
 export interface MenuSpec {
@@ -195,7 +196,7 @@ export function ContextMenuProvider({ children }: { children: ReactNode }) {
               <MenuItem key={action.id} id={action.id} className="menu-item" data-danger={action.danger || undefined} textValue={action.label}>
                 {action.icon && <action.icon size={16} aria-hidden="true" />}
                 <span className="menu-item-label">{action.label}</span>
-                {action.hint && <span className="menu-item-hint">{action.hint}</span>}
+                {action.hint && <span className="menu-item-hint">{shortcutText(action.hint)}</span>}
               </MenuItem>,
             ])}
           </Menu>

@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per architecture. Stable releases then go to WinGet.
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a universal `.dmg`) and Linux (x64 `.AppImage`, `.deb` and `.rpm`), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. Stable releases then go to WinGet.
 
 ## Cut a release
 
@@ -31,6 +31,17 @@ npm run smoke -- --exe src-tauri/target/release/quayside.exe --identifier dev.qu
 ```
 
 The script refuses to start when another copy with that identifier is running, uses a fresh WebView2 profile next to the exe, and closes the app when it's done. Settings for that identifier stay in `%APPDATA%\dev.quayside.smoke`. Pass `--stub-engine` to stand in an engine even when one is ready; it picks one that isn't when it can, so engine calls fail the way they do on the runner. Pass `--port` if 9556 is taken.
+
+## macOS and Linux
+
+Each runs in its own build job: `universal-apple-darwin` on `macos-latest`, and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc). tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`) to `latest.json`, signed with the same updater key. The smoke test, SignPath and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
+
+The DMG isn't signed or notarized yet, so Gatekeeper blocks it until the user opens it from the context menu. Signing it needs an Apple Developer Program membership (99 USD a year) and these repository secrets, which tauri-action passes to the bundler:
+
+- `APPLE_CERTIFICATE` (a base64 Developer ID Application `.p12`), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`.
+- `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`, for notarization.
+
+Add them to the tauri-action step's `env` for the macOS job only. Linux packages need no signing for the updater; the AppImage updates itself, and the `.deb` and `.rpm` update from a new download.
 
 ## Channels
 

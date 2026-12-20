@@ -68,7 +68,27 @@ fn drive_space(path: &Path) -> Option<Drive> {
     (ok != 0).then(|| Drive { root: root.to_ascii_uppercase(), free_bytes: free, total_bytes: total })
 }
 
-#[cfg(not(windows))]
+/// Free and total bytes on the file system holding `path`, named by where it's mounted.
+#[cfg(unix)]
+// The statvfs field types differ between Linux and macOS.
+#[allow(clippy::useless_conversion)]
+fn drive_space(path: &Path) -> Option<Drive> {
+    use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+    let path = path.ancestors().find(|p| p.exists())?;
+    let device = std::fs::metadata(path).ok()?.dev();
+    let root = path.ancestors().take_while(|p| std::fs::metadata(p).is_ok_and(|m| m.dev() == device)).last()?;
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a zeroed statvfs is a valid value to fill, and `c_path` is NUL-terminated.
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `stats` outlives the call that fills it.
+    if unsafe { libc::statvfs(c_path.as_ptr(), &mut stats) } != 0 {
+        return None;
+    }
+    let unit = u64::from(stats.f_frsize);
+    Some(Drive { root: root.display().to_string(), free_bytes: u64::from(stats.f_bavail) * unit, total_bytes: u64::from(stats.f_blocks) * unit })
+}
+
+#[cfg(not(any(windows, unix)))]
 fn drive_space(_path: &Path) -> Option<Drive> {
     None
 }
@@ -98,7 +118,7 @@ async fn quayside_place(config_dir: &Path) -> Place {
 
 pub async fn overview(config_dir: &Path, cache_dir: &Path) -> StorageOverview {
     let mut places = vec![quayside_place(config_dir).await];
-    for kind in EngineKind::ALL {
+    for &kind in EngineKind::HERE {
         let Some(backend) = installed(kind).await else { continue };
         let at = backend.data_location().await;
         places.push(Place {

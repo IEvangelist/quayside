@@ -64,19 +64,14 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 ## Distribution and updates
 
 - **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: Authenticode signing through SignPath Foundation (free for open source; apply at signpath.org), publishing to WinGet, and an SBOM per release.
-- **macOS and Linux distribution** (with the ports below): a notarized universal DMG, then AppImage, deb and rpm, with install, upgrade and uninstall checked on each OS.
+- **macOS and Linux distribution: preview.** `release.yml` builds an unsigned universal DMG and x64 AppImage, deb and rpm next to the Windows installers, each in `latest.json`. Still to do: signing and notarizing the DMG (an Apple Developer ID; see docs/releasing.md), Linux Arm64, Flatpak, and checking install, upgrade and uninstall on each OS.
 - **Self-update: shipped** for Windows. Automatic, Notify Me or Manual; an update dialog with notes and progress; restarts wait for running jobs; history in About.
 
 ## Platform and compatibility
 
-On hold until after distribution; we'll come back to these.
-
-- **macOS and Linux ports:**
-  - Engine detection: docker contexts, native dockerd, rootless Podman.
-  - `cfg(target_os)` modules for platform differences.
-  - Window chrome: the macOS overlay title bar with traffic lights, and Linux decorations.
-  - Input and fonts: the Cmd modifier map and per-OS fonts.
-  - A CI matrix on all three OSes.
+- **macOS and Linux ports: preview** (issue #10; [compatibility.md](compatibility.md#platforms) lists what's verified).
+  - Done: `cfg` modules for platform differences; Docker Engine through docker contexts, native and rootless dockerd, rootless Podman without a machine; the MCP Unix socket with its permissions and peer check tested; AI keys in the Keychain or Secret Service; safe opening of copied-out files; the macOS overlay title bar with traffic lights and a template menu bar icon; ⌘ shortcuts and per-OS fonts; a CI matrix on all three OSes. The Linux build passes clippy and the unit tests on Linux.
+  - Still to do: run the live suite on each OS and engine; Docker Desktop and Colima start actions on macOS; slow-bind checks for macOS VMs; native decorations as a Linux setting; installing and updating engines and moving their data outside Windows.
 - **CLI, Compose and builds qualification:** test unmodified clients on each supported engine context, and validate Compose, BuildKit and Buildx behavior.
 - **Kubernetes and extensions:** the Kubernetes app provider is planned (see "Now"); validating local clusters and the supported Docker Extensions SDK surface stays on hold.
 - **Engine testing: done.** Docker Engine (in a WSL distro) and Podman pass the same live suite as WSL Containers (`src-tauri/src/live.rs`); see [compatibility.md](compatibility.md). Still to do: re-run the WSL Containers column with the shared suite, and run the install jobs on a clean PC.

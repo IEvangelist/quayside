@@ -1,6 +1,6 @@
 //! The OS credential store, for the keys and tokens AI providers need. Settings name which secret
-//! exists; the value itself only ever lives here (Windows Credential Manager), never in Quayside's
-//! settings file, logs or the call log.
+//! exists; the value itself only ever lives here (Windows Credential Manager, the macOS Keychain or
+//! the Linux Secret Service), never in Quayside's settings file, logs or the call log.
 
 use std::io;
 
@@ -23,7 +23,7 @@ impl Secret {
 }
 
 /// Whether this platform has a credential store Quayside can use.
-pub const SUPPORTED: bool = cfg!(windows);
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
 
 pub fn get(secret: Secret) -> io::Result<Option<String>> {
     imp::get(secret.target())
@@ -128,7 +128,64 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+/// Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod imp {
+    use std::io;
+
+    use keyring::{Entry, Error};
+
+    fn entry(target: &str) -> io::Result<Entry> {
+        Entry::new(target, "Quayside").map_err(other)
+    }
+
+    fn other(e: Error) -> io::Error {
+        match e {
+            Error::NoStorageAccess(_) | Error::PlatformFailure(_) => {
+                io::Error::other(format!("{e}. On Linux this needs a Secret Service such as GNOME Keyring or KWallet, unlocked."))
+            }
+            e => io::Error::other(e),
+        }
+    }
+
+    pub fn get(target: &str) -> io::Result<Option<String>> {
+        match entry(target)?.get_password() {
+            Ok(value) => Ok(Some(value)),
+            Err(Error::NoEntry) => Ok(None),
+            Err(e) => Err(other(e)),
+        }
+    }
+
+    pub fn set(target: &str, value: &str) -> io::Result<()> {
+        entry(target)?.set_password(value).map_err(other)
+    }
+
+    pub fn delete(target: &str) -> io::Result<()> {
+        match entry(target)?.delete_credential() {
+            Ok(()) | Err(Error::NoEntry) => Ok(()),
+            Err(e) => Err(other(e)),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        #[ignore = "writes to the user's Keychain or Secret Service"]
+        fn round_trips_through_the_keyring() {
+            let target = format!("Quayside/test/{}", std::process::id());
+            assert_eq!(get(&target).unwrap(), None);
+            set(&target, "sk-test-ünïcode").unwrap();
+            assert_eq!(get(&target).unwrap().as_deref(), Some("sk-test-ünïcode"));
+            delete(&target).unwrap();
+            assert_eq!(get(&target).unwrap(), None);
+            delete(&target).unwrap();
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod imp {
     use std::io;
 

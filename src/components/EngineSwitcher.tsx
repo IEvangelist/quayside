@@ -8,13 +8,14 @@ import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
+import { platform } from "../lib/platform";
 import { engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
 const updateUrls: Record<EngineInfo["kind"], string> = {
   wslc: "https://learn.microsoft.com/windows/wsl/install",
   docker: "https://docs.docker.com/engine/install/",
-  podman: "https://podman.io/docs/installation#windows",
+  podman: `https://podman.io/docs/installation#${platform === "linux" ? "installing-on-linux" : platform}`,
 };
 
 export function engineSentence(info: EngineInfo): string {
@@ -31,6 +32,7 @@ export function engineSentence(info: EngineInfo): string {
     case "outdated":
       return `Version ${s.version} is installed. Quayside needs ${s.minimum} or later.`;
     case "missing":
+      if (platform !== "windows") return info.kind === "docker" ? "Not found. Install it, or put the docker CLI on your PATH, then check again." : "Not installed on this computer.";
       return info.kind === "docker"
         ? "Not found. If Docker Engine is installed in a WSL distro, start that distro, then check again."
         : "Not installed on this PC.";

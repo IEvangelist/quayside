@@ -12,7 +12,9 @@ const INSTALL_URL: &str = "https://learn.microsoft.com/windows/wsl/wsl-container
 
 pub async fn detect() -> Detection {
     let kind = EngineKind::Wslc;
-    let Some(exe) = cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]) else {
+    // WSL Containers is part of WSL, so it only ever exists on Windows.
+    let found = if cfg!(windows) { cli::find_executable("wslc", &[r"C:\Program Files\WSL\wslc.exe"]) } else { None };
+    let Some(exe) = found else {
         return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
     let version = cli::run(&exe, &strings(&["version"]), Duration::from_secs(15)).await.ok().and_then(|out| parse_version(&out));

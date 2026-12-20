@@ -309,16 +309,17 @@ mod tests {
 
     #[test]
     fn host_paths_map_onto_the_target() {
-        let root = Path::new(r"C:\src\shop\web\public");
-        assert_eq!(target_path(root, "/app/public", Path::new(r"C:\src\shop\web\public\css\site.css")).as_deref(), Some("/app/public/css/site.css"));
-        assert_eq!(target_path(root, "/app/public/", Path::new(r"C:\src\shop\web\public")).as_deref(), Some("/app/public"));
-        assert_eq!(target_path(root, "/", Path::new(r"C:\src\shop\web\public\a b.txt")).as_deref(), Some("/a b.txt"));
-        assert_eq!(target_path(root, "/app", Path::new(r"C:\src\shop\api\x.js")), None, "outside the rule");
+        let at = |p: &str| PathBuf::from(crate::engine::native(p));
+        let root = &at(r"C:\src\shop\web\public");
+        assert_eq!(target_path(root, "/app/public", &at(r"C:\src\shop\web\public\css\site.css")).as_deref(), Some("/app/public/css/site.css"));
+        assert_eq!(target_path(root, "/app/public/", &at(r"C:\src\shop\web\public")).as_deref(), Some("/app/public"));
+        assert_eq!(target_path(root, "/", &at(r"C:\src\shop\web\public\a b.txt")).as_deref(), Some("/a b.txt"));
+        assert_eq!(target_path(root, "/app", &at(r"C:\src\shop\api\x.js")), None, "outside the rule");
         if cfg!(windows) {
             assert_eq!(relative(root, Path::new(r"c:\SRC\shop\web\public\x.js")).as_deref(), Some("x.js"));
         }
         // A watched file maps onto its target exactly.
-        let file = Path::new(r"C:\src\shop\web\server.js");
+        let file = &at(r"C:\src\shop\web\server.js");
         assert_eq!(target_path(file, "/app/server.js", file).as_deref(), Some("/app/server.js"));
     }
 
@@ -371,14 +372,14 @@ mod tests {
 
     #[test]
     fn filters_combine_dockerignore_rule_patterns_and_include() {
-        let context = PathBuf::from(r"C:\src\web");
+        let context = PathBuf::from(crate::engine::native(r"C:\src\web"));
         let filter = Filter {
             root: context.join("src"),
             ignore: Patterns::new(["*.test.js"]),
             include: Some(Patterns::new(["**/*.js", "**/*.css"])),
             context: Some((context.clone(), Patterns::new(["src/generated", "**/*.map"]))),
         };
-        let at = |p: &str| context.join(p);
+        let at = |p: &str| context.join(crate::engine::native(p));
         assert!(!filter.skips(&at(r"src\app.js"), false));
         assert!(filter.skips(&at(r"src\app.test.js"), false), "the rule's ignore, relative to its path");
         assert!(filter.skips(&at(r"src\generated\api.js"), false), ".dockerignore, relative to the build context");

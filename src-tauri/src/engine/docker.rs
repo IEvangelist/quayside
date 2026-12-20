@@ -15,8 +15,15 @@ use super::{
 };
 
 pub const MINIMUM_VERSION: &str = "24.0.0";
-const INSTALL_URL: &str = "https://docs.docker.com/engine/install/";
-pub const START_HINT: &str = "Start the Docker service where it's installed (for example, `sudo service docker start` in its WSL distro), then check again.";
+/// macOS has no native Docker Engine; Colima runs one in a small VM, without Docker Desktop.
+const INSTALL_URL: &str = if cfg!(target_os = "macos") { "https://github.com/abiosoft/colima#installation" } else { "https://docs.docker.com/engine/install/" };
+pub const START_HINT: &str = if cfg!(windows) {
+    "Start the Docker service where it's installed (for example, `sudo service docker start` in its WSL distro), then check again."
+} else if cfg!(target_os = "macos") {
+    "Start the Docker engine you use (for example, `colima start`, or open OrbStack), then check again."
+} else {
+    "Start the Docker service (`sudo systemctl start docker`, or `systemctl --user start docker` for rootless Docker), then check again."
+};
 /// Starts dockerd in a distro, whether it runs systemd or SysV init.
 pub const START_SCRIPT: &str = "systemctl start docker 2>/dev/null || service docker start";
 
@@ -52,6 +59,9 @@ fn remember(distro: &str, version: &str) {
 /// are never started just to look: the distro Docker was last found in reads as stopped, with a
 /// Start action, so its containers come back with one click.
 pub async fn detect() -> Detection {
+    if !cfg!(windows) {
+        return detect_contexts().await;
+    }
     let kind = EngineKind::Docker;
     let mut fallback: Option<Detection> = None;
 
@@ -88,6 +98,111 @@ pub async fn detect() -> Detection {
     }
 
     fallback.unwrap_or(Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() })
+}
+
+fn missing() -> Detection {
+    Detection { kind: EngineKind::Docker, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() }
+}
+
+/// Finds Docker Engine on macOS and Linux through the Docker CLI and its contexts: Colima, OrbStack,
+/// Lima, a remote host, or dockerd on this machine. The current context comes first; when it
+/// doesn't answer, another context that does is used, and on Linux a rootless dockerd's socket.
+async fn detect_contexts() -> Detection {
+    let kind = EngineKind::Docker;
+    let Some(exe) = cli::find_executable("docker", &[]) else { return missing() };
+    let Some((json, stderr)) = version_output(&exe, &[]).await else { return missing() };
+    // Podman's `docker` stand-in answers for Podman, which Quayside lists as itself.
+    if podman_stand_in(&json) {
+        return missing();
+    }
+    let contexts = list_contexts(&exe).await;
+    let label = |name: &str| (name != "default").then(|| name.to_string());
+    let current = contexts.iter().find(|c| c.current).map(|c| c.name.clone());
+    let state = version_state(&json, &stderr).map(explain);
+    let first = state.map(|s| Detection { kind, exe: Some(exe.clone()), prefix: Vec::new(), state: located(s, current.as_deref().and_then(label)), notes: Vec::new() });
+    if first.as_ref().is_some_and(|d| d.state.is_ready()) {
+        return first.unwrap_or_else(missing);
+    }
+    let mut others: Vec<(Vec<String>, String)> = contexts.iter().filter(|c| !c.current).map(|c| (strings(&["--context", &c.name]), c.name.clone())).collect();
+    if let Some(socket) = rootless_socket(&contexts) {
+        others.push((strings(&["--host", &socket]), "rootless".into()));
+    }
+    for (prefix, name) in others {
+        if let Some((state, _)) = probe(&exe, &prefix).await
+            && state.is_ready()
+        {
+            return Detection { kind, exe: Some(exe), prefix, state: located(state, label(&name)), notes: Vec::new() };
+        }
+    }
+    first.unwrap_or(Detection {
+        kind,
+        exe: Some(exe),
+        prefix: Vec::new(),
+        state: EngineState::Unreachable { version: None, reason: "The Docker CLI didn't report its version.".into() },
+        notes: Vec::new(),
+    })
+}
+
+/// A Docker context, from `docker context ls --format {{json .}}`.
+#[derive(Debug, PartialEq)]
+pub struct Context {
+    pub name: String,
+    pub current: bool,
+    pub endpoint: String,
+}
+
+async fn list_contexts(exe: &Path) -> Vec<Context> {
+    match cli::capture(exe, &strings(&["context", "ls", "--format", "{{json .}}"]), Duration::from_secs(15)).await {
+        Ok(out) => parse_contexts(&out.stdout),
+        Err(_) => Vec::new(),
+    }
+}
+
+pub fn parse_contexts(stdout: &str) -> Vec<Context> {
+    super::json_records(stdout)
+        .into_iter()
+        .filter_map(|r| {
+            Some(Context {
+                name: super::field(&r, "Name")?,
+                current: super::field(&r, "Current").as_deref() == Some("true"),
+                endpoint: super::field(&r, "DockerEndpoint").unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+/// A rootless dockerd's socket on Linux, when no context points at it already.
+fn rootless_socket(contexts: &[Context]) -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let socket = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("docker.sock");
+    let host = format!("unix://{}", socket.display());
+    (socket.exists() && !contexts.iter().any(|c| c.endpoint == host)).then_some(host)
+}
+
+/// Podman's Docker stand-in (`podman-docker`) prints Podman's version, which has `OsArch` where
+/// Docker's CLI has `Os` and `Arch`.
+pub fn podman_stand_in(stdout: &str) -> bool {
+    version_json(stdout).is_some_and(|v| v.pointer("/Client/OsArch").is_some())
+}
+
+/// Adds what to do about a Linux socket the user may not open.
+pub fn explain(state: EngineState) -> EngineState {
+    match state {
+        EngineState::Unreachable { version, reason } if cfg!(target_os = "linux") && reason.contains("permission denied") => EngineState::Unreachable {
+            version,
+            reason: format!("{reason} Add yourself to the docker group (`sudo usermod -aG docker $USER`, then sign in again), or use rootless Docker."),
+        },
+        other => other,
+    }
+}
+
+fn located(state: EngineState, place: Option<String>) -> EngineState {
+    match place {
+        Some(place) => with_location(state, &place),
+        None => state,
+    }
 }
 
 /// The remembered distro as a stopped Docker Engine, when it still exists and isn't running.
@@ -133,11 +248,16 @@ pub fn parse_wsl_list(text: &str) -> Vec<(String, bool)> {
 /// at all (for example, a WSL distro without Docker installed); otherwise the state and the
 /// server's own version number, when it answered.
 async fn probe(exe: &Path, prefix: &[String]) -> Option<(EngineState, Option<String>)> {
+    let (stdout, stderr) = version_output(exe, prefix).await?;
+    let state = version_state(&stdout, &stderr)?;
+    Some((state, server_version(&stdout)))
+}
+
+async fn version_output(exe: &Path, prefix: &[String]) -> Option<(String, String)> {
     let mut args = prefix.to_vec();
     args.extend(strings(&["version", "--format", "{{json .}}"]));
     let out = cli::capture(exe, &args, Duration::from_secs(20)).await.ok()?;
-    let state = version_state(&out.stdout, &out.stderr)?;
-    Some((state, server_version(&out.stdout)))
+    Some((out.stdout, out.stderr))
 }
 
 fn version_json(stdout: &str) -> Option<Value> {
@@ -207,6 +327,33 @@ mod tests {
         assert!(matches!(version_state(old, ""), Some(EngineState::Outdated { .. })));
 
         assert_eq!(version_state("", "execvpe(docker) failed: No such file or directory"), None);
+    }
+
+    #[test]
+    fn reads_docker_contexts_and_tells_podman_apart() {
+        let out = concat!(
+            r#"{"Current":false,"Description":"","DockerEndpoint":"unix:///var/run/docker.sock","Error":"","Name":"default"}"#,
+            "\n",
+            r#"{"Current":true,"Description":"colima","DockerEndpoint":"unix:///Users/me/.colima/default/docker.sock","Error":"","Name":"colima"}"#,
+        );
+        let contexts = parse_contexts(out);
+        assert_eq!(contexts.len(), 2);
+        assert_eq!(contexts[1], Context { name: "colima".into(), current: true, endpoint: "unix:///Users/me/.colima/default/docker.sock".into() });
+        assert!(!contexts[0].current);
+
+        let podman = r#"{"Client":{"APIVersion":"5.4.0","Version":"5.4.0","OsArch":"linux/amd64","Os":"linux"},"Server":{"APIVersion":"5.4.0","Version":"5.4.0","OsArch":"linux/amd64"}}"#;
+        assert!(podman_stand_in(podman));
+        assert!(!podman_stand_in(r#"{"Client":{"Version":"29.1.0","Os":"linux","Arch":"amd64","Context":"default"},"Server":null}"#));
+        let ready = EngineState::Ready { version: "29.1.0".into() };
+        assert_eq!(located(ready.clone(), Some("orbstack".into())), EngineState::Ready { version: "29.1.0 in orbstack".into() });
+        assert_eq!(located(ready.clone(), None), ready);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_socket_the_user_cant_open_says_how_to_fix_it() {
+        let denied = EngineState::Unreachable { version: None, reason: "permission denied while trying to connect to the Docker daemon socket.".into() };
+        assert!(matches!(explain(denied), EngineState::Unreachable { reason, .. } if reason.contains("docker group")));
     }
 
     #[test]

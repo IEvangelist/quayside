@@ -15,6 +15,7 @@ import { useUpdates } from "../lib/updates";
 import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
 import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
+import { shortcutText } from "../lib/platform";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -164,7 +165,7 @@ export function PaletteBody({ close }: { close: () => void }) {
                   <span className="menu-item-label truncate">{item.label}</span>
                   {item.hint && (
                     <span className="menu-item-hint truncate" style={{ maxWidth: "40%" }}>
-                      {item.hint}
+                      {shortcutText(item.hint)}
                     </span>
                   )}
                 </MenuItem>

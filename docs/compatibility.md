@@ -87,6 +87,27 @@ npm run test:engine                                       # everything, every in
 
 An engine that isn't installed is skipped; set `QUAYSIDE_LIVE_STRICT=1` to fail instead. A stopped engine is started, and a Podman without a machine is set up, the same way the app's buttons do it. Each engine publishes its test ports in its own range, so a container left behind by a failed run on one engine can't block another. The engine update jobs (`docker_update_job`, `podman_update_job`) change what's installed, so they run only with `QUAYSIDE_LIVE_UPDATES=1`.
 
+## Platforms
+
+Everything above was verified on Windows. The macOS and Linux builds are previews. Platform differences live behind `cfg(windows)`, `cfg(unix)` and `cfg(target_os = ...)` in `src-tauri/src`, and `src/lib/platform.ts` in the UI.
+
+| Area | macOS | Linux | Evidence |
+|---|---|---|---|
+| Build, clippy and unit tests | CI only | Yes | Linux: `cargo clippy --all-targets -- -D warnings` and `cargo test` (476 passed) on Ubuntu 24.04 x64. macOS: the CI matrix in `.github/workflows/ci.yml`, not yet run |
+| Docker Engine detection | Built | Built | The `docker` CLI's current context, then any other context that answers (`--context`), then a rootless dockerd's `$XDG_RUNTIME_DIR/docker.sock` on Linux. Podman's `docker` stand-in is told apart by its `OsArch` version field. Unit tests only |
+| Podman detection | Built (machine, as on Windows) | Built (no machine) | Linux runs `podman info` directly; rootless limits are noted from its cgroup controllers |
+| App window and welcome screen | CI only | Yes | A debug build on Ubuntu 24.04 under WSLg opened, rendered the welcome screen with Docker Engine and Podman (not installed there) and the drawn caption buttons. This found and fixed a crash when the locale is POSIX `C` |
+| WSL Containers | No | No | Part of Windows; not offered |
+| Install, update and move engines, engine resources | No | No | Windows only for now; each says so |
+| Terminal and live pull progress (PTY) | Built | Built | `portable-pty` uses a Unix PTY there |
+| MCP server | Built | Yes | A `0600` Unix socket in a `0700` folder that must belong to the user (`$XDG_RUNTIME_DIR` or `$TMPDIR`), with the peer's user ID checked on both ends; `mcp::pipe` and `mcp::tests` pass on Linux |
+| AI keys and tokens | Built (Keychain) | Built (Secret Service) | The `keyring` crate; the round-trip test is ignored because it writes to the real store |
+| Opening copied-out files | Built (TextEdit for anything that could run) | Built (renamed to `.txt`) | Copies lose their execute permission first |
+| Window chrome | Built (overlay title bar, native traffic lights) | Built (Quayside's title bar) | `tauri.macos.conf.json`; Linux keeps `decorations: false` with drawn caption buttons |
+| Shortcuts | Built (⌘ glyphs; Command or Control both work) | Same as Windows | `src/lib/platform.ts` |
+| Tray, start at sign-in, notifications | Built | Built | Tauri's tray (a template icon in the macOS menu bar, whose menu opens on click), autostart (launch agent, XDG autostart) and notification plugins |
+| Packaging and updates | Built (universal DMG, unsigned) | Built (AppImage, deb, rpm) | `release.yml` builds each on its own runner; tauri-action adds each platform to `latest.json` |
+
 ## Docker Engine in WSL
 
 WSL stops an idle distro a few seconds after its last `wsl.exe` process exits, and that stops dockerd and every container in it, even under systemd. While Docker Engine in WSL is the engine in use, Quayside holds its distro up with a hidden `sleep` that owns a lock in the distro's `/run`; `flock`'s exit code says whether a distro is held, so a second Quayside never doubles it. The hold outlives Quayside, so containers keep running while it restarts or updates. Switching to another engine releases it, and stopping the distro clears it.
