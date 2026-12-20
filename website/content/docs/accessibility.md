@@ -12,7 +12,7 @@ Quayside targets WCAG 2.2 AA in every palette, in both light and dark themes. It
 
 Each palette is chosen to pass WCAG AA text contrast in both themes, and each accent color to pass 4.5:1 as text on every palette's surfaces. The **High Contrast** palette draws stronger rules and full-strength text if you want more contrast without changing Windows itself.
 
-Quayside's accessibility check (`npm run a11y`) runs axe against the WCAG 2.2 A and AA rules in a running copy of the app. It visits the main pages, a container's logs, terminal, files, stats and inspect tabs, and an app's and an image's details, in the light and dark themes, and fails on any violation. It isn't part of the automated build, so it's run by hand.
+Quayside's accessibility check (`npm run a11y`) runs axe against the WCAG 2.2 A and AA rules in a running copy of the app. It visits the main pages, a container's logs, terminal, files, stats and inspect tabs, and an app's and an image's details, in the light and dark themes, and fails on any violation. `npm run a11y:demo` runs the same rules on the demo with no engine needed, on every page, every tab, the Build dialog, the Ask panel, the engine list and the agent approval dialog. Neither is part of the automated build, so they're run by hand.
 
 ## Windows high contrast
 

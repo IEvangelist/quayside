@@ -10,7 +10,7 @@ import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { DataLocations } from "../components/DataLocations";
 
-const meta: Record<UsageKind, { label: string; noun: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
+const meta: Record<UsageKind, { label: string; noun: string; plural?: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
     label: "Images",
     noun: "image",
@@ -41,6 +41,7 @@ const meta: Record<UsageKind, { label: string; noun: string; activeWord: string;
   buildCache: {
     label: "Build cache",
     noun: "cache entry",
+    plural: "cache entries",
     activeWord: "in use",
     icon: Hammer,
     prune: "buildCache",
@@ -156,7 +157,7 @@ export function StoragePage() {
                   <span className="storage-row-text">
                     <span className="storage-row-title">{m.label}</span>
                     <span className="subtle">
-                      {c.kind === "buildCache" ? pluralize(c.count, m.noun) : `${pluralize(c.count, m.noun)}${c.active ? ` · ${formatCount(c.active)} ${m.activeWord}` : ""}`}
+                      {c.kind === "buildCache" ? pluralize(c.count, m.noun, m.plural) : `${pluralize(c.count, m.noun, m.plural)}${c.active ? ` · ${formatCount(c.active)} ${m.activeWord}` : ""}`}
                     </span>
                   </span>
                   <span className="storage-row-size num">
@@ -171,7 +172,7 @@ export function StoragePage() {
 
           {usage.data?.diskFile && (
             <Banner tone="info" icon={Info} title={`${activeInfo?.displayName ?? "The engine"} keeps ${formatBytes(usage.data.diskFile.sizeBytes)} on disk`}>
-              Everything lives in one virtual disk, <span className="mono">{usage.data.diskFile.path}</span>. Cleaning up frees space inside it for new images and
+              Everything lives in one virtual disk, <span className="mono path-wrap">{usage.data.diskFile.path}</span>. Cleaning up frees space inside it for new images and
               containers; the file itself doesn't shrink on its own.
             </Banner>
           )}

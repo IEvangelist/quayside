@@ -1550,8 +1550,9 @@ a.port:hover {
 
 .group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s1) var(--s3);
   min-height: var(--control);
 }
 
@@ -2102,6 +2103,14 @@ a.port:hover {
 
 .tab[data-selected]::after {
   transform: scaleX(1);
+}
+
+@media (forced-colors: active) {
+  /* Forced colors drop the accent background, which would leave the selected tab unmarked. */
+  .tab[data-selected]::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .tab[data-focus-visible] {
@@ -4640,6 +4649,8 @@ button.files-crumb[data-focus-visible] {
 
 .eff-list {
   display: grid;
+  /* An auto column grows to the longest layer instruction; this keeps rows to the list's width. */
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   border: var(--hairline) solid var(--line);
@@ -5482,11 +5493,32 @@ button.files-crumb[data-focus-visible] {
 }
 
 .storage-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto 9.5rem;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s4);
+  gap: var(--s2) var(--s4);
   padding: var(--s3) var(--s4);
+}
+
+/* The size and its button keep their columns, and drop below the text when the row runs out of room (large text). */
+.storage-row > .fact-icon {
+  flex: none;
+}
+
+.storage-row > .storage-row-text {
+  flex: 1 1 12rem;
+}
+
+.storage-row > .storage-row-size {
+  flex: none;
+  min-width: 6rem;
+  margin-inline-start: auto;
+}
+
+.storage-row > .btn {
+  flex: none;
+  min-width: 9.5rem;
+  justify-content: flex-end;
 }
 
 .storage-row + .storage-row {
@@ -5517,10 +5549,6 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-3);
   font-size: var(--text-xs);
   font-weight: var(--weight-regular);
-}
-
-.storage-row > .btn {
-  justify-self: end;
 }
 
 @media (forced-colors: active) {
@@ -7469,6 +7497,8 @@ button.files-crumb[data-focus-visible] {
 /* Step timeline */
 .steps {
   display: grid;
+  /* An auto column grows to the longest instruction; this keeps rows to the list's width. */
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
   border: var(--hairline) solid var(--line);
@@ -12471,6 +12501,13 @@ a.btn {
   font-size: var(--text-xs);
 }
 
+/* A link inside the sentence needs more than color to stand out (WCAG 1.4.1). */
+.insight-subject .cell-link {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: var(--stripe);
+}
+
 .insight-detail {
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -12929,8 +12966,9 @@ a.btn {
   font-size: var(--text-xs);
 }
 
-.data-locations .storage-row {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+.data-locations .storage-row > .data-location-actions {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .data-location-actions {
@@ -13127,4 +13165,9 @@ a.btn {
   gap: var(--s2);
   margin-bottom: var(--s2);
   font-size: var(--text-sm);
+}
+
+/* Long paths in sentences wrap instead of pushing the page sideways at large text sizes. */
+.path-wrap {
+  overflow-wrap: anywhere;
 }
