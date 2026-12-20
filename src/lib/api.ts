@@ -717,6 +717,8 @@ export interface BuildSpec {
 }
 
 export interface BuildStep {
+  /** The Dockerfile stage, in a multi-stage build. */
+  stage?: string | null;
   index: number;
   total: number;
   instruction: string;

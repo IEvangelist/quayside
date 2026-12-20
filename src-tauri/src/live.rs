@@ -204,6 +204,9 @@ on_every_engine!(
     compose_app,
     versions,
     data_moves_and_comes_back,
+    outside_cli,
+    outside_compose,
+    build_options_and_outside_cache,
 );
 
 /// Moves the engine's data into `QUAYSIDE_LIVE_MOVE_TO` and back where it was, the way Storage's
@@ -1071,4 +1074,184 @@ async fn wslc_failure_names_its_cause() {
     if let Some(blocker) = blocker {
         assert_eq!(failure.reason, blocker.explain());
     }
+}
+
+/// Events from the engine, as Quayside's event stream reads them, until the token is cancelled.
+fn watch_events(b: &Backend) -> (CancellationToken, tokio::sync::mpsc::UnboundedReceiver<engine::model::EngineEvent>) {
+    let token = CancellationToken::new();
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let (watcher, stop) = (b.clone(), token.clone());
+    tokio::spawn(async move {
+        let args = watcher.args_events();
+        stream_lines(&watcher.exe, &args, stop, |signal| {
+            if let Signal::Line { stderr: false, text } = signal
+                && let Some(event) = watcher.parse_event(&text, 1)
+            {
+                let _ = tx.send(event);
+            }
+        })
+        .await
+    });
+    (token, rx)
+}
+
+/// Waits for an event about `name` that `matches` accepts.
+async fn event_for(rx: &mut tokio::sync::mpsc::UnboundedReceiver<engine::model::EngineEvent>, name: &str, matches: impl Fn(&str) -> bool) -> engine::model::EngineEvent {
+    let mut seen = Vec::new();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while let Some(event) = rx.recv().await {
+            if event.name.as_deref() == Some(name) && matches(&event.action) {
+                return event;
+            }
+            seen.push((event.action, event.name));
+        }
+        panic!("the event stream ended: {seen:?}");
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no matching event for {name}: {seen:?}"))
+}
+
+/// Containers, volumes and networks made with the engine's own CLI, not through Quayside, show up
+/// in Quayside's lists and event stream, and their removal does too.
+async fn outside_cli(b: Backend) {
+    let (name, vol, net) = ("quayside-live-outside", "quayside-live-outside-vol", "quayside-live-outside-net");
+    clear(&b, name).await;
+    let _ = b.remove(ObjectType::Volume, vol, true).await;
+    let _ = b.remove(ObjectType::Network, net, true).await;
+    ensure_image(&b, ALPINE).await;
+    let (stop, mut rx) = watch_events(&b);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    run(&b, &["volume", "create", vol]).await;
+    run(&b, &["network", "create", net]).await;
+    let mount = format!("{vol}:/data");
+    run(&b, &["run", "-d", "--name", name, "--network", net, "-v", &mount, ALPINE, "sleep", "300"]).await;
+    event_for(&mut rx, name, |a| a == "start").await;
+    let c = container(&b, name).await.expect("a container started outside Quayside is listed");
+    assert_eq!(c.state, ContainerState::Running);
+    assert!(c.networks.iter().any(|n| n == net), "{c:?}");
+    assert!(b.volumes().await.unwrap().iter().any(|v| v.name == vol));
+    assert!(b.networks().await.unwrap().iter().any(|n| n.name == net));
+
+    run(&b, &["rm", "-f", name]).await;
+    event_for(&mut rx, name, |a| a != "start").await;
+    wait_for("the removed container to leave the list", Duration::from_secs(20), || async { container(&b, name).await.is_none() }).await;
+    run(&b, &["volume", "rm", vol]).await;
+    run(&b, &["network", "rm", net]).await;
+    assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == vol));
+    assert!(!b.networks().await.unwrap().iter().any(|n| n.name == net));
+    stop.cancel();
+}
+
+/// The compose services `ps --format json` lists, from either its array or its one-object-per-line output.
+fn compose_ps(out: &str) -> Vec<(String, String)> {
+    let values: Vec<serde_json::Value> = match serde_json::from_str::<serde_json::Value>(out.trim()) {
+        Ok(serde_json::Value::Array(items)) => items,
+        Ok(one) => vec![one],
+        Err(_) => out.lines().filter_map(|l| serde_json::from_str(l).ok()).collect(),
+    };
+    let mut services: Vec<(String, String)> =
+        values.iter().map(|v| (v["Service"].as_str().unwrap_or_default().to_string(), v["State"].as_str().unwrap_or_default().to_lowercase())).collect();
+    services.sort();
+    services
+}
+
+/// An app started with the outside Compose CLI (`docker compose`, or `podman compose` with its
+/// provider) is an app Quayside can stop, start and remove, and an app Quayside started is one
+/// Compose finds and removes. Both name networks and volumes the same way.
+async fn outside_compose(b: Backend) {
+    if b.kind == EngineKind::Wslc {
+        eprintln!("skipped: WSL Containers has no Compose CLI; Quayside's runner is the only one");
+        return;
+    }
+    let file = fixture("interop/compose.yaml");
+    let project = compose::load(&file).unwrap();
+    let name = project.name.clone();
+    let path = match b.kind {
+        EngineKind::Docker if engine::wsl::distro_of(&b.prefix).is_some() => engine::wsl_path(&file.display().to_string()),
+        _ => file.display().to_string(),
+    };
+    let compose_cmd = |rest: &[&str]| -> Vec<String> { ["compose", "-f", &path, "-p", &name].iter().chain(rest).map(|s| s.to_string()).collect() };
+    let token = CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let _ = b.run(compose_cmd(&["down", "-v", "--remove-orphans"]), ACTION_TIMEOUT).await;
+    let _ = crate::apps::down(&b, &name, Some(&project), true, &token, &mut log).await;
+    ensure_image(&b, ALPINE).await;
+    let in_app = |all: Vec<Container>| all.into_iter().filter(|c| c.compose_project.as_deref() == Some(name.as_str())).collect::<Vec<_>>();
+    let resources = || async {
+        let mut nets: Vec<String> = b.networks().await.unwrap().into_iter().map(|n| n.name).filter(|n| n.starts_with(&name)).collect();
+        let mut vols: Vec<String> = b.volumes().await.unwrap().into_iter().map(|v| v.name).filter(|v| v.starts_with(&name)).collect();
+        nets.sort();
+        vols.sort();
+        (nets, vols)
+    };
+    let expected = (vec![format!("{name}_back"), format!("{name}_front")], vec![format!("{name}_data")]);
+
+    b.run(compose_cmd(&["up", "-d"]), ACTION_TIMEOUT).await.unwrap();
+    let all = b.containers().await.unwrap();
+    let theirs = in_app(all.clone());
+    assert_eq!(theirs.len(), 2, "{theirs:#?}");
+    assert!(theirs.iter().all(|c| c.state == ContainerState::Running), "{theirs:#?}");
+    assert_eq!(resources().await, expected, "Compose's names");
+    let app = crate::apps::summarize(&all, &temp_dir("interop-apps"), b.kind).into_iter().find(|m| m.name == name).expect("listed as an app");
+    assert_eq!(app.file.as_deref().map(Path::new), Some(file.as_path()), "the app knows its compose file");
+    for action in [crate::apps::AppAction::Stop, crate::apps::AppAction::Start] {
+        crate::apps::lifecycle(&b, &name, Some(&project), action, &token, &mut log).await.unwrap();
+        let want = if action == crate::apps::AppAction::Stop { ContainerState::Exited } else { ContainerState::Running };
+        assert!(in_app(b.containers().await.unwrap()).iter().all(|c| c.state == want), "{action:?}");
+    }
+    crate::apps::down(&b, &name, Some(&project), true, &token, &mut log).await.unwrap();
+    assert!(in_app(b.containers().await.unwrap()).is_empty());
+    assert_eq!(resources().await, (vec![], vec![]), "Quayside removed Compose's networks and volume");
+
+    crate::apps::up(&b, &project, false, &token, &mut log).await.unwrap();
+    assert_eq!(resources().await, expected, "Quayside's names match Compose's");
+    let ps = compose_ps(&b.run(compose_cmd(&["ps", "--format", "json"]), ACTION_TIMEOUT).await.unwrap());
+    assert_eq!(ps, [("db".to_string(), "running".to_string()), ("web".to_string(), "running".to_string())], "Compose finds Quayside's containers");
+    b.run(compose_cmd(&["down", "-v"]), ACTION_TIMEOUT).await.unwrap();
+    assert!(in_app(b.containers().await.unwrap()).is_empty(), "Compose removed Quayside's containers");
+    assert_eq!(resources().await, (vec![], vec![]));
+}
+
+/// A build with a target stage and build arguments gives the image the CLI would, and the Builds
+/// page reports steps the outside CLI already built as cached.
+async fn build_options_and_outside_cache(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let dir = temp_dir("build-options");
+    let stamp = std::process::id().to_string();
+    std::fs::write(
+        dir.join("Dockerfile"),
+        format!("FROM {ALPINE} AS base\nARG GREETING=default\nRUN echo \"$GREETING {stamp}\" > /greeting\nFROM base AS final\nRUN echo final-stage > /final\n"),
+    )
+    .unwrap();
+    let data = dir.join("data");
+    let (ours, theirs) = ("quayside-live/options:ours", "quayside-live/options:theirs");
+    let spec = BuildSpec {
+        context: dir.display().to_string(),
+        tags: vec![ours.into()],
+        target: Some("base".into()),
+        build_args: vec![engine::EnvVar { key: "GREETING".into(), value: "hello".into() }],
+        ..Default::default()
+    };
+
+    let context = match engine::wsl::distro_of(&b.prefix) {
+        Some(_) => engine::wsl_path(&dir.display().to_string()),
+        None => dir.display().to_string(),
+    };
+    run(&b, &["build", "--target", "base", "--build-arg", "GREETING=hello", "-t", theirs, &context]).await;
+
+    let mut last = None;
+    crate::builds::run(&b, &data, "options-1", &spec, CancellationToken::new(), |p| last = Some(p.clone())).await.unwrap();
+    let progress = last.take().unwrap();
+    eprintln!("{:#?}", progress.steps.iter().map(|s| (&s.instruction, s.status)).collect::<Vec<_>>());
+    assert!(!progress.steps.iter().any(|s| s.instruction.contains("final-stage")), "the stage after the target isn't built: {progress:#?}");
+    let greeting = progress.steps.iter().find(|s| s.instruction.contains("/greeting")).unwrap_or_else(|| panic!("{progress:#?}"));
+    assert_eq!(greeting.status, StepStatus::Cached, "the outside build's cache is reused and shown as cached");
+    assert_eq!(run(&b, &["run", "--rm", ours, "cat", "/greeting"]).await.trim(), format!("hello {stamp}"));
+    assert_eq!(run(&b, &["run", "--rm", theirs, "cat", "/greeting"]).await.trim(), format!("hello {stamp}"));
+    assert!(b.run(args(&["run", "--rm", ours, "cat", "/final"]), ACTION_TIMEOUT).await.is_err(), "no final stage in the image");
+    for tag in [ours, theirs] {
+        let _ = b.remove(ObjectType::Image, tag, true).await;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
