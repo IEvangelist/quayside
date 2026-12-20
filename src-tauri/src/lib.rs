@@ -60,6 +60,24 @@ fn shut_down(app: &AppHandle) {
     streams::wait_idle(EXIT_GRACE);
 }
 
+/// The main window from tauri.conf.json, made here instead of by Tauri (`"create": false`) so the
+/// release smoke test can ask for a debugging port: some WebView2 installs ignore
+/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` once an app passes arguments of its own.
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(config) = app.config().app.windows.first().cloned() else { return Ok(()) };
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    #[cfg(windows)]
+    let builder = match std::env::var("QUAYSIDE_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
+        // Wry's own defaults, plus the port.
+        Some(port) => builder.additional_browser_args(&format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --remote-debugging-port={port}"
+        )),
+        None => builder,
+    };
+    builder.build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash::install();
@@ -79,6 +97,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);

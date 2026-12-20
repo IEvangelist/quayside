@@ -32,6 +32,8 @@ npm run smoke -- --exe src-tauri/target/release/quayside.exe --identifier dev.qu
 
 The script refuses to start when another copy with that identifier is running, uses a fresh WebView2 profile next to the exe, and closes the app when it's done. Settings for that identifier stay in `%APPDATA%\dev.quayside.smoke`. Pass `--stub-engine` to stand in an engine even when one is ready; it picks one that isn't when it can, so engine calls fail the way they do on the runner. Pass `--port` if 9556 is taken.
 
+The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, and `QUAYSIDE_REMOTE_DEBUGGING_PORT`, which Quayside passes to WebView2 itself when it creates its window. The GitHub runner's WebView2 ignores the first once an app passes arguments of its own, which Quayside (through Wry) always does.
+
 ## macOS and Linux
 
 Each runs in its own build job: `universal-apple-darwin` on `macos-latest`, and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc). tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`) to `latest.json`, signed with the same updater key. The smoke test, SignPath and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.

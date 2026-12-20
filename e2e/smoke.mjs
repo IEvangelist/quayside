@@ -101,6 +101,8 @@ const child = spawn(exe, [], {
   env: {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    // Quayside passes this to WebView2 itself; some WebView2 installs ignore the variable above.
+    QUAYSIDE_REMOTE_DEBUGGING_PORT: String(port),
     WEBVIEW2_USER_DATA_FOLDER: profile,
   },
   stdio: "ignore",
