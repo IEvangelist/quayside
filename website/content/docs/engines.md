@@ -84,7 +84,7 @@ Nothing is deleted from the engine you moved from. What moved is stopped there, 
 
 - WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it answers from the new place. If it doesn't, the setting goes back and nothing is lost.
 - Docker Engine's WSL distro and Podman's machine move with `wsl --manage <distro> --move`. The engine stops first and starts again after.
-- Quayside's own build history, scanners, AI runtime, downloads and layer cache move to the folder too. **Use Default Folder** brings them back.
+- Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back.
 
 WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops, so moving Docker Engine or Podman waits for that. If other WSL distros are running, the move stops and names them; stop them, or run `wsl --shutdown`, and move again. Docker Desktop keeps its own disk, so Quayside shows it without a **Move…** button.
 

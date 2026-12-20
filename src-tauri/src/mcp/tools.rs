@@ -46,6 +46,8 @@ const DEFAULT_TAIL: u32 = 100;
 const MAX_TAIL: u32 = 1000;
 const DEFAULT_VULNERABILITIES: u32 = 50;
 const MAX_VULNERABILITIES: u32 = 500;
+const DEFAULT_PACKAGES: u32 = 200;
+const MAX_PACKAGES: u32 = 2000;
 const DEFAULT_BUILDS: u32 = 10;
 const MAX_BUILDS: u32 = 50;
 /// The end of a build's log that get_build includes.
@@ -201,6 +203,11 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Read,
         open_world: true,
     },
+    reader(
+        "get_image_packages",
+        "Get Image Packages",
+        "What's installed in an image, as Syft listed it on the image's Packages tab: the OS release, counts by package type, and each OS package (apk, dpkg, rpm) and language package (npm, pip, NuGet, Go, Cargo, Maven...) with its version, licenses and the file and layer it was found in. Filter by type or name.",
+    ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
     changer("restart_container", "Restart Container", "Stops and starts a container. Quayside asks the user to allow this first.", false),
@@ -318,6 +325,15 @@ fn schema(name: &str) -> Value {
                 "platform": { "type": "string", "description": "The platform to describe when the image has several, such as linux/arm64. Default: this PC's." }
             }),
             &["reference"],
+        ),
+        "get_image_packages" => object(
+            json!({
+                "image": image(),
+                "type": { "type": "string", "description": "Only this package type, as Syft names it: apk, deb, rpm, npm, python, dotnet, go-module, rust-crate, java-archive, binary..." },
+                "query": { "type": "string", "description": "Only packages whose name contains this." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": MAX_PACKAGES, "description": "How many packages to include. Default 200." }
+            }),
+            &["image"],
         ),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
@@ -773,6 +789,16 @@ struct ImageArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PackagesArgs {
+    image: String,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    query: Option<String>,
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct VolumeArgs {
     volume: String,
 }
@@ -849,6 +875,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             Ok(render(json!({ "engine": backend.kind, "disk": Box::pin(backend.disk_overview()).await? })))
         }
         "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
+        "get_image_packages" => image_packages(ctx, parse(args)?).await.map(render),
         "image_efficiency" => Box::pin(image_efficiency(ctx, parse(args)?)).await.map(render),
         "get_registry_manifest" => {
             let a: RegistryArgs = parse(args)?;
@@ -1937,6 +1964,49 @@ async fn image_efficiency(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
     }))
 }
 
+async fn image_packages(ctx: &Ctx, a: PackagesArgs) -> Result<Value, Stop> {
+    let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let backend = ctx.host.backend()?;
+    let found = find_image(&backend, &requested).await?;
+    let name = Some(tagged(&found)).filter(|t| !t.is_empty()).unwrap_or_else(|| found.id.clone());
+    let report = crate::sbom::report(&ctx.host.data_dir(), backend.kind, &found.id).ok_or_else(|| {
+        Stop::Invalid(format!("Quayside hasn't listed {name}'s packages yet. The user can list them on the image's Packages tab in Quayside (it needs Syft)."))
+    })?;
+    Ok(packages_view(report, a.kind.as_deref(), a.query.as_deref(), a.limit))
+}
+
+/// A package list as agents read it: counts by type over everything, then the packages that match, capped.
+fn packages_view(report: crate::sbom::PackageReport, kind: Option<&str>, query: Option<&str>, limit: Option<u32>) -> Value {
+    let mut by_type: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for p in &report.packages {
+        *by_type.entry(p.kind.as_str()).or_default() += 1;
+    }
+    let by_type = json!(by_type);
+    let kind = kind.map(str::trim).filter(|k| !k.is_empty());
+    let query = query.map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
+    let limit = limit.unwrap_or(DEFAULT_PACKAGES).clamp(1, MAX_PACKAGES) as usize;
+    let matching: Vec<Value> = report
+        .packages
+        .iter()
+        .filter(|p| kind.is_none_or(|k| p.kind.eq_ignore_ascii_case(k)))
+        .filter(|p| query.as_deref().is_none_or(|q| p.name.to_lowercase().contains(q)))
+        .map(|p| json!({ "name": p.name, "version": p.version, "type": p.kind, "licenses": p.licenses, "path": p.path, "layer": p.layer }))
+        .collect();
+    let total = matching.len();
+    json!({
+        "engine": report.engine,
+        "image": report.image,
+        "listedMs": report.generated_ms,
+        "syftVersion": report.syft_version,
+        "os": report.os,
+        "layerCount": report.layers,
+        "packageCount": report.packages.len(),
+        "byType": by_type,
+        "packages": matching.into_iter().take(limit).collect::<Vec<_>>(),
+        "omitted": total.saturating_sub(limit),
+    })
+}
+
 async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
@@ -2085,7 +2155,7 @@ mod tests {
             "deleting and overwriting always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
-        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest"] {
+        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages"] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
         for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {
@@ -2154,6 +2224,30 @@ mod tests {
         let typed = plan(&[Edit { find: "      - DB_HOST=db.internal".into(), replace: "      - DB_HOST=db2.internal".into() }]);
         assert!(typed.unwrap_err().contains("can't show this change"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn package_lists_filter_by_type_and_name_and_count_everything() {
+        use crate::sbom::{Package, PackageReport};
+        let pkg = |name: &str, kind: &str| Package { name: name.into(), version: "1".into(), kind: kind.into(), licenses: vec!["MIT".into()], path: None, layer: Some(1), purl: None };
+        let report = || PackageReport {
+            image: "shop-api:latest".into(),
+            image_id: "abc".into(),
+            engine: EngineKind::Wslc,
+            syft_version: Some("1.58.0".into()),
+            generated_ms: 1,
+            os: None,
+            layers: 3,
+            packages: vec![pkg("busybox", "apk"), pkg("musl", "apk"), pkg("express", "npm"), pkg("express-session", "npm")],
+        };
+        let v = packages_view(report(), Some("npm"), Some("SESSION"), None);
+        assert_eq!(v["byType"], json!({ "apk": 2, "npm": 2 }));
+        assert_eq!((v["packageCount"].as_u64(), v["packages"].as_array().map(Vec::len)), (Some(4), Some(1)));
+        assert_eq!(v["packages"][0]["name"], "express-session");
+        let capped = packages_view(report(), None, None, Some(1));
+        assert_eq!((capped["packages"].as_array().map(Vec::len), capped["omitted"].as_u64()), (Some(1), Some(3)));
+        assert!(parse::<PackagesArgs>(json!({ "image": "shop-api", "type": "npm", "limit": 5 })).is_ok());
+        assert!(parse::<PackagesArgs>(json!({ "image": "shop-api", "generate": true })).is_err(), "reading never runs Syft");
     }
 
     #[test]

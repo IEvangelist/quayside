@@ -51,8 +51,8 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 - **Still to do:** following the referrers API's pagination (`Link` headers), verifying signatures (cosign, Notation) rather than only listing them, and a tag-to-tag compare (see Compare).
 
 ### Packages and SBOM
-- Installed OS packages and language packages per image, plus OS release details.
-- Generate an SBOM (CycloneDX or SPDX), for example with [Syft](https://github.com/anchore/syft), which pairs with Grype. Scans can then reuse the SBOM instead of re-reading the image.
+- **Shipped** as the Packages tab on image detail (`src-tauri/src/sbom.rs`): Syft, a pinned and checksum-verified download, lists the OS release, OS packages and language packages and writes CycloneDX and SPDX SBOMs, kept per image ID. Grype scans read the saved SBOM instead of the image, with the same findings. Trivy still reads the image: from Syft's CycloneDX it misses most Debian and Alpine findings.
+- Still to do: packages added, removed or changed between two tags (with the image diff above), and reading SBOMs attached to images in a registry.
 
 ### How to build it
 - **Native first:** read layers and manifests in Rust, from the engine's image archive or the registry HTTP API (the registry client and auth already exist). The UI then stays fast, accessible and consistent with the rest of Quayside.

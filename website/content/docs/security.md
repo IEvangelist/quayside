@@ -23,9 +23,15 @@ A scanner that's present shows its version and whether Quayside downloaded it or
 
 With both scanners present, **Scan with** picks the one that scans, and its row is tagged *Scans*. If the one you picked goes away, Quayside scans with whichever is left.
 
+## Packages and SBOMs
+
+Below the scanners, **Packages and SBOMs** has a row for [Syft](https://github.com/anchore/syft), also from Anchore. Syft lists the packages installed in an image and writes its SBOM, on the Packages tab of the image's [details page](/docs/image-details#packages). **Get Syft** downloads a fixed Syft release and checks it against the checksum that release published; as with the scanners, the row shows the `winget install` command if you'd rather install it yourself, and a copy Quayside downloaded can be removed there.
+
+When an image's packages are listed, a Grype scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy always scans the image itself, because it finds fewer vulnerabilities in an SBOM from Syft than in the image.
+
 ## Scan images
 
-**Scan All** in the header scans every tagged image on the engine. To scan one, use the button at the end of its row, which reads **Scan** or **Rescan**. Both stay disabled until a scanner is present. Quayside exports each image through the engine's own `save`, so scanning works the same on WSL Containers, Docker Engine and Podman. Each scan is a job in Activity that streams its progress and can be cancelled. When it finishes, the notification offers **View Report**.
+**Scan All** in the header scans every tagged image on the engine. To scan one, use the button at the end of its row, which reads **Scan** or **Rescan**. Both stay disabled until a scanner is present. Quayside exports each image through the engine's own `save`, so scanning works the same on WSL Containers, Docker Engine and Podman; a Grype scan of an image whose packages are listed reads its SBOM instead. Each scan is a job in Activity that streams its progress and can be cancelled. When it finishes, the notification offers **View Report**.
 
 ## The image table
 

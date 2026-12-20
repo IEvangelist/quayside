@@ -656,6 +656,54 @@ pub fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> Vec<c
     crate::security::reports(&state.data_dir(), engine)
 }
 
+#[tauri::command]
+pub async fn sbom_tool(state: State<'_, AppState>) -> Result<Option<crate::sbom::Syft>, EngineError> {
+    Ok(crate::sbom::detect(&state.data_dir()).await)
+}
+
+/// Downloads the pinned Syft release into Quayside's own folder, verified against its checksum.
+#[tauri::command]
+pub async fn sbom_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| {
+        let _ = on_output.send(line);
+    };
+    let result = crate::sbom::install(&state.data_dir(), &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
+#[tauri::command]
+pub fn sbom_uninstall(state: State<'_, AppState>) -> EngineResult<()> {
+    crate::sbom::uninstall(&state.data_dir())
+}
+
+/// The package list Syft made for this image ID, if it has.
+#[tauri::command]
+pub fn image_packages(state: State<'_, AppState>, engine: EngineKind, image_id: String) -> Option<crate::sbom::PackageReport> {
+    crate::sbom::report(&state.data_dir(), engine, &image_id)
+}
+
+/// Lists an image's packages with Syft and saves them with its SBOMs.
+#[tauri::command]
+pub async fn image_packages_generate(state: State<'_, AppState>, engine: EngineKind, image: String, image_id: String, job_id: String, on_output: Channel<String>) -> EngineResult<crate::sbom::PackageReport> {
+    let backend = state.backend_for(engine)?;
+    let syft = crate::sbom::detect(&state.data_dir()).await.ok_or_else(|| EngineError::InvalidInput("Get Syft to list an image's packages.".into()))?;
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| {
+        let _ = on_output.send(line);
+    };
+    let result = crate::sbom::generate(&backend, &state.data_dir(), &syft, &image, &image_id, &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
+/// Saves an image's SBOM as CycloneDX or SPDX JSON where the user chose in a save dialog.
+#[tauri::command]
+pub fn sbom_export(state: State<'_, AppState>, engine: EngineKind, image_id: String, format: crate::sbom::SbomFormat, path: String) -> EngineResult<()> {
+    crate::sbom::export(&state.data_dir(), engine, &image_id, format, std::path::Path::new(&path))
+}
+
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
 #[tauri::command]
 pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::appmodel::AppModel>> {

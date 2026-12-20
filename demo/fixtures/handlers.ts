@@ -54,6 +54,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
+import { listPackages, packageReport, sbomTool } from "./packages";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
 import {
@@ -143,7 +144,7 @@ let activeKind: EngineKind | null = scenario === "welcome" ? null : "wslc";
 
 const GB = 1024 ** 3;
 const dataPlaces: DataPlace[] = [
-  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads and the image layer cache", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
   { engine: "wslc", label: "WSL Containers", detail: "Session disks with its images, containers and volumes", path: "C:\\Users\\you\\AppData\\Local\\wslc\\sessions", sizeBytes: 18.6 * GB, support: "available", custom: false },
   { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
   { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
@@ -785,6 +786,18 @@ export const handlers: Record<string, Handler> = {
   },
   security_report: (a) => scanReport(a.engine, a.image),
   security_reports: (a) => scanReports(a.engine),
+  sbom_tool: () => sbomTool,
+  sbom_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Downloading Syft 1.58.0…", "Checksum verified", "Syft 1.58.0 is ready"]), () => null);
+  },
+  sbom_uninstall: noop,
+  image_packages: (a) => packageReport(a.engine, a.imageId),
+  image_packages_generate: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 400, lines(send, [`Exporting ${a.image}…`, "Listing packages with Syft…"]), () => listPackages(a.engine, a.imageId));
+  },
+  sbom_export: noop,
 
   // Registries and Explore
   registries_list: (a) => registries(a.engine),

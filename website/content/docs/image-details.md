@@ -1,6 +1,6 @@
 ---
 title: Image details
-description: One page per image, with the files each layer adds, how efficiently it's built, its configuration, the containers that use it, its vulnerability scan and inspect output.
+description: One page per image, with the files each layer adds, how efficiently it's built, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
 share: See which files each layer of an image added
 ---
 
@@ -78,6 +78,19 @@ The Config tab lists the image's environment variables and labels, each with a c
 ::shot image-config | Environment variables and labels for shop-api:latest
 
 ::engines Image details: config
+
+## Packages
+
+The Packages tab lists what's installed in the image: its OS release from `/etc/os-release`, the OS packages (apk, dpkg or rpm) and the language packages, like npm, pip, NuGet, Go modules, Cargo and Maven. Quayside reads them with [Syft](https://github.com/anchore/syft), Anchore's free, open source SBOM tool, on your PC. If Syft isn't there yet, **Get Syft** downloads it after you confirm, the same way the [scanners](/docs/security#scanners) are downloaded.
+
+**List Packages** exports the image through the engine's own `save` and runs Syft over it, as a job in [Activity](/docs/activity) that you can cancel. Quayside keeps the list for that image, so it's there next time; **List Again** reads it again.
+
+Packages are grouped by type, OS packages first. Each shows its name, version, licenses and the file it was found in, with the layer that holds that file. Filter by name, version, license or path, or press a type's chip to see only that type. Lists with thousands of packages stay quick to scroll.
+
+**Export SBOM** saves the image's software bill of materials as **CycloneDX JSON** or **SPDX JSON**, wherever you choose. Both come from the same Syft run as the list, so exporting is instant.
+
+> [!TIP]
+> Once an image's packages are listed, a Grype scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities.
 
 ## Containers
 

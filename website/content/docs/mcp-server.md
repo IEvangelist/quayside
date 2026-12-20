@@ -56,6 +56,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
 | `image_efficiency` | How efficiently an image is built, scored the way Dive scores it: the wasted space and the files behind it, the largest files, folders and layers, and suggestions with the files and steps involved. Reads the image's layers the first time |
 | `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it |
+| `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
 
 ## Changes ask you first
 

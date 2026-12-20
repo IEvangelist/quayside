@@ -1,5 +1,5 @@
-//! Where Quayside keeps its bulky data: build history, scanners, the AI runtime, downloads and the
-//! image layer cache. By default they sit in Quayside's app folders; choosing a data folder puts
+//! Where Quayside keeps its bulky data: build history, scanners, the AI runtime, downloads, the
+//! image layer cache and SBOMs. By default they sit in Quayside's app folders; choosing a data folder puts
 //! them all under it instead. The choice lives in `storage.json` beside the settings.
 
 use std::{
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::locks::RwLockExt;
 
 /// The folders that move with the data folder, by name.
-pub const FOLDERS: [&str; 5] = ["builds", "tools", "ai", "downloads", "layers"];
+pub const FOLDERS: [&str; 6] = ["builds", "tools", "ai", "downloads", "layers", "sboms"];
 const FILE: &str = "storage.json";
 
 #[derive(Serialize, Deserialize, Default)]
