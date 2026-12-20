@@ -381,6 +381,7 @@ export const api = {
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
+  registryLoginWithCli: (engine: EngineKind, server: string) => call<string>("registry_login_with_cli", { engine, server }),
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
   imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
   networkMembers: (engine: EngineKind, name: string) => call<NetworkMember[]>("network_members", { engine, name }),
@@ -1134,7 +1135,8 @@ export interface Registry {
   engine: EngineKind;
   server: string;
   username: string;
-  source: "quayside" | "docker-config";
+  /** A typed token, Docker's own config, or the provider CLI that supplied the token. */
+  source: "quayside" | "docker-config" | "gh" | "az" | "aws" | "gcloud";
 }
 
 export type RecreatePhase = "stopping" | "removing" | "starting" | "creating" | "restoring";

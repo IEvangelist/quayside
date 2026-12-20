@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, LogOut, TriangleExclamationPoint } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ExternalLink, KeyRound, LogOut, RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useState } from "react";
-import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
+import { FieldError, Input, Label, Link, Text, TextField } from "react-aria-components";
 import { api, engineCli, engineNames, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -37,6 +38,48 @@ export function SignOutButton({ server }: { server: string }) {
   );
 }
 
+export const SIGN_IN_CLIS = {
+  gh: { name: "GitHub CLI", command: "gh auth login -s write:packages" },
+  az: { name: "Azure CLI", command: "az login" },
+  aws: { name: "AWS CLI", command: "aws configure sso" },
+  gcloud: { name: "Google Cloud CLI", command: "gcloud auth login" },
+} as const;
+
+/** Registries whose provider CLI can sign in for you, mirroring `sign_in_cli` in registry.rs. */
+export function signInCli(server: string): (typeof SIGN_IN_CLIS)[keyof typeof SIGN_IN_CLIS] | null {
+  const host = server.split(":")[0];
+  if (host === "ghcr.io") return SIGN_IN_CLIS.gh;
+  if ([".azurecr.io", ".azurecr.cn", ".azurecr.us"].some((s) => host.endsWith(s))) return SIGN_IN_CLIS.az;
+  if (host === "public.ecr.aws" || (host.includes(".dkr.ecr.") && (host.endsWith(".amazonaws.com") || host.endsWith(".amazonaws.com.cn")))) return SIGN_IN_CLIS.aws;
+  if (host === "gcr.io" || host.endsWith(".gcr.io") || host.endsWith("-docker.pkg.dev")) return SIGN_IN_CLIS.gcloud;
+  return null;
+}
+
+/** Cloud tokens from a CLI expire after hours; this gets a fresh one without opening the dialog. */
+export function SignInAgainButton({ server }: { server: string }) {
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const { notify } = useActivity();
+  const again = useMutation({
+    mutationFn: () => api.registryLoginWithCli(engine, server),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
+      notify({ tone: "ok", title: `Signed in to ${server} again` }, "success");
+    },
+    onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't sign in to ${server}`, description: e.message }, "failure"),
+  });
+  return (
+    <Button size="sm" variant="quiet" icon={RefreshCw} isPending={again.isPending} onPress={() => again.mutate()}>
+      Sign In Again
+    </Button>
+  );
+}
+
+const TOKEN_PAGES: Record<string, { label: string; url: string }> = {
+  "docker.io": { label: "Create a Docker Hub token", url: "https://app.docker.com/settings/personal-access-tokens" },
+  "ghcr.io": { label: "Create a GitHub token", url: "https://github.com/settings/tokens/new?scopes=write:packages&description=Quayside" },
+};
+
 /** Registry sign-in. The token goes straight to the engine and is never kept by Quayside. */
 export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boolean; initialServer: string; onClose: () => void }) {
   const engine = useActiveKind();
@@ -45,6 +88,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
   const [server, setServer] = useState("");
   const [username, setUsername] = useState("");
   const [secret, setSecret] = useState("");
+  const [manual, setManual] = useState(false);
   const [error, setError] = useState<EngineErrorPayload | null>(null);
   const [pending, setPending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -54,11 +98,14 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
     setServer(initialServer);
     setUsername("");
     setSecret("");
+    setManual(false);
     setError(null);
     setSubmitted(false);
   }, [isOpen, initialServer]);
 
-  const host = server.trim() || "docker.io";
+  const host = server.trim().replace(/^https?:\/\//, "").split("/")[0].toLowerCase() || "docker.io";
+  const cli = manual ? null : signInCli(host);
+  const tokenPage = TOKEN_PAGES[host];
   const hint =
     host === "ghcr.io"
       ? "Use a GitHub personal access token with the read:packages scope (and write:packages to push)."
@@ -73,15 +120,15 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
       isOpen={isOpen}
       onOpenChange={(open) => !open && !pending && onClose()}
       title="Sign In to a Registry"
-      submitLabel="Sign In"
+      submitLabel={cli ? `Sign In with ${cli.name}` : "Sign In"}
       isPending={pending}
       onSubmit={async () => {
         setSubmitted(true);
-        if (!username.trim() || !secret) return false;
+        if (!cli && (!username.trim() || !secret)) return false;
         setPending(true);
         setError(null);
         try {
-          const signedIn = await api.registryLogin(engine, host, username, secret);
+          const signedIn = cli ? await api.registryLoginWithCli(engine, host) : await api.registryLogin(engine, host, username, secret);
           setSecret("");
           void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
           notify({ tone: "ok", title: `Signed in to ${signedIn}` }, "success");
@@ -107,23 +154,45 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           Leave empty for Docker Hub.
         </Text>
       </TextField>
-      <TextField className="field" value={username} onChange={setUsername} name="username" isInvalid={submitted && !username.trim()} autoFocus={!!initialServer} isRequired>
-        <Label className="field-label">Username</Label>
-        <Input className="input" spellCheck={false} autoComplete="username" />
-        <FieldError className="field-error">Enter your username.</FieldError>
-      </TextField>
-      <TextField className="field" value={secret} onChange={setSecret} name="secret" type="password" isInvalid={submitted && !secret} isRequired>
-        <Label className="field-label">Password or access token</Label>
-        <Input className="input" autoComplete="current-password" />
-        <Text slot="description" className="field-description">
-          {hint} {engineNames[engine]} stores it; Quayside passes it on once and doesn't keep it.
-        </Text>
-        <FieldError className="field-error">Enter a password or access token.</FieldError>
-      </TextField>
-      <p className="subtle" style={{ fontSize: "var(--text-xs)", margin: 0 }}>
-        <KeyRound size={12} aria-hidden="true" style={{ verticalAlign: "calc(-1 * var(--hairline))", marginRight: "var(--s1)" }} />
-        Same as <span className="mono">{engineCli[engine]} {engine === "wslc" ? "registry login" : "login"}</span>.
-      </p>
+      {cli ? (
+        <>
+          <p className="field-description" style={{ margin: 0 }}>
+            Quayside asks the {cli.name} for a token from the account it's signed in to and hands it to {engineNames[engine]}. If the CLI isn't signed in yet, run{" "}
+            <span className="mono">{cli.command}</span> first.
+          </p>
+          <Link className="link" onPress={() => setManual(true)} style={{ fontSize: "var(--text-xs)", alignSelf: "flex-start" }}>
+            Use a password or access token instead
+          </Link>
+        </>
+      ) : (
+        <>
+          <TextField className="field" value={username} onChange={setUsername} name="username" isInvalid={submitted && !username.trim()} autoFocus={!!initialServer} isRequired>
+            <Label className="field-label">Username</Label>
+            <Input className="input" spellCheck={false} autoComplete="username" />
+            <FieldError className="field-error">Enter your username.</FieldError>
+          </TextField>
+          <TextField className="field" value={secret} onChange={setSecret} name="secret" type="password" isInvalid={submitted && !secret} isRequired>
+            <Label className="field-label">Password or access token</Label>
+            <Input className="input" autoComplete="current-password" />
+            <Text slot="description" className="field-description">
+              {hint} {engineNames[engine]} stores it; Quayside passes it on once and doesn't keep it.
+            </Text>
+            <FieldError className="field-error">Enter a password or access token.</FieldError>
+          </TextField>
+          {tokenPage && (
+            <Link className="link" onPress={() => void openUrl(tokenPage.url)} style={{ fontSize: "var(--text-xs)", alignSelf: "flex-start" }}>
+              <ExternalLink size={12} aria-hidden="true" style={{ verticalAlign: "calc(-1 * var(--hairline))", marginRight: "var(--s1)" }} />
+              {tokenPage.label}
+            </Link>
+          )}
+        </>
+      )}
+      {!cli && (
+        <p className="subtle" style={{ fontSize: "var(--text-xs)", margin: 0 }}>
+          <KeyRound size={12} aria-hidden="true" style={{ verticalAlign: "calc(-1 * var(--hairline))", marginRight: "var(--s1)" }} />
+          Same as <span className="mono">{engineCli[engine]} {engine === "wslc" ? "registry login" : "login"}</span>.
+        </p>
+      )}
     </FormDialog>
   );
 }

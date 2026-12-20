@@ -61,7 +61,22 @@ On Podman, the sliders start at the machine's current settings. **Use Default** 
 
 ## Registries
 
-Each registry you're signed in to has a **Sign Out** button. **Sign In…** asks for the registry, user name and a password or access token, and an empty registry means Docker Hub. The engine stores the token, and Quayside only remembers which registries you used. Each engine keeps its own sign-ins.
+Each registry you're signed in to has a **Sign Out** button. **Sign In…** asks for the registry first, and an empty registry means Docker Hub. Each engine keeps its own sign-ins, and the engine stores the token. Quayside only remembers which registries you used.
+
+For GitHub, Azure, AWS and Google registries, Quayside asks the provider's CLI for a token from the account it's signed in to, so the dialog has no user name or password to fill in. The button names the CLI, such as **Sign In with GitHub CLI**.
+
+| Registry | CLI | Sign the CLI in first with |
+|---|---|---|
+| `ghcr.io` | GitHub CLI | `gh auth login -s write:packages` (or `gh auth refresh -s write:packages` to add the scope) |
+| `*.azurecr.io` | Azure CLI | `az login` |
+| `<account>.dkr.ecr.<region>.amazonaws.com`, `public.ecr.aws` | AWS CLI | `aws configure sso` or `aws configure` |
+| `*-docker.pkg.dev`, `gcr.io` and `*.gcr.io` | Google Cloud CLI | `gcloud auth login` |
+
+::shot registry-sign-in | Signing in to ghcr.io with the GitHub CLI
+
+Azure, AWS and Google tokens expire after a few hours, so their rows in Settings have **Sign In Again** to get a fresh one. A GitHub CLI token lasts until you revoke it.
+
+Other registries, and anyone who prefers to paste a token, use **Use a password or access token instead**. For Docker Hub and GitHub the dialog links to the page that creates a token.
 
 ::shot settings-registries | Sign-ins for ghcr.io, an Azure container registry and Docker Hub
 

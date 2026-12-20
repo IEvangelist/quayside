@@ -904,6 +904,7 @@ export const handlers: Record<string, Handler> = {
   // Registries and Explore
   registries_list: (a) => registries(a.engine),
   registry_login: (a) => a.username,
+  registry_login_with_cli: (a) => a.server,
   registry_logout: noop,
   image_search: (a) => new Promise((r) => setTimeout(() => r(search(a.source, a.query)), 120)),
   image_tags: (a) => hubTags(a.repository),

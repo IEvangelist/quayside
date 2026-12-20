@@ -467,6 +467,16 @@ pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, serv
 }
 
 #[tauri::command]
+pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<String> {
+    let backend = state.backend_for(engine)?;
+    let server = engine::registry::normalize_server(&server)?;
+    let (cli, username, secret) = engine::registry::cli_credentials(&server).await?;
+    let server = backend.login(&server, &username, &secret).await?;
+    engine::registry::remember(&state.data_dir(), engine::registry::Registry { engine, server: server.clone(), username, source: cli.program().into() })?;
+    Ok(server)
+}
+
+#[tauri::command]
 pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
     let server = state.backend_for(engine)?.logout(&server).await?;
     engine::registry::forget(&state.data_dir(), engine, &server)

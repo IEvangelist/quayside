@@ -292,8 +292,8 @@ export const scanReports = (engine: EngineKind) => Object.keys(VULNS).map((i) =>
 // ───────────── Registries, disk, resources ─────────────
 
 export const registries = (engine: EngineKind): Registry[] => [
-  { engine, server: "ghcr.io", username: "contoso-dev", source: "quayside" },
-  { engine, server: "contosoregistry.azurecr.io", username: "00000000-0000-0000-0000-000000000000", source: "quayside" },
+  { engine, server: "ghcr.io", username: "contoso-dev", source: "gh" },
+  { engine, server: "contosoregistry.azurecr.io", username: "00000000-0000-0000-0000-000000000000", source: "az" },
   { engine, server: "docker.io", username: "contosodev", source: "docker-config" },
 ];
 
