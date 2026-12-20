@@ -16,7 +16,21 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, and publishes the release.
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, and publishes the release.
+
+## Smoke test
+
+Release builds have failed in ways debug builds don't, such as the CSP blocking styles. So before publishing, the workflow starts the x64 build on the Windows runner and runs [`e2e/smoke.mjs`](../e2e/smoke.mjs). It connects to the app's WebView2 over the DevTools protocol, waits for first paint, visits every route declared in `src/App.tsx`, and fails on a "hit a problem" screen, an uncaught error, or any console error, CSP violations included. The workflow hides the runner's Docker, which runs Windows containers, so the app finds no engine: after checking the Welcome page, the script stands in an engine for the UI and every page renders against the real backend. If the smoke test fails, the release stays a draft: delete the draft and the tag, fix the problem, and tag again.
+
+To run it locally, build with an identifier of its own. The single-instance plugin keys on the identifier, so a build with Quayside's would hand off to an installed copy and exit:
+
+```powershell
+'{"identifier":"dev.quayside.smoke"}' | Set-Content smoke.json
+npx tauri build --no-bundle --config smoke.json
+npm run smoke -- --exe src-tauri/target/release/quayside.exe --identifier dev.quayside.smoke
+```
+
+The script refuses to start when another copy with that identifier is running, uses a fresh WebView2 profile next to the exe, and closes the app when it's done. Settings for that identifier stay in `%APPDATA%\dev.quayside.smoke`. Pass `--stub-engine` to stand in an engine even when one is ready; it picks one that isn't when it can, so engine calls fail the way they do on the runner. Pass `--port` if 9556 is taken.
 
 ## Channels
 

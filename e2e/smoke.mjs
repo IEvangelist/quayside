@@ -1,0 +1,240 @@
+// Smoke-tests a built Quayside before it ships: starts the exe, waits for first paint, visits every
+// route in src/App.tsx and fails on a "hit a problem" screen, an uncaught error or any console error
+// (CSP violations in particular). No container engine is needed.
+// Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine]
+// The exe must be a production build (tauri build, release or --debug); a plain cargo build loads the dev server.
+// With no engine ready, only the Welcome page shows, so the script checks it, then stands in an engine
+// for the UI (--stub-engine forces that) and visits every route; the backend still answers every other call.
+import { chromium } from "playwright-core";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { connect } from "node:net";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > 0 ? process.argv[i + 1] : fallback;
+};
+const exe = resolve(arg("exe", "src-tauri/target/release/quayside.exe"));
+const port = Number(arg("port", "9556"));
+// The single-instance plugin keys on the bundle identifier; debug builds use their own.
+const identifier = arg("identifier", /[\\/]debug[\\/]/i.test(exe) ? "dev.quayside.debug" : "dev.quayside.app");
+const forceStub = process.argv.includes("--stub-engine");
+const STUB_FLAG = "quayside-smoke-stub";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (message) => console.log(`smoke: ${message}`);
+
+/** Every route the app declares, with params filled in, so new pages are covered without editing this. */
+function routes() {
+  const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/App.tsx"), "utf8");
+  const paths = [...app.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== "/" && p !== "*");
+  if (paths.length === 0) throw new Error("Found no routes in src/App.tsx");
+  return paths.map((p) => p.replace(/:[^/]+/g, "smoke-test"));
+}
+
+/** True when another copy with this identifier holds the single-instance lock, so a launch would hand off to it. */
+function lockHeld() {
+  const ps = `$m = $null; [System.Threading.Mutex]::TryOpenExisting('${identifier}-sim', [ref]$m)`;
+  return execFileSync("powershell", ["-NoProfile", "-Command", ps], { windowsHide: true, encoding: "utf8" }).trim() === "True";
+}
+
+function portInUse() {
+  return new Promise((done) => {
+    const socket = connect({ host: "127.0.0.1", port }, () => (socket.destroy(), done(true)));
+    socket.on("error", () => done(false));
+  });
+}
+
+// Records CSP violations from the first script on, and, when asked, stands in an engine: an empty
+// bootstrap would leave the UI on the Welcome page. Tauri's IPC calls the global fetch on every call.
+function initScript(flag) {
+  window.__smokeViolations = [];
+  document.addEventListener("securitypolicyviolation", (e) =>
+    window.__smokeViolations.push(`${e.violatedDirective} blocked ${e.blockedURI || "inline code"} (${e.sourceFile || "document"}:${e.lineNumber})`),
+  );
+  // Other documents (about:blank before the app loads) can't read storage.
+  let stub = false;
+  try {
+    stub = sessionStorage.getItem(flag) === "1";
+  } catch {
+    return;
+  }
+  if (!stub) return;
+  const fetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (!/\/engines_bootstrap(\?|$)/.test(url)) return fetch(input, init);
+    const detected = await fetch(url.replace("engines_bootstrap", "engines_detect"), init);
+    const engines = detected.headers.get("Tauri-Response") === "ok" ? await detected.json() : [];
+    // An engine that isn't ready, when there is one, so engine calls fail the way they do on a runner.
+    const kind = (engines.find((e) => e.state?.kind !== "ready") ?? engines[0])?.kind ?? "wslc";
+    const body = JSON.stringify({ engines, active: { kind, generation: 1 } });
+    window.__smokeStub = kind;
+    return new Response(body, { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } });
+  };
+}
+
+const problems = [];
+const fail = (message) => problems.push(message);
+/** Stops before launching anything. */
+const bail = (message) => {
+  console.error(`smoke: ${message}`);
+  process.exit(1);
+};
+
+if (!existsSync(exe)) bail(`No Quayside build at ${exe}`);
+if (lockHeld()) {
+  bail(
+    `Another Quayside with identifier ${identifier} is running, and the single-instance plugin would hand this launch to it. ` +
+      "Quit it, or build the smoke binary with its own identifier (see docs/releasing.md).",
+  );
+}
+if (await portInUse()) bail(`Port ${port} is already in use; pass --port to pick another`);
+
+// A fresh WebView2 profile next to the build, so leftover state can't hide a first-run problem.
+const profile = join(dirname(exe), `smoke-webview2-${process.pid}`);
+
+const started = Date.now();
+const child = spawn(exe, [], {
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    WEBVIEW2_USER_DATA_FOLDER: profile,
+  },
+  stdio: "ignore",
+});
+let exited = null;
+child.on("exit", (code) => (exited = code ?? "signal"));
+log(`started ${exe} (pid ${child.pid})`);
+
+let browser;
+try {
+  for (let i = 0; i < 600 && !browser && exited === null; i++) {
+    await sleep(100);
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => undefined);
+  }
+  if (!browser) {
+    throw new Error(
+      exited !== null
+        ? `Quayside exited (code ${exited}) before it opened a window. If another copy with identifier ${identifier} is running, the single-instance plugin handed the launch to it.`
+        : `Quayside didn't expose a debugging port on ${port} within 60 seconds`,
+    );
+  }
+  let page;
+  for (let i = 0; i < 100 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages())[0];
+    if (!page) await sleep(100);
+  }
+  if (!page) throw new Error("Quayside's window has no page");
+  log(`connected after ${Date.now() - started} ms`);
+
+  let where = "startup";
+  // Off while a reload tears down the old document, whose cut-off IPC calls would look like failures.
+  let watching = true;
+  page.on("console", (m) => {
+    // CSP messages list every allowed hash; the start says what was blocked.
+    const text = m.text().replace(/\s+/g, " ");
+    if (watching && (m.type() === "error" || /Content Security Policy|IPC custom protocol failed/i.test(text))) {
+      fail(`[${where}] console ${m.type()}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`);
+    }
+  });
+  page.on("pageerror", (e) => watching && fail(`[${where}] uncaught: ${e.message}`));
+  page.on("framenavigated", (frame) => frame === page.mainFrame() && (watching = true));
+
+  const violations = async () => {
+    for (const v of await page.evaluate(() => window.__smokeViolations?.splice(0) ?? [])) fail(`[${where}] CSP: ${v}`);
+  };
+  const crashed = async () => {
+    const screen = page.getByText(/hit a problem/);
+    if (!(await screen.count())) return;
+    const details = await page.locator(".crash-details pre").allInnerTexts();
+    fail(`[${where}] shows the "${await screen.first().innerText()}" screen${details.length ? `: ${details.join("; ")}` : ""}`);
+  };
+
+  // The page loaded before the debugger attached, so reload to watch it from the first byte. Wait for
+  // the app's own document first: right after launch the page can still be on about:blank.
+  for (let i = 0; i < 300; i++) {
+    const ready = await page.evaluate(() => document.readyState === "complete" && !!document.getElementById("root")).catch(() => false);
+    if (ready) break;
+    await sleep(100);
+  }
+  await page.addInitScript(initScript, STUB_FLAG);
+  if (forceStub) await page.evaluate((f) => sessionStorage.setItem(f, "1"), STUB_FLAG);
+  const load = async () => {
+    watching = false;
+    await page.reload({ waitUntil: "load" });
+    await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0 && document.getElementById("root")?.childElementCount > 0, null, { timeout: 30000 });
+    // Engine detection can take a while; the Welcome page's heading changes once it's done.
+    await page.waitForFunction(() => document.querySelector(".shell") || (document.querySelector(".welcome h1") && !/Looking for/.test(document.querySelector(".welcome h1").textContent)), null, { timeout: 60000 });
+  };
+  await load();
+  const paint = await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime));
+  log(`first paint ${paint} ms after reload`);
+  await sleep(1000);
+  await crashed();
+  await violations();
+
+  if (!(await page.locator(".shell").count())) {
+    log("no engine is ready: checked the Welcome page; standing in an engine to render every route");
+    where = "stub engine";
+    await page.evaluate((f) => sessionStorage.setItem(f, "1"), STUB_FLAG);
+    await load();
+    if (!(await page.locator(".shell").count())) throw new Error("The stand-in engine didn't bring up the workspace");
+  }
+  const stub = await page.evaluate(() => window.__smokeStub);
+  if (stub) log(`the UI sees a stand-in ${stub} engine; the backend answers everything else`);
+
+  for (const path of routes()) {
+    where = path;
+    // Marks what's on screen, so only the new page's own content counts as rendered.
+    await page.evaluate((p) => {
+      if (location.hash === `#${p}`) return;
+      for (const el of document.querySelectorAll("#main *")) el.setAttribute("data-smoke-old", "");
+      location.hash = p;
+    }, path);
+    const rendered = await page
+      .waitForFunction(() => document.querySelector("#main .page:not([data-smoke-old]), #main h1:not([data-smoke-old])"), null, { timeout: 15000 })
+      .then(() => true, () => false);
+    // Lazy pages and their first queries settle before the check.
+    await sleep(1200);
+    const at = await page.evaluate(() => location.hash);
+    const ok = rendered && at.startsWith(`#${path}`);
+    if (!rendered) fail(`[${path}] didn't render`);
+    else if (!ok) fail(`[${path}] redirected to ${at}`);
+    await crashed();
+    log(`${ok ? "ok" : "FAILED"} ${path}`);
+  }
+  if (exited !== null) throw new Error(`Quayside exited (code ${exited}) during the test`);
+  where = "end";
+  await violations();
+} catch (error) {
+  fail(error.message);
+} finally {
+  await browser?.close().catch(() => {});
+  if (exited === null) {
+    try {
+      execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    } catch {
+      // It may have exited on its own between the check and the kill.
+    }
+  }
+  for (let i = 0; i < 20; i++) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      break;
+    } catch {
+      await sleep(250);
+    }
+  }
+}
+
+if (problems.length) {
+  const unique = [...new Set(problems)];
+  console.error(`smoke: FAILED with ${unique.length} problem(s):`);
+  for (const p of unique) console.error(`  - ${p}`);
+  process.exitCode = 1;
+} else {
+  log(`passed in ${Math.round((Date.now() - started) / 1000)} s`);
+}

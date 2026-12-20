@@ -90,6 +90,15 @@ jobs:
           args: --target ${{ matrix.target }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+      # Starts the x64 build and checks every page renders without a crash or console error (CSP in
+      # particular). The release stays a draft if this fails, because publish needs every build job.
+      - name: Smoke-test the release binary
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        timeout-minutes: 10
+        run: |
+          # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
+          node e2e/smoke.mjs --exe src-tauri/target/${{ matrix.target }}/release/quayside.exe
 
   publish:
     needs: [check, build]
