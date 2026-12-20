@@ -4,6 +4,8 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
 ### Added
 
 - **Build secrets and platforms.** The Build dialog passes secret files to `RUN --mount=type=secret` (Quayside keeps the path, never the contents) and builds for another platform, like `linux/arm64`. Engines that can't do either say why: Podman for Windows can't pass build secrets yet, and WSL Containers builds for this PC's platform only.
