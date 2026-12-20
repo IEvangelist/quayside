@@ -337,14 +337,21 @@ mod unix {
 
         /// The next client, or `None` when one connected but was turned away.
         pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
-            let Ok((stream, _)) = self.inner.accept().await else { return Ok(None) };
-            // The folder and the socket's mode already keep other users out; this turns away
-            // anything that's positively someone else, such as root's processes.
-            if !same_user(&stream) {
-                crate::telemetry::warn("MCP · connect", self.path.display().to_string(), "Turned away a client running as a different user.");
-                return Ok(None);
+            loop {
+                let Ok((stream, _)) = self.inner.accept().await else { return Ok(None) };
+                // The folder and the socket's mode already keep other users out; this turns away
+                // anything that's positively someone else, such as root's processes.
+                match stream.peer_cred() {
+                    Ok(peer) if peer.uid() == uid() => return Ok(Some(stream)),
+                    Ok(_) => {
+                        crate::telemetry::warn("MCP · connect", self.path.display().to_string(), "Turned away a client running as a different user.");
+                        return Ok(None);
+                    }
+                    // Gone already, like another Quayside checking whether this one listens: macOS
+                    // can't read a closed peer's credentials, so there's nobody to turn away.
+                    Err(_) => continue,
+                }
             }
-            Ok(Some(stream))
         }
     }
 

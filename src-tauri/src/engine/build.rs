@@ -509,7 +509,10 @@ mod tests {
         let docker = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: ["-d", "Ubuntu", "--exec", "docker"].map(String::from).to_vec() };
         let args = docker.args_build(&secret("token", &file.display().to_string())).unwrap();
         let value = &args[args.iter().position(|a| a == "--secret").unwrap() + 1];
+        #[cfg(windows)]
         assert!(value.starts_with("id=token,type=file,src=/mnt/"), "Docker in WSL reads the file from /mnt: {value}");
+        #[cfg(not(windows))]
+        assert_eq!(value, &format!("id=token,type=file,src={}", file.display()), "elsewhere the engine reads the file where it is");
         assert!(!args.iter().any(|a| a.contains("s3cret")), "the value never goes on the command line");
         assert!(docker.args_build(&secret("bad id", &file.display().to_string())).is_err());
         assert!(docker.args_build(&secret("token", r"C:\missing\token.txt")).is_err());
@@ -524,6 +527,7 @@ mod tests {
         }
         let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
         assert!(matches!(wslc.args_build(&platform("linux/arm64")), Err(EngineError::Unsupported(_))));
+        #[cfg(windows)]
         assert!(wslc.args_build(&secret("token", &file.display().to_string())).unwrap().iter().any(|a| a.starts_with("id=token,type=file,src=C:")));
         let _ = std::fs::remove_dir_all(&dir);
     }
