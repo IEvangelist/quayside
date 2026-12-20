@@ -216,6 +216,12 @@ export const api = {
     return call<EngineInfo>("engine_prepare", { kind, jobId, onOutput: channel });
   },
   engineVersions: (refresh = false) => call<EngineVersions[]>("engines_versions", { refresh }),
+  movePlan: (engine: EngineKind) => call<MovePlan>("move_plan", { engine }),
+  moveRun: (request: MoveRequest, jobId: string, onProgress: (progress: MoveProgress) => void) => {
+    const channel = new Channel<MoveProgress>();
+    channel.onmessage = onProgress;
+    return call<MoveProgress>("move_run", { request, jobId, onProgress: channel });
+  },
   engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -418,6 +424,32 @@ export interface ResourceValues {
 export type ResourceField = "cpus" | "memory" | "disk" | "idle" | "exposePorts" | "rootful";
 
 export type InstallAction = "install" | "update";
+
+/** Something on an engine that can move to another one (`src-tauri/src/migrate.rs`). */
+export interface MovePlan {
+  source: EngineKind;
+  apps: { name: string; file: string | null; services: string[]; running: boolean; volumes: string[]; images: string[]; skip: string | null }[];
+  containers: { name: string; image: string; running: boolean; volumes: string[]; skip: string | null }[];
+  volumes: { name: string; usedBy: string[] }[];
+  images: { reference: string; sizeBytes: number | null; usedBy: string[] }[];
+}
+
+export interface MoveRequest {
+  source: EngineKind;
+  target: EngineKind;
+  apps: string[];
+  containers: string[];
+  volumes: string[];
+  images: string[];
+}
+
+export type MoveItemKind = "image" | "volume" | "app" | "container";
+export type MoveItemStatus = "pending" | "running" | "done" | "skipped" | "failed";
+
+export interface MoveProgress {
+  items: { kind: MoveItemKind; name: string; status: MoveItemStatus; detail: string | null }[];
+  line: string | null;
+}
 export type AdviceKind = "updateAvailable" | "majorAvailable" | "belowMinimum" | "clientServerSkew";
 
 export interface EngineRelease {

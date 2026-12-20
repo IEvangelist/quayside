@@ -449,6 +449,33 @@ export const handlers: Record<string, Handler> = {
     const info = engines.find((e) => e.kind === a.kind)!;
     return timeline(a.jobId, 450, lines(send, ["Updating Docker Engine in Ubuntu-24.04…", "Setting up docker-ce (5:28.5.2-1~ubuntu.24.04~noble) ...", "Docker Engine 28.5.2 is running"]), () => info);
   },
+  move_plan: (a) => ({
+    source: a.engine,
+    apps: [
+      { name: "storefront", file: "C:\\src\\storefront\\compose.yaml", services: ["api", "cache", "db", "web", "worker"], running: true, volumes: ["storefront_db-data"], images: ["postgres:17-alpine", "redis:8-alpine"], skip: null },
+    ],
+    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", running: true, volumes: [], skip: null }],
+    volumes: [
+      { name: "storefront_db-data", usedBy: ["storefront-db-1"] },
+      { name: "scratch", usedBy: [] },
+    ],
+    images: [
+      { reference: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
+      { reference: "postgres:17-alpine", sizeBytes: 278_000_000, usedBy: ["storefront-db-1"] },
+      { reference: "redis:8-alpine", sizeBytes: 61_000_000, usedBy: ["storefront-cache-1"] },
+    ],
+  }),
+  move_run: (a) => {
+    const send = sender<unknown>(a.onProgress);
+    const r = a.request as { apps: string[]; containers: string[]; volumes: string[]; images: string[] };
+    const items = [
+      ...r.images.map((name) => ({ kind: "image", name })),
+      ...r.volumes.map((name) => ({ kind: "volume", name })),
+      ...r.apps.map((name) => ({ kind: "app", name })),
+      ...r.containers.map((name) => ({ kind: "container", name })),
+    ].map((i) => ({ ...i, status: "done", detail: null }));
+    return timeline(a.jobId, 600, [() => send({ items, line: null })], () => ({ items, line: null }));
+  },
   engine_select: (a) => {
     activeKind = a.kind;
     generation++;

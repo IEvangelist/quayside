@@ -16,6 +16,7 @@ mod live;
 mod locks;
 pub mod mcp;
 mod netdiag;
+mod migrate;
 mod mounts;
 mod persist;
 mod preflight;
@@ -90,6 +91,8 @@ pub fn run() {
             commands::engine_prepare,
             commands::engines_versions,
             commands::engine_install,
+            migrate::move_plan,
+            migrate::move_run,
             commands::containers_list,
             commands::images_list,
             commands::volumes_list,

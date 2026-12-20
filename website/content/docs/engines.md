@@ -65,6 +65,19 @@ Installs and updates run in [Activity](/docs/activity) with their output, like a
 
 ::engines Update the engine from Quayside
 
+## Move to another engine
+
+**Settings** > **Engines** > **Move…**, or **Move to Another Engine** in the command palette, brings apps, containers, volumes and images from one engine to another. Coming from Docker Desktop, start it first: Quayside reaches its engine through the `docker` CLI, as Docker Engine.
+
+Pick the engine to move from and the one to move to, then tick what to bring. The volumes and images an app or container uses come with it. When you press **Move**, Quayside:
+
+- copies each image straight from the source's `save` into the target's `load`;
+- copies each volume as a tar between a short-lived helper on each engine, after stopping what uses it so nothing writes mid-copy;
+- starts each Compose app on the target from the compose file it was started with;
+- recreates each standalone container from its settings: ports, environment, mounts, command, restart policy, limits, labels, health check and networks.
+
+Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. The move runs in [Activity](/docs/activity) and you can cancel it.
+
 ## The engine Quayside opens with
 
 At startup Quayside opens with the engine you last used, if that engine is ready. If it isn't, Quayside shows the welcome screen instead of picking another engine. When you haven't chosen yet, it opens with the only ready engine, and asks when more than one is ready or none is.

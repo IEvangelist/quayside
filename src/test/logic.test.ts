@@ -25,6 +25,8 @@ import { crashReport, ErrorBoundary, type FallbackProps } from "../components/Er
 import { formatTook, hasWatchRules, shownPath, watchLamp } from "../lib/watch";
 import type { WatchStatus } from "../lib/api";
 import { updateStep, versionSentence } from "../components/EngineUpdates";
+import { moveSelection } from "../lib/move";
+import type { MovePlan } from "../lib/api";
 import type { EngineInfo, EngineVersions } from "../lib/api";
 
 describe("pull progress", () => {
@@ -613,5 +615,34 @@ describe("engine updates", () => {
     expect(updateStep(versions([{ kind: "updateAvailable", from: "5.8.10", to: "5.8.11" }], []), podman)).toBeNull();
     const missing: EngineInfo = { ...podman, state: { kind: "missing", installUrl: "" } };
     expect(updateStep(versions([], ["install"]), missing)?.action).toBe("install");
+  });
+});
+describe("moving to another engine", () => {
+  const plan: MovePlan = {
+    source: "docker",
+    apps: [
+      { name: "shop", file: "C:\\shop\\compose.yaml", services: ["db", "web"], running: true, volumes: ["shop_db"], images: ["nginx:1.29-alpine", "postgres:17-alpine"], skip: null },
+      { name: "old", file: null, services: ["cache"], running: false, volumes: ["old_data"], images: ["redis:8"], skip: "No compose file." },
+    ],
+    containers: [{ name: "tool", image: "tool:1", running: true, volumes: ["scratch"], skip: null }],
+    volumes: [
+      { name: "shop_db", usedBy: ["shop-db-1"] },
+      { name: "scratch", usedBy: ["tool"] },
+      { name: "spare", usedBy: [] },
+    ],
+    images: [
+      { reference: "postgres:17-alpine", sizeBytes: 100, usedBy: ["shop-db-1"] },
+      { reference: "tool:1", sizeBytes: 5, usedBy: ["tool"] },
+      { reference: "alpine:3.21", sizeBytes: 3, usedBy: [] },
+    ],
+  };
+
+  it("brings the volumes and images an app or container uses", () => {
+    const s = moveSelection(plan, new Set(["shop", "old"]), new Set(["tool"]), new Set(["spare"]), new Set());
+    expect([...s.volumes].sort()).toEqual(["scratch", "shop_db", "spare"]);
+    expect([...s.images].sort()).toEqual(["postgres:17-alpine", "tool:1"]);
+    expect(s.volumesWith.get("shop_db")).toBe("shop");
+    expect(s.volumesWith.has("old_data")).toBe(false);
+    expect(s.bytes).toBe(105);
   });
 });

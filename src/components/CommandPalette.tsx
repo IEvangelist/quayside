@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
@@ -67,6 +67,7 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+      { id: "move", label: "Move to Another Engine…", icon: Truck, run: () => navigate("/move") },
       { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },
       { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
     ];

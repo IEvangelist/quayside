@@ -507,6 +507,17 @@ export function SettingsPage() {
           ),
         })),
         {
+          id: "engine-move",
+          label: "Move to another engine",
+          hint: "Bring apps, containers, volumes and images from one engine to another, like from Docker Desktop to WSL Containers or Podman. Nothing is deleted from the engine they come from.",
+          keywords: "move migrate transfer docker desktop copy containers volumes images",
+          render: () => (
+            <Button size="sm" onPress={() => navigate("/move")}>
+              Move…
+            </Button>
+          ),
+        },
+        {
           id: "engine-default",
           label: "Which engine opens",
           hint: "Quayside opens with the engine you last used. If it isn't ready, Quayside asks you instead of switching on its own.",

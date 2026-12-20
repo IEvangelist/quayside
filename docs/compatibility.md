@@ -60,6 +60,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented and covered b
 | Troubleshooting: diagnostics bundle, clear logs, reset Quayside | Yes | Yes | Yes | Zip with versions, engine detection, health checks, calls and log files, secrets masked; reset touches only Quayside's own settings |
 | Watch and rebuild (Compose `develop.watch`: sync, sync+restart, sync+exec, restart, rebuild) | Yes | Yes | Yes | Changes copied as one tar through `cp - <id>:/`, deletions with `exec rm -rf --`, restarts with `restart`, rebuilds through the build history then recreated like Apply Changes; see [Watch and rebuild](#watch-and-rebuild) |
 | Compose apps: up, apply changes, stop, start, restart, down | Yes | Yes | Yes | Quayside runs Compose files with each engine's own commands and Compose's labels; the storefront fixture in `src-tauri/tests/fixtures` comes up healthy and answers through nginx from Windows |
+| Move apps, containers, volumes and images to another engine | Built | Yes | Yes | `move_docker_to_podman` and `move_podman_to_docker`: the storefront app with a row in its database, plus a container on a local-only image with its volume, port, environment and restart policy. Images stream from `save` into `load` (WSL Containers loads from a file); volumes stream as a tar between helpers. Podman's `localhost/` image names lose the prefix on other engines |
 | Kubernetes, extensions | Not yet | Not yet | Not yet | Phases 4 and 5 |
 
 ## Running the live suite

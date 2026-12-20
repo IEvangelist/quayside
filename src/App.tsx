@@ -45,6 +45,7 @@ const pages = {
   diagnostics: () => import("./pages/Diagnostics"),
   settings: () => import("./pages/Settings"),
   storage: () => import("./pages/Storage"),
+  move: () => import("./pages/Move"),
   volumeDetail: () => import("./pages/VolumeDetail"),
   networkDetail: () => import("./pages/NetworkDetail"),
 };
@@ -71,6 +72,7 @@ const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
 const DiagnosticsPage = page(pages.diagnostics, (m) => m.DiagnosticsPage);
 const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
 const StoragePage = page(pages.storage, (m) => m.StoragePage);
+const MovePage = page(pages.move, (m) => m.MovePage);
 const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
@@ -162,6 +164,7 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
+  [/^\/move/, "Move to Another Engine"],
   [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
   [/^\/diagnostics/, "Diagnostics"],
@@ -385,6 +388,7 @@ function Workspace() {
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/networks/:name" element={<NetworkDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
+              <Route path="/move" element={<MovePage />} />
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/diagnostics" element={<DiagnosticsPage />} />
