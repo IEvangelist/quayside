@@ -4,6 +4,18 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **Start Watching** and **Stop Watching** in the command palette, for the app whose page is open.
+
+### Changed
+
+- A running build's log now streams onto the Builds page as the build prints it, instead of being read again every second.
+
+### Fixed
+
+- Watch removes files you deleted even when Windows couldn't keep up with a burst of changes, like switching Git branches. The full copy that follows now also takes out what's gone, and the same happens when a watched folder comes back.
+
 ## [0.2.0] - 2026-12-20
 
 - **AI that solves problems, in one click.** Once a provider is set up, **Diagnose** (on failed jobs, troubled containers and apps, and failed traces) and **Fix with AI** start right away, with nothing to send by hand. The assistant investigates with Quayside's own tools: it reads logs, inspects containers, checks memory and CPU, reads the app's compose file and Dockerfiles, runs the app's checks and looks at builds and scan reports, showing each step in plain words. When it finds the cause it proposes the fix. Anything that changes something (restarting, rebuilding, removing, or editing a compose file or Dockerfile) appears as a card with exactly what will happen, including the diff, and nothing happens until you press Approve. After a change it checks again and tells you whether it worked. Ask follow-ups in the same panel, stop at any time, and open **What was sent** to see the facts the model saw and how many secrets were hidden. Showing each request before sending is now off by default and is a setting on the AI page.

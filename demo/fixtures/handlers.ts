@@ -536,6 +536,18 @@ export const handlers: Record<string, Handler> = {
     const from = Number(a.from ?? 0);
     return { text: text.slice(from), next: text.length };
   },
+  build_log_follow: (a) => {
+    const send = sender<{ text: string; next: number }>(a.onChunk);
+    const text = buildLog(a.id);
+    const from = Number(a.from ?? 0);
+    return job<void>(a.jobId, (resolve) => {
+      const timer = window.setTimeout(() => {
+        send({ text: text.slice(from), next: text.length });
+        resolve();
+      }, 60);
+      return () => window.clearTimeout(timer);
+    });
+  },
   build_dockerfile: (a) => buildDockerfile(a.id),
   build_resolve_drop: (a) => ({ context: String(a.path).replace(/\\Dockerfile$/i, ""), dockerfile: `${String(a.path).replace(/\\Dockerfile$/i, "")}\\Dockerfile`, info: { stages: ["build", "runtime"], args: [{ key: "NODE_ENV", value: "production" }], from_count: 2 } }),
   build_delete: noop,

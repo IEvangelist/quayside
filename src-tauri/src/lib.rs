@@ -155,6 +155,7 @@ pub fn run() {
             commands::builds_list,
             commands::build_get,
             commands::build_log,
+            commands::build_log_follow,
             commands::build_dockerfile,
             commands::build_resolve_drop,
             commands::build_delete,

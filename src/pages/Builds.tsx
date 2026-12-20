@@ -516,14 +516,35 @@ export function appendLog(log: FollowedLog, chunk: { text: string; next: number 
   return { text, dropped, next: chunk.next };
 }
 
-/** Follows a build's log: each poll reads only what was written since the last one. */
+/** Follows a build's log: a running build streams what it writes; a finished one is read once, in chunks. */
 function useBuildLog(id: string, running: boolean) {
   const [log, setLog] = useState<FollowedLog>({ text: "", dropped: 0, next: 0 });
+  const [streamed, setStreamed] = useState(false);
+  const [streamError, setStreamError] = useState<Error | null>(null);
   const next = useRef(0);
   useEffect(() => {
     next.current = 0;
     setLog({ text: "", dropped: 0, next: 0 });
+    setStreamed(false);
+    setStreamError(null);
   }, [id]);
+  useEffect(() => {
+    if (!running) return;
+    const jobId = crypto.randomUUID();
+    let disposed = false;
+    api
+      .followBuildLog(id, next.current, jobId, (chunk) => {
+        if (disposed) return;
+        if (chunk.next !== next.current || chunk.text) setLog((current) => appendLog(current, chunk));
+        next.current = chunk.next;
+        setStreamed(true);
+      })
+      .catch((e: { message: string }) => !disposed && setStreamError(new Error(e.message)));
+    return () => {
+      disposed = true;
+      void api.cancelJob(jobId);
+    };
+  }, [id, running]);
   const query = useQuery({
     queryKey: ["builds", "log", id],
     queryFn: async () => {
@@ -537,11 +558,13 @@ function useBuildLog(id: string, running: boolean) {
       }
       return next.current;
     },
+    // Once the build ends, this reads anything the stream didn't get to.
+    enabled: !running,
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: running ? 1000 : false,
   });
-  return { ...log, isPending: query.isPending, error: query.error };
+  const error = running ? streamError : query.error;
+  return { ...log, isPending: !streamed && !error && (running || query.isPending), error };
 }
 
 function BuildLogView({ id, running }: { id: string; running: boolean }) {

@@ -21,6 +21,11 @@ pub mod plan;
 pub mod propose;
 pub mod sync;
 
+#[cfg(test)]
+mod fake;
+#[cfg(test)]
+mod runner_tests;
+
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     path::{Path, PathBuf},
@@ -220,6 +225,65 @@ impl Watches {
     }
 }
 
+// ───────────── The engine and the app, as a session sees them ─────────────
+
+/// The engine calls a session makes. `Backend` makes them; tests use a fake.
+pub trait Engine: Send + Sync + 'static {
+    fn run(&self, args: Vec<String>, timeout: Duration) -> impl Future<Output = EngineResult<String>> + Send;
+    /// Extracts a tar at the container's root (`cp -`).
+    fn copy_archive(&self, container: &str, archive: Vec<u8>) -> impl Future<Output = EngineResult<()>> + Send;
+    fn containers(&self) -> impl Future<Output = EngineResult<Vec<Container>>> + Send;
+    fn container_action(&self, container: &str, action: ContainerAction) -> impl Future<Output = EngineResult<()>> + Send;
+}
+
+impl Engine for Backend {
+    fn run(&self, args: Vec<String>, timeout: Duration) -> impl Future<Output = EngineResult<String>> + Send {
+        Backend::run(self, args, timeout)
+    }
+
+    fn copy_archive(&self, container: &str, archive: Vec<u8>) -> impl Future<Output = EngineResult<()>> + Send {
+        Backend::copy_archive(self, container, archive)
+    }
+
+    fn containers(&self) -> impl Future<Output = EngineResult<Vec<Container>>> + Send {
+        Backend::containers(self)
+    }
+
+    fn container_action(&self, container: &str, action: ContainerAction) -> impl Future<Output = EngineResult<()>> + Send {
+        Backend::container_action(self, container, action)
+    }
+}
+
+/// What a session needs from the app: where its notices go, the engine, the list of sessions, and
+/// rebuilds (which go through the build history). `AppHandle` in the app; tests use a fake.
+trait Host: Clone + Send + Sync + 'static {
+    type Engine: Engine;
+    fn notify(&self, notice: Notice);
+    fn engine(&self, kind: EngineKind) -> EngineResult<Self::Engine>;
+    fn watches(&self) -> Option<&Watches>;
+    fn rebuild(&self, env: &Env<Self>, engine: &Self::Engine, service: &str, reason: &str, token: CancellationToken, done: &UnboundedSender<Done>) -> impl Future<Output = Outcome> + Send;
+}
+
+impl Host for AppHandle {
+    type Engine = Backend;
+
+    fn notify(&self, notice: Notice) {
+        let _ = self.emit(EVENT_WATCH, notice);
+    }
+
+    fn engine(&self, kind: EngineKind) -> EngineResult<Backend> {
+        self.state::<AppState>().backend_for(kind)
+    }
+
+    fn watches(&self) -> Option<&Watches> {
+        self.try_state::<Watches>().map(|s| s.inner())
+    }
+
+    fn rebuild(&self, env: &Env<Self>, engine: &Backend, service: &str, reason: &str, token: CancellationToken, done: &UnboundedSender<Done>) -> impl Future<Output = Outcome> + Send {
+        rebuild(env, engine, service, reason, token, done)
+    }
+}
+
 // ───────────── Remembering ─────────────
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -318,17 +382,19 @@ fn plural(n: usize, one: &str) -> String {
 // ───────────── The session ─────────────
 
 #[derive(Clone)]
-struct Env {
-    app: AppHandle,
+struct Env<H = AppHandle> {
+    host: H,
     engine: EngineKind,
     name: String,
     project: Arc<Project>,
     shared: Arc<Mutex<Shared>>,
     /// Cancelled when the session stops.
     session: CancellationToken,
+    /// What each rule has put in the container, by rule.
+    synced: Arc<Mutex<HashMap<usize, sync::Synced>>>,
 }
 
-impl Env {
+impl<H: Host> Env<H> {
     fn emit(&self, kind: EventKind, service: Option<&str>, message: String, extra: impl FnOnce(&mut WatchEvent)) {
         let mut event = WatchEvent {
             id: NEXT_EVENT.fetch_add(1, Ordering::Relaxed),
@@ -349,7 +415,7 @@ impl Env {
             shared.events.truncate(MAX_EVENTS);
             shared.notice(Some(event))
         };
-        let _ = self.app.emit(EVENT_WATCH, notice);
+        self.host.notify(notice);
     }
 
     fn update(&self, state: WatchState, activity: Option<String>) {
@@ -362,7 +428,7 @@ impl Env {
             shared.activity = activity;
             shared.notice(None)
         };
-        let _ = self.app.emit(EVENT_WATCH, notice);
+        self.host.notify(notice);
     }
 
     fn files(&self, paths: impl IntoIterator<Item = PathBuf>) -> (Vec<String>, usize) {
@@ -378,8 +444,8 @@ enum Done {
     Finished { service: String, outcome: Outcome },
 }
 
-struct Runner {
-    env: Env,
+struct Runner<H = AppHandle> {
+    env: Env<H>,
     rules: Arc<Vec<Compiled>>,
     watcher: RecommendedWatcher,
     roots: Vec<(PathBuf, RecursiveMode)>,
@@ -410,7 +476,7 @@ fn classify(event: &notify::Event) -> Vec<(PathBuf, Change, bool)> {
         .collect()
 }
 
-impl Runner {
+impl<H: Host> Runner<H> {
     fn now() -> Instant {
         Instant::now()
     }
@@ -571,7 +637,7 @@ impl Runner {
             return true;
         }
         self.check_at = None;
-        let Ok(backend) = self.env.app.state::<AppState>().backend_for(self.env.engine) else { return false };
+        let Ok(backend) = self.env.host.engine(self.env.engine) else { return false };
         match backend.containers().await {
             Ok(all) => all.iter().any(|c| c.compose_project.as_deref() == Some(self.env.name.as_str()) && c.state == ContainerState::Running),
             Err(_) => true,
@@ -604,6 +670,7 @@ impl Runner {
             let change = if c.filter.root.is_dir() { Change::Tree } else { Change::Path };
             self.scheduler.record(&c.service, i, c.filter.root.clone(), change, false, now);
         }
+        self.note_baseline();
         self.refresh();
 
         let far = || tokio::time::Instant::now() + Duration::from_secs(86_400);
@@ -622,7 +689,7 @@ impl Runner {
                     self.retry_missing();
                     if self.check_at.is_some_and(|at| at <= Self::now()) && !self.app_still_runs().await {
                         let reason = format!("{} isn't running anymore", self.env.name);
-                        if let Some(w) = self.env.app.try_state::<Watches>() {
+                        if let Some(w) = self.env.host.watches() {
                             w.stop(self.env.engine, &self.env.name, Some(reason));
                         }
                         break;
@@ -638,22 +705,51 @@ impl Runner {
         if let Some(reason) = reason {
             self.env.emit(EventKind::Stopped, None, format!("Stopped watching: {reason}"), |_| {});
             self.env.update(WatchState::Stopped, None);
-            if let Some(w) = self.env.app.try_state::<Watches>() {
+            if let Some(w) = self.env.host.watches() {
                 w.ended.lock_safe().insert((self.env.engine, self.env.name.clone()), self.env.shared.clone());
             }
         }
+    }
+
+    /// Notes what each syncing rule's folder holds as the session starts, so files deleted while
+    /// the watcher wasn't reporting can be found later even if nothing was synced yet. Rules that
+    /// sync on start learn it from that sync instead.
+    fn note_baseline(&self) {
+        let rules: Vec<(usize, sync::Filter, String)> = self
+            .rules
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.rule.action.syncs() && !c.rule.initial_sync)
+            .filter_map(|(i, c)| Some((i, c.filter.clone(), c.rule.target.clone()?)))
+            .collect();
+        if rules.is_empty() {
+            return;
+        }
+        let synced = self.env.synced.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            for (i, filter, target) in rules {
+                if !filter.root.is_dir() {
+                    continue;
+                }
+                // A folder too big to sync is too big to note; a re-sync of it fails the same way.
+                if let Ok(mut walked) = sync::plan(&filter, &target, &[(filter.root.clone(), Change::Tree)].into()) {
+                    walked.deletes.clear();
+                    synced.lock_safe().entry(i).or_default().record(&walked);
+                }
+            }
+        });
     }
 }
 
 // ───────────── Actions ─────────────
 
-async fn container_of(backend: &Backend, app: &str, service: &str) -> EngineResult<Option<Container>> {
+async fn container_of(backend: &impl Engine, app: &str, service: &str) -> EngineResult<Option<Container>> {
     Ok(backend.containers().await?.into_iter().find(|c| c.compose_project.as_deref() == Some(app) && c.compose_service.as_deref() == Some(service)))
 }
 
 /// Runs one batch for one service, and says how it ended.
-async fn execute(env: &Env, rules: &[Compiled], service: &str, batch: Batch, token: CancellationToken, done: &UnboundedSender<Done>) -> Outcome {
-    let backend = match env.app.state::<AppState>().backend_for(env.engine) {
+async fn execute<H: Host>(env: &Env<H>, rules: &[Compiled], service: &str, batch: Batch, token: CancellationToken, done: &UnboundedSender<Done>) -> Outcome {
+    let backend = match env.host.engine(env.engine) {
         Ok(b) => b,
         Err(e) => {
             env.emit(EventKind::Failed, Some(service), format!("Couldn't update {service}"), |ev| ev.detail = Some(e.to_string()));
@@ -662,13 +758,13 @@ async fn execute(env: &Env, rules: &[Compiled], service: &str, batch: Batch, tok
     };
     if let Some(reason) = &batch.rebuild {
         let reason = shown(&env.project, reason);
-        return rebuild(env, &backend, service, &reason, token, done).await;
+        return env.host.rebuild(env, &backend, service, &reason, token, done).await;
     }
     update(env, &backend, rules, service, batch).await
 }
 
 /// Copies, then restarts or runs commands as the fired rules ask.
-async fn update(env: &Env, backend: &Backend, rules: &[Compiled], service: &str, batch: Batch) -> Outcome {
+async fn update<H: Host>(env: &Env<H>, backend: &H::Engine, rules: &[Compiled], service: &str, batch: Batch) -> Outcome {
     let fired: Vec<(usize, BTreeMap<PathBuf, Change>)> = batch.rules.into_iter().collect();
     let changed: Vec<PathBuf> = fired.iter().flat_map(|(_, paths)| paths.keys().cloned()).collect();
     let plans: Vec<(usize, sync::Filter, String, BTreeMap<PathBuf, Change>)> = fired
@@ -678,21 +774,31 @@ async fn update(env: &Env, backend: &Backend, rules: &[Compiled], service: &str,
             Some((*i, c.filter.clone(), c.rule.target.clone().filter(|_| c.rule.action.syncs())?, paths.clone()))
         })
         .collect();
-    let planned = tauri::async_runtime::spawn_blocking(move || -> EngineResult<(sync::SyncPlan, Vec<usize>, Vec<u8>)> {
+    let synced = env.synced.clone();
+    type Planned = (sync::SyncPlan, Vec<(usize, sync::SyncPlan)>, Vec<u8>);
+    let planned = tauri::async_runtime::spawn_blocking(move || -> EngineResult<Planned> {
         let mut all = sync::SyncPlan::default();
-        let mut with_changes = Vec::new();
+        let mut by_rule = Vec::new();
         for (i, filter, target, paths) in plans {
-            let plan = sync::plan(&filter, &target, &paths)?;
-            if !plan.is_empty() {
-                with_changes.push(i);
+            let mut plan = sync::plan(&filter, &target, &paths)?;
+            // The whole folder was walked, as after lost events: what it synced before and no
+            // longer holds was deleted meanwhile.
+            if paths.get(&filter.root) == Some(&Change::Tree)
+                && let Some(before) = synced.lock_safe().get(&i)
+            {
+                plan.deletes.extend(before.vanished(&plan));
+                sync::tidy(&mut plan.deletes);
             }
-            all.extend(plan);
+            if !plan.is_empty() {
+                all.extend(plan.clone());
+                by_rule.push((i, plan));
+            }
         }
         let archive = sync::archive(&all).map_err(|e| EngineError::Io(format!("Quayside couldn't read the changed files: {e}")))?;
-        Ok((all, with_changes, archive))
+        Ok((all, by_rule, archive))
     })
     .await;
-    let (plan, synced_rules, archive) = match planned {
+    let (plan, by_rule, archive) = match planned {
         Ok(Ok(planned)) => planned,
         Ok(Err(e)) => {
             env.emit(EventKind::Failed, Some(service), format!("Couldn't sync {service}"), |ev| ev.detail = Some(e.to_string()));
@@ -704,6 +810,7 @@ async fn update(env: &Env, backend: &Backend, rules: &[Compiled], service: &str,
         }
     };
     let action = |i: &usize| rules[*i].rule.action;
+    let synced_rules: Vec<usize> = by_rule.iter().map(|(i, _)| *i).collect();
     let restart = fired.iter().any(|(i, _)| action(i) == WatchAction::Restart) || synced_rules.iter().any(|i| action(i) == WatchAction::SyncRestart);
     let execs: Vec<usize> = synced_rules.iter().copied().filter(|i| action(i) == WatchAction::SyncExec).collect();
     if plan.is_empty() && !restart {
@@ -729,6 +836,12 @@ async fn update(env: &Env, backend: &Backend, rules: &[Compiled], service: &str,
         let (files, more) = env.files(changed);
         match sync::apply(backend, &container.id, &plan, archive).await {
             Ok(()) => {
+                {
+                    let mut synced = env.synced.lock_safe();
+                    for (i, p) in &by_rule {
+                        synced.entry(*i).or_default().record(p);
+                    }
+                }
                 let copied = plan.copies.len() + plan.folders.len();
                 let removed = plan.deletes.len();
                 let message = match (copied, removed) {
@@ -813,7 +926,7 @@ async fn rebuild(env: &Env, backend: &Backend, service: &str, reason: &str, toke
         env.emit(EventKind::Failed, Some(service), format!("{service} has no build section, so it can't be rebuilt"), |_| {});
         return Outcome::Failed;
     };
-    let state = env.app.state::<AppState>();
+    let state = env.host.state::<AppState>();
     let job_id = format!("watch-{:x}-{}", now_ms(), NEXT_JOB.fetch_add(1, Ordering::Relaxed));
     let job_token = match state.start_job(&job_id) {
         Ok(t) => t,
@@ -832,7 +945,7 @@ async fn rebuild(env: &Env, backend: &Backend, service: &str, reason: &str, toke
     };
     let started = Instant::now();
     env.emit(EventKind::Rebuilding, Some(service), format!("Rebuilding {service} because {reason} changed"), |ev| ev.job_id = Some(job_id.clone()));
-    let (app, engine, title) = (env.app.clone(), env.engine, format!("Rebuild {service}"));
+    let (app, engine, title) = (env.host.clone(), env.engine, format!("Rebuild {service}"));
     let result = crate::builds::run(backend, &state.data_dir(), &job_id, &spec, job_token, |progress| {
         let _ = app.emit(EVENT_BUILD, BuildNotice { job_id: job_id.clone(), title: title.clone(), engine, progress: progress.clone() });
     })
@@ -936,7 +1049,7 @@ pub async fn start(app: &AppHandle, engine: EngineKind, name: &str, file: &str) 
     set_remembered(&data_dir, engine, name, Some(&project.file));
 
     let runner = Runner {
-        env: Env { app: app.clone(), engine, name: name.to_string(), project: Arc::new(project), shared: shared.clone(), session: token.clone() },
+        env: Env { host: app.clone(), engine, name: name.to_string(), project: Arc::new(project), shared: shared.clone(), session: token.clone(), synced: Default::default() },
         rules: Arc::new(rules),
         watcher,
         roots,
@@ -1002,12 +1115,23 @@ pub async fn after_app_action(app: &AppHandle, engine: EngineKind, name: &str, f
     let active = watches.active(engine, name);
     let data_dir = app.state::<AppState>().data_dir();
     let saved = remembered(&data_dir).into_iter().find(|r| r.engine == engine && r.app == name).map(|r| r.file);
-    if !((active && action == AppAction::Up) || (!active && saved.is_some())) {
+    if !starts_after(action, active, saved.is_some()) {
         return;
     }
     let Some(file) = file.map(str::to_string).or(saved) else { return };
     if let Err(e) = start(app, engine, name, &file).await {
         crate::telemetry::warn("resume watch", name, &e.to_string());
+    }
+}
+
+/// Whether an app action that succeeded starts a session: Up (Apply Changes) replaces one that's
+/// running, and Up, Start and Restart resume one you'd turned on that isn't running (a restart that
+/// took a while may have stopped it).
+fn starts_after(action: AppAction, active: bool, remembered: bool) -> bool {
+    match action {
+        AppAction::Up => active || remembered,
+        AppAction::Start | AppAction::Restart => !active && remembered,
+        _ => false,
     }
 }
 

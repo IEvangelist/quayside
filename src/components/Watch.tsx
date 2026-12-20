@@ -7,7 +7,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
 import { useUi } from "../lib/ui";
-import { eventLamp, formatTook, hasWatchRules, isWatching, shownPath, WATCH_ACTION_LABEL } from "../lib/watch";
+import { eventLamp, formatTook, hasWatchRules, isWatching, setWatching, shownPath, WATCH_ACTION_LABEL } from "../lib/watch";
 import { Snippet } from "./Snippet";
 import { Section } from "./Section";
 import { Lamp } from "./status";
@@ -29,13 +29,9 @@ function useWatchToggle(app: Pick<AppModel, "name" | "file">) {
   const set = async (on: boolean) => {
     setPending(true);
     try {
-      if (on && app.file) await api.watchStart(engine, app.name, app.file);
-      else await api.watchStop(engine, app.name);
-    } catch (e) {
-      notify({ tone: "danger", title: on ? `Couldn't watch ${app.name}` : `Couldn't stop watching ${app.name}`, description: (e as { message: string }).message }, "failure");
+      await setWatching(engine, app, on, { notify, queryClient });
     } finally {
       setPending(false);
-      void queryClient.invalidateQueries({ queryKey: [engine, "watch"] });
     }
   };
   return { set, pending };

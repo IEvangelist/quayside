@@ -1,5 +1,8 @@
 /** The command palette's model, kept apart from the component so it can be tested. */
 
+import type { AppModel, WatchStatus } from "./api";
+import { hasWatchRules, isWatching } from "./watching";
+
 export interface PaletteCommand<Icon = unknown> {
   id: string;
   label: string;
@@ -26,4 +29,23 @@ export function withAsk<C extends { label: string }>(sections: PaletteSection<C>
   const q = query.trim();
   if (!aiOn || !q) return sections;
   return [...sections, { id: "ask", title: "Ask Quayside", items: [make(q)] }];
+}
+
+/** The app whose page is open, from the route: `/apps/shop?tab=watch` is shop. */
+export function appOnScreen(pathname: string): string | null {
+  const raw = /^\/apps\/([^/]+)/.exec(pathname)?.[1];
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** Start Watching or Stop Watching for an app with watch rules, as its Watch toggle would: stop while it's watched, start once it runs. */
+export function watchCommand(app: Pick<AppModel, "name" | "file" | "running" | "watch"> | undefined, status: WatchStatus | null | undefined): { on: boolean; label: string } | null {
+  if (!app || !hasWatchRules(app.watch)) return null;
+  if (isWatching(status)) return { on: false, label: `Stop Watching ${app.name}` };
+  if (app.running > 0 && app.file) return { on: true, label: `Start Watching ${app.name}` };
+  return null;
 }

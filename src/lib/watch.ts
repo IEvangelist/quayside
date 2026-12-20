@@ -1,6 +1,8 @@
 import { Ban, CircleX, Eye, EyeOff, FileUp, Hammer, LoaderCircle, RotateCw, SquareTerminal, TriangleExclamationPoint } from "lucide-react";
 import type { LampSpec, Tone } from "../components/status";
-import type { WatchAction, WatchEventKind, WatchSpec, WatchStatus } from "./api";
+import type { WatchAction, WatchEventKind, WatchStatus } from "./api";
+
+export { hasWatchRules, isWatching, setWatching } from "./watching";
 
 /** Reading watch sessions (Compose `develop.watch`) for the UI. */
 
@@ -11,14 +13,6 @@ export const WATCH_ACTION_LABEL: Record<WatchAction, string> = {
   "sync+restart": "Sync and Restart",
   "sync+exec": "Sync and Run",
 };
-
-export function hasWatchRules(spec: WatchSpec | null | undefined): boolean {
-  return !!spec && spec.workloads.some((w) => w.rules.length > 0);
-}
-
-export function isWatching(status: WatchStatus | null | undefined): boolean {
-  return !!status && status.state !== "stopped";
-}
 
 /** The header lamp while an app is watched: what it's doing, or that it's waiting for a folder. */
 export function watchLamp(status: WatchStatus | null | undefined): LampSpec | null {
