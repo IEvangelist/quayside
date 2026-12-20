@@ -48,6 +48,13 @@ jobs:
         run: npm run demo:build
       - name: Capture screenshots of every panel
         run: npm run site:shots
+      # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
+      # Restored after npm ci, which clears node_modules.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/quayside-og
+          key: og-cards-pages-${{ github.run_id }}
+          restore-keys: og-cards-pages-
       - name: Build the site
         run: npm run site:build
         env:

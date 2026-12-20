@@ -93,6 +93,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
+      # Restored after npm ci, which clears node_modules.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/quayside-og
+          key: og-cards-ci-${{ github.run_id }}
+          restore-keys: og-cards-ci-
       # Screenshots are captured on deploy (pages.yml); here the site builds with stand-ins.
       # site:build runs site:sync first, which writes the generated data the type check needs.
       - name: Build the demo app and the docs site
