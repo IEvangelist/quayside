@@ -30,6 +30,16 @@ While the engine restarts, the bar reads **Restarting** and the engine's name. Q
 
 WSL Containers sometimes reports "The group or resource is not in the correct state to perform the requested operation". Quayside shows this as "The engine's session is stuck. Restarting the engine usually fixes it." and makes **Restart Engine** the main button in the **Can't reach** bar. Press it, and Quayside ends the WSL Containers session, starts it again, and restarts once more if the session is still stuck.
 
+## WSL Containers says a plug-in returned a fatal error
+
+"A fatal error was returned by plugin 'DefenderforEndpointPlug-in'" means the Microsoft Defender for Endpoint plug-in for WSL failed while WSL started a WSL Containers session. Your other WSL distros keep working, because they don't start that session. Quayside shows WSL Containers as **Not responding** with that error instead of retrying, and **Choose Another Engine** switches to Docker Engine or Podman meanwhile.
+
+To fix it, open **Settings** > **Apps** > **Installed apps** in Windows, select **Microsoft Defender for Endpoint plug-in for WSL**, and choose **Modify** or **Repair**, which needs an administrator. If your organization manages Defender, ask IT to repair or update the plug-in. Then press **Check Again** in Quayside.
+
+## Moving an engine's data stops early
+
+Docker Engine and Podman live in WSL distros, and WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops. When other distros are running, the VM doesn't shut down, so the move stops and names them. Stop them, or run `wsl --shutdown`, and move again.
+
 ## A request fails after switching engines
 
 "The active engine changed before this request finished. Try again." means you switched engines while something was still running against the old one. Quayside stops that request so it can't act on the new engine, and you can run it again.

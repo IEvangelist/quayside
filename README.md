@@ -87,7 +87,7 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 - **Images, volumes and networks:** filter, sort, create and clean up, with confirmations that name exactly what you'd lose.
 - **Builds:** build from a Dockerfile or folder, watch each step live, and keep a history.
 - **Explore:** browse and pull from Docker Hub and Microsoft Artifact Registry.
-- **Storage:** see what's using disk and reclaim it.
+- **Storage:** see what's using disk, reclaim it, and move any engine's data to another drive.
 - **Diagnostics:** health checks, a call log of every engine command and a one-click support bundle.
 - **MCP server:** let GitHub Copilot, Claude or any MCP agent read your containers, apps and findings, and act on them only after you allow it in Quayside. Off until you turn it on ([details](docs/ai.md#the-mcp-server)).
 - **Updates:** Quayside keeps itself current on the Stable or Preview channel, automatically, when you're told, or only when you check.
@@ -100,7 +100,7 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 | Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Planned | Planned |
 | Podman | ✅ Verified (5.8.11, rootful machine) | Planned | Planned |
 
-Quayside can install and update each engine from Settings › Engines, and says when a new release is out.
+Quayside can install and update each engine from Settings › Engines, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
 Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux ports share the same UI.
 

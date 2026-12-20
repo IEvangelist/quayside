@@ -41,7 +41,7 @@ See [Updates](/docs/updates).
 
 ## Engines
 
-Each engine is a row with its lamp, version and next action, such as **Use Docker Engine** to switch to it or **Start** to get it running. The engine you're on says **In use**. Quayside opens with the engine you last used, and asks you if that one isn't ready. See [Engines](/docs/engines).
+Each engine is a row with its lamp, version and next action, such as **Use Docker Engine** to switch to it or **Start** to get it running. The engine you're on says **In use**. Quayside opens with the engine you last used, and asks you if that one isn't ready. Each row shows the installed version with **Install** or **Update** when there's a newer release. **Move…** brings apps, containers, volumes and images from one engine to another, and **Open Storage** shows where each engine keeps its data, with a way to move it. See [Engines](/docs/engines).
 
 ## Engine resources
 
