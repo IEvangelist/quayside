@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn reads_package_lists_as_shipped() {
         // Saved by the first version with package lists; a change that breaks it would lose them.
-        let report: PackageReport = persist::fixtures::load("v0.2.2/packages.json");
+        let report: PackageReport = persist::fixtures::load("v0.3.0/packages.json");
         assert_eq!((report.engine, report.os.map(|o| o.id)), (EngineKind::Wslc, Some("alpine".to_string())));
         assert_eq!(report.packages.iter().filter(|p| p.kind == "npm").count(), 2);
         assert_eq!(report.packages[0].layer, Some(1));

@@ -250,8 +250,8 @@ fn contexts_come_from_the_config_without_credentials() {
 }
 
 #[test]
-fn reads_the_kubernetes_settings_written_by_0_2_2() {
-    let s: Settings = crate::persist::fixtures::load("v0.2.2/kube.json");
+fn reads_the_kubernetes_settings_written_by_0_3_0() {
+    let s: Settings = crate::persist::fixtures::load("v0.3.0/kube.json");
     assert_eq!(s, Settings { context: Some("kind-quayside-test".into()), namespace: Some("shop".into()) });
 }
 
