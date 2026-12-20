@@ -27,7 +27,14 @@ export interface EngineInfo {
   state: EngineState;
   executable: string | null;
   capabilities: Capability[];
+  /** What on this PC stops a failed engine, and its fix (`src-tauri/src/host.rs`). */
+  blocker?: Blocker;
 }
+
+/** Something on this PC, outside the engine, that stops it from starting. */
+export type Blocker =
+  | { kind: "hostName"; plugin: string; hostname: string; suggested: string | null; pending: string | null }
+  | { kind: "plugin"; plugin: string; product: { code: string; name: string; version: string | null; msi: boolean } | null };
 
 export interface ActiveEngine {
   kind: EngineKind;
@@ -223,6 +230,13 @@ export const api = {
     return call<MoveProgress>("move_run", { request, jobId, onProgress: channel });
   },
   storageOverview: () => call<StorageOverview>("storage_overview"),
+  hostRename: (name: string) => call<void>("host_rename", { name }),
+  hostRestart: () => call<void>("host_restart"),
+  wslPluginRepair: (code: string, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("wsl_plugin_repair", { code, jobId, onOutput: channel });
+  },
   storageMove: (engine: EngineKind | null, to: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;

@@ -237,6 +237,7 @@ impl Detection {
                 shown
             }),
             capabilities,
+            blocker: None,
         }
     }
 

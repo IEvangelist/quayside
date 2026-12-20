@@ -4,9 +4,10 @@ import { updateStep, useEngineUpdateNotices, useEngineVersions, versionsOf } fro
 import { Check, ChevronDown, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
-import type { EngineInfo } from "../lib/api";
+import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { useUi } from "../lib/ui";
 import { engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
@@ -49,7 +50,8 @@ export interface EngineNextStep {
 /** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
-  const { prepare, notify, installEngine } = useActivity();
+  const { prepare, notify, installEngine, runTask } = useActivity();
+  const { confirm } = useUi();
   const versions = useEngineVersions();
   const [pending, setPending] = useState(false);
   const step = updateStep(versionsOf(versions.data, info.kind), info);
@@ -62,6 +64,63 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
     } finally {
       setPending(false);
     }
+  };
+
+  /** The fix for what stops the engine: rename this PC, restart Windows, or repair a plug-in. */
+  const blockerStep = (blocker: Blocker, pending: boolean, run: (work: () => Promise<unknown>) => () => void): EngineNextStep => {
+    const failed = (title: string) => (e: EngineErrorPayload) => {
+      if (e.code !== "cancelled") notify({ tone: "danger", title, description: e.detail ?? e.message }, "failure");
+    };
+    if (blocker.kind === "hostName" && blocker.pending) {
+      return {
+        label: "Restart Windows",
+        primary: true,
+        pending,
+        run: run(async () => {
+          onDone?.();
+          const ok = await confirm({
+            title: "Restart Windows now?",
+            body: `This PC becomes ${blocker.pending} when Windows starts again. Save your work in other apps first.`,
+            confirmLabel: "Restart",
+          });
+          if (ok) await api.hostRestart().catch(failed("Couldn't restart Windows"));
+        }),
+      };
+    }
+    if (blocker.kind === "hostName" && blocker.suggested) {
+      const name = blocker.suggested;
+      return {
+        label: "Rename This PC…",
+        primary: true,
+        pending,
+        run: run(async () => {
+          onDone?.();
+          const ok = await confirm({
+            title: `Rename this PC to ${name}?`,
+            body: `Windows asks for permission, and the new name applies after Windows restarts. Network shares and tools that use the old name, ${blocker.hostname}, need the new one.`,
+            confirmLabel: "Rename",
+          });
+          if (!ok) return;
+          await api.hostRename(name).catch(failed("Couldn't rename this PC"));
+          await refresh();
+        }),
+      };
+    }
+    if (blocker.kind === "plugin" && blocker.product) {
+      const { code, name } = blocker.product;
+      return {
+        label: "Repair Plug-in",
+        primary: true,
+        pending,
+        run: run(async () => {
+          runTask(info.kind, `Repair ${name}`, (jobId, onOutput) => api.wslPluginRepair(code, jobId, onOutput).finally(() => void refresh()), {
+            title: `${name} repaired. Check WSL Containers again.`,
+            invalidate: [],
+          });
+        }),
+      };
+    }
+    return { label: "Check Again", primary: false, pending, run: run(refresh) };
   };
 
   if (isCurrent) return null;
@@ -112,6 +171,7 @@ export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: (
       return { label: s.kind === "missing" ? `Get ${info.displayName}` : "Update", primary: false, pending: false, run: () => void openUrl(url) };
     }
     case "unreachable":
+      if (info.blocker) return blockerStep(info.blocker, pending, run);
       return { label: "Check Again", primary: false, pending, run: run(refresh) };
   }
 }

@@ -32,9 +32,12 @@ WSL Containers sometimes reports "The group or resource is not in the correct st
 
 ## WSL Containers says a plug-in returned a fatal error
 
-"A fatal error was returned by plugin 'DefenderforEndpointPlug-in'" means the Microsoft Defender for Endpoint plug-in for WSL failed while WSL started a WSL Containers session. Your other WSL distros keep working, because they don't start that session. Quayside shows WSL Containers as **Not responding** with that error instead of retrying, and **Choose Another Engine** switches to Docker Engine or Podman meanwhile.
+"A fatal error was returned by plugin 'DefenderforEndpointPlug-in'" means a WSL plug-in failed while WSL started a WSL Containers session. Your other WSL distros keep working, because they don't start that session. Quayside reads which plug-ins WSL loads and this PC's name, and the engine list says what went wrong, with the fix as the engine's button:
 
-To fix it, open **Settings** > **Apps** > **Installed apps** in Windows, select **Microsoft Defender for Endpoint plug-in for WSL**, and choose **Modify** or **Repair**, which needs an administrator. If your organization manages Defender, ask IT to repair or update the plug-in. Then press **Check Again** in Quayside.
+- When the PC's name has a character outside ASCII, such as an em dash in `Contoso—PC`, the button is **Rename This PC…**. The Microsoft Defender for Endpoint plug-in for WSL can't write that name ([microsoft/WSL#42539](https://github.com/microsoft/WSL/issues/42539)). Quayside suggests the closest ASCII name, Windows asks for permission, and **Restart Windows** finishes the rename.
+- For other plug-in failures, when Windows Installer can repair the plug-in, the button is **Repair Plug-in**. Windows asks for permission. If your organization manages the plug-in, ask IT to repair or update it instead.
+
+Meanwhile, **Choose Another Engine** switches to Docker Engine or Podman. Press **Check Again** once the fix is done.
 
 ## Moving an engine's data stops early
 

@@ -266,7 +266,7 @@ async fn ready(kind: EngineKind, state: Option<&AppState>) -> EngineResult<Backe
     let backend = detection.backend().ok_or_else(|| not_ready("Not installed.".into()))?;
     if let Err(e) = backend.containers().await {
         if let Some(state) = state {
-            state.set_failure(kind, Some(e.to_string()));
+            state.set_failure(kind, Some(crate::commands::failure_of(e.to_string()).await));
         }
         return Err(not_ready(e.to_string()));
     }

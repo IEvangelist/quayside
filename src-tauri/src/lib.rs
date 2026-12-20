@@ -19,6 +19,7 @@ pub mod mcp;
 mod netdiag;
 mod migrate;
 mod mounts;
+mod host;
 mod persist;
 mod places;
 mod preflight;
@@ -100,6 +101,9 @@ pub fn run() {
             migrate::move_run,
             storage::storage_overview,
             storage::storage_move,
+            host::host_rename,
+            host::host_restart,
+            host::wsl_plugin_repair,
             commands::containers_list,
             commands::images_list,
             commands::volumes_list,

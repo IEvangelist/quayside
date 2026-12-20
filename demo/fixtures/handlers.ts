@@ -142,7 +142,7 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 }
 
 let generation = 1;
-let activeKind: EngineKind | null = scenario === "welcome" ? null : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
 const dataPlaces: DataPlace[] = [
@@ -492,6 +492,12 @@ export const handlers: Record<string, Handler> = {
       ...r.containers.map((name) => ({ kind: "container", name })),
     ].map((i) => ({ ...i, status: "done", detail: null }));
     return timeline(a.jobId, 600, [() => send({ items, line: null })], () => ({ items, line: null }));
+  },
+  host_rename: () => null,
+  host_restart: () => null,
+  wsl_plugin_repair: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 500, lines(send, ["Repairing the plug-in. Windows may ask for permission."]), () => null);
   },
   storage_overview: () => ({ places: dataPlaces, drives: [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
   storage_move: (a) => {

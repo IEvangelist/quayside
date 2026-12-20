@@ -9,7 +9,7 @@ use crate::{
         model::*,
         parse::{apply_pull_line, strip_ansi},
     },
-    state::{ActiveEngine, AppState, choose_engine},
+    state::{ActiveEngine, AppState, Failure, choose_engine},
     streams::{Signal, stream_lines},
 };
 
@@ -31,11 +31,25 @@ async fn answers(backend: &engine::Backend) -> Result<(), String> {
     backend.containers().await.map(drop).map_err(|e| e.to_string())
 }
 
+/// Why an engine failed, with what on this PC stops it when that's known; that also becomes the reason.
+pub async fn failure_of(reason: String) -> Failure {
+    let blocker = crate::host::diagnose(&crate::host::probe().await, &reason);
+    Failure { reason: blocker.as_ref().map(crate::host::Blocker::explain).unwrap_or(reason), blocker }
+}
+
 /// Shows a ready engine that failed when it was used as not responding, with the engine's error.
-fn mark_failed(detection: &mut engine::Detection, reason: String) {
+fn mark_failed(detection: &mut engine::Detection, failure: &Failure) {
     if let EngineState::Ready { version } = &detection.state {
-        detection.state = EngineState::Unreachable { version: Some(version.clone()), reason };
+        detection.state = EngineState::Unreachable { version: Some(version.clone()), reason: failure.reason.clone() };
     }
+}
+
+/// Each engine's info, with what stops a failed one.
+fn infos(state: &AppState, detections: &[engine::Detection]) -> Vec<EngineInfo> {
+    detections
+        .iter()
+        .map(|d| EngineInfo { blocker: state.failure(d.kind).and_then(|f| f.blocker).filter(|_| !d.state.is_ready()), ..d.info() })
+        .collect()
 }
 
 /// Activates `detection` only if it runs commands; otherwise remembers why, and marks it.
@@ -47,9 +61,10 @@ async fn try_activate(app: &AppHandle, state: &AppState, detection: &mut engine:
             Ok(state.activate(app, backend))
         }
         Err(reason) => {
-            state.set_failure(detection.kind, Some(reason.clone()));
-            mark_failed(detection, reason.clone());
-            Err(reason)
+            let failure = failure_of(reason).await;
+            mark_failed(detection, &failure);
+            state.set_failure(detection.kind, Some(failure.clone()));
+            Err(failure.reason)
         }
     }
 }
@@ -58,8 +73,8 @@ async fn try_activate(app: &AppHandle, state: &AppState, detection: &mut engine:
 pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> EngineResult<Bootstrap> {
     let mut detections = detect_all().await;
     for d in &mut detections {
-        if let Some(reason) = state.failure(d.kind) {
-            mark_failed(d, reason);
+        if let Some(failure) = state.failure(d.kind) {
+            mark_failed(d, &failure);
         }
     }
     let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
@@ -72,7 +87,7 @@ pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> En
             None => None,
         },
     };
-    Ok(Bootstrap { engines: detections.iter().map(|d| d.info()).collect(), active })
+    Ok(Bootstrap { engines: infos(&state, &detections), active })
 }
 
 /// Detects every engine again. An engine that failed when used is tried again, since this is
@@ -88,12 +103,13 @@ pub async fn engines_detect(state: State<'_, AppState>) -> EngineResult<Vec<Engi
         match answers(&backend).await {
             Ok(()) => state.set_failure(d.kind, None),
             Err(reason) => {
-                state.set_failure(d.kind, Some(reason.clone()));
-                mark_failed(d, reason);
+                let failure = failure_of(reason).await;
+                mark_failed(d, &failure);
+                state.set_failure(d.kind, Some(failure));
             }
         }
     }
-    Ok(detections.iter().map(|d| d.info()).collect())
+    Ok(infos(&state, &detections))
 }
 
 #[tauri::command]

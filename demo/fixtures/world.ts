@@ -32,7 +32,22 @@ const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
 ];
 
 export const engines: EngineInfo[] = [
-  { kind: "wslc", displayName: "WSL Containers", state: { kind: "ready", version: "3.1.0" }, executable: "C:\\Program Files\\WSL\\wslc.exe", capabilities: capabilities("wslc") },
+  // ?scenario=blocked shows WSL Containers stopped by a WSL plug-in that fails on the PC's name.
+  scenario === "blocked"
+    ? {
+        kind: "wslc",
+        displayName: "WSL Containers",
+        state: {
+          kind: "unreachable",
+          version: "3.1.0",
+          reason:
+            "Microsoft Defender for Endpoint plug-in for WSL can't start WSL Containers on this PC because its name, Contoso\u2014PC, has characters outside ASCII. Rename the PC to Contoso-PC and restart Windows.",
+        },
+        executable: "C:\\Program Files\\WSL\\wslc.exe",
+        capabilities: capabilities("wslc"),
+        blocker: { kind: "hostName", plugin: "Microsoft Defender for Endpoint plug-in for WSL", hostname: "Contoso\u2014PC", suggested: "Contoso-PC", pending: null },
+      }
+    : { kind: "wslc", displayName: "WSL Containers", state: { kind: "ready", version: "3.1.0" }, executable: "C:\\Program Files\\WSL\\wslc.exe", capabilities: capabilities("wslc") },
   { kind: "docker", displayName: "Docker Engine", state: { kind: "ready", version: "28.5.1" }, executable: "\\\\wsl.localhost\\Ubuntu-24.04\\usr\\bin\\docker", capabilities: capabilities("docker") },
   { kind: "podman", displayName: "Podman", state: { kind: "stopped", version: "5.6.2", machine: "podman-machine-default" }, executable: "C:\\Program Files\\RedHat\\Podman\\podman.exe", capabilities: capabilities("podman") },
 ];

@@ -58,6 +58,9 @@ pub struct EngineInfo {
     pub state: EngineState,
     pub executable: Option<String>,
     pub capabilities: Vec<Capability>,
+    /// What on this PC stops a failed engine, and its fix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<crate::host::Blocker>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

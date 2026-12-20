@@ -1051,3 +1051,24 @@ async fn compose_app(b: Backend) {
     assert!(!b.volumes().await.unwrap().iter().any(|v| v.name == "storefront_db-data"), "down removes the app's volumes when asked");
     assert!(!b.networks().await.unwrap().iter().any(|n| n.name.starts_with("storefront_")));
 }
+
+/// When WSL Containers can't start a session, the failure is traced to what on this PC causes it
+/// (a WSL plug-in, and the PC's name), the way the engine list shows it.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "live: needs WSL Containers"]
+async fn wslc_failure_names_its_cause() {
+    let Some(b) = engine::detect(EngineKind::Wslc).await.backend() else { return };
+    let Err(e) = b.containers().await else {
+        eprintln!("WSL Containers works on this PC; nothing to diagnose");
+        return;
+    };
+    let probe = crate::host::probe().await;
+    eprintln!("{e}\n{probe:#?}");
+    let blocker = crate::host::diagnose(&probe, &e.to_string());
+    eprintln!("{blocker:#?}");
+    let failure = crate::commands::failure_of(e.to_string()).await;
+    assert_eq!(failure.blocker, blocker);
+    if let Some(blocker) = blocker {
+        assert_eq!(failure.reason, blocker.explain());
+    }
+}

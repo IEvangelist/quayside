@@ -44,7 +44,14 @@ pub struct AppState {
     settings_path: PathBuf,
     /// Engines that detection calls ready but that failed when Quayside tried to use them, with the
     /// engine's error. Checked again only when asked.
-    failed: Mutex<HashMap<EngineKind, String>>,
+    failed: Mutex<HashMap<EngineKind, Failure>>,
+}
+
+/// Why an engine failed when it was used, and what on this PC stops it, when Quayside knows.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub reason: String,
+    pub blocker: Option<crate::host::Blocker>,
 }
 
 impl AppState {
@@ -59,11 +66,11 @@ impl AppState {
         }
     }
 
-    pub fn failure(&self, kind: EngineKind) -> Option<String> {
+    pub fn failure(&self, kind: EngineKind) -> Option<Failure> {
         self.failed.lock_safe().get(&kind).cloned()
     }
 
-    pub fn set_failure(&self, kind: EngineKind, reason: Option<String>) {
+    pub fn set_failure(&self, kind: EngineKind, reason: Option<Failure>) {
         let mut failed = self.failed.lock_safe();
         match reason {
             Some(r) => failed.insert(kind, r),

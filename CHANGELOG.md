@@ -6,6 +6,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ### Added
 
+- **WSL Containers says why it can't start, and fixes it.** When a WSL plug-in stops WSL Containers, the engine list names the plug-in and the cause. If it's the Microsoft Defender for Endpoint plug-in failing on a PC name with a character outside ASCII (like an em dash), **Rename This PC…** renames it to the closest ASCII name and **Restart Windows** finishes the job. Other plug-in failures get **Repair Plug-in**.
 - **Start Watching** and **Stop Watching** in the command palette, for the app whose page is open.
 - **Checks find networking mistakes before the first Start.** An app's Checks tab now reads its compose file for settings that point at `localhost`, names a service can't reach from its networks, published ports the image doesn't listen on, and Traefik labels that don't add up, before anything runs.
 - **Trace DNS and other UDP ports.** Trace `dns:53/udp`, or any DNS server on port 53, and Quayside sends a real DNS query from the source and tells you whether the server answered. On other UDP ports it checks that something is listening there.
