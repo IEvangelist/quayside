@@ -248,7 +248,7 @@ jobs:
           mapfile -t files < <(find signed -type f)
           gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[] | {key: .name, value: .apiUrl}] | from_entries' > after.json
-          for sig in $(find signed -type f -name '*.sig'); do
+          find signed -type f -name '*.sig' -print0 | while IFS= read -r -d '' sig; do
             jq -n --arg name "$(basename "$sig" .sig)" --rawfile sig "$sig" '{($name): $sig}'
           done | jq -s add > signatures.json
           gh release download "$GITHUB_REF_NAME" --pattern latest.json --dir unsigned
