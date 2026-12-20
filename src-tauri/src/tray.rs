@@ -84,7 +84,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     // The menu bar wants a template image: macOS tints it for light, dark and highlighted bars.
     #[cfg(target_os = "macos")]
     {
-        builder = builder.icon(tauri::include_image!("icons/tray-template.png")).icon_as_template(true);
+        builder = builder.icon_templated(tauri::include_image!("icons/tray-template.png"));
     }
     #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
