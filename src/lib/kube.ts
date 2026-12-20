@@ -1,0 +1,149 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Channel } from "@tauri-apps/api/core";
+import { call, type AppModel, type AppWorkload, type CanI, type CanIAnswer, type KubeApps, type KubeForward, type KubeOp, type KubeStatus, type LogLine, type TerminalEvent } from "./api";
+import { useActivity } from "./activity";
+import { useActiveKind } from "./engine";
+
+/** Kubernetes apps on the Apps page (docs/app-model.md#kubernetes): the context, discovery, actions and permissions. */
+
+/** The backend's Kubernetes commands; here rather than in api.ts so they load with the Apps page. */
+export const kubeApi = {
+  status: () => call<KubeStatus>("kube_status"),
+  select: (context: string | null, namespace: string | null) => call<void>("kube_select", { context, namespace }),
+  namespaces: (context: string) => call<string[]>("kube_namespaces", { context }),
+  apps: (context: string, namespace: string | null) => call<KubeApps>("kube_apps", { context, namespace }),
+  job: (context: string, op: KubeOp, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("kube_job", { context, op, jobId, onOutput: channel });
+  },
+  canI: (context: string, namespace: string, checks: CanI[]) => call<CanIAnswer[]>("kube_can_i", { context, namespace, checks }),
+  followLogs: (context: string, namespace: string, pod: string, container: string, tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => {
+    const channel = new Channel<LogLine[]>();
+    channel.onmessage = onLines;
+    return call<void>("kube_logs_follow", { context, namespace, pod, container, tail, jobId, onLines: channel });
+  },
+  terminalOpen: (context: string, namespace: string, pod: string, container: string, sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => {
+    const channel = new Channel<TerminalEvent>();
+    channel.onmessage = onEvent;
+    return call<void>("kube_terminal_open", { context, namespace, pod, container, sessionId, cols, rows, onEvent: channel });
+  },
+  forwardStart: (context: string, namespace: string, target: string, remotePort: number, localPort: number | null) =>
+    call<KubeForward>("kube_forward_start", { context, namespace, target, remotePort, localPort }),
+  forwardStop: (id: string) => call<boolean>("kube_forward_stop", { id }),
+};
+
+export const KUBE_STATUS_KEY = ["kube", "status"] as const;
+
+/** kubectl, its contexts and the one Quayside shows. Contexts change rarely, so this is read on demand. */
+export function useKubeStatus() {
+  return useQuery<KubeStatus>({ queryKey: KUBE_STATUS_KEY, queryFn: kubeApi.status, staleTime: 60_000 });
+}
+
+/** A context's apps, in one namespace or all. Clusters send Quayside no events, so this polls while it's on screen. */
+export function useKubeApps(context: string | null | undefined, namespace: string | null | undefined, every = 10_000) {
+  const engine = useActiveKind();
+  return useQuery<KubeApps>({
+    queryKey: [engine, "kubeApps", context ?? null, namespace ?? null],
+    queryFn: () => kubeApi.apps(context!, namespace ?? null),
+    enabled: !!context,
+    refetchInterval: every,
+    staleTime: 3_000,
+    retry: false,
+  });
+}
+
+export function kubeHref(app: Pick<AppModel, "name" | "kube">): string {
+  return `/apps/k8s/${encodeURIComponent(app.kube?.namespace ?? "")}/${encodeURIComponent(app.name)}`;
+}
+
+/** A workload's object name: `web` for `web (statefulset)`, which tells two kinds of one name apart in an app. */
+export function objectName(workload: string): string {
+  return workload.split(" (")[0];
+}
+
+const RESOURCE: Record<string, string> = {
+  Deployment: "deployments.apps",
+  StatefulSet: "statefulsets.apps",
+  DaemonSet: "daemonsets.apps",
+  Job: "jobs.batch",
+  Pod: "pods",
+};
+
+export const canRestart = (w: Pick<AppWorkload, "kind">) => w.kind === "Deployment" || w.kind === "StatefulSet" || w.kind === "DaemonSet";
+export const canScale = (w: Pick<AppWorkload, "kind">) => w.kind === "Deployment" || w.kind === "StatefulSet";
+
+export type KubeVerb = "restart" | "scale" | "delete" | "logs" | "exec" | "forward";
+
+/** The `kubectl auth can-i` checks behind each action, for the kinds in an app. */
+export function permissionChecks(app: Pick<AppModel, "workloads">): { action: KubeVerb; kind: string | null; check: CanI }[] {
+  const kinds = [...new Set(app.workloads.map((w) => w.kind).filter((k): k is string => !!k && k in RESOURCE))];
+  return [
+    ...kinds.filter((k) => canRestart({ kind: k })).map((k) => ({ action: "restart" as const, kind: k, check: { verb: "patch", resource: RESOURCE[k] } })),
+    ...kinds.filter((k) => canScale({ kind: k })).map((k) => ({ action: "scale" as const, kind: k, check: { verb: "patch", resource: `${RESOURCE[k]}/scale` } })),
+    ...kinds.map((k) => ({ action: "delete" as const, kind: k, check: { verb: "delete", resource: RESOURCE[k] } })),
+    { action: "logs", kind: null, check: { verb: "get", resource: "pods/log" } },
+    { action: "exec", kind: null, check: { verb: "create", resource: "pods/exec" } },
+    { action: "forward", kind: null, check: { verb: "create", resource: "pods/portforward" } },
+  ];
+}
+
+/** Why an action isn't allowed, or null when it is (or isn't known yet). */
+export type Permission = (action: KubeVerb, kind?: string | null) => string | null;
+
+export function readPermissions(checks: ReturnType<typeof permissionChecks>, answers: CanIAnswer[] | undefined): Permission {
+  return (action, kind = null) => {
+    if (!answers) return null;
+    const i = checks.findIndex((c) => c.action === action && (c.kind === null || kind === null || c.kind === kind));
+    const answer = i >= 0 ? answers[i] : undefined;
+    return answer && !answer.allowed ? (answer.reason ?? "This account isn't allowed to do that.") : null;
+  };
+}
+
+/** What the account may do in an app's namespace, checked once when the app is opened. */
+export function useKubePermissions(app: AppModel | undefined): Permission {
+  const checks = app ? permissionChecks(app) : [];
+  const context = app?.kube?.context;
+  const namespace = app?.kube?.namespace;
+  const answers = useQuery<CanIAnswer[]>({
+    queryKey: ["kube", "canI", context, namespace, checks.map((c) => `${c.check.verb} ${c.check.resource}`).join(",")],
+    queryFn: () => kubeApi.canI(context!, namespace!, checks.map((c) => c.check)),
+    enabled: !!context && !!namespace && checks.length > 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return readPermissions(checks, answers.data);
+}
+
+/** Kubernetes actions run as Activity jobs, like Compose apps' do. */
+export function useKubeJob() {
+  const engine = useActiveKind();
+  const { runTask } = useActivity();
+  return (context: string, op: KubeOp, title: string, done: string, href?: string) =>
+    runTask(engine, title, (id, onOutput) => kubeApi.job(context, op, id, onOutput), {
+      title: done,
+      action: href ? { label: "View App", href } : undefined,
+      invalidate: ["kubeApps"],
+    });
+}
+
+/** Saves the context and namespace, and shows them. */
+export function useKubeSelect() {
+  const queryClient = useQueryClient();
+  return async (context: string | null, namespace: string | null) => {
+    await kubeApi.select(context, namespace);
+    queryClient.setQueryData<KubeStatus>(KUBE_STATUS_KEY, (s) => (s ? { ...s, context, namespace } : s));
+  };
+}
+
+/** `2026-12-20T16:05:00Z` → "3m ago". */
+export function since(iso: string | null, now = Date.now()): string {
+  if (!iso) return "";
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86_400)}d ago`;
+}

@@ -1,0 +1,182 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "v1",
+            "count": 4,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-20T16:00:02Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{api}",
+                "kind": "Pod",
+                "name": "api-5f6d7c8b9-q7w8e",
+                "namespace": "default",
+                "resourceVersion": "51010",
+                "uid": "a1000000-0000-4000-8000-000000000003"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-20T16:01:30Z",
+            "message": "Failed to pull image \"ghcr.io/acme/api:nope\": rpc error: code = NotFound desc = failed to pull and unpack image \"ghcr.io/acme/api:nope\": failed to resolve reference \"ghcr.io/acme/api:nope\": ghcr.io/acme/api:nope: not found",
+            "metadata": {
+                "creationTimestamp": "2026-12-20T16:00:02Z",
+                "name": "api-5f6d7c8b9-q7w8e.181e2a3b4c5d6e7f",
+                "namespace": "default",
+                "resourceVersion": "51090",
+                "uid": "e0000000-0000-4000-8000-000000000001"
+            },
+            "reason": "Failed",
+            "reportingComponent": "kubelet",
+            "reportingInstance": "quayside-test-control-plane",
+            "source": {
+                "component": "kubelet",
+                "host": "quayside-test-control-plane"
+            },
+            "type": "Warning"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 9,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-20T16:00:03Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{api}",
+                "kind": "Pod",
+                "name": "api-5f6d7c8b9-q7w8e",
+                "namespace": "default",
+                "uid": "a1000000-0000-4000-8000-000000000003"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-20T16:02:10Z",
+            "message": "Back-off pulling image \"ghcr.io/acme/api:nope\"",
+            "metadata": {
+                "name": "api-5f6d7c8b9-q7w8e.181e2a3b4c5d6e80",
+                "namespace": "default",
+                "uid": "e0000000-0000-4000-8000-000000000002"
+            },
+            "reason": "BackOff",
+            "source": {
+                "component": "kubelet",
+                "host": "quayside-test-control-plane"
+            },
+            "type": "Warning"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 27,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-20T16:01:00Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{worker}",
+                "kind": "Pod",
+                "name": "worker-6c8d9e7f5-m4n5b",
+                "namespace": "default",
+                "uid": "b2000000-0000-4000-8000-000000000003"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-20T16:09:41Z",
+            "message": "Back-off restarting failed container worker in pod worker-6c8d9e7f5-m4n5b_default(b2000000-0000-4000-8000-000000000003)",
+            "metadata": {
+                "name": "worker-6c8d9e7f5-m4n5b.181e2a3b4c5d6e81",
+                "namespace": "default",
+                "uid": "e0000000-0000-4000-8000-000000000003"
+            },
+            "reason": "BackOff",
+            "source": {
+                "component": "kubelet",
+                "host": "quayside-test-control-plane"
+            },
+            "type": "Warning"
+        },
+        {
+            "action": "Scheduling",
+            "apiVersion": "v1",
+            "eventTime": "2026-12-20T16:00:00.512345Z",
+            "firstTimestamp": null,
+            "involvedObject": {
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "name": "big-7f8a9b6c4-z8x9c",
+                "namespace": "default",
+                "uid": "c3000000-0000-4000-8000-000000000003"
+            },
+            "kind": "Event",
+            "lastTimestamp": null,
+            "message": "0/1 nodes are available: 1 Insufficient memory. preemption: 0/1 nodes are available: 1 No preemption victims found for incoming pod.",
+            "metadata": {
+                "name": "big-7f8a9b6c4-z8x9c.181e2a3b4c5d6e82",
+                "namespace": "default",
+                "uid": "e0000000-0000-4000-8000-000000000004"
+            },
+            "reason": "FailedScheduling",
+            "reportingComponent": "default-scheduler",
+            "reportingInstance": "default-scheduler-quayside-test-control-plane",
+            "series": {
+                "count": 3,
+                "lastObservedTime": "2026-12-20T16:05:00.512345Z"
+            },
+            "source": {},
+            "type": "Warning"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 2,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-20T15:30:12Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "fieldPath": "spec.containers{web}",
+                "kind": "Pod",
+                "name": "web-7d9f8c6b5-p9m3z",
+                "namespace": "shop",
+                "uid": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c06"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-20T15:30:14Z",
+            "message": "Readiness probe failed: Get \"http://10.244.0.13:8080/\": dial tcp 10.244.0.13:8080: connect: connection refused",
+            "metadata": {
+                "name": "web-7d9f8c6b5-p9m3z.181e2a3b4c5d6e83",
+                "namespace": "shop",
+                "uid": "e0000000-0000-4000-8000-000000000005"
+            },
+            "reason": "Unhealthy",
+            "source": {
+                "component": "kubelet",
+                "host": "quayside-test-control-plane"
+            },
+            "type": "Warning"
+        },
+        {
+            "apiVersion": "v1",
+            "count": 1,
+            "eventTime": null,
+            "firstTimestamp": "2026-12-20T14:00:00Z",
+            "involvedObject": {
+                "apiVersion": "v1",
+                "kind": "Pod",
+                "name": "web-5c4b3a2d1-gone1",
+                "namespace": "shop",
+                "uid": "00000000-0000-4000-8000-0000000000ff"
+            },
+            "kind": "Event",
+            "lastTimestamp": "2026-12-20T14:00:00Z",
+            "message": "Stopping container web",
+            "metadata": {
+                "name": "web-5c4b3a2d1-gone1.181e2a3b4c5d6e84",
+                "namespace": "shop",
+                "uid": "e0000000-0000-4000-8000-000000000006"
+            },
+            "reason": "Killing",
+            "source": {
+                "component": "kubelet"
+            },
+            "type": "Warning"
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

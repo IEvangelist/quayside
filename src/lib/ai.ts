@@ -74,6 +74,7 @@ export type AssistKind =
   | "containerStopped"
   | "containerUnhealthy"
   | "app"
+  | "kubeApp"
   | "vulnerability"
   | "insight"
   | "ask"
@@ -138,6 +139,8 @@ export type AssistInput =
   | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble }
   /** Quayside reads the app's containers, their logs and its checks itself. */
   | { assist: "app"; engine: EngineKind; name: string }
+  /** Quayside reads the Kubernetes app's workloads, pods, events and troubled containers' logs itself. */
+  | { assist: "kubeApp"; engine: EngineKind; id: string }
   | { assist: "vulnerability"; engine: EngineKind; image: string; vulnerability: VulnFacts }
   /** One of Quayside's own insights (lib/insights.ts); for a container, Quayside adds its state and recent logs. */
   | { assist: "insight"; engine: EngineKind; insight: InsightFacts }

@@ -1,0 +1,16 @@
+# Test-only: binds the sample StatefulSet's claim on a cluster with no storage provisioner (kwok).
+# NAMESPACE is replaced by the test.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: qs-live-NAMESPACE
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /tmp/qs-live
+  claimRef:
+    namespace: NAMESPACE
+    name: data-db-0

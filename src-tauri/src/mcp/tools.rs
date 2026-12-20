@@ -140,13 +140,17 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_logs",
         "Get Logs",
-        "Recent log lines from a container, or from every container in an app, oldest first with timestamps. Secrets are masked. Give exactly one of container or app.",
+        "Recent log lines from a container, or from every container in an app (for a Kubernetes app, every container in each of its pods), oldest first with timestamps. Secrets are masked. Give exactly one of container or app.",
     ),
-    reader("list_apps", "List Apps", "Compose apps on the active engine: running ones, and compose files opened in Quayside, with each app's state."),
+    reader(
+        "list_apps",
+        "List Apps",
+        "Compose apps on the active engine (running ones, and compose files opened in Quayside) and Kubernetes apps in the context and namespace picked on Quayside's Apps page, with each app's state. Kubernetes apps have ids like k8s/<namespace>/<name>; get_app, get_logs, restart_app, restart_service and remove_app take them.",
+    ),
     reader(
         "get_app",
         "Get App",
-        "One app's model: its services and their containers, roles (main, init, sidecar), ports, mounts, networks, volumes, and the dependency graph between them.",
+        "One app's model: its services (Kubernetes workloads) and their containers, roles (main, init, sidecar), ports, mounts, networks, volumes, and the dependency graph between them. A Kubernetes app also has its Services, claims, pods and recent Warning events.",
     ),
     reader(
         "get_preflight",
@@ -232,8 +236,18 @@ pub const SPECS: &[Spec] = &[
         true,
     ),
     changer("stop_app", "Stop App", "Stops every running container in an app; nothing is deleted. Quayside asks the user to allow this first.", false),
-    changer("restart_app", "Restart App", "Restarts every container in an app. Quayside asks the user to allow this first.", false),
-    changer("restart_service", "Restart Service", "Restarts one service's containers in an app, leaving the rest running. Quayside asks the user to allow this first.", false),
+    changer(
+        "restart_app",
+        "Restart App",
+        "Restarts every container in an app; for a Kubernetes app, rolls out new pods for each Deployment, StatefulSet and DaemonSet (kubectl rollout restart). Quayside asks the user to allow this first.",
+        false,
+    ),
+    changer(
+        "restart_service",
+        "Restart Service",
+        "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Quayside asks the user to allow this first.",
+        false,
+    ),
     changer(
         "rebuild_service",
         "Rebuild Service",
@@ -250,7 +264,7 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "remove_app",
         title: "Remove App",
-        description: "Removes an app's containers and networks (like compose down). Set remove_volumes to delete its volumes and their data too. Quayside always asks the user to allow this first.",
+        description: "Removes an app's containers and networks (like compose down); for a Kubernetes app, deletes its workloads and Services. Set remove_volumes to delete its volumes (for Kubernetes, its PersistentVolumeClaims) and their data too. Quayside always asks the user to allow this first.",
         effect: Effect::Destroy,
         open_world: false,
     },
@@ -304,12 +318,12 @@ fn object(properties: Value, required: &[&str]) -> Value {
 }
 
 const CONTAINER: &str = "A container's name or ID, as list_containers shows.";
-const APP: &str = "An app's name, as list_apps shows.";
+const APP: &str = "An app's name, as list_apps shows, or a Kubernetes app's id (k8s/<namespace>/<name>).";
 
 fn schema(name: &str) -> Value {
     let container = || json!({ "type": "string", "description": CONTAINER });
     let app = || json!({ "type": "string", "description": APP });
-    let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, as get_app shows it." });
+    let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, or a Kubernetes workload's name, as get_app shows it." });
     let path = || json!({ "type": "string", "description": "The file's path as list_app_files shows it, relative to the app's or build's folder." });
     let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
@@ -587,7 +601,8 @@ impl Stop {
 
 pub async fn call(ctx: &Ctx, name: &str, args: Option<JsonObject>) -> Outcome {
     let mut consent = None;
-    let result = dispatch(ctx, name, Value::Object(args.unwrap_or_default()), &mut consent).await;
+    // Boxed: every tool's future is in one match, too large for a runtime thread's stack in debug builds.
+    let result = Box::pin(dispatch(ctx, name, Value::Object(args.unwrap_or_default()), &mut consent)).await;
     Outcome { result: result.map_err(Stop::message), consent }
 }
 
@@ -597,7 +612,7 @@ pub async fn read(ctx: &Ctx, name: &str, args: Value) -> Result<String, String> 
         return Err(format!("{name} isn't a read tool."));
     }
     let mut consent = None;
-    dispatch(ctx, name, args, &mut consent).await.map_err(Stop::message)
+    Box::pin(dispatch(ctx, name, args, &mut consent)).await.map_err(Stop::message)
 }
 
 /// Masks secrets, then serializes compactly within the size cap.
@@ -853,6 +868,9 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         }
         "get_app" => {
             let a: AppArgs = parse(args)?;
+            if is_kube(&a.app) {
+                return Ok(render(json!(Box::pin(kube_app(ctx, &a.app)).await?.1)));
+            }
             let backend = ctx.host.backend()?;
             Ok(render(json!(find_app(ctx, &backend, &a.app).await?)))
         }
@@ -892,7 +910,13 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         // Boxed: a build's future is large, and tool calls run on runtime threads with ordinary stacks.
         "rebuild_image" => Box::pin(rebuild_image(ctx, spec, parse(args)?, consent)).await,
         "edit_app_file" => Box::pin(edit_app_file(ctx, spec, parse(args)?, consent)).await,
-        "restart_service" => restart_service(ctx, spec, parse(args)?, consent).await,
+        "restart_service" => {
+            let a: ServiceArgs = parse(args)?;
+            if is_kube(&a.app) {
+                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), false, consent)).await;
+            }
+            restart_service(ctx, spec, a, consent).await
+        }
         "rebuild_service" => rebuild_service(ctx, spec, parse(args)?, consent).await,
         "start_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await,
         "stop_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Stop, consent).await,
@@ -901,10 +925,16 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "pull_image" => pull_image(ctx, spec, parse(args)?, consent).await,
         "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => {
             let a: AppArgs = parse(args)?;
+            if is_kube(&a.app) {
+                return Box::pin(kube_action(ctx, spec, &a.app, None, false, consent)).await;
+            }
             app_action(ctx, spec, &a.app, false, consent).await
         }
         "remove_app" => {
             let a: RemoveAppArgs = parse(args)?;
+            if is_kube(&a.app) {
+                return Box::pin(kube_action(ctx, spec, &a.app, None, a.remove_volumes, consent)).await;
+            }
             app_action(ctx, spec, &a.app, a.remove_volumes, consent).await
         }
         "run_network_trace" => network_trace(ctx, spec, parse(args)?, consent).await,
@@ -960,6 +990,9 @@ async fn apps(ctx: &Ctx, backend: &Backend) -> Result<Vec<AppModel>, Stop> {
 
 async fn find_app(ctx: &Ctx, backend: &Backend, name: &str) -> Result<AppModel, Stop> {
     let name = operand(name, "app name")?;
+    if is_kube(&name) {
+        return Err(Stop::Invalid(KUBE_TOOLS.into()));
+    }
     apps(ctx, backend)
         .await?
         .into_iter()
@@ -968,23 +1001,152 @@ async fn find_app(ctx: &Ctx, backend: &Backend, name: &str) -> Result<AppModel, 
 }
 
 async fn list_apps(ctx: &Ctx) -> Result<Value, Stop> {
-    let backend = ctx.host.backend()?;
-    let list: Vec<Value> = apps(ctx, &backend)
-        .await?
-        .into_iter()
-        .map(|a| {
-            json!({
-                "name": a.name,
-                "file": a.file,
-                "phase": a.status.phase,
-                "detail": a.status.detail,
-                "services": a.workloads.len(),
-                "running": a.running,
-                "fileMissing": a.missing,
+    let backend = ctx.host.backend();
+    let kube = Box::pin(kube_apps(ctx)).await;
+    // Without an engine, Kubernetes apps still list; with neither, say why there's no engine.
+    let backend = match (backend, &kube) {
+        (Ok(b), _) => Some(b),
+        (Err(_), Ok(_)) => None,
+        (Err(e), Err(_)) => return Err(e.into()),
+    };
+    let mut list: Vec<Value> = match &backend {
+        Some(b) => apps(ctx, b)
+            .await?
+            .into_iter()
+            .map(|a| {
+                json!({
+                    "name": a.name,
+                    "provider": a.provider,
+                    "file": a.file,
+                    "phase": a.status.phase,
+                    "detail": a.status.detail,
+                    "services": a.workloads.len(),
+                    "running": a.running,
+                    "fileMissing": a.missing,
+                })
             })
-        })
-        .collect();
-    Ok(json!({ "engine": backend.kind, "apps": capped(list, MAX_ITEMS) }))
+            .collect(),
+        None => Vec::new(),
+    };
+    let kubernetes = match kube {
+        Ok(found) => {
+            list.extend(found.apps.iter().map(|a| {
+                let k = a.kube.as_ref();
+                json!({
+                    "id": k.map(|k| k.id.clone()),
+                    "name": a.name,
+                    "provider": a.provider,
+                    "namespace": k.map(|k| k.namespace.clone()),
+                    "phase": a.status.phase,
+                    "detail": a.status.detail,
+                    "workloads": a.workloads.len(),
+                    "running": a.running,
+                })
+            }));
+            json!({ "context": found.context, "namespace": found.namespace, "denied": found.warnings })
+        }
+        Err(e) => json!({ "notSetUp": e.to_string() }),
+    };
+    Ok(json!({ "engine": backend.map(|b| b.kind), "apps": capped(list, MAX_ITEMS), "kubernetes": kubernetes }))
+}
+
+// ───────────── Kubernetes apps ─────────────
+
+const KUBE_TOOLS: &str = "That's a Kubernetes app: get_app, get_logs, restart_app, restart_service and remove_app work on it; the other app tools are for Compose apps.";
+
+fn is_kube(app: &str) -> bool {
+    app.trim().starts_with("k8s/")
+}
+
+/// Kubernetes apps in the context and namespace the user picked on the Apps page.
+async fn kube_apps(ctx: &Ctx) -> EngineResult<crate::kube::KubeApps> {
+    crate::kube::selected(&ctx.host.data_dir())?.discover(&[]).await
+}
+
+async fn kube_app(ctx: &Ctx, id: &str) -> Result<(crate::kube::Kubectl, AppModel), Stop> {
+    let id = operand(id, "app id")?;
+    Ok(crate::kube::find_app(&ctx.host.data_dir(), &id, &[]).await?)
+}
+
+/// Every container's recent lines in every pod (up to a few per workload), oldest first.
+async fn kube_logs(ctx: &Ctx, id: &str, tail: u32) -> Result<Value, Stop> {
+    let (k, model) = kube_app(ctx, id).await?;
+    let ns = model.kube.as_ref().map(|i| i.namespace.clone()).unwrap_or_default();
+    let mut all: Vec<(String, String)> = Vec::new();
+    for w in &model.workloads {
+        for c in &w.containers {
+            let Some(container) = &c.container_name else { continue };
+            for pod in w.pods.iter().take(3) {
+                let source = format!("{} [{}]", c.name, pod.name);
+                match crate::kube::actions::recent_logs(&k, &ns, &pod.name, container, tail).await {
+                    Ok(lines) => {
+                        for (stamp, text) in lines {
+                            let shown = format!("{source} | {} {}", if stamp.is_empty() { "-" } else { stamp.as_str() }, truncate(redact::line(&text), MAX_LOG_LINE_CHARS));
+                            all.push((stamp, shown));
+                        }
+                    }
+                    Err(e) => all.push((String::new(), format!("{source} | no logs: {e}"))),
+                }
+            }
+        }
+    }
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    let skip = all.len().saturating_sub(MAX_TAIL as usize);
+    let lines: Vec<String> = all.into_iter().skip(skip).map(|(_, l)| l).collect();
+    Ok(json!({ "context": k.context, "app": id, "lines": lines }))
+}
+
+/// restart_app, restart_service and remove_app on a Kubernetes app, as kubectl does them.
+async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, remove_volumes: bool, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    use crate::kube::actions::{KubeOp, Target};
+    let (k, model) = kube_app(ctx, id).await?;
+    let info = model.kube.clone().ok_or_else(|| Stop::Invalid(KUBE_TOOLS.into()))?;
+    let (name, ns, on) = (model.name.clone(), info.namespace.clone(), format!("{} in context {}", info.namespace, k.context));
+    let target = |w: &crate::appmodel::Workload| Target { kind: w.kind.clone().unwrap_or_default(), name: crate::kube::object_name(&w.name).to_string() };
+    let restartable = |w: &&crate::appmodel::Workload| w.kind.as_deref().and_then(crate::kube::objects::Kind::parse).is_some_and(|k| k.restartable());
+    let (op, title, detail, verb, done) = match (spec.name, service) {
+        ("restart_service", Some(s)) => {
+            let w = model.workloads.iter().find(|w| w.name == s).ok_or_else(|| Stop::Invalid(format!("{name} has no workload named {s}. get_app lists them.")))?;
+            if !restartable(&w) {
+                return Err(Stop::Invalid(format!("{s} is a {}, which can't be restarted; only Deployments, StatefulSets and DaemonSets roll out new pods.", w.kind.as_deref().unwrap_or("pod"))));
+            }
+            let detail = format!("Rolls out new pods for {} {s} in {on}, replacing the old ones gradually (kubectl rollout restart). The app's other workloads keep running.", w.kind.as_deref().unwrap_or_default());
+            (KubeOp::Restart { namespace: ns, workloads: vec![target(w)] }, format!("Restart {s} in {name}?"), detail, format!("Restart {s} in"), format!("Restarted {s} in"))
+        }
+        ("restart_app", _) => {
+            let list: Vec<&crate::appmodel::Workload> = model.workloads.iter().filter(restartable).collect();
+            if list.is_empty() {
+                return Err(Stop::Invalid(format!("{name} has no Deployments, StatefulSets or DaemonSets to restart.")));
+            }
+            let names: Vec<&str> = list.iter().map(|w| w.name.as_str()).collect();
+            let detail = format!("Rolls out new pods for {} in {on}, replacing the old ones gradually (kubectl rollout restart).", names.join(", "));
+            (KubeOp::Restart { namespace: ns, workloads: list.into_iter().map(target).collect() }, format!("Restart {name}?"), detail, "Restart".into(), "Restarted".into())
+        }
+        ("remove_app", _) => {
+            let mut objects: Vec<Target> = model.workloads.iter().map(target).collect();
+            objects.extend(info.services.iter().map(|s| Target { kind: "Service".into(), name: s.name.clone() }));
+            let claims: Vec<&str> = info.claims.iter().map(|c| c.name.as_str()).collect();
+            if remove_volumes {
+                objects.extend(claims.iter().map(|c| Target { kind: "PersistentVolumeClaim".into(), name: c.to_string() }));
+            }
+            let what: Vec<String> = objects.iter().map(|o| format!("{} {}", o.kind, o.name)).collect();
+            let detail = match (remove_volumes, claims.is_empty()) {
+                (true, false) => format!("Deletes {} from {on}, with the data in those claims. This can't be undone.", what.join(", ")),
+                (false, false) => format!("Deletes {} from {on}. Its claims ({}) and their data stay.", what.join(", "), claims.join(", ")),
+                _ => format!("Deletes {} from {on}. This can't be undone.", what.join(", ")),
+            };
+            (KubeOp::Delete { namespace: ns, objects }, if remove_volumes { format!("Remove {name} and its data?") } else { format!("Remove {name}?") }, detail, "Remove".into(), "Removed".into())
+        }
+        _ => return Err(Stop::Invalid(KUBE_TOOLS.into())),
+    };
+    let engine = ctx.host.active().unwrap_or(EngineKind::Wslc);
+    ask(ctx, spec, engine, title, detail, consent).await?;
+    let job = Job::start(ctx, engine, "task", format!("{verb} {name}"), format!("{done} {name}"))?;
+    let mut log = job.logger();
+    let result = crate::kube::actions::run(&k, &op, &job.token, &mut log).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("{done} {name} in {on}. get_app shows how the new pods are doing."))
 }
 
 /// `2026-12-18T10:00:00.123Z text` → the timestamp and the rest, when the line starts with one.
@@ -1017,6 +1179,11 @@ async fn recent_logs(backend: &Backend, container: &Container, tail: u32) -> Res
 
 async fn logs(ctx: &Ctx, a: LogsArgs) -> Result<Value, Stop> {
     let tail = a.tail.unwrap_or(DEFAULT_TAIL).clamp(1, MAX_TAIL);
+    if a.container.is_none()
+        && let Some(app) = a.app.as_deref().filter(|app| is_kube(app))
+    {
+        return Box::pin(kube_logs(ctx, app, tail)).await;
+    }
     let backend = ctx.host.backend()?;
     match (a.container, a.app) {
         (Some(c), None) => {
@@ -2163,6 +2330,11 @@ mod tests {
         }
         let names: std::collections::HashSet<&str> = SPECS.iter().map(|s| s.name).collect();
         assert_eq!(names.len(), SPECS.len(), "names are unique");
+        // Kubernetes apps go through the same app tools, by id.
+        for kube in ["list_apps", "get_app", "get_logs", "restart_app", "restart_service", "remove_app"] {
+            assert!(spec(kube).unwrap().description.contains("Kubernetes"), "{kube} says it takes Kubernetes apps");
+        }
+        assert!(input_schema("get_app").to_string().contains("k8s/<namespace>/<name>"));
     }
 
     #[test]

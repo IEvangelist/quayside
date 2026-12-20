@@ -6,7 +6,7 @@ share: Run a whole Compose stack from its compose.yaml
 
 An app is a set of services described in a compose.yaml. The Apps page lists the apps Quayside knows about, and you start or stop each one as a whole. Open it from **Apps** in the sidebar or **Go to Apps** in the [command palette](/docs/command-palette). Select an app to open its page, covered in [App details](/docs/app-details).
 
-::shot apps | Two Compose apps: shop, running with its five services, and blog, not started yet
+::shot apps | Two Compose apps and two Kubernetes apps, one of them in trouble
 
 ## Opening a compose file
 
@@ -18,11 +18,11 @@ Apps you started with Compose outside Quayside appear too, found through their c
 
 | Column | Shows |
 |---|---|
-| App | The app's name and its folder. Apps published from Aspire carry an *Aspire* mark |
+| App | The app's name and its folder (for a Kubernetes app, its namespace and context). Apps published from Aspire carry an *Aspire* mark, and apps on a cluster a *Kubernetes* one |
 | Status | The app's lamp |
 | Services | Up to six services, each with a dot for its state, then a count of the rest |
 
-The filter box matches app names, folders and service names. Each row has a start or stop button and a **More actions** menu with **Open in Browser** (when a running service publishes a web port), **Restart**, **Pull Images**, **Show in Folder** and **Remove…**. An app with no containers yet has **Forget** in place of **Remove…**, which takes it off the list.
+The filter box matches app names, folders, namespaces and service names. Each row has a start or stop button and a **More actions** menu with **Open in Browser** (when a running service publishes a web port), **Restart**, **Pull Images**, **Show in Folder** and **Remove…**. An app with no containers yet has **Forget** in place of **Remove…**, which takes it off the list.
 
 The status lamp reads the whole app:
 
@@ -67,3 +67,7 @@ An app counts as running once its other services are up and every init container
 ## Apps from Aspire
 
 **Publish from Aspire…** opens [Deploy](/docs/deploy), which publishes an Aspire AppHost to Docker Compose. Aspire writes the compose file to an `aspire-output` folder, and apps opened from there carry the *Aspire* mark in the list and run like any other app.
+
+## Kubernetes apps
+
+Apps on a Kubernetes cluster show in the same list, marked *Kubernetes* with their namespace and context. Choose the context with the **Kubernetes** button in the page header. [Kubernetes apps](/docs/kubernetes) covers how Quayside finds them and what you can do with them.

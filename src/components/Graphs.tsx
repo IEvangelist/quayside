@@ -426,9 +426,10 @@ function useHighlight() {
  * An app's services as a dependency graph: each column waits on the one before it, edges say what
  * a service waits for, and colored chips show which networks services share. Init containers sit
  * left of what waits on them with how they finished; sidecars hang under the main whose network
- * they share. The Services table is the text equivalent; every node links to its container.
+ * they share. The Services table is the text equivalent; every node links to its container, or to
+ * the page `nodeHref` gives (none for a Kubernetes app, whose containers aren't the engine's).
  */
-export function ServiceGraph({ app }: { app: AppModel }) {
+export function ServiceGraph({ app, nodeHref, menus = true }: { app: AppModel; nodeHref?: (c: AppContainer) => string | null; menus?: boolean }) {
   const hl = useHighlight();
   const containerMenu = useContainerNodeMenu();
 
@@ -519,7 +520,7 @@ export function ServiceGraph({ app }: { app: AppModel }) {
 
   const nodeMenu = (id: string) => {
     const c = model.containers.find((x) => x.name === id);
-    if (!c) return null;
+    if (!c || !menus) return null;
     return containerMenu({ id: c.containerId, name: c.containerName ?? c.name, state: c.state, ports: c.ports, image: c.image }, "Copy Service Name", hl.pinned === id, () => hl.toggle(id));
   };
 
@@ -632,8 +633,9 @@ export function ServiceGraph({ app }: { app: AppModel }) {
             "data-dim": !linked(c.name) || undefined,
             "data-pinned": hl.pinned === c.name || undefined,
           };
-          return c.containerId ? (
-            <Link key={c.name} href={`/containers/${encodeURIComponent(c.containerId)}`} {...common} {...hl.bind(c.name)}>
+          const href = nodeHref ? nodeHref(c) : c.containerId ? `/containers/${encodeURIComponent(c.containerId)}` : null;
+          return href ? (
+            <Link key={c.name} href={href} {...common} {...hl.bind(c.name)}>
               {body}
             </Link>
           ) : (

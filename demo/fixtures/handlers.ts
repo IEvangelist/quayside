@@ -54,6 +54,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
+import { kubeApps, kubeCanI, kubeForwardStart, kubeForwardStop, kubeLogLines, kubeNamespaces, kubeRunning, kubeSelect, kubeStatus } from "./kube";
 import { listPackages, packageReport, sbomTool } from "./packages";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
@@ -318,6 +319,15 @@ const goals: Record<string, { name: string; steps: DemoStep[]; text: string; pro
     ],
     text: "**shop runs, but a crash or a slow start in one service takes the others down with it.** In order of impact:\n\n1. **`worker` and `api` start before `db` is ready.** Add `depends_on: db: condition: service_healthy`; `db` already has a `pg_isready` health check.\n2. **Nothing restarts on its own.** Add `restart: unless-stopped` to `api`, `web` and `worker`.\n3. **`api` has no health check.** Add one on `/health`, which it already serves.\n4. **No memory limits.** From what they use now: `api` 512 MB, `worker` 256 MB, `web` 128 MB.\n5. **`DATABASE_URL` is a plain environment value.** Move it to an `env_file`.\n\nIn Quayside I'd make these as one diff to `compose.yaml`, run the checks again, and offer Apply Changes.",
     prompt: "A Compose app to make sturdier.\nApp: shop\nContainers:\napi (main): running · shop-api:latest\nweb (main): running · nginx:1.29\ndb (main): running, healthy · postgres:17-alpine\nworker (main): exited 1",
+  },
+  kubeApp: {
+    name: "Diagnose",
+    steps: [
+      { tool: "get_app", doing: "Reading k8s/payments/payments", done: "Read k8s/payments/payments", evidence: "worker (main): restarting, OOMKilled, restarted 6 times · python:3.12-slim\nworker-6c8d9e7f5-m4n5b: Running, 0 of 1 ready, 6 restarts, CrashLoopBackOff" },
+      { tool: "get_logs", doing: "Reading logs from payments", done: "Read the last lines of worker in worker-6c8d9e7f5-m4n5b", evidence: "Loading the fraud model (1.2 GB)…\nMemoryError" },
+    ],
+    text: "**worker is crash-looping because it runs out of memory loading its model.** Each start loads a 1.2 GB fraud model, the kernel kills it at its 64 Mi limit (`OOMKilled`, exit 137), and Kubernetes has restarted it 6 times.\n\n**Likely fix:** raise the container's memory limit in its Deployment to fit the model, then roll it out:\n\n```yaml\nresources:\n  requests: { memory: 1536Mi }\n  limits: { memory: 2Gi }\n```\n\n```bash\nkubectl --context kind-quayside -n payments apply -f worker.yaml\n```\n\nIn Quayside I'd then restart the worker and check its pod stays ready.",
+    prompt: "A Kubernetes app that isn't fully running.\nApp: payments\nApp id (for the tools): k8s/payments/payments\nkubectl context: kind-quayside\nNamespace: payments\nStatus: unhealthy\nQuayside's summary: worker ran out of memory (OOMKilled) and restarted 6 times.",
   },
   space: {
     name: "Free Up Space",
@@ -735,6 +745,51 @@ export const handlers: Record<string, Handler> = {
   layer_tree: (a) => layerTree(a.chain, a.layer, a.merged),
   layer_efficiency: (a) => layerEfficiency(a.chain, a.instructions ?? []),
 
+  // Kubernetes (Apps page): kind with two apps, one of them crash-looping.
+  kube_status: () => kubeStatus(),
+  kube_select: (a) => (kubeSelect(a.context ?? null, a.namespace ?? null), null),
+  kube_namespaces: () => kubeNamespaces(),
+  kube_apps: (a) => kubeApps(a.context, a.namespace ?? null),
+  kube_can_i: (a) => kubeCanI(a.checks),
+  kube_job: (a) => {
+    const send = sender<string>(a.onOutput);
+    const op = a.op as { action: string; workloads?: { kind: string; name: string }[]; workload?: { kind: string; name: string }; replicas?: number; objects?: { kind: string; name: string }[]; path?: string };
+    const out =
+      op.action === "restart"
+        ? (op.workloads ?? []).map((w) => `${w.kind.toLowerCase()}.apps/${w.name} restarted`)
+        : op.action === "scale"
+          ? [`${op.workload!.kind.toLowerCase()}.apps/${op.workload!.name} scaled`]
+          : op.action === "delete"
+            ? (op.objects ?? []).map((o) => `${o.kind.toLowerCase()} "${o.name}" deleted`)
+            : ["deployment.apps/web configured", "service/web unchanged"];
+    return timeline(a.jobId, 400, lines(send, out), () => null);
+  },
+  kube_logs_follow: (a) => {
+    const send = sender<LogLine[]>(a.onLines);
+    const container = String(a.container);
+    return job<void>(a.jobId, (resolve) => {
+      const first = 40 - Math.min(40, Number(a.tail ?? 40));
+      const timers: number[] = [window.setTimeout(() => send(kubeLogLines(container, first, 40 - first)), 60)];
+      let i = 40;
+      if (!kubeRunning(container)) timers.push(window.setTimeout(resolve, 120));
+      else {
+        const loop = () => {
+          send(kubeLogLines(container, i++, 1));
+          timers.push(window.setTimeout(loop, 1800 + Math.random() * 2400));
+        };
+        timers.push(window.setTimeout(loop, 1500));
+      }
+      return () => timers.forEach((t) => window.clearTimeout(t));
+    });
+  },
+  kube_terminal_open: (a) => {
+    const send = sender<TerminalEvent>(a.onEvent);
+    terminals.get(a.sessionId)?.close();
+    terminals.set(a.sessionId, openTerminal(String(a.pod), send));
+    return null;
+  },
+  kube_forward_start: (a) => kubeForwardStart(a.context, a.namespace, a.target, a.remotePort),
+  kube_forward_stop: (a) => kubeForwardStop(a.id),
   // Apps and watch
   apps_list: () => (activeKind ? [shopApp(), blogApp()] : []),
   app_preflight: (a) => preflight(a.file),

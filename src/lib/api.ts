@@ -192,7 +192,8 @@ export function toEngineError(error: unknown): EngineErrorPayload {
   return { code: "io", message: error instanceof Error ? error.message : String(error), detail: null };
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+/** Every backend call goes through here, so Diagnostics records it. */
+export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const at = Date.now();
   const started = performance.now();
   try {
@@ -710,12 +711,32 @@ export interface AppContainer {
   ports: PortBinding[];
   networks: string[];
   mounts: AppMount[];
+  /** Kubernetes: why it's waiting or how it ended (CrashLoopBackOff, ImagePullBackOff, OOMKilled…). */
+  reason?: string;
+  /** Kubernetes: restarts across its pods. */
+  restarts?: number;
+}
+
+/** A Kubernetes pod of a workload, as `kubectl get pods` would summarize it. */
+export interface KubePod {
+  name: string;
+  phase: string;
+  ready: number;
+  containers: number;
+  restarts: number;
+  node: string | null;
+  reason: string | null;
 }
 
 export interface AppWorkload {
   name: string;
   replicas: number;
   containers: AppContainer[];
+  /** Kubernetes: Deployment, StatefulSet, DaemonSet, Job or Pod. */
+  kind?: string;
+  /** Kubernetes: replicas that are ready. */
+  ready?: number;
+  pods?: KubePod[];
 }
 
 export type AppPhase = "notStarted" | "starting" | "up" | "partial" | "stopped" | "unhealthy" | "failed" | "missing";
@@ -727,10 +748,10 @@ export interface AppEdge {
   condition: string | null;
 }
 
-/** An app in the provider-neutral model (docs/app-model.md); Compose is the only provider so far. */
+/** An app in the provider-neutral model (docs/app-model.md): a Compose app, or a Kubernetes app with `kube` set. */
 export interface AppModel {
   name: string;
-  provider: "compose";
+  provider: "compose" | "kubernetes";
   file: string | null;
   dir: string | null;
   workloads: AppWorkload[];
@@ -744,6 +765,116 @@ export interface AppModel {
   missing: boolean;
   /** What to watch while developing (Compose `develop.watch`); no workloads when the app declares none. */
   watch: WatchSpec;
+  /** Where a Kubernetes app lives, and its Services, claims, events and port-forwards. */
+  kube?: KubeInfo;
+}
+
+export interface KubeServicePort {
+  name: string | null;
+  port: number;
+  targetPort: number | null;
+  nodePort: number | null;
+  protocol: string;
+}
+
+export interface KubeService {
+  name: string;
+  kind: string;
+  clusterIp: string | null;
+  ports: KubeServicePort[];
+  workloads: string[];
+  external: string[];
+}
+
+export interface KubeClaim {
+  name: string;
+  phase: string | null;
+  capacity: string | null;
+  storageClass: string | null;
+  accessModes: string[];
+}
+
+export interface KubeEvent {
+  objectKind: string;
+  objectName: string;
+  reason: string;
+  message: string;
+  count: number;
+  lastSeen: string | null;
+  warning: boolean;
+}
+
+export interface KubeForward {
+  id: string;
+  context: string;
+  namespace: string;
+  /** `service/web` or `pod/web-7d9f8c6b5-x2k4q`. */
+  target: string;
+  remotePort: number;
+  localPort: number | null;
+  state: "starting" | "running";
+}
+
+export interface KubeInfo {
+  /** `k8s/<namespace>/<name>`. */
+  id: string;
+  context: string;
+  namespace: string;
+  /** The label that grouped its workloads, Helm's release annotation, or "namespace". */
+  groupedBy: string;
+  services: KubeService[];
+  claims: KubeClaim[];
+  events: KubeEvent[];
+  forwards: KubeForward[];
+}
+
+export interface KubeContext {
+  name: string;
+  cluster: string | null;
+  server: string | null;
+  namespace: string | null;
+}
+
+export interface KubeStatus {
+  kubectl: string | null;
+  version: string | null;
+  contexts: KubeContext[];
+  current: string | null;
+  /** The context the Apps page shows, once picked. */
+  context: string | null;
+  /** One namespace, or every namespace when null. */
+  namespace: string | null;
+  /** Why Kubernetes isn't set up. */
+  problem: string | null;
+}
+
+export interface KubeApps {
+  context: string;
+  namespace: string | null;
+  apps: AppModel[];
+  /** What the account isn't allowed to list, as the API server said it. */
+  warnings: string[];
+}
+
+export interface KubeTarget {
+  kind: string;
+  name: string;
+}
+
+export type KubeOp =
+  | { action: "restart"; namespace: string; workloads: KubeTarget[] }
+  | { action: "scale"; namespace: string; workload: KubeTarget; replicas: number }
+  | { action: "delete"; namespace: string; objects: KubeTarget[] }
+  | { action: "apply"; path: string; namespace: string | null };
+
+export interface CanI {
+  verb: string;
+  resource: string;
+}
+
+export interface CanIAnswer extends CanI {
+  allowed: boolean;
+  reason: string | null;
 }
 
 export type WatchAction = "sync" | "rebuild" | "restart" | "sync+restart" | "sync+exec";

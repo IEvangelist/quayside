@@ -24,9 +24,17 @@ export function appContainers(app: Pick<AppModel, "workloads">): AppContainer[] 
   return out;
 }
 
+/** Kubernetes reasons that won't clear by themselves. */
+const STUCK = new Set(["CrashLoopBackOff", "OOMKilled", "ImagePullBackOff", "ErrImagePull", "ErrImageNeverPull", "InvalidImageName", "CreateContainerConfigError", "CreateContainerError", "RunContainerError"]);
+const WAITING: Record<string, string> = { ContainerCreating: "Creating", PodInitializing: "Initializing", Pending: "Pending" };
+
 /** A container's lamp, read for its role: an init container completes or fails rather than stops. */
-export function serviceLamp(c: Pick<AppContainer, "role" | "state" | "health" | "exitCode">): LampSpec {
+export function serviceLamp(c: Pick<AppContainer, "role" | "state" | "health" | "exitCode" | "reason">): LampSpec {
   if (!c.state) return NOT_STARTED;
+  if (c.reason && STUCK.has(c.reason)) return { tone: "danger", label: c.reason, icon: CircleX };
+  if (c.reason === "Unschedulable") return { tone: "warn", label: "Can't be scheduled", icon: TriangleExclamationPoint };
+  if (c.reason === "Scaled to 0") return { tone: "idle", label: "Scaled to 0", icon: CircleDashed };
+  if (c.state === "created" && c.reason) return { tone: "info", label: WAITING[c.reason] ?? c.reason, icon: LoaderCircle, spin: true };
   if (c.role === "init") {
     if (c.state === "running") return { tone: "info", label: "Running", icon: LoaderCircle, spin: true };
     if ((c.state === "exited" || c.state === "dead") && c.exitCode !== null) {

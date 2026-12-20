@@ -1,5 +1,5 @@
-//! Interactive container terminals: `exec -it` inside a pseudo-console, with input, resize and
-//! output streamed to the UI.
+//! Interactive container terminals: `exec -it` (or `kubectl exec -it` into a pod) inside a
+//! pseudo-console, with input, resize and output streamed to the UI.
 
 use std::{
     collections::HashMap,
@@ -106,10 +106,24 @@ pub fn terminal_open(
     let backend = state.backend_for(engine)?;
     let id = operand(&id, "container")?;
     let args = backend.argv(vec!["exec".into(), "-it".into(), id, "sh".into(), "-c".into(), SHELL_PICKER.into()]);
+    open(&app, &terminals, &backend.exe, &args, session_id, cols, rows, on_event)
+}
 
+/// Runs `exe args` in a pseudo-console as terminal session `session_id`, streaming its output.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn open(
+    app: &AppHandle,
+    terminals: &Terminals,
+    exe: &std::path::Path,
+    args: &[String],
+    session_id: String,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+) -> EngineResult<()> {
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
-    let mut command = CommandBuilder::new(&backend.exe);
-    command.args(&args);
+    let mut command = CommandBuilder::new(exe);
+    command.args(args);
     let mut child = pty.slave.spawn_command(command).map_err(|e| EngineError::Io(e.to_string()))?;
     drop(pty.slave);
     let killer = child.clone_killer();
@@ -154,6 +168,7 @@ pub fn terminal_open(
         let _ = previous.killer.kill();
     }
 
+    let app = app.clone();
     std::thread::spawn(move || {
         let code = child.wait().ok().map(|s| s.exit_code());
         // Dropping the session closes the pseudo-console, which lets the reader thread finish.

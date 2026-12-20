@@ -17,6 +17,7 @@ import { Rocket,
   Network as NetworkIcon,
   RefreshCw,
   RotateCw,
+  ShipWheel,
   Trash,
   TriangleExclamationPoint,
 } from "lucide-react";
@@ -49,6 +50,8 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights } from "../lib/insights";
+import { KubeControls, KubeNotices } from "../components/Kube";
+import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 
 const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
@@ -202,11 +205,42 @@ function ServiceDots({ services }: { services: AppContainer[] }) {
   );
 }
 
+/** Where an app's page is: by name for Compose, by namespace and name for Kubernetes. */
+const appHref = (app: Pick<AppModel, "name" | "kube">) => (app.kube ? kubeHref(app) : `/apps/${encodeURIComponent(app.name)}`);
+const appKey = (app: Pick<AppModel, "name" | "kube">) => app.kube?.id ?? app.name;
+
+/** Restart and Delete for a Kubernetes app in the list, as Activity jobs. */
+function useKubeListActions() {
+  const kubeJob = useKubeJob();
+  const { confirm } = useUi();
+  const restart = (app: AppModel) => {
+    const kube = app.kube!;
+    const workloads = app.workloads.filter(canRestart).map((w) => ({ kind: w.kind!, name: objectName(w.name) }));
+    kubeJob(kube.context, { action: "restart", namespace: kube.namespace, workloads }, `Restart ${app.name}`, `Restarted ${app.name}`, kubeHref(app));
+  };
+  const remove = async (app: AppModel) => {
+    const kube = app.kube!;
+    const ok = await confirm({
+      title: `Delete ${app.name}?`,
+      body: `Deletes its ${pluralize(app.workloads.length, "workload")} and ${pluralize(kube.services.length, "Service")} from ${kube.namespace} on ${kube.context}. Its claims and their data stay.`,
+      confirmLabel: "Delete App",
+    });
+    if (!ok) return;
+    const objects = [...app.workloads.map((w) => ({ kind: w.kind ?? "Pod", name: objectName(w.name) })), ...kube.services.map((s) => ({ kind: "Service", name: s.name }))];
+    kubeJob(kube.context, { action: "delete", namespace: kube.namespace, objects }, `Remove ${app.name}`, `Removed ${app.name}`);
+  };
+  return { restart, remove };
+}
+
 export function AppsPage() {
   const navigate = useNavigate();
   const { data, isPending, error, refetch, isRefetching } = useApps();
   const actions = useAppActions();
-  const all = data ?? [];
+  const kubeActions = useKubeListActions();
+  const kubeStatus = useKubeStatus();
+  const kubeContext = kubeStatus.data?.problem ? null : (kubeStatus.data?.context ?? null);
+  const kube = useKubeApps(kubeContext, kubeStatus.data?.namespace);
+  const all = useMemo(() => [...(data ?? []), ...(kube.data?.apps ?? [])], [data, kube.data]);
   const list = useListState<"name" | "status" | "services">({ sort: "name" });
   const dragging = useFileDrop((path) => void actions.openFile(path));
   const insights = useInsights().shown;
@@ -214,7 +248,7 @@ export function AppsPage() {
   const visible = useMemo(
     () =>
       sortBy(
-        all.filter((a) => matches(list.query, a.name, a.dir ?? "", ...a.workloads.map((w) => w.name))),
+        all.filter((a) => matches(list.query, a.name, a.dir ?? "", a.kube?.namespace ?? "", ...a.workloads.map((w) => w.name))),
         list.sort,
         { name: (a) => a.name, status: (a) => a.running, services: (a) => a.workloads.length },
       ),
@@ -240,6 +274,7 @@ export function AppsPage() {
           {data && <span className="page-meta">{pluralize(all.length, "app")}</span>}
         </div>
         <div className="header-actions">
+          <KubeControls />
           <Button variant="quiet" icon={Rocket} onPress={() => navigate("/deploy")}>
             Publish from Aspire…
           </Button>
@@ -251,9 +286,11 @@ export function AppsPage() {
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
-          <SearchFilter label="Filter apps" value={list.query} onChange={list.setQuery} placeholder="Filter by app, folder or service…" />
+          <SearchFilter label="Filter apps" value={list.query} onChange={list.setQuery} placeholder="Filter by app, folder, namespace or service…" />
         </div>
       )}
+
+      {kubeContext && <KubeNotices apps={kube.data} error={kube.error} context={kubeContext} />}
 
       <div ref={layout.ref} style={{ minWidth: 0 }}>
         <ListStates
@@ -277,12 +314,21 @@ export function AppsPage() {
               }
             >
               An app is a set of services described in a compose.yaml. Open one, or drop it anywhere on this page, to start, stop and watch the whole stack together. Building with
-              Aspire? Publish your AppHost from Deploy and run it here.
+              Aspire? Publish your AppHost from Deploy and run it here. Apps on a Kubernetes cluster show here once you pick its kubectl context.
             </EmptyState>
           }
         >
           <TableFrame {...layout.containerProps}>
-            <Table aria-label="Apps" className="table apps-table" sortDescriptor={list.sort} onSortChange={list.setSort} onRowAction={(key) => navigate(`/apps/${encodeURIComponent(String(key))}`)}>
+            <Table
+              aria-label="Apps"
+              className="table apps-table"
+              sortDescriptor={list.sort}
+              onSortChange={list.setSort}
+              onRowAction={(key) => {
+                const app = visible.find((a) => appKey(a) === key);
+                if (app) navigate(appHref(app));
+              }}
+            >
               <TableHeader columns={columns} dependencies={[layout.columnProps]}>
                 {(col) => (
                   <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
@@ -290,7 +336,7 @@ export function AppsPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((a) => ({ ...a, id: a.name }))} dependencies={[columns, insights]}>
+              <TableBody items={visible.map((a) => ({ ...a, id: appKey(a) }))} dependencies={[columns, insights]}>
                 {(app) => {
                   const working = actions.busy(app.name);
                   const lamp: LampSpec = working ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true } : appLamp(app);
@@ -298,8 +344,9 @@ export function AppsPage() {
                   const created = services.some((s) => s.containerId);
                   const allUp = allRunning(app);
                   const web = firstWebPort(services);
+                  const kubeInfo = app.kube;
                   return (
-                    <Row id={app.name} columns={columns} className="react-aria-Row row-enter">
+                    <Row id={app.id} columns={columns} className="react-aria-Row row-enter">
                       {(col) => {
                         switch (col.id) {
                           case "name":
@@ -307,20 +354,31 @@ export function AppsPage() {
                               <Cell textValue={app.name}>
                                 <span className="build-cell">
                                   <span className="app-name-line">
-                                    <Link className="cell-title cell-link mono" href={`/apps/${encodeURIComponent(app.name)}`} translate="no">
+                                    <Link className="cell-title cell-link mono" href={appHref(app)} translate="no">
                                       {app.name}
                                     </Link>
+                                    {kubeInfo && (
+                                      <span className="app-origin" title={`Kubernetes, in ${kubeInfo.namespace} on ${kubeInfo.context}`}>
+                                        <ShipWheel size={11} aria-hidden="true" /> Kubernetes
+                                      </span>
+                                    )}
                                     {isAspireOutput(app.file) && (
                                       <span className="app-origin" title="Published by Aspire">
                                         <Rocket size={11} aria-hidden="true" /> Aspire
                                       </span>
                                     )}
-                                    <InsightMark insight={topInsightFor(insights, { app: app.name, containers: services.flatMap((s) => (s.containerId ? [s.containerId] : [])) })} />
+                                    {!kubeInfo && <InsightMark insight={topInsightFor(insights, { app: app.name, containers: services.flatMap((s) => (s.containerId ? [s.containerId] : [])) })} />}
                                   </span>
-                                  {app.dir && (
-                                    <span className="build-context mono" title={app.file ?? app.dir} translate="no">
-                                      {app.dir}
+                                  {kubeInfo ? (
+                                    <span className="build-context mono" title={`${kubeInfo.context} / ${kubeInfo.namespace}`} translate="no">
+                                      {kubeInfo.namespace} · {kubeInfo.context}
                                     </span>
+                                  ) : (
+                                    app.dir && (
+                                      <span className="build-context mono" title={app.file ?? app.dir} translate="no">
+                                        {app.dir}
+                                      </span>
+                                    )
                                   )}
                                 </span>
                               </Cell>
@@ -338,6 +396,39 @@ export function AppsPage() {
                               </Cell>
                             );
                           default:
+                            if (kubeInfo) {
+                              const restartable = app.workloads.some(canRestart);
+                              return (
+                                <Cell>
+                                  <span className="cell-actions">
+                                    <IconButton
+                                      size="sm"
+                                      icon={RotateCw}
+                                      label={`Restart ${app.name}`}
+                                      tooltip={restartable ? "Restart (rolls out new pods)" : "Nothing here rolls out new pods"}
+                                      isDisabled={!restartable || !!working}
+                                      onPress={() => kubeActions.restart(app)}
+                                    />
+                                    <ActionMenu
+                                      label={`Actions for ${app.name}`}
+                                      actions={[
+                                        ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
+                                        { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: !!web },
+                                      ]}
+                                      onAction={(id) => {
+                                        if (id === "browse" && web) openPort(web);
+                                        else if (id === "remove") void kubeActions.remove(app);
+                                      }}
+                                      trigger={
+                                        <AriaButton className="btn btn-icon btn-quiet btn-sm" aria-label={`More actions for ${app.name}`}>
+                                          <Ellipsis size={16} aria-hidden="true" />
+                                        </AriaButton>
+                                      }
+                                    />
+                                  </span>
+                                </Cell>
+                              );
+                            }
                             return (
                               <Cell>
                                 <span className="cell-actions">

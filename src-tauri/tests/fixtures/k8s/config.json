@@ -1,0 +1,53 @@
+{
+    "kind": "Config",
+    "apiVersion": "v1",
+    "preferences": {},
+    "clusters": [
+        {
+            "name": "kind-quayside-test",
+            "cluster": {
+                "server": "https://127.0.0.1:43521",
+                "certificate-authority-data": "DATA+OMITTED"
+            }
+        },
+        {
+            "name": "prod",
+            "cluster": {
+                "server": "https://prod.k8s.example.com"
+            }
+        }
+    ],
+    "users": [
+        {
+            "name": "kind-quayside-test",
+            "user": {
+                "client-certificate-data": "DATA+OMITTED",
+                "client-key-data": "DATA+OMITTED"
+            }
+        },
+        {
+            "name": "admin",
+            "user": {
+                "token": "REDACTED"
+            }
+        }
+    ],
+    "contexts": [
+        {
+            "name": "prod-admin",
+            "context": {
+                "cluster": "prod",
+                "user": "admin",
+                "namespace": "payments"
+            }
+        },
+        {
+            "name": "kind-quayside-test",
+            "context": {
+                "cluster": "kind-quayside-test",
+                "user": "kind-quayside-test"
+            }
+        }
+    ],
+    "current-context": "kind-quayside-test"
+}

@@ -1,0 +1,2 @@
+Error from server (Forbidden): deployments.apps is forbidden: User "system:serviceaccount:shop:viewer" cannot list resource "deployments" in API group "apps" in the namespace "shop"
+Error from server (Forbidden): statefulsets.apps is forbidden: User "system:serviceaccount:shop:viewer" cannot list resource "statefulsets" in API group "apps" in the namespace "shop"

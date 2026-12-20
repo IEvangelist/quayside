@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button as AriaButton, Switch, ToggleButton, ToggleButtonGroup } from "react-aria-components";
-import { api, type ContainerState, type LogLevel, type LogStyle } from "../lib/api";
+import { api, type ContainerState, type LogLevel, type LogLine, type LogStyle } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useMenuResolver } from "../lib/contextMenu";
 import { useActiveKind } from "../lib/engine";
@@ -90,6 +90,8 @@ export interface LogSource {
   state: ContainerState | null;
   /** One of the eight service colors. */
   color?: number;
+  /** Follows a source the active engine doesn't run, such as a Kubernetes pod's container. */
+  follow?: (tail: number, jobId: string, onLines: (lines: LogLine[]) => void) => Promise<void>;
 }
 
 const isRunning = (state: ContainerState | null) => state === "running" || state === "restarting";
@@ -107,6 +109,8 @@ function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number)
   maxRef.current = maxLines;
   const stops = useRef(new Map<string, () => void>());
   const frame = useRef(0);
+  const followers = useRef(new Map<string, LogSource["follow"]>());
+  followers.current = new Map(sources.map((s) => [s.id, s.follow]));
 
   // Batches from several sources land in the same frame; render them once.
   const publish = useCallback(() => {
@@ -137,15 +141,15 @@ function useLogFeed(sources: LogSource[], initialTail: number, maxLines: number)
       setSource(id, { state: "connecting" });
       // Streams only deliver batches when there's output, so a quiet container would look stuck.
       const settle = window.setTimeout(() => !disposed && goLive(), 1500);
-      api
-        .followLogs(engine, id, tail, jobId, (batch) => {
-          if (disposed) return;
-          goLive();
-          const merged = mergeEntries(buffer.current, batch, id, maxRef.current, () => ++ids.current);
-          buffer.current = merged.entries;
-          trimmedRef.current += merged.trimmed;
-          publish();
-        })
+      const follow = followers.current.get(id) ?? ((t: number, job: string, on: (lines: LogLine[]) => void) => api.followLogs(engine, id, t, job, on));
+      follow(tail, jobId, (batch) => {
+        if (disposed) return;
+        goLive();
+        const merged = mergeEntries(buffer.current, batch, id, maxRef.current, () => ++ids.current);
+        buffer.current = merged.entries;
+        trimmedRef.current += merged.trimmed;
+        publish();
+      })
         .then(() => !disposed && setSource(id, { state: "ended" }))
         .catch((e: { message: string }) => !disposed && setSource(id, { state: "error", error: e.message }));
       stops.current.set(id, () => {
