@@ -14,6 +14,17 @@ use serde::{Serialize, de::DeserializeOwned};
 
 /// Writes `bytes` to a synced sibling temp file, then renames it over `path`.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_whole(path, bytes, true)
+}
+
+/// `write_atomic` without waiting for the disk, for caches Quayside can rebuild. Syncing a small
+/// file right after a large unsynced one can wait for the disk to take them both, which on a busy
+/// disk takes longer than writing them did.
+pub fn write_cache(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_whole(path, bytes, false)
+}
+
+fn write_whole(path: &Path, bytes: &[u8], sync: bool) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = path.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{} isn't a file path.", path.display())))?;
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -23,7 +34,9 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let result = (|| {
         let mut file = fs::File::create(&tmp)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
+        if sync {
+            file.sync_all()?;
+        }
         drop(file);
         replace(&tmp, path)
     })();

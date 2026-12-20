@@ -21,6 +21,8 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - **Compare two images.** Pick two tags, builds or digests, on your engine or straight from a registry without pulling, and see what changed: the base OS, platform, size, command, user, environment, labels, ports and volumes first, then which layers they share and which changed (with the step that made each), then every file added, removed or changed between their filesystems, by folder. Click a changed text file for a line-by-line diff, or open it side by side in VS Code. Start from **Compare With…** on an image or on Browse Files in Explore.
 - **Compare with Previous Build.** A finished build's page compares its image with the one the build before it made, so you can see exactly what a Dockerfile change did.
 - **Agents can compare images.** The new `compare_images` MCP tool reports what differs between two images on your engine.
+- **A file's history across layers.** In an image's Layers tab, choose the history icon on a file or folder, or press H on it, to see every layer that added it, changed it, stored it again unchanged or deleted it, with each layer's build step, the size, and how it was deleted (a whiteout, its folder deleted or emptied, or a file taking its folder's place). Choose a layer to go there.
+- **Open in Dive or Dredge.** For people who already use them, the Layers tab's **…** menu opens the image in [Dive](https://github.com/wagoodman/dive) or [Dredge](https://github.com/mthalman/dredge), running in Quayside's own terminal. Neither is needed for anything else: Quayside uses the copy you have, or downloads a pinned release into its own folder and checks it against the release's published checksum, like the scanners. Dive reads local images on every engine (Quayside saves the image for it, so nothing is pulled); Dredge reads registry images and Docker Engine's.
 
 ### Changed
 
@@ -32,6 +34,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - Watch removes files you deleted even when Windows couldn't keep up with a burst of changes, like switching Git branches. The full copy that follows now also takes out what's gone, and the same happens when a watched folder comes back.
 - Opening an app's page right after it was started by an agent or from outside Quayside no longer says "This app isn't here anymore". Quayside checks for the app again before saying it's gone.
 - A container's Stats charts take in every sample, even while its usage holds steady or another view also reads live usage, and start fresh after you switch engines.
+- **Reading an image's files again is as quick as the first time, or quicker.** Layers saved compressed (Docker Engine's containerd image store does this) are recognized when the image is read again, instead of being decompressed and indexed all over, and the layer cache no longer waits for the disk after every layer, which on a busy disk took longer than reading the layer.
 
 ## [0.2.1] - 2026-12-20
 

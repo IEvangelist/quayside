@@ -56,6 +56,7 @@ import {
 } from "./more";
 import { openTerminal } from "./terminal";
 import { listPackages, packageReport, sbomTool } from "./packages";
+import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
 import {
@@ -745,6 +746,19 @@ export const handlers: Record<string, Handler> = {
   layers_compare_file: (a) => compareFile(a.path),
   layers_diff_tool: () => true,
   layers_diff_open: noop,
+
+  layer_file_history: (a) => layerFileHistory(a.chain, a.path),
+  explorers_list: () => explorers,
+  explorer_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, [`Downloading ${a.explorer === "dive" ? "Dive 0.13.1" : "Dredge 8.0.0"}…`, "Checksum verified", "Ready"]), () => null);
+  },
+  explorer_uninstall: noop,
+  explorer_open: (a) => {
+    const send = sender<TerminalEvent>(a.onEvent);
+    const target = a.target as { reference: string };
+    return timeline(a.jobId, a.explorer === "dive" ? 700 : 200, [() => send({ kind: "data", data: explorerScreen(a.explorer, target.reference) })], () => ({ external: false }));
+  },
 
   // Apps and watch
   apps_list: () => (activeKind ? [shopApp(), blogApp()] : []),

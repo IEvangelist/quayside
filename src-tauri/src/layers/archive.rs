@@ -331,9 +331,12 @@ pub fn read_archive(stream: impl Read, cache: &Cache, mut on_event: impl FnMut(E
         }
         let Some(name) = normalize(&String::from_utf8_lossy(&item.path_bytes())) else { continue };
         let size = item.size();
-        // OCI blobs are named by digest: an uncompressed layer already cached needs no work.
-        if let Some(hex) = name.strip_prefix("blobs/sha256/") {
-            let diff_id = format!("sha256:{hex}");
+        // OCI blobs are named by digest: a layer already cached needs no work, whether the blob is
+        // the uncompressed layer itself or a compressed one read before (Docker Engine's
+        // containerd image store saves layers as the registry's compressed blobs).
+        let blob = name.strip_prefix("blobs/sha256/").map(|hex| format!("sha256:{hex}"));
+        if let Some(blob) = &blob {
+            let diff_id = cache.layer_of_blob(blob);
             if cache.has(&diff_id) {
                 cache.touch(&diff_id);
                 on_event(Event::Ready(&diff_id));
@@ -362,6 +365,11 @@ pub fn read_archive(stream: impl Read, cache: &Cache, mut on_event: impl FnMut(E
                     }
                 };
                 on_event(Event::Ready(&indexed.diff_id));
+                if let Some(blob) = &blob
+                    && let Err(e) = cache.remember_blob(blob, &indexed.diff_id)
+                {
+                    crate::telemetry::warn("read layers", blob, &format!("Couldn't remember which layer the blob holds: {e}"));
+                }
                 found.layers.insert(name, Found { diff_id: indexed.diff_id, tar_size: indexed.index.tar_size });
             }
             None if size <= SMALL_MAX => {

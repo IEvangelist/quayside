@@ -82,6 +82,28 @@ Typing was already cheap; opening and closing were not, because every overlay's 
 
 Keep new state that flips often out of `useUi()`, or every consumer re-renders with it.
 
+## Reading an image's layers again
+
+The report: reading node:22-alpine's files again after its layers were cleared from the cache took 1.3 to 1.7 s, against about 0.6 s the first time. Measured with timing logs around each phase of a read (the engine's `save` stream, decompressing and indexing, writing the tar, committing it to the cache) in a temporary test, on an optimized build, node:22-alpine (170 MB, 4 layers) read read-only from WSL Containers 3.1.0 and from saved archives:
+
+| Read of node:22-alpine | Time | Where it goes |
+|---|---|---|
+| First read, WSL Containers | 0.80 to 0.82 s | `wslc save` streaming: 0.60 to 0.63 s. Indexing overlaps it; committing 11 to 18 ms |
+| Again, every layer cached | 0.67 to 0.71 s | All of it `wslc save`; cached layers are skipped by name |
+| Again, after the layers were evicted | 0.77 to 0.93 s | The same work as the first read |
+| Any of the three while other builds ran on the PC | 1.37 to 1.56 s | The engine's stream slows to 1.0 to 1.3 s, and committing waits for the disk |
+
+So on WSL Containers a re-read does exactly the work of a first read, and the engine's `save` is the floor: a local image's bytes only come from there. The reported spread matched the busy-machine row. Two things made re-reads slower than they needed to be, and both are fixed:
+
+- **Every layer write waited for the disk.** The index after each layer, and the image's summary at the end, were synced to disk. Right after a large unsynced tar, a sync can wait for the disk to take both; on a busy disk the commit phase alone took 0.29 to 0.92 s per read. The layer cache is a cache, so its writes are still atomic (a temp file renamed into place, and a torn index fails to decode and reads as a miss) but no longer synced: usually 5 to 7 ms, at most 61 ms in the same runs.
+- **Compressed layers were never recognized.** A cached layer was skipped only when the archive named its blob by the layer's own digest, which is true only for uncompressed layers. Docker Engine 29's containerd image store and Podman's OCI archives save compressed blobs, so every re-read decompressed, hashed and rewrote each layer only to throw it away. Quayside now remembers which layer each compressed blob holds (downloads from a registry too), and forgets it when the layer is evicted. Reading a saved archive of node:22-alpine with gzip layers, with every layer cached: 0.50 to 0.51 s before, 0.016 to 0.020 s after.
+
+| Measure | Before | After |
+|---|---|---|
+| Re-read with gzip layers cached (saved archive) | 0.50 to 0.51 s | 0.016 to 0.020 s |
+| Committing a read's layers on a busy disk | 0.29 to 0.92 s | 5 to 61 ms, usually 5 to 7 |
+| WSL Containers re-read after eviction, quiet machine | 0.65 to 0.83 s | 0.66 to 0.79 s (bound by `wslc save`) |
+
 ## Budgets
 
 Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.

@@ -1,0 +1,157 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal as XTerm } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { api, type ExplorerKind, type ExploreTarget } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { useActiveKind } from "../lib/engine";
+import { ProgressBar } from "./LayerBrowser";
+import { terminalType, themeFrom } from "./Terminal";
+import { Button, IconButton } from "./ui";
+
+export const EXPLORER_NAME: Record<ExplorerKind, string> = { dive: "Dive", dredge: "Dredge" };
+
+type State = { kind: "preparing" } | { kind: "starting" } | { kind: "open" } | { kind: "closed"; code: number | null } | { kind: "error"; message: string };
+
+/** Dive or Dredge running in Quayside's own terminal, over the page, until it quits or is closed. */
+export default function ExplorerTerminal({ explorer, target, onClose }: { explorer: ExplorerKind; target: ExploreTarget; onClose: () => void }) {
+  const engine = useActiveKind();
+  const { notify } = useActivity();
+  const name = EXPLORER_NAME[explorer];
+  const host = useRef<HTMLDivElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  const term = useRef<XTerm | null>(null);
+  const fit = useRef<FitAddon | null>(null);
+  const session = useRef<string | null>(null);
+  const job = useRef<string | null>(null);
+  // Dive reads a local image from an archive the engine saves first.
+  const [state, setState] = useState<State>(explorer === "dive" ? { kind: "preparing" } : { kind: "starting" });
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const t = new XTerm({ fontFamily: getComputedStyle(el).getPropertyValue("--font-mono"), ...terminalType(el), scrollback: 1000, theme: themeFrom(el) });
+    const f = new FitAddon();
+    t.loadAddon(f);
+    t.open(el);
+    // Escape belongs to the tool; F6 is the way out to the dialog's buttons.
+    t.attachCustomKeyEventHandler((e) => {
+      if (e.type === "keydown" && e.key === "F6") {
+        actions.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus();
+        return false;
+      }
+      return true;
+    });
+    const input = t.onData((data) => {
+      if (session.current) void api.terminalWrite(session.current, data).catch(() => undefined);
+    });
+    term.current = t;
+    fit.current = f;
+    f.fit();
+
+    const sessionId = crypto.randomUUID();
+    const jobId = crypto.randomUUID();
+    job.current = jobId;
+    let disposed = false;
+    api
+      .explorerOpen(engine, explorer, target, jobId, sessionId, t.cols, t.rows, (event) => {
+        if (disposed) return;
+        if (event.kind === "data") {
+          t.write(event.data);
+          setState((s) => (s.kind === "starting" || s.kind === "preparing" ? { kind: "open" } : s));
+        } else {
+          session.current = null;
+          setState({ kind: "closed", code: event.code });
+        }
+      })
+      .then((opened) => {
+        job.current = null;
+        if (disposed) return;
+        if (opened.external) {
+          notify({ tone: "ok", title: `Opened ${target.reference} in ${name}`, description: "It's running in Windows Terminal." }, "success");
+          onClose();
+          return;
+        }
+        session.current = sessionId;
+        setState((s) => (s.kind === "preparing" ? { kind: "starting" } : s));
+        f.fit();
+        void api.terminalResize(sessionId, t.cols, t.rows).catch(() => undefined);
+        t.focus();
+      })
+      .catch((e: { message: string; code?: string }) => {
+        job.current = null;
+        if (disposed) return;
+        if (e.code === "cancelled") onClose();
+        else setState({ kind: "error", message: e.message });
+      });
+
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return;
+      f.fit();
+      if (session.current) void api.terminalResize(session.current, t.cols, t.rows).catch(() => undefined);
+    });
+    ro.observe(el);
+    return () => {
+      disposed = true;
+      ro.disconnect();
+      input.dispose();
+      if (job.current) void api.cancelJob(job.current);
+      // Closing ends the tool; its saved archive is removed when it exits.
+      void api.terminalClose(sessionId);
+      t.dispose();
+      term.current = null;
+    };
+    // The dialog is opened once per tool and image.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const status =
+    state.kind === "preparing"
+      ? `Saving ${target.reference} for ${name}…`
+      : state.kind === "starting"
+        ? `Starting ${name}…`
+        : state.kind === "open"
+          ? `${name} is running. Quit it the way you usually do, or close this window.`
+          : state.kind === "closed"
+            ? `${name} closed${state.code ? ` (exit code ${state.code})` : ""}`
+            : `Couldn't open ${name}: ${state.message}`;
+
+  return (
+    <ModalOverlay className="modal-overlay" isOpen isDismissable={false} isKeyboardDismissDisabled onOpenChange={(open) => !open && onClose()}>
+      <Modal className="modal explorer-modal">
+        <Dialog className="explorer-dialog" aria-label={`${name}: ${target.reference}`}>
+          <header className="explorer-head">
+            <span className="terminal-dot" data-tone={state.kind === "open" ? "ok" : state.kind === "preparing" || state.kind === "starting" ? "busy" : "idle"} aria-hidden="true" />
+            <Heading slot="title" className="explorer-title">
+              {name} <span className="mono subtle">{target.reference}</span>
+            </Heading>
+            <span className="toolbar-spacer" />
+            <div ref={actions} className="explorer-actions">
+              {state.kind === "preparing" && (
+                <Button size="sm" onPress={() => job.current && void api.cancelJob(job.current)}>
+                  Cancel
+                </Button>
+              )}
+              <IconButton icon={X} label={`Close ${name}`} tooltip="Close (ends it)" onPress={onClose} />
+            </div>
+          </header>
+          <div className="explorer-body">
+            <div ref={host} className="terminal-host explorer-host" aria-label={`${name} terminal`} />
+            {state.kind === "preparing" && (
+              <div className="explorer-preparing">
+                <ProgressBar progress={null} />
+              </div>
+            )}
+          </div>
+          <footer className="explorer-foot" role="status">
+            <span>{status}</span>
+            <span className="toolbar-spacer" />
+            <span className="terminal-hint">F6 to leave the terminal</span>
+          </footer>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

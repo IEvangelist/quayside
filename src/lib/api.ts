@@ -421,6 +421,19 @@ export const api = {
   layersDiffTool: () => call<boolean>("layers_diff_tool"),
   layersDiffOpen: (a: string, b: string, path: string, names: [string, string]) => call<void>("layers_diff_open", { a, b, path, names }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
+  layerFileHistory: (chain: string[], path: string) => call<FileHistory>("layer_file_history", { chain, path }),
+  explorers: (engine: EngineKind | null) => call<Explorer[]>("explorers_list", { engine }),
+  explorerInstall: (explorer: ExplorerKind, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("explorer_install", { explorer, jobId, onOutput: channel });
+  },
+  explorerUninstall: (explorer: ExplorerKind) => call<void>("explorer_uninstall", { explorer }),
+  explorerOpen: (engine: EngineKind, explorer: ExplorerKind, target: ExploreTarget, jobId: string, sessionId: string, cols: number, rows: number, onEvent: (event: TerminalEvent) => void) => {
+    const channel = new Channel<TerminalEvent>();
+    channel.onmessage = onEvent;
+    return call<{ external: boolean }>("explorer_open", { engine, explorer, target, jobId, sessionId, cols, rows, onEvent: channel });
+  },
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
   copyTo: (engine: EngineKind, id: string, source: string, directory: string) => call<void>("container_copy_to", { engine, id, source, directory }),
@@ -1173,6 +1186,51 @@ export interface TextDiff {
   binary: boolean;
   truncated: boolean;
   lines: { kind: "context" | "add" | "remove" | "gap"; old: number | null; new: number | null; text: string }[];
+}
+
+/** One layer that touched a path; see layers/history.rs. Layers count from 0, base first. */
+export interface FileSighting {
+  layer: number;
+  change: "added" | "modified" | "unchanged" | "removed";
+  /** What was written, or for a removal what was removed (KIND in lib/layers). */
+  kind: number;
+  size: number;
+  mode: number;
+  uid: number;
+  gid: number;
+  mtime: number;
+  link: string;
+  cause: "whiteout" | "folderWhiteout" | "opaque" | "replaced" | null;
+  /** The whited-out or emptied folder, or the file that took a folder's place. */
+  via: string | null;
+}
+
+export interface FileHistory {
+  path: string;
+  sightings: FileSighting[];
+  /** Whether the path is in the image's final filesystem. */
+  present: boolean;
+}
+
+export type ExplorerKind = "dive" | "dredge";
+
+export interface Explorer {
+  kind: ExplorerKind;
+  /** Where it's installed, or null when it isn't. */
+  path: string | null;
+  version: string | null;
+  managed: boolean;
+  /** The release Quayside downloads, when it can download one for this PC. */
+  pinned: string | null;
+  /** Whether it can open the engine's own images (Dive always can; Dredge only on Docker Engine). */
+  opensLocal: boolean;
+}
+
+/** A local image (with its ID) or a registry one (with a platform). */
+export interface ExploreTarget {
+  reference: string;
+  imageId: string | null;
+  platform: string | null;
 }
 
 /** One time a path shows up in a layer: written, or deleted. Layers count from 0, base first. */

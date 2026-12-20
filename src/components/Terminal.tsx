@@ -11,7 +11,7 @@ import { Button, EmptyState, PlayIcon } from "./ui";
 type SessionState = { kind: "idle" } | { kind: "connecting" } | { kind: "open" } | { kind: "closed"; code: number | null } | { kind: "error"; message: string };
 
 /** Custom properties hold raw `light-dark()` text; resolving through `color` yields a concrete value. */
-function themeFrom(el: HTMLElement): ITheme {
+export function themeFrom(el: HTMLElement): ITheme {
   const probe = document.createElement("span");
   probe.style.display = "none";
   el.appendChild(probe);
@@ -34,7 +34,7 @@ function themeFrom(el: HTMLElement): ITheme {
 const NO_SHELL = new Set([126, 127]);
 
 /** xterm takes numbers, so read the terminal's size and leading from the type tokens (--text-sm, --leading-tight). */
-function terminalType(el: HTMLElement) {
+export function terminalType(el: HTMLElement) {
   const probe = document.createElement("span");
   probe.style.cssText = "position:absolute;visibility:hidden;font-size:var(--text-sm);line-height:var(--leading-tight)";
   el.appendChild(probe);

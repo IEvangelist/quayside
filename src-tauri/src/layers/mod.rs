@@ -11,6 +11,7 @@ mod archive;
 mod cache;
 mod compare;
 mod efficiency;
+mod history;
 mod index;
 pub mod oci;
 mod remote;
@@ -34,6 +35,7 @@ pub use archive::{RunConfig, Step};
 use cache::{CACHE_CAP, Cache, digest_hex};
 pub use compare::{FileRow, FileTotals, LayerDiff, LayerStatus, Pair, Semantic};
 pub use efficiency::Efficiency;
+pub use history::FileHistory;
 use index::{Entry, Kind, LayerIndex};
 pub use tree::LayerTree;
 
@@ -440,6 +442,7 @@ async fn fetch(cache: Cache, reference: &str, layers: &[FetchLayer], token: &Can
         let indexed = tauri::async_runtime::spawn_blocking(move || index_download(&worker, &path, &expected)).await;
         let _ = std::fs::remove_file(&blob);
         indexed.map_err(|e| EngineError::Io(e.to_string()))?.map_err(io_error)?;
+        let _ = cache.remember_blob(&layer.blob, &layer.diff_id);
         reporter.ready(&layer.diff_id);
     }
     let kept: HashSet<String> = layers.iter().map(|l| l.diff_id.clone()).collect();
@@ -822,6 +825,30 @@ fn diff_folders(names: &[String; 2]) -> [String; 2] {
 }
 
 
+// ───────────── File history ─────────────
+
+fn history_of(cache: &Cache, chain: &[String], path: &str) -> EngineResult<FileHistory> {
+    let layers = chain
+        .iter()
+        .map(|id| if cache.has(id) { cache.load(id).ok() } else { None })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| EngineError::InvalidInput("Read every layer of this image first.".into()))?;
+    Ok(history::history(&layers, path))
+}
+
+/// Every layer in `chain` (diff_ids, base first, all read) that added, changed or removed `path`.
+#[tauri::command]
+pub async fn layer_file_history(app: AppHandle, chain: Vec<String>, path: String) -> EngineResult<FileHistory> {
+    if chain.len() > 1024 {
+        return Err(EngineError::InvalidInput("That image has too many layers.".into()));
+    }
+    for id in &chain {
+        digest_hex(id).map_err(io_error)?;
+    }
+    let cache = cache_of(&app)?;
+    joined(tauri::async_runtime::spawn_blocking(move || history_of(&cache, &chain, &path)).await)
+}
+
 /// Finds a path in a cached layer, returning the tar holding its bytes and the entry for them.
 fn locate(cache: &Cache, diff_id: &str, path: &str) -> EngineResult<(PathBuf, Entry, String)> {
     let tar = cache.tar_path(diff_id).map_err(io_error)?;
@@ -1140,6 +1167,58 @@ mod tests {
         for r in rows.iter().filter(|r| r.1 == compare::CHANGED).take(15) {
             eprintln!("  ~ {} {:?} {} -> {}", r.0, r.differences(), r.3, r.4);
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Docker Engine's containerd image store saves layers as the registry's compressed blobs. A
+    /// saved image with a gzip and a zstd layer reads, its files read back, and reading it again
+    /// recognizes both blobs without decompressing them.
+    #[test]
+    fn compressed_layers_in_a_saved_image_read_back_and_are_recognized_again() {
+        use sha2::Digest as _;
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("quayside-layer-compressed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = Cache::new(dir.join("cache"));
+        let base = index::tests::layer(&[("etc/", ""), ("etc/os-release", "NAME=\"Alpine Linux\"")]);
+        let app = index::tests::layer(&[("app/", ""), ("app/main.js", "console.log('hi')")]);
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&base).unwrap();
+        let gz = gz.finish().unwrap();
+        let zst = zstd::stream::encode_all(&app[..], 3).unwrap();
+        let digest = |b: &[u8]| format!("sha256:{}", index::hex(sha2::Sha256::digest(b).as_slice()));
+        let diff_ids = [digest(&base), digest(&app)];
+        let config = format!(r#"{{"architecture":"amd64","os":"linux","history":[{{"created_by":"ADD rootfs.tar /"}},{{"created_by":"COPY main.js /app/"}}],"rootfs":{{"type":"layers","diff_ids":["{}","{}"]}}}}"#, diff_ids[0], diff_ids[1]);
+        let blob = |d: &str| format!("blobs/sha256/{}", &d[7..]);
+        let manifest = format!(r#"[{{"Config":"{}","RepoTags":["app:1"],"Layers":["{}","{}"]}}]"#, blob(&digest(config.as_bytes())), blob(&digest(&gz)), blob(&digest(&zst)));
+        let mut builder = tar::Builder::new(Vec::new());
+        for (name, data) in [(blob(&digest(&gz)), &gz[..]), (blob(&digest(&zst)), &zst[..]), (blob(&digest(config.as_bytes())), config.as_bytes()), ("manifest.json".into(), manifest.as_bytes())] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            builder.append_data(&mut header, name, data).unwrap();
+        }
+        let saved = builder.into_inner().unwrap();
+
+        let read = || {
+            let mut decoded = 0;
+            let found = archive::read_archive(&saved[..], &cache, |e| decoded += matches!(e, archive::Event::Layer { .. }) as usize).unwrap();
+            let (config, layers) = found.image().unwrap();
+            assert_eq!(config.rootfs.diff_ids, layers.iter().map(|l| l.diff_id.clone()).collect::<Vec<_>>(), "computed digests match the config");
+            assert_eq!(layers.iter().map(|l| l.tar_size).collect::<Vec<_>>(), [base.len() as u64, app.len() as u64]);
+            decoded
+        };
+        assert_eq!(read(), 2);
+        let out = dir.join("main.js");
+        save_to(&cache, &diff_ids[1], "/app/main.js", &out).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "console.log('hi')");
+        save_to(&cache, &diff_ids[0], "/etc/os-release", &out).unwrap();
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "NAME=\"Alpine Linux\"");
+        assert_eq!(read(), 0, "a reread recognizes the compressed blobs it already read");
+
+        cache.evict(0, &HashSet::new());
+        assert_eq!(std::fs::read_dir(dir.join("cache").join("aliases")).unwrap().count(), 0, "aliases go with their layers");
+        assert_eq!(read(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

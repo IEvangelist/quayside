@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, ChevronRight, CloudDownload, CornerDownRight, FileWarning, Layers, LoaderCircle, SquareDot, SquareMinus, SquarePlus, TriangleExclamationPoint } from "lucide-react";
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
+import { ArrowLeft, ChevronRight, CloudDownload, CornerDownRight, FileWarning, History, Layers, LoaderCircle, SquareDot, SquareMinus, SquarePlus, TriangleExclamationPoint } from "lucide-react";
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from "react";
 import { ListBox, ListBoxItem, type Key } from "react-aria-components";
 import { useLocation, useSearchParams } from "react-router";
 import { api, type EngineErrorPayload, type EngineKind, type ImageLayers, type LayerInfo, type LayersProgress, type LayerTree } from "../lib/api";
@@ -28,9 +28,12 @@ import {
   type FileTree,
   type SortKey,
 } from "../lib/layers";
+import { ExploreMenu } from "./Explorers";
 import { FilePreview } from "./FilePreview";
 import { NoResults } from "./NoResults";
 import { Banner, Button, IconButton, SearchFilter, Segmented, SkeletonRows } from "./ui";
+
+const FileHistory = lazy(() => import("./FileHistory"));
 
 /** Local images up to this size are read as soon as their files are shown; larger ones ask first. */
 export const AUTO_READ_BYTES = 1 << 30;
@@ -345,6 +348,7 @@ function TreeView({
   onActive,
   onToggle,
   onOpen,
+  onHistory,
   posInSet,
 }: {
   tree: FileTree;
@@ -357,6 +361,8 @@ function TreeView({
   onActive: (i: number) => void;
   onToggle: (i: number, open: boolean) => void;
   onOpen: (i: number) => void;
+  /** Shows the layers that touched a row's path, beside that row. */
+  onHistory: (i: number, row: HTMLElement) => void;
   posInSet: (i: number) => [number, number];
 }) {
   const id = useId();
@@ -408,6 +414,14 @@ function TreeView({
         if (folder) onToggle(i, !open(i));
         else onOpen(i);
         return;
+      case "h":
+      case "H": {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        handled();
+        const row = document.getElementById(`${id}-${i}`);
+        if (row) onHistory(i, row);
+        return;
+      }
     }
   };
 
@@ -417,10 +431,15 @@ function TreeView({
       className="tree"
       role="tree"
       aria-label={label}
+      aria-describedby={`${id}-keys`}
+      aria-keyshortcuts="H"
       tabIndex={0}
       aria-activedescendant={rows.length ? `${id}-${rows[activeRow]}` : undefined}
       onKeyDown={onKeyDown}
     >
+      <span id={`${id}-keys`} hidden>
+        Press H for the history of the selected path.
+      </span>
       <div className="tree-canvas" style={{ blockSize: `${virtual.getTotalSize()}px` }}>
         {virtual.getVirtualItems().map((item) => {
           const i = rows[item.index];
@@ -470,6 +489,20 @@ function TreeView({
               )}
               {change && <ChangeMark change={change} />}
               <span className="tree-size num">{kind === KIND.dir || folder || kind === KIND.file ? formatBytes(node[F.size]) : ""}</span>
+              {/* Keyboard users press H on the row; this is the pointer's way in. */}
+              <span
+                className="tree-history"
+                aria-hidden="true"
+                title="History (H)"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onActive(i);
+                  const row = e.currentTarget.closest<HTMLElement>(".tree-row");
+                  if (row) onHistory(i, row);
+                }}
+              >
+                <History size={14} />
+              </span>
             </div>
           );
         })}
@@ -655,6 +688,13 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
   };
 
   const treeFocus = useRef<HTMLDivElement>(null);
+  const [historyPath, setHistoryPath] = useState<string | null>(null);
+  const historyAnchor = useRef<HTMLElement | null>(null);
+  const fileHistoryAnchor = useRef<HTMLSpanElement>(null);
+  const showHistory = (path: string, anchor: HTMLElement | null) => {
+    historyAnchor.current = anchor;
+    setHistoryPath(path);
+  };
   const openNode = openPath !== null ? index.get(openPath) : undefined;
   const closeFile = () => {
     setParam({ open: null });
@@ -908,6 +948,7 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
           onActive={setActive}
           onToggle={toggle}
           onOpen={openFile}
+          onHistory={(i, row) => showHistory(fileTree.path(i), row)}
           posInSet={posInSet}
         />
       </div>
@@ -934,6 +975,11 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
                 {filePath}
               </span>
               {merged && fromLayer >= 0 && <span className="tag">{fromLayer === selected ? "From this layer" : `From layer ${fromLayer + 1}`}</span>}
+              <span ref={fileHistoryAnchor}>
+                <Button size="sm" variant="quiet" icon={History} onPress={() => showHistory(filePath, fileHistoryAnchor.current)}>
+                  History
+                </Button>
+              </span>
             </>
           ) : (
             <>
@@ -956,12 +1002,31 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
                   { id: "size", label: "Size" },
                 ]}
               />
+              <span className="toolbar-spacer" />
+              <ExploreMenu target={source.kind === "local" ? { reference, imageId: source.imageId, platform: null } : { reference, imageId: null, platform: info.platform }} />
             </>
           )}
         </div>
         {!filePath && showingTree && tree.data && <Totals tree={tree.data} merged={merged} />}
         <div className="layer-files-body">{body()}</div>
       </section>
+      {historyPath !== null && (
+        <Suspense fallback={null}>
+          <FileHistory
+            triggerRef={historyAnchor}
+            path={historyPath}
+            info={info}
+            isReady={isReady}
+            reading={local ? localRunning : info.layers.some((l) => !!fetching(l.diffId))}
+            onClose={() => setHistoryPath(null)}
+            onShow={(layer) => {
+              setHistoryPath(null);
+              setParam({ layer: String(layer + 1), open: null, reveal: historyPath });
+            }}
+            onFetch={local ? null : (missing) => jobs.fetchRemote(engine, reference, missing, here)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

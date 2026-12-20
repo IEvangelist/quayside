@@ -43,6 +43,30 @@ Opening a file previews it in place: text and code with highlighting, Markdown, 
 > [!NOTE]
 > Deleting a file in a later step doesn't make the image smaller. Open a removed file and **Show in Layer** takes you to the layer that still carries it.
 
+### File history
+
+To see everything that happened to one path, choose the history icon at the end of its row, press <kbd>H</kbd> on it in the tree, or choose **History** while a file is open. A small panel lists every layer that touched the path, base first:
+
+| Mark | Means |
+|---|---|
+| *Added* | The layer wrote the path where there was none, including after an earlier layer deleted it |
+| *Modified* | The layer wrote it again with different contents, size, permissions, owner or link target, and says which |
+| *Copied again* | The layer wrote the same bytes again. Nothing changed, but the image now stores both copies |
+| *Removed* | The layer deleted it: with a whiteout for the path itself, by deleting or emptying a folder above it (an opaque folder), or by putting a file where a folder above it was |
+
+Each row shows the layer's number, its build step and the size. Choose a row to open that layer with the path selected, or press <kbd>Esc</kbd> to go back to the tree. History needs every layer: for a registry image, the panel offers to download the ones that aren't here yet.
+
+### Open the image in Dive or Dredge
+
+If you use [Dive](https://github.com/wagoodman/dive) or [Dredge](https://github.com/mthalman/dredge), the **…** menu at the end of the Layers tab's toolbar opens the image in them. They run in Quayside's own terminal, over the page; quit them the way you usually do, or close the window. <kbd>F6</kbd> moves from the terminal to the window's buttons.
+
+| Tool | Opens |
+|---|---|
+| Dive | Local images on every engine. Quayside saves the image with the engine's own `save` for Dive to read, so nothing is pulled, and deletes the copy when Dive closes |
+| Dredge | Registry images in Explore, and local images on Docker Engine on this PC, which Dredge reads through Docker's own connection |
+
+Neither is needed for anything else in Quayside. It uses the copy on your `PATH` or from WinGet when there is one. Otherwise, choosing one offers to download it: Quayside fetches a pinned release (Dive 0.13.1, Dredge 8.0.0) from its GitHub release into its own tools folder, which moves with the [data folder](/docs/storage), and checks it against the SHA-256 the release publishes before using it. Nothing is installed system-wide, and **Remove Quayside's Dive** (or Dredge) in the same menu deletes it. If Quayside can't open a terminal of its own, the tool opens in Windows Terminal instead.
+
 ::engines Browse the files in a local image
 
 ## Efficiency

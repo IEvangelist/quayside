@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read, Write},
+    path::Path,
     sync::{
         Mutex,
         atomic::{AtomicU64, Ordering},
@@ -106,10 +107,26 @@ pub fn terminal_open(
     let backend = state.backend_for(engine)?;
     let id = operand(&id, "container")?;
     let args = backend.argv(vec!["exec".into(), "-it".into(), id, "sh".into(), "-c".into(), SHELL_PICKER.into()]);
+    open_session(app, &terminals, &backend.exe, &args, session_id, cols, rows, on_event, || {})
+}
 
+/// Runs `exe` in a new pseudo-console registered as `session_id`, so `terminal_write`, `_resize`
+/// and `_close` reach it. `on_exit` runs once the process has ended.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn open_session(
+    app: AppHandle,
+    terminals: &Terminals,
+    exe: &Path,
+    args: &[String],
+    session_id: String,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    on_exit: impl FnOnce() + Send + 'static,
+) -> EngineResult<()> {
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
-    let mut command = CommandBuilder::new(&backend.exe);
-    command.args(&args);
+    let mut command = CommandBuilder::new(exe);
+    command.args(args);
     let mut child = pty.slave.spawn_command(command).map_err(|e| EngineError::Io(e.to_string()))?;
     drop(pty.slave);
     let killer = child.clone_killer();
@@ -163,6 +180,7 @@ pub fn terminal_open(
             sessions.remove(&session_id);
         }
         drop(sessions);
+        on_exit();
         let _ = on_event.send(TerminalEvent::Exit { code });
     });
     Ok(())

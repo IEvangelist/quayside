@@ -63,6 +63,30 @@ impl Cache {
         Ok(self.dir("index").join(format!("{}.idx", digest_hex(diff_id)?)))
     }
 
+    fn alias_path(&self, blob: &str) -> io::Result<PathBuf> {
+        Ok(self.dir("aliases").join(digest_hex(blob)?))
+    }
+
+    /// Remembers that the compressed blob `blob` holds the layer `diff_id`, so the next archive or
+    /// download that names the blob is recognized without decompressing it again.
+    pub fn remember_blob(&self, blob: &str, diff_id: &str) -> io::Result<()> {
+        digest_hex(diff_id)?;
+        if blob == diff_id {
+            return Ok(());
+        }
+        crate::persist::write_cache(&self.alias_path(blob)?, diff_id.as_bytes())
+    }
+
+    /// The layer a blob was found to hold: itself when it's an uncompressed layer, or what
+    /// `remember_blob` recorded for a compressed one.
+    pub fn layer_of_blob(&self, blob: &str) -> String {
+        self.alias_path(blob)
+            .ok()
+            .and_then(|p| fs::read_to_string(p).ok())
+            .filter(|id| digest_hex(id).is_ok())
+            .unwrap_or_else(|| blob.to_string())
+    }
+
     /// Whether a layer is ready to browse: its index and its tar are both here.
     pub fn has(&self, diff_id: &str) -> bool {
         matches!((self.index_path(diff_id), self.tar_path(diff_id)), (Ok(i), Ok(t)) if i.is_file() && t.is_file())
@@ -98,7 +122,7 @@ impl Cache {
                 return Err(e);
             }
         }
-        crate::persist::write_atomic(&self.index_path(diff_id)?, &index::encode(layer))
+        crate::persist::write_cache(&self.index_path(diff_id)?, &index::encode(layer))
     }
 
     /// A layer's index, from memory when it was used recently. Marks the layer as used.
@@ -170,6 +194,13 @@ impl Cache {
         }
         let gone: Vec<PathBuf> = MEMORY.lock_safe().iter().map(|(p, _)| p.clone()).filter(|p| !p.exists()).collect();
         MEMORY.lock_safe().retain(|(p, _)| !gone.contains(p));
+        // A blob's alias is only useful while its layer is here.
+        for entry in fs::read_dir(self.dir("aliases")).into_iter().flatten().flatten() {
+            let target = fs::read_to_string(entry.path()).unwrap_or_default();
+            if !self.has(&target) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
         removed
     }
 
@@ -196,7 +227,7 @@ impl Cache {
     }
 
     pub fn save_summary<T: Serialize>(&self, key: &str, value: &T) -> io::Result<()> {
-        crate::persist::write_json(&self.summary_path(key)?, value)?;
+        crate::persist::write_cache(&self.summary_path(key)?, &serde_json::to_vec_pretty(value).map_err(io::Error::other)?)?;
         let mut summaries: Vec<(SystemTime, PathBuf)> = fs::read_dir(self.dir("images"))
             .into_iter()
             .flatten()
