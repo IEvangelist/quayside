@@ -1780,7 +1780,6 @@ html:has(.lightbox[open]) {
   max-height: calc(100dvh - var(--header-h));
   overflow-y: auto;
   padding: var(--s8) var(--s2) var(--s10) 0;
-  scrollbar-width: thin;
 }
 
 .docs-nav-group + .docs-nav-group {

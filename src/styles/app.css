@@ -7649,7 +7649,6 @@ button.step-row[data-focus-visible] {
   font-size: var(--text-xs);
   white-space: pre;
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 /* Highlighted snippets: Shiki's own pre and code take the snippet's spacing, and its colors follow the theme. */
@@ -8563,13 +8562,12 @@ button.step-row[data-focus-visible] {
   background: var(--surface-0);
 }
 
-/* Code stays on one line; a thin scrollbar appears only if it can't fit. */
+/* Code stays on one line; a scrollbar appears only if it can't fit. */
 .deploy-code {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
   white-space: pre;
-  scrollbar-width: thin;
 }
 
 .deploy-code pre,
@@ -10959,7 +10957,6 @@ a.btn {
   padding: 0 var(--s0) 0 0;
   overflow-y: auto;
   list-style: none;
-  scrollbar-width: thin;
 }
 
 .xfer-layer {
@@ -11320,7 +11317,6 @@ a.btn {
 .preflight-confirm-list {
   max-height: min(24rem, 50vh);
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .mounts-table thead th {
@@ -11564,7 +11560,6 @@ a.btn {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .assist-actions {
@@ -11669,7 +11664,6 @@ a.btn {
   font-size: var(--text-xs);
   line-height: var(--leading-code);
   overflow: auto;
-  scrollbar-width: thin;
 }
 
 .diff-line {
