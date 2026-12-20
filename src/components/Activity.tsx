@@ -361,7 +361,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
     <footer className="statusbar" aria-label="Status">
       {appVersion && (
         <TooltipTrigger delay={500}>
-          <Link className="statusbar-button statusbar-version num" href="/settings?section=about" aria-label={`Quayside ${appVersion}. About Quayside`}>
+          <Link className="statusbar-button statusbar-version num" href="/settings?section=about" aria-label={`Quayside v${appVersion}. About Quayside`}>
             v{appVersion}
           </Link>
           <Tooltip className="tooltip" offset={6}>

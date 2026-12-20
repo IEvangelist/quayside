@@ -303,7 +303,7 @@ export function BuildsPage() {
                               <Cell textValue={name}>
                                 <span className="build-cell">
                                   <Link className="cell-title cell-link mono" href={`/builds/${b.id}`} translate="no">
-                                    {name}
+                                    <span title={name}>{name}</span>
                                   </Link>
                                   <span className="build-context mono" title={b.spec.context} translate="no">
                                     {b.spec.context}

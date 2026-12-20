@@ -527,6 +527,7 @@ function Totals({ tree, merged }: { tree: LayerTree; merged: boolean }) {
   return (
     <p className="layer-totals" aria-live="polite">
       <span className="num">{`${pluralize(t.files, "file")} · ${formatBytes(t.bytes)}`}</span>
+      {changes && <span className="visually-hidden">. </span>}
       {changes && <span>{merged ? `This layer: ${changes}` : changes}</span>}
     </p>
   );

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:engine": "cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --test-threads=1",
     "a11y": "node e2e/a11y.mjs",
+    "a11y:demo": "node e2e/a11y-demo.mjs",
     "smoke": "node e2e/smoke.mjs",
     "demo:dev": "vite --config demo/vite.config.ts",
     "demo:build": "vite build --config demo/vite.config.ts",

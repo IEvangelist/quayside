@@ -314,13 +314,16 @@ function FoundIn({ pkg, layers }: { pkg: ImagePackage; layers: number }) {
 /** Thousands of rows stay quick: only what's on screen is rendered. */
 function PackageList({ rows, label, layers }: { rows: PackageRow[]; label: string; layers: number }) {
   const scroller = useRef<HTMLDivElement>(null);
+  // Row heights are set for a 16px root; the text size setting (and zoom) scales them.
+  const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (i) => (rows[i].kind === "group" ? GROUP_ROW : ROW),
+    estimateSize: (i) => (rows[i].kind === "group" ? GROUP_ROW : ROW) * scale,
     overscan: 12,
-    scrollMargin: HEAD,
+    scrollMargin: HEAD * scale,
   });
+  useEffect(() => virtual.measure(), [scale, virtual]);
   return (
     <div ref={scroller} className="pkg-list" role="table" aria-label={label} aria-rowcount={rows.length + 1} tabIndex={0}>
       <div className="pkg-row pkg-head" role="row" aria-rowindex={1}>
@@ -332,7 +335,7 @@ function PackageList({ rows, label, layers }: { rows: PackageRow[]; label: strin
       <div className="pkg-canvas" role="rowgroup" style={{ blockSize: `${virtual.getTotalSize()}px` }}>
         {virtual.getVirtualItems().map((item) => {
           const row = rows[item.index];
-          const style = { transform: `translateY(${item.start - HEAD}px)`, blockSize: `${item.size}px` };
+          const style = { transform: `translateY(${item.start - HEAD * scale}px)`, blockSize: `${item.size}px` };
           if (row.kind === "group") {
             return (
               <div key={`g-${row.type}`} className="pkg-group" role="row" aria-rowindex={item.index + 2} style={style}>

@@ -184,7 +184,7 @@ export function VolumesPage() {
                           return (
                             <Cell textValue={v.name}>
                               <Link className="cell-title cell-link mono" href={`/volumes/${encodeURIComponent(v.name)}`} translate="no" aria-label={`View details for ${v.name}`}>
-                                {v.name}
+                                <span title={v.name}>{v.name}</span>
                               </Link>
                             </Cell>
                           );
@@ -418,7 +418,7 @@ export function NetworksPage() {
                             <Cell textValue={n.name}>
                               <span className="cell-primary">
                                 <Link className="cell-title cell-link mono" href={`/networks/${encodeURIComponent(n.name)}`} translate="no" aria-label={`View details for ${n.name}`}>
-                                  {n.name}
+                                  <span title={n.name}>{n.name}</span>
                                 </Link>
                                 {n.builtin && <span className="cell-sub">Built-in</span>}
                               </span>

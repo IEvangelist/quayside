@@ -25,7 +25,7 @@ import { PageHeading } from "../components/PageHeading";
 const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "select", label: "Select", className: "col-select", fixed: true },
   { id: "name", label: "Image", className: "", min: 140, max: 360, grow: 1 },
-  { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200 },
+  { id: "tag", label: "Tag", className: "col-tag", min: 72, max: 200, keep: true },
   { id: "id", label: "ID", className: "col-id", min: 96, hide: 4 },
   { id: "size", label: "Size", className: "col-size", min: 72, keep: true },
   { id: "created", label: "Created", className: "col-created", min: 96, hide: 3, keep: true },
@@ -305,10 +305,10 @@ export function ImagesPage() {
                                 aria-label={`View details for ${displayName(i)}`}
                               >
                                 {i.repository ? (
-                                  <>
-                                    <span className="image-registry" title={displayName(i)}>{splitRegistry(i.repository)[0]}</span>
+                                  <span title={displayName(i)}>
+                                    <span className="image-registry">{splitRegistry(i.repository)[0]}</span>
                                     {splitRegistry(i.repository)[1]}
-                                  </>
+                                  </span>
                                 ) : (
                                   "Untagged"
                                 )}

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { MessageSquarePlus, SendHorizontal, Sparkles, X } from "lucide-react";
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject } from "react";
 import { Input, TextField } from "react-aria-components";
 import { useLocation } from "react-router";
 import { buildName, type AskContext, type AskSubject, type AssistInput } from "../../lib/ai";
@@ -117,6 +117,37 @@ function Start({ context, onAsk, inputId }: { context: AskContext; onAsk: (quest
   );
 }
 
+/** The narrowest page worth keeping beside the dock, in rem; below it the dock lays over the page instead. */
+const MIN_PAGE_REM = 30;
+const DOCK_REM = 26;
+
+/** Whether the dock should lay over the page: in a narrow window, or with large text, a column beside it would leave the page too little room. */
+function useOverlay(dock: MutableRefObject<HTMLElement | null>) {
+  const [overlay, setOverlay] = useState(false);
+  useLayoutEffect(() => {
+    const shell = dock.current?.parentElement;
+    if (!shell) return;
+    const measure = () => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const sidebar = shell.querySelector<HTMLElement>(":scope > .sidebar")?.offsetWidth ?? 0;
+      setOverlay(shell.clientWidth - sidebar - DOCK_REM * rem < MIN_PAGE_REM * rem);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(shell);
+    const sidebar = shell.querySelector(":scope > .sidebar");
+    if (sidebar) observer.observe(sidebar);
+    // Text size changes the root font size without resizing the shell.
+    const scale = new MutationObserver(measure);
+    scale.observe(document.documentElement, { attributes: true, attributeFilter: ["data-scale", "style"] });
+    return () => {
+      observer.disconnect();
+      scale.disconnect();
+    };
+  }, [dock]);
+  return overlay;
+}
+
 export function AskDock() {
   const { open, request } = useAsk();
   const engine: EngineKind = useActiveKind();
@@ -132,6 +163,7 @@ export function AskDock() {
   const returnTo = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const inputId = useId();
+  const overlay = useOverlay(dock);
 
   const start = useCallback(
     (question: string) => {
@@ -198,7 +230,7 @@ export function AskDock() {
   };
 
   return (
-    <aside ref={dock} className="ask-dock" hidden={!open} aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
+    <aside ref={dock} className="ask-dock" hidden={!open} data-overlay={overlay || undefined} aria-labelledby={titleId} tabIndex={-1} onKeyDown={onKeyDown}>
       <header className="ask-dock-head">
         <Sparkles size={16} aria-hidden="true" className="assist-icon" />
         <h2 className="ask-dock-title" id={titleId}>

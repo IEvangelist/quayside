@@ -700,6 +700,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                 const expandable = canOpen(entry);
                 const isOpen = expandable && open.has(entry.id);
                 const source = multi ? sourceInfo.get(entry.source) : undefined;
+                // What a screen reader hears when arrows or F8 land here: source, level and message.
+                const named = [source && `${uid}-${entry.id}-source`, view.anyLevel && line.level && `${uid}-${entry.id}-level`, `${uid}-${entry.id}`].filter(Boolean).join(" ");
                 return (
                   <div
                     key={item.key}
@@ -711,6 +713,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                     data-open={isOpen || undefined}
                     data-current={entry.id === current || undefined}
                     tabIndex={-1}
+                    role={expandable ? undefined : "article"}
+                    aria-labelledby={expandable ? undefined : named}
                     onKeyDown={(e) => {
                       if (expandable && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                         e.preventDefault();
@@ -740,8 +744,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                             className="log-disclose"
                             tabIndex={-1}
                             aria-expanded={isOpen}
-                            aria-label={isOpen ? "Hide details" : "Show details"}
-                            aria-describedby={`${uid}-${entry.id}`}
+                            aria-labelledby={named}
+                            title={isOpen ? "Hide details" : "Show details"}
                             onClick={() => toggle(entry.id)}
                           >
                             <ChevronRight size={12} aria-hidden="true" />
@@ -751,11 +755,15 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                         ))}
                       {showTime && <span className="log-time">{formatLogTime(line.timestamp)}</span>}
                       {source && (
-                        <span className="log-source" data-color={source.color} translate="no">
+                        <span className="log-source" id={`${uid}-${entry.id}-source`} data-color={source.color} translate="no">
                           {source.name}
                         </span>
                       )}
-                      {view.anyLevel && <span className="log-level">{line.level && <Lamp spec={LEVEL_LAMPS[line.level]} size={12} />}</span>}
+                      {view.anyLevel && (
+                        <span className="log-level" id={`${uid}-${entry.id}-level`}>
+                          {line.level && <Lamp spec={LEVEL_LAMPS[line.level]} size={12} />}
+                        </span>
+                      )}
                       <span className="log-text" id={`${uid}-${entry.id}`} translate="no">
                         {line.message !== undefined ? <Styled text={line.message} query={query} /> : <Styled text={line.text} styles={line.styles} query={query} />}
                         {more.length > 0 && !isOpen && <span className="log-more">+{formatCount(more.length)} {more.length === 1 ? "line" : "lines"}</span>}
@@ -790,13 +798,19 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
           </Button>
         )}
       </div>
-      <div className="logs-foot" role="status">
+      {/* Only what changes because you did something is announced; line counts tick with every batch. */}
+      <div className="logs-foot">
         <span className="num">
           {filtered ? `${formatCount(view.lines)} of ${formatCount(view.total)} lines` : `${formatCount(view.total)} lines`}
           {trimmed > 0 && ` · ${formatCount(trimmed)} earlier trimmed`}
-          {errorPosition >= 0 && ` · Error ${formatCount(errorPosition + 1)} of ${formatCount(errorIndexes.length)}`}
+          {errorPosition >= 0 && " · "}
+          <span role="status">
+            {errorPosition >= 0 && `Error ${formatCount(errorPosition + 1)} of ${formatCount(errorIndexes.length)}`}
+            {/* F8 can move while focus stays in the toolbar; this says which error it landed on. */}
+            {errorPosition >= 0 && <span className="visually-hidden">: {(shown[currentIndex].line.message ?? shown[currentIndex].line.text).slice(0, 200)}</span>}
+          </span>
         </span>
-        <span>{statusText}</span>
+        <span role="status">{statusText}</span>
       </div>
     </div>
   );

@@ -69,7 +69,10 @@ function getHighlighter() {
       import("@shikijs/themes/github-light-default"),
       import("@shikijs/themes/github-dark-default"),
     ]);
-    return createHighlighterCore({ themes: [light.default, dark.default], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) });
+    // GitHub Light's comment gray (#6E7781) falls under 4.5:1 on Quayside's tinted surfaces; the
+    // gray GitHub moved to since (#59636E) passes on all of them.
+    const lightTheme = JSON.parse(JSON.stringify(light.default).replace(/#6e7781/gi, "#59636e")) as typeof light.default; // token-exempt: a Shiki theme's own colors
+    return createHighlighterCore({ themes: [lightTheme, dark.default], langs: [], engine: createJavaScriptRegexEngine({ forgiving: true }) });
   })();
   return highlighter;
 }
