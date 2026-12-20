@@ -37,7 +37,7 @@ The Agents section shows the configuration for each agent with the real path to 
 
 ## Reading answers right away
 
-Tools that only read answer at once, on whichever engine is active:
+Tools that only read answer at once, on whichever engine is active (`get_registry_manifest` reads the registry instead):
 
 | Tool | What it returns |
 |---|---|
@@ -54,6 +54,7 @@ Tools that only read answer at once, on whichever engine is active:
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden |
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
+| `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it |
 
 ## Changes ask you first
 

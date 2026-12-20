@@ -42,10 +42,12 @@ A first-class way to look inside any image, local or remote, without running it.
 - Then a layer diff, and a file diff that opens either the built-in viewer or an external diff tool.
 - From Builds: "compare with the previous build".
 
-### Registry browsing without pulling
-- For any reference, show the index (platforms), the manifest and the config, with clickable digests. Resolve a tag to its digest per platform.
-- List a repository's tags with sizes and dates. Show referrers (signatures, SBOMs, attestations) and read them.
-- Extends Explore, which today lists tags but not what's inside them.
+### Registry browsing without pulling: done
+Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri/src/layers/oci.rs`) and the `get_registry_manifest` MCP tool.
+- For any reference: the index (platforms), the manifest and the config as highlighted JSON whose digests are links, OCI and Docker v2 alike, each document verified against its digest. A tag resolves to its digest per platform.
+- Tags list sizes and dates on every registry, read from the manifest and config for visible rows when the registry's own API doesn't say.
+- Referrers from the OCI 1.1 API, the `sha256-<hex>` tag fallback, cosign's tags and BuildKit's attestations, each readable (DSSE statements decoded).
+- **Still to do:** following the referrers API's pagination (`Link` headers), verifying signatures (cosign, Notation) rather than only listing them, and a tag-to-tag compare (see Compare).
 
 ### Packages and SBOM
 - Installed OS packages and language packages per image, plus OS release details.

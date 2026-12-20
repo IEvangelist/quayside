@@ -10,6 +10,7 @@
 mod archive;
 mod cache;
 mod index;
+pub mod oci;
 mod remote;
 mod tree;
 

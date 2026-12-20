@@ -460,11 +460,13 @@ export function hubTags(repository: string): HubTag[] {
   };
   const names = sets[bare] ?? ["latest", "2", "2.1", "2.1.4", "alpine", "2-alpine", "1", "1.9"];
   const next = rng(`tags:${bare}`);
+  // GitHub's registry only lists tag names; the Tags table reads sizes and dates from manifests.
+  const namesOnly = repository.startsWith("ghcr.io/");
   return names.map((n, i) => ({
     name: n,
-    updated: isoAgo(i < 6 ? (i + 1) * 9 * HOUR : (i + 2) * 3 * DAY),
-    sizeBytes: Math.round((n.includes("alpine") ? 18_000_000 : 62_000_000) * (0.85 + next() * 0.3)),
-    platforms: n.includes("perl") || n.includes("otel") ? all.slice(0, 2) : all.slice(0, n.includes("alpine") ? 6 : 5),
+    updated: namesOnly ? null : isoAgo(i < 6 ? (i + 1) * 9 * HOUR : (i + 2) * 3 * DAY),
+    sizeBytes: namesOnly ? null : Math.round((n.includes("alpine") ? 18_000_000 : 62_000_000) * (0.85 + next() * 0.3)),
+    platforms: namesOnly ? [] : n.includes("perl") || n.includes("otel") ? all.slice(0, 2) : all.slice(0, n.includes("alpine") ? 6 : 5),
   }));
 }
 

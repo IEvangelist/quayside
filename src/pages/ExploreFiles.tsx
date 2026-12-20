@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Download, Fingerprint, Tag } from "lucide-react";
+import { Braces, ChevronDown, Download, Fingerprint, Tag } from "lucide-react";
 import { useMemo } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link } from "react-aria-components";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { CopyButton, DetailHeader, MetaItem } from "../components/DetailLayout";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
 import { ActionMenu, Button, EmptyState } from "../components/ui";
@@ -33,6 +33,7 @@ export function ExploreFilesPage() {
   const reference = params.get("ref") ?? "";
   const platform = params.get("platform");
   const engine = useActiveKind();
+  const navigate = useNavigate();
   const { pull } = useActivity();
   const { setActivityOpen } = useUi();
   const source = useMemo<LayerSource>(() => ({ kind: "remote", reference, platform }), [reference, platform]);
@@ -113,6 +114,9 @@ export function ExploreFilesPage() {
                 }
               />
             )}
+            <Button icon={Braces} onPress={() => navigate(`/explore/manifest?ref=${encodeURIComponent(reference)}`)}>
+              View Manifest
+            </Button>
             <Button variant="primary" icon={Download} onPress={() => (pull(engine, reference), setActivityOpen(true))}>
               Pull
             </Button>

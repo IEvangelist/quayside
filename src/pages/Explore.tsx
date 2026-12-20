@@ -1,8 +1,8 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { BadgeCheck, Copy, Download, Ellipsis, ExternalLink, FolderTree, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
-import { useEffect, useState } from "react";
+import { BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
@@ -256,6 +256,38 @@ export function ExplorePage() {
 
 // ───────────── Repository ─────────────
 
+/** Turns true once the element scrolls near the view, so only rows someone can see do any work. */
+function useNearView<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "160px 0px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [near]);
+  return [ref, near] as const;
+}
+
+/**
+ * A tag's size or date read from the registry when its own API doesn't say (GHCR, MCR's sizes, any
+ * other registry). Only visible rows ask; Quayside reads four tags at a time and remembers each by
+ * digest, so scrolling back costs nothing.
+ */
+function TagDetail({ reference, field }: { reference: string; field: "size" | "created" }) {
+  const [ref, near] = useNearView<HTMLSpanElement>();
+  const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near, staleTime: 30 * 60_000, retry: false });
+  const d = details.data;
+  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : null;
+  const title = details.error ? details.error.message : d ? (field === "size" ? `Layers of the ${d.platform ?? "default"} image, as downloaded` : (d.created ?? undefined)) : undefined;
+  return (
+    <span ref={ref} className="muted num" title={title} aria-busy={details.isFetching || undefined}>
+      {details.isFetching ? <span className="skeleton tag-detail-skeleton"><span className="visually-hidden">Loading</span></span> : (value ?? "—")}
+    </span>
+  );
+}
+
 function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) => void }) {
   const engine = useActiveKind();
   const navigate = useNavigate();
@@ -304,17 +336,17 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
                     case "updated":
                       return (
                         <Cell>
-                          <span className="muted num" title={t.updated ?? undefined}>
-                            {t.updated ? new Date(t.updated).toLocaleDateString() : "—"}
-                          </span>
+                          {t.updated ? (
+                            <span className="muted num" title={t.updated}>
+                              {new Date(t.updated).toLocaleDateString()}
+                            </span>
+                          ) : (
+                            <TagDetail reference={ref(t)} field="created" />
+                          )}
                         </Cell>
                       );
                     case "size":
-                      return (
-                        <Cell>
-                          <span className="muted num">{t.sizeBytes ? formatBytes(t.sizeBytes) : "—"}</span>
-                        </Cell>
-                      );
+                      return <Cell>{t.sizeBytes ? <span className="muted num">{formatBytes(t.sizeBytes)}</span> : <TagDetail reference={ref(t)} field="size" />}</Cell>;
                     case "platforms":
                       return (
                         <Cell textValue={t.platforms.join(", ")}>
@@ -333,12 +365,14 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
                                 { id: "pull", label: "Pull", icon: Download },
                                 { id: "run", label: "Run…", icon: Play },
                                 { id: "files", label: "Browse Files", icon: FolderTree },
+                                { id: "manifest", label: "View Manifest", icon: Braces },
                                 { id: "copy", label: "Copy Reference", icon: Copy },
                               ]}
                               onAction={(id) => {
                                 if (id === "pull") (pull(engine, ref(t)), setActivityOpen(true));
                                 else if (id === "run") onRun(ref(t));
                                 else if (id === "files") navigate(`/explore/files?ref=${encodeURIComponent(ref(t))}`);
+                                else if (id === "manifest") navigate(`/explore/manifest?ref=${encodeURIComponent(ref(t))}`);
                                 else void navigator.clipboard.writeText(ref(t)).then(() => notify({ tone: "ok", title: `Copied ${ref(t)}` }, "info"));
                               }}
                               trigger={

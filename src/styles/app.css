@@ -7665,6 +7665,70 @@ button.step-row[data-focus-visible] {
   max-width: 88ch;
 }
 
+/* A tag's size or date while the registry is read (Explore › Tags). */
+.tag-detail-skeleton {
+  display: inline-block;
+  width: 3.5rem;
+  vertical-align: middle;
+}
+
+/* Registry documents (Explore › View Manifest): every digest leads to what it names. */
+.oci-digest {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.oci-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ok);
+}
+
+.oci-category {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.oci-stack {
+  display: grid;
+  gap: var(--s3);
+}
+
+.oci-note {
+  max-width: 80ch;
+  margin: 0;
+}
+
+.json-link {
+  border-radius: var(--r1);
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: var(--stripe);
+  cursor: pointer;
+}
+
+.json-link[data-hovered] {
+  text-decoration-style: solid;
+}
+
+.json-link[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+@media (forced-colors: active) {
+  .json-link {
+    color: LinkText;
+  }
+
+  .oci-verified {
+    color: CanvasText;
+  }
+}
+
 :root[data-motion="reduced"] .repo-card {
   transition: none;
 }

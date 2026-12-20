@@ -27,6 +27,7 @@ import type { AssistEvent } from "../../src/lib/ai";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { findImage, imageHistory, imageInspect, imageLayers, imageList, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
+import { registryBlob, registryManifest, registryReferrers, registryTagDetails } from "./registry";
 import {
   APP_VERSION,
   aspireInfo,
@@ -420,6 +421,7 @@ function mcpStatus() {
       tool("get_scan_report", "Get Scan Report", "read"),
       tool("get_disk_usage", "Get Disk Usage", "read"),
       tool("get_image_history", "Get Image Layers", "read"),
+      tool("get_registry_manifest", "Get Registry Manifest", "read"),
       tool("start_container", "Start Container", "change"),
       tool("stop_container", "Stop Container", "change"),
       tool("restart_container", "Restart Container", "change"),
@@ -789,6 +791,10 @@ export const handlers: Record<string, Handler> = {
   image_tags: (a) => hubTags(a.repository),
   repository_info: (a) => repositoryInfo(a.repository),
   ghcr_browse: (a) => ghcr(a.owner),
+  registry_manifest: (a) => registryManifest(a.reference),
+  registry_blob: (a) => registryBlob(a.reference),
+  registry_referrers: (a) => registryReferrers(a.reference, a.index ?? null),
+  registry_tag_details: (a) => registryTagDetails(a.reference),
 
   // Deploy
   aspire_info: () => aspireInfo(),

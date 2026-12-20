@@ -1,21 +1,41 @@
 import { Copy } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useActivity } from "../lib/activity";
 import { Button } from "./ui";
 
 const token = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false)\b|\b(null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
 
-function highlight(json: string) {
+/** Past this, JSON shows as plain text: highlighting megabytes of it would freeze the page. */
+const HIGHLIGHT_LIMIT = 256 << 10;
+
+/**
+ * Renders a string value as something richer, such as a link, or returns null to leave it as text.
+ * `key` is the object key the value sits under (the array's key, for strings in an array).
+ */
+export type JsonLinker = (value: string, key: string | null) => ReactNode | null;
+
+function unquote(str: string) {
+  try {
+    return JSON.parse(str) as string;
+  } catch {
+    return str.slice(1, -1);
+  }
+}
+
+function highlight(json: string, link?: JsonLinker) {
   const out: React.ReactNode[] = [];
   let last = 0;
+  let key: string | null = null;
   for (const m of json.matchAll(token)) {
     const i = m.index ?? 0;
     if (i > last) out.push(json.slice(last, i));
     const [whole, str, colon, bool, nil, num] = m;
+    const linked = str && !colon && link ? link(unquote(str), key) : null;
+    if (str && colon) key = unquote(str);
     const cls = str ? (colon ? "json-key" : "json-string") : bool ? "json-boolean" : nil ? "json-null" : num ? "json-number" : "";
     out.push(
       <span key={i} className={cls}>
-        {str ?? whole}
+        {linked ? <>&quot;{linked}&quot;</> : (str ?? whole)}
       </span>,
     );
     if (colon) out.push(colon);
@@ -25,10 +45,19 @@ function highlight(json: string) {
   return out;
 }
 
-export function JsonView({ value, label }: { value: unknown; label: string }) {
+/** Indented JSON, or the text as it came when it isn't JSON. */
+function pretty(text: string) {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+export function JsonView({ value, text: raw, label, link, copied = "Copied details as JSON" }: { value?: unknown; text?: string; label: string; link?: JsonLinker; copied?: string }) {
   const { notify } = useActivity();
-  const text = useMemo(() => JSON.stringify(value, null, 2), [value]);
-  const nodes = useMemo(() => highlight(text), [text]);
+  const text = useMemo(() => (raw !== undefined ? pretty(raw) : JSON.stringify(value, null, 2)), [raw, value]);
+  const nodes = useMemo(() => (text.length <= HIGHLIGHT_LIMIT ? highlight(text, link) : text), [text, link]);
   return (
     <div style={{ display: "grid", gap: "var(--s2)", flex: 1, minHeight: 0, gridTemplateRows: "auto 1fr" }}>
       <div className="toolbar">
@@ -39,7 +68,7 @@ export function JsonView({ value, label }: { value: unknown; label: string }) {
           icon={Copy}
           onPress={async () => {
             await navigator.clipboard.writeText(text);
-            notify({ tone: "ok", title: "Copied details as JSON" }, "info");
+            notify({ tone: "ok", title: copied }, "info");
           }}
         >
           Copy JSON
