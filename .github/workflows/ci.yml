@@ -43,6 +43,7 @@ jobs:
               - "index.html"
               - "vite.config.ts"
               - "scripts/check-bundle.mjs"
+              - "scripts/lockfile-registry.mjs"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -71,6 +72,8 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Lockfile uses the public npm registry
+        run: node scripts/lockfile-registry.mjs
       - run: npm ci
       - run: npm test
       - name: Type check and build
