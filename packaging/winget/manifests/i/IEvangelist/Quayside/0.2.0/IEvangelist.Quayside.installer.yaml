@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: IEvangelist.Quayside
+PackageVersion: 0.2.0
+InstallerLocale: en-US
+UpgradeBehavior: install
+ReleaseDate: 2026-12-20
+Installers:
+- Architecture: x64
+  InstallerType: nullsoft
+  Scope: user
+  InstallerUrl: https://github.com/IEvangelist/quayside/releases/download/v0.2.0/Quayside_0.2.0_x64-setup.exe
+  InstallerSha256: 3988B098522281EFB64DDF76596FF5331079B76DF69FC455F1C23A2797C9D24F
+  ProductCode: Quayside
+- Architecture: arm64
+  InstallerType: nullsoft
+  Scope: user
+  InstallerUrl: https://github.com/IEvangelist/quayside/releases/download/v0.2.0/Quayside_0.2.0_arm64-setup.exe
+  InstallerSha256: 0A2E2F62661F0B7E9B0997E1D4FA7F8E03ED353CA6364F6B843ED52DB492FC7D
+  ProductCode: Quayside
+- Architecture: x64
+  InstallerType: wix
+  Scope: machine
+  InstallerUrl: https://github.com/IEvangelist/quayside/releases/download/v0.2.0/Quayside_0.2.0_x64_en-US.msi
+  InstallerSha256: 0B3E71E25BE95E7325972529094831AE34CDE0E18E8B9390BEED616E04B493DE
+  ProductCode: '{83B11946-D5B6-4957-80E2-3AFB058D494F}'
+  AppsAndFeaturesEntries:
+  - UpgradeCode: '{45351D61-24D6-576D-8EFF-D31524CE1489}'
+- Architecture: arm64
+  InstallerType: wix
+  Scope: machine
+  InstallerUrl: https://github.com/IEvangelist/quayside/releases/download/v0.2.0/Quayside_0.2.0_arm64_en-US.msi
+  InstallerSha256: 0F7FAACDCDB1E3E0D6CA84448ED26A4D6BFD298F803E8E53F1992B6BD5A8C80A
+  ProductCode: '{24C5E790-5958-453F-ACC0-792F162D0D4F}'
+  AppsAndFeaturesEntries:
+  - UpgradeCode: '{45351D61-24D6-576D-8EFF-D31524CE1489}'
+ManifestType: installer
+ManifestVersion: 1.10.0
