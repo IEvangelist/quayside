@@ -710,7 +710,6 @@ function FileList({
         {virtual.getVirtualItems().map((v) => {
           const item = items[v.index];
           const common = {
-            key: v.index,
             id: `${id}-${v.index}`,
             "data-index": v.index,
             ref: virtual.measureElement,
@@ -722,7 +721,7 @@ function FileList({
           if (item.kind === "folder") {
             const open = !collapsed.has(item.folder);
             return (
-              <div {...common} role="treeitem" aria-level={1} aria-expanded={open} data-folder>
+              <div key={v.index} {...common} role="treeitem" aria-level={1} aria-expanded={open} data-folder>
                 <ChevronRight size={14} className="tree-chevron" data-open={open || undefined} aria-hidden="true" />
                 <Folder size={16} className="files-icon" aria-hidden="true" />
                 <span className="tree-name truncate mono" translate="no" title={item.folder}>
@@ -750,7 +749,7 @@ function FileList({
                     ? `${formatBytes(row[R.sizeA])} → ${formatBytes(row[R.sizeB])}`
                     : formatBytes(row[R.sizeB]);
           return (
-            <div {...common} role="treeitem" aria-level={2} data-change={mark === "modified" ? "modified" : mark}>
+            <div key={v.index} {...common} role="treeitem" aria-level={2} data-change={mark === "modified" ? "modified" : mark}>
               <ChevronRight size={14} className="tree-chevron" data-hidden aria-hidden="true" />
               <Icon size={16} className="files-icon" data-tone={type.tone} aria-hidden="true" />
               <span className="tree-name truncate" translate="no" title={path}>
@@ -948,6 +947,8 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
   }, []);
   const t = comparison.totals;
   const running = comparison.status === "running";
+  // Once it's done, the chips count files like the header; the list also shows the folders they're in.
+  const chips = t ? { all: t.added + t.removed + t.changed, added: t.added, removed: t.removed, changed: t.changed } : counts;
 
   if (open !== null && rows[open]) return <FileDetail row={rows[open]} sides={sides} infos={infos} onBack={back} />;
 
@@ -970,10 +971,10 @@ function FilesView({ comparison, sides, infos }: { comparison: Comparison; sides
           value={filter}
           onChange={(f) => (setParams((p) => (f === "all" ? p.delete("files") : p.set("files", f), p), { replace: true }), setActive(0))}
           options={[
-            { id: "all", label: `All ${formatCount(counts.all)}` },
-            { id: "added", label: `Added ${formatCount(counts.added)}` },
-            { id: "removed", label: `Removed ${formatCount(counts.removed)}` },
-            { id: "changed", label: `Changed ${formatCount(counts.changed)}` },
+            { id: "all", label: `All ${formatCount(chips.all)}` },
+            { id: "added", label: `Added ${formatCount(chips.added)}` },
+            { id: "removed", label: `Removed ${formatCount(chips.removed)}` },
+            { id: "changed", label: `Changed ${formatCount(chips.changed)}` },
           ]}
         />
         <SearchFilter label="Filter by path" value={query} onChange={(v) => (setQuery(v), setActive(0))} placeholder="Filter by path…" />
@@ -1117,8 +1118,15 @@ export function ComparePage() {
         </EmptyState>
       );
     }
-    const notes = [pending(a, readA), pending(b, readB)].filter(Boolean);
-    if (notes.length) return <div className="cmp-pending">{notes}</div>;
+    const [noteA, noteB] = [pending(a, readA), pending(b, readB)];
+    if (noteA || noteB) {
+      return (
+        <div className="cmp-pending">
+          {noteA}
+          {noteB}
+        </div>
+      );
+    }
     if (!comparison) return <SkeletonRows rows={6} label="Starting the comparison" />;
     if (comparison.status === "failed" || comparison.status === "cancelled") {
       return (

@@ -176,6 +176,9 @@ export function PullDialog({ isOpen, initial, onClose, onPull }: { isOpen: boole
                 if (e.key === "ArrowDown" && showResults) {
                   e.preventDefault();
                   results.current?.querySelector<HTMLElement>("[role=option]")?.focus();
+                } else {
+                  // React Aria stops every key here unless told otherwise; Escape has to reach the dialog.
+                  e.continuePropagation();
                 }
               }}
             >

@@ -172,7 +172,7 @@ function NumberChoice({
         </Radio>
       </RadioGroup>
       {custom && (
-        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()}>
+        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}>
           <Input className="input num" inputMode="numeric" />
           <span className="subtle">
             {unit} · {formatCount(min)}–{formatCount(max)}

@@ -92,7 +92,7 @@ function CommitField({ label, value, placeholder, onCommit, mono = true }: { lab
   useEffect(() => setDraft(value), [value]);
   const commit = () => draft.trim() !== value && onCommit(draft.trim());
   return (
-    <TextField className="ai-field" aria-label={label} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()}>
+    <TextField className="ai-field" aria-label={label} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}>
       <Input className={mono ? "input mono" : "input"} placeholder={placeholder} spellCheck={false} autoComplete="off" />
     </TextField>
   );

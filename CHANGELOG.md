@@ -41,6 +41,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ### Fixed
 
+- Escape closes the Pull dialog while you're typing in it.
 - **Accessibility fixes.** Build steps and an image's layer list keep their duration, cached tag and size in view when an instruction is long, at any window size. Storage rows and app group headers wrap at large text sizes instead of overlapping or cutting off buttons. The selected tab stays marked in high contrast. Dockerfile comments and step keywords meet WCAG contrast in the light theme, and links inside insight sentences are underlined. Storage counts cache entries correctly.
 - **Multi-stage builds show every step.** On Docker Engine, a Dockerfile with named stages (`FROM … AS base`) built with no steps on the Builds page, and on Podman, steps from different stages overwrote each other. Each step now shows its stage, and steps the CLI already built show as cached.
 - Watch removes files you deleted even when Windows couldn't keep up with a burst of changes, like switching Git branches. The full copy that follows now also takes out what's gone, and the same happens when a watched folder comes back.
