@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt, AgentStep, AssistAnswer, AssistPreview } from "../lib/ai";
-import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, transcript, type AssistAction, type AssistSession } from "../lib/assistSession";
+import { answerOwner, assistReducer, canFollowUp, compactTokens, initialSession, lastTurn, sentSummary, transcript, usageLine, type AssistAction, type AssistSession } from "../lib/assistSession";
 
 const preview = (confirm = false): AssistPreview => ({
   id: "p1",
@@ -18,7 +18,7 @@ const step = (id: number, status: AgentStep["status"], effect: AgentStep["effect
 
 const prompt = (id: number): AgentPrompt => ({ id, client: "Quayside AI", tool: "restart_container", title: "Restart api?", detail: "Stops and starts api.", destructive: false, engine: "wslc", expiresMs: 0 });
 
-const answer = (text: string, hidden = 0): AssistAnswer => ({ text, fix: null, conversation: "c1", steps: 1, hidden });
+const answer = (text: string, hidden = 0): AssistAnswer => ({ text, fix: null, conversation: "c1", steps: 1, hidden, usage: null });
 
 function play(...actions: AssistAction[]): AssistSession {
   return actions.reduce(assistReducer, initialSession);
@@ -148,5 +148,26 @@ describe("The assist panel", () => {
     // React's development double mount opens it again with a fresh token.
     owner.open();
     expect(owner.accept(owner.current(), "c5")).toBe(true);
+  });
+});
+
+describe("usage under an answer", () => {
+  it("reads tokens at a glance", () => {
+    expect([0, 340, 999, 1000, 1234, 12_345, 999_949, 999_950, 3_400_000].map(compactTokens)).toEqual(["0", "340", "999", "1k", "1.2k", "12.3k", "999.9k", "1M", "3.4M"]);
+  });
+
+  it("says what the provider reported, and nothing when it didn't", () => {
+    expect(usageLine({ inputTokens: 1234, outputTokens: 340, credits: null })).toBe("1.2k tokens in, 340 out");
+    expect(usageLine({ inputTokens: 1, outputTokens: 1, credits: null })).toBe("1 token in, 1 out");
+    expect(usageLine(null)).toBeNull();
+    expect(usageLine(undefined)).toBeNull();
+    expect(usageLine({ inputTokens: 0, outputTokens: 0, credits: 0 })).toBeNull();
+  });
+
+  it("adds Copilot's charge only when it reported one", () => {
+    expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 0.025 })).toBe("5k tokens in, 200 out · 0.03 AI credits");
+    expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 0.004 })).toBe("5k tokens in, 200 out · under 0.01 AI credits");
+    expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 0 })).toBe("5k tokens in, 200 out · no AI credits");
+    expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 1 })).toBe("5k tokens in, 200 out · 1 AI credit");
   });
 });

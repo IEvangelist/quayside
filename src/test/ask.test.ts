@@ -83,7 +83,7 @@ describe("what a question is about", () => {
     let s = assistReducer(initialSession, { type: "prepared", preview, jobId: "j1" });
     expect(canFollowUp(s)).toBe(false);
     s = assistReducer(s, { type: "event", event: { kind: "delta", text: "It's out of memory." } });
-    const answer: AssistAnswer = { text: "It's out of memory.", fix: null, conversation: "c1", steps: 2, hidden: 0 };
+    const answer: AssistAnswer = { text: "It's out of memory.", fix: null, conversation: "c1", steps: 2, hidden: 0, usage: null };
     s = assistReducer(s, { type: "answered", answer });
     expect(canFollowUp(s)).toBe(true);
     const sent = followUpText("Raise the limit to 1 GB", askContext("/storage"), context);

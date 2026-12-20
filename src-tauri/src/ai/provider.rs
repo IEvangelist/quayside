@@ -39,11 +39,12 @@ impl LocalPreset {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// The product's name, for the presets that have one.
+    fn label(self) -> Option<&'static str> {
         match self {
-            LocalPreset::Ollama => "Ollama",
-            LocalPreset::FoundryLocal => "Foundry Local",
-            LocalPreset::Other => "A local model",
+            LocalPreset::Ollama => Some("Ollama"),
+            LocalPreset::FoundryLocal => Some("Foundry Local"),
+            LocalPreset::Other => None,
         }
     }
 
@@ -219,6 +220,10 @@ pub fn normalize_endpoint(input: &str, sends_key: bool) -> Result<String, String
     }
     if path.is_empty() {
         path = if is_azure(&host) { "/openai/v1".into() } else { "/v1".into() };
+    } else if is_azure(&host) && (path.eq_ignore_ascii_case("/openai") || path.to_ascii_lowercase().starts_with("/openai/deployments/")) {
+        // A classic Azure OpenAI address (a deployment's URL with its api-version): the v1 API
+        // serves the same deployments, named as the model, and needs no api-version.
+        path = "/openai/v1".into();
     }
     url.set_path(&path);
     Ok(url.to_string().trim_end_matches('/').to_string())
@@ -260,9 +265,14 @@ pub fn plan(settings: &AiSettings, provider_key: Option<String>, github_token: O
             if model.is_empty() {
                 return Err("Choose the local model to use on the AI page.".into());
             }
+            // Messages read "Quayside couldn't reach {label}", so another server goes by its address.
+            let label = match settings.local_preset.label() {
+                Some(product) => format!("{product} on this PC"),
+                None => reqwest::Url::parse(&base_url).ok().and_then(|u| u.host_str().map(|h| u.port().map_or_else(|| h.to_string(), |p| format!("{h}:{p}")))).unwrap_or_default(),
+            };
             Ok(Plan {
                 kind: ProviderKind::Local,
-                label: format!("{} on this PC", settings.local_preset.label()),
+                label,
                 model: Some(model.clone()),
                 model_label: model,
                 byok: Some(Byok { base_url, wire_api: WireApi::Completions, api_key: None, model_provider: settings.local_preset.model_provider() }),
@@ -341,6 +351,15 @@ mod tests {
         assert_eq!(normalize_endpoint(" https://api.openai.com/v1/ ", true).unwrap(), "https://api.openai.com/v1");
         assert_eq!(normalize_endpoint("https://shop-ai.openai.azure.com/", true).unwrap(), "https://shop-ai.openai.azure.com/openai/v1");
         assert_eq!(normalize_endpoint("https://shop.services.ai.azure.com/openai/v1/chat/completions?api-version=x", true).unwrap(), "https://shop.services.ai.azure.com/openai/v1");
+        assert_eq!(normalize_endpoint("https://shop-ai.openai.azure.com/openai", true).unwrap(), "https://shop-ai.openai.azure.com/openai/v1");
+        assert_eq!(
+            normalize_endpoint("https://shop-ai.openai.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21", true).unwrap(),
+            "https://shop-ai.openai.azure.com/openai/v1",
+            "a classic deployment URL becomes the v1 API, which needs no api-version"
+        );
+        assert_eq!(normalize_endpoint("https://shop.cognitiveservices.azure.com/openai/v1/responses?api-version=preview", true).unwrap(), "https://shop.cognitiveservices.azure.com/openai/v1");
+        assert_eq!(normalize_endpoint("https://shop.services.ai.azure.com/models", true).unwrap(), "https://shop.services.ai.azure.com/openai/v1", "Foundry's model inference address");
+        assert_eq!(normalize_endpoint("https://gateway.example.com/openai/deployments/x", true).unwrap(), "https://gateway.example.com/openai/deployments/x", "only Azure's own hosts are rewritten");
         assert_eq!(normalize_endpoint("http://localhost:11434", false).unwrap(), "http://localhost:11434/v1");
         assert_eq!(normalize_endpoint("http://127.0.0.1:5273/v1", true).unwrap(), "http://127.0.0.1:5273/v1");
         assert!(normalize_endpoint("http://ai.example.com/v1", true).unwrap_err().contains("https"));
@@ -417,6 +436,8 @@ mod tests {
         assert_eq!((byok.base_url.as_str(), byok.api_key.as_deref(), byok.model_provider), ("http://localhost:11434/v1", None, Some("ollama")));
         let foundry = AiSettings { local_preset: LocalPreset::FoundryLocal, local_endpoint: "http://127.0.0.1:60123/v1".into(), ..s.clone() };
         assert_eq!(plan(&foundry, None, None).unwrap().byok.unwrap().base_url, "http://127.0.0.1:60123/v1");
+        let other = AiSettings { local_preset: LocalPreset::Other, local_endpoint: "http://gpu-box.lan:8000/v1".into(), ..s.clone() };
+        assert_eq!(plan(&other, None, None).unwrap().label, "gpu-box.lan:8000", "another server goes by its address");
         assert!(plan(&AiSettings { local_model: " ".into(), ..s }, None, None).is_err());
     }
 

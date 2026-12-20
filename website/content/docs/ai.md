@@ -19,7 +19,9 @@ AI is off until you choose a provider, and nothing is sent to any model before t
 | OpenAI-Compatible | OpenAI, Azure OpenAI, Microsoft Foundry or any endpoint that speaks the OpenAI API, with your key |
 | Local Model | A model server on this PC, such as Ollama or Foundry Local, so requests stay on your machine |
 
-The first time you ask the assistant anything, Quayside downloads the runtime it uses to reach every provider (about 120 MB from GitHub, checked against its published checksum). Keys stay in Windows Credential Manager, and nothing goes to GitHub unless you chose Copilot. Once everything works, the header says **Ready** with the provider and model, and the Provider section folds away until you need it.
+The first time you ask the assistant anything, Quayside downloads the runtime it uses to reach every provider (about 120 MB from GitHub, checked against its published checksum). When a Quayside update moves to a newer runtime, it downloads that one the next time you ask, and removes the old one once the new one is in place. Keys stay in Windows Credential Manager, and nothing goes to GitHub unless you chose Copilot. Once everything works, the header says **Ready** with the provider and model, and the Provider section folds away until you need it.
+
+The assistant works by calling Quayside's tools, so a local model needs tool calling: with Ollama, pick a model tagged **tools**, ideally 7B or larger, since very small models call tools but choose them poorly. If the model can't call tools, isn't downloaded yet or the server isn't running, the panel says which and what to do, and **Test Connection** in the Provider section checks the server and lists its models without sending a prompt. For Azure OpenAI and Microsoft Foundry, the resource's address is enough; a deployment's full URL works too, and the deployment's name is the model.
 
 ## Ask Quayside
 
@@ -75,7 +77,7 @@ The assistant starts from the facts Quayside already found, then looks further w
 
 When it knows the cause, it proposes the fix. Anything that changes something, like restarting a container, rebuilding a service, applying an app's changes or editing its compose file, shows as a card right in the panel with exactly what will happen (a file edit shows the diff), and nothing happens until you press **Approve**. **Deny** tells it no, and a card left for 2 minutes counts as no. After a change, it checks again (the app's checks, a trace, the logs) and says whether it worked.
 
-The answer streams in below the steps. Ask a follow-up in the same panel and it carries on with everything it already knows. **Stop** ends it at any point, **Ask Again** starts over, and each question gets at most 24 steps.
+The answer streams in below the steps. Ask a follow-up in the same panel and it carries on with everything it already knows. **Stop** ends it at any point, **Ask Again** starts over, and each question gets at most 24 steps. When the provider reports it, a quiet line under each answer says how many tokens it took, such as "1.2k tokens in, 340 out", and with GitHub Copilot, what it charged in AI credits.
 
 ::shot ai-answer | The answer: what the vulnerability is, why this image carries it, and what to do
 

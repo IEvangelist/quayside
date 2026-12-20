@@ -83,7 +83,11 @@ pub fn run() {
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
-            app.manage(ai::Ai::new(app.path().app_config_dir()?));
+            let ai = ai::Ai::new(app.path().app_config_dir()?);
+            // After an update that moved the Copilot runtime on, the old one goes, off the startup path.
+            let pruner = ai.clone();
+            std::thread::spawn(move || pruner.prune_runtimes());
+            app.manage(ai);
             mcp::setup(app.handle(), app.path().app_config_dir()?);
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);

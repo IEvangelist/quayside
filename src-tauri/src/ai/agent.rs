@@ -20,7 +20,7 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::{AssistEvent, redact};
+use super::{AssistEvent, redact, usage};
 use crate::{
     apps::AppOp,
     engine::{Backend, error::EngineResult, model::EngineKind},
@@ -188,6 +188,8 @@ pub struct Runner {
     busy: Arc<AtomicUsize>,
     /// Values hidden from tool results this turn.
     hidden: AtomicUsize,
+    /// What the model calls this turn used, as the provider reported it.
+    usage: Mutex<usage::Tally>,
 }
 
 impl Runner {
@@ -201,6 +203,7 @@ impl Runner {
             next: AtomicU64::new(0),
             busy: Arc::default(),
             hidden: AtomicUsize::new(0),
+            usage: Mutex::default(),
         })
     }
 
@@ -212,6 +215,7 @@ impl Runner {
     pub fn begin_turn(&self, emit: Emit) {
         self.steps.store(0, Ordering::SeqCst);
         self.hidden.store(0, Ordering::SeqCst);
+        *self.usage.lock_safe() = usage::Tally::default();
         *self.approvals.emit.lock_safe() = Some(emit);
     }
 
@@ -232,6 +236,15 @@ impl Runner {
 
     pub fn hidden(&self) -> usize {
         self.hidden.load(Ordering::SeqCst)
+    }
+
+    /// Counts one model call's `assistant.usage` event.
+    pub fn count_usage(&self, data: &Value) {
+        self.usage.lock_safe().add(data);
+    }
+
+    pub fn usage(&self) -> Option<usage::Usage> {
+        self.usage.lock_safe().usage()
     }
 
     /// Every Quayside tool, for the session to offer the model.

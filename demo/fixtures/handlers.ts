@@ -285,6 +285,9 @@ type AssistInput = {
 /** The answer each prepared request will stream, keyed by its id. */
 const assistAnswers = new Map<string, string>();
 
+/** About what a real answer of this length reports: the facts and tool results in, the answer out. */
+const demoUsage = (text: string, calls: number) => ({ inputTokens: 1800 * calls, outputTokens: Math.round(text.length / 4), credits: null });
+
 /** Written answers for the findings the demo's scans report; anything else gets a plain template. */
 const vulnAnswers: Record<string, string> = {
   "CVE-2025-22871":
@@ -682,7 +685,7 @@ export const handlers: Record<string, Handler> = {
       }),
       ...chunks.map((c) => () => send({ kind: "delta", text: c })),
     ];
-    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0 }));
+    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0, usage: demoUsage(text, planned.length + 1) }));
   },
   ai_assist_follow_up: (a) => {
     const send = sender<AssistEvent>(a.onEvent);
@@ -691,7 +694,7 @@ export const handlers: Record<string, Handler> = {
       ? askAnswer(question).text
       : "In the demo the assistant can't look further, but in Quayside it would read what it needs with its tools and answer here.";
     const chunks = text.match(/[\s\S]{1,48}(\s|$)/g) ?? [text];
-    return timeline(a.jobId as string, 45, chunks.map((c) => () => send({ kind: "delta", text: c })), () => ({ text, fix: null, conversation: "demo", steps: 0, hidden: 0 }));
+    return timeline(a.jobId as string, 45, chunks.map((c) => () => send({ kind: "delta", text: c })), () => ({ text, fix: null, conversation: "demo", steps: 0, hidden: 0, usage: demoUsage(text, 1) }));
   },
   ai_agent_decide: noop,
   ai_assist_end: noop,

@@ -11589,6 +11589,13 @@ a.btn {
   white-space: pre-wrap;
 }
 
+.assist-usage {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .assist-status-row {
   display: flex;
   align-items: center;
