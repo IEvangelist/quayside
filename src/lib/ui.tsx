@@ -10,24 +10,30 @@ import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
 import { ShortcutsSheet } from "../components/ShortcutsSheet";
 
+/** Actions and settings that rarely change, so reading them doesn't re-render on every dialog toggle. */
 interface UiContextValue {
   openPull: (prefill?: string) => void;
-  paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
-  activityOpen: boolean;
   setActivityOpen: (open: boolean) => void;
   confirm: (options: ConfirmOptions) => Promise<boolean>;
-  /** True when the sidebar shows icons only. */
-  sidebarRail: boolean;
   toggleSidebar: () => void;
   openSignIn: (server?: string) => void;
   /** Opens the build dialog, optionally filled in from an earlier build; `onStarted` gets the new build's id. */
   openBuild: (initial?: BuildSpec, onStarted?: (id: string) => void) => void;
-  shortcutsOpen: boolean;
   setShortcutsOpen: (open: boolean) => void;
 }
 
+/** Which overlays are open; kept apart because these flip often and few components show them. */
+interface UiFlags {
+  /** True when the sidebar shows icons only. */
+  sidebarRail: boolean;
+  paletteOpen: boolean;
+  activityOpen: boolean;
+  shortcutsOpen: boolean;
+}
+
 const UiContext = createContext<UiContextValue | null>(null);
+const UiFlagsContext = createContext<UiFlags | null>(null);
 
 const referencePattern = /^[a-z0-9][a-z0-9._\-/:@]*$/i;
 
@@ -60,10 +66,14 @@ function useSidebarState() {
     return () => query.removeEventListener("change", onChange);
   }, []);
   const sidebarRail = narrow ? !narrowExpanded : preferences.sidebarCollapsed;
+  const latest = useRef({ narrow, collapsed: preferences.sidebarCollapsed, update });
+  latest.current = { narrow, collapsed: preferences.sidebarCollapsed, update };
+  // Stable, so components that only toggle the sidebar don't re-render when it changes.
   const toggleSidebar = useCallback(() => {
+    const { narrow, collapsed, update } = latest.current;
     if (narrow) setNarrowExpanded((v) => !v);
-    else update({ sidebarCollapsed: !preferences.sidebarCollapsed });
-  }, [narrow, preferences.sidebarCollapsed, update]);
+    else update({ sidebarCollapsed: !collapsed });
+  }, []);
   useEffect(() => {
     document.documentElement.dataset.sidebar = sidebarRail ? "rail" : "full";
   }, [sidebarRail]);
@@ -117,13 +127,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ openPull, paletteOpen, setPaletteOpen, activityOpen, setActivityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild, shortcutsOpen, setShortcutsOpen }),
-    [openPull, paletteOpen, activityOpen, confirm, sidebarRail, toggleSidebar, openSignIn, openBuild, shortcutsOpen],
+    () => ({ openPull, setPaletteOpen, setActivityOpen, confirm, toggleSidebar, openSignIn, openBuild, setShortcutsOpen }),
+    [openPull, confirm, toggleSidebar, openSignIn, openBuild],
   );
+  const flags = useMemo(() => ({ sidebarRail, paletteOpen, activityOpen, shortcutsOpen }), [sidebarRail, paletteOpen, activityOpen, shortcutsOpen]);
 
   return (
     <UiContext.Provider value={value}>
-      {children}
+      <UiFlagsContext.Provider value={flags}>{children}</UiFlagsContext.Provider>
       {active && (
         <PullDialog
           isOpen={pullOpen}
@@ -160,5 +171,11 @@ export function UiProvider({ children }: { children: ReactNode }) {
 export function useUi() {
   const context = useContext(UiContext);
   if (!context) throw new Error("useUi must be used inside UiProvider");
+  return context;
+}
+
+export function useUiFlags() {
+  const context = useContext(UiFlagsContext);
+  if (!context) throw new Error("useUiFlags must be used inside UiProvider");
   return context;
 }

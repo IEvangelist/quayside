@@ -4,13 +4,13 @@ import type { AssistInput, ContainerTrouble } from "./ai";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
- * The answers assists gave, newest first, for the AI page's Recent explanations. What's kept is the
+ * The answers the assistant gave, newest first, for the AI page's Recent sessions (a conversation's follow-ups included). What's kept is the
  * question, its subject, who answered and the answer. The facts that were sent never are: they can
  * hold log lines and config, and the answer already says what mattered.
  */
 export interface Explanation {
   id: string;
-  /** The assist's label: "Explain Why It Stopped". */
+  /** The assist's label: "Diagnose". */
   title: string;
   subject: string;
   provider: string;
@@ -25,7 +25,13 @@ export interface Explanation {
   ask: AskAgain | null;
 }
 
-export type AskAgain = { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble } | { assist: "app"; engine: EngineKind; name: string };
+export type AskAgain =
+  | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble }
+  | { assist: "app"; engine: EngineKind; name: string }
+  | { assist: "dockerfile"; engine: EngineKind; build: string }
+  | { assist: "harden"; engine: EngineKind; name: string }
+  | { assist: "space"; engine: EngineKind }
+  | { assist: "performance"; engine: EngineKind; id: string };
 
 export const HISTORY_KEY = "quayside.ai.history.v1";
 export const MAX_EXPLANATIONS = 20;
@@ -45,6 +51,10 @@ function sanitizeAsk(value: unknown): AskAgain | null {
   const engine = value.engine as EngineKind;
   if (value.assist === "container" && typeof value.id === "string" && (value.trouble === "stopped" || value.trouble === "unhealthy")) return { assist: "container", engine, id: value.id, trouble: value.trouble };
   if (value.assist === "app" && typeof value.name === "string") return { assist: "app", engine, name: value.name };
+  if (value.assist === "dockerfile" && typeof value.build === "string") return { assist: "dockerfile", engine, build: value.build };
+  if (value.assist === "harden" && typeof value.name === "string") return { assist: "harden", engine, name: value.name };
+  if (value.assist === "space") return { assist: "space", engine };
+  if (value.assist === "performance" && typeof value.id === "string") return { assist: "performance", engine, id: value.id };
   return null;
 }
 
@@ -79,6 +89,16 @@ export function hrefFor(input: AssistInput): string | null {
       return `/apps/${encodeURIComponent(input.name)}`;
     case "vulnerability":
       return `/images/${encodeURIComponent(input.image)}?tab=security`;
+    case "insight":
+      return `/ai?insight=${encodeURIComponent(input.insight.id)}`;
+    case "dockerfile":
+      return `/builds/${encodeURIComponent(input.build)}`;
+    case "harden":
+      return `/apps/${encodeURIComponent(input.name)}`;
+    case "space":
+      return "/storage";
+    case "performance":
+      return `/containers/${encodeURIComponent(input.id)}?tab=stats`;
     default:
       return null;
   }
@@ -86,9 +106,21 @@ export function hrefFor(input: AssistInput): string | null {
 
 /** The part of an input that can be kept: names Quayside looks up again, never gathered facts. */
 export function askAgainFor(input: AssistInput): AskAgain | null {
-  if (input.assist === "container") return { assist: "container", engine: input.engine, id: input.id, trouble: input.trouble };
-  if (input.assist === "app") return { assist: "app", engine: input.engine, name: input.name };
-  return null;
+  switch (input.assist) {
+    case "container":
+      return { assist: "container", engine: input.engine, id: input.id, trouble: input.trouble };
+    case "app":
+    case "harden":
+      return { assist: input.assist, engine: input.engine, name: input.name };
+    case "dockerfile":
+      return { assist: "dockerfile", engine: input.engine, build: input.build };
+    case "space":
+      return { assist: "space", engine: input.engine };
+    case "performance":
+      return { assist: "performance", engine: input.engine, id: input.id };
+    default:
+      return null;
+  }
 }
 
 /** Keeps an answer that finished. The same question about the same subject replaces its older answer. */

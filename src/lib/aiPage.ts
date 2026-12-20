@@ -6,6 +6,7 @@ import type { AppModel, BuildRecord, Container, EngineKind, Preflight, ScanRepor
 import { appLamp } from "./apps";
 import type { Call } from "./diagnostics";
 import { pluralize } from "./format";
+import type { Insight, InsightSeverity } from "./insights";
 
 /**
  * The AI page reads what Quayside already knows, from the lists and reports it keeps anyway, and
@@ -29,6 +30,8 @@ export interface ExplainItem {
   rank: number;
   /** When it happened, for ordering within a rank. */
   at: number;
+  /** What it's about, to match an insight on the same thing: a container's ID, an app's name, an image's reference. */
+  subject: string;
   request: AssistRequest;
 }
 
@@ -87,6 +90,7 @@ function containerItems(engine: EngineKind, containers: Container[]): ExplainIte
         fact: [state, c.composeProject ? `in ${c.composeProject}` : c.image].filter(Boolean).join(" · "),
         rank: ongoing ? 0 : 1,
         at: (c.createdAt ?? 0) * 1000,
+        subject: c.id,
         request: { label: TROUBLE_LABEL[trouble], subject: c.name, input: () => ({ assist: "container", engine, id: c.id, trouble }) },
       },
     ];
@@ -110,7 +114,8 @@ function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, prefl
         fact: app.status.detail ?? counts ?? lamp.label,
         rank: phase === "partial" ? 1 : 0,
         at: app.openedMs ?? 0,
-        request: { label: "Explain", subject: app.name, input: () => ({ assist: "app", engine, name: app.name }) },
+        subject: app.name,
+        request: { label: "Diagnose", subject: app.name, input: () => ({ assist: "app", engine, name: app.name }) },
       });
     }
     const report = app.file ? preflights.get(app.file) : undefined;
@@ -127,7 +132,8 @@ function appItems(engine: EngineKind, apps: AppModel[], busy: Set<string>, prefl
         fact: problems.length > 1 ? `${first.title}, and ${pluralize(problems.length - 1, "more problem")}` : first.title,
         rank: 1,
         at: report?.checkedMs ?? 0,
-        request: { label: "Suggest a Fix", subject: first.title, input: () => ({ assist: "fix", engine, file, finding: first }) },
+        subject: app.name,
+        request: { label: "Fix with AI", subject: first.title, input: () => ({ assist: "fix", engine, file, finding: first }) },
       });
     }
   }
@@ -149,7 +155,8 @@ function jobItems(jobs: Job[], builds: BuildRecord[]): ExplainItem[] {
       fact: firstLine(j.error?.message ?? "") || "It failed without a message.",
       rank: 1,
       at: j.endedAt ?? j.startedAt,
-      request: { label: "Explain This Failure", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) },
+      subject: j.id,
+      request: { label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) },
     }));
 }
 
@@ -173,6 +180,7 @@ function buildItems(builds: BuildRecord[], now: number): ExplainItem[] {
         fact: [step ? `${step.instruction.split(/\s+/)[0]} step failed` : null, firstLine(b.error ?? b.progress.error ?? "")].filter(Boolean).join(": ") || "The build failed.",
         rank: 1,
         at: b.finishedMs ?? b.startedMs,
+        subject: b.id,
         request: buildFailureRequest(b),
       };
     });
@@ -215,6 +223,7 @@ function vulnerabilityItems(engine: EngineKind, reports: ScanReport[], container
     fact: `${v.package} ${v.installed} in ${report.image} · ${v.fixed ? `fixed in ${v.fixed}` : "no fix yet"}`,
     rank: SEVERITY_RANK[v.severity]!,
     at: report.scannedMs,
+    subject: report.image,
     request: {
       label: "Explain",
       subject: `${v.id} in ${v.package}`,
@@ -234,6 +243,59 @@ export function explainables(sources: ExplainSources): ExplainItem[] {
   ].sort((a, b) => a.rank - b.rank || b.at - a.at || a.name.localeCompare(b.name));
   // Findings come last, in the order topVulnerabilities chose.
   return [...trouble, ...vulnerabilityItems(engine, reports, containers)];
+}
+
+// ───────────── Needs attention ─────────────
+
+/** A row in the AI page's one list: an insight Quayside raised, or something the assistant can diagnose. */
+export type AttentionEntry = { key: string; severity: InsightSeverity } & ({ source: "insight"; insight: Insight } | { source: "explain"; item: ExplainItem });
+
+const SEVERITY_ORDER: Record<InsightSeverity, number> = { problem: 0, warning: 1, info: 2 };
+
+const sameContainer = (a: string, b: string) => !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a));
+
+/** Whether an insight already covers what an item would diagnose, so the list shows it once. */
+function covers(insight: Insight, item: ExplainItem, appOf: Map<string, string>): boolean {
+  const s = insight.subject;
+  switch (item.kind) {
+    case "container":
+      return s.kind === "container" && sameContainer(s.id, item.subject);
+    case "app":
+      return (
+        (s.kind === "app" && s.id === item.subject) ||
+        (s.kind === "container" && insight.severity !== "info" && [...appOf].some(([id, app]) => app === item.subject && sameContainer(id, s.id)))
+      );
+    case "checks":
+      return insight.kind === "appChecks" && s.kind === "app" && s.id === item.subject;
+    case "vulnerability":
+      return insight.kind === "fixableVulnerabilities" && s.kind === "image" && (s.id === item.subject || s.name === item.subject);
+    default:
+      return false;
+  }
+}
+
+/** How urgent an item is, in an insight's words: something wrong is a problem; a high-severity finding a warning. */
+function itemSeverity(item: ExplainItem): InsightSeverity {
+  if ("severity" in item.status) return item.status.severity === "critical" ? "problem" : "warning";
+  return item.rank === 0 || item.status.lamp.tone === "danger" ? "problem" : "warning";
+}
+
+/**
+ * Everything that needs attention, once: Quayside's insights (the ones showing), and what the
+ * assistant can diagnose that no insight already covers, dismissed insights included, so dismissing
+ * one doesn't bring it back in other words. Problems first, then warnings, then info; at the same
+ * severity, insights before the rest, each in its own order.
+ */
+export function attentionList(shown: Insight[], all: Insight[], items: ExplainItem[], containers: Container[] = []): AttentionEntry[] {
+  const appOf = new Map(containers.flatMap((c) => (c.composeProject ? [[c.id, c.composeProject] as [string, string]] : [])));
+  const entries: AttentionEntry[] = [
+    ...shown.map((insight): AttentionEntry => ({ key: `insight:${insight.id}`, severity: insight.severity, source: "insight", insight })),
+    ...items.filter((item) => !all.some((i) => covers(i, item, appOf))).map((item): AttentionEntry => ({ key: item.key, severity: itemSeverity(item), source: "explain", item })),
+  ];
+  return entries
+    .map((e, n) => ({ e, n }))
+    .sort((a, b) => SEVERITY_ORDER[a.e.severity] - SEVERITY_ORDER[b.e.severity] || Number(a.e.source === "explain") - Number(b.e.source === "explain") || a.n - b.n)
+    .map(({ e }) => e);
 }
 
 /** "2 containers that stopped and 1 failed build": what's waiting, for when AI is off. */

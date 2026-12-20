@@ -1,17 +1,17 @@
 ---
 title: AI and agents
-share: Ask Quayside why a container stopped, in plain words
+share: Ask Quayside why a container stopped, and fix it with you
 card: ai-answer
-description: Plain-words explanations of what went wrong, from a model you choose, and an MCP server that lets your own agent work with your containers.
+description: An assistant that finds out what's wrong, makes your images and apps better and answers any question with Quayside's own tools, changing things only once you approve, from a model you choose, and an MCP server that lets your own agent work with your containers.
 ---
 
-The AI page brings two things together: explanations of what went wrong, written by a model you choose from facts Quayside already found, and the MCP server that lets agents like GitHub Copilot and Claude see and work with your containers. Open it from **AI** in the sidebar, press <kbd>Ctrl</kbd> <kbd>I</kbd>, or type "AI" in the command palette.
+The AI page brings two things together: an assistant that finds out what went wrong, makes things better and answers your questions, using a model you choose and Quayside's own tools, and the MCP server that lets agents like GitHub Copilot and Claude see and work with your containers. Open it from **AI** in the sidebar, press <kbd>Ctrl</kbd> <kbd>I</kbd>, or type "AI" in the command palette.
 
-::shot ai | The AI page, ready with GitHub Copilot, listing what Quayside can explain right now
+::shot ai | The AI page, ready with GitHub Copilot, listing what the assistant can look into right now
 
 ## Turn it on
 
-AI is off until you choose a provider, and nothing is sent to any model before then. While it's off, the page says what AI would do here and how many things it could explain right now, and the **Provider** choice is how you turn it on.
+AI is off until you choose a provider, and nothing is sent to any model before then. While it's off, the page says what AI would do here and how many things it could look into right now, and the **Provider** choice is how you turn it on.
 
 | Provider | Where requests go |
 |---|---|
@@ -19,33 +19,78 @@ AI is off until you choose a provider, and nothing is sent to any model before t
 | OpenAI-Compatible | OpenAI, Azure OpenAI, Microsoft Foundry or any endpoint that speaks the OpenAI API, with your key |
 | Local Model | A model server on this PC, such as Ollama or Foundry Local, so requests stay on your machine |
 
-The first time you ask for an explanation, Quayside downloads the runtime it uses to reach every provider (about 120 MB from GitHub, checked against its published checksum). Keys stay in Windows Credential Manager, and nothing goes to GitHub unless you chose Copilot. Once everything works, the header says **Ready** with the provider and model, and the Provider section folds away until you need it.
+The first time you ask the assistant anything, Quayside downloads the runtime it uses to reach every provider (about 120 MB from GitHub, checked against its published checksum). Keys stay in Windows Credential Manager, and nothing goes to GitHub unless you chose Copilot. Once everything works, the header says **Ready** with the provider and model, and the Provider section folds away until you need it.
 
-## Ready to explain
+## Ask Quayside
 
-This list is everything on the current engine that an assist can explain, worked out from what Quayside already keeps track of:
+Once AI is on, ask anything, from anywhere: press <kbd>Ctrl</kbd> <kbd>J</kbd>, select the sparkle next to search in the title bar, use the field at the top of the AI page, or type a question in the command palette and choose **Ask Quayside: …**. A panel opens beside the page and keeps the conversation while you move around, so you can open a container, ask "Why is this slow?", go to Storage and follow up with "Free up 10 GB".
 
-- Containers that exited with an error, ran out of memory, keep restarting or fail their health check
+Each question goes with what's on screen: the page you're on and the container, app, image, volume, network or build you're looking at. The panel says what the next question is about ("Asking about Container api"), and before the first question it suggests a few for the page. **New Conversation** starts over, and <kbd>Esc</kbd> or <kbd>Ctrl</kbd> <kbd>J</kbd> closes the panel without losing anything.
+
+While AI is off, the sparkle and <kbd>Ctrl</kbd> <kbd>J</kbd> open the AI page so you can set it up.
+
+## Make things better
+
+Beyond finding out what went wrong, a few buttons ask the assistant to improve things, and it does the work with you:
+
+| Button | Where | What it does |
+|---|---|---|
+| **Optimize Dockerfile** | A build's page, and an image Quayside built | Finds where the image's size and build time go, proposes a smaller, better-cached Dockerfile and `.dockerignore` (multi-stage builds, slimmer pinned base images, dependency layers that survive code changes), builds again and reports the size before and after |
+| **Harden This App** | An app's page | Adds health checks, restart policies, memory and CPU limits, pinned image tags, `depends_on` conditions, secrets out of plain environment values and read-only mounts to the compose file, then checks the app again |
+| **Free Up Space** | Storage | Lists what's safe to delete with the evidence for each (unnamed images, the build cache, long-stopped containers, unused images and volumes) and removes them one at a time as you approve |
+| **Why Is It Slow?** | A running container's Stats tab | Compares CPU and memory with the container's limits, reads its logs and its dependencies, and recommends or makes the change, then measures again |
+
+Every change is a card you approve first, and a file change shows its diff.
+## Insights
+
+Insights come right after Ask Quayside on the AI page. They're patterns Quayside notices on its own, from what it already reads, each with what it saw, the numbers behind it and what it recommends. Finding them involves no AI and sends nothing anywhere, so they show whether AI is on or off:
+
+- A container stuck in a restart loop, crashing with an error, killed for running out of memory or failing its health check
+- Memory close to its limit or growing steadily, or CPU maxed out, from the usage Quayside samples while you have it open
+- Space you can get back: unnamed images, the build cache, stopped containers, unused volumes and images no container uses
+- Images whose last scan found serious vulnerabilities that have fixes
+- Apps whose checks or network checks found problems
+- Containers running an image pulled by `latest`, which the next pull can change without warning
+- An app that can't publish a port because another container already holds it
+
+Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **Open Checks** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.
+
+Not relevant right now? **Snooze** hides an insight for a day and **Dismiss** hides it for good; either way it comes back if it gets worse, and the hidden ones are listed below the section to show again. Problems and warnings also show as a count on **AI** in the sidebar and as a small mark on the container or app they're about, which opens the insight.
+
+Quayside only says what its data supports: an engine that doesn't report something, like volume sizes on WSL Containers, simply gets no insight about it. Finding insights adds no polling of its own.
+
+### Everything that needs attention, in one list
+
+The Insights list also holds what the assistant can look into that no insight already covers, so nothing appears twice:
+
 - Pulls, builds and app actions that failed, and builds from the last week that haven't succeeded since
+- Containers that exited with an error, ran out of memory, keep restarting or fail their health check
 - Apps that are unhealthy, only partly running or whose init step failed, and apps whose last check found problems
-- The five most serious vulnerabilities in images you've scanned, critical before high and fixable ones first
+- The most serious vulnerabilities in images you've scanned, critical before high and fixable ones first
 
-Each row links to what it's about and has its own button, such as **Explain Why It Stopped** or **Suggest a Fix**, and the answer opens in a dialog. With **Preview requests before sending** on (the default), you first see exactly what Quayside will send, with secrets, keys and environment values already hidden, and nothing goes until you press **Send**.
+Problems come first, then warnings. Each of these rows links to what it's about and has its own button: **Diagnose** for something that went wrong, **Fix with AI** for an app's check, **Explain** for a vulnerability. One click starts it; there's no extra step.
+## Inside the assistant
 
-::shot ai-preview | Before anything is sent: the facts for one vulnerability, with two values hidden
+The assistant starts from the facts Quayside already found, then looks further with Quayside's own tools: it reads logs, inspects containers, checks memory and CPU, reads the app's compose file and Dockerfiles, runs the app's checks and reads build history and scan reports. Each thing it does shows as a step in plain words, such as "Read the last 100 lines of logs from api", and you can open a step to see exactly what it read.
 
-The answer streams into the same dialog. It leads with the cause, says how much it matters here, and ends with what to do, often a command or a compose change you can copy.
+When it knows the cause, it proposes the fix. Anything that changes something, like restarting a container, rebuilding a service, applying an app's changes or editing its compose file, shows as a card right in the panel with exactly what will happen (a file edit shows the diff), and nothing happens until you press **Approve**. **Deny** tells it no, and a card left for 2 minutes counts as no. After a change, it checks again (the app's checks, a trace, the logs) and says whether it worked.
+
+The answer streams in below the steps. Ask a follow-up in the same panel and it carries on with everything it already knows. **Stop** ends it at any point, **Ask Again** starts over, and each question gets at most 24 steps.
 
 ::shot ai-answer | The answer: what the vulnerability is, why this image carries it, and what to do
 
-When nothing needs explaining, the page says so and lists what it watches for. The same Explain buttons also sit next to the facts they explain across Quayside, and the command palette offers the ones on screen.
+Under each answer, **What was sent** shows the instructions and facts exactly as they went, how many tool results followed, and how many values were hidden. Secrets, keys, tokens and every environment value are hidden before anything leaves this PC, in the facts and in everything the tools read. To see each request before it goes, turn on **Show each request before sending** in the Provider section; the panel then waits for **Send**.
+
+::shot ai-preview | With Show each request before sending on: the facts for one vulnerability, with two values hidden
+
+When nothing needs a look, the Insights list says so and lists what it watches for. The same buttons also sit next to the facts they start from across Quayside, and the command palette offers the ones on screen.
 
 > [!NOTE]
-> A model writes each answer from Quayside's facts. Check it before acting on it.
+> A model writes each answer from Quayside's facts and tools. Check it before acting on it.
 
-## Recent explanations
+## Recent sessions
 
-Your last 20 answers stay on the page, newest first, so you can read one again, copy it or ask again. Quayside keeps the question, what it was about, the model and the answer, but never the facts it sent. **Clear** forgets them all.
+Your last 20 conversations stay on the page, newest first, follow-ups included, so you can read one again, copy it or ask again. Quayside keeps the question, what it was about, the model and the answers, but never the facts or tool results it sent. **Clear** forgets them all.
 
 ## Agents and MCP
 

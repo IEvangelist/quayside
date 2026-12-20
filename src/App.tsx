@@ -14,10 +14,13 @@ import { Toasts } from "./components/Toasts";
 import { McpConfirm } from "./components/McpConfirm";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
+import { useAiOn } from "./lib/ai";
+import { toggleAsk, useAsk } from "./lib/ask";
 import { formatCount } from "./lib/format";
+import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { useShortcuts } from "./lib/shortcuts";
-import { useUi } from "./lib/ui";
+import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
@@ -68,6 +71,22 @@ const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
 const StoragePage = page(pages.storage, (m) => m.StoragePage);
 const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
+/** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
+const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
+/** Ask Quayside's dock loads the first time it opens. */
+const AskDock = lazy(() => import("./components/ai/AskDock").then((m) => ({ default: m.AskDock })));
+
+/** The dock stays mounted once opened, so its conversation survives closing it and moving between pages. */
+function AskDockSlot() {
+  const { mounted } = useAsk();
+  const aiOn = useAiOn();
+  if (!mounted || !aiOn) return null;
+  return (
+    <Suspense fallback={null}>
+      <AskDock />
+    </Suspense>
+  );
+}
 
 /** Fetches the other pages once the first one is up, so moving between them never waits. */
 function usePreloadPages() {
@@ -146,10 +165,11 @@ const titles: [RegExp, string][] = [
   [/^\/diagnostics/, "Diagnostics"],
 ];
 
-function NavItem({ to, icon: Icon, label, count }: { to: string; icon: LucideIcon; label: string; count?: number }) {
+function NavItem({ to, icon: Icon, label, count, alert }: { to: string; icon: LucideIcon; label: string; count?: number; alert?: { count: number; tone: "danger" | "warn"; words: string } }) {
+  const name = alert ? `${label}, ${alert.words}` : count != null ? `${label} ${formatCount(count)}` : label;
   return (
     <li>
-      <NavLink to={to} className="nav-link" data-label={label} aria-label={count != null ? `${label} ${formatCount(count)}` : label}>
+      <NavLink to={to} className="nav-link" data-label={alert ? name : label} data-alert={alert?.tone} aria-label={name}>
         <Icon className="nav-icon" size={16} aria-hidden="true" />
         <span className="nav-label">{label}</span>{" "}
         {count != null && (
@@ -157,13 +177,27 @@ function NavItem({ to, icon: Icon, label, count }: { to: string; icon: LucideIco
             {formatCount(count)}
           </span>
         )}
+        {alert && (
+          <span className="nav-count nav-alert" data-tone={alert.tone} aria-hidden="true">
+            {formatCount(alert.count)}
+          </span>
+        )}
       </NavLink>
     </li>
   );
 }
 
+/** AI, with how many insights need attention (problems and warnings; info never counts). */
+function AiNavItem() {
+  const { shown } = useInsights();
+  const { count, tone } = attention(shown);
+  const alert = tone ? { count, tone, words: count === 1 ? "1 insight needs attention" : `${formatCount(count)} insights need attention` } : undefined;
+  return <NavItem to="/ai" icon={Sparkles} label="AI" alert={alert} />;
+}
+
 function SidebarToggle() {
-  const { sidebarRail, toggleSidebar } = useUi();
+  const { toggleSidebar } = useUi();
+  const { sidebarRail } = useUiFlags();
   const label = sidebarRail ? "Expand Sidebar" : "Collapse Sidebar";
   const Icon = sidebarRail ? PanelLeftOpen : PanelLeftClose;
   return (
@@ -197,7 +231,7 @@ function Sidebar() {
       <ul className="nav">
         <NavItem to="/explore" icon={Telescope} label="Explore" />
         <NavItem to="/deploy" icon={Rocket} label="Deploy" />
-        <NavItem to="/ai" icon={Sparkles} label="AI" />
+        <AiNavItem />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
         <li>
@@ -266,10 +300,11 @@ function Workspace() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { active } = useEngine();
-  const { setPaletteOpen, openPull, setActivityOpen, activityOpen, toggleSidebar, setShortcutsOpen } = useUi();
+  const { setPaletteOpen, openPull, setActivityOpen, toggleSidebar, setShortcutsOpen } = useUi();
   const main = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
   const shown = useShownLocation();
+  const aiOn = useAiOn();
 
   useEffect(() => {
     const title = titles.find(([pattern]) => pattern.test(location.pathname))?.[1];
@@ -294,6 +329,7 @@ function Workspace() {
     networks: () => navigate("/networks"),
     storage: () => navigate("/storage"),
     ai: () => navigate("/ai"),
+    ask: () => (aiOn ? toggleAsk() : navigate("/ai")),
     settings: () => navigate("/settings"),
     pull: () => openPull(),
     activity: () => setActivityOpen(true),
@@ -309,6 +345,9 @@ function Workspace() {
         Skip to content
       </a>
       <Sidebar />
+      <Suspense fallback={null}>
+        <InsightsRunner />
+      </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />
         <ErrorBoundary scope="view" resetKey={shown.pathname} fallback={(props) => <ViewCrash {...props} />}>
@@ -341,9 +380,17 @@ function Workspace() {
           </Suspense>
         </ErrorBoundary>
       </main>
-      <StatusBar activityOpen={activityOpen} onActivityOpenChange={setActivityOpen} />
+      <AskDockSlot />
+      <StatusBarSlot />
     </div>
   );
+}
+
+/** Reads the Activity panel's state here, so opening it doesn't re-render the whole workspace. */
+function StatusBarSlot() {
+  const { activityOpen } = useUiFlags();
+  const { setActivityOpen } = useUi();
+  return <StatusBar activityOpen={activityOpen} onActivityOpenChange={setActivityOpen} />;
 }
 
 export function App() {

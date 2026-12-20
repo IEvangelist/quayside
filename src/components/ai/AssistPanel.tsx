@@ -1,24 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, FileCode, LoaderCircle, RotateCw, Sparkles, Square, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-aria-components";
+import { Ban, Check, CircleAlert, CircleCheck, CircleX, Copy, Hand, LoaderCircle, RotateCw, SendHorizontal, Sparkles, Square, TimerOff, X, type LucideIcon } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useReducer, useRef, useState, type FormEvent, type MutableRefObject, type ReactNode } from "react";
+import { Input, Link, TextField } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
-import { aiApi, visibleAnswer, type AssistAnswer, type AssistInput, type AssistPreview, type DiffLine, type FixProposal } from "../../lib/ai";
+import { aiApi, visibleAnswer, type AgentStep, type AssistAnswer, type AssistEvent, type AssistInput, type AssistPreview, type FixProposal } from "../../lib/ai";
 import { recordExplanation } from "../../lib/aiHistory";
-import { formatCount, pluralize } from "../../lib/format";
+import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, transcript, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
+import { formatCount } from "../../lib/format";
 import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
+import { DiffView } from "./DiffView";
 
 const MarkdownView = lazy(() => import("../FilePreview").then((m) => ({ default: m.MarkdownView })));
 
-type Phase =
-  | { kind: "preparing" }
-  | { kind: "preview"; preview: AssistPreview }
-  | { kind: "answering"; preview: AssistPreview; status: string }
-  | { kind: "done"; preview: AssistPreview; answer: AssistAnswer }
-  | { kind: "stopped"; preview: AssistPreview }
-  | { kind: "error"; preview: AssistPreview | null; error: EngineErrorPayload };
+/** Approve stays off this long after a card appears, so a click or key meant for something else can't answer it. */
+const ARMING_MS = 800;
 
 /** Images in an answer would be fetched from wherever the model points; show their text instead. */
 function withoutImages(markdown: string) {
@@ -27,8 +24,8 @@ function withoutImages(markdown: string) {
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
-/** What the request will send, exactly, before it's sent. */
-function RequestView({ preview }: { preview: AssistPreview }) {
+/** The instructions and facts, exactly as sent. */
+function RequestView({ preview, factsOpen }: { preview: AssistPreview; factsOpen: boolean }) {
   return (
     <div className="assist-request">
       <details className="assist-part">
@@ -37,7 +34,7 @@ function RequestView({ preview }: { preview: AssistPreview }) {
           {preview.system}
         </pre>
       </details>
-      <details className="assist-part" open>
+      <details className="assist-part" open={factsOpen}>
         <summary>Facts from Quayside</summary>
         <pre className="assist-text mono" translate="no">
           {preview.prompt}
@@ -47,140 +44,388 @@ function RequestView({ preview }: { preview: AssistPreview }) {
   );
 }
 
-function DiffView({ proposal }: { proposal: FixProposal }) {
-  const name = fileName(proposal.file);
-  const label = (l: DiffLine) => (l.kind === "add" ? "Added: " : l.kind === "remove" ? "Removed: " : "");
+const STEP_ICON: Record<AgentStep["status"] | "waiting", { icon: LucideIcon; word: string; spin?: boolean }> = {
+  running: { icon: LoaderCircle, word: "working", spin: true },
+  waiting: { icon: Hand, word: "waiting for you" },
+  done: { icon: CircleCheck, word: "done" },
+  failed: { icon: CircleX, word: "didn't work" },
+  denied: { icon: Ban, word: "you declined" },
+  unanswered: { icon: TimerOff, word: "not answered" },
+};
+
+function StepRow({ step, waiting }: { step: AgentStep; waiting: boolean }) {
+  const state = waiting && step.status === "running" ? "waiting" : step.status;
+  const spec = STEP_ICON[state];
+  const Icon = spec.icon;
+  const head = (
+    <>
+      <Icon size={14} aria-hidden="true" className={spec.spin ? "assist-step-icon lamp-spin" : "assist-step-icon"} />
+      <span className="assist-step-title">{step.title}</span>
+      <span className="visually-hidden">, {spec.word}</span>
+    </>
+  );
   return (
-    <figure className="assist-diff" aria-label={`Proposed change to ${name}`}>
-      <figcaption className="assist-diff-head">
-        <FileCode size={14} aria-hidden="true" />
-        <span className="mono truncate" translate="no" title={proposal.file}>
-          {name}
-        </span>
-      </figcaption>
-      <pre className="assist-diff-body mono" translate="no">
-        {proposal.diff.map((l, i) =>
-          l.kind === "gap" ? (
-            <span key={i} className="diff-line" data-kind="gap">
-              <span className="diff-no" />
-              <span className="diff-no" />
-              <span className="diff-sign" aria-hidden="true">
-                ⋯
-              </span>
-              <span className="visually-hidden">Unchanged lines left out</span>
-            </span>
-          ) : (
-            <span key={i} className="diff-line" data-kind={l.kind}>
-              <span className="diff-no" aria-hidden="true">
-                {l.old ?? ""}
-              </span>
-              <span className="diff-no" aria-hidden="true">
-                {l.new ?? ""}
-              </span>
-              <span className="diff-sign" aria-hidden="true">
-                {l.kind === "add" ? "+" : l.kind === "remove" ? "−" : " "}
-              </span>
-              <span className="visually-hidden">{label(l)}</span>
-              {l.text}
-            </span>
-          ),
-        )}
-      </pre>
-    </figure>
+    <li className="assist-step" data-status={state} data-effect={step.effect}>
+      {step.evidence ? (
+        <details className="assist-step-details">
+          <summary className="assist-step-head">{head}</summary>
+          <pre className="assist-text mono" translate="no" aria-label={`What ${step.title.toLowerCase()} returned`}>
+            {step.evidence}
+          </pre>
+        </details>
+      ) : (
+        <span className="assist-step-head">{head}</span>
+      )}
+    </li>
   );
 }
 
-/**
- * One assist's answer, next to the facts it explains: an optional preview of the request, the
- * answer streaming in, and for Suggest a Fix the change as a diff to apply after confirming.
- */
-export function AssistPanel({ title, subject, input, onClose }: { title: string; subject: string; input: AssistInput; onClose: () => void }) {
+/** Asks before the assistant changes anything: exactly what will happen, then Approve or Deny. */
+function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (approval: Approval, approve: boolean) => void }) {
   const titleId = useId();
-  const [phase, setPhase] = useState<Phase>({ kind: "preparing" });
-  const [text, setText] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const [armed, setArmed] = useState(false);
+  const { prompt } = approval;
+  // An edit shows exactly what it changes, so it reads as a normal change, not a deletion.
+  const danger = prompt.destructive && !prompt.diff?.length;
+  useEffect(() => {
+    // The assistant is waiting on this, so it takes focus; Deny comes first in tab order.
+    ref.current?.focus();
+    const arm = window.setTimeout(() => setArmed(true), ARMING_MS);
+    return () => window.clearTimeout(arm);
+  }, []);
+  return (
+    <div ref={ref} className="assist-approval" role="group" aria-labelledby={titleId} aria-describedby={`${titleId}-detail`} tabIndex={-1} data-destructive={danger || undefined}>
+      <p className="assist-approval-title" id={titleId}>
+        {prompt.title}
+      </p>
+      <p className="assist-approval-detail" id={`${titleId}-detail`}>
+        {prompt.detail}
+      </p>
+      {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create) (.*)\?$/, "$1")} diff={prompt.diff} />}
+      <p className="assist-disclaimer">Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.</p>
+      <div className="assist-actions">
+        <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>
+          Deny
+        </Button>
+        <Button size="sm" variant={danger ? "danger" : "primary"} isDisabled={!armed || approval.deciding} onPress={() => onDecide(approval, true)}>
+          Approve
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** What the assistant did this turn, in order, with each approval card under the step asking. */
+function Timeline({ turn, onDecide }: { turn: Turn; onDecide: (approval: Approval, approve: boolean) => void }) {
+  if (turn.timeline.length === 0 && turn.approvals.length === 0) return null;
+  const steps = new Set(turn.timeline.flatMap((i) => (i.kind === "step" ? [i.step.id] : [])));
+  const loose = turn.approvals.filter((a) => !steps.has(a.step));
+  const card = (a: Approval) => (
+    <li key={`a${a.prompt.id}`} className="assist-step-card">
+      <ApprovalCard approval={a} onDecide={onDecide} />
+    </li>
+  );
+  const row = (item: TimelineItem, i: number) => {
+    if (item.kind === "note") {
+      return (
+        <li key={`n${i}`} className="assist-step-note">
+          {item.text}
+        </li>
+      );
+    }
+    if (item.kind === "limit") {
+      return (
+        <li key={`l${i}`} className="assist-step-note" data-tone="warn">
+          <CircleAlert size={14} aria-hidden="true" /> {item.text}
+        </li>
+      );
+    }
+    const asking = turn.approvals.filter((a) => a.step === item.step.id);
+    return [<StepRow key={`s${item.step.id}`} step={item.step} waiting={asking.length > 0} />, ...asking.map(card)];
+  };
+  return (
+    <ol className="assist-steps" aria-label="What the assistant did">
+      {turn.timeline.map(row)}
+      {loose.map(card)}
+    </ol>
+  );
+}
+
+function TurnView({ turn, assist, onDecide, onRetry, onStop }: { turn: Turn; assist: AssistInput["assist"]; onDecide: (approval: Approval, approve: boolean) => void; onRetry: () => void; onStop: () => void }) {
+  const shown = visibleAnswer(turn.text, assist);
+  const answering = turn.state === "answering";
+  const waiting = turn.approvals.length > 0;
+  return (
+    <div className="assist-turn">
+      {turn.question && (
+        <p className="assist-question">
+          <span className="visually-hidden">You asked: </span>
+          {turn.question}
+        </p>
+      )}
+      <Timeline turn={turn} onDecide={onDecide} />
+      {shown.text && (
+        <div className="assist-answer" aria-live="polite" aria-busy={answering}>
+          <Suspense fallback={<p className="assist-plain">{shown.text}</p>}>
+            <MarkdownView text={withoutImages(shown.text)} />
+          </Suspense>
+        </div>
+      )}
+      {answering && (
+        <div className="assist-status-row">
+          <p className="assist-status">
+            {waiting ? (
+              <>
+                <Hand size={14} aria-hidden="true" /> Waiting for you to approve or deny
+              </>
+            ) : (
+              <>
+                <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {shown.editing ? "Writing the change…" : turn.text ? "Answering…" : turn.status}
+              </>
+            )}
+          </p>
+          <Button size="sm" variant="quiet" icon={Square} onPress={onStop}>
+            Stop
+          </Button>
+        </div>
+      )}
+      {turn.state === "stopped" && <p className="assist-status">Stopped.{turn.text ? " The answer above is incomplete." : ""}</p>}
+      {turn.state === "error" && turn.error && (
+        <div className="assist-error" role="alert">
+          <p className="assist-error-title">{turn.error.message}</p>
+          {turn.error.detail && <p className="assist-error-detail mono">{turn.error.detail}</p>}
+          <div className="assist-actions">
+            {(turn.error.code === "invalidInput" || turn.error.message.includes("AI page")) && (
+              <Link className="btn btn-sm btn-quiet" href="/ai">
+                <span className="btn-label">Open AI Setup</span>
+              </Link>
+            )}
+            <Button size="sm" icon={RotateCw} onPress={onRetry}>
+              Try Again
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What a host can add to the panel: Ask Quayside docks it, with its own header and the first question shown. */
+export interface AssistPanelOptions {
+  /** The host draws its own header (title, close). */
+  hideHeader?: boolean;
+  /** Shown as the first turn's question; the first turn otherwise starts from Quayside's facts. */
+  firstQuestion?: string | null;
+  /** Set to a function that asks a follow-up, returning false when one can't be asked now. */
+  controller?: MutableRefObject<((question: string) => boolean) | null>;
+  /** The follow-up as sent, for a question that needs more context than its words. */
+  decorateFollowUp?: (question: string) => string;
+  /** A follow-up found the conversation already over (it ended on its own); the host can start again with it. */
+  onConversationLost?: (question: string) => void;
+  /** A line above the follow-up field. */
+  followUpHint?: ReactNode;
+}
+
+/**
+ * The assistant, next to the facts it starts from: it investigates with Quayside's tools (each
+ * shown as a step), asks inline before changing anything, streams its answer, and takes follow-up
+ * questions in the same conversation. With "Show each request before sending" on, it first shows
+ * the request and waits for Send.
+ */
+export function AssistPanel({
+  title,
+  subject,
+  input,
+  onClose,
+  hideHeader,
+  firstQuestion,
+  controller,
+  decorateFollowUp,
+  onConversationLost,
+  followUpHint,
+}: { title: string; subject: string; input: AssistInput; onClose: () => void } & AssistPanelOptions) {
+  const titleId = useId();
+  const [session, dispatch] = useReducer(assistReducer, initialSession);
+  const [question, setQuestion] = useState("");
   const [applied, setApplied] = useState(false);
   const jobId = useRef<string | null>(null);
-  const buffer = useRef("");
+  const conversation = useRef<string | null>(null);
+  const pending = useRef("");
   const frame = useRef(0);
-  const sendButton = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<HTMLDivElement>(null);
+  const turnsRef = useRef<HTMLDivElement>(null);
+  const recorded = useRef(0);
+  const [owner] = useState(() => answerOwner((c) => void aiApi.end(c).catch(() => undefined)));
   const { notify } = useActivity();
   const { confirm } = useUi();
   const queryClient = useQueryClient();
 
   const flush = useCallback(() => {
+    cancelAnimationFrame(frame.current);
     frame.current = 0;
-    setText(buffer.current);
+    if (pending.current) {
+      const text = pending.current;
+      pending.current = "";
+      dispatch({ type: "event", event: { kind: "delta", text } });
+    }
   }, []);
 
-  const send = useCallback(
-    (preview: AssistPreview) => {
-      const id = crypto.randomUUID();
-      jobId.current = id;
-      buffer.current = "";
-      setText("");
-      setPhase({ kind: "answering", preview, status: "Sending…" });
-      aiApi
-        .run(preview.id, id, (event) => {
-          if (event.kind === "status") {
-            setPhase((p) => (p.kind === "answering" ? { ...p, status: event.text } : p));
-          } else {
-            buffer.current += event.text;
-            frame.current ||= requestAnimationFrame(flush);
-          }
-        })
-        .then((answer) => {
-          cancelAnimationFrame(frame.current);
-          frame.current = 0;
-          buffer.current = answer.text;
-          setText(answer.text);
-          setPhase({ kind: "done", preview, answer });
-          recordExplanation({ title, subject, provider: preview.provider, model: preview.model, text: visibleAnswer(answer.text, input.assist).text, input });
-        })
-        .catch((error: EngineErrorPayload) => {
-          cancelAnimationFrame(frame.current);
-          frame.current = 0;
-          setText(buffer.current);
-          setPhase(error.code === "cancelled" ? { kind: "stopped", preview } : { kind: "error", preview, error });
-        })
-        .finally(() => {
-          jobId.current = null;
-        });
+  /** After an approved change, what the page around the panel shows may be out of date. */
+  const refresh = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: [input.engine] });
+    void queryClient.invalidateQueries({ queryKey: ["compose"] });
+    void queryClient.invalidateQueries({ queryKey: ["builds", input.engine] });
+  }, [queryClient, input.engine]);
+
+  const onEvent = useCallback(
+    (event: AssistEvent) => {
+      if (event.kind === "delta") {
+        pending.current += event.text;
+        frame.current ||= requestAnimationFrame(flush);
+        return;
+      }
+      flush();
+      dispatch({ type: "event", event });
+      if (event.kind === "step" && event.step.status === "done" && event.step.effect !== "read") refresh();
     },
-    [flush],
+    [flush, refresh],
   );
 
+  const settle = useCallback(
+    (running: Promise<AssistAnswer>) => {
+      const token = owner.current();
+      running
+        .then((answer) => {
+          // Closed, or started over, while it answered: end its conversation rather than adopt it.
+          if (!owner.accept(token, answer.conversation)) return;
+          flush();
+          conversation.current = answer.conversation ?? conversation.current;
+          dispatch({ type: "answered", answer });
+        })
+        .catch((error: EngineErrorPayload) => {
+          if (!owner.accept(token, null)) return;
+          flush();
+          dispatch({ type: "failed", error });
+        })
+        .finally(() => {
+          if (owner.accept(token, null)) jobId.current = null;
+        });
+    },
+    [flush, owner],
+  );
+
+  const run = useCallback(
+    (preview: AssistPreview, id: string) => {
+      jobId.current = id;
+      pending.current = "";
+      settle(aiApi.run(preview.id, id, onEvent));
+    },
+    [onEvent, settle],
+  );
+
+  const endConversation = useCallback(() => {
+    if (conversation.current) void aiApi.end(conversation.current).catch(() => undefined);
+    conversation.current = null;
+  }, []);
+
   const start = useCallback(() => {
-    setPhase({ kind: "preparing" });
+    if (jobId.current) void api.cancelJob(jobId.current);
+    jobId.current = null;
+    owner.restart();
+    endConversation();
+    recorded.current = 0;
     setApplied(false);
+    setQuestion("");
+    dispatch({ type: "prepare" });
+    const token = owner.current();
     aiApi
       .prepare(input)
-      .then((preview) => (preview.confirm ? setPhase({ kind: "preview", preview }) : send(preview)))
-      .catch((error: EngineErrorPayload) => setPhase({ kind: "error", preview: null, error }));
-  }, [input, send]);
+      .then((preview) => {
+        if (!owner.accept(token, null)) return;
+        const id = crypto.randomUUID();
+        dispatch({ type: "prepared", preview, jobId: id });
+        if (!preview.confirm) run(preview, id);
+      })
+      .catch((error: EngineErrorPayload) => owner.accept(token, null) && dispatch({ type: "prepareFailed", error }));
+  }, [input, run, endConversation, owner]);
 
   useEffect(() => {
+    owner.open();
     start();
     return () => {
+      owner.close();
       cancelAnimationFrame(frame.current);
       if (jobId.current) void api.cancelJob(jobId.current);
+      endConversation();
     };
     // Runs once per panel; Ask Again calls start itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (phase.kind === "preview") sendButton.current?.querySelector<HTMLButtonElement>(".btn-primary")?.focus();
-  }, [phase.kind]);
+    if (session.phase === "preview") sendRef.current?.querySelector<HTMLButtonElement>(".btn-primary")?.focus();
+  }, [session.phase]);
+
+  const turn = lastTurn(session);
+  const preview = session.phase === "talking" || session.phase === "preview" ? session.preview : null;
+
+  // Each finished turn updates the conversation in Recent sessions.
+  const finished = session.phase === "talking" ? session.turns.filter((t) => t.state === "done").length : 0;
+  useEffect(() => {
+    if (session.phase !== "talking" || finished === 0 || finished === recorded.current) return;
+    recorded.current = finished;
+    recordExplanation({ title, subject, provider: session.preview.provider, model: session.preview.model, text: visibleAnswer(transcript(session.turns), input.assist).text, input });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
+
+  const send = (p: AssistPreview) => {
+    const id = crypto.randomUUID();
+    dispatch({ type: "send", jobId: id });
+    run(p, id);
+  };
 
   const stop = () => {
     if (jobId.current) void api.cancelJob(jobId.current);
   };
 
-  const preview = phase.kind === "preparing" ? null : phase.preview;
-  const answering = phase.kind === "answering";
-  const shown = visibleAnswer(text, input.assist);
-  const fix = phase.kind === "done" ? phase.answer.fix : null;
+  const decide = (approval: Approval, approve: boolean) => {
+    if (!turn) return;
+    dispatch({ type: "deciding", promptId: approval.prompt.id });
+    aiApi
+      .decide(turn.jobId, approval.prompt.id, approve)
+      .catch(() => dispatch({ type: "event", event: { kind: "approvalClosed", promptId: approval.prompt.id } }))
+      .finally(() => turnsRef.current?.focus({ preventScroll: true }));
+  };
 
+  /** Asks a follow-up in this conversation; false when it can't be asked now (nothing open, or a turn is running). */
+  const askFollowUp = (q: string): boolean => {
+    const asked = q.trim();
+    if (!asked || !conversation.current || !canFollowUp(session)) return false;
+    const id = crypto.randomUUID();
+    jobId.current = id;
+    pending.current = "";
+    dispatch({ type: "followUp", question: asked, jobId: id });
+    const running = aiApi.followUp(conversation.current, decorateFollowUp ? decorateFollowUp(asked) : asked, id, onEvent);
+    settle(
+      onConversationLost
+        ? running.catch((error: EngineErrorPayload) => {
+            // The runtime stops after a few idle minutes and its conversations end with it.
+            if (error.code === "invalidInput" && /conversation has ended/i.test(error.message)) onConversationLost(asked);
+            throw error;
+          })
+        : running,
+    );
+    return true;
+  };
+  if (controller) controller.current = askFollowUp;
+
+  const followUp = (event: FormEvent) => {
+    event.preventDefault();
+    if (askFollowUp(question)) setQuestion("");
+  };
+
+  const fix = turn?.answer?.fix ?? null;
   const apply = async (proposal: FixProposal) => {
     const name = fileName(proposal.file);
     const ok = await confirm({
@@ -205,11 +450,18 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
     }
   };
 
-  const copy = () => void navigator.clipboard.writeText(shown.text).then(() => notify({ tone: "ok", title: "Copied the answer" }, "info"));
+  const copy = () => {
+    if (session.phase !== "talking") return;
+    void navigator.clipboard.writeText(visibleAnswer(transcript(session.turns), input.assist).text).then(() => notify({ tone: "ok", title: "Copied the answer" }, "info"));
+  };
+
+  const settled = session.phase === "talking" && turn !== null && turn.state !== "answering";
+  const announce =
+    turn?.state === "done" ? `${title}: the answer is ready.` : turn?.state === "stopped" ? "Stopped." : turn?.approvals.length ? "The assistant is waiting for you to approve or deny a change." : "";
 
   return (
-    <section className="assist" aria-labelledby={titleId} aria-describedby={`${titleId}-via`}>
-      <header className="assist-head">
+    <section className="assist" aria-labelledby={titleId} aria-describedby={`${titleId}-via`} data-docked={hideHeader || undefined}>
+      <header className="assist-head" hidden={hideHeader}>
         <Sparkles size={14} aria-hidden="true" className="assist-icon" />
         <h3 className="assist-title" id={titleId}>
           {title}
@@ -221,61 +473,37 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
         <IconButton size="sm" label={`Close ${title}`} tooltip="Close" icon={X} onPress={onClose} />
       </header>
 
-      {phase.kind === "preparing" && (
+      {session.phase === "preparing" && (
         <p className="assist-status" role="status">
           <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> Gathering the facts…
         </p>
       )}
 
-      {phase.kind === "preview" && (
+      {session.phase === "preview" && (
         <>
           <p className="assist-note">
-            This is everything Quayside will send to {phase.preview.provider}, along with the current date and time.{" "}
-            {phase.preview.redactions > 0
-              ? `${pluralize(phase.preview.redactions, "value")} that looked secret ${phase.preview.redactions === 1 ? "is" : "are"} hidden as [redacted].`
-              : "Nothing in it looked secret."}
+            This is what Quayside will send to {session.preview.provider} to start, with the current date and time. The assistant may then read more through Quayside's tools, with secrets hidden
+            the same way, and it asks you before changing anything.{" "}
+            {session.preview.redactions > 0 ? `${formatCount(session.preview.redactions)} hidden as [redacted].` : "Nothing in it looked secret."}
           </p>
-          <RequestView preview={phase.preview} />
-          <div className="assist-actions" ref={sendButton}>
+          <RequestView preview={session.preview} factsOpen />
+          <div className="assist-actions" ref={sendRef}>
             <Button size="sm" variant="quiet" onPress={onClose}>
               Cancel
             </Button>
-            <Button size="sm" variant="primary" onPress={() => send(phase.preview)}>
+            <Button size="sm" variant="primary" onPress={() => send(session.preview)}>
               Send
             </Button>
           </div>
         </>
       )}
 
-      {(phase.kind === "answering" || phase.kind === "done" || phase.kind === "stopped" || (phase.kind === "error" && text)) && (
-        <div className="assist-answer" aria-live="polite" aria-busy={answering}>
-          {shown.text ? (
-            <Suspense fallback={<p className="assist-plain">{shown.text}</p>}>
-              <MarkdownView text={withoutImages(shown.text)} />
-            </Suspense>
-          ) : null}
-        </div>
-      )}
-
-      {answering && (
-        <div className="assist-status-row">
-          <p className="assist-status">
-            <LoaderCircle size={14} className="lamp-spin" aria-hidden="true" /> {shown.editing ? "Writing the change…" : text ? "Answering…" : phase.status}
-          </p>
-          <Button size="sm" variant="quiet" icon={Square} onPress={stop}>
-            Stop
-          </Button>
-        </div>
-      )}
-
-      {phase.kind === "stopped" && <p className="assist-status">Stopped.{text ? " The answer above is incomplete." : ""}</p>}
-
-      {phase.kind === "error" && (
+      {session.phase === "failed" && (
         <div className="assist-error" role="alert">
-          <p className="assist-error-title">{phase.error.message}</p>
-          {phase.error.detail && <p className="assist-error-detail mono">{phase.error.detail}</p>}
+          <p className="assist-error-title">{session.error.message}</p>
+          {session.error.detail && <p className="assist-error-detail mono">{session.error.detail}</p>}
           <div className="assist-actions">
-            {(phase.error.code === "invalidInput" || phase.error.message.includes("AI page")) && (
+            {(session.error.code === "invalidInput" || session.error.message.includes("AI page")) && (
               <Link className="btn btn-sm btn-quiet" href="/ai">
                 <span className="btn-label">Open AI Setup</span>
               </Link>
@@ -287,9 +515,17 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
         </div>
       )}
 
+      {session.phase === "talking" && (
+        <div className="assist-turns" ref={turnsRef} tabIndex={-1}>
+          {session.turns.map((t, i) => (
+            <TurnView key={t.jobId} turn={i === 0 && !t.question && firstQuestion ? { ...t, question: firstQuestion } : t} assist={input.assist} onDecide={decide} onRetry={start} onStop={stop} />
+          ))}
+        </div>
+      )}
+
       {fix && (
         <div className="assist-fix">
-          {fix.diff.length > 0 && <DiffView proposal={fix} />}
+          {fix.diff.length > 0 && <DiffView file={fix.file} diff={fix.diff} />}
           {fix.note && (
             <p className="assist-note" data-tone={fix.resolves === true ? "ok" : fix.canApply ? undefined : "warn"}>
               {fix.resolves === true && <Check size={14} aria-hidden="true" />} {fix.note}
@@ -305,25 +541,42 @@ export function AssistPanel({ title, subject, input, onClose }: { title: string;
         </div>
       )}
 
-      {(phase.kind === "done" || phase.kind === "stopped") && (
+      {canFollowUp(session) && (
+        <form className="assist-follow" onSubmit={followUp}>
+          {followUpHint && <p className="assist-follow-hint">{followUpHint}</p>}
+          <TextField className="assist-follow-field" aria-label={`Ask a follow-up about ${subject}`} value={question} onChange={setQuestion} maxLength={4000}>
+            <Input className="input" placeholder="Ask a follow-up…" autoComplete="off" />
+          </TextField>
+          <Button size="sm" type="submit" icon={SendHorizontal} isDisabled={!question.trim()}>
+            Ask
+          </Button>
+        </form>
+      )}
+
+      {settled && session.phase === "talking" && (
         <footer className="assist-foot">
-          <p className="assist-disclaimer">
-            Written by {phase.preview.model} from Quayside's facts{phase.preview.redactions > 0 ? `, with ${formatCount(phase.preview.redactions)} hidden` : ""}. Check it before acting on it.
-          </p>
-          <div className="assist-actions">
-            {shown.text && (
-              <Button size="sm" variant="quiet" icon={Copy} onPress={copy}>
-                Copy
+          <details className="assist-sent">
+            <summary>What was sent</summary>
+            <p className="assist-disclaimer">{sentSummary(session.preview, session.turns)} Each step above shows what its tool read.</p>
+            <RequestView preview={session.preview} factsOpen={false} />
+          </details>
+          <div className="assist-foot-row">
+            <p className="assist-disclaimer">Written by {session.preview.model} from Quayside's facts and tools. Check it before acting on it.</p>
+            <div className="assist-actions">
+              {session.turns.some((t) => t.text) && (
+                <Button size="sm" variant="quiet" icon={Copy} onPress={copy}>
+                  Copy
+                </Button>
+              )}
+              <Button size="sm" variant="quiet" icon={RotateCw} onPress={start}>
+                Ask Again
               </Button>
-            )}
-            <Button size="sm" variant="quiet" icon={RotateCw} onPress={start}>
-              Ask Again
-            </Button>
+            </div>
           </div>
         </footer>
       )}
       <p className="visually-hidden" role="status">
-        {phase.kind === "done" ? `${title}: the answer is ready.` : phase.kind === "stopped" ? "Stopped." : ""}
+        {announce}
       </p>
     </section>
   );

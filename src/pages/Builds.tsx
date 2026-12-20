@@ -608,7 +608,7 @@ function BuildLogView({ id, running }: { id: string; running: boolean }) {
   );
 }
 
-/** The failure, with Explain This Failure beside it when AI is on. */
+/** The failure, with Diagnose beside it when AI is on. */
 function BuildFailedBanner({ record }: { record: BuildRecord }) {
   const explain = useAssist(buildFailureRequest(record));
   return (
@@ -642,6 +642,14 @@ export function BuildDetailPage() {
   const now = useNow(running);
   const tab = params.get("tab") ?? "steps";
   const [openSteps, setOpenSteps] = useState<Set<number>>(new Set());
+  const engine = useActiveKind();
+  // Smaller, faster images: offered once a build has finished on the engine in use.
+  const optimize = useAssist({
+    label: "Optimize Dockerfile",
+    subject: r ? buildName(r.spec) : "",
+    enabled: !!r && r.status !== "running" && r.engine === engine,
+    input: () => ({ assist: "dockerfile", engine: r!.engine, build: r!.id }),
+  });
 
   // Failed steps open on their own; that's where the answer is.
   const failedIndex = r?.progress.steps.find((s) => s.status === "failed")?.index;
@@ -701,6 +709,7 @@ export function BuildDetailPage() {
               {running && runningStep && <MetaItem>Step {runningStep.index} of {runningStep.total}</MetaItem>}
               <MetaItem>{running ? `${buildDuration(elapsed(r, now))} so far` : `Took ${buildDuration(elapsed(r, now))}`}</MetaItem>
               <MetaItem title={absolute(r.startedMs)}>Started {relative(r.startedMs, now)}</MetaItem>
+              {optimize.button}
             </>
           }
           actions={
@@ -721,6 +730,7 @@ export function BuildDetailPage() {
             </>
           }
         />
+        {optimize.panel}
         <Facts label={`About this build of ${name}`}>
           <Fact icon={FolderOpen} label="Folder" wide action={<CopyButton value={r.spec.context} label="Copy folder path" />}>
             <span className="mono truncate fact-line" title={r.spec.context} translate="no">

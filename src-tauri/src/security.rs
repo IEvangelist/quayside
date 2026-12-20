@@ -451,7 +451,7 @@ pub fn uninstall(data_dir: &Path, kind: ScannerKind) -> EngineResult<()> {
 
 // ───────────── Scanning and reports ─────────────
 
-fn reports_dir(data_dir: &Path) -> PathBuf {
+pub fn reports_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("scans")
 }
 

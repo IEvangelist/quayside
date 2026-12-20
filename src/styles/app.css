@@ -239,6 +239,7 @@ textarea {
 .titlebar-center {
   display: flex;
   justify-content: center;
+  gap: var(--s1);
   height: 100%;
   align-items: center;
   padding: 0 var(--s4);
@@ -10778,13 +10779,18 @@ a.btn {
 }
 
 .assist-foot {
+  display: grid;
+  gap: var(--s2);
+  padding-top: var(--s2);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.assist-foot-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
-  padding-top: var(--s2);
-  border-top: var(--hairline) solid var(--line);
 }
 
 .assist-disclaimer {
@@ -10792,6 +10798,169 @@ a.btn {
   margin: 0;
   color: var(--ink-3);
   font-size: var(--text-xs);
+}
+
+/* The assistant's turns: the question, what it did, approval cards, then the answer. */
+.assist-turns {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+  outline: none;
+}
+
+.assist-turn {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.assist-turn + .assist-turn {
+  padding-top: var(--s3);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.assist-question {
+  justify-self: end;
+  max-width: 72ch;
+  margin: 0;
+  padding: var(--s1-5) var(--s3);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.assist-steps {
+  display: grid;
+  gap: var(--s0-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assist-step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s1-5);
+  min-width: 0;
+  padding: var(--s0-5) 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.assist-step-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.assist-step-details > summary:hover .assist-step-title {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.assist-step-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.assist-step-icon {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.assist-step[data-status="done"] .assist-step-icon {
+  color: var(--ok);
+}
+
+.assist-step[data-status="failed"] .assist-step-icon {
+  color: var(--danger);
+}
+
+.assist-step[data-status="denied"] .assist-step-icon,
+.assist-step[data-status="unanswered"] .assist-step-icon,
+.assist-step[data-status="waiting"] .assist-step-icon {
+  color: var(--warn);
+}
+
+.assist-step-details .assist-text {
+  margin: 0 0 var(--s1) var(--s5);
+}
+
+.assist-step-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1-5);
+  max-width: 72ch;
+  padding: var(--s0-5) 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-style: italic;
+}
+
+.assist-step-note[data-tone="warn"] {
+  color: var(--warn);
+  font-style: normal;
+}
+
+.assist-step-card {
+  padding: var(--s1) 0;
+}
+
+/* An approval card: what the assistant wants to do, exactly, then Deny or Approve. */
+.assist-approval {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: var(--hairline) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+}
+
+.assist-approval[data-destructive] {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+  background: var(--danger-soft);
+}
+
+.assist-approval-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.assist-approval-detail {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.assist-follow {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.assist-follow-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.assist-follow-field .input {
+  width: 100%;
+}
+
+.assist-sent > summary {
+  width: fit-content;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.assist-sent[open] {
+  display: grid;
+  gap: var(--s1);
 }
 
 /* AI setup rows (the AI page) */
@@ -10952,113 +11121,6 @@ a.btn {
     grid-template-columns: minmax(0, 1fr);
     justify-items: start;
   }
-}
-
-/* Ready to explain: one row per thing, columns shared through subgrid so facts line up. */
-.ai-explain {
-  display: grid;
-  grid-template-columns: auto minmax(8rem, max-content) minmax(6rem, max-content) minmax(0, 1fr) auto;
-  margin: 0;
-  padding: 0;
-  border: var(--hairline) solid var(--line);
-  border-radius: var(--r3);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-plate);
-  list-style: none;
-  overflow: clip;
-}
-
-.ai-explain-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  gap: var(--s1) var(--s4);
-  min-height: var(--row);
-  padding: var(--s2) var(--s2) var(--s2) var(--s4);
-  border-top: var(--hairline) solid var(--line);
-}
-
-.ai-explain-row:first-child {
-  border-top: 0;
-}
-
-.ai-explain-icon {
-  display: grid;
-  place-items: center;
-  color: var(--ink-3);
-}
-
-.ai-explain-what {
-  display: grid;
-  min-width: 0;
-  line-height: var(--leading-snug);
-  overflow-wrap: anywhere;
-}
-
-.ai-explain-what > :first-child {
-  font-weight: var(--weight-medium);
-}
-
-.ai-explain-kind {
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-}
-
-.ai-explain-fact {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-explain-action {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  justify-self: end;
-  gap: var(--s1);
-}
-
-/* Narrow panes: the lamp and fact share a line under the name; the buttons stay on the right. */
-@container page (max-width: 48rem) {
-  .ai-explain {
-    grid-template-columns: auto max-content minmax(0, 1fr) auto;
-  }
-
-  .ai-explain-row {
-    row-gap: var(--s0-5);
-  }
-
-  .ai-explain-icon {
-    grid-row: 1;
-  }
-
-  .ai-explain-what {
-    grid-column: 2 / 4;
-  }
-
-  .ai-explain-status {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .ai-explain-fact {
-    grid-column: 3;
-    grid-row: 2;
-  }
-
-  .ai-explain-action {
-    grid-column: 4;
-    grid-row: 1 / span 2;
-  }
-}
-
-.ai-more {
-  justify-self: start;
 }
 
 /* Nothing to explain: calm, and specific about what's watched. */
@@ -11310,6 +11372,66 @@ a.btn {
 }
 
 /* While AI is off: what it would do, and the choice that turns it on. */
+/* Ask Quayside on the AI page: a question opens the dock. */
+.ai-ask {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.ai-ask-text {
+  display: grid;
+  gap: var(--s1);
+  max-width: 72ch;
+}
+
+.ai-ask-title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.ai-ask-icon {
+  color: var(--accent);
+}
+
+.ai-ask-lead {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.ai-ask-form {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 44rem;
+}
+
+.ai-ask-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-ask-field .input {
+  width: 100%;
+}
+
+.ai-ask-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0 0 0 calc(-1 * var(--s2));
+  padding: 0;
+  list-style: none;
+}
+
+.stats-assist {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--s2));
+}
 .ai-off {
   display: grid;
   gap: var(--s4);
@@ -11335,4 +11457,374 @@ a.btn {
 
 .ai-off-text .ai-off-now {
   color: var(--ink);
+}
+/* Insights (AI page): what Quayside noticed on its own, most serious first, one plate of rows. */
+.insight-lead {
+  max-width: 80ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.insights {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+  list-style: none;
+  overflow: clip;
+}
+
+.insight {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s1) var(--s4);
+  padding: var(--s3) var(--s2) var(--s3) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  scroll-margin-top: var(--s4);
+}
+
+.insight:first-child {
+  border-top: 0;
+}
+
+/* Opened from a row's mark: the accent edge says which one. */
+.insight[data-focus] {
+  background: color-mix(in oklab, var(--accent), transparent 94%);
+  box-shadow: inset var(--stripe) 0 0 var(--accent);
+}
+
+.insight-lamp {
+  padding-top: var(--s0-5);
+}
+
+.insight-body {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.insight-body p {
+  max-width: 90ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.insight-title {
+  font-weight: var(--weight-semibold);
+}
+
+.insight-subject {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.insight-detail {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.insight-recommendation {
+  font-size: var(--text-sm);
+}
+
+.insight-recommendation strong {
+  font-weight: var(--weight-semibold);
+}
+
+.insight-evidence > summary {
+  width: fit-content;
+  padding: var(--s0-5) var(--s1);
+  margin-inline-start: calc(var(--s1) * -1);
+  border-radius: var(--r1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.insight-evidence > summary:hover {
+  color: var(--ink);
+}
+
+.insight-evidence ul {
+  display: grid;
+  gap: var(--s0-5);
+  margin: var(--s1) 0 0;
+  padding-inline-start: var(--s5);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.insight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+}
+
+@container page (max-width: 48rem) {
+  .insight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .insight-actions {
+    justify-content: flex-start;
+  }
+}
+
+.insight-hidden {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+
+.insight-hidden-list {
+  display: grid;
+  gap: var(--s1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insight-hidden-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* A row's mark: a shape and a word, tinted by severity, that opens the insight. */
+.insight-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s0-5);
+  margin-inline-start: var(--s2);
+  padding: 0 var(--s1);
+  border-radius: var(--r1);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.insight-mark[data-severity="problem"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.insight-mark[data-severity="warning"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.insight-mark[data-hovered],
+.insight-mark:hover {
+  text-decoration: underline;
+}
+
+/* The sidebar's count of insights that need attention. */
+.nav-link .nav-count.nav-alert {
+  padding: 0 var(--s1-5);
+  border-radius: var(--r-pill);
+  font-weight: var(--weight-semibold);
+}
+
+.nav-link .nav-count.nav-alert[data-tone="danger"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.nav-link .nav-count.nav-alert[data-tone="warn"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+:root[data-reach="vivid"] .nav-link[aria-current="page"] .nav-count.nav-alert {
+  background: transparent;
+  color: inherit;
+}
+
+/* In the rail the count hides; a dot on the icon stands in for it (the label says how many). */
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert] {
+  position: relative;
+}
+
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert]::before {
+  content: "";
+  position: absolute;
+  top: var(--s1);
+  right: var(--s1);
+  inline-size: var(--s1-5);
+  block-size: var(--s1-5);
+  border-radius: var(--r-round);
+  background: var(--warn);
+}
+
+:root[data-sidebar="rail"] .sidebar .nav-link[data-alert="danger"]::before {
+  background: var(--danger);
+}
+/* ───────────── Ask Quayside ───────────── */
+
+/* A third column beside the page while it's open; the conversation stays while it's closed. */
+.shell {
+  grid-template-columns: var(--sidebar) minmax(0, 1fr) auto;
+}
+
+.ask-dock {
+  grid-column: 3;
+  grid-row: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  inline-size: var(--ask-dock-w, 26rem);
+  min-height: 0;
+  border-top: var(--hairline) solid var(--line);
+  border-left: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+}
+
+.ask-dock[hidden] {
+  display: none;
+}
+
+.ask-dock:focus {
+  outline: none;
+}
+
+.ask-dock-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 2.75rem;
+  padding: 0 var(--s2) 0 var(--s3);
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.ask-dock-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ask-dock-tools {
+  display: flex;
+  gap: var(--s0);
+}
+
+.ask-dock-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s3);
+  overscroll-behavior: contain;
+}
+
+.ask-dock-start {
+  display: grid;
+  gap: var(--s3);
+}
+
+.ask-dock-lead {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ask-dock-starters {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-dock-starter {
+  justify-content: flex-start;
+  max-inline-size: 100%;
+  padding-block: var(--s1);
+  text-align: start;
+  white-space: normal;
+}
+
+.ask-dock-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.assist-follow {
+  flex-wrap: wrap;
+}
+
+.assist-follow-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.ask-dock-about-what {
+  color: var(--ink-2);
+  font-weight: var(--weight-semibold);
+}
+
+.assist-head[hidden] {
+  display: none;
+}
+
+/* Docked, the panel is the dock's content rather than a plate of its own. */
+.assist[data-docked] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.titlebar-ask {
+  flex: none;
+  width: 1.75rem;
+  min-height: 1.75rem;
+  color: var(--ink-2);
+}
+
+.titlebar-ask[data-hovered] {
+  color: var(--ink);
+}
+
+.titlebar-ask[aria-expanded="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* In a narrow window the dock lays over the page rather than squeezing it. */
+@media (max-width: 860px) {
+  .shell {
+    position: relative;
+  }
+
+  :root[data-sidebar] .shell {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  }
+
+  .ask-dock {
+    position: absolute;
+    grid-area: auto;
+    inset-block: 0 var(--statusbar-h);
+    inset-inline-end: 0;
+    z-index: var(--z-drawer);
+    inline-size: min(100%, 24rem);
+    box-shadow: var(--shadow-pop);
+  }
 }

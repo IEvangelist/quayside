@@ -110,7 +110,119 @@ fn display(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+/// The most images, stopped containers and volumes an overview lists.
+const OVERVIEW_IMAGES: usize = 25;
+const OVERVIEW_STOPPED: usize = 50;
+const OVERVIEW_VOLUMES: usize = 100;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageUse {
+    /// `repository:tag`, or the short ID for an unnamed image.
+    pub reference: String,
+    pub id: String,
+    pub size_bytes: Option<u64>,
+    /// Containers made from it, running or not.
+    pub containers: Vec<String>,
+    /// No name and no tag.
+    pub dangling: bool,
+    pub created_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedContainer {
+    pub name: String,
+    pub image: String,
+    pub status: String,
+    pub app: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeUse {
+    pub name: String,
+    /// Containers that mount it; empty means nothing uses it.
+    pub used_by: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskOverview {
+    pub usage: DiskUsage,
+    /// Largest first.
+    pub images: Vec<ImageUse>,
+    pub image_count: usize,
+    pub stopped: Vec<StoppedContainer>,
+    /// Unused first.
+    pub volumes: Vec<VolumeUse>,
+}
+
+fn short_id(id: &str) -> String {
+    id.trim_start_matches("sha256:").chars().take(12).collect()
+}
+
+/// Whether a container's image field names this image: by reference, by `name` for `name:latest`, or by ID.
+pub fn uses_image(container_image: &str, reference: Option<&str>, id: &str) -> bool {
+    let wanted = container_image.trim();
+    if let Some(r) = reference
+        && (wanted == r || r.strip_suffix(":latest") == Some(wanted))
+    {
+        return true;
+    }
+    let bare = wanted.trim_start_matches("sha256:");
+    bare.len() >= 12 && id.trim_start_matches("sha256:").starts_with(bare)
+}
+
+/// Puts an overview together from the engine's lists.
+pub fn overview(usage: DiskUsage, images: &[super::model::Image], containers: &[super::model::Container], volumes: &[String], users: &std::collections::HashMap<String, Vec<String>>) -> DiskOverview {
+    let named = |s: &Option<String>| s.as_deref().filter(|v| !v.is_empty() && *v != "<none>").map(str::to_string);
+    let mut list: Vec<ImageUse> = images
+        .iter()
+        .map(|i| {
+            let (repo, tag) = (named(&i.repository), named(&i.tag));
+            let reference = match (&repo, &tag) {
+                (Some(r), Some(t)) => Some(format!("{r}:{t}")),
+                (Some(r), None) => Some(r.clone()),
+                _ => None,
+            };
+            let using: Vec<String> = containers.iter().filter(|c| uses_image(&c.image, reference.as_deref(), &i.id)).map(|c| c.name.clone()).collect();
+            ImageUse {
+                reference: reference.unwrap_or_else(|| short_id(&i.id)),
+                id: short_id(&i.id),
+                size_bytes: i.size_bytes,
+                containers: using,
+                dangling: repo.is_none() && tag.is_none(),
+                created_at: i.created_at,
+            }
+        })
+        .collect();
+    list.sort_by(|a, b| b.size_bytes.unwrap_or(0).cmp(&a.size_bytes.unwrap_or(0)).then_with(|| a.reference.cmp(&b.reference)));
+    let image_count = list.len();
+    list.truncate(OVERVIEW_IMAGES);
+    let stopped: Vec<StoppedContainer> = containers
+        .iter()
+        .filter(|c| matches!(c.state, super::model::ContainerState::Exited | super::model::ContainerState::Created | super::model::ContainerState::Dead))
+        .filter(|c| !super::volumes::is_helper(&c.name))
+        .take(OVERVIEW_STOPPED)
+        .map(|c| StoppedContainer { name: c.name.clone(), image: c.image.clone(), status: c.status.clone(), app: c.compose_project.clone() })
+        .collect();
+    let mut vols: Vec<VolumeUse> = volumes.iter().map(|v| VolumeUse { name: v.clone(), used_by: users.get(v).cloned().unwrap_or_default() }).collect();
+    vols.sort_by(|a, b| (!a.used_by.is_empty()).cmp(&!b.used_by.is_empty()).then_with(|| a.name.cmp(&b.name)));
+    vols.truncate(OVERVIEW_VOLUMES);
+    DiskOverview { usage, images: list, image_count, stopped, volumes: vols }
+}
+
 impl Backend {
+    /// Disk use with what makes it up: the largest images and whether anything uses them, stopped
+    /// containers, and volumes with the containers that mount them. For deciding what to clean up.
+    pub async fn disk_overview(&self) -> EngineResult<DiskOverview> {
+        let (usage, images, containers) = tokio::try_join!(self.disk_usage(), self.images(), self.containers())?;
+        let (volumes, users) = tokio::try_join!(self.volumes(), self.volumes_in_use())?;
+        let names: Vec<String> = volumes.into_iter().map(|v| v.name).collect();
+        Ok(overview(usage, &images, &containers, &names, &users))
+    }
+
     pub async fn disk_usage(&self) -> EngineResult<DiskUsage> {
         if self.kind != EngineKind::Wslc {
             let format = if self.kind == EngineKind::Podman { "json" } else { "{{json .}}" };
@@ -184,5 +296,62 @@ mod tests {
     fn container_writable_size() {
         assert_eq!(writable_size("76B (virtual 7.81MB)"), Some(76));
         assert_eq!(writable_size("0B"), Some(0));
+    }
+
+    #[test]
+    fn overview_says_what_uses_each_image_and_volume() {
+        use crate::engine::model::{Container, ContainerState, Image};
+        let image = |id: &str, repo: Option<&str>, tag: Option<&str>, size: u64| Image {
+            id: id.into(),
+            repository: repo.map(Into::into),
+            tag: tag.map(Into::into),
+            size_bytes: Some(size),
+            created_at: None,
+            containers: None,
+        };
+        let container = |name: &str, image: &str, state: ContainerState| Container {
+            id: format!("{name}-id"),
+            name: name.into(),
+            image: image.into(),
+            command: None,
+            state,
+            health: None,
+            status: "Exited (0) 3 weeks ago".into(),
+            created_at: None,
+            ports: Vec::new(),
+            compose_project: None,
+            compose_service: None,
+            compose_dir: None,
+            compose_file: None,
+            networks: Vec::new(),
+        };
+        let images = [
+            image("sha256:aaaaaaaaaaaa1111", Some("nginx"), Some("latest"), 200),
+            image("sha256:bbbbbbbbbbbb2222", Some("<none>"), Some("<none>"), 900),
+            image("sha256:cccccccccccc3333", Some("shop-api"), Some("1.2"), 500),
+        ];
+        let containers = [
+            container("web", "nginx", ContainerState::Running),
+            container("old", "cccccccccccc", ContainerState::Exited),
+            container("quayside-helper-1", "busybox", ContainerState::Exited),
+        ];
+        let users = std::collections::HashMap::from([("pgdata".to_string(), vec!["db".to_string()])]);
+        let usage = DiskUsage { categories: Vec::new(), disk_file: None };
+        let o = overview(usage, &images, &containers, &["pgdata".into(), "cache".into()], &users);
+        assert_eq!(o.images.iter().map(|i| i.reference.as_str()).collect::<Vec<_>>(), ["bbbbbbbbbbbb", "shop-api:1.2", "nginx:latest"], "largest first");
+        assert!(o.images[0].dangling && o.images[0].containers.is_empty());
+        assert_eq!(o.images[1].containers, ["old"], "matched by ID");
+        assert_eq!(o.images[2].containers, ["web"], "nginx means nginx:latest");
+        assert_eq!(o.stopped.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["old"], "helpers and running containers aren't listed");
+        assert_eq!(o.volumes[0], VolumeUse { name: "cache".into(), used_by: Vec::new() }, "unused volumes first");
+        assert_eq!(o.volumes[1].used_by, ["db"]);
+    }
+
+    #[test]
+    fn mounts_are_grouped_by_volume() {
+        let inspect = r#"[{"Name":"/db","Mounts":[{"Type":"volume","Name":"pgdata"},{"Type":"bind","Source":"C:\\x"}]},{"Name":"/backup","Mounts":[{"Type":"volume","Name":"pgdata"}]},{"Name":"/quayside-helper-9","Mounts":[{"Type":"volume","Name":"cache"}]}]"#;
+        let m = crate::engine::volumes::mounts_by_volume(inspect);
+        assert_eq!(m.get("pgdata").map(Vec::as_slice), Some(["db".to_string(), "backup".to_string()].as_slice()));
+        assert!(!m.contains_key("cache"), "Quayside's own helpers don't count");
     }
 }

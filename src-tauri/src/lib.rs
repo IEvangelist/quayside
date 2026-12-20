@@ -9,6 +9,7 @@ mod crash;
 pub mod engine;
 mod http;
 mod hub;
+mod insights;
 mod layers;
 #[cfg(test)]
 mod live;
@@ -206,7 +207,11 @@ pub fn run() {
             ai::ai_local_detect,
             ai::ai_assist_prepare,
             ai::ai_assist_run,
+            ai::ai_assist_follow_up,
+            ai::ai_agent_decide,
+            ai::ai_assist_end,
             ai::ai_fix_apply,
+            insights::insights_detect,
             mcp::mcp_status,
             mcp::mcp_set_enabled,
             mcp::mcp_prompts,

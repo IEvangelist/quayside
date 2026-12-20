@@ -1,0 +1,429 @@
+use super::*;
+use crate::insights::{ObservedApp, ObservedEndpoint, ObservedPort, ObservedUsage, ReportFacts};
+
+const NOW: u64 = 1_800_000_000_000;
+const MIN: u64 = 60_000;
+
+fn container(name: &str, state: &str, status: &str) -> ObservedContainer {
+    ObservedContainer { id: format!("{name}-0123456789abcdef"), name: name.into(), image: "shop/api:1.2".into(), state: state.into(), status: status.into(), ..Default::default() }
+}
+
+fn with(containers: Vec<ObservedContainer>) -> Observed {
+    Observed { containers, ..Default::default() }
+}
+
+fn run(engine: EngineKind, o: &Observed, g: &Gathered) -> Vec<Insight> {
+    detect(engine, o, g, NOW)
+}
+
+fn kinds(list: &[Insight]) -> Vec<InsightKind> {
+    list.iter().map(|i| i.kind).collect()
+}
+
+fn exits(id: &str, ages_ms: &[u64]) -> Vec<ExitEvent> {
+    ages_ms.iter().map(|age| ExitEvent { id: id.into(), name: None, at_ms: NOW - age, oom: false }).collect()
+}
+
+fn inspected_as(id: &str, i: Inspected) -> Gathered {
+    Gathered { inspected: [(id.to_string(), i)].into(), ..Default::default() }
+}
+
+// ───────────── Restart loops and crashes ─────────────
+
+#[test]
+fn three_unrequested_exits_in_ten_minutes_are_a_restart_loop() {
+    let web = container("web", "running", "Up 4 seconds");
+    let o = with(vec![web.clone()]);
+    let g = Gathered { exits: exits(&web.id, &[MIN, 3 * MIN, 6 * MIN]), ..Default::default() };
+    let found = run(EngineKind::Docker, &o, &g);
+    assert_eq!(kinds(&found), [InsightKind::RestartLoop]);
+    let i = &found[0];
+    assert_eq!((i.id.as_str(), i.severity, i.subject.kind), ("restartLoop:web", Severity::Problem, SubjectKind::Container));
+    assert!(i.detail.contains("exited 3 times in the last 10 minutes"), "{}", i.detail);
+    assert_eq!(i.action, Some(Action::Open { href: format!("/containers/{}?tab=logs", web.id), label: "View Logs".into() }));
+
+    let two = Gathered { exits: exits(&web.id, &[MIN, 2 * MIN]), ..Default::default() };
+    assert!(run(EngineKind::Docker, &o, &two).is_empty(), "two exits aren't a loop yet");
+    let old = Gathered { exits: exits(&web.id, &[11 * MIN, 12 * MIN, 13 * MIN]), ..Default::default() };
+    assert!(run(EngineKind::Docker, &o, &old).is_empty(), "exits outside the window don't count");
+}
+
+#[test]
+fn restart_counts_need_a_recent_start_and_engines_without_counts_rely_on_state() {
+    let api = container("api", "restarting", "Restarting (1) 5 seconds ago");
+    let o = with(vec![api.clone()]);
+    let looping = inspected_as(&api.id, Inspected { restart_count: Some(5), restart_policy: Some("always".into()), exit_code: Some(1), ..Default::default() });
+    let found = run(EngineKind::Podman, &o, &looping);
+    assert_eq!(kinds(&found), [InsightKind::RestartLoop]);
+    assert!(found[0].evidence.iter().any(|e| e == "Restart policy: always"));
+    assert!(found[0].detail.contains("exit code 1 (an error in the application itself)"), "{}", found[0].detail);
+
+    let once = inspected_as(&api.id, Inspected { restart_count: Some(1), ..Default::default() });
+    assert!(run(EngineKind::Docker, &o, &once).is_empty(), "one restart isn't a loop");
+
+    // A running container restarted many times long ago isn't looping now.
+    let calm = container("calm", "running", "Up 3 days");
+    let long_ago = inspected_as(&calm.id, Inspected { restart_count: Some(9), started_ms: Some(NOW - 3 * 86_400_000), ..Default::default() });
+    assert!(run(EngineKind::Docker, &with(vec![calm]), &long_ago).is_empty());
+
+    // WSL Containers may not report a restart count; the restarting state is the evidence.
+    let found = run(EngineKind::Wslc, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::RestartLoop]);
+    assert!(found[0].detail.contains("It's restarting again"));
+}
+
+#[test]
+fn crashes_need_an_error_exit_code_and_age_lowers_them_to_info() {
+    let recent = run(EngineKind::Docker, &with(vec![container("worker", "exited", "Exited (127) 3 minutes ago")]), &Gathered::default());
+    assert_eq!(kinds(&recent), [InsightKind::Crashed]);
+    assert_eq!((recent[0].severity, recent[0].title.as_str()), (Severity::Problem, "worker stopped with exit code 127"));
+    assert!(recent[0].detail.contains("a command that isn't in the image"));
+    assert!(recent[0].recommendation.contains("entrypoint"));
+
+    let old = run(EngineKind::Podman, &with(vec![container("worker", "exited", "Exited (1) 3 weeks ago")]), &Gathered::default());
+    assert_eq!(old[0].severity, Severity::Info);
+    assert!(old[0].recommendation.contains("remove it"));
+
+    // Clean exits, Ctrl+C and SIGTERM are stops, not crashes; an unknown code isn't claimed.
+    for status in ["Exited (0) 1 minute ago", "Exited (143) 1 minute ago", "Exited (130) 1 minute ago", "Exited"] {
+        assert!(run(EngineKind::Docker, &with(vec![container("job", "exited", status)]), &Gathered::default()).is_empty(), "{status}");
+    }
+
+    // Inspect's finish time decides recency when it's known.
+    let c = container("batch", "exited", "Exited (2) 2 hours ago");
+    let g = inspected_as(&c.id, Inspected { exit_code: Some(2), finished_ms: Some(NOW - 3 * 86_400_000), ..Default::default() });
+    assert_eq!(run(EngineKind::Docker, &with(vec![c]), &g)[0].severity, Severity::Info);
+
+    let dead = run(EngineKind::Docker, &with(vec![container("stuck", "dead", "Dead")]), &Gathered::default());
+    assert_eq!(dead[0].title, "stuck is dead");
+}
+
+#[test]
+fn out_of_memory_kills_replace_the_crash_and_say_whether_a_limit_is_set() {
+    let c = container("api", "exited", "Exited (137) 1 minute ago");
+    let o = with(vec![c.clone()]);
+    let limited = inspected_as(&c.id, Inspected { oom_killed: true, exit_code: Some(137), memory_limit: Some(256 * MB), ..Default::default() });
+    let found = run(EngineKind::Docker, &o, &limited);
+    assert_eq!(kinds(&found), [InsightKind::OomKilled], "the OOM insight explains the 137");
+    assert!(found[0].detail.contains("its limit is 256 MB"), "{}", found[0].detail);
+
+    let unlimited = inspected_as(&c.id, Inspected { oom_killed: true, ..Default::default() });
+    assert!(run(EngineKind::Docker, &o, &unlimited)[0].detail.contains("no memory limit of its own"));
+
+    // The event stream's oom event counts on engines whose inspect has no flag.
+    let running = container("cache", "running", "Up 1 minute");
+    let g = Gathered { exits: vec![ExitEvent { id: running.id.clone(), name: None, at_ms: NOW - 5 * MIN, oom: true }], ..Default::default() };
+    assert_eq!(kinds(&run(EngineKind::Wslc, &with(vec![running]), &g)), [InsightKind::OomKilled]);
+}
+
+#[test]
+fn unhealthy_containers_carry_the_check_and_offer_a_restart() {
+    let mut c = container("db", "running", "Up 10 minutes (unhealthy)");
+    c.health = Some("unhealthy".into());
+    let g = inspected_as(&c.id, Inspected { failing_streak: Some(7), last_check: Some("exit 1: pg_isready: no response".into()), healthcheck: Some("pg_isready -U shop".into()), ..Default::default() });
+    let found = run(EngineKind::Podman, &with(vec![c.clone()]), &g);
+    assert_eq!(kinds(&found), [InsightKind::Unhealthy]);
+    assert!(found[0].detail.contains("failed 7 times in a row") && found[0].detail.contains("pg_isready: no response"));
+    assert_eq!(found[0].action, Some(Action::Restart { id: c.id.clone(), name: "db".into() }));
+
+    c.health = Some("healthy".into());
+    assert!(run(EngineKind::Podman, &with(vec![c]), &Gathered::default()).is_empty());
+}
+
+// ───────────── Memory and CPU ─────────────
+
+fn stats(id: &str, limit: u64, recent: Vec<Sample>, trend: Vec<Sample>) -> ObservedStats {
+    ObservedStats { id: id.into(), memory_limit: limit, recent, trend }
+}
+
+fn samples(every_ms: u64, values: &[(f64, u64)]) -> Vec<Sample> {
+    values.iter().enumerate().map(|(i, (cpu, memory))| Sample { t: NOW - (values.len() - 1 - i) as u64 * every_ms, cpu: *cpu, memory: *memory }).collect()
+}
+
+#[test]
+fn memory_near_its_limit_must_be_sustained() {
+    let c = container("api", "running", "Up 1 hour");
+    let near = samples(3_000, &[(5.0, 930 * MB); 12]);
+    let mut o = with(vec![c.clone()]);
+    o.stats = vec![stats(&c.id, GB, near, Vec::new())];
+    let g = inspected_as(&c.id, Inspected { memory_limit: Some(GB), ..Default::default() });
+    let found = run(EngineKind::Docker, &o, &g);
+    assert_eq!(kinds(&found), [InsightKind::MemoryNearLimit]);
+    assert_eq!(found[0].severity, Severity::Warning);
+    assert!(found[0].detail.contains("its 1.0 GB limit") && found[0].detail.contains("33 seconds"), "{}", found[0].detail);
+
+    let mut dipped = samples(3_000, &[(5.0, 930 * MB); 12]);
+    dipped[6].memory = 500 * MB;
+    o.stats = vec![stats(&c.id, GB, dipped, Vec::new())];
+    assert!(run(EngineKind::Docker, &o, &g).is_empty(), "a dip means it isn't stuck there");
+
+    o.stats = vec![stats(&c.id, 0, samples(3_000, &[(5.0, 930 * MB); 12]), Vec::new())];
+    assert!(run(EngineKind::Wslc, &o, &Gathered::default()).is_empty(), "no limit reported, nothing to compare");
+}
+
+#[test]
+fn memory_that_keeps_growing_is_a_trend_over_minutes_not_a_blip() {
+    let c = container("api", "running", "Up 1 hour");
+    let mut o = with(vec![c.clone()]);
+    let rising: Vec<(f64, u64)> = (0..12).map(|i| (5.0, (200 + i * 30) * MB)).collect();
+    o.stats = vec![stats(&c.id, 2 * GB, Vec::new(), samples(2 * MIN, &rising))];
+    let found = run(EngineKind::Podman, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::MemoryGrowing]);
+    assert!(found[0].detail.contains("from 200 MB to 530 MB over 22 minutes"), "{}", found[0].detail);
+    assert!(found[0].detail.contains("reaches 2.0 GB in about"), "{}", found[0].detail);
+
+    let sawtooth: Vec<(f64, u64)> = (0..12).map(|i| (5.0, if i % 2 == 0 { 200 * MB } else { 400 * MB })).collect();
+    o.stats = vec![stats(&c.id, 2 * GB, Vec::new(), samples(2 * MIN, &sawtooth))];
+    assert!(run(EngineKind::Podman, &o, &Gathered::default()).is_empty(), "garbage collection isn't growth");
+
+    o.stats = vec![stats(&c.id, 2 * GB, Vec::new(), samples(30_000, &rising))];
+    assert!(run(EngineKind::Podman, &o, &Gathered::default()).is_empty(), "under ten minutes is too short to call");
+}
+
+#[test]
+fn cpu_is_pegged_only_against_a_known_capacity() {
+    let c = container("encoder", "running", "Up 1 hour");
+    let busy = samples(3_000, &[(198.0, 100 * MB); 40]);
+    let mut o = with(vec![c.clone()]);
+    o.stats = vec![stats(&c.id, GB, busy.clone(), Vec::new())];
+    assert!(run(EngineKind::Docker, &o, &Gathered::default()).is_empty(), "without a limit or the engine's CPUs, 198% means nothing");
+
+    o.cpus = Some(2.0);
+    let found = run(EngineKind::Docker, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::CpuPegged]);
+    assert!(found[0].detail.contains("all 2 CPUs the engine has"), "{}", found[0].detail);
+
+    let limited = inspected_as(&c.id, Inspected { cpu_limit: Some(0.5), ..Default::default() });
+    o.stats = vec![stats(&c.id, GB, samples(3_000, &[(49.0, 100 * MB); 40]), Vec::new())];
+    let found = run(EngineKind::Podman, &o, &limited);
+    assert!(found[0].detail.contains("its limit of 0.5 CPUs"), "{}", found[0].detail);
+
+    o.stats = vec![stats(&c.id, GB, samples(3_000, &[(198.0, 100 * MB); 20]), Vec::new())];
+    assert!(run(EngineKind::Docker, &o, &Gathered::default()).is_empty(), "a minute isn't sustained");
+}
+
+// ───────────── Reclaimable space ─────────────
+
+fn image(id: &str, repository: Option<&str>, tag: Option<&str>, size: u64) -> ObservedImage {
+    ObservedImage { id: id.into(), repository: repository.map(str::to_string), tag: tag.map(str::to_string), size_bytes: Some(size), containers: None }
+}
+
+fn usage_of(kind: &str, count: u64, active: u64, reclaimable: Option<u64>) -> ObservedUsage {
+    ObservedUsage { kind: kind.into(), count, active, size_bytes: reclaimable, reclaimable_bytes: reclaimable }
+}
+
+#[test]
+fn unnamed_images_and_the_build_cache_offer_a_prune_where_the_engine_can() {
+    let mut o = Observed { images: Some(vec![image("sha256:aaaa1111bbbb", None, None, 300 * MB), image("sha256:cccc2222dddd", Some("<none>"), Some("<none>"), 300 * MB), image("sha256:eeee", Some("nginx"), Some("1.29"), GB)]), ..Default::default() };
+    o.disk = Some(vec![usage_of("buildCache", 40, 0, Some(3 * GB))]);
+    let docker = run(EngineKind::Docker, &o, &Gathered::default());
+    assert_eq!(kinds(&docker), [InsightKind::BuildCache, InsightKind::DanglingImages]);
+    assert_eq!(docker[1].title, "2 unnamed images take 600 MB");
+    assert_eq!(docker[1].action, Some(Action::Prune { target: PruneTargetName::DanglingImages }));
+    assert_eq!(docker[0].action, Some(Action::Prune { target: PruneTargetName::BuildCache }));
+    let podman = run(EngineKind::Podman, &o, &Gathered::default());
+    assert_eq!(podman.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, None, "only Docker Engine clears its build cache");
+
+    o.images = Some(vec![image("sha256:aaaa1111bbbb", None, None, 20 * MB)]);
+    o.disk = Some(vec![usage_of("buildCache", 4, 0, Some(200 * MB))]);
+    assert!(run(EngineKind::Docker, &o, &Gathered::default()).is_empty(), "small amounts aren't worth a word");
+}
+
+#[test]
+fn stopped_containers_unused_volumes_and_images_follow_the_engines_figures() {
+    let stopped: Vec<ObservedContainer> = (0..12).map(|i| container(&format!("old{i}"), "exited", "Exited (0) 2 days ago")).collect();
+    let found = run(EngineKind::Podman, &with(stopped), &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::StoppedContainers]);
+    assert_eq!(found[0].title, "12 stopped containers are sitting idle");
+    assert!(found[0].evidence[0].ends_with("and 4 more"));
+
+    let mut o = Observed { disk: Some(vec![usage_of("volumes", 6, 2, Some(2 * GB)), usage_of("images", 30, 5, Some(8 * GB))]), ..Default::default() };
+    let found = run(EngineKind::Docker, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::UnusedImages, InsightKind::UnusedVolumes]);
+    assert_eq!(found[1].title, "4 unused volumes hold 2.0 GB");
+    assert_eq!(found[1].subject.kind, SubjectKind::Volume);
+
+    // WSL Containers reports volumes without sizes or use: nothing it can't back up is said.
+    o.disk = Some(vec![usage_of("volumes", 6, 0, None)]);
+    assert!(run(EngineKind::Wslc, &o, &Gathered::default()).is_empty());
+    assert!(run(EngineKind::Docker, &Observed::default(), &Gathered::default()).is_empty(), "unknown disk use says nothing");
+}
+
+// ───────────── Vulnerabilities ─────────────
+
+fn report(image: &str, id: Option<&str>, critical: usize, high: usize) -> ReportFacts {
+    ReportFacts { image: image.into(), image_id: id.map(str::to_string), scanned_ms: NOW - 2 * 86_400_000, fixable_critical: critical, fixable_high: high, top: vec!["CVE-1 in openssl 3.0.1, fixed in 3.0.8 (critical)".into()] }
+}
+
+#[test]
+fn fixable_vulnerabilities_need_the_scanned_image_to_still_be_here() {
+    let mut api = container("api", "running", "Up 1 hour");
+    api.image = "shop/api:1.2".into();
+    let mut o = with(vec![api]);
+    o.images = Some(vec![image("sha256:1234567890abcdef", Some("shop/api"), Some("1.2"), GB)]);
+    let g = Gathered { reports: vec![report("shop/api:1.2", Some("sha256:1234567890abcdef"), 1, 2)], ..Default::default() };
+    let found = run(EngineKind::Docker, &o, &g);
+    assert_eq!(kinds(&found), [InsightKind::FixableVulnerabilities]);
+    let i = &found[0];
+    assert_eq!((i.severity, i.title.as_str()), (Severity::Problem, "shop/api:1.2 has 3 serious vulnerabilities with fixes available"));
+    assert!(i.detail.contains("2 days ago") && i.detail.contains("Running containers use it: api"), "{}", i.detail);
+    assert_eq!(i.action, Some(Action::Open { href: "/images/shop%2Fapi%3A1.2?tab=security".into(), label: "Review Findings".into() }));
+
+    let rebuilt = Gathered { reports: vec![report("shop/api:1.2", Some("sha256:ffffffffffffffff"), 1, 2)], ..Default::default() };
+    assert!(run(EngineKind::Docker, &o, &rebuilt).is_empty(), "the tag moved to a new build since the scan");
+    let gone = Gathered { reports: vec![report("shop/old:1", None, 1, 0)], ..Default::default() };
+    assert!(run(EngineKind::Docker, &o, &gone).is_empty());
+    o.images = None;
+    assert!(run(EngineKind::Docker, &o, &g).is_empty(), "without the image list there's no telling");
+
+    // Not running and only high findings: worth knowing, not urgent.
+    let idle = Observed { images: Some(vec![image("sha256:1234567890abcdef", Some("shop/api"), Some("1.2"), GB)]), ..Default::default() };
+    let g = Gathered { reports: vec![report("shop/api:1.2", None, 0, 2)], ..Default::default() };
+    assert_eq!(run(EngineKind::Podman, &idle, &g)[0].severity, Severity::Info);
+}
+
+// ───────────── Apps ─────────────
+
+fn finding(severity: &str, title: &str) -> crate::insights::ObservedFinding {
+    crate::insights::ObservedFinding { id: title.into(), kind: "bind".into(), severity: severity.into(), containers: vec!["web".into()], title: title.into(), detail: "The folder doesn't exist.".into(), fix: "Create the folder.".into() }
+}
+
+fn app(name: &str, phase: &str) -> ObservedApp {
+    ObservedApp { name: name.into(), file: Some(format!("C:\\src\\{name}\\compose.yaml")), phase: phase.into(), ..Default::default() }
+}
+
+#[test]
+fn apps_with_failing_checks_or_network_problems_point_to_the_right_tab() {
+    let mut shop = app("shop", "notStarted");
+    shop.checks = vec![finding("warning", "Port 80 needs admin"), finding("problem", "./data is missing"), finding("problem", ".env is missing")];
+    let mut o = Observed { apps: Some(vec![shop]), ..Default::default() };
+    let found = run(EngineKind::Wslc, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::AppChecks]);
+    let i = &found[0];
+    assert_eq!((i.severity, i.title.as_str(), i.recommendation.as_str()), (Severity::Problem, "shop's checks found 2 problems", "Create the folder."));
+    assert!(i.detail.starts_with("./data is missing. The folder doesn't exist.") && i.detail.ends_with("And 1 more problem."), "{}", i.detail);
+    assert_eq!(i.action, Some(Action::Open { href: "/apps/shop?tab=checks".into(), label: "Open Checks".into() }));
+
+    let mut net = app("blog", "up");
+    net.network = vec![finding("problem", "nginx proxies to a port nothing listens on")];
+    o.apps = Some(vec![net]);
+    let found = run(EngineKind::Docker, &o, &Gathered::default());
+    assert_eq!((found[0].severity, found[0].title.as_str()), (Severity::Warning, "blog has 1 network problem"));
+
+    let mut fine = app("fine", "up");
+    fine.checks = vec![finding("warning", "Something minor")];
+    o.apps = Some(vec![fine]);
+    assert!(run(EngineKind::Docker, &o, &Gathered::default()).is_empty(), "warnings alone aren't problems");
+}
+
+// ───────────── Unpinned images ─────────────
+
+#[test]
+fn unpinned_images_are_running_ones_pulled_by_a_moving_tag() {
+    let mut a = container("web", "running", "Up 1 hour");
+    a.image = "nginx:latest".into();
+    let mut b = container("web2", "running", "Up 1 hour");
+    b.image = "nginx:latest".into();
+    let mut bare = container("cache", "running", "Up 1 hour");
+    bare.image = "docker.io/library/redis".into();
+    let found = run(EngineKind::Docker, &with(vec![a, b, bare]), &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::UnpinnedImage, InsightKind::UnpinnedImage]);
+    let nginx = found.iter().find(|i| i.id == "unpinnedImage:nginx:latest").unwrap();
+    assert!(nginx.detail.starts_with("2 running containers use it with the latest tag"));
+    assert!(nginx.recommendation.contains("nginx:1.2"));
+    assert!(found.iter().any(|i| i.detail.contains("no tag, which means latest")));
+
+    for image in ["nginx:1.29", "nginx@sha256:abc", "localhost/myapp:latest", "registry:5000/team/app:2.1", "0123456789abcdef0123"] {
+        assert!(!unpinned_reference(image), "{image}");
+    }
+    let mut built = container("shop-web-1", "running", "Up 1 hour");
+    (built.image, built.compose_project, built.compose_service) = ("shop-web".into(), Some("shop".into()), Some("web".into()));
+    let mut stopped = container("old", "exited", "Exited (0) 1 day ago");
+    stopped.image = "nginx:latest".into();
+    assert!(run(EngineKind::Docker, &with(vec![built, stopped]), &Gathered::default()).is_empty(), "Compose builds and stopped containers aren't flagged");
+}
+
+// ───────────── Port conflicts ─────────────
+
+fn port(host: u16, ip: Option<&str>) -> ObservedPort {
+    ObservedPort { host_ip: ip.map(str::to_string), host_port: Some(host), container_port: 80, protocol: "tcp".into() }
+}
+
+#[test]
+fn a_stopped_app_whose_port_another_container_holds_is_a_conflict() {
+    let mut other = container("proxy", "running", "Up 1 hour");
+    other.ports = vec![port(8080, Some("0.0.0.0"))];
+    let mut shop = app("shop", "stopped");
+    shop.endpoints = vec![ObservedEndpoint { workload: "web".into(), host_ip: None, host_port: 8080, protocol: "tcp".into() }];
+    let mut o = with(vec![other.clone()]);
+    o.apps = Some(vec![shop.clone()]);
+    let found = run(EngineKind::Wslc, &o, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::PortConflict]);
+    assert_eq!(found[0].title, "shop can't publish port 8080: proxy is using it");
+    assert!(found[0].recommendation.contains("8080:8080 becomes 8081:8080"));
+
+    // Its own containers holding the port, a different address, or an app that's up aren't conflicts.
+    let mut own = other.clone();
+    own.compose_project = Some("shop".into());
+    o.containers = vec![own];
+    assert!(run(EngineKind::Wslc, &o, &Gathered::default()).is_empty());
+    let mut elsewhere = other.clone();
+    elsewhere.ports = vec![port(8080, Some("127.0.0.1"))];
+    let mut pinned = shop.clone();
+    pinned.endpoints[0].host_ip = Some("192.168.1.5".into());
+    o.containers = vec![elsewhere];
+    o.apps = Some(vec![pinned]);
+    assert!(run(EngineKind::Wslc, &o, &Gathered::default()).is_empty());
+    shop.phase = "up".into();
+    o.containers = vec![other.clone()];
+    o.apps = Some(vec![shop]);
+    assert!(run(EngineKind::Wslc, &o, &Gathered::default()).is_empty());
+}
+
+#[test]
+fn stopped_containers_show_port_conflicts_only_where_the_engine_lists_their_ports() {
+    let mut running = container("api-new", "running", "Up 1 hour");
+    running.ports = vec![port(5000, None)];
+    // Podman lists a stopped container's ports.
+    let mut stopped = container("api-old", "exited", "Exited (0) 1 hour ago");
+    stopped.ports = vec![port(5000, None)];
+    let found = run(EngineKind::Podman, &with(vec![running.clone(), stopped.clone()]), &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::PortConflict]);
+    assert_eq!(found[0].title, "api-old can't start while api-new holds port 5000");
+    // Docker Engine doesn't, so there's nothing to compare.
+    stopped.ports.clear();
+    assert!(run(EngineKind::Docker, &with(vec![running, stopped]), &Gathered::default()).is_empty());
+}
+
+// ───────────── Plumbing ─────────────
+
+#[test]
+fn only_troubled_or_hot_containers_are_worth_an_inspect() {
+    let o = Observed::default();
+    assert!(!worth_inspecting(&container("a", "running", "Up 1 hour"), &[], &o));
+    assert!(!worth_inspecting(&container("b", "exited", "Exited (0) 1 hour ago"), &[], &o));
+    assert!(worth_inspecting(&container("c", "exited", "Exited (1) 1 hour ago"), &[], &o));
+    assert!(worth_inspecting(&container("d", "restarting", "Restarting (1) 1 second ago"), &[], &o));
+    let mut sick = container("e", "running", "Up");
+    sick.health = Some("unhealthy".into());
+    assert!(worth_inspecting(&sick, &[], &o));
+    let hot = container("f", "running", "Up");
+    let busy = Observed { stats: vec![stats(&hot.id, GB, samples(3_000, &[(150.0, MB); 5]), Vec::new())], ..Default::default() };
+    assert!(worth_inspecting(&hot, &[], &busy));
+    assert!(worth_inspecting(&hot, &exits(&hot.id, &[MIN]), &o));
+}
+
+#[test]
+fn most_serious_first_with_stable_ids() {
+    let mut o = with(vec![container("worker", "exited", "Exited (1) 1 minute ago"), container("old", "exited", "Exited (1) 3 weeks ago")]);
+    let mut latest = container("web", "running", "Up");
+    latest.image = "nginx".into();
+    o.containers.push(latest);
+    let found = run(EngineKind::Docker, &o, &Gathered::default());
+    assert_eq!(found.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["crashed:worker", "crashed:old", "unpinnedImage:nginx"]);
+    assert_eq!(found, run(EngineKind::Docker, &o, &Gathered::default()), "the same facts give the same insights");
+    assert!(same_id("abcdef123456", "abcdef1234567890"));
+    assert!(!same_id("abc", "abcdef"));
+    assert_eq!(status_exit_code("Restarting (3) 2 seconds ago"), Some(3));
+    assert_eq!(bytes(1536 * MB), "1.5 GB");
+}

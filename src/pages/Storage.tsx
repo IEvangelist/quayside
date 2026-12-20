@@ -7,6 +7,7 @@ import { formatBytes, formatCount, pluralize } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
+import { useAssist } from "../components/ai/Assist";
 
 const meta: Record<UsageKind, { label: string; noun: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
@@ -70,6 +71,7 @@ function PruneButton({ kind, disabled }: { kind: UsageKind; disabled: boolean })
 export function StoragePage() {
   const usage = useDiskUsage();
   const { activeInfo } = useEngine();
+  const free = useAssist({ label: "Free Up Space", subject: activeInfo?.displayName ?? "this engine", enabled: !!activeInfo, input: () => ({ assist: "space", engine: activeInfo!.kind }) });
   const categories = usage.data?.categories ?? [];
   const known = categories.filter((c) => c.sizeBytes != null);
   const total = known.reduce((sum, c) => sum + (c.sizeBytes ?? 0), 0);
@@ -93,11 +95,13 @@ export function StoragePage() {
           )}
         </div>
         <div className="header-actions">
+          {free.button}
           <Button variant="quiet" icon={RefreshCw} isPending={usage.isRefetching} onPress={() => void usage.refetch()}>
             Refresh
           </Button>
         </div>
       </header>
+      {free.panel}
 
       {usage.isPending ? (
         <SkeletonRows rows={4} label="Measuring disk usage" />

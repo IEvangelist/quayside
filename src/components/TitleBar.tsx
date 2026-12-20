@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { ArrowLeft, ArrowRight, Bug, Monitor, Moon, Search, Sun, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bug, Monitor, Moon, Search, Sparkles, Sun, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { flushSync } from "react-dom";
@@ -9,6 +9,8 @@ import { Button as AriaButton, Tooltip, TooltipTrigger } from "react-aria-compon
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePreferences, useReducedMotion, type Theme } from "../lib/preferences";
 import { useEngine } from "../lib/engine";
+import { useAiOn } from "../lib/ai";
+import { toggleAsk, useAsk } from "../lib/ask";
 import { bindListener } from "../lib/listen";
 import { useUi } from "../lib/ui";
 import { BrandMark, GitHubMark } from "./art";
@@ -169,6 +171,35 @@ function CaptionButtons() {
   );
 }
 
+/**
+ * Ask Quayside, beside search: opens or closes the dock. While AI is off it leads to the AI page
+ * to set it up instead. Only with an engine, since the dock works on the active one.
+ */
+function AskButton() {
+  const { active } = useEngine();
+  const aiOn = useAiOn();
+  const { open } = useAsk();
+  const navigate = useNavigate();
+  if (!active) return null;
+  const label = aiOn ? "Ask Quayside" : "Set up AI to ask Quayside";
+  return (
+    <TooltipTrigger delay={500}>
+      <AriaButton
+        className="btn btn-icon btn-quiet titlebar-ask"
+        aria-label={label}
+        aria-expanded={aiOn ? open : undefined}
+        aria-keyshortcuts="Control+J"
+        onPress={() => (aiOn ? toggleAsk() : navigate("/ai"))}
+      >
+        <Sparkles size={16} aria-hidden="true" />
+      </AriaButton>
+      <Tooltip className="tooltip" offset={6}>
+        {aiOn ? "Ask Quayside (Ctrl+J)" : label}
+      </Tooltip>
+    </TooltipTrigger>
+  );
+}
+
 /** Just enough window to move, minimize and close Quayside when the rest of it can't render. */
 export function BareTitleBar() {
   return (
@@ -215,6 +246,7 @@ export function TitleBar() {
             <Kbd keys={["Ctrl", "K"]} />
           </span>
         </AriaButton>
+        <AskButton />
       </div>
       <div className="titlebar-end">
         <div className="titlebar-tools">

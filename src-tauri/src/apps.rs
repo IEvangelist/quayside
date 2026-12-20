@@ -424,6 +424,19 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
     Ok(ordered.iter().filter(|s| fresh.contains(s.name.as_str())).map(|s| s.name.clone()).collect())
 }
 
+/// Rebuilds one service's image (or pulls it again, when it has no build section) and recreates
+/// its container, leaving the rest of the app as it is.
+pub async fn rebuild_service(backend: &Backend, project: &Project, service: &str, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let s = project.services.iter().find(|s| s.name == service).ok_or_else(|| EngineError::InvalidInput(format!("{} has no service named {service}.", project.name)))?;
+    if s.build.is_some() {
+        build_service(backend, project, s, token, log).await?;
+    } else {
+        pull_service(backend, project, s, token, log).await?;
+    }
+    check(token)?;
+    recreate(backend, project, &[service.to_string()], token, log).await.map(drop)
+}
+
 /// Stops and removes the app's containers and networks; volumes too when asked.
 pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remove_volumes: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let all = backend.containers().await?;

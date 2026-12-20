@@ -90,10 +90,10 @@ export function ChecksPanel({ name, file }: { name: string; file: string | null 
   );
 }
 
-/** Suggest a Fix on a finding: a proposed compose change, shown as a diff to apply after confirming. */
+/** Fix with AI on a finding: the assistant changes the compose file once the diff is approved, then checks again. */
 function SuggestFix({ file, finding }: { file: string; finding: NetFinding }) {
   const engine = useActiveKind();
-  const fix = useAssist({ label: "Suggest a Fix", subject: finding.title, input: () => ({ assist: "fix", engine, file, finding }) });
+  const fix = useAssist({ label: "Fix with AI", subject: finding.title, input: () => ({ assist: "fix", engine, file, finding }) });
   if (!fix.button) return null;
   return (
     <>

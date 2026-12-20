@@ -1,0 +1,185 @@
+import type { EngineErrorPayload } from "./api";
+import type { AgentPrompt, AgentStep, AssistAnswer, AssistEvent, AssistPreview } from "./ai";
+import { pluralize } from "./format";
+
+/**
+ * The assist panel's state: one conversation with the assistant, turn by turn. Each turn has a
+ * timeline of what it did (tool calls and what it said between them), the approval cards waiting
+ * on the user, and the answer as it streams. Pure, so the panel's phases can be tested.
+ */
+
+export type TimelineItem = { kind: "step"; step: AgentStep } | { kind: "note"; text: string } | { kind: "limit"; text: string };
+
+export interface Approval {
+  /** The tool call asking. */
+  step: number;
+  prompt: AgentPrompt;
+  /** Approve or Deny was pressed; waiting for Quayside to take it. */
+  deciding: boolean;
+}
+
+export type TurnState = "answering" | "done" | "stopped" | "error";
+
+export interface Turn {
+  /** The follow-up asked; null for the first turn, which starts from Quayside's facts. */
+  question: string | null;
+  /** The job Stop and the approval cards answer to. */
+  jobId: string;
+  state: TurnState;
+  /** What's happening before the answer starts. */
+  status: string;
+  timeline: TimelineItem[];
+  approvals: Approval[];
+  /** The answer so far, then the answer. */
+  text: string;
+  answer: AssistAnswer | null;
+  error: EngineErrorPayload | null;
+}
+
+export type AssistSession =
+  | { phase: "preparing" }
+  | { phase: "preview"; preview: AssistPreview }
+  | { phase: "failed"; error: EngineErrorPayload }
+  | { phase: "talking"; preview: AssistPreview; conversation: string | null; turns: Turn[] };
+
+export type AssistAction =
+  | { type: "prepare" }
+  | { type: "prepared"; preview: AssistPreview; jobId: string }
+  | { type: "prepareFailed"; error: EngineErrorPayload }
+  /** Send from the preview. */
+  | { type: "send"; jobId: string }
+  | { type: "event"; event: AssistEvent }
+  | { type: "deciding"; promptId: number }
+  | { type: "answered"; answer: AssistAnswer }
+  | { type: "failed"; error: EngineErrorPayload }
+  | { type: "followUp"; question: string; jobId: string };
+
+export const initialSession: AssistSession = { phase: "preparing" };
+
+function turn(jobId: string, question: string | null): Turn {
+  return { question, jobId, state: "answering", status: question ? "Asking…" : "Sending…", timeline: [], approvals: [], text: "", answer: null, error: null };
+}
+
+function talking(preview: AssistPreview, jobId: string): AssistSession {
+  return { phase: "talking", preview, conversation: null, turns: [turn(jobId, null)] };
+}
+
+/** Applies a change to the turn that's running (the last one). */
+function onLast(session: AssistSession, change: (t: Turn) => Turn): AssistSession {
+  if (session.phase !== "talking" || session.turns.length === 0) return session;
+  const turns = session.turns.slice();
+  turns[turns.length - 1] = change(turns[turns.length - 1]);
+  return { ...session, turns };
+}
+
+function applyEvent(t: Turn, event: AssistEvent): Turn {
+  switch (event.kind) {
+    case "status":
+      return { ...t, status: event.text };
+    case "delta":
+      return { ...t, text: t.text + event.text };
+    case "note":
+      // What streamed so far was the model thinking aloud before using a tool.
+      return { ...t, text: "", timeline: event.text.trim() ? [...t.timeline, { kind: "note", text: event.text.trim() }] : t.timeline };
+    case "step": {
+      const at = t.timeline.findIndex((i) => i.kind === "step" && i.step.id === event.step.id);
+      if (at < 0) return { ...t, timeline: [...t.timeline, { kind: "step", step: event.step }] };
+      const timeline = t.timeline.slice();
+      timeline[at] = { kind: "step", step: event.step };
+      return { ...t, timeline };
+    }
+    case "approval":
+      if (t.approvals.some((a) => a.prompt.id === event.prompt.id)) return t;
+      return { ...t, approvals: [...t.approvals, { step: event.step, prompt: event.prompt, deciding: false }] };
+    case "approvalClosed":
+      return { ...t, approvals: t.approvals.filter((a) => a.prompt.id !== event.promptId) };
+    case "limit":
+      return { ...t, timeline: [...t.timeline, { kind: "limit", text: event.text }] };
+  }
+}
+
+export function assistReducer(session: AssistSession, action: AssistAction): AssistSession {
+  switch (action.type) {
+    case "prepare":
+      return initialSession;
+    case "prepared":
+      return action.preview.confirm ? { phase: "preview", preview: action.preview } : talking(action.preview, action.jobId);
+    case "prepareFailed":
+      return { phase: "failed", error: action.error };
+    case "send":
+      return session.phase === "preview" ? talking(session.preview, action.jobId) : session;
+    case "event":
+      return onLast(session, (t) => (t.state === "answering" ? applyEvent(t, action.event) : t));
+    case "deciding":
+      return onLast(session, (t) => ({ ...t, approvals: t.approvals.map((a) => (a.prompt.id === action.promptId ? { ...a, deciding: true } : a)) }));
+    case "answered": {
+      const next = onLast(session, (t) => ({ ...t, state: "done", text: action.answer.text, answer: action.answer, approvals: [] }));
+      return next.phase === "talking" ? { ...next, conversation: action.answer.conversation ?? next.conversation } : next;
+    }
+    case "failed":
+      return onLast(session, (t) => ({ ...t, state: action.error.code === "cancelled" ? "stopped" : "error", error: action.error.code === "cancelled" ? null : action.error, approvals: [] }));
+    case "followUp":
+      if (session.phase !== "talking" || !session.conversation || session.turns.some((t) => t.state === "answering")) return session;
+      return { ...session, turns: [...session.turns, turn(action.jobId, action.question)] };
+  }
+}
+
+/** The turn that's running or ran last. */
+export function lastTurn(session: AssistSession): Turn | null {
+  return session.phase === "talking" ? (session.turns[session.turns.length - 1] ?? null) : null;
+}
+
+/** Whether a follow-up can be asked now: the conversation is open and nothing is running. */
+export function canFollowUp(session: AssistSession): boolean {
+  return session.phase === "talking" && !!session.conversation && session.turns.every((t) => t.state !== "answering");
+}
+
+/** What was sent, in a sentence: the facts, what the tools read, the follow-ups, and what was hidden. */
+export function sentSummary(preview: AssistPreview, turns: Turn[]): string {
+  const results = turns.reduce((n, t) => n + t.timeline.filter((i) => i.kind === "step" && i.step.status !== "running").length, 0);
+  const questions = turns.filter((t) => t.question).length;
+  const hidden = preview.redactions + turns.reduce((n, t) => n + (t.answer?.hidden ?? 0), 0);
+  const parts = ["Quayside's instructions and the facts below"];
+  if (results) parts.push(pluralize(results, "tool result"));
+  if (questions) parts.push(pluralize(questions, "follow-up question"));
+  const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  const secrets = hidden > 0 ? `${pluralize(hidden, "value")} that looked secret ${hidden === 1 ? "was" : "were"} hidden first.` : "Nothing in it looked secret.";
+  return `Sent to ${preview.provider}: ${what}. ${secrets}`;
+}
+
+/** The conversation as one answer, for Recent sessions: the first answer, then each follow-up. */
+export function transcript(turns: Turn[]): string {
+  return turns
+    .filter((t) => t.state === "done" && t.text.trim())
+    .map((t) => (t.question ? `**${t.question.replace(/\s+/g, " ").trim()}**\n\n${t.text.trim()}` : t.text.trim()))
+    .join("\n\n---\n\n");
+}
+
+/**
+ * Which answers still belong to a panel. An answer that lands after the panel closed, or after Ask
+ * Again started over, isn't shown; its conversation is ended instead, so nothing is left open on
+ * the runtime that no panel can follow up or end.
+ */
+export function answerOwner(end: (conversation: string) => void) {
+  let generation = 0;
+  let open = true;
+  return {
+    /** The token a run carries; follow-ups in the same conversation share it. */
+    current: () => generation,
+    /** Ask Again: answers already on their way no longer belong. */
+    restart: () => void generation++,
+    /** The panel opened (again, under React's development double mount). */
+    open: () => void (open = true),
+    /** The panel closed. */
+    close: () => {
+      open = false;
+      generation++;
+    },
+    /** Whether an answer for `token` still belongs here; if not, its conversation is ended. */
+    accept: (token: number, conversation: string | null | undefined): boolean => {
+      if (open && token === generation) return true;
+      if (conversation) end(conversation);
+      return false;
+    },
+  };
+}

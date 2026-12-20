@@ -72,6 +72,33 @@ pub fn users_of(inspect: &str, volume: &str) -> Vec<VolumeUser> {
         .collect()
 }
 
+/// Every volume some container mounts, with those containers' names, from one `inspect` of every container.
+pub fn mounts_by_volume(inspect: &str) -> std::collections::HashMap<String, Vec<String>> {
+    let value: Value = serde_json::from_str(inspect.trim()).unwrap_or_default();
+    let items = match value {
+        Value::Array(items) => items,
+        other => vec![other],
+    };
+    let mut out: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    for c in &items {
+        let name = c.get("Name").and_then(Value::as_str).unwrap_or_default().trim_start_matches('/').to_string();
+        if is_helper(&name) {
+            continue;
+        }
+        for m in c.get("Mounts").and_then(Value::as_array).into_iter().flatten() {
+            if m.get("Type").and_then(Value::as_str) == Some("volume")
+                && let Some(volume) = m.get("Name").and_then(Value::as_str)
+            {
+                let users = out.entry(volume.to_string()).or_default();
+                if !users.contains(&name) {
+                    users.push(name.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
 /// `du -sk` output, `1234\t/volume`, in bytes.
 fn parse_du(out: &str) -> Option<u64> {
     out.lines().rev().find_map(|l| l.split_whitespace().next()?.parse::<u64>().ok()).map(|k| k * 1024)
@@ -203,9 +230,19 @@ impl Backend {
 
     pub async fn volume_users(&self, volume: &str) -> EngineResult<Vec<VolumeUser>> {
         let volume = operand(volume, "volume")?;
+        Ok(self.inspect_all_containers().await?.map(|out| users_of(&out, &volume)).unwrap_or_default())
+    }
+
+    /// Which containers mount each volume, from one `inspect` of every container.
+    pub async fn volumes_in_use(&self) -> EngineResult<std::collections::HashMap<String, Vec<String>>> {
+        Ok(self.inspect_all_containers().await?.map(|out| mounts_by_volume(&out)).unwrap_or_default())
+    }
+
+    /// `inspect` of every container at once, or `None` when there are none.
+    async fn inspect_all_containers(&self) -> EngineResult<Option<String>> {
         let ids: Vec<String> = self.containers().await?.into_iter().map(|c| c.id).collect();
         if ids.is_empty() {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let mut args: Vec<String> = if self.kind == super::model::EngineKind::Podman {
             vec!["container".into(), "inspect".into()]
@@ -213,7 +250,7 @@ impl Backend {
             vec!["inspect".into(), "--type".into(), "container".into()]
         };
         args.extend(ids);
-        Ok(users_of(&self.run(args, QUERY_TIMEOUT).await?, &volume))
+        Ok(Some(self.run(args, QUERY_TIMEOUT).await?))
     }
 
     /// Full argument list for an export, import or clone job. Clone expects the target to exist.

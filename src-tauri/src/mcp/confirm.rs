@@ -45,6 +45,9 @@ pub struct Prompt {
     pub engine: EngineKind,
     /// Unix milliseconds after which the prompt counts as denied.
     pub expires_ms: u64,
+    /// For a file edit, the change exactly as it will be written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diff: Option<Vec<crate::ai::fix::DiffLine>>,
 }
 
 /// The answer that applies: "Allow for this session" on a destructive action allows it once.
@@ -127,6 +130,14 @@ impl Book {
         ids
     }
 
+    /// Removes every prompt (the conversation asking them ended), returning their ids.
+    pub fn withdraw_all(&self) -> Vec<u64> {
+        let mut pending = self.pending.lock_safe();
+        let ids: Vec<u64> = pending.keys().copied().collect();
+        pending.clear();
+        ids
+    }
+
     /// Prompts still open, oldest first, so a reloaded window can show them again.
     pub fn open_prompts(&self, now_ms: u64) -> Vec<Prompt> {
         self.pending.lock_safe().values().filter(|e| e.prompt.expires_ms >= now_ms).map(|e| e.prompt.clone()).collect()
@@ -147,6 +158,7 @@ mod tests {
             destructive,
             engine: EngineKind::Wslc,
             expires_ms: 0,
+            diff: None,
         }
     }
 

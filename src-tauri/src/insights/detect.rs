@@ -1,0 +1,859 @@
+//! The detectors: pure functions over what Quayside already has. Each one only speaks when the data
+//! in front of it supports what it says; a list it wasn't given is unknown, not empty.
+
+use std::collections::{BTreeMap, HashSet};
+
+use super::{
+    Action, ExitEvent, Gathered, Insight, InsightKind, Inspected, Observed, ObservedContainer, ObservedFinding, ObservedImage, ObservedStats,
+    PruneTargetName, Sample, Severity, Subject, SubjectKind,
+};
+use crate::engine::model::EngineKind;
+
+/// Exits this close together, this many times, are a loop.
+pub const LOOP_WINDOW_MS: u64 = 10 * 60_000;
+pub const LOOP_EXITS: usize = 3;
+/// An out-of-memory kill the event stream saw stays news this long.
+pub const OOM_WINDOW_MS: u64 = 60 * 60_000;
+/// A crash older than this is history: still listed, as information.
+pub const RECENT_CRASH_MS: u64 = 24 * 3_600_000;
+
+const MB: u64 = 1 << 20;
+const GB: u64 = 1 << 30;
+
+// ───────────── Small helpers ─────────────
+
+/// IDs match when one is a prefix of the other (lists may shorten them), at 12 characters or more.
+pub fn same_id(a: &str, b: &str) -> bool {
+    let (a, b) = (a.trim_start_matches("sha256:"), b.trim_start_matches("sha256:"));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    a == b || (a.len().min(b.len()) >= 12 && (a.starts_with(b) || b.starts_with(a)))
+}
+
+pub fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out: String = text.chars().take(max).collect();
+    out.push('…');
+    out
+}
+
+pub fn bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = n as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    match unit {
+        0 => format!("{n} B"),
+        _ if value < 10.0 => format!("{value:.1} {}", UNITS[unit]),
+        _ => format!("{value:.0} {}", UNITS[unit]),
+    }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+fn minutes(ms: u64) -> String {
+    let m = (ms as f64 / 60_000.0).round() as u64;
+    if m >= 120 { plural((m as f64 / 60.0).round() as usize, "hour", "hours") } else { plural(m.max(1) as usize, "minute", "minutes") }
+}
+
+fn names(list: &[&str], max: usize) -> String {
+    let shown: Vec<&str> = list.iter().take(max).copied().collect();
+    match list.len().saturating_sub(max) {
+        0 => shown.join(", "),
+        more => format!("{} and {more} more", shown.join(", ")),
+    }
+}
+
+/// Percent-encodes a path segment the way `encodeURIComponent` does.
+fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The exit code in a list status: "Exited (137) 2 minutes ago", "Restarting (1) 5 seconds ago".
+pub fn status_exit_code(status: &str) -> Option<i64> {
+    let lower = status.trim().to_ascii_lowercase();
+    if !(lower.starts_with("exited") || lower.starts_with("restarting")) {
+        return None;
+    }
+    let open = status.find('(')?;
+    let close = status[open..].find(')')? + open;
+    status[open + 1..close].trim().parse().ok()
+}
+
+/// Whether a list status says it happened within the last day.
+fn status_is_recent(status: &str) -> bool {
+    let s = status.to_ascii_lowercase();
+    ["second", "minute", "hour"].iter().any(|w| s.contains(w))
+}
+
+pub fn exit_meaning(code: i64) -> &'static str {
+    match code {
+        1 => "an error in the application itself",
+        2 => "a misused shell command or bad arguments",
+        125 => "the engine couldn't run the container",
+        126 => "a command that can't run (permissions or file format)",
+        127 => "a command that isn't in the image",
+        134 => "the program aborted itself (SIGABRT)",
+        137 => "a forced kill (SIGKILL): out of memory, or a stop that timed out",
+        139 => "a segmentation fault",
+        255 => "an error the program reported as -1",
+        _ => "an error",
+    }
+}
+
+fn insight(kind: InsightKind, key: &str, severity: Severity, subject: Subject, title: String, detail: String, recommendation: &str) -> Insight {
+    let id = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    Insight {
+        id: if key.is_empty() { id } else { format!("{id}:{key}") },
+        kind,
+        severity,
+        subject,
+        title,
+        detail,
+        recommendation: recommendation.to_string(),
+        evidence: Vec::new(),
+        action: None,
+    }
+}
+
+fn container_subject(c: &ObservedContainer) -> Subject {
+    Subject { kind: SubjectKind::Container, id: c.id.clone(), name: c.name.clone() }
+}
+
+fn engine_subject(engine: EngineKind) -> Subject {
+    Subject { kind: SubjectKind::Engine, id: String::new(), name: engine.display_name().to_string() }
+}
+
+fn open(href: String, label: &str) -> Option<Action> {
+    Some(Action::Open { href, label: label.to_string() })
+}
+
+fn logs_of(c: &ObservedContainer) -> Option<Action> {
+    open(format!("/containers/{}?tab=logs", encode(&c.id)), "View Logs")
+}
+
+fn inspected_of<'a>(g: &'a Gathered, id: &str) -> Option<&'a Inspected> {
+    g.inspected.get(id).or_else(|| g.inspected.iter().find(|(k, _)| same_id(k, id)).map(|(_, v)| v))
+}
+
+fn stats_of<'a>(o: &'a Observed, id: &str) -> Option<&'a ObservedStats> {
+    o.stats.iter().find(|s| same_id(&s.id, id))
+}
+
+/// Samples within `window` of the newest, oldest first.
+fn window(samples: &[Sample], window: u64) -> Vec<Sample> {
+    let mut all: Vec<Sample> = samples.to_vec();
+    all.sort_by_key(|s| s.t);
+    let Some(last) = all.last().map(|s| s.t) else { return all };
+    all.into_iter().filter(|s| last.saturating_sub(s.t) <= window).collect()
+}
+
+/// Whether a container is worth an `inspect`: already in trouble, or hot enough that its limits matter.
+pub fn worth_inspecting(c: &ObservedContainer, exits: &[ExitEvent], o: &Observed) -> bool {
+    let troubled = match c.state.as_str() {
+        "restarting" | "dead" => true,
+        "exited" => status_exit_code(&c.status).is_none_or(|code| code != 0),
+        _ => false,
+    };
+    let hot = stats_of(o, &c.id).is_some_and(|s| {
+        let recent = window(&s.recent, 60_000);
+        let near = s.memory_limit > 0 && recent.last().is_some_and(|x| x.memory as f64 >= s.memory_limit as f64 * 0.85);
+        let busy = !recent.is_empty() && recent.iter().map(|x| x.cpu).sum::<f64>() / recent.len() as f64 >= 90.0;
+        near || busy
+    });
+    troubled || c.health.as_deref() == Some("unhealthy") || hot || exits.iter().any(|e| same_id(&e.id, &c.id))
+}
+
+// ───────────── Containers: loops, crashes, memory kills, health ─────────────
+
+fn containers(o: &Observed, g: &Gathered, now: u64, out: &mut Vec<Insight>) {
+    for c in &o.containers {
+        let info = inspected_of(g, &c.id);
+        let exits: Vec<&ExitEvent> = g.exits.iter().filter(|e| same_id(&e.id, &c.id)).collect();
+        let recent = exits.iter().filter(|e| !e.oom && now.saturating_sub(e.at_ms) <= LOOP_WINDOW_MS).count();
+        let oom = info.is_some_and(|i| i.oom_killed) || exits.iter().any(|e| e.oom && now.saturating_sub(e.at_ms) <= OOM_WINDOW_MS);
+        let restarting = c.state == "restarting";
+        let count = info.and_then(|i| i.restart_count);
+        let started_recently = info.and_then(|i| i.started_ms).is_some_and(|s| now.saturating_sub(s) <= LOOP_WINDOW_MS);
+        let code = status_exit_code(&c.status).or_else(|| info.and_then(|i| i.exit_code).filter(|_| c.state != "running"));
+
+        let looping = recent >= LOOP_EXITS || (count.unwrap_or(0) >= 3 && (restarting || started_recently)) || (restarting && info.is_none_or(|i| i.restart_count.is_none()));
+        if looping {
+            out.push(restart_loop(c, info, recent, code, oom));
+        } else if oom {
+            out.push(oom_killed(c, info, stats_of(o, &c.id)));
+        } else if let Some(crash) = crashed(c, info, code, now) {
+            out.push(crash);
+        }
+        if c.health.as_deref() == Some("unhealthy") {
+            out.push(unhealthy(c, info));
+        }
+    }
+}
+
+fn restart_loop(c: &ObservedContainer, info: Option<&Inspected>, recent: usize, code: Option<i64>, oom: bool) -> Insight {
+    let mut said = Vec::new();
+    if recent > 0 {
+        said.push(format!("It has exited {} in the last 10 minutes", plural(recent, "time", "times")));
+    } else if let Some(n) = info.and_then(|i| i.restart_count) {
+        said.push(format!("The engine has restarted it {}", plural(n.max(0) as usize, "time", "times")));
+    } else {
+        said.push("It's restarting again".to_string());
+    }
+    if let Some(code) = code {
+        said.push(format!("last with exit code {code} ({})", exit_meaning(code)));
+    }
+    let detail = format!("{} exits soon after it starts, and its restart policy brings it straight back. {}.", c.name, said.join(", "));
+    let recommendation = if oom {
+        "It runs out of memory each time. Raise its memory limit or find what's using the memory, then restart it."
+    } else {
+        "Read its last log lines for the error it exits with and fix that. If it's meant to run once and stop, set its restart policy to no or on-failure."
+    };
+    let mut i = insight(InsightKind::RestartLoop, &c.name, Severity::Problem, container_subject(c), format!("{} keeps restarting", c.name), detail, recommendation);
+    if recent > 0 {
+        i.evidence.push(format!("Exited {} in the last 10 minutes", plural(recent, "time", "times")));
+    }
+    if let Some(n) = info.and_then(|i| i.restart_count) {
+        i.evidence.push(format!("Restarts so far: {n}"));
+    }
+    if let Some(p) = info.and_then(|i| i.restart_policy.as_deref()) {
+        i.evidence.push(format!("Restart policy: {p}"));
+    }
+    if let Some(code) = code {
+        i.evidence.push(format!("Last exit code: {code} ({})", exit_meaning(code)));
+    }
+    if oom {
+        i.evidence.push("Killed for running out of memory".into());
+    }
+    if let Some(e) = info.and_then(|i| i.error.as_deref()) {
+        i.evidence.push(format!("Engine error: {}", clip(e, 200)));
+    }
+    i.evidence.push(format!("Image: {}", c.image));
+    i.action = logs_of(c);
+    i
+}
+
+fn oom_killed(c: &ObservedContainer, info: Option<&Inspected>, stats: Option<&ObservedStats>) -> Insight {
+    let limit = info.and_then(|i| i.memory_limit);
+    let (detail, recommendation) = match limit {
+        Some(l) => (
+            format!("The engine killed {} because it used all the memory it's allowed: its limit is {}.", c.name, bytes(l)),
+            "Raise its memory limit, or find what in the app grows without bound (a cache, a leak, a large file read into memory).",
+        ),
+        None => (
+            format!("The engine killed {} for running out of memory. It has no memory limit of its own, so it used all the memory the engine has.", c.name),
+            "Set a memory limit on it so one leak can't starve every container, and find what in the app grows without bound. Give the engine more memory on the Resources page if the app really needs it.",
+        ),
+    };
+    let mut i = insight(InsightKind::OomKilled, &c.name, Severity::Problem, container_subject(c), format!("{} ran out of memory", c.name), detail, recommendation);
+    i.evidence.push("Out-of-memory kill: yes".into());
+    match limit {
+        Some(l) => i.evidence.push(format!("Memory limit: {}", bytes(l))),
+        None => i.evidence.push("Memory limit: none set".into()),
+    }
+    if let Some(s) = stats.filter(|s| s.memory_limit > 0) {
+        i.evidence.push(format!("Memory it can use, per stats: {}", bytes(s.memory_limit)));
+    }
+    i.evidence.push(format!("State: {} ({})", c.state, c.status));
+    i.evidence.push(format!("Image: {}", c.image));
+    i.action = open(format!("/containers/{}", encode(&c.id)), "Open Container");
+    i
+}
+
+fn crashed(c: &ObservedContainer, info: Option<&Inspected>, code: Option<i64>, now: u64) -> Option<Insight> {
+    let dead = c.state == "dead";
+    if !dead && c.state != "exited" {
+        return None;
+    }
+    // 130 and 143 are Ctrl+C and SIGTERM: a stop someone asked for. Unknown codes aren't claimed.
+    if !dead && code.is_none_or(|x| matches!(x, 0 | 130 | 143)) {
+        return None;
+    }
+    let recent = match info.and_then(|i| i.finished_ms) {
+        Some(f) => now.saturating_sub(f) <= RECENT_CRASH_MS,
+        None => status_is_recent(&c.status),
+    };
+    let title = match code {
+        Some(x) if !dead => format!("{} stopped with exit code {x}", c.name),
+        _ => format!("{} is dead", c.name),
+    };
+    let detail = match code {
+        Some(x) => format!("Exit code {x} usually means {}. Its status: {}.", exit_meaning(x), c.status.trim()),
+        None => format!("The engine couldn't stop or remove it cleanly. Its status: {}.", c.status.trim()),
+    };
+    let base = match code {
+        Some(126 | 127) => "Check its command and entrypoint: the program it runs isn't in the image, or can't be run.",
+        Some(137) => "If nobody stopped it, it was probably killed for memory: give it more, then start it again.",
+        Some(139) => "The program crashed. Check its last log lines, and try the image's previous version.",
+        Some(125) => "Read the engine error below and fix the container's settings.",
+        _ => "Read its last log lines for the error, fix it, then start it again.",
+    };
+    let recommendation = if recent { base.to_string() } else { format!("{base} If you don't need it any more, remove it.") };
+    let severity = if recent { Severity::Problem } else { Severity::Info };
+    let mut i = insight(InsightKind::Crashed, &c.name, severity, container_subject(c), title, detail, &recommendation);
+    if let Some(x) = code {
+        i.evidence.push(format!("Exit code: {x} ({})", exit_meaning(x)));
+    }
+    i.evidence.push(format!("Status: {}", c.status.trim()));
+    if let Some(e) = info.and_then(|i| i.error.as_deref()) {
+        i.evidence.push(format!("Engine error: {}", clip(e, 200)));
+    }
+    i.evidence.push(format!("Image: {}", c.image));
+    i.action = logs_of(c);
+    Some(i)
+}
+
+fn unhealthy(c: &ObservedContainer, info: Option<&Inspected>) -> Insight {
+    let mut detail = match info.and_then(|i| i.failing_streak).filter(|n| *n > 0) {
+        Some(n) => format!("Its health check has failed {} in a row.", plural(n as usize, "time", "times")),
+        None => "The engine marks it unhealthy: its health check keeps failing.".to_string(),
+    };
+    if let Some(last) = info.and_then(|i| i.last_check.as_deref()) {
+        detail.push_str(&format!(" The latest check returned {last}."));
+    }
+    let mut i = insight(
+        InsightKind::Unhealthy,
+        &c.name,
+        Severity::Problem,
+        container_subject(c),
+        format!("{} is failing its health check", c.name),
+        detail,
+        "Check its logs to see whether the app is really down. If the app works, fix the check: it may need a tool the image doesn't have (curl, wget), or more time to start.",
+    );
+    if let Some(cmd) = info.and_then(|i| i.healthcheck.as_deref()) {
+        i.evidence.push(format!("Health check: {}", clip(cmd, 200)));
+    }
+    if let Some(n) = info.and_then(|i| i.failing_streak) {
+        i.evidence.push(format!("Failed checks in a row: {n}"));
+    }
+    if let Some(last) = info.and_then(|i| i.last_check.as_deref()) {
+        i.evidence.push(format!("Latest check: {last}"));
+    }
+    i.evidence.push(format!("Status: {}", c.status.trim()));
+    i.action = Some(Action::Restart { id: c.id.clone(), name: c.name.clone() });
+    i
+}
+
+// ───────────── Live usage: memory and CPU ─────────────
+
+fn usage(o: &Observed, g: &Gathered, out: &mut Vec<Insight>) {
+    for s in &o.stats {
+        let Some(c) = o.containers.iter().find(|c| same_id(&c.id, &s.id) && c.state == "running") else { continue };
+        let info = inspected_of(g, &c.id);
+        let stats_tab = format!("/containers/{}?tab=stats", encode(&c.id));
+        if let Some(mut i) = memory_near(c, s, info).or_else(|| memory_growing(c, s)) {
+            i.action = open(stats_tab.clone(), "Open Stats");
+            out.push(i);
+        }
+        if let Some(mut i) = cpu_pegged(c, s, info, o.cpus) {
+            i.action = open(stats_tab, "Open Stats");
+            out.push(i);
+        }
+    }
+}
+
+fn limit_words(info: Option<&Inspected>, limit: u64) -> String {
+    match info {
+        Some(i) if i.memory_limit.is_some() => format!("its {} limit", bytes(limit)),
+        Some(_) => format!("the {} the engine has (it has no limit of its own)", bytes(limit)),
+        None => format!("the {} it can use", bytes(limit)),
+    }
+}
+
+fn memory_near(c: &ObservedContainer, s: &ObservedStats, info: Option<&Inspected>) -> Option<Insight> {
+    let limit = s.memory_limit;
+    let recent = window(&s.recent, 60_000);
+    let span = recent.last()?.t.saturating_sub(recent.first()?.t);
+    if limit == 0 || recent.len() < 3 || span < 20_000 || recent.iter().any(|x| (x.memory as f64) < limit as f64 * 0.9) {
+        return None;
+    }
+    let last = recent.last()?.memory;
+    let pct = last as f64 * 100.0 / limit as f64;
+    let severity = if pct >= 97.0 { Severity::Problem } else { Severity::Warning };
+    let mut i = insight(
+        InsightKind::MemoryNearLimit,
+        &c.name,
+        severity,
+        container_subject(c),
+        format!("{} is close to its memory limit", c.name),
+        format!("It has stayed above 90% of {} for the last {} seconds, and uses {} ({pct:.0}%) now.", limit_words(info, limit), span / 1000, bytes(last)),
+        "Raise its memory limit before the engine kills it for running out, or find what keeps growing in the app.",
+    );
+    i.evidence.push(format!("Memory now: {} of {} ({pct:.0}%)", bytes(last), bytes(limit)));
+    i.evidence.push(format!("Above 90% in all {} samples over {} seconds", recent.len(), span / 1000));
+    if let Some(l) = info.and_then(|i| i.memory_limit) {
+        i.evidence.push(format!("Memory limit set on the container: {}", bytes(l)));
+    }
+    Some(i)
+}
+
+fn memory_growing(c: &ObservedContainer, s: &ObservedStats) -> Option<Insight> {
+    let trend = window(&s.trend, 60 * 60_000);
+    let (first, last) = (trend.first()?, trend.last()?);
+    let span = last.t.saturating_sub(first.t);
+    if trend.len() < 6 || span < 10 * 60_000 {
+        return None;
+    }
+    let growth = last.memory.saturating_sub(first.memory);
+    let rising = trend.windows(2).filter(|w| w[1].memory as f64 >= w[0].memory as f64 * 0.99).count();
+    let peak = trend.iter().map(|x| x.memory).max().unwrap_or(0);
+    if growth < 64 * MB || (last.memory as f64) < first.memory as f64 * 1.25 || (rising as f64) < (trend.len() - 1) as f64 * 0.8 || (last.memory as f64) < peak as f64 * 0.95 {
+        return None;
+    }
+    let per_minute = growth as f64 / (span as f64 / 60_000.0);
+    let eta = (s.memory_limit > last.memory && per_minute > 0.0).then(|| ((s.memory_limit - last.memory) as f64 / per_minute) as u64);
+    let mut detail = format!("It grew from {} to {} over {}, about {} a minute, without settling.", bytes(first.memory), bytes(last.memory), minutes(span), bytes(per_minute as u64));
+    if let Some(m) = eta {
+        detail.push_str(&format!(" At this rate it reaches {} in about {}.", bytes(s.memory_limit), minutes(m * 60_000)));
+    }
+    let severity = if eta.is_some_and(|m| m <= 30) { Severity::Problem } else { Severity::Warning };
+    let mut i = insight(
+        InsightKind::MemoryGrowing,
+        &c.name,
+        severity,
+        container_subject(c),
+        format!("{}'s memory keeps growing", c.name),
+        detail,
+        "This looks like a leak or a cache with no bound. Check the app's caches, buffers and connection pools, and set a memory limit so it can't take the whole engine down.",
+    );
+    i.evidence.push(format!("Memory {} → {} over {} ({} samples)", bytes(first.memory), bytes(last.memory), minutes(span), trend.len()));
+    i.evidence.push(format!("Rose in {rising} of {} intervals", trend.len() - 1));
+    if s.memory_limit > 0 {
+        i.evidence.push(format!("Memory it can use: {}", bytes(s.memory_limit)));
+    }
+    Some(i)
+}
+
+fn cpu_pegged(c: &ObservedContainer, s: &ObservedStats, info: Option<&Inspected>, engine_cpus: Option<f64>) -> Option<Insight> {
+    let explicit = info.and_then(|i| i.cpu_limit);
+    let cpus = explicit.or(engine_cpus).filter(|n| *n > 0.0)?;
+    let recent = window(&s.recent, 150_000);
+    let span = recent.last()?.t.saturating_sub(recent.first()?.t);
+    if recent.len() < 10 || span < 90_000 {
+        return None;
+    }
+    let capacity = cpus * 100.0;
+    let avg = recent.iter().map(|x| x.cpu).sum::<f64>() / recent.len() as f64;
+    let min = recent.iter().map(|x| x.cpu).fold(f64::INFINITY, f64::min);
+    if avg < capacity * 0.9 || min < capacity * 0.7 {
+        return None;
+    }
+    let cpus_word = |n: f64| if (n - 1.0).abs() < f64::EPSILON { "1 CPU".to_string() } else { format!("{} CPUs", (n * 100.0).round() / 100.0) };
+    let (against, recommendation) = match explicit {
+        Some(n) => (format!("its limit of {}", cpus_word(n)), "If it's busy on purpose, raise its CPU limit. Otherwise look for a busy loop or a retry storm in its logs."),
+        None => (
+            format!("all {} the engine has", cpus_word(cpus)),
+            "Something in it is busy on every CPU. Look for a busy loop or a retry storm in its logs, and set a CPU limit so it can't starve other containers.",
+        ),
+    };
+    let mut i = insight(
+        InsightKind::CpuPegged,
+        &c.name,
+        Severity::Warning,
+        container_subject(c),
+        format!("{} is using all the CPU it can", c.name),
+        format!("It has averaged {avg:.0}% CPU for the last {} seconds, against {against} ({capacity:.0}%).", span / 1000),
+        recommendation,
+    );
+    i.evidence.push(format!("CPU average {avg:.0}%, lowest {min:.0}%, over {} samples", recent.len()));
+    i.evidence.push(format!("Capacity: {capacity:.0}% ({})", if explicit.is_some() { "the container's limit" } else { "the engine's CPUs" }));
+    Some(i)
+}
+
+// ───────────── Space that can be reclaimed ─────────────
+
+fn none_word(v: Option<&str>) -> bool {
+    v.is_none_or(|s| s.trim().is_empty() || s == "<none>")
+}
+
+fn usage_row<'a>(o: &'a Observed, kind: &str) -> Option<&'a super::ObservedUsage> {
+    o.disk.as_ref()?.iter().find(|u| u.kind == kind)
+}
+
+fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
+    if let Some(images) = &o.images {
+        let mut seen = HashSet::new();
+        let dangling: Vec<&ObservedImage> = images
+            .iter()
+            .filter(|i| none_word(i.repository.as_deref()) && none_word(i.tag.as_deref()) && i.containers.unwrap_or(0) == 0 && seen.insert(i.id.clone()))
+            .collect();
+        let size: u64 = dangling.iter().filter_map(|i| i.size_bytes).sum();
+        if !dangling.is_empty() && size >= 100 * MB {
+            let mut i = insight(
+                InsightKind::DanglingImages,
+                "",
+                if size >= 5 * GB { Severity::Warning } else { Severity::Info },
+                engine_subject(engine),
+                format!("{} take {}", plural(dangling.len(), "unnamed image", "unnamed images"), bytes(size)),
+                "They have no name or tag: older copies left behind when a newer pull or build took their tag. No container uses them.".into(),
+                "Remove them. Nothing uses them, and pulling or building again brings back anything you need.",
+            );
+            i.evidence.push(format!("Unnamed images: {}, {} in all", dangling.len(), bytes(size)));
+            i.action = Some(Action::Prune { target: PruneTargetName::DanglingImages });
+            out.push(i);
+        }
+    }
+
+    if let Some(cache) = usage_row(o, "buildCache")
+        && let Some(r) = cache.reclaimable_bytes.filter(|r| *r >= GB)
+    {
+        let mut i = insight(
+            InsightKind::BuildCache,
+            "",
+            if r >= 10 * GB { Severity::Warning } else { Severity::Info },
+            engine_subject(engine),
+            format!("The build cache holds {} you can clear", bytes(r)),
+            format!("{} keeps layers from earlier builds to speed up the next one. {} of it isn't used by any image now.", engine.display_name(), bytes(r)),
+            "Clear it if you need the space. The next build of each image takes longer while the cache fills again.",
+        );
+        i.evidence.push(format!("Build cache: {} reclaimable of {}", bytes(r), cache.size_bytes.map(bytes).unwrap_or_else(|| "unknown".into())));
+        // Only Docker Engine exposes its build cache to clear.
+        if engine == EngineKind::Docker {
+            i.action = Some(Action::Prune { target: PruneTargetName::BuildCache });
+        }
+        out.push(i);
+    }
+
+    let stopped: Vec<&ObservedContainer> = o.containers.iter().filter(|c| matches!(c.state.as_str(), "exited" | "created" | "dead")).collect();
+    let stopped_size = usage_row(o, "containers").and_then(|u| u.reclaimable_bytes).unwrap_or(0);
+    if stopped.len() >= 10 || (!stopped.is_empty() && stopped_size >= GB) {
+        let size_words = if stopped_size > 0 { format!(", and together their files take {}", bytes(stopped_size)) } else { String::new() };
+        let mut i = insight(
+            InsightKind::StoppedContainers,
+            "",
+            Severity::Info,
+            engine_subject(engine),
+            format!("{} are sitting idle", plural(stopped.len(), "stopped container", "stopped containers")),
+            format!("They've stopped and nothing restarts them{size_words}."),
+            "Remove the ones you don't need. Removing every stopped container also removes stopped apps' containers; starting those apps again recreates them.",
+        );
+        let list: Vec<&str> = stopped.iter().map(|c| c.name.as_str()).collect();
+        i.evidence.push(format!("Stopped: {}", names(&list, 8)));
+        if stopped_size > 0 {
+            i.evidence.push(format!("Their writable layers: {}", bytes(stopped_size)));
+        }
+        i.action = Some(Action::Prune { target: PruneTargetName::Containers });
+        out.push(i);
+    }
+
+    // WSL Containers doesn't report volume sizes or use, so there's nothing to say there.
+    if let Some(v) = usage_row(o, "volumes")
+        && let Some(r) = v.reclaimable_bytes.filter(|r| *r >= 500 * MB)
+        && v.count > v.active
+    {
+        let unused = (v.count - v.active) as usize;
+        let mut i = insight(
+            InsightKind::UnusedVolumes,
+            "",
+            Severity::Info,
+            Subject { kind: SubjectKind::Volume, id: String::new(), name: "Unused volumes".into() },
+            format!("{} hold {}", plural(unused, "unused volume", "unused volumes"), bytes(r)),
+            "No container mounts them. Volumes keep data, so check before removing: a stopped app's database may live in one.".into(),
+            "Look through them on the Volumes page and remove the ones you don't need.",
+        );
+        i.evidence.push(format!("Volumes: {} of {} unused, {} reclaimable", unused, v.count, bytes(r)));
+        i.action = open("/volumes".into(), "Open Volumes");
+        out.push(i);
+    }
+
+    if let Some(u) = usage_row(o, "images")
+        && let Some(r) = u.reclaimable_bytes.filter(|r| *r >= 5 * GB)
+    {
+        let unused = u.count.saturating_sub(u.active) as usize;
+        let mut i = insight(
+            InsightKind::UnusedImages,
+            "",
+            Severity::Info,
+            engine_subject(engine),
+            format!("Images no container uses take {}", bytes(r)),
+            format!("{} of {} images aren't used by any container.", unused, u.count),
+            "Remove the ones you no longer need. Anything you remove can be pulled or built again.",
+        );
+        i.evidence.push(format!("Images: {} of {} unused, {} reclaimable", unused, u.count, bytes(r)));
+        i.action = open("/storage".into(), "Open Storage");
+        out.push(i);
+    }
+}
+
+// ───────────── Vulnerabilities with fixes ─────────────
+
+fn reference(i: &ObservedImage) -> Option<String> {
+    let repo = i.repository.as_deref().filter(|r| !none_word(Some(r)))?;
+    Some(match i.tag.as_deref().filter(|t| !none_word(Some(t))) {
+        Some(tag) => format!("{repo}:{tag}"),
+        None => repo.to_string(),
+    })
+}
+
+fn days_ago(ms: u64, now: u64) -> String {
+    match now.saturating_sub(ms) / 86_400_000 {
+        0 => "today".into(),
+        1 => "yesterday".into(),
+        n => format!("{n} days ago"),
+    }
+}
+
+fn vulnerabilities(o: &Observed, g: &Gathered, now: u64, out: &mut Vec<Insight>) {
+    // Without the image list Quayside can't tell whether a report is still about what's here.
+    let Some(images) = &o.images else { return };
+    for r in g.reports.iter().filter(|r| r.fixable_critical + r.fixable_high > 0) {
+        let by_id = r.image_id.as_deref().and_then(|id| images.iter().find(|i| same_id(&i.id, id)));
+        let by_name = images.iter().find(|i| reference(i).as_deref() == Some(r.image.as_str()));
+        let Some(image) = by_id.or(by_name.filter(|_| r.image_id.is_none())) else { continue };
+        let users: Vec<&ObservedContainer> = o.containers.iter().filter(|c| c.image == r.image || same_id(&c.image, &image.id)).collect();
+        let running: Vec<&str> = users.iter().filter(|c| c.state == "running").map(|c| c.name.as_str()).collect();
+        let severity = match (r.fixable_critical > 0, !running.is_empty()) {
+            (true, true) => Severity::Problem,
+            (true, false) | (false, true) => Severity::Warning,
+            (false, false) => Severity::Info,
+        };
+        let total = r.fixable_critical + r.fixable_high;
+        let usage = if running.is_empty() { " No running container uses it.".to_string() } else { format!(" Running containers use it: {}.", names(&running, 4)) };
+        let mut i = insight(
+            InsightKind::FixableVulnerabilities,
+            &r.image,
+            severity,
+            Subject { kind: SubjectKind::Image, id: r.image.clone(), name: r.image.clone() },
+            format!("{} has {} with fixes available", r.image, plural(total, "serious vulnerability", "serious vulnerabilities")),
+            format!("The last scan, {}, found {} critical and {} high findings that have a fixed version.{usage}", days_ago(r.scanned_ms, now), r.fixable_critical, r.fixable_high),
+            "Rebuild it on a newer base image tag, or upgrade the packages below in its Dockerfile, then scan it again.",
+        );
+        i.evidence.extend(r.top.iter().cloned());
+        i.evidence.push(format!("Scanned {}", days_ago(r.scanned_ms, now)));
+        if !running.is_empty() {
+            i.evidence.push(format!("Running containers: {}", names(&running, 6)));
+        }
+        i.action = open(format!("/images/{}?tab=security", encode(&r.image)), "Review Findings");
+        out.push(i);
+    }
+}
+
+// ───────────── Apps: checks and network findings ─────────────
+
+fn app_checks(o: &Observed, out: &mut Vec<Insight>) {
+    let Some(apps) = &o.apps else { return };
+    for app in apps {
+        let problems = |list: &[ObservedFinding]| -> Vec<ObservedFinding> { list.iter().filter(|f| f.severity == "problem").cloned().collect() };
+        let checks = problems(&app.checks);
+        let network = problems(&app.network);
+        let Some(first) = checks.first().or(network.first()) else { continue };
+        let (title, severity, tab, label) = if checks.is_empty() {
+            (format!("{} has {}", app.name, plural(network.len(), "network problem", "network problems")), Severity::Warning, "network", "Open Network")
+        } else {
+            (format!("{}'s checks found {}", app.name, plural(checks.len(), "problem", "problems")), Severity::Problem, "checks", "Open Checks")
+        };
+        let all: Vec<&ObservedFinding> = checks.iter().chain(network.iter()).collect();
+        let more = match all.len() - 1 {
+            0 => String::new(),
+            1 => " And 1 more problem.".to_string(),
+            n => format!(" And {n} more problems."),
+        };
+        let mut i = insight(
+            InsightKind::AppChecks,
+            &app.name,
+            severity,
+            Subject { kind: SubjectKind::App, id: app.name.clone(), name: app.name.clone() },
+            title,
+            format!("{}. {}{more}", first.title.trim_end_matches('.'), first.detail),
+            &first.fix,
+        );
+        for f in all.iter().take(6) {
+            let services = if f.containers.is_empty() { String::new() } else { format!(" [{}]", f.containers.join(", ")) };
+            i.evidence.push(clip(&format!("{}{services}: {} Fix: {}", f.title, f.detail, f.fix), 400));
+        }
+        i.action = open(format!("/apps/{}?tab={tab}", encode(&app.name)), label);
+        out.push(i);
+    }
+}
+
+// ───────────── Images without a pinned version ─────────────
+
+/// Pulled by a moving tag (`latest`, or none at all), not a version or digest.
+pub fn unpinned_reference(image: &str) -> bool {
+    if image.contains('@') || image.starts_with("localhost/") {
+        return false;
+    }
+    let bare = image.trim_start_matches("sha256:");
+    if bare.len() >= 12 && bare.chars().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
+    let last = image.rsplit('/').next().unwrap_or(image);
+    last.split_once(':').is_none_or(|(_, tag)| tag == "latest")
+}
+
+fn unpinned(o: &Observed, out: &mut Vec<Insight>) {
+    let mut by_image: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for c in o.containers.iter().filter(|c| c.state == "running" && unpinned_reference(&c.image)) {
+        // Compose names the images it builds after the project and service; those aren't pulled.
+        let bare = c.image.rsplit_once(':').filter(|(_, t)| *t == "latest" && !t.contains('/')).map_or(c.image.as_str(), |(n, _)| n);
+        if let (Some(p), Some(s)) = (&c.compose_project, &c.compose_service)
+            && (bare == format!("{p}-{s}") || bare == format!("{p}_{s}"))
+        {
+            continue;
+        }
+        by_image.entry(c.image.as_str()).or_default().push(c.name.as_str());
+    }
+    for (image, users) in by_image {
+        let tagged = image.rsplit('/').next().is_some_and(|l| l.contains(':'));
+        let how = if tagged { "the latest tag" } else { "no tag, which means latest" };
+        let name = image.rsplit_once(':').filter(|(_, t)| !t.contains('/')).map_or(image, |(n, _)| n);
+        let mut i = insight(
+            InsightKind::UnpinnedImage,
+            image,
+            Severity::Info,
+            Subject { kind: SubjectKind::Image, id: image.to_string(), name: image.to_string() },
+            format!("{image} isn't pinned to a version"),
+            match users.len() {
+                1 => format!("A running container uses it with {how}, so the next pull can change what runs without warning."),
+                n => format!("{n} running containers use it with {how}, so the next pull can change what runs without warning."),
+            },
+            &format!("Pin a version tag (such as {name}:1.2) or a digest where it's started, and update it on purpose."),
+        );
+        i.evidence.push(format!("Image: {image}"));
+        i.evidence.push(format!("Used by: {}", names(&users, 6)));
+        out.push(i);
+    }
+}
+
+// ───────────── Host ports two things want ─────────────
+
+fn any_ip(ip: Option<&str>) -> bool {
+    ip.is_none_or(|ip| matches!(ip.trim(), "" | "0.0.0.0" | "::" | "[::]"))
+}
+
+fn ips_overlap(a: Option<&str>, b: Option<&str>) -> bool {
+    any_ip(a) || any_ip(b) || a.map(str::trim) == b.map(str::trim)
+}
+
+fn port_conflicts(o: &Observed, out: &mut Vec<Insight>) {
+    struct Held<'a> {
+        port: u16,
+        protocol: String,
+        ip: Option<&'a str>,
+        by: &'a ObservedContainer,
+    }
+    let held: Vec<Held> = o
+        .containers
+        .iter()
+        .filter(|c| c.state == "running")
+        .flat_map(|c| {
+            c.ports.iter().filter_map(move |p| Some(Held { port: p.host_port?, protocol: p.protocol.to_ascii_lowercase(), ip: p.host_ip.as_deref(), by: c }))
+        })
+        .collect();
+    let holder = |port: u16, protocol: &str, ip: Option<&str>, not: &dyn Fn(&ObservedContainer) -> bool| {
+        held.iter().find(|h| h.port == port && h.protocol == protocol.to_ascii_lowercase() && ips_overlap(h.ip, ip) && !not(h.by))
+    };
+
+    let mut flagged_apps = HashSet::new();
+    for app in o.apps.iter().flatten().filter(|a| !matches!(a.phase.as_str(), "up" | "starting")) {
+        let clashes: Vec<(u16, &str, &ObservedContainer)> = app
+            .endpoints
+            .iter()
+            .filter_map(|e| {
+                let protocol = if e.protocol.is_empty() { "tcp" } else { e.protocol.as_str() };
+                holder(e.host_port, protocol, e.host_ip.as_deref(), &|c| c.compose_project.as_deref() == Some(app.name.as_str())).map(|h| (e.host_port, e.workload.as_str(), h.by))
+            })
+            .collect();
+        let Some((port, workload, by)) = clashes.first().copied() else { continue };
+        flagged_apps.insert(app.name.as_str());
+        let title = if clashes.len() == 1 {
+            format!("{} can't publish port {port}: {} is using it", app.name, by.name)
+        } else {
+            format!("{} wants {} other containers are using", app.name, plural(clashes.len(), "port", "ports"))
+        };
+        let mut i = insight(
+            InsightKind::PortConflict,
+            &app.name,
+            Severity::Warning,
+            Subject { kind: SubjectKind::App, id: app.name.clone(), name: app.name.clone() },
+            title,
+            format!("{workload} in {} publishes host port {port}, but {} already holds it, so {workload} can't start while it runs.", app.name, by.name),
+            &format!("Stop {}, or change the host port {workload} publishes in the compose file (for example {}:{port} becomes {}:{port}).", by.name, port, port.saturating_add(1)),
+        );
+        for (port, workload, by) in &clashes {
+            i.evidence.push(format!("Port {port}: wanted by {workload}, held by {} ({})", by.name, by.image));
+        }
+        i.action = open(format!("/containers/{}", encode(&by.id)), &format!("Open {}", by.name));
+        out.push(i);
+    }
+
+    // Engines that list a stopped container's ports (Podman does; Docker doesn't) show this one too.
+    for c in o.containers.iter().filter(|c| matches!(c.state.as_str(), "exited" | "created")) {
+        if c.compose_project.as_deref().is_some_and(|p| flagged_apps.contains(p)) {
+            continue;
+        }
+        let Some((port, by)) = c.ports.iter().find_map(|p| {
+            let port = p.host_port?;
+            holder(port, if p.protocol.is_empty() { "tcp" } else { &p.protocol }, p.host_ip.as_deref(), &|h| same_id(&h.id, &c.id)).map(|h| (port, h.by))
+        }) else {
+            continue;
+        };
+        let mut i = insight(
+            InsightKind::PortConflict,
+            &c.name,
+            Severity::Info,
+            container_subject(c),
+            format!("{} can't start while {} holds port {port}", c.name, by.name),
+            format!("Both publish host port {port}. Only one of them can run at a time."),
+            &format!("Stop {} first, or recreate {} with a different host port.", by.name, c.name),
+        );
+        i.evidence.push(format!("Port {port}: published by {} (stopped) and {} (running)", c.name, by.name));
+        i.action = open(format!("/containers/{}", encode(&by.id)), &format!("Open {}", by.name));
+        out.push(i);
+    }
+}
+
+// ───────────── All of them ─────────────
+
+const ORDER: [InsightKind; 16] = [
+    InsightKind::RestartLoop,
+    InsightKind::OomKilled,
+    InsightKind::Unhealthy,
+    InsightKind::Crashed,
+    InsightKind::MemoryNearLimit,
+    InsightKind::CpuPegged,
+    InsightKind::MemoryGrowing,
+    InsightKind::AppChecks,
+    InsightKind::PortConflict,
+    InsightKind::FixableVulnerabilities,
+    InsightKind::BuildCache,
+    InsightKind::DanglingImages,
+    InsightKind::UnusedImages,
+    InsightKind::UnusedVolumes,
+    InsightKind::StoppedContainers,
+    InsightKind::UnpinnedImage,
+];
+
+/// Everything worth saying now, most serious first.
+pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<Insight> {
+    let mut out = Vec::new();
+    containers(o, g, now, &mut out);
+    usage(o, g, &mut out);
+    app_checks(o, &mut out);
+    port_conflicts(o, &mut out);
+    vulnerabilities(o, g, now, &mut out);
+    reclaimable(engine, o, &mut out);
+    unpinned(o, &mut out);
+    let rank = |k: InsightKind| ORDER.iter().position(|x| *x == k).unwrap_or(ORDER.len());
+    out.sort_by(|a, b| b.severity.cmp(&a.severity).then(rank(a.kind).cmp(&rank(b.kind))).then(a.subject.name.cmp(&b.subject.name)));
+    let mut seen = HashSet::new();
+    out.retain(|i| seen.insert(i.id.clone()));
+    out
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

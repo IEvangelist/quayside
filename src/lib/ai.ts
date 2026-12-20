@@ -1,11 +1,11 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
-import { toEngineError, type EngineKind } from "./api";
+import { toEngineError, type EngineKind, type McpPrompt } from "./api";
 import { recordIpc } from "./diagnostics";
 import type { TraceReport } from "./netdiag";
 
-/** AI in Quayside (docs/ai.md): settings, the four assists, and Suggest a Fix's diff. */
+/** AI in Quayside (docs/ai.md): settings, the assistant (its panel opens with `openAssist`), and Fix with AI's diff. */
 
 export type ProviderKind = "off" | "copilot" | "openAi" | "local";
 export type LocalPreset = "ollama" | "foundryLocal" | "other";
@@ -66,7 +66,21 @@ export interface ConnectionTest {
   models: string[];
 }
 
-export type AssistKind = "failure" | "logEntry" | "trace" | "fix" | "containerStopped" | "containerUnhealthy" | "app" | "vulnerability";
+export type AssistKind =
+  | "failure"
+  | "logEntry"
+  | "trace"
+  | "fix"
+  | "containerStopped"
+  | "containerUnhealthy"
+  | "app"
+  | "vulnerability"
+  | "insight"
+  | "ask"
+  | "dockerfile"
+  | "harden"
+  | "space"
+  | "performance";
 
 export interface JobFacts {
   kind: string;
@@ -124,7 +138,44 @@ export type AssistInput =
   | { assist: "container"; engine: EngineKind; id: string; trouble: ContainerTrouble }
   /** Quayside reads the app's containers, their logs and its checks itself. */
   | { assist: "app"; engine: EngineKind; name: string }
-  | { assist: "vulnerability"; engine: EngineKind; image: string; vulnerability: VulnFacts };
+  | { assist: "vulnerability"; engine: EngineKind; image: string; vulnerability: VulnFacts }
+  /** One of Quayside's own insights (lib/insights.ts); for a container, Quayside adds its state and recent logs. */
+  | { assist: "insight"; engine: EngineKind; insight: InsightFacts }
+  /** A question from Ask Quayside, with the page it was asked on; Quayside adds what it knows about both. */
+  | { assist: "ask"; engine: EngineKind; question: string; context: AskContext }
+  /** Smaller, faster images: Quayside reads the build's Dockerfile, .dockerignore and the image's layers itself. */
+  | { assist: "dockerfile"; engine: EngineKind; build: string }
+  /** Healthchecks, restart policies, limits and the like: Quayside reads the app and its compose file itself. */
+  | { assist: "harden"; engine: EngineKind; name: string }
+  /** What's safe to delete: Quayside reads disk use and what uses each image and volume itself. */
+  | { assist: "space"; engine: EngineKind }
+  /** Why a container is slow: Quayside reads its limits, a stats sample and its logs itself. */
+  | { assist: "performance"; engine: EngineKind; id: string };
+
+/** Where a question was asked: the page in words, its route, and the object on it. */
+export interface AskContext {
+  page: string;
+  route: string;
+  subject: AskSubject | null;
+}
+
+export interface AskSubject {
+  kind: "container" | "app" | "image" | "volume" | "network" | "build";
+  id: string;
+  name: string;
+}
+
+/** An insight as the AI receives it: what Quayside noticed, its evidence and its recommendation. */
+export interface InsightFacts {
+  id: string;
+  kind: string;
+  severity: "info" | "warning" | "problem";
+  subject: { kind: "container" | "app" | "image" | "volume" | "engine"; id: string; name: string };
+  title: string;
+  detail: string;
+  recommendation: string;
+  evidence: string[];
+}
 
 export type ContainerTrouble = "stopped" | "unhealthy";
 
@@ -148,11 +199,39 @@ export interface AssistPreview {
   system: string;
   prompt: string;
   redactions: number;
-  /** Whether to show this before sending (Settings › AI). */
+  /** Whether to show this before sending ("Show each request before sending" on the AI page). Off by default. */
   confirm: boolean;
 }
 
-export type AssistEvent = { kind: "status"; text: string } | { kind: "delta"; text: string };
+export type AgentStepStatus = "running" | "done" | "failed" | "denied" | "unanswered";
+
+/** One tool call the assistant made, as the panel's timeline shows it. */
+export interface AgentStep {
+  id: number;
+  tool: string;
+  /** In plain words: "Read the last 100 lines of logs from api". */
+  title: string;
+  status: AgentStepStatus;
+  effect: "read" | "change" | "destroy";
+  /** What the model read, redacted and cut short. */
+  evidence: string | null;
+}
+
+/** What an approval card asks: exactly what will happen, and for a file edit the diff. Same shape as an MCP prompt. */
+export type AgentPrompt = McpPrompt;
+
+/** What streams in while the assistant works: one turn's events, in order. */
+export type AssistEvent =
+  | { kind: "status"; text: string }
+  | { kind: "delta"; text: string }
+  /** What it said before using tools: the answer so far moves into the timeline. */
+  | { kind: "note"; text: string }
+  | { kind: "step"; step: AgentStep }
+  /** A tool call waits for Approve or Deny; `step` is the call. */
+  | { kind: "approval"; step: number; prompt: AgentPrompt }
+  | { kind: "approvalClosed"; promptId: number }
+  /** The question used all its tool calls. */
+  | { kind: "limit"; text: string };
 
 export interface DiffLine {
   kind: "context" | "add" | "remove" | "gap";
@@ -174,6 +253,12 @@ export interface FixProposal {
 export interface AssistAnswer {
   text: string;
   fix: FixProposal | null;
+  /** Where follow-ups go while the conversation stays open. */
+  conversation: string | null;
+  /** Tool calls this turn. */
+  steps: number;
+  /** Values hidden from tool results (and the question) this turn. */
+  hidden: number;
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -211,6 +296,16 @@ export const aiApi = {
     channel.onmessage = onEvent;
     return call<AssistAnswer>("ai_assist_run", { id, jobId, onEvent: channel });
   },
+  /** A follow-up in the same conversation, with its own job id for Stop. */
+  followUp: (conversation: string, question: string, jobId: string, onEvent: (event: AssistEvent) => void) => {
+    const channel = new Channel<AssistEvent>();
+    channel.onmessage = onEvent;
+    return call<AssistAnswer>("ai_assist_follow_up", { conversation, question, jobId, onEvent: channel });
+  },
+  /** Approve or Deny on an approval card in the turn running as `jobId`. */
+  decide: (jobId: string, promptId: number, approve: boolean) => call<void>("ai_agent_decide", { jobId, promptId, approve }),
+  /** Ends a conversation when its panel closes. */
+  end: (conversation: string) => call<void>("ai_assist_end", { conversation }),
   applyFix: (file: string, hash: string, patched: string) => call<void>("ai_fix_apply", { file, hash, patched }),
 };
 
@@ -248,7 +343,7 @@ export function useAiUpdate() {
   );
 }
 
-/** The prose part of a Suggest a Fix answer while it streams: edit blocks are shown as a diff once done. */
+/** The prose part of a Fix with AI answer while it streams: edit blocks are shown as a diff once done. */
 export function visibleAnswer(text: string, assist: AssistKind | AssistInput["assist"]): { text: string; editing: boolean } {
   if (assist !== "fix") return { text, editing: false };
   const at = text.search(/^\s*<{7}/m);
@@ -310,14 +405,14 @@ export function containerTrouble(c: { state: string; health: string | null; stat
   return Number.isFinite(code) && code !== 0 ? "stopped" : null;
 }
 
-export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Explain Why It Stopped", unhealthy: "Explain Why It's Unhealthy" };
+export const TROUBLE_LABEL: Record<ContainerTrouble, string> = { stopped: "Diagnose", unhealthy: "Diagnose" };
 
 /** What a build in the history is called: its first tag, or its folder. */
 export function buildName(record: { spec: { tags: string[]; context: string } }): string {
   return record.spec.tags[0] || record.spec.context.split(/[\\/]/).filter(Boolean).pop() || "image";
 }
 
-/** Explain This Failure for a failed build in the history, the same from its page and the AI page. */
+/** Diagnose for a failed build in the history, the same from its page and the AI page. */
 export function buildFailureRequest(record: {
   engine: EngineKind;
   spec: { tags: string[]; context: string };
@@ -328,7 +423,7 @@ export function buildFailureRequest(record: {
 }): AssistRequest {
   const title = `Build ${buildName(record)}`;
   return {
-    label: "Explain This Failure",
+    label: "Diagnose",
     subject: title,
     input: () => ({
       assist: "failure",
@@ -346,7 +441,11 @@ export function buildFailureRequest(record: {
   };
 }
 
-/** An assist someone can ask for: the button's label, what it's about, and its facts. */
+/**
+ * An assist someone can ask for: the button's label ("Diagnose", "Explain", "Fix with AI"), what it's
+ * about, and its facts. `openAssist` opens it in a dialog; every one is a session with Quayside's tools,
+ * so it can investigate further, propose changes as approval cards, and take follow-up questions.
+ */
 export interface AssistRequest {
   label: string;
   subject: string;
@@ -405,15 +504,3 @@ export const subscribeExplainables = explainables.subscribe;
 export function useExplainables(): AssistRequest[] {
   return useSyncExternalStore(explainables.subscribe, explainables.get);
 }
-
-/** Every place an assist appears, for Settings › AI. */
-export const ASSIST_PLACES: { name: string; where: string; what: string }[] = [
-  { name: "Explain This Failure", where: "Failed pulls, builds and app actions in Activity, and a failed build's page", what: "Why the job failed, from its error, the command and its last output." },
-  { name: "Explain Why It Stopped", where: "A container that exited with an error, ran out of memory or keeps restarting: its page and its row's menu", what: "What the exit code, memory flag and last log lines say." },
-  { name: "Explain Why It's Unhealthy", where: "A container failing its health check: its page and its row's menu", what: "Whether the app or the check is at fault, from the check's results and logs." },
-  { name: "Explain (apps)", where: "An app that's unhealthy, partly running, or whose init step failed: next to its status", what: "Which service is at fault and why, with its logs and the app's checks." },
-  { name: "Explain (logs)", where: "Error and warning entries in container and app logs, once opened", what: "What the entry means, from its trace, fields and the lines around it." },
-  { name: "Why?", where: "A network trace that ends in a warning or failure", what: "Why the request didn't get through, from each step's evidence." },
-  { name: "Suggest a Fix", where: "Problems and warnings in an app's Checks tab", what: "A compose change, shown as a diff you can apply after confirming." },
-  { name: "Explain (vulnerabilities)", where: "Each finding in an image's Security tab", what: "What it means for this image, whether it's running, and the upgrade that fixes it." },
-];

@@ -22,6 +22,7 @@ import type {
   TerminalEvent,
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
+import type { AssistEvent } from "../../src/lib/ai";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { findImage, imageHistory, imageInspect, imageLayers, imageList, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
@@ -51,6 +52,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
+import { demoInsights } from "./insights";
 import { hex } from "./util";
 import {
   BLOG_FILE,
@@ -229,8 +231,10 @@ let mcpEnabled = true;
 
 // AI assists (Settings > AI): GitHub Copilot, signed in, with the runtime installed.
 let aiSettings = {
+  version: 1,
   provider: "copilot",
-  preview: true,
+  // ?scenario=ai-preview turns on "Show each request before sending", for the docs screenshot.
+  preview: scenario === "ai-preview",
   copilotModel: "",
   githubAuth: "automatic",
   endpoint: "",
@@ -256,6 +260,9 @@ type AssistInput = {
   assist: string;
   engine?: string;
   id?: string;
+  build?: string;
+  question?: string;
+  context?: { page: string; route: string; subject: { kind: string; id: string; name: string } | null };
   trouble?: string;
   name?: string;
   image?: string;
@@ -276,11 +283,84 @@ const vulnAnswers: Record<string, string> = {
 const containerAnswer =
   "**shop-worker-1 stopped because Postgres refused its connection.**\n\nThe worker started 4 seconds before `db` finished its first-run setup, tried `db:5432` once, got `connection refused` and exited with code 1. Its restart policy is `no`, so it stayed down.\n\n**To fix it**, make the worker wait for the database in `compose.yaml`:\n\n```yaml\nworker:\n  depends_on:\n    db:\n      condition: service_healthy\n```\n\n`db` already has a health check (`pg_isready`), so this is the only change needed.";
 
+/** A demo step the assistant takes before answering: its tool, plain words while running and once done, and what it read. */
+type DemoStep = { tool: string; doing: string; done: string; evidence: string };
+
+/** Steps to show for each prepared request, by id. */
+const assistSteps = new Map<string, DemoStep[]>();
+
+const goals: Record<string, { name: string; steps: DemoStep[]; text: string; prompt: string }> = {
+  dockerfile: {
+    name: "Optimize Dockerfile",
+    steps: [
+      { tool: "read_app_file", doing: "Reading Dockerfile", done: "Read Dockerfile", evidence: "Dockerfile (Dockerfile, 18 lines):\nFROM node:22-alpine AS build\nWORKDIR /src\nCOPY package.json package-lock.json ./\nRUN npm ci\n…" },
+      { tool: "get_image_history", doing: "Reading the layers of shop-api:latest", done: "Read the layers of shop-api:latest", evidence: "96 MB · RUN npm ci --omit=dev …\n41 MB · FROM node:22-alpine\n12 MB · COPY --from=build /src/dist ./dist" },
+    ],
+    text: "**shop-api:latest is already a lean multi-stage build (162 MB); what's left is mostly production dependencies and rebuild time.**\n\n1. **Cache npm's downloads between builds:** `RUN --mount=type=cache,target=/root/.npm npm ci` in both stages. Expected: dependency steps drop from about 40 s to under 10 s when the lockfile changes.\n2. **Pin the base image** to `node:22.12-alpine` so a rebuild can't change Node underneath you.\n3. **Grow `.dockerignore`** (it only lists `node_modules`): add `.git`, `dist`, `coverage` and `.env*`, so the build context stops sending 40 MB to the engine.\n4. **Prune dev-only packages** that `npm ci --omit=dev` still installs because they're listed as dependencies: `typescript` and `@types/*`. Expected: about 30 MB smaller.\n\nIn Quayside I'd propose each file as a diff for you to approve, rebuild with the same settings, and report the size before and after.",
+    prompt: "An image Quayside built, to make smaller and faster to rebuild.\nImage: shop-api:latest\nImage size: 162 MB\nLargest layers:\n96 MB · RUN npm ci --omit=dev …\n41 MB · FROM node:22-alpine",
+  },  harden: {
+    name: "Harden This App",
+    steps: [
+      { tool: "read_app_file", doing: "Reading compose.yaml", done: "Read compose.yaml", evidence: "compose.yaml (compose file, 34 lines, 2 values hidden as [redacted])" },
+      { tool: "get_container_stats", doing: "Measuring CPU and memory of shop", done: "Measured CPU and memory of shop", evidence: "api 210 MB · web 48 MB · db 96 MB · worker 120 MB" },
+    ],
+    text: "**shop runs, but a crash or a slow start in one service takes the others down with it.** In order of impact:\n\n1. **`worker` and `api` start before `db` is ready.** Add `depends_on: db: condition: service_healthy`; `db` already has a `pg_isready` health check.\n2. **Nothing restarts on its own.** Add `restart: unless-stopped` to `api`, `web` and `worker`.\n3. **`api` has no health check.** Add one on `/health`, which it already serves.\n4. **No memory limits.** From what they use now: `api` 512 MB, `worker` 256 MB, `web` 128 MB.\n5. **`DATABASE_URL` is a plain environment value.** Move it to an `env_file`.\n\nIn Quayside I'd make these as one diff to `compose.yaml`, run the checks again, and offer Apply Changes.",
+    prompt: "A Compose app to make sturdier.\nApp: shop\nContainers:\napi (main): running · shop-api:latest\nweb (main): running · nginx:1.29\ndb (main): running, healthy · postgres:17-alpine\nworker (main): exited 1",
+  },
+  space: {
+    name: "Free Up Space",
+    steps: [{ tool: "get_disk_usage", doing: "Measuring disk use", done: "Measured disk use and what uses it", evidence: "Images: 14 (6 in use), 7.2 GB, 3.1 GB reclaimable\nBuild cache: 2.4 GB\nVolumes: 5 (3 in use)" }],
+    text: "**You can free about 5.6 GB without touching anything that runs.**\n\n| What | Size | Why it's safe |\n|---|---|---|\n| Build cache | 2.4 GB | Only makes the next builds faster |\n| 4 unnamed images | 1.9 GB | Older builds of shop-api; nothing uses them |\n| `python:3.11` | 1.0 GB | No container or compose file uses it |\n| `old-worker` (stopped 3 weeks) | 210 MB | Replaced by shop's worker |\n| Volume `shop_cache` | 90 MB | No container mounts it |\n\nIn Quayside I'd remove them one at a time, each after you approve, then measure again.",
+    prompt: "Disk use on this engine, to find what's safe to delete.\nBy kind:\nImages: 14 (6 in use), 7.2 GB, 3.1 GB reclaimable\nBuild cache: 2.4 GB",
+  },
+  performance: {
+    name: "Why Is It Slow?",
+    steps: [
+      { tool: "get_container_stats", doing: "Measuring CPU and memory of shop-api-1", done: "Measured CPU and memory of shop-api-1", evidence: "CPU 98% · memory 498 MB of 512 MB (97%) · 31 processes" },
+      { tool: "get_logs", doing: "Reading logs from shop-api-1", done: "Read the last 100 lines of logs from shop-api-1", evidence: "<--- Last few GCs --->\nMark-Compact 492.1 (510.3) -> 489.7 (510.3) MB, 812 ms" },
+    ],
+    text: "**shop-api-1 is slow because it's out of memory: it uses 498 MB of its 512 MB limit, and Node spends most of its time collecting garbage** (812 ms pauses in its logs), which is also why CPU sits near 100%.\n\n**Recommended:** raise its limit to 1 GB in `compose.yaml` (`mem_limit: 1g`) and set `NODE_OPTIONS=--max-old-space-size=768` so Node uses it. In Quayside I'd make that change as a diff, restart the service, and measure again.",
+    prompt: "A container that seems slow, or uses more than it should.\nContainer: shop-api-1\nMemory limit: 512 MB\nCPU now: 98%\nMemory now: 498 MB of 512 MB (97%)",
+  },
+};
+
+function askAnswer(question: string): { text: string; steps: DemoStep[] } {
+  const q = question.toLowerCase();
+  if (/space|gb|disk|delete|clean/.test(q)) return { text: goals.space.text, steps: goals.space.steps };
+  if (/slow|memory|cpu/.test(q)) return { text: goals.performance.text, steps: goals.performance.steps };
+  if (/reach|connect|network/.test(q))
+    return {
+      text: "**web can't reach db because they're on different networks:** web is only on `blog_default` and db is only on `shop_default`.\n\n**To fix it**, add `shop_default` to web's networks in its compose file, or connect it now with `docker network connect shop_default blog-web-1`. In Quayside I'd trace the request first to confirm, then propose the change.",
+      steps: [{ tool: "get_network_findings", doing: "Checking the network", done: "Checked the network", evidence: "web and db share no network" }],
+    };
+  return {
+    text: "**Two things need attention right now.** `shop-worker-1` exited with code 1 because Postgres wasn't ready when it started, and `shop-api` has a critical vulnerability fixed in `form-data` 4.0.4.\n\nI'd start with the worker: making it wait for `db` to be healthy fixes it for good.",
+    steps: [{ tool: "list_containers", doing: "Listing containers", done: "Listed containers", evidence: "shop-worker-1 exited (1) · shop-api-1 running · shop-db-1 running (healthy)" }],
+  };
+}
+
 let prepared = 0;
 
 function assistPreview(input: AssistInput) {
   const id = `assist-${++prepared}`;
-  const v = input.vulnerability;
+  const goal = goals[input.assist];
+  if (goal || input.assist === "ask") {
+    const asked = input.assist === "ask" ? askAnswer(input.question ?? "") : null;
+    assistAnswers.set(id, asked?.text ?? goal.text);
+    assistSteps.set(id, asked?.steps ?? goal.steps);
+    const where = input.context?.subject ? `${input.context.page} ${input.context.subject.name}` : input.context?.page;
+    return {
+      id,
+      assist: input.assist,
+      name: goal?.name ?? "Ask Quayside",
+      provider: "GitHub Copilot",
+      model: "Auto",
+      system: "You're the assistant inside Quayside. Investigate with Quayside's tools, propose concrete changes, make them only through tools the user approves, and check that they worked.",
+      prompt: goal?.prompt ?? `A question asked in Quayside's Ask panel.\nAsked on the page: ${where ?? "Quayside"}\nThe question: ${input.question ?? ""}`,
+      redactions: 0,
+      confirm: aiSettings.preview,
+    };
+  }  const v = input.vulnerability;
   if (input.assist === "vulnerability" && v) {
     const image = input.image ?? "shop-api:latest";
     assistAnswers.set(
@@ -291,26 +371,26 @@ function assistPreview(input: AssistInput) {
     return {
       id,
       assist: "vulnerability",
-      name: "Explain This Vulnerability",
+      name: "Explain",
       provider: "GitHub Copilot",
       model: "Auto",
       system: "You explain container vulnerabilities to a developer using Quayside on Windows. Use only the facts given. Say how exposed this image really is, then what to do.",
       prompt: `Explain ${v.id} in ${image}.\n\nFacts:\n- severity: ${v.severity ?? "critical"}\n- package: ${v.package} ${v.installed}\n- fixed in: ${v.fixed ?? "no fix yet"}\n- found by: Trivy 0.67.2, scanned 2 hours ago\n- image: ${image}, used by 1 running container\n- registry credentials: [redacted]\n- scan cache path: [redacted]`,
       redactions: 2,
-      confirm: true,
+      confirm: aiSettings.preview,
     };
   }
   assistAnswers.set(id, containerAnswer);
   return {
     id,
     assist: input.trouble === "unhealthy" ? "containerUnhealthy" : "containerStopped",
-    name: "Explain Why It Stopped",
+    name: "Diagnose",
     provider: "GitHub Copilot",
     model: "Auto",
     system: "You explain container problems to a developer using Quayside on Windows. Use only the facts given. Lead with the cause in one sentence, then the fix.",
     prompt: `Explain why ${input.id ?? "shop-worker-1"} stopped.\n\nFacts:\n- engine: WSL Containers 3.1.0\n- state: exited (1) 2 minutes ago, restart policy no\n- last log lines:\n  {"level":50,"msg":"connect ECONNREFUSED 172.21.0.4:5432"}\n  worker exiting\n- DATABASE_URL: [redacted]\n- depends_on: db (started)`,
     redactions: 1,
-    confirm: true,
+    confirm: aiSettings.preview,
   };
 }
 function mcpStatus() {
@@ -329,11 +409,14 @@ function mcpStatus() {
       tool("list_apps", "List Apps", "read"),
       tool("get_preflight", "Check App", "read"),
       tool("get_scan_report", "Get Scan Report", "read"),
+      tool("get_disk_usage", "Get Disk Usage", "read"),
+      tool("get_image_history", "Get Image Layers", "read"),
       tool("start_container", "Start Container", "change"),
       tool("stop_container", "Stop Container", "change"),
       tool("restart_container", "Restart Container", "change"),
       tool("pull_image", "Pull Image", "change"),
       tool("remove_container", "Remove Container", "destroy"),
+      tool("remove_image", "Remove Image", "destroy"),
     ],
   };
 }
@@ -512,14 +595,34 @@ export const handlers: Record<string, Handler> = {
   ],
   ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
   ai_local_detect: () => null,
+  insights_detect: (a) => demoInsights(a.engine as EngineKind, a.observed as Parameters<typeof demoInsights>[1]),
   ai_assist_prepare: (a) => assistPreview(a.input as AssistInput),
   ai_assist_run: (a) => {
-    const send = sender<{ kind: "status" | "delta"; text: string }>(a.onEvent);
+    const send = sender<AssistEvent>(a.onEvent);
     const text = assistAnswers.get(a.id as string) ?? containerAnswer;
     const chunks = text.match(/[\s\S]{1,48}(\s|$)/g) ?? [text];
-    const steps = [() => send({ kind: "status", text: "Asking GitHub Copilot…" }), ...chunks.map((c) => () => send({ kind: "delta", text: c }))];
-    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null }));
+    const planned = assistSteps.get(a.id as string) ?? [{ tool: "get_logs", doing: "Reading logs from shop-api-1", done: "Read the last 100 lines of logs from shop-api-1", evidence: "2026-12-18T10:00:01Z stderr: Killed" }];
+    const steps = [
+      () => send({ kind: "status", text: "Asking GitHub Copilot…" }),
+      ...planned.flatMap((s, n) => {
+        const step = { id: n + 1, tool: s.tool, title: s.doing, status: "running" as const, effect: "read" as const, evidence: null };
+        return [() => send({ kind: "step", step }), () => send({ kind: "step", step: { ...step, title: s.done, status: "done", evidence: s.evidence } })];
+      }),
+      ...chunks.map((c) => () => send({ kind: "delta", text: c })),
+    ];
+    return timeline(a.jobId as string, 45, steps, () => ({ text, fix: null, conversation: "demo", steps: planned.length, hidden: 0 }));
   },
+  ai_assist_follow_up: (a) => {
+    const send = sender<AssistEvent>(a.onEvent);
+    const question = String(a.question ?? "").split("\n\n(Asked from")[0];
+    const text = /space|slow|memory|reach|attention|gb/i.test(question)
+      ? askAnswer(question).text
+      : "In the demo the assistant can't look further, but in Quayside it would read what it needs with its tools and answer here.";
+    const chunks = text.match(/[\s\S]{1,48}(\s|$)/g) ?? [text];
+    return timeline(a.jobId as string, 45, chunks.map((c) => () => send({ kind: "delta", text: c })), () => ({ text, fix: null, conversation: "demo", steps: 0, hidden: 0 }));
+  },
+  ai_agent_decide: noop,
+  ai_assist_end: noop,
   ai_fix_apply: noop,
 
   // Files

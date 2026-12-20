@@ -1,21 +1,25 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Ban, Bell, Blocks, Bot, Boxes, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, Hammer, ListChecks, LoaderCircle, RotateCw, ShieldCheck, Sparkles, TimerOff, Trash2, type LucideIcon } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Tooltip, TooltipTrigger } from "react-aria-components";
+import { Ban, Bot, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, LoaderCircle, RotateCw, SendHorizontal, Sparkles, TimerOff, Trash2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { Input, Link, TextField } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { AssistPlaces, useAiSection, type AiReadiness, type AiRow } from "../components/ai/AiSettings";
 import { callTime } from "../components/calls";
+import { Insights } from "../components/Insights";
 import { McpSetup, McpStatusLine, McpSwitch, McpTools } from "../components/McpSettings";
 import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
-import { Button, IconButton, SkeletonRows } from "../components/ui";
+import { Button, IconButton, Kbd, SkeletonRows } from "../components/ui";
 import { useActivity } from "../lib/activity";
 import { openAssist, useAiOn } from "../lib/ai";
 import { askAgainInput, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
-import { agentActivity, explainables, explainSummary, type AgentCall, type ExplainItem, type ExplainKind } from "../lib/aiPage";
-import { api, type Preflight } from "../lib/api";import type { Call } from "../lib/diagnostics";
+import { agentActivity, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
+import { api, type Preflight } from "../lib/api";
+import { askQuestion } from "../lib/ask";
+import { askContext, starterQuestions } from "../lib/askContext";
+import type { Call } from "../lib/diagnostics";
 import { useActiveKind } from "../lib/engine";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
 import { bindListener } from "../lib/listen";
@@ -25,15 +29,6 @@ import { useUi } from "../lib/ui";
 
 const MarkdownView = lazy(() => import("../components/FilePreview").then((m) => ({ default: m.MarkdownView })));
 
-const KIND: Record<ExplainKind, { icon: LucideIcon; word: string }> = {
-  container: { icon: Boxes, word: "Container" },
-  app: { icon: Blocks, word: "App" },
-  checks: { icon: ListChecks, word: "App checks" },
-  job: { icon: Bell, word: "Activity" },
-  build: { icon: Hammer, word: "Build" },
-  vulnerability: { icon: ShieldCheck, word: "Vulnerability" },
-};
-
 const READINESS_LAMP: Record<AiReadiness["state"], LampSpec> = {
   loading: { tone: "idle", label: "Checking…", icon: LoaderCircle, spin: true },
   off: { tone: "idle", label: "Off", icon: Circle },
@@ -41,8 +36,6 @@ const READINESS_LAMP: Record<AiReadiness["state"], LampSpec> = {
   ready: { tone: "ok", label: "Ready", icon: Circle, filled: true },
 };
 
-/** Rows shown before Show All in Ready to explain. */
-const FIRST_ROWS = 8;
 /** Agents' reads aren't announced, so the page looks for new calls while an agent is connected. */
 const AGENT_POLL_MS = 5_000;
 
@@ -92,6 +85,9 @@ function useExplainItems() {
 
   const fullData = full.map((q) => q.data);
   const checkData = checks.map((q) => q.data);
+  // The query arrays are new each render and change length; when each was last updated is what matters.
+  const fullKey = full.map((q) => q.dataUpdatedAt).join();
+  const checkKey = checks.map((q) => q.dataUpdatedAt).join();
   const items = useMemo(() => {
     const preflights = new Map<string, Preflight>();
     files.forEach((f, i) => checkData[i] && preflights.set(f, checkData[i]));
@@ -104,108 +100,9 @@ function useExplainItems() {
       builds: builds.data,
       reports: fullData.flatMap((r) => (r ? [r] : [])),
     });
-    // The query arrays are new each render; their data is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, containers.data, apps.data, builds.data, jobs, files, ...fullData, ...checkData]);
-  return { items, loading: containers.isPending || apps.isPending };
-}
-
-function ExplainStatus({ item }: { item: ExplainItem }) {
-  if ("lamp" in item.status) return <Lamp spec={item.status.lamp} />;
-  const s = item.status.severity;
-  return (
-    <span className="sev-pill" data-sev={s}>
-      {s[0].toUpperCase() + s.slice(1)}
-    </span>
-  );
-}
-
-function ExplainRow({ item, answer, onRead }: { item: ExplainItem; answer: Explanation | undefined; onRead: (id: string) => void }) {
-  const kind = KIND[item.kind];
-  const Icon = kind.icon;
-  const mono = item.kind === "vulnerability";
-  return (
-    <li className="ai-explain-row">
-      <span className="ai-explain-icon" aria-hidden="true">
-        <Icon size={16} />
-      </span>
-      <span className="ai-explain-what">
-        {item.href ? (
-          <Link className={mono ? "cell-link mono truncate" : "cell-link truncate"} href={item.href} translate="no">
-            {item.name}
-          </Link>
-        ) : (
-          <span className="truncate">{item.name}</span>
-        )}
-        <span className="ai-explain-kind">{kind.word}</span>
-      </span>
-      <span className="ai-explain-status">
-        <ExplainStatus item={item} />
-      </span>
-      <span className="ai-explain-fact" title={item.fact}>
-        {item.fact}
-      </span>
-      <span className="ai-explain-action">
-        {answer && (
-          <TooltipTrigger delay={500}>
-            <Button size="sm" variant="quiet" aria-label={`Read the answer about ${item.request.subject}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
-              Read Answer
-            </Button>
-            <Tooltip className="tooltip" offset={6}>
-              {answer.model}, {formatRelative(Math.round(answer.at / 1000))}
-            </Tooltip>
-          </TooltipTrigger>
-        )}
-        <Button size="sm" variant="quiet" icon={Sparkles} className="assist-trigger" aria-label={`${item.request.label}: ${item.request.subject}`} onPress={() => openAssist(item.request)}>
-          {item.request.label}
-        </Button>
-      </span>
-    </li>
-  );
-}
-
-/** What Quayside watches for, in the empty state and the off state. */
-const WATCHES =
-  "containers that stop with an error, run out of memory, keep restarting or fail their health check; failed pulls, builds and app actions; apps that are unhealthy, only partly running or whose checks found problems; and critical and high vulnerabilities in images you've scanned";
-
-function ReadyToExplain({ items, loading, onRead }: { items: ExplainItem[]; loading: boolean; onRead: (id: string) => void }) {
-  const [all, setAll] = useState(false);
-  const entries = useExplanations();
-  const answers = useMemo(() => new Map(entries.map((e) => [`${e.title}\u0000${e.subject}`, e])), [entries]);
-  const shown = all ? items : items.slice(0, FIRST_ROWS);
-  return (
-    <Section className="ai-section" id="ready" titleId="ai-ready" title="Ready to explain" count={items.length ? formatCount(items.length) : undefined}>
-      {loading && items.length === 0 ? (
-        <SkeletonRows rows={3} label="Looking for what to explain" />
-      ) : items.length === 0 ? (
-        <div className="ai-calm" role="status">
-          <CircleCheck size={18} aria-hidden="true" className="ai-calm-icon" />
-          <div className="ai-calm-text">
-            <p className="ai-calm-title">Nothing needs explaining right now</p>
-            <p className="ai-calm-body">Quayside watches for {WATCHES}. They show up here as they happen.</p>
-          </div>
-        </div>
-      ) : (
-        <>
-          <ul className="ai-explain" aria-labelledby="ai-ready">
-            {shown.map((item) => (
-              <ExplainRow key={item.key} item={item} answer={answers.get(`${item.request.label}\u0000${item.request.subject}`)} onRead={onRead} />
-            ))}
-          </ul>
-          {items.length > FIRST_ROWS && (
-            <Button size="sm" variant="quiet" className="ai-more" onPress={() => setAll((a) => !a)}>
-              {all ? "Show Fewer" : `Show ${formatCount(items.length - FIRST_ROWS)} More`}
-            </Button>
-          )}
-        </>
-      )}
-      <details className="ai-disclosure">
-        <summary>Where else Explain appears</summary>
-        <p className="ai-disclosure-lead">Quiet Explain buttons sit next to the facts they explain, only while there's something to explain, and the command palette lists the ones on screen.</p>
-        <AssistPlaces />
-      </details>
-    </Section>
-  );
+  }, [engine, containers.data, apps.data, builds.data, jobs, files, fullKey, checkKey]);
+  return { items, containers: containers.data, loading: containers.isPending || apps.isPending };
 }
 
 function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation; open: boolean; onToggle: () => void; aiOn: boolean }) {
@@ -267,7 +164,7 @@ function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: stri
       className="ai-section"
       id="recent"
       titleId="ai-recent"
-      title="Recent explanations"
+      title="Recent sessions"
       count={entries.length ? formatCount(entries.length) : undefined}
       actions={
         entries.length > 0 && (
@@ -277,7 +174,7 @@ function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: stri
             icon={Eraser}
             onPress={async () => {
               const ok = await confirm({
-                title: "Clear recent explanations?",
+                title: "Clear recent sessions?",
                 body: `Quayside forgets the ${pluralize(entries.length, "answer")} listed here. Nothing else changes.`,
                 confirmLabel: "Clear",
               });
@@ -290,7 +187,7 @@ function RecentExplanations({ aiOn, open, setOpen }: { aiOn: boolean; open: stri
       }
     >
       {entries.length === 0 ? (
-        <p className="summary-empty">Answers appear here once you ask for one, so you can read them again later. Quayside keeps the last 20, without the facts that were sent.</p>
+        <p className="summary-empty">Answers appear here once you ask for one, follow-ups included, so you can read them again later. Quayside keeps the last 20, without the facts or tool results that were sent.</p>
       ) : (
         <ul className="ai-history" aria-labelledby="ai-recent">
           {entries.map((e) => (
@@ -481,13 +378,14 @@ function TurnOn({ provider, items }: { provider: AiRow | undefined; items: Expla
     <section className="ai-off" aria-labelledby="ai-off-title">
       <div className="ai-off-text">
         <h2 className="ai-off-title" id="ai-off-title">
-          Explanations in plain words, when you ask
+          An assistant that finds out what's wrong, makes things better, and asks you first
         </h2>
         <p>
-          Turn AI on and Quayside can explain why a container stopped or fails its health check, why a pull, build or app action failed, what a vulnerability means for an image, and how to fix a problem in a
-          compose file. It answers from facts Quayside already found, shows you exactly what it will send first, and hides secrets before anything leaves this PC.
+          Turn AI on and one click finds out why a container stopped, a build failed or a request doesn't get through; Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? make
+          things better; and Ask Quayside takes any question, anywhere. The assistant starts from facts Quayside already found, reads logs, files and checks through Quayside's tools, and proposes the
+          change. Nothing changes until you approve it, and secrets are hidden before anything leaves this PC.
         </p>
-        {waiting && <p className="ai-off-now">Right now there's {waiting} it could explain.</p>}
+        {waiting && <p className="ai-off-now">Right now there's {waiting} it could look into.</p>}
       </div>
       {provider && <SetupRows rows={[provider]} />}
     </section>
@@ -512,17 +410,69 @@ function StateMeta({ readiness }: { readiness: AiReadiness }) {
   );
 }
 
+/** Ask Quayside from the AI page: a question opens the dock beside the page. */
+function AskEntry() {
+  const [question, setQuestion] = useState("");
+  const starters = useMemo(() => starterQuestions(askContext("/ai")), []);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!question.trim()) return;
+    askQuestion(question);
+    setQuestion("");
+  };
+  return (
+    <section className="ai-ask" aria-labelledby="ai-ask-title">
+      <div className="ai-ask-text">
+        <h2 className="ai-ask-title" id="ai-ask-title">
+          <Sparkles size={16} aria-hidden="true" className="ai-ask-icon" /> Ask Quayside
+        </h2>
+        <p className="ai-ask-lead">
+          Ask about anything on this engine: why something is slow, what's using space, why one container can't reach another. The conversation opens beside the page and stays while you move
+          around; <Kbd keys={["Ctrl", "J"]} /> opens it anywhere.
+        </p>
+      </div>
+      <form className="ai-ask-form" onSubmit={submit}>
+        <TextField className="ai-ask-field" aria-label="Ask Quayside" value={question} onChange={setQuestion} maxLength={4000}>
+          <Input className="input" placeholder="Ask a question…" autoComplete="off" />
+        </TextField>
+        <Button type="submit" variant="primary" icon={SendHorizontal} isDisabled={!question.trim()}>
+          Ask
+        </Button>
+      </form>
+      <ul className="ai-ask-starters" aria-label="Suggested questions">
+        {starters.map((q) => (
+          <li key={q}>
+            <Button size="sm" variant="quiet" icon={Sparkles} onPress={() => askQuestion(q)}>
+              {q}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <details className="ai-disclosure">
+        <summary>Where else the assistant appears</summary>
+        <p className="ai-disclosure-lead">
+          Quiet buttons with a sparkle sit next to the facts they start from: Diagnose and Explain when something went wrong, and Optimize Dockerfile, Harden This App, Free Up Space and Why Is It Slow? to
+          make things better. The command palette lists the ones on screen. Each opens the same panel: the assistant investigates with Quayside's tools, asks before changing anything, and takes
+          follow-up questions.
+        </p>
+        <AssistPlaces />
+      </details>
+    </section>
+  );
+}
+
 export function AiPage() {
   const setup = useAiSection();
   const aiOn = useAiOn();
-  const { items, loading } = useExplainItems();
+  const { items, containers } = useExplainItems();
   const [params] = useSearchParams();
   const [openAnswer, setOpenAnswer] = useState<string | null>(null);
   const readiness = setup.readiness;
   const provider = setup.rows.find((r) => r.id === "ai-provider");
+  const answers = useExplanations();
 
   /** Read Answer on a row opens that answer below and brings it into view. */
-  const readAnswer = (id: string) => {
+  const readAnswer = useCallback((id: string) => {
     setOpenAnswer(id);
     requestAnimationFrame(() => {
       const main = document.getElementById("main");
@@ -531,22 +481,13 @@ export function AiPage() {
       main.scrollTo({ top: el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       el.querySelector<HTMLElement>(".ai-history-toggle")?.focus({ preventScroll: true });
     });
-  };
+  }, []);
+  const diagnose = useMemo(
+    () => ({ items, containers, answers: new Map(answers.map((e) => [`${e.title}\u0000${e.subject}`, e])), onRead: readAnswer }),
+    [items, containers, answers, readAnswer],
+  );
 
-  let body: ReactNode;
-  if (readiness.state === "loading") body = <SkeletonRows rows={3} label="Loading AI settings" />;
-  else if (readiness.state === "off") body = <TurnOn provider={provider} items={items} />;
-  else
-    body = (
-      <>
-        {/* Folded by default once everything works; the header still says which provider and model. */}
-        <Section className="ai-section" id="setup" titleId="ai-setup" title="Provider" defaultCollapsed={readiness.state === "ready"}>
-          <SetupRows rows={setup.rows} layout="grid" />
-        </Section>
-        <ReadyToExplain items={items} loading={loading} onRead={readAnswer} />
-      </>
-    );
-
+  const loading = readiness.state === "loading";
   return (
     <div className="page ai-page">
       <header className="page-header">
@@ -555,11 +496,21 @@ export function AiPage() {
           <StateMeta readiness={readiness} />
         </div>
       </header>
-      {readiness.state !== "off" && (
-        <p className="diag-intro">Plain-words explanations of what went wrong, written from facts Quayside already found, and the MCP server that lets your agents see and work with your containers.</p>
+      {loading ? (
+        <SkeletonRows rows={3} label="Loading AI settings" />
+      ) : readiness.state === "off" ? (
+        <TurnOn provider={provider} items={items} />
+      ) : (
+        <AskEntry />
       )}
-      {body}
+      {!loading && <Insights focus={params.get("insight")} diagnose={diagnose} />}
       <RecentExplanations aiOn={aiOn} open={openAnswer} setOpen={setOpenAnswer} />
+      {!loading && readiness.state !== "off" && (
+        // Folded by default once everything works; the header still says which provider and model.
+        <Section className="ai-section" id="setup" titleId="ai-setup" title="Provider" defaultCollapsed={readiness.state === "ready"}>
+          <SetupRows rows={setup.rows} layout="grid" />
+        </Section>
+      )}
       <Agents focus={params.get("section") === "agents"} />
     </div>
   );

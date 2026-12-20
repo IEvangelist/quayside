@@ -46,6 +46,8 @@ import { useUi } from "../lib/ui";
 import { hasWatchRules, watchLamp } from "../lib/watch";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
+import { InsightMark } from "../components/InsightMark";
+import { topInsightFor, useInsights } from "../lib/insights";
 
 const APP_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "App", className: "", min: 160, max: 360, grow: 1 },
@@ -206,6 +208,7 @@ export function AppsPage() {
   const all = data ?? [];
   const list = useListState<"name" | "status" | "services">({ sort: "name" });
   const dragging = useFileDrop((path) => void actions.openFile(path));
+  const insights = useInsights().shown;
 
   const visible = useMemo(
     () =>
@@ -286,7 +289,7 @@ export function AppsPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible.map((a) => ({ ...a, id: a.name }))} dependencies={[columns]}>
+              <TableBody items={visible.map((a) => ({ ...a, id: a.name }))} dependencies={[columns, insights]}>
                 {(app) => {
                   const working = actions.busy(app.name);
                   const lamp: LampSpec = working ? { tone: "info", label: `${working.title.replace(` ${app.name}`, "")}…`, icon: LoaderCircle, spin: true } : appLamp(app);
@@ -311,6 +314,7 @@ export function AppsPage() {
                                         <Rocket size={11} aria-hidden="true" /> Aspire
                                       </span>
                                     )}
+                                    <InsightMark insight={topInsightFor(insights, { app: app.name, containers: services.flatMap((s) => (s.containerId ? [s.containerId] : [])) })} />
                                   </span>
                                   {app.dir && (
                                     <span className="build-context mono" title={app.file ?? app.dir} translate="no">
@@ -511,7 +515,8 @@ export function AppDetailPage() {
   const tab = params.get("tab") ?? "graph";
   const engine = useActiveKind();
   const troubled = !!app && ["unhealthy", "failed", "partial"].includes(app.status.phase);
-  const explain = useAssist({ label: "Explain", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
+  const explain = useAssist({ label: "Diagnose", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
+  const harden = useAssist({ label: "Harden This App", subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
 
   if (apps.isPending) {
     return (
@@ -592,6 +597,7 @@ export function AppDetailPage() {
               )}
               {p && p.skipped.length > 0 && <MetaItem title={p.skipped.join(", ")}>{pluralize(p.skipped.length, "profile service")} skipped</MetaItem>}
               {explain.button}
+              {harden.button}
             </>
           }
           actions={
@@ -625,6 +631,7 @@ export function AppDetailPage() {
           }
         />
         {explain.panel}
+        {harden.panel}
         <Facts label={`About ${name}`}>
           {app.file && (
             <Fact icon={FileText} label="Compose file" wide action={<CopyButton value={app.file} label="Copy compose file path" />}>

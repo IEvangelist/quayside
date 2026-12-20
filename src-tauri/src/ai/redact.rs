@@ -161,8 +161,12 @@ fn replace_home(text: &str, home: &str) -> String {
 /// Masks every value under a compose file's `environment:` keys (block lists, block maps and
 /// one-line forms), then applies `redact`. Keys stay, so the model still sees what's configured.
 pub fn redact_compose(text: &str) -> Redacted {
+    redact_compose_with_home(text, HOME.as_deref())
+}
+
+pub fn redact_compose_with_home(text: &str, home: Option<&str>) -> Redacted {
     let (masked, env_count) = mask_environment(text);
-    let mut out = redact(&masked);
+    let mut out = redact_with_home(&masked, home);
     out.count += env_count;
     out
 }

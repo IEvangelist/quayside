@@ -100,6 +100,12 @@ fn mask_keys(block: &str) -> Vec<String> {
 
 /// Applies every edit to `source`, or says which one can't be applied and why.
 pub fn apply_edits(source: &str, edits: &[Edit]) -> Result<String, String> {
+    apply_edits_in(source, edits, "the compose file", false)
+}
+
+/// `apply_edits` for any text file: `what` names it in messages, and `tabs` allows tab characters
+/// (Dockerfiles may use them; compose files can't be indented with them).
+pub fn apply_edits_in(source: &str, edits: &[Edit], what: &str, tabs: bool) -> Result<String, String> {
     if edits.is_empty() {
         return Err("The suggestion doesn't change the file.".into());
     }
@@ -112,7 +118,7 @@ pub fn apply_edits(source: &str, edits: &[Edit]) -> Result<String, String> {
         if find.is_empty() {
             return Err(format!("{which} doesn't say what to replace."));
         }
-        if find.contains('\t') || replace.contains('\t') {
+        if !tabs && (find.contains('\t') || replace.contains('\t')) {
             return Err(format!("{which} uses tabs, which compose files can't be indented with."));
         }
         // Trailing spaces in the file don't stop a match; a hidden value matches what it hid.
@@ -120,7 +126,7 @@ pub fn apply_edits(source: &str, edits: &[Edit]) -> Result<String, String> {
         let re = Regex::new(&format!("(?m){pattern}[ \\t]*$")).map_err(|e| e.to_string())?;
         let found: Vec<regex::Captures> = re.captures_iter(&text).collect();
         let caps = match found.len() {
-            0 => return Err(format!("{which} doesn't match the compose file as it is now.")),
+            0 => return Err(format!("{which} doesn't match {what} as it is now.")),
             1 => &found[0],
             _ => return Err(format!("{which} matches more than one place in the file, so Quayside can't tell which one to change.")),
         };

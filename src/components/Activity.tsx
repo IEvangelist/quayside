@@ -205,7 +205,7 @@ export function LayerBlocks({ job }: { job: Job }) {
 function JobRow({ job, now }: { job: Job; now: number }) {
   const { cancel } = useActivity();
   const running = job.status === "running";
-  const explain = useAssist({ label: "Explain This Failure", subject: job.title, enabled: job.status === "failed", input: () => ({ assist: "failure", engine: job.engine, job: jobFacts(job) }) });
+  const explain = useAssist({ label: "Diagnose", subject: job.title, enabled: job.status === "failed", input: () => ({ assist: "failure", engine: job.engine, job: jobFacts(job) }) });
   const failed = job.status === "failed";
   return (
     <li className="job">

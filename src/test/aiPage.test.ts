@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "../lib/activity";
 import type { AppModel, BuildRecord, Container, ScanReport, Vulnerability } from "../lib/api";
 import { clearExplanations, explanationsNow, HISTORY_KEY, MAX_ANSWER_CHARS, MAX_EXPLANATIONS, recordExplanation, reloadExplanations, askAgainInput } from "../lib/aiHistory";
-import { agentActivity, explainables, explainSummary, parseAgentCall, topVulnerabilities } from "../lib/aiPage";
+import { agentActivity, attentionList, explainables, explainSummary, parseAgentCall, topVulnerabilities } from "../lib/aiPage";
 import type { Call } from "../lib/diagnostics";
+import type { Insight } from "../lib/insights";
 
 const NOW = Date.UTC(2026, 11, 19, 12);
 
@@ -66,7 +67,7 @@ const report = (image: string, vulnerabilities: Vulnerability[]): ScanReport => 
   vulnerabilities,
 });
 
-describe("Ready to explain", () => {
+describe("What the assistant can diagnose", () => {
   it("finds what's wrong on this engine from data Quayside already has, most urgent first", () => {
     const jobs: Job[] = [
       { id: "j1", kind: "pull", title: "Pull redis:9", engine: "wslc", status: "failed", output: [], startedAt: NOW - 5000, endedAt: NOW - 4000, error: { code: "command", message: "manifest unknown\nat registry", detail: null } },
@@ -91,11 +92,11 @@ describe("Ready to explain", () => {
 
     expect(items.map((i) => i.key)).toEqual(["container:sick", "app:shop", "job:j1", "build:b2", "container:crash", "app:half"]);
     const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
-    expect(byKey["container:sick"]).toMatchObject({ fact: "Failing its health check · Up 2 minutes · in shop", request: { label: "Explain Why It's Unhealthy", subject: "api" } });
+    expect(byKey["container:sick"]).toMatchObject({ fact: "Failing its health check · Up 2 minutes · in shop", request: { label: "Diagnose", subject: "api" } });
     expect(byKey["container:crash"].fact).toBe("Exit code 3 · 1 minute ago · alpine:3.20");
     expect(byKey["container:crash"].request.input()).toEqual({ assist: "container", engine: "wslc", id: "crash", trouble: "stopped" });
     expect(byKey["app:half"].fact).toBe("2 of 3 services running");
-    expect(byKey["job:j1"]).toMatchObject({ fact: "manifest unknown", href: null, request: { label: "Explain This Failure", subject: "Pull redis:9" } });
+    expect(byKey["job:j1"]).toMatchObject({ fact: "manifest unknown", href: null, request: { label: "Diagnose", subject: "Pull redis:9" } });
     expect(byKey["build:b2"]).toMatchObject({ name: "shop-api", fact: 'RUN step failed: process "npm ci" exited with 1', request: { subject: "Build shop-api" } });
   });
 
@@ -108,7 +109,7 @@ describe("Ready to explain", () => {
       preflights: new Map([[shop.file!, { checkedMs: 5, findings: [finding, { ...finding, id: "env", title: "API_KEY isn't set" }, { ...finding, id: "w", severity: "warning" as const }] }]]),
     });
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: "checks", href: "/apps/shop?tab=checks", fact: "Port 8080 is taken, and 1 more problem", request: { label: "Suggest a Fix", subject: "Port 8080 is taken" } });
+    expect(items[0]).toMatchObject({ kind: "checks", href: "/apps/shop?tab=checks", fact: "Port 8080 is taken, and 1 more problem", request: { label: "Fix with AI", subject: "Port 8080 is taken" } });
     expect(items[0].request.input()).toMatchObject({ assist: "fix", file: shop.file, finding: { id: "port" } });
   });
 
@@ -136,7 +137,48 @@ describe("Ready to explain", () => {
   });
 });
 
-describe("Recent explanations", () => {
+describe("Needs attention: insights and what the assistant can diagnose, once each", () => {
+  const insight = (over: Partial<Insight> & Pick<Insight, "id" | "kind" | "severity" | "subject">): Insight => ({ title: over.id, detail: "", recommendation: "", evidence: [], action: null, ...over });
+
+  it("drops what an insight already covers, keeps the rest, and puts problems first", () => {
+    const shop = app("shop", "unhealthy");
+    const finding = { id: "port", kind: "port-in-use", severity: "problem" as const, containers: ["web"], title: "Port 8080 is taken", detail: "", fix: "", snippet: null };
+    const items = explainables({
+      engine: "wslc",
+      now: NOW,
+      containers: [
+        container({ id: "sick123456", name: "api", health: "unhealthy", status: "Up 2 minutes (unhealthy)", composeProject: "shop" }),
+        container({ id: "crash", name: "crash-demo", state: "exited", status: "Exited (3) 1 minute ago" }),
+      ],
+      apps: [shop],
+      preflights: new Map([[shop.file!, { checkedMs: 5, findings: [finding] }]]),
+      builds: [build("b2", "failed", NOW - 9000)],
+      reports: [report("web:1", [vuln("CVE-1", "critical", "3.0.9")]), report("idle:1", [vuln("CVE-2", "high", null)])],
+    });
+    const unhealthy = insight({ id: "unhealthy:sick", kind: "unhealthy", severity: "problem", subject: { kind: "container", id: "sick", name: "api" } });
+    const checks = insight({ id: "appChecks:shop", kind: "appChecks", severity: "warning", subject: { kind: "app", id: "shop", name: "shop" } });
+    const fixable = insight({ id: "fixable:web:1", kind: "fixableVulnerabilities", severity: "warning", subject: { kind: "image", id: "web:1", name: "web:1" } });
+    const cache = insight({ id: "buildCache", kind: "buildCache", severity: "info", subject: { kind: "engine", id: "", name: "Docker Engine" } });
+    // A dismissed insight still covers its item, so dismissing doesn't bring it back in other words.
+    const crashed = insight({ id: "crashed:crash", kind: "crashed", severity: "warning", subject: { kind: "container", id: "crash", name: "crash-demo" } });
+    const containers = [container({ id: "sick123456", name: "api", composeProject: "shop" })];
+
+    const list = attentionList([unhealthy, checks, fixable, cache], [unhealthy, checks, fixable, cache, crashed], items, containers);
+    expect(list.map((e) => e.key)).toEqual(["insight:unhealthy:sick", "build:b2", "insight:appChecks:shop", "insight:fixable:web:1", `vulnerability:idle:1:CVE-2:openssl`, "insight:buildCache"]);
+    expect(new Set(list.map((e) => e.key)).size).toBe(list.length);
+    // The unhealthy container, its app, the app's checks, the crash and web:1's finding are each covered by an insight.
+    for (const gone of ["container:sick123456", "app:shop", "checks:shop", "container:crash", "vulnerability:web:1:CVE-1:openssl"]) expect(list.some((e) => e.key === gone)).toBe(false);
+    const buildEntry = list.find((e) => e.key === "build:b2");
+    expect(buildEntry).toMatchObject({ source: "explain", severity: "problem", item: { request: { label: "Diagnose" } } });
+  });
+
+  it("without insights, everything the assistant can diagnose is listed", () => {
+    const items = explainables({ engine: "wslc", containers: [container({ id: "crash", name: "crash-demo", state: "exited", status: "Exited (3)" })] });
+    expect(attentionList([], [], items).map((e) => [e.key, e.severity])).toEqual([["container:crash", "warning"]]);
+  });
+});
+
+describe("Recent sessions", () => {
   const store = new Map<string, string>();
   beforeEach(() => {
     store.clear();

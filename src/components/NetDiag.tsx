@@ -217,7 +217,7 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
   const look = verdict && verdict.status in verdictBanner ? verdictBanner[verdict.status as keyof typeof verdictBanner] : null;
   const latest = [...report.steps].reverse().find((s) => s.status !== "pending" && s.status !== "running");
   const copy = () => void navigator.clipboard.writeText(traceMarkdown(report)).then(() => notify({ tone: "ok", title: "Copied the trace report" }, "info"));
-  const why = useAssist({ label: "Why?", subject: `${report.source} to ${report.target}`, enabled: !!report.verdict && report.verdict.status !== "pass", input: () => ({ assist: "trace", engine: report.engine, trace: traceFacts(report) }) });
+  const why = useAssist({ label: "Diagnose", subject: `${report.source} to ${report.target}`, enabled: !!report.verdict && report.verdict.status !== "pass", input: () => ({ assist: "trace", engine: report.engine, trace: traceFacts(report) }) });
   const explainable = !!verdict && verdict.status !== "pass";
   return (
     <div className="trace-result">

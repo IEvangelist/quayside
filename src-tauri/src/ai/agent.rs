@@ -1,0 +1,666 @@
+//! The assistant's hands: Quayside's MCP tools, registered on each assist session so the model can
+//! look further than the facts it was given, and act once the user approves.
+//!
+//! Every call runs the same code as an MCP agent's (`mcp::tools`), through a host that asks inside
+//! the assist panel instead of a dialog: the approval card shows exactly what will happen, and the
+//! call waits for Approve or Deny. Reads run at once. Results are redacted again with the assists'
+//! own rules before the model sees them, and each question gets a fixed number of tool calls.
+
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering},
+};
+
+use copilot_sdk::{
+    tool::ToolHandler,
+    types::{DeferMode, Tool, ToolInvocation, ToolResult, ToolResultExpanded},
+};
+use serde::Serialize;
+use serde_json::Value;
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+use super::{AssistEvent, redact};
+use crate::{
+    apps::AppOp,
+    engine::{Backend, error::EngineResult, model::EngineKind},
+    locks::LockExt,
+    mcp::{
+        confirm::{Book, Decision, Grants, Prompt, RespondError},
+        tools::{self, AppStage, Consent, Ctx, Effect, Host, JobEvent},
+    },
+    telemetry::{self, Call, CallKind, Outcome},
+};
+
+/// Tool calls one question may make; then the model is told to answer with what it found.
+pub const MAX_STEPS: u32 = 24;
+/// The most of one tool result the model reads.
+const MAX_RESULT: usize = 32 << 10;
+/// The most of one tool result the panel keeps as a step's evidence.
+const MAX_EVIDENCE: usize = 4 << 10;
+/// Who asks, in the call log and the Activity panel.
+pub const CLIENT: &str = "Quayside AI";
+
+pub type Emit = Arc<dyn Fn(AssistEvent) + Send + Sync>;
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum StepStatus {
+    Running,
+    Done,
+    Failed,
+    Denied,
+    /// The approval card waited 2 minutes without an answer.
+    Unanswered,
+}
+
+/// One tool call, as the panel's timeline shows it.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub id: u64,
+    pub tool: String,
+    /// What it does or did, in words: "Read the last 100 lines of logs from api".
+    pub title: String,
+    pub status: StepStatus,
+    /// read, change or destroy, as the MCP catalog classifies it.
+    pub effect: &'static str,
+    /// What the model read, redacted and cut short.
+    pub evidence: Option<String>,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
+}
+
+/// The approval cards a conversation has open, and where its events go this turn.
+#[derive(Default)]
+pub struct Approvals {
+    book: Book,
+    emit: Mutex<Option<Emit>>,
+}
+
+impl Approvals {
+    fn send(&self, event: AssistEvent) {
+        let emit = self.emit.lock_safe().clone();
+        if let Some(emit) = emit {
+            emit(event);
+        }
+    }
+
+    /// The user's Approve or Deny on a card.
+    pub fn decide(&self, prompt: u64, approve: bool) -> Result<(), RespondError> {
+        let result = self.book.respond(prompt, if approve { Decision::Allow } else { Decision::Deny }, now_ms());
+        self.send(AssistEvent::ApprovalClosed { prompt_id: prompt });
+        result
+    }
+
+    /// Closes every open card: the turn ended, was stopped, or the panel closed. The calls waiting
+    /// on them are told no, so nothing runs without an answer.
+    pub fn withdraw_all(&self) {
+        for id in self.book.withdraw_all() {
+            self.send(AssistEvent::ApprovalClosed { prompt_id: id });
+        }
+    }
+}
+
+/// The app, with confirmations going to the assist panel.
+struct AgentHost {
+    base: Arc<dyn Host>,
+    approvals: Arc<Approvals>,
+}
+
+impl Host for AgentHost {
+    fn active(&self) -> Option<EngineKind> {
+        self.base.active()
+    }
+
+    fn backend(&self) -> EngineResult<Backend> {
+        self.base.backend()
+    }
+
+    fn data_dir(&self) -> std::path::PathBuf {
+        self.base.data_dir()
+    }
+
+    fn start_job(&self, id: &str) -> EngineResult<CancellationToken> {
+        self.base.start_job(id)
+    }
+
+    fn finish_job(&self, id: &str) {
+        self.base.finish_job(id);
+    }
+
+    fn job_live(&self, id: &str) -> bool {
+        self.base.job_live(id)
+    }
+
+    fn job(&self, event: JobEvent) {
+        self.base.job(event);
+    }
+
+    /// `session` is the step asking, so the card sits under it.
+    fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+        let (prompt, answer) = self.approvals.book.open(session, prompt, now_ms());
+        self.approvals.send(AssistEvent::Approval { step: session, prompt: prompt.clone() });
+        (prompt, answer)
+    }
+
+    fn withdraw(&self, id: u64) {
+        if self.approvals.book.withdraw(id) {
+            self.approvals.send(AssistEvent::ApprovalClosed { prompt_id: id });
+        }
+    }
+
+    fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage) {
+        self.base.app_action(engine, op, stage);
+    }
+}
+
+/// Counts a tool call as running while it lives, so the answer's clocks wait for it.
+struct Busy(Arc<AtomicUsize>);
+
+impl Busy {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Busy(count.clone())
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Runs one conversation's tool calls.
+pub struct Runner {
+    host: Arc<dyn Host>,
+    approvals: Arc<Approvals>,
+    grants: Arc<Mutex<Grants>>,
+    /// Calls this turn, for the step budget.
+    steps: AtomicU32,
+    next: AtomicU64,
+    busy: Arc<AtomicUsize>,
+    /// Values hidden from tool results this turn.
+    hidden: AtomicUsize,
+}
+
+impl Runner {
+    pub fn new(base: Arc<dyn Host>) -> Arc<Self> {
+        let approvals = Arc::new(Approvals::default());
+        Arc::new(Runner {
+            host: Arc::new(AgentHost { base, approvals: approvals.clone() }),
+            approvals,
+            grants: Arc::default(),
+            steps: AtomicU32::new(0),
+            next: AtomicU64::new(0),
+            busy: Arc::default(),
+            hidden: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn approvals(&self) -> Arc<Approvals> {
+        self.approvals.clone()
+    }
+
+    /// A new question: a fresh step budget, and events going to this turn's panel.
+    pub fn begin_turn(&self, emit: Emit) {
+        self.steps.store(0, Ordering::SeqCst);
+        self.hidden.store(0, Ordering::SeqCst);
+        *self.approvals.emit.lock_safe() = Some(emit);
+    }
+
+    /// The turn is over: open cards close (their calls are denied) and events stop.
+    pub fn end_turn(&self) {
+        self.approvals.withdraw_all();
+        *self.approvals.emit.lock_safe() = None;
+    }
+
+    /// Whether a tool call is running or waiting for the user.
+    pub fn busy(&self) -> bool {
+        self.busy.load(Ordering::SeqCst) > 0
+    }
+
+    pub fn steps(&self) -> u32 {
+        self.steps.load(Ordering::SeqCst).min(MAX_STEPS)
+    }
+
+    pub fn hidden(&self) -> usize {
+        self.hidden.load(Ordering::SeqCst)
+    }
+
+    /// Every Quayside tool, for the session to offer the model.
+    pub fn tools(self: &Arc<Self>) -> Vec<Tool> {
+        tools::SPECS
+            .iter()
+            .map(|s| {
+                let mut tool = Tool::new(s.name)
+                    .with_description(s.description)
+                    .with_parameters(tools::input_schema(s.name))
+                    // Quayside's tools ask the user themselves; the runtime's own permission prompt would be refused.
+                    .with_skip_permission(true)
+                    .with_idempotent(s.effect == Effect::Read)
+                    .with_handler(Arc::new(Handler { runner: self.clone(), name: s.name }));
+                tool.defer = Some(DeferMode::Never);
+                tool
+            })
+            .collect()
+    }
+
+    /// Runs one call: the timeline row, the approval card when it asks, the call itself, and the
+    /// result redacted for the model. Returns the text the model reads and whether it succeeded.
+    pub async fn call(&self, name: &str, args: Value) -> (String, bool) {
+        let id = self.next.fetch_add(1, Ordering::SeqCst) + 1;
+        let n = self.steps.fetch_add(1, Ordering::SeqCst) + 1;
+        if n > MAX_STEPS {
+            if n == MAX_STEPS + 1 {
+                self.approvals.send(AssistEvent::Limit { text: format!("Used all {MAX_STEPS} steps for this question, so it's answering with what it found.") });
+            }
+            return (
+                format!("Quayside allows {MAX_STEPS} tool calls for one question and they're used up, so this one didn't run. Answer now from what you found, and say what you'd check next."),
+                false,
+            );
+        }
+        let effect = match tools::spec(name).map(|s| s.effect) {
+            Some(Effect::Change) => "change",
+            Some(Effect::Destroy) => "destroy",
+            _ => "read",
+        };
+        let (doing, done) = describe(name, &args);
+        let mut step = Step { id, tool: name.to_string(), title: doing, status: StepStatus::Running, effect, evidence: None };
+        self.approvals.send(AssistEvent::Step { step: step.clone() });
+        let _busy = Busy::new(&self.busy);
+
+        let shown = shown_args(&args);
+        let object = match args {
+            Value::Object(map) => Some(map),
+            Value::Null => None,
+            _ => {
+                step.status = StepStatus::Failed;
+                self.approvals.send(AssistEvent::Step { step });
+                return ("The arguments should be a JSON object.".into(), false);
+            }
+        };
+        let ctx = Ctx { host: self.host.clone(), session: id, client: CLIENT.into(), grants: self.grants.clone(), progress: Arc::new(|_| Box::pin(async {})) };
+        let started = telemetry::start();
+        let outcome = tools::call(&ctx, name, object).await;
+        record(name, shown, started, &outcome.result, outcome.consent);
+
+        let ok = outcome.result.is_ok();
+        let raw = match outcome.result {
+            Ok(text) | Err(text) => text,
+        };
+        let (text, hidden) = for_model(name, &raw);
+        self.hidden.fetch_add(hidden, Ordering::SeqCst);
+        step.status = match (ok, outcome.consent) {
+            (true, _) => StepStatus::Done,
+            (false, Some(Consent::Denied)) => StepStatus::Denied,
+            (false, Some(Consent::TimedOut)) => StepStatus::Unanswered,
+            _ => StepStatus::Failed,
+        };
+        if ok {
+            step.title = done;
+        }
+        step.evidence = Some(clip(&text, MAX_EVIDENCE, "(The rest went to the model too.)"));
+        self.approvals.send(AssistEvent::Step { step });
+        (text, ok)
+    }
+}
+
+struct Handler {
+    runner: Arc<Runner>,
+    name: &'static str,
+}
+
+#[async_trait::async_trait]
+impl ToolHandler for Handler {
+    async fn call(&self, invocation: ToolInvocation) -> Result<ToolResult, copilot_sdk::Error> {
+        let (text, ok) = self.runner.call(self.name, invocation.arguments).await;
+        let result = ToolResultExpanded::new(text, if ok { "success" } else { "failure" }).with_skip_large_output_processing(true);
+        Ok(ToolResult::Expanded(result))
+    }
+}
+
+fn clip(text: &str, max: usize, note: &str) -> String {
+    if text.len() <= max {
+        return text.to_string();
+    }
+    let mut end = max;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…\n{note}", &text[..end])
+}
+
+/// A tool result as the model reads it: the MCP masking already applied, then the assists' own
+/// redaction (the same as the facts), cut to size. File contents keep their paths as written, so
+/// an edit copied from them still matches.
+pub fn for_model(tool: &str, text: &str) -> (String, usize) {
+    let r = if tool == "read_app_file" { redact::redact_with_home(text, None) } else { redact::redact(text) };
+    (clip(&r.text, MAX_RESULT, "(Cut short. Ask for less, such as a smaller tail or one container.)"), r.count)
+}
+
+/// Arguments as the call log shows them: masked and short.
+fn shown_args(args: &Value) -> String {
+    let mut value = args.clone();
+    crate::mcp::redact::json(&mut value);
+    clip(&value.to_string(), 300, "")
+}
+
+/// Each call in the Diagnostics call log, as Quayside's own work.
+fn record(name: &str, args: String, started: (u64, std::time::Instant), result: &Result<String, String>, consent: Option<Consent>) {
+    let outcome = match (result, consent) {
+        (Ok(_), _) => Outcome::Ok,
+        (Err(_), Some(Consent::Denied)) => Outcome::Rejected,
+        (Err(_), Some(Consent::TimedOut)) => Outcome::TimedOut,
+        (Err(_), _) => Outcome::Error,
+    };
+    telemetry::record(Call {
+        id: 0,
+        at: started.0,
+        kind: CallKind::Ipc,
+        operation: format!("AI · {name}"),
+        detail: format!("{CLIENT} · {name} {args}"),
+        duration_ms: started.1.elapsed().as_millis() as u64,
+        outcome,
+        status: consent.map(|c| c.label().to_string()),
+        error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
+    });
+}
+
+/// What a call does while it runs, and what it did once it's done, in plain words.
+pub fn describe(name: &str, args: &Value) -> (String, String) {
+    let arg = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(|v| v.chars().take(80).collect::<String>());
+    let app = arg("app").unwrap_or_else(|| "the app".into());
+    let container = arg("container").unwrap_or_else(|| "the container".into());
+    let service = arg("service").unwrap_or_else(|| "the service".into());
+    let path = arg("path").unwrap_or_else(|| "a file".into());
+    let image = arg("image").or_else(|| arg("reference")).unwrap_or_else(|| "the image".into());
+    let scope = arg("container").or_else(|| arg("app"));
+    let pair = |doing: String, done: String| (doing, done);
+    let verb = |ing: &str, ed: &str, what: &str| pair(format!("{ing} {what}"), format!("{ed} {what}"));
+    match name {
+        "get_engines" => verb("Checking", "Checked", "the engines"),
+        "list_containers" => match arg("app") {
+            Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
+            None => verb("Listing", "Listed", "containers"),
+        },
+        "list_images" => verb("Listing", "Listed", "images"),
+        "list_volumes" => verb("Listing", "Listed", "volumes"),
+        "list_networks" => verb("Listing", "Listed", "networks"),
+        "inspect" => {
+            let kind = arg("kind").unwrap_or_else(|| "object".into());
+            let id = arg("id").unwrap_or_default();
+            verb("Inspecting", "Inspected", format!("{kind} {id}").trim_end())
+        }
+        "get_logs" => {
+            let from = scope.unwrap_or_else(|| "a container".into());
+            let tail = args.get("tail").and_then(Value::as_u64).unwrap_or(100);
+            pair(format!("Reading logs from {from}"), format!("Read the last {tail} lines of logs from {from}"))
+        }
+        "list_apps" => verb("Listing", "Listed", "apps"),
+        "get_app" => pair(format!("Looking at {app}"), format!("Looked at {app}'s services and how they connect")),
+        "get_preflight" => pair(format!("Checking {app}'s compose file"), format!("Checked {app}'s compose file against this PC")),
+        "get_network_findings" => match scope {
+            Some(s) => verb("Checking", "Checked", &format!("the network around {s}")),
+            None => verb("Checking", "Checked", "the network"),
+        },
+        "list_scan_reports" => verb("Listing", "Listed", "scan reports"),
+        "get_scan_report" => verb("Reading", "Read", &format!("the scan of {image}")),
+        "get_container_stats" => match scope {
+            Some(s) => verb("Measuring", "Measured", &format!("CPU and memory of {s}")),
+            None => verb("Measuring", "Measured", "CPU and memory of running containers"),
+        },
+        "list_builds" => verb("Listing", "Listed", "recent builds"),
+        "get_build" => pair("Reading a build".into(), "Read a build's steps and log".into()),
+        "list_app_files" => match arg("build") {
+            Some(_) => verb("Listing", "Listed", "the build's files"),
+            None => verb("Listing", "Listed", &format!("{app}'s files")),
+        },
+        "read_app_file" => verb("Reading", "Read", &path),
+        "edit_app_file" => verb("Changing", "Changed", &path),
+        "get_disk_usage" => pair("Measuring disk use".into(), "Measured disk use and what uses it".into()),
+        "get_image_history" => verb("Reading", "Read", &format!("the layers of {image}")),
+        "remove_image" => verb("Removing", "Removed", &image),
+        "remove_volume" => {
+            let volume = arg("volume").unwrap_or_else(|| "the volume".into());
+            verb("Removing", "Removed", &format!("the volume {volume}"))
+        }
+        "prune_build_cache" => verb("Clearing", "Cleared", "the build cache"),
+        "rebuild_image" => pair("Building the image again".into(), "Built the image again".into()),
+        "start_container" => verb("Starting", "Started", &container),
+        "stop_container" => verb("Stopping", "Stopped", &container),
+        "restart_container" => verb("Restarting", "Restarted", &container),
+        "remove_container" => verb("Removing", "Removed", &container),
+        "pull_image" => verb("Pulling", "Pulled", &image),
+        "start_app" => verb("Starting", "Started", &app),
+        "apply_app_changes" => verb("Applying changes to", "Applied changes to", &app),
+        "stop_app" => verb("Stopping", "Stopped", &app),
+        "restart_app" => verb("Restarting", "Restarted", &app),
+        "remove_app" => verb("Removing", "Removed", &app),
+        "restart_service" => verb("Restarting", "Restarted", &format!("{service} in {app}")),
+        "rebuild_service" => verb("Rebuilding", "Rebuilt", &format!("{service} in {app}")),
+        "run_network_trace" => {
+            let (from, to) = (arg("from").unwrap_or_else(|| "a container".into()), arg("to").unwrap_or_else(|| "its target".into()));
+            pair(format!("Tracing a request from {from} to {to}"), format!("Ran a trace from {from} to {to}"))
+        }
+        "scan_image" => verb("Scanning", "Scanned", &image),
+        other => pair(format!("Running {other}"), format!("Ran {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use serde_json::json;
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    /// The app minus the window: an engine whose CLI doesn't exist.
+    #[derive(Default)]
+    struct FakeHost {
+        jobs: Mutex<Vec<JobEvent>>,
+    }
+
+    impl Host for FakeHost {
+        fn active(&self) -> Option<EngineKind> {
+            Some(EngineKind::Wslc)
+        }
+        fn backend(&self) -> EngineResult<Backend> {
+            Ok(Backend { kind: EngineKind::Wslc, exe: std::env::temp_dir().join("quayside-no-such-engine").join("wslc.exe"), prefix: Vec::new() })
+        }
+        fn data_dir(&self) -> std::path::PathBuf {
+            std::env::temp_dir().join("quayside-agent-test")
+        }
+        fn start_job(&self, _id: &str) -> EngineResult<CancellationToken> {
+            Ok(CancellationToken::new())
+        }
+        fn finish_job(&self, _id: &str) {}
+        fn job_live(&self, _id: &str) -> bool {
+            false
+        }
+        fn job(&self, event: JobEvent) {
+            self.jobs.lock_safe().push(event);
+        }
+        fn ask(&self, _session: u64, _prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+            unreachable!("the assistant asks in its panel, never through the MCP dialog")
+        }
+        fn withdraw(&self, _id: u64) {}
+        fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
+    }
+
+    fn runner() -> (Arc<Runner>, Arc<FakeHost>, mpsc::UnboundedReceiver<AssistEvent>) {
+        let host = Arc::new(FakeHost::default());
+        let runner = Runner::new(host.clone());
+        let (tx, rx) = mpsc::unbounded_channel();
+        runner.begin_turn(Arc::new(move |e| {
+            let _ = tx.send(e);
+        }));
+        (runner, host, rx)
+    }
+
+    /// Waits for the approval card a call opens.
+    async fn card(events: &mut mpsc::UnboundedReceiver<AssistEvent>) -> (u64, Prompt) {
+        loop {
+            match tokio::time::timeout(Duration::from_secs(10), events.recv()).await.expect("a card appears").unwrap() {
+                AssistEvent::Approval { step, prompt } => return (step, prompt),
+                _ => continue,
+            }
+        }
+    }
+
+    fn last_step(events: &mut mpsc::UnboundedReceiver<AssistEvent>) -> Step {
+        let mut last = None;
+        while let Ok(e) = events.try_recv() {
+            if let AssistEvent::Step { step } = e {
+                last = Some(step);
+            }
+        }
+        last.expect("a step")
+    }
+
+    #[test]
+    fn every_quayside_tool_is_offered_with_its_handler_and_schema() {
+        let (runner, _, _) = runner();
+        let offered = runner.tools();
+        assert_eq!(offered.len(), tools::SPECS.len());
+        for (tool, spec) in offered.iter().zip(tools::SPECS) {
+            assert_eq!(tool.name, spec.name);
+            assert!(tool.handler().is_some(), "{} runs in Quayside", spec.name);
+            assert!(tool.skip_permission, "{} asks the user itself", spec.name);
+            assert_eq!(tool.defer, Some(DeferMode::Never));
+            assert_eq!(tool.idempotent, spec.effect == Effect::Read, "{}", spec.name);
+            assert_eq!(tool.parameters.get("additionalProperties"), Some(&json!(false)), "{}", spec.name);
+        }
+        let plan = super::super::provider::plan(&super::super::AiSettings { provider: super::super::ProviderKind::Copilot, ..Default::default() }, None, None).unwrap();
+        let o = super::super::provider::session_options(&plan, "sys", std::path::PathBuf::from("home"), offered);
+        let names: Vec<&str> = tools::SPECS.iter().map(|s| s.name).collect();
+        assert_eq!(o.tools.available_tools.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>()), Some(names), "only Quayside's tools, no built-ins");
+        assert_eq!(o.tools.definitions.as_ref().map(Vec::len), Some(tools::SPECS.len()));
+        assert_eq!(o.tools.search.as_ref().and_then(|s| s.enabled), Some(false), "every tool stays loaded");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn every_tool_in_the_catalog_has_a_handler() {
+        let (runner, _, _events) = runner();
+        for spec in tools::SPECS {
+            // A fresh budget each time; unknown arguments stop every real tool before it does anything.
+            runner.begin_turn(Arc::new(|_: AssistEvent| {}));
+            let (text, ok) = runner.call(spec.name, json!({ "not_an_argument": true })).await;
+            assert!(!ok && text.contains("aren't valid"), "{}: {text}", spec.name);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reads_run_at_once_without_a_card() {
+        let (runner, _, mut events) = runner();
+        let (text, ok) = runner.call("list_scan_reports", json!({})).await;
+        assert!(ok, "{text}");
+        let step = last_step(&mut events);
+        assert_eq!((step.status, step.effect, step.title.as_str()), (StepStatus::Done, "read", "Listed scan reports"));
+        assert!(step.evidence.is_some());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn actions_wait_for_approve_in_the_panel() {
+        let (runner, host, mut events) = runner();
+        let call = tokio::spawn({
+            let runner = runner.clone();
+            async move { runner.call("pull_image", json!({ "reference": "alpine:3.20" })).await }
+        });
+        let (step, prompt) = card(&mut events).await;
+        assert_eq!(prompt.title, "Pull alpine:3.20?");
+        assert!(prompt.detail.contains("WSL Containers") && prompt.client == CLIENT);
+        assert!(runner.busy(), "the answer's clocks wait while the card is open");
+        assert!(host.jobs.lock_safe().is_empty(), "nothing runs before Approve");
+        runner.approvals().decide(prompt.id, true).unwrap();
+        let (text, ok) = call.await.unwrap();
+        assert!(!ok, "approved, then the missing engine CLI fails it: {text}");
+        assert!(matches!(host.jobs.lock_safe().first(), Some(JobEvent::Started { client, .. }) if client == CLIENT), "it ran as an Activity job");
+        let done = last_step(&mut events);
+        assert_eq!((done.id, done.status, done.effect), (step, StepStatus::Failed, "change"));
+        assert!(!runner.busy());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn deny_tells_the_model_no_and_nothing_runs() {
+        let (runner, host, mut events) = runner();
+        let call = tokio::spawn({
+            let runner = runner.clone();
+            async move { runner.call("pull_image", json!({ "reference": "nginx:1.27" })).await }
+        });
+        let (_, prompt) = card(&mut events).await;
+        runner.approvals().decide(prompt.id, false).unwrap();
+        let (text, ok) = call.await.unwrap();
+        assert!(!ok && text.contains("declined"), "{text}");
+        assert_eq!(last_step(&mut events).status, StepStatus::Denied);
+        assert!(host.jobs.lock_safe().is_empty(), "nothing ran");
+        assert_eq!(runner.approvals().decide(prompt.id, true), Err(RespondError::Unknown), "answered once only");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn stopping_withdraws_open_cards_and_denies_their_calls() {
+        let (runner, host, mut events) = runner();
+        let call = tokio::spawn({
+            let runner = runner.clone();
+            async move { runner.call("pull_image", json!({ "reference": "redis:7" })).await }
+        });
+        let (_, prompt) = card(&mut events).await;
+        runner.end_turn();
+        let (text, ok) = call.await.unwrap();
+        assert!(!ok && text.contains("declined"), "{text}");
+        assert!(host.jobs.lock_safe().is_empty());
+        assert_eq!(runner.approvals().decide(prompt.id, true), Err(RespondError::Unknown), "a withdrawn card can't be approved later");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn each_question_gets_a_step_budget() {
+        let (runner, _, mut events) = runner();
+        for _ in 0..MAX_STEPS {
+            runner.call("list_scan_reports", json!({})).await;
+        }
+        let (text, ok) = runner.call("list_scan_reports", json!({})).await;
+        assert!(!ok && text.contains("Answer now"), "{text}");
+        let mut limits = 0;
+        while let Ok(e) = events.try_recv() {
+            limits += usize::from(matches!(e, AssistEvent::Limit { .. }));
+        }
+        assert_eq!(limits, 1);
+        assert_eq!(runner.steps(), MAX_STEPS);
+        runner.begin_turn(Arc::new(|_| {}));
+        assert!(runner.call("list_scan_reports", json!({})).await.1, "a follow-up starts a fresh budget");
+    }
+
+    #[test]
+    fn tool_results_are_redacted_for_the_model_and_cut_to_size() {
+        let (text, hidden) = for_model("get_logs", r#"{"lines":["auth with ghp_abcdefghijklmnopqrstuvwxyz0123 ok","DB_PASSWORD=hunter2"]}"#);
+        assert!(!text.contains("ghp_abc") && !text.contains("hunter2"), "{text}");
+        assert_eq!(hidden, 2);
+        let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+        if home.len() > 3 {
+            let path = format!("{home}\\src\\shop\\compose.yaml");
+            assert!(!for_model("list_apps", &path).0.contains(&home), "paths name no user");
+            assert!(for_model("read_app_file", &path).0.contains(&home), "file text stays as written so edits match");
+        }
+        let (long, _) = for_model("get_logs", &"x".repeat(MAX_RESULT * 2));
+        assert!(long.len() < MAX_RESULT + 200 && long.ends_with("one container.)"));
+    }
+
+    #[test]
+    fn steps_read_as_plain_words() {
+        assert_eq!(describe("get_logs", &json!({ "container": "api", "tail": 200 })).1, "Read the last 200 lines of logs from api");
+        assert_eq!(describe("run_network_trace", &json!({ "from": "web", "to": "db" })).1, "Ran a trace from web to db");
+        assert_eq!(describe("edit_app_file", &json!({ "app": "shop", "path": "compose.yaml" })), ("Changing compose.yaml".into(), "Changed compose.yaml".into()));
+        assert_eq!(describe("rebuild_service", &json!({ "app": "shop", "service": "api" })).0, "Rebuilding api in shop");
+        assert_eq!(describe("remove_volume", &json!({ "volume": "pgdata" })).1, "Removed the volume pgdata");
+        assert_eq!(describe("get_image_history", &json!({ "image": "shop-api:1.2" })).1, "Read the layers of shop-api:1.2");
+        assert_eq!(describe("list_app_files", &json!({ "build": "b-1" })).1, "Listed the build's files");
+        for spec in tools::SPECS {
+            let (doing, done) = describe(spec.name, &json!({}));
+            assert!(!doing.starts_with("Running ") && !done.is_empty(), "{} has words", spec.name);
+        }
+    }
+}

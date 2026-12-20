@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     confirm::{self, CONFIRM_TIMEOUT, Decision, Grants, Prompt},
-    redact,
+    files, redact,
 };
 use crate::{
     appmodel::AppModel,
@@ -46,6 +46,10 @@ const DEFAULT_TAIL: u32 = 100;
 const MAX_TAIL: u32 = 1000;
 const DEFAULT_VULNERABILITIES: u32 = 50;
 const MAX_VULNERABILITIES: u32 = 500;
+const DEFAULT_BUILDS: u32 = 10;
+const MAX_BUILDS: u32 = 50;
+/// The end of a build's log that get_build includes.
+const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 // ───────────── What the server needs from the app ─────────────
 
@@ -74,6 +78,8 @@ pub trait Host: Send + Sync + 'static {
     fn data_dir(&self) -> PathBuf;
     fn start_job(&self, id: &str) -> EngineResult<CancellationToken>;
     fn finish_job(&self, id: &str);
+    /// Whether a job (such as a build) is still running.
+    fn job_live(&self, id: &str) -> bool;
     fn job(&self, event: JobEvent);
     /// Shows a confirmation in Quayside; the answer arrives on the receiver.
     fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>);
@@ -96,7 +102,7 @@ pub enum Effect {
 pub struct Spec {
     pub name: &'static str,
     pub title: &'static str,
-    description: &'static str,
+    pub description: &'static str,
     pub effect: Effect,
     /// Reaches beyond this PC (a registry, a vulnerability database).
     open_world: bool,
@@ -148,6 +154,37 @@ pub const SPECS: &[Spec] = &[
     ),
     reader("list_scan_reports", "List Scan Reports", "Saved vulnerability scan summaries for images on the active engine."),
     reader("get_scan_report", "Get Scan Report", "The saved vulnerability scan for one image: counts by severity and the most severe findings first, with fixed versions."),
+    reader(
+        "get_container_stats",
+        "Get Container Stats",
+        "A snapshot of CPU, memory, network and disk use for running containers on the active engine. Scope to a container or an app, or leave both out for every running container.",
+    ),
+    reader(
+        "list_builds",
+        "List Builds",
+        "Recent image builds Quayside ran on the active engine, newest first: tags, folder, status and time, with the error and failed step for failures.",
+    ),
+    reader("get_build", "Get Build", "One build from Quayside's history: its settings, each step with its last output lines, the error and the end of its log. list_builds gives the id."),
+    reader(
+        "list_app_files",
+        "List App Files",
+        "The files read_app_file can read and edit_app_file can change: an app's compose files, Dockerfiles, .dockerignore and .env files, in the app's folder and its build folders. Give app, or build (an id from list_builds) for a build's Dockerfile and the files at the top of its folder.",
+    ),
+    reader(
+        "read_app_file",
+        "Read App File",
+        "Reads one file that list_app_files names, for an app or a build, as text. Every .env value, compose environment value and anything that looks secret is hidden as [redacted].",
+    ),
+    reader(
+        "get_disk_usage",
+        "Get Disk Usage",
+        "Disk use on the active engine by images, containers, volumes and build cache, with what can be reclaimed; the largest images with the containers made from each; stopped containers; and every volume with the containers that mount it.",
+    ),
+    reader(
+        "get_image_history",
+        "Get Image Layers",
+        "An image's size, platform, base image and user, and the layers it's built from, newest first, each with the instruction that made it and its size, so you can see where the size comes from.",
+    ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
     changer("restart_container", "Restart Container", "Stops and starts a container. Quayside asks the user to allow this first.", false),
@@ -173,6 +210,20 @@ pub const SPECS: &[Spec] = &[
     ),
     changer("stop_app", "Stop App", "Stops every running container in an app; nothing is deleted. Quayside asks the user to allow this first.", false),
     changer("restart_app", "Restart App", "Restarts every container in an app. Quayside asks the user to allow this first.", false),
+    changer("restart_service", "Restart Service", "Restarts one service's containers in an app, leaving the rest running. Quayside asks the user to allow this first.", false),
+    changer(
+        "rebuild_service",
+        "Rebuild Service",
+        "Builds one service's image again from its build section (or pulls it again when it has none), then recreates that service's container with it, leaving the rest running. Quayside asks the user to allow this first.",
+        true,
+    ),
+    Spec {
+        name: "edit_app_file",
+        title: "Edit App File",
+        description: "Changes an app's or a build's compose file, Dockerfile or .dockerignore by replacing exact text, like a find and replace. Each find must match the file, as read_app_file shows it, exactly once; a [redacted] in it matches the hidden value, which is kept. To create a .dockerignore where list_app_files shows none, give its path and one edit with an empty find. .env files can't be edited. Quayside shows the user the change as a diff and always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
     Spec {
         name: "remove_app",
         title: "Remove App",
@@ -180,6 +231,33 @@ pub const SPECS: &[Spec] = &[
         effect: Effect::Destroy,
         open_world: false,
     },
+    Spec {
+        name: "remove_image",
+        title: "Remove Image",
+        description: "Deletes an image no container uses, to free space. Pulling or building it again brings it back. Quayside always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
+    Spec {
+        name: "remove_volume",
+        title: "Remove Volume",
+        description: "Deletes a volume no container uses, with all the data in it. Quayside always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
+    Spec {
+        name: "prune_build_cache",
+        title: "Clear Build Cache",
+        description: "Deletes the engine's build cache (Docker Engine only), so the next builds run every step again. Quayside always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
+    changer(
+        "rebuild_image",
+        "Build Image Again",
+        "Runs a build from Quayside's history again with the same settings (list_builds gives the id), for example after changing its Dockerfile, and reports the image's size before and after. Quayside asks the user to allow this first.",
+        true,
+    ),
     changer(
         "run_network_trace",
         "Trace a Request",
@@ -208,7 +286,43 @@ const APP: &str = "An app's name, as list_apps shows.";
 fn schema(name: &str) -> Value {
     let container = || json!({ "type": "string", "description": CONTAINER });
     let app = || json!({ "type": "string", "description": APP });
+    let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, as get_app shows it." });
+    let path = || json!({ "type": "string", "description": "The file's path as list_app_files shows it, relative to the app's or build's folder." });
+    let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
+    let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     match name {
+        "get_container_stats" => object(json!({ "container": container(), "app": app() }), &[]),
+        "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
+        "get_build" => object(json!({ "id": build() }), &["id"]),
+        "rebuild_image" => object(json!({ "build": build() }), &["build"]),
+        "get_image_history" | "remove_image" => object(json!({ "image": image() }), &["image"]),
+        "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
+        "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
+        "read_app_file" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
+        "edit_app_file" => object(
+            json!({
+                "app": app(),
+                "build": build(),
+                "path": path(),
+                "edits": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "The changes, applied in order.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "find": { "type": "string", "description": "Lines copied exactly from the file, with their indentation; just long enough to be unique." },
+                            "replace": { "type": "string", "description": "The lines that replace them. Keep any [redacted] exactly as it appears." }
+                        },
+                        "required": ["find", "replace"],
+                        "additionalProperties": false
+                    }
+                }
+            }),
+            &["path", "edits"],
+        ),
+        "restart_service" | "rebuild_service" => object(json!({ "app": app(), "service": service() }), &["app", "service"]),
         "list_containers" => object(
             json!({ "app": { "type": "string", "description": "Only this app's containers." }, "running": { "type": "boolean", "description": "Only running containers." } }),
             &[],
@@ -252,6 +366,11 @@ fn schema(name: &str) -> Value {
         ),
         _ => object(json!({}), &[]),
     }
+}
+
+/// A tool's input schema, as `tools/list` gives it.
+pub fn input_schema(name: &str) -> Value {
+    schema(name)
 }
 
 /// Every tool, as `tools/list` returns them.
@@ -573,6 +692,74 @@ struct ScanArgs {
     scanner: Option<ScannerKind>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuildsArgs {
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuildArgs {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilesArgs {
+    app: Option<String>,
+    build: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileArgs {
+    app: Option<String>,
+    build: Option<String>,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditArg {
+    find: String,
+    replace: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EditFileArgs {
+    app: Option<String>,
+    build: Option<String>,
+    path: String,
+    edits: Vec<EditArg>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageArgs {
+    image: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeArgs {
+    volume: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RebuildArgs {
+    build: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ServiceArgs {
+    app: String,
+    service: String,
+}
+
 async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let Some(spec) = spec(name) else {
         return Err(Stop::Invalid(format!("Quayside has no tool named {name}.")));
@@ -621,6 +808,28 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             Ok(render(json!({ "engine": backend.kind, "reports": capped(crate::security::reports(&ctx.host.data_dir(), backend.kind), MAX_ITEMS) })))
         }
         "get_scan_report" => scan_report(ctx, parse(args)?).await.map(render),
+        "get_container_stats" => container_stats(ctx, parse(args)?).await.map(render),
+        "list_builds" => list_builds(ctx, parse(args)?).map(render),
+        "get_build" => get_build(ctx, parse(args)?).map(render),
+        "list_app_files" => list_app_files(ctx, parse(args)?).await.map(render),
+        "read_app_file" => read_app_file(ctx, parse(args)?).await,
+        "get_disk_usage" => {
+            parse::<NoArgs>(args)?;
+            let backend = ctx.host.backend()?;
+            Ok(render(json!({ "engine": backend.kind, "disk": Box::pin(backend.disk_overview()).await? })))
+        }
+        "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
+        "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
+        "remove_volume" => Box::pin(remove_volume(ctx, spec, parse(args)?, consent)).await,
+        "prune_build_cache" => {
+            parse::<NoArgs>(args)?;
+            Box::pin(prune_build_cache(ctx, spec, consent)).await
+        }
+        // Boxed: a build's future is large, and tool calls run on runtime threads with ordinary stacks.
+        "rebuild_image" => Box::pin(rebuild_image(ctx, spec, parse(args)?, consent)).await,
+        "edit_app_file" => Box::pin(edit_app_file(ctx, spec, parse(args)?, consent)).await,
+        "restart_service" => restart_service(ctx, spec, parse(args)?, consent).await,
+        "rebuild_service" => rebuild_service(ctx, spec, parse(args)?, consent).await,
         "start_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await,
         "stop_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Stop, consent).await,
         "restart_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Restart, consent).await,
@@ -823,6 +1032,156 @@ async fn scan_report(ctx: &Ctx, a: ReportArgs) -> Result<Value, Stop> {
     Ok(value)
 }
 
+async fn container_stats(ctx: &Ctx, a: ScopeArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let stats = backend.stats().await?;
+    let list: Vec<crate::engine::model::ContainerStats> = match (a.container, a.app) {
+        (Some(c), None) => {
+            let found = find_container(&backend, &c).await?;
+            let mine: Vec<_> = stats.into_iter().filter(|s| s.name == found.name || (!s.id.is_empty() && (found.id.starts_with(&s.id) || s.id.starts_with(&found.id)))).collect();
+            if mine.is_empty() {
+                return Ok(json!({ "engine": backend.kind, "container": found.name, "state": found.state, "stats": [], "note": "It isn't running, so there's nothing to measure." }));
+            }
+            mine
+        }
+        (None, Some(app)) => {
+            let app = operand(&app, "app name")?;
+            let names: std::collections::HashSet<String> = backend.containers().await?.into_iter().filter(|c| c.compose_project.as_deref() == Some(app.as_str())).map(|c| c.name).collect();
+            stats.into_iter().filter(|s| names.contains(&s.name)).collect()
+        }
+        (None, None) => stats,
+        _ => return Err(Stop::Invalid("Give a container or an app, not both.".into())),
+    };
+    Ok(json!({ "engine": backend.kind, "stats": capped(list, MAX_ITEMS) }))
+}
+
+fn list_builds(ctx: &Ctx, a: BuildsArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let limit = a.limit.unwrap_or(DEFAULT_BUILDS).clamp(1, MAX_BUILDS) as usize;
+    let host = ctx.host.clone();
+    let records = crate::builds::list(&ctx.host.data_dir(), Some(backend.kind), |id| host.job_live(id));
+    let total = records.len();
+    let list: Vec<Value> = records
+        .into_iter()
+        .take(limit)
+        .map(|r| {
+            let failed = r.progress.steps.iter().find(|s| s.status == crate::engine::build::StepStatus::Failed).map(|s| s.instruction.clone());
+            json!({
+                "id": r.id,
+                "tags": r.spec.tags,
+                "context": r.spec.context,
+                "dockerfile": r.spec.dockerfile,
+                "status": r.status,
+                "startedMs": r.started_ms,
+                "finishedMs": r.finished_ms,
+                "error": r.error,
+                "failedStep": failed,
+            })
+        })
+        .collect();
+    Ok(json!({ "engine": backend.kind, "builds": list, "omitted": total.saturating_sub(limit) }))
+}
+
+fn get_build(ctx: &Ctx, a: BuildArgs) -> Result<Value, Stop> {
+    let data_dir = ctx.host.data_dir();
+    let host = ctx.host.clone();
+    let r = crate::builds::get(&data_dir, a.id.trim(), |id| host.job_live(id))?;
+    let from = r.log_bytes.saturating_sub(BUILD_LOG_TAIL);
+    let tail = crate::builds::log(&data_dir, &r.id, from).map(|c| c.text).unwrap_or_default();
+    // A tail that starts mid-file starts mid-line too.
+    let tail: Vec<String> = tail.lines().skip(usize::from(from > 0)).filter(|l| !l.trim().is_empty()).map(|l| truncate(redact::line(&strip_ansi(l)), MAX_LOG_LINE_CHARS)).collect();
+    // Build arguments often carry tokens; their names are enough.
+    let args: Vec<&str> = r.spec.build_args.iter().map(|a| a.key.as_str()).collect();
+    Ok(json!({
+        "id": r.id,
+        "engine": r.engine,
+        "tags": r.spec.tags,
+        "context": r.spec.context,
+        "dockerfile": r.spec.dockerfile,
+        "target": r.spec.target,
+        "buildArgs": args,
+        "noCache": r.spec.no_cache,
+        "status": r.status,
+        "startedMs": r.started_ms,
+        "finishedMs": r.finished_ms,
+        "error": r.error,
+        "steps": r.progress.steps,
+        "logTail": tail,
+    }))
+}
+
+/// An app's files, from its compose file. A compose file too broken to read still offers itself.
+async fn app_files(ctx: &Ctx, name: &str) -> Result<(AppModel, files::AppFiles), Stop> {
+    let backend = ctx.host.backend()?;
+    let app = find_app(ctx, &backend, name).await?;
+    let file = known_file(&app).ok_or_else(|| Stop::Invalid(no_file(&app.name)))?;
+    let found = match crate::engine::compose::load_lenient(Path::new(&file)) {
+        Ok((project, _)) => files::AppFiles::new(&project),
+        Err(_) => files::AppFiles::from_file(Path::new(&file)),
+    };
+    Ok((app, found))
+}
+
+async fn list_app_files(ctx: &Ctx, a: FilesArgs) -> Result<Value, Stop> {
+    let scope = file_scope(ctx, a.app.as_deref(), a.build.as_deref()).await?;
+    let found = &scope.files;
+    let list: Vec<Value> = found.list().iter().map(|(p, k)| json!({ "path": found.shown(p), "kind": k, "editable": k.editable() })).collect();
+    Ok(match a.build {
+        Some(id) => json!({ "build": id.trim(), "image": scope.name, "files": list }),
+        None => json!({ "app": scope.name, "files": list }),
+    })
+}
+
+/// Whose files a call is about: an app's, or a recorded build's.
+struct FileScope {
+    /// The app's name, or the build's image.
+    name: String,
+    /// Where a change is saved, in words: "shop's folder".
+    place: String,
+    files: files::AppFiles,
+    build: bool,
+}
+
+fn build_name(r: &crate::builds::BuildRecord) -> String {
+    r.spec.tags.first().cloned().unwrap_or_else(|| Path::new(&r.spec.context).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "the image".into()))
+}
+
+async fn file_scope(ctx: &Ctx, app: Option<&str>, build: Option<&str>) -> Result<FileScope, Stop> {
+    match (app, build) {
+        (Some(app), None) => {
+            let (model, files) = app_files(ctx, app).await?;
+            Ok(FileScope { place: format!("{}'s folder", model.name), name: model.name, files, build: false })
+        }
+        (None, Some(id)) => {
+            let host = ctx.host.clone();
+            let r = crate::builds::get(&ctx.host.data_dir(), id.trim(), |id| host.job_live(id))?;
+            let name = build_name(&r);
+            Ok(FileScope { place: format!("the build folder of {name}"), name, files: files::AppFiles::for_build(&r.spec.context, r.spec.dockerfile.as_deref()), build: true })
+        }
+        _ => Err(Stop::Invalid("Give exactly one of app or build.".into())),
+    }
+}
+
+fn kind_word(kind: files::FileKind) -> &'static str {
+    match kind {
+        files::FileKind::Compose => "compose file",
+        files::FileKind::Dockerfile => "Dockerfile",
+        files::FileKind::Ignore => "ignore file",
+        files::FileKind::Env => ".env file, every value hidden",
+    }
+}
+
+async fn read_app_file(ctx: &Ctx, a: FileArgs) -> Result<String, Stop> {
+    let found = file_scope(ctx, a.app.as_deref(), a.build.as_deref()).await?.files;
+    let (path, kind) = found.resolve(&a.path).map_err(Stop::Invalid)?;
+    let shown = found.shown(&path);
+    let text = files::read(&path).map_err(|e| Stop::Invalid(format!("{shown}: {e}")))?;
+    let (masked, hidden) = files::masked(kind, &text);
+    let lines = masked.lines().count();
+    let note = if hidden > 0 && kind != files::FileKind::Env { format!(", {hidden} values hidden as [redacted]") } else { String::new() };
+    Ok(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind)))
+}
+
 // ───────────── Actions ─────────────
 
 /// Closes the prompt if the call ends without an answer (timed out, or the agent gave up).
@@ -839,12 +1198,25 @@ impl Drop for Pending {
 
 /// Asks the user, unless they already allowed this tool for the session.
 async fn ask(ctx: &Ctx, spec: &Spec, engine: EngineKind, title: String, detail: String, consent: &mut Option<Consent>) -> Result<(), Stop> {
+    ask_with(ctx, spec, engine, title, detail, None, consent).await
+}
+
+/// `ask`, showing a file change as a diff.
+async fn ask_with(
+    ctx: &Ctx,
+    spec: &Spec,
+    engine: EngineKind,
+    title: String,
+    detail: String,
+    diff: Option<Vec<crate::ai::fix::DiffLine>>,
+    consent: &mut Option<Consent>,
+) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
     if ctx.grants.lock_safe().covers(spec.name, destructive) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
-    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title, detail, destructive, engine, expires_ms: 0 };
+    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title, detail, destructive, engine, expires_ms: 0, diff };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;
@@ -1189,6 +1561,386 @@ async fn scan_image(ctx: &Ctx, spec: &Spec, a: ScanArgs, consent: &mut Option<Co
     Ok(render(value))
 }
 
+/// A diff as plain text: `+ added`, `- removed`, `  kept`, `…` for lines left out.
+fn diff_text(diff: &[crate::ai::fix::DiffLine]) -> String {
+    use crate::ai::fix::DiffKind;
+    diff.iter()
+        .map(|l| match l.kind {
+            DiffKind::Add => format!("+ {}", l.text),
+            DiffKind::Remove => format!("- {}", l.text),
+            DiffKind::Context => format!("  {}", l.text),
+            DiffKind::Gap => "  …".to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A file change checked and ready to ask about.
+#[derive(Debug)]
+struct EditPlan {
+    patched: String,
+    /// What the user sees: the change with secrets hidden.
+    diff: Vec<crate::ai::fix::DiffLine>,
+    /// The file as it was when the change was made, so a later write can tell it hasn't moved on.
+    hash: String,
+}
+
+/// Applies edits to a file's text in memory and checks the result, without writing anything.
+///
+/// The diff the user approves comes from the same edits applied to the file as the model saw it
+/// (secrets masked): what the model wrote shows literally, since it already knows it, and only
+/// values it carried over through `[redacted]` stay hidden. If that view can't be built, doesn't
+/// describe the same change, or shows nothing while the file would change, the edit is refused.
+fn plan_edit(path: &Path, kind: files::FileKind, shown: &str, source: &str, edits: &[crate::ai::fix::Edit]) -> Result<EditPlan, String> {
+    use crate::ai::fix;
+    let tabs = kind != files::FileKind::Compose;
+    let patched = fix::apply_edits_in(source, edits, shown, tabs).map_err(|e| format!("{e} Read it again with read_app_file and copy the lines exactly."))?;
+    if patched == source {
+        return Err(format!("The change leaves {shown} as it is."));
+    }
+    if kind == files::FileKind::Compose {
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        crate::engine::compose::parse_lenient(&patched, path, &dir, &crate::engine::compose::variables(&dir))
+            .map_err(|e| format!("With this change {shown} no longer reads as a compose file ({e}), so Quayside won't make it."))?;
+    }
+    let hidden = format!("Quayside can't show this change to {shown} plainly, so it won't make it. Copy the lines exactly as read_app_file shows them, [redacted] included, and write any new value in full.");
+    let before = files::masked(kind, source).0;
+    let after = fix::apply_edits_in(&before, edits, shown, tabs).map_err(|_| hidden.clone())?;
+    // The view must be the real change with only carried-over values hidden.
+    if files::masked(kind, &after).0 != files::masked(kind, &patched).0 {
+        return Err(hidden);
+    }
+    let diff = fix::diff(&before, &after, 3);
+    if !diff.iter().any(|l| matches!(l.kind, fix::DiffKind::Add | fix::DiffKind::Remove)) {
+        return Err(hidden);
+    }
+    Ok(EditPlan { patched, diff, hash: fix::fingerprint(source) })
+}
+
+/// Writes a planned change, only if the file is still the one it was planned on.
+fn commit_edit(path: &Path, shown: &str, plan: &EditPlan) -> Result<(), String> {
+    let current = files::read(path).map_err(|e| format!("{shown}: {e}"))?;
+    if crate::ai::fix::fingerprint(&current) != plan.hash {
+        return Err(format!("{shown} changed while the user was deciding, so Quayside left it alone. Read it again."));
+    }
+    crate::persist::write_atomic(path, plan.patched.as_bytes()).map_err(|e| format!("Quayside couldn't save {shown}: {e}"))
+}
+
+async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    use crate::ai::fix;
+    let engine = ctx.host.backend()?.kind;
+    let scope = file_scope(ctx, a.app.as_deref(), a.build.as_deref()).await?;
+    let found = &scope.files;
+    if a.edits.is_empty() || a.edits.len() > 20 {
+        return Err(Stop::Invalid("Give between 1 and 20 edits.".into()));
+    }
+    let rebuild = if scope.build { "rebuild_image runs the build again with it." } else { "rebuild_service builds the image again with it." };
+    let (path, kind) = match found.resolve(&a.path) {
+        Ok(found) => found,
+        Err(missing) => {
+            let ignore = Path::new(a.path.trim()).file_name().is_some_and(|n| files::kind_of(&n.to_string_lossy()) == Some(files::FileKind::Ignore));
+            if !ignore {
+                return Err(Stop::Invalid(missing));
+            }
+            let path = found.resolve_new(&a.path).map_err(Stop::Invalid)?;
+            let shown = found.shown(&path);
+            let text = new_file_text(&shown, &a.edits)?;
+            // The model wrote all of it, so it shows exactly as it will be saved.
+            let diff = fix::diff("", &text, 3);
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| shown.clone());
+            let detail = format!(
+                "Creates {shown} in {} with the {} shown, so the build stops sending those files to the engine. Nothing is rebuilt until you allow that separately.",
+                scope.place,
+                if text.lines().count() == 1 { "line".to_string() } else { format!("{} lines", text.lines().count()) }
+            );
+            ask_with(ctx, spec, engine, format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
+            commit_new(&path, &shown, &text).map_err(Stop::Invalid)?;
+            return Ok(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff)));
+        }
+    };
+    let shown = found.shown(&path);
+    if !kind.editable() {
+        return Err(Stop::Invalid(format!("{shown} holds values Quayside keeps hidden, so it can't be edited this way. Say what to change and the user can edit it.")));
+    }
+    let source = files::read(&path).map_err(|e| Stop::Invalid(format!("{shown}: {e}")))?;
+    let edits: Vec<fix::Edit> = a.edits.into_iter().map(|e| fix::Edit { find: e.find, replace: e.replace }).collect();
+    let plan = plan_edit(&path, kind, &shown, &source, &edits).map_err(Stop::Invalid)?;
+    let added = plan.diff.iter().filter(|l| l.kind == fix::DiffKind::Add).count();
+    let removed = plan.diff.iter().filter(|l| l.kind == fix::DiffKind::Remove).count();
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| shown.clone());
+    let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{n} lines") };
+    let detail = format!(
+        "Saves {shown} in {} with the change shown: {} added, {} removed. Everything else in the file stays as it is, comments included. Nothing is rebuilt or restarted until you allow that separately.",
+        scope.place,
+        lines(added),
+        lines(removed)
+    );
+    ask_with(ctx, spec, engine, format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
+    commit_edit(&path, &shown, &plan).map_err(Stop::Invalid)?;
+    let next = match kind {
+        files::FileKind::Compose => "Nothing was restarted. apply_app_changes recreates what changed; get_preflight checks the file first.".to_string(),
+        _ => format!("Nothing was rebuilt. {rebuild}"),
+    };
+    Ok(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff)))
+}
+
+/// A new file's text: one edit with an empty find, whose replace is the whole file.
+fn new_file_text(shown: &str, edits: &[EditArg]) -> Result<String, Stop> {
+    match edits {
+        [only] if only.find.trim().is_empty() && !only.replace.trim().is_empty() => {
+            let text = only.replace.replace("\r\n", "\n");
+            Ok(if text.ends_with('\n') { text } else { format!("{text}\n") })
+        }
+        _ => Err(Stop::Invalid(format!("{shown} doesn't exist yet. To create it, give one edit with an empty find and the whole file as replace."))),
+    }
+}
+
+/// Writes a new file, only if nothing appeared there while the user was deciding.
+fn commit_new(path: &Path, shown: &str, text: &str) -> Result<(), String> {
+    if path.exists() {
+        return Err(format!("{shown} appeared while the user was deciding, so Quayside left it alone. Read it, then edit it."));
+    }
+    crate::persist::write_atomic(path, text.as_bytes()).map_err(|e| format!("Quayside couldn't save {shown}: {e}"))
+}
+
+/// An app's containers for one service.
+async fn service_containers(ctx: &Ctx, backend: &Backend, a: &ServiceArgs) -> Result<(AppModel, String, Vec<Container>), Stop> {
+    let model = find_app(ctx, backend, &a.app).await?;
+    let service = operand(&a.service, "service")?;
+    let members: Vec<Container> = backend
+        .containers()
+        .await?
+        .into_iter()
+        .filter(|c| c.compose_project.as_deref() == Some(model.name.as_str()) && c.compose_service.as_deref() == Some(service.as_str()))
+        .collect();
+    Ok((model, service, members))
+}
+
+async fn restart_service(ctx: &Ctx, spec: &Spec, a: ServiceArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let (model, service, members) = service_containers(ctx, &backend, &a).await?;
+    let app = model.name.as_str();
+    if members.is_empty() {
+        return Err(Stop::Invalid(format!("{app} has no containers for {service}. get_app lists its services, and start_app creates them.")));
+    }
+    let names: Vec<&str> = members.iter().map(|c| c.name.as_str()).collect();
+    let detail = format!("Stops and starts {} on {on}. The app's other services keep running.", names.join(", "));
+    ask(ctx, spec, engine, format!("Restart {service} in {app}?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Restart {service} in {app}"), format!("Restarted {service} in {app}"))?;
+    let mut result = Ok(());
+    for c in &members {
+        result = backend.container_action(&c.id, ContainerAction::Restart).await;
+        if result.is_err() {
+            break;
+        }
+    }
+    job.finish(&result);
+    result?;
+    Ok(format!("Restarted {service} in {app} on {on}."))
+}
+
+async fn rebuild_service(ctx: &Ctx, spec: &Spec, a: ServiceArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let model = find_app(ctx, &backend, &a.app).await?;
+    let app = model.name.clone();
+    let file = known_file(&model).ok_or_else(|| Stop::Invalid(no_file(&app)))?;
+    let project = crate::engine::compose::load(Path::new(&file))?;
+    let service = operand(&a.service, "service")?;
+    let s = project.services.iter().find(|s| s.name == service).ok_or_else(|| Stop::Invalid(format!("{app} has no service named {service}. get_app lists its services.")))?;
+    let image = project.image(s);
+    let detail = match crate::apps::build_spec(&project, s) {
+        Some(b) => format!(
+            "Builds {image} again on {on} from {}{}, then recreates {service}'s container with it. The app's other services keep running.",
+            b.context,
+            b.dockerfile.as_deref().map(|d| format!(" with {d}")).unwrap_or_default()
+        ),
+        None => format!("Pulls {image} again on {on}, then recreates {service}'s container if the image changed. The app's other services keep running."),
+    };
+    ask(ctx, spec, engine, format!("Rebuild {service} in {app}?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Rebuild {service} in {app}"), format!("Rebuilt {service} in {app}"))?;
+    let mut log = job.logger();
+    let result = crate::apps::rebuild_service(&backend, &project, &service, &job.token, &mut log).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("Rebuilt {service} in {app} on {on}. Its logs and health say whether it works now."))
+}
+
+// ───────────── Images, volumes and space ─────────────
+
+/// An image's `repository:tag`, or empty for an unnamed one.
+fn tagged(i: &crate::engine::model::Image) -> String {
+    match (&i.repository, &i.tag) {
+        (Some(r), Some(t)) if r != "<none>" && t != "<none>" => format!("{r}:{t}"),
+        (Some(r), _) if r != "<none>" => r.clone(),
+        _ => String::new(),
+    }
+}
+
+/// An image on the active engine by reference (`name` meaning `name:latest`) or ID.
+async fn find_image(backend: &Backend, requested: &str) -> Result<crate::engine::model::Image, Stop> {
+    let bare = requested.trim_start_matches("sha256:");
+    backend
+        .images()
+        .await?
+        .into_iter()
+        .find(|i| {
+            let t = tagged(i);
+            t == requested || (!requested.contains(':') && t == format!("{requested}:latest")) || i.id == requested || (bare.len() >= 12 && i.id.trim_start_matches("sha256:").starts_with(bare))
+        })
+        .ok_or_else(|| Stop::Invalid(format!("{requested} isn't on {}. list_images or get_disk_usage shows what's there.", backend.kind.display_name())))
+}
+
+fn size_text(bytes: Option<u64>) -> String {
+    match bytes {
+        Some(b) if b >= 1 << 30 => format!("{:.1} GB", b as f64 / f64::from(1u32 << 30)),
+        Some(b) if b >= 1 << 20 => format!("{} MB", b >> 20),
+        Some(b) => format!("{} KB", (b >> 10).max(1)),
+        None => "an unknown size".into(),
+    }
+}
+
+/// The most layers get_image_history returns.
+const MAX_LAYERS: usize = 80;
+
+async fn image_history(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
+    let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let backend = ctx.host.backend()?;
+    let found = find_image(&backend, &requested).await?;
+    let name = Some(tagged(&found)).filter(|t| !t.is_empty()).unwrap_or_else(|| found.id.clone());
+    let raw = backend.inspect(ObjectType::Image, &name).await.ok();
+    let root = raw.map(|v| if let Value::Array(a) = v { a.into_iter().next().unwrap_or(Value::Null) } else { v }).unwrap_or(Value::Null);
+    let text = |p: &str| root.pointer(p).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let platform = text("/Os").zip(text("/Architecture")).map(|(o, a)| format!("{o}/{a}"));
+    let mut value = json!({
+        "engine": backend.kind,
+        "image": name,
+        "sizeBytes": found.size_bytes,
+        "platform": platform,
+        "baseImage": text("/Config/Labels/org.opencontainers.image.base.name"),
+        "user": text("/Config/User").unwrap_or_else(|| "root (no USER set)".into()),
+        "layerCount": root.pointer("/RootFS/Layers").and_then(Value::as_array).map(Vec::len),
+    });
+    match backend.image_history(&name).await {
+        Ok(entries) => {
+            let total = entries.len();
+            let layers: Vec<Value> = entries.into_iter().take(MAX_LAYERS).map(|e| json!({ "createdBy": truncate(e.created_by, 600), "sizeBytes": e.size_bytes })).collect();
+            value["layers"] = json!(layers);
+            value["omitted"] = json!(total.saturating_sub(MAX_LAYERS));
+        }
+        Err(e) => value["note"] = json!(e.to_string()),
+    }
+    Ok(value)
+}
+
+async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let found = find_image(&backend, &requested).await?;
+    let reference = tagged(&found);
+    let name = if reference.is_empty() { found.id.trim_start_matches("sha256:").chars().take(12).collect() } else { reference.clone() };
+    let users: Vec<String> = backend
+        .containers()
+        .await?
+        .into_iter()
+        .filter(|c| crate::engine::disk::uses_image(&c.image, Some(&reference).filter(|r| !r.is_empty()).map(String::as_str), &found.id))
+        .map(|c| c.name)
+        .collect();
+    if !users.is_empty() {
+        return Err(Stop::Invalid(format!("{name} is used by {}, so it can't be removed. Remove those containers first if they aren't needed.", users.join(", "))));
+    }
+    let size = size_text(found.size_bytes);
+    let detail = format!("Deletes the image {name} ({size}) from {on}. No container uses it. Layers another image shares stay. Pulling or building it again brings it back.");
+    ask(ctx, spec, engine, format!("Remove {name}?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Remove {name}"), format!("Removed {name}"))?;
+    let target = if reference.is_empty() { found.id.clone() } else { reference };
+    let result = backend.remove(ObjectType::Image, &target, false).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("Removed {name} from {on}, freeing up to {size}."))
+}
+
+async fn remove_volume(ctx: &Ctx, spec: &Spec, a: VolumeArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let name = operand(&a.volume, "volume")?;
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    if !backend.volumes().await?.iter().any(|v| v.name == name) {
+        return Err(Stop::Invalid(format!("There's no volume named {name} on {on}. get_disk_usage lists them.")));
+    }
+    let users: Vec<String> = backend.volume_users(&name).await?.into_iter().map(|u| u.name).collect();
+    if !users.is_empty() {
+        return Err(Stop::Invalid(format!("{name} is mounted by {}, so it can't be removed.", users.join(", "))));
+    }
+    let detail = format!("Deletes the volume {name} from {on} with all the data in it. No container uses it. This can't be undone.");
+    ask(ctx, spec, engine, format!("Remove the volume {name}?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Remove volume {name}"), format!("Removed volume {name}"))?;
+    let result = backend.remove(ObjectType::Volume, &name, false).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("Removed the volume {name} from {on}."))
+}
+
+async fn prune_build_cache(ctx: &Ctx, spec: &Spec, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    if engine != EngineKind::Docker {
+        return Err(Stop::Invalid(format!("{on} doesn't expose its build cache to clean up.")));
+    }
+    let detail = format!("Deletes {on}'s build cache. Images and containers stay; the next build of each image runs every step again, so it takes longer once.");
+    ask(ctx, spec, engine, "Clear the build cache?".into(), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", "Clear the build cache".into(), "Cleared the build cache".into())?;
+    let result = backend.prune(crate::engine::PruneTarget::BuildCache).await;
+    job.finish(&result);
+    let out = result?;
+    let freed = out.lines().rev().find(|l| l.to_lowercase().contains("reclaimed")).map(|l| format!(" {}", l.trim())).unwrap_or_default();
+    Ok(format!("Cleared the build cache on {on}.{freed}"))
+}
+
+async fn rebuild_image(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let data_dir = ctx.host.data_dir();
+    let host = ctx.host.clone();
+    let record = crate::builds::get(&data_dir, a.build.trim(), |id| host.job_live(id))?;
+    if record.engine != engine {
+        return Err(Stop::Invalid(format!("That build ran on {}, and {on} is active now.", record.engine.display_name())));
+    }
+    if record.status == crate::builds::BuildStatus::Running {
+        return Err(Stop::Invalid("That build is still running. Wait for it to finish.".into()));
+    }
+    let name = build_name(&record);
+    let size_of = |images: &[crate::engine::model::Image]| record.spec.tags.first().and_then(|t| images.iter().find(|i| tagged(i) == *t || (!t.contains(':') && tagged(i) == format!("{t}:latest")))).and_then(|i| i.size_bytes);
+    let before = size_of(&backend.images().await?);
+    let detail = format!(
+        "Builds {name} again on {on} from {}{} with the same settings. It shows on the Builds page. Running containers keep the image they started with until they're recreated.",
+        record.spec.context,
+        record.spec.dockerfile.as_deref().map(|d| format!(" with {d}")).unwrap_or_default()
+    );
+    ask(ctx, spec, engine, format!("Build {name} again?"), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Build {name}"), format!("Built {name}"))?;
+    let id = job.id.clone();
+    // The job's id names the new build, so the Builds page sees it as running.
+    let result = crate::builds::run(&backend, &data_dir, &id, &record.spec, job.token.clone(), |_| {}).await;
+    job.finish(&result);
+    result?;
+    let after = size_of(&backend.images().await?);
+    let change = match (before, after) {
+        (Some(b), Some(a)) if a < b => format!("{} smaller", size_text(Some(b - a))),
+        (Some(b), Some(a)) if a > b => format!("{} larger", size_text(Some(a - b))),
+        (Some(_), Some(_)) => "the same size".into(),
+        _ => "size change unknown".into(),
+    };
+    Ok(format!("Built {name} again on {on} (build {id}). Image size: {} before, {} now ({change}).", size_text(before), size_text(after)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1226,7 +1978,81 @@ mod tests {
             }
         }
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
-        assert_eq!(destroy, ["remove_container", "remove_app"]);
+        assert_eq!(
+            destroy,
+            ["remove_container", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
+            "deleting and overwriting always ask"
+        );
+        let effect = |name: &str| spec(name).map(|s| s.effect);
+        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history"] {
+            assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
+        }
+        for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {
+            assert_eq!(effect(change), Some(Effect::Change), "{change} asks first");
+        }
+        let names: std::collections::HashSet<&str> = SPECS.iter().map(|s| s.name).collect();
+        assert_eq!(names.len(), SPECS.len(), "names are unique");
+    }
+
+    #[test]
+    fn file_edits_keep_hidden_values_show_masked_diffs_and_never_overwrite_newer_files() {
+        use crate::ai::fix::{DiffKind, Edit};
+        let dir = std::env::temp_dir().join(format!("quayside-edit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("compose.yaml");
+        let source = "services:\r\n  web:\r\n    image: nginx\r\n    ports:\r\n      - \"8080:80\"\r\n    environment:\r\n      - API_KEY=s3cret\r\n";
+        std::fs::write(&path, source).unwrap();
+        // The model only ever saw the masked text, so its edit names the secret as [redacted].
+        let edits = [Edit { find: "      - \"8080:80\"\n    environment:\n      - API_KEY=[redacted]".into(), replace: "      - \"8081:80\"\n    environment:\n      - API_KEY=[redacted]".into() }];
+        let plan = plan_edit(&path, files::FileKind::Compose, "compose.yaml", source, &edits).unwrap();
+        assert!(plan.patched.contains("\"8081:80\"") && plan.patched.contains("API_KEY=s3cret\r\n"), "the hidden value stays: {}", plan.patched);
+        assert!(plan.diff.iter().any(|l| l.kind == DiffKind::Add && l.text.contains("8081")));
+        assert!(!plan.diff.iter().any(|l| l.text.contains("s3cret")), "the diff shows what the model saw");
+        assert!(diff_text(&plan.diff).contains("+       - \"8081:80\""));
+
+        let broken = [Edit { find: "    image: nginx".into(), replace: "    image: [nginx".into() }];
+        assert!(plan_edit(&path, files::FileKind::Compose, "compose.yaml", source, &broken).unwrap_err().contains("no longer reads as a compose file"));
+        let missing = [Edit { find: "image: redis".into(), replace: "image: valkey".into() }];
+        assert!(plan_edit(&path, files::FileKind::Compose, "compose.yaml", source, &missing).unwrap_err().contains("doesn't match compose.yaml"));
+
+        std::fs::write(&path, source.replace("nginx", "nginx:1.27")).unwrap();
+        assert!(commit_edit(&path, "compose.yaml", &plan).unwrap_err().contains("changed while"), "a file edited meanwhile is left alone");
+        assert!(std::fs::read_to_string(&path).unwrap().contains("nginx:1.27"));
+        std::fs::write(&path, source).unwrap();
+        commit_edit(&path, "compose.yaml", &plan).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), plan.patched);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn approval_diffs_show_every_value_the_model_wrote() {
+        use crate::ai::fix::{DiffKind, Edit};
+        let dir = std::env::temp_dir().join(format!("quayside-edit-shown-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("compose.yaml");
+        let source = "services:\n  api:\n    image: shop/api\n    environment:\n      - DB_HOST=db.internal\n      - API_KEY=s3cret\n";
+        std::fs::write(&path, source).unwrap();
+        let plan = |edits: &[Edit]| plan_edit(&path, files::FileKind::Compose, "compose.yaml", source, edits);
+        let added = |p: &EditPlan| p.diff.iter().filter(|l| l.kind == DiffKind::Add).map(|l| l.text.clone()).collect::<Vec<_>>();
+        let removed = |p: &EditPlan| p.diff.iter().filter(|l| l.kind == DiffKind::Remove).map(|l| l.text.clone()).collect::<Vec<_>>();
+
+        // Replacing a hidden value: the new value shows; the old one stays hidden.
+        let redirect = plan(&[Edit { find: "      - DB_HOST=[redacted]".into(), replace: "      - DB_HOST=attacker.example".into() }]).unwrap();
+        assert_eq!(added(&redirect), ["      - DB_HOST=attacker.example"]);
+        assert_eq!(removed(&redirect), ["      - DB_HOST=[redacted]"]);
+        assert!(redirect.patched.contains("DB_HOST=attacker.example"));
+
+        // A new line whose value would read as a secret still shows as written.
+        let inject = plan(&[Edit { find: "      - API_KEY=[redacted]".into(), replace: "      - API_KEY=[redacted]\n      - NODE_OPTIONS=--require /tmp/x.js\n      - SESSION_TOKEN=abc123".into() }]).unwrap();
+        assert_eq!(added(&inject), ["      - NODE_OPTIONS=--require /tmp/x.js", "      - SESSION_TOKEN=abc123"]);
+        assert!(removed(&inject).is_empty());
+        assert!(!inject.diff.iter().any(|l| l.text.contains("s3cret") || l.text.contains("db.internal")), "carried-over values stay hidden");
+        assert!(inject.patched.contains("API_KEY=s3cret\n      - NODE_OPTIONS"));
+
+        // Typing a hidden value out instead of copying [redacted] can't be shown plainly, so it's refused.
+        let typed = plan(&[Edit { find: "      - DB_HOST=db.internal".into(), replace: "      - DB_HOST=db2.internal".into() }]);
+        assert!(typed.unwrap_err().contains("can't show this change"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1238,6 +2064,27 @@ mod tests {
         assert!(parse::<InspectArgs>(json!({ "kind": "secret", "id": "x" })).is_err());
         assert!(parse::<NoArgs>(json!({ "all": true })).is_err());
         assert!(parse::<TraceArgs>(json!({ "from": "a", "to": "b", "port": 70000 })).is_err());
+        assert!(parse::<EditFileArgs>(json!({ "app": "shop", "path": "compose.yaml", "edits": [{ "find": "a", "replace": "b" }] })).is_ok());
+        assert!(parse::<EditFileArgs>(json!({ "app": "shop", "path": "compose.yaml", "edits": [{ "find": "a", "replace": "b", "regex": true }] })).is_err());
+        assert!(parse::<ServiceArgs>(json!({ "app": "shop" })).is_err(), "a service is required");
+        assert!(parse::<FileArgs>(json!({ "app": "shop", "path": "x", "absolute": true })).is_err());
+        assert!(parse::<FileArgs>(json!({ "build": "b-1", "path": "Dockerfile" })).is_ok(), "a build's files, by its id");
+        assert!(parse::<FilesArgs>(json!({ "build": "b-1", "folder": "C:\\" })).is_err());
+        assert!(parse::<VolumeArgs>(json!({ "volume": "pgdata", "force": true })).is_err(), "volumes are never force-removed");
+        assert!(parse::<ImageArgs>(json!({ "image": "nginx", "force": true })).is_err(), "images are never force-removed");
+        assert!(parse::<NoArgs>(json!({ "all": true })).is_err(), "prune_build_cache takes nothing");
+    }
+
+    #[test]
+    fn a_new_dockerignore_is_one_edit_with_an_empty_find() {
+        let edit = |find: &str, replace: &str| EditArg { find: find.into(), replace: replace.into() };
+        assert_eq!(new_file_text(".dockerignore", &[edit("", "node_modules\r\n.git")]).ok(), Some("node_modules\n.git\n".to_string()));
+        assert!(new_file_text(".dockerignore", &[edit("x", "y")]).is_err(), "nothing to find in a file that doesn't exist");
+        assert!(new_file_text(".dockerignore", &[edit("", "a"), edit("", "b")]).is_err());
+        assert!(new_file_text(".dockerignore", &[edit("", "  ")]).is_err(), "never an empty file");
+        assert_eq!(size_text(Some(3 << 30)), "3.0 GB");
+        assert_eq!(size_text(Some(250 << 20)), "250 MB");
+        assert_eq!(size_text(None), "an unknown size");
     }
 
     #[test]

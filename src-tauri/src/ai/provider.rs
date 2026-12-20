@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use copilot_sdk::{
     CliProgram, ClientMode, ClientOptions, OwnedRuntimeOptions, RuntimeConnection, SpawnedProcessOptions,
     handler::DenyAllHandler,
-    types::{CapiSessionOptions, CreateSessionOptions, NamedProviderConfig, SystemMessageConfig},
+    types::{CapiSessionOptions, CreateSessionOptions, NamedProviderConfig, SystemMessageConfig, Tool, ToolSearchConfig},
 };
 use serde::{Deserialize, Serialize};
 
@@ -77,12 +77,18 @@ pub enum GitHubAuth {
     Token,
 }
 
+/// The settings file's format. Version 1 made sending without a preview the default.
+pub const SETTINGS_VERSION: u32 = 1;
+
 /// What the AI page saves. Secrets are absent by construction.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AiSettings {
+    /// Absent (0) in files saved before versions existed.
+    #[serde(default)]
+    pub version: u32,
     pub provider: ProviderKind,
-    /// Show each request, exactly as it will be sent, before sending it.
+    /// Show each request, exactly as it will be sent, before sending it. Off by default.
     pub preview: bool,
     /// Empty means Auto: Copilot picks.
     pub copilot_model: String,
@@ -99,8 +105,9 @@ pub struct AiSettings {
 impl Default for AiSettings {
     fn default() -> Self {
         AiSettings {
+            version: SETTINGS_VERSION,
             provider: ProviderKind::Off,
-            preview: true,
+            preview: false,
             copilot_model: String::new(),
             github_auth: GitHubAuth::Automatic,
             endpoint: String::new(),
@@ -116,6 +123,18 @@ impl Default for AiSettings {
 impl AiSettings {
     pub fn local_endpoint_or_default(&self) -> &str {
         if self.local_endpoint.trim().is_empty() { self.local_preset.default_endpoint() } else { self.local_endpoint.trim() }
+    }
+
+    /// Brings settings saved by an older Quayside up to date, once. Before version 1 the preview
+    /// was on by default, so a saved `preview: true` was almost always that default, not a choice:
+    /// it's turned off, and the AI page still offers it. True when anything changed.
+    pub fn migrate(&mut self) -> bool {
+        if self.version >= SETTINGS_VERSION {
+            return false;
+        }
+        self.preview = false;
+        self.version = SETTINGS_VERSION;
+        true
     }
 }
 
@@ -272,15 +291,22 @@ pub fn client_options(credential: &Credential, runtime: PathBuf, home: PathBuf) 
     }
 }
 
-/// A narrow session: one system prompt, no tools, no MCP servers, skills or custom instructions,
-/// and every permission request refused.
-pub fn session_options(plan: &Plan, system: &str, home: PathBuf) -> CreateSessionOptions {
+/// An assist session: one system prompt, Quayside's own tools and nothing else (no built-in tools,
+/// MCP servers, skills or custom instructions), and every runtime permission request refused.
+/// Quayside's tools ask the user themselves before they change anything.
+pub fn session_options(plan: &Plan, system: &str, home: PathBuf, tools: Vec<Tool>) -> CreateSessionOptions {
     let mut o = CreateSessionOptions::default();
     o.model = plan.model.clone();
     o.client_name = Some("Quayside".into());
     o.system_message = Some(SystemMessageConfig::new().with_mode("replace").with_content(system));
     o.events.streaming = Some(true);
-    o.tools.available_tools = Some(Vec::new());
+    o.tools.available_tools = Some(tools.iter().map(|t| t.name.clone()).collect());
+    if !tools.is_empty() {
+        let mut search = ToolSearchConfig::new();
+        search.enabled = Some(false);
+        o.tools.search = Some(search);
+        o.tools.definitions = Some(tools);
+    }
     o.mcp.disabled_servers = Some(vec!["github-mcp-server".into()]);
     o.skills.enabled = Some(false);
     o.instructions.skip_custom_instructions = Some(true);
@@ -332,7 +358,7 @@ mod tests {
     fn off_is_the_default_and_plans_nothing() {
         let s = AiSettings::default();
         assert_eq!(s.provider, ProviderKind::Off);
-        assert!(s.preview, "previews are on until turned off");
+        assert!(!s.preview, "requests go straight out unless the preview is turned on");
         assert!(plan(&s, None, None).is_err());
     }
 
@@ -341,7 +367,7 @@ mod tests {
         let p = plan(&settings(ProviderKind::Copilot), Some("sk-ignored".into()), None).unwrap();
         assert_eq!((p.label.as_str(), p.model.as_deref(), p.model_label.as_str()), ("GitHub Copilot", None, "Auto"));
         assert_eq!(p.credential, Credential::LoggedInUser);
-        let o = session_options(&p, "system", PathBuf::from("home"));
+        let o = session_options(&p, "system", PathBuf::from("home"), Vec::new());
         assert!(o.inference.providers.is_none() && o.inference.default_provider.is_none());
         assert!(o.github.capi.is_none(), "Copilot's own models stay on");
         assert_eq!(o.tools.available_tools, Some(Vec::new()));
@@ -366,7 +392,7 @@ mod tests {
         let p = plan(&s, Some("key-1".into()), Some("gho_unused".into())).unwrap();
         assert_eq!((p.label.as_str(), p.model.as_deref()), ("shop-ai.openai.azure.com", Some("gpt-5-mini")));
         assert_eq!(p.credential, Credential::None, "no GitHub identity for other providers");
-        let o = session_options(&p, "sys", PathBuf::from("home"));
+        let o = session_options(&p, "sys", PathBuf::from("home"), Vec::new());
         let providers = o.inference.providers.as_ref().unwrap();
         assert_eq!(providers.len(), 1);
         assert_eq!(providers[0].base_url, "https://shop-ai.openai.azure.com/openai/v1");
@@ -395,6 +421,22 @@ mod tests {
     }
 
     #[test]
+    fn older_settings_stop_previewing_once_and_keep_later_choices() {
+        let old: AiSettings = serde_json::from_str(r#"{"provider":"copilot","preview":true,"copilotModel":"gpt-5"}"#).unwrap();
+        assert_eq!(old.version, 0, "files from before versions read as version 0");
+        let mut migrated = old.clone();
+        assert!(migrated.migrate(), "an old file is rewritten");
+        assert_eq!((migrated.preview, migrated.version, migrated.copilot_model.as_str()), (false, SETTINGS_VERSION, "gpt-5"));
+        assert!(!migrated.migrate(), "only once");
+
+        let chosen: AiSettings = serde_json::from_str(r#"{"version":1,"provider":"copilot","preview":true}"#).unwrap();
+        let mut kept = chosen.clone();
+        assert!(!kept.migrate());
+        assert!(kept.preview, "turning the preview on after the change sticks");
+        assert_eq!(serde_json::to_value(AiSettings::default()).unwrap()["version"], SETTINGS_VERSION);
+    }
+
+    #[test]
     fn saved_settings_carry_no_secrets_and_fill_gaps_with_defaults() {
         let s = AiSettings { provider: ProviderKind::OpenAi, endpoint: "https://x/v1".into(), endpoint_model: "m".into(), ..AiSettings::default() };
         let json = serde_json::to_string(&s).unwrap();
@@ -402,7 +444,7 @@ mod tests {
             assert!(!json.to_ascii_lowercase().contains(word), "{word} in {json}");
         }
         let partial: AiSettings = serde_json::from_str(r#"{"provider":"local","localModel":"phi"}"#).unwrap();
-        assert_eq!((partial.provider, partial.preview, partial.local_model.as_str()), (ProviderKind::Local, true, "phi"));
+        assert_eq!((partial.provider, partial.preview, partial.local_model.as_str()), (ProviderKind::Local, false, "phi"));
         assert_eq!(format!("{:?}", Credential::Token("gho_secret".into())), "Token(••••)");
     }
 }

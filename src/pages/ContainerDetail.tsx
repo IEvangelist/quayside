@@ -38,6 +38,13 @@ function rates(samples: StatsSample[], key: "rx" | "tx") {
 function StatsPanel({ container }: { container: Container }) {
   const running = container.state === "running";
   const stats = useStats(running);
+  const engine = useEngine().active?.kind;
+  const slow = useAssist({
+    label: "Why Is It Slow?",
+    subject: container.name,
+    enabled: running && !!engine,
+    input: () => ({ assist: "performance", engine: engine!, id: container.id }),
+  });
   if (!running) {
     return (
       <EmptyState title="Not running" actions={null}>
@@ -75,6 +82,8 @@ function StatsPanel({ container }: { container: Container }) {
       <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
         Sampled every {STATS_INTERVAL / 1000} seconds while Quayside is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
       </p>
+      {slow.button && <div className="stats-assist">{slow.button}</div>}
+      {slow.panel}
     </div>
   );
 }

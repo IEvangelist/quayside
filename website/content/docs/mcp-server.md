@@ -49,6 +49,11 @@ Tools that only read answer at once, on whichever engine is active:
 | `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
 | `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
+| `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
+| `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
+| `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden |
+| `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
+| `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
 
 ## Changes ask you first
 
@@ -60,10 +65,11 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 |---|---|
 | `start_container`, `stop_container`, `restart_container` | `remove_container` |
 | `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
-| `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | |
-| `run_network_trace` | |
+| `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`) |
+| `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
+| `run_network_trace`, `rebuild_image` | |
 
-**Allow for This Session** lets that agent do the same thing again without asking until it disconnects. Removing anything never offers it.
+**Allow for This Session** lets that agent do the same thing again without asking until it disconnects. Removing anything or editing a file never offers it.
 
 > [!TIP]
 > Try asking your agent "Why can't the api in my shop app reach the database?" It can read the app, its logs and the network findings, and it asks you before running a trace.

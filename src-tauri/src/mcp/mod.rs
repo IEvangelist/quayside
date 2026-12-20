@@ -3,12 +3,13 @@
 //! backend functions as its own commands. It's off until the user turns it on on the AI page, and
 //! every action waits for the user to allow it in a Quayside dialog.
 
-mod confirm;
+pub(crate) mod confirm;
+pub(crate) mod files;
 mod pipe;
-mod redact;
+pub(crate) mod redact;
 mod relay;
 mod server;
-mod tools;
+pub(crate) mod tools;
 
 use std::{
     collections::BTreeMap,
@@ -268,8 +269,15 @@ fn draw_attention(app: &AppHandle) {
     }
 }
 
-struct AppHost {
+/// The running app, for MCP connections and for Quayside's own assistant.
+pub(crate) struct AppHost {
     app: AppHandle,
+}
+
+impl AppHost {
+    pub(crate) fn new(app: AppHandle) -> Self {
+        AppHost { app }
+    }
 }
 
 impl tools::Host for AppHost {
@@ -293,6 +301,10 @@ impl tools::Host for AppHost {
 
     fn finish_job(&self, id: &str) {
         self.app.state::<AppState>().finish_job(id);
+    }
+
+    fn job_live(&self, id: &str) -> bool {
+        self.app.state::<AppState>().job_running(id)
     }
 
     fn job(&self, event: JobEvent) {

@@ -933,6 +933,8 @@ export interface McpPrompt {
   destructive: boolean;
   engine: EngineKind;
   expiresMs: number;
+  /** For a file edit, the change exactly as it will be written (secrets hidden). */
+  diff?: import("./ai").DiffLine[] | null;
 }
 
 /** An agent's action in the Activity panel. */

@@ -1,0 +1,594 @@
+//! Insights: patterns Quayside notices in what it already has, and what to do about them.
+//!
+//! Detection is deterministic and local; nothing here talks to an AI provider. The UI sends the
+//! lists it already keeps (containers, images, disk usage, apps and their cached checks, and the
+//! stats it sampled while the window was showing), and this module adds three things only the
+//! backend has, each at almost no cost:
+//!
+//! - container exits and out-of-memory kills, recorded from the engine's event stream as they pass;
+//! - `inspect` of the few containers already in trouble, cached until their state changes;
+//! - the saved scan reports, read from disk and cached by file time.
+//!
+//! The detectors themselves are pure functions in [`detect`], so tests pin each one.
+
+pub mod detect;
+
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{LazyLock, Mutex},
+    time::SystemTime,
+};
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::{
+    engine::{
+        ObjectType,
+        error::EngineResult,
+        model::{EngineEvent, EngineKind},
+    },
+    locks::LockExt,
+    security::{ScanReport, Severity as VulnSeverity},
+    state::AppState,
+};
+
+// ───────────── What an insight is ─────────────
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum Severity {
+    Info,
+    Warning,
+    Problem,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub enum InsightKind {
+    RestartLoop,
+    Crashed,
+    OomKilled,
+    Unhealthy,
+    MemoryNearLimit,
+    MemoryGrowing,
+    CpuPegged,
+    DanglingImages,
+    BuildCache,
+    StoppedContainers,
+    UnusedVolumes,
+    UnusedImages,
+    FixableVulnerabilities,
+    AppChecks,
+    UnpinnedImage,
+    PortConflict,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SubjectKind {
+    Container,
+    App,
+    Image,
+    Volume,
+    /// The engine as a whole: its disk, build cache, stopped containers.
+    Engine,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Subject {
+    pub kind: SubjectKind,
+    /// The container ID, app name or image reference; empty for the engine.
+    pub id: String,
+    pub name: String,
+}
+
+/// A one-click step the app already offers, so insights help even with AI off.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Action {
+    Prune { target: PruneTargetName },
+    Restart { id: String, name: String },
+    Open { href: String, label: String },
+}
+
+/// The prune targets an insight can offer, named as the UI's `PruneTarget`.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PruneTargetName {
+    Containers,
+    DanglingImages,
+    BuildCache,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Insight {
+    /// Stable across refreshes (kind and subject), for keys, dismissals and deep links.
+    pub id: String,
+    pub kind: InsightKind,
+    pub severity: Severity,
+    pub subject: Subject,
+    pub title: String,
+    /// What Quayside saw, in plain words, with the numbers.
+    pub detail: String,
+    pub recommendation: String,
+    /// The individual facts behind it, one per line; these go to Fix with AI too.
+    pub evidence: Vec<String>,
+    pub action: Option<Action>,
+}
+
+// ───────────── What the UI sends ─────────────
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedPort {
+    pub host_ip: Option<String>,
+    pub host_port: Option<u16>,
+    pub container_port: u16,
+    pub protocol: String,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedContainer {
+    pub id: String,
+    pub name: String,
+    pub image: String,
+    pub state: String,
+    pub health: Option<String>,
+    pub status: String,
+    pub created_at: Option<i64>,
+    pub ports: Vec<ObservedPort>,
+    pub compose_project: Option<String>,
+    pub compose_service: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedImage {
+    pub id: String,
+    pub repository: Option<String>,
+    pub tag: Option<String>,
+    pub size_bytes: Option<u64>,
+    pub containers: Option<u32>,
+}
+
+/// A `system df` row, as the Storage page has it.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedUsage {
+    pub kind: String,
+    pub count: u64,
+    pub active: u64,
+    pub size_bytes: Option<u64>,
+    pub reclaimable_bytes: Option<u64>,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sample {
+    /// Milliseconds since the epoch.
+    pub t: u64,
+    /// Percent of one CPU (200 is two full CPUs).
+    pub cpu: f64,
+    pub memory: u64,
+}
+
+/// Stats sampled while the window showed: the last couple of minutes, and a sparser trend.
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedStats {
+    pub id: String,
+    pub memory_limit: u64,
+    /// Every sample, oldest first (about every 3 seconds).
+    pub recent: Vec<Sample>,
+    /// One sample every 30 seconds or more, oldest first.
+    pub trend: Vec<Sample>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedFinding {
+    pub id: String,
+    pub kind: String,
+    pub severity: String,
+    pub containers: Vec<String>,
+    pub title: String,
+    pub detail: String,
+    pub fix: String,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedEndpoint {
+    pub workload: String,
+    pub host_ip: Option<String>,
+    pub host_port: u16,
+    pub protocol: String,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedApp {
+    pub name: String,
+    pub file: Option<String>,
+    pub phase: String,
+    pub endpoints: Vec<ObservedEndpoint>,
+    /// The latest preflight findings Quayside already has, if any.
+    pub checks: Vec<ObservedFinding>,
+    /// The latest network findings Quayside already has, if any.
+    pub network: Vec<ObservedFinding>,
+}
+
+/// Everything the UI already has. Missing lists mean "not known", never "empty".
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Observed {
+    pub containers: Vec<ObservedContainer>,
+    pub images: Option<Vec<ObservedImage>>,
+    pub disk: Option<Vec<ObservedUsage>>,
+    pub stats: Vec<ObservedStats>,
+    /// CPUs the engine can use, when the Resources page has said.
+    pub cpus: Option<f64>,
+    pub apps: Option<Vec<ObservedApp>>,
+}
+
+// ───────────── What the backend adds ─────────────
+
+/// The parts of a container's `inspect` the detectors read.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Inspected {
+    pub exit_code: Option<i64>,
+    pub oom_killed: bool,
+    pub restart_count: Option<i64>,
+    pub restart_policy: Option<String>,
+    pub started_ms: Option<u64>,
+    pub finished_ms: Option<u64>,
+    pub failing_streak: Option<i64>,
+    pub last_check: Option<String>,
+    pub healthcheck: Option<String>,
+    pub memory_limit: Option<u64>,
+    /// In CPUs.
+    pub cpu_limit: Option<f64>,
+    pub error: Option<String>,
+}
+
+/// A container exit (or out-of-memory kill) the event stream reported.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExitEvent {
+    pub id: String,
+    pub name: Option<String>,
+    pub at_ms: u64,
+    pub oom: bool,
+}
+
+/// A scan report reduced to what an insight needs.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ReportFacts {
+    pub image: String,
+    pub image_id: Option<String>,
+    pub scanned_ms: u64,
+    pub fixable_critical: usize,
+    pub fixable_high: usize,
+    /// The most severe fixable findings: "CVE-… in openssl 3.0.1, fixed in 3.0.8 (critical)".
+    pub top: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Gathered {
+    /// By container ID, only for containers worth a look.
+    pub inspected: HashMap<String, Inspected>,
+    pub exits: Vec<ExitEvent>,
+    pub reports: Vec<ReportFacts>,
+}
+
+// ───────────── Exits from the event stream ─────────────
+
+/// How long recorded exits are kept.
+const EXIT_MEMORY_MS: u64 = 30 * 60_000;
+const MAX_EXITS: usize = 500;
+/// A stop, kill or restart this close to an exit means someone asked for it.
+const ASKED_MS: u64 = 15_000;
+
+#[derive(Default)]
+struct Recorder {
+    exits: Vec<ExitEvent>,
+    /// When stops, kills and restarts were asked for, by container ID.
+    asked: Vec<(String, u64)>,
+}
+
+static RECORDED: LazyLock<Mutex<HashMap<EngineKind, Recorder>>> = LazyLock::new(Default::default);
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// Called for every engine event; keeps container exits and OOM kills, and stops someone asked for.
+pub fn record(event: &EngineEvent) {
+    record_at(event, now_ms());
+}
+
+fn record_at(event: &EngineEvent, at_ms: u64) {
+    if event.object_type != "container" {
+        return;
+    }
+    let verb = event.action.split([':', ' ']).next().unwrap_or_default().to_ascii_lowercase();
+    let mut all = RECORDED.lock_safe();
+    let r = all.entry(event.engine).or_default();
+    let cutoff = at_ms.saturating_sub(EXIT_MEMORY_MS);
+    r.exits.retain(|e| e.at_ms >= cutoff);
+    r.asked.retain(|(_, t)| *t >= cutoff);
+    match verb.as_str() {
+        "die" | "died" | "oom" => {
+            r.exits.push(ExitEvent { id: event.id.clone(), name: event.name.clone(), at_ms, oom: verb == "oom" });
+            let over = r.exits.len().saturating_sub(MAX_EXITS);
+            r.exits.drain(..over);
+        }
+        "stop" | "kill" | "restart" => {
+            r.asked.push((event.id.clone(), at_ms));
+            let over = r.asked.len().saturating_sub(MAX_EXITS);
+            r.asked.drain(..over);
+        }
+        _ => {}
+    }
+}
+
+/// Exits nobody asked for: a stop, kill or restart near an exit means it was on purpose.
+fn recorded(engine: EngineKind) -> Vec<ExitEvent> {
+    let all = RECORDED.lock_safe();
+    let Some(r) = all.get(&engine) else { return Vec::new() };
+    r.exits
+        .iter()
+        .filter(|e| e.oom || !r.asked.iter().any(|(id, t)| detect::same_id(id, &e.id) && t.abs_diff(e.at_ms) <= ASKED_MS))
+        .cloned()
+        .collect()
+}
+
+// ───────────── Inspect, cached ─────────────
+
+/// At most this many containers are inspected per refresh; the rest wait for the next.
+const MAX_INSPECTS: usize = 8;
+
+type InspectCache = HashMap<(EngineKind, String), (String, Inspected)>;
+static INSPECTED: LazyLock<Mutex<InspectCache>> = LazyLock::new(Default::default);
+
+fn text_at(v: &serde_json::Value, path: &str) -> Option<String> {
+    v.pointer(path).and_then(|x| x.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+fn time_at(v: &serde_json::Value, path: &str) -> Option<u64> {
+    text_at(v, path).and_then(|t| crate::engine::parse::parse_time(&t)).filter(|t| *t > 0).map(|t| t as u64 * 1000)
+}
+
+/// Reads Docker-, Podman- or WSL Containers-shaped `inspect`; what an engine leaves out stays unknown.
+pub fn inspected(v: &serde_json::Value) -> Inspected {
+    let v = if let serde_json::Value::Array(a) = v { a.first().unwrap_or(v) } else { v };
+    let health = v.pointer("/State/Health").or_else(|| v.pointer("/State/Healthcheck"));
+    let test: Vec<String> = match v.pointer("/Config/Healthcheck/Test") {
+        Some(serde_json::Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
+        _ => Vec::new(),
+    };
+    let healthcheck = match test.first().map(String::as_str) {
+        None | Some("NONE") => None,
+        Some("CMD-SHELL" | "CMD") => Some(test[1..].join(" ")),
+        Some(_) => Some(test.join(" ")),
+    };
+    let last_check = health.and_then(|h| h.get("Log")).and_then(|l| l.as_array()).and_then(|l| l.last()).map(|e| {
+        let code = e.get("ExitCode").and_then(|c| c.as_i64()).map_or("?".to_string(), |c| c.to_string());
+        let output = e.get("Output").and_then(|s| s.as_str()).unwrap_or("").trim().replace('\n', " ");
+        detect::clip(&format!("exit {code}: {output}"), 200)
+    });
+    let nano = v.pointer("/HostConfig/NanoCpus").and_then(|c| c.as_i64()).filter(|n| *n > 0).map(|n| n as f64 / 1e9);
+    let quota = v.pointer("/HostConfig/CpuQuota").and_then(|c| c.as_i64()).filter(|n| *n > 0);
+    let period = v.pointer("/HostConfig/CpuPeriod").and_then(|c| c.as_i64()).filter(|n| *n > 0);
+    Inspected {
+        exit_code: v.pointer("/State/ExitCode").and_then(|c| c.as_i64()),
+        oom_killed: v.pointer("/State/OOMKilled").and_then(|c| c.as_bool()).unwrap_or(false),
+        restart_count: v.get("RestartCount").and_then(|c| c.as_i64()),
+        restart_policy: text_at(v, "/HostConfig/RestartPolicy/Name"),
+        started_ms: time_at(v, "/State/StartedAt"),
+        finished_ms: time_at(v, "/State/FinishedAt"),
+        failing_streak: health.and_then(|h| h.get("FailingStreak")).and_then(|s| s.as_i64()),
+        last_check,
+        healthcheck,
+        memory_limit: v.pointer("/HostConfig/Memory").and_then(|c| c.as_u64()).filter(|m| *m > 0),
+        cpu_limit: nano.or_else(|| Some(quota? as f64 / period? as f64)),
+        error: text_at(v, "/State/Error"),
+    }
+}
+
+async fn inspect_candidates(state: &AppState, engine: EngineKind, observed: &Observed, exits: &[ExitEvent]) -> HashMap<String, Inspected> {
+    let mut found = HashMap::new();
+    let wanted: Vec<(&ObservedContainer, String)> = observed
+        .containers
+        .iter()
+        .filter(|c| detect::worth_inspecting(c, exits, observed))
+        .map(|c| {
+            let exits = exits.iter().filter(|e| detect::same_id(&e.id, &c.id)).count();
+            (c, format!("{}|{}|{exits}", c.state, c.health.as_deref().unwrap_or_default()))
+        })
+        .collect();
+    let mut stale = Vec::new();
+    {
+        let mut cache = INSPECTED.lock_safe();
+        cache.retain(|(kind, id), _| *kind != engine || observed.containers.iter().any(|c| &c.id == id));
+        for (c, signature) in wanted {
+            match cache.get(&(engine, c.id.clone())) {
+                Some((s, i)) if *s == signature => {
+                    found.insert(c.id.clone(), i.clone());
+                }
+                _ => stale.push((c.id.clone(), signature)),
+            }
+        }
+    }
+    let Ok(backend) = state.backend_for(engine) else { return found };
+    let mut set = tokio::task::JoinSet::new();
+    for (id, signature) in stale.into_iter().take(MAX_INSPECTS) {
+        let backend = backend.clone();
+        set.spawn(async move {
+            let result = backend.inspect(ObjectType::Container, &id).await;
+            (id, signature, result)
+        });
+    }
+    while let Some(joined) = set.join_next().await {
+        if let Ok((id, signature, Ok(raw))) = joined {
+            let facts = inspected(&raw);
+            INSPECTED.lock_safe().insert((engine, id.clone()), (signature, facts.clone()));
+            found.insert(id, facts);
+        }
+    }
+    found
+}
+
+// ───────────── Scan reports, cached ─────────────
+
+type ReportCache = HashMap<PathBuf, (SystemTime, Option<(EngineKind, ReportFacts)>)>;
+static REPORTS: LazyLock<Mutex<ReportCache>> = LazyLock::new(Default::default);
+
+/// Keeps what an insight says about a report: fixable critical and high findings.
+pub fn report_facts(r: &ScanReport) -> ReportFacts {
+    let fixable: Vec<&crate::security::Vulnerability> =
+        r.vulnerabilities.iter().filter(|v| matches!(v.severity, VulnSeverity::Critical | VulnSeverity::High) && v.fixed.is_some()).collect();
+    let word = |s: VulnSeverity| if s == VulnSeverity::Critical { "critical" } else { "high" };
+    ReportFacts {
+        image: r.image.clone(),
+        image_id: r.image_id.clone(),
+        scanned_ms: r.scanned_ms,
+        fixable_critical: fixable.iter().filter(|v| v.severity == VulnSeverity::Critical).count(),
+        fixable_high: fixable.iter().filter(|v| v.severity == VulnSeverity::High).count(),
+        top: fixable
+            .iter()
+            .take(5)
+            .map(|v| format!("{} in {} {}, fixed in {} ({})", v.id, v.package, v.installed, v.fixed.as_deref().unwrap_or_default(), word(v.severity)))
+            .collect(),
+    }
+}
+
+fn reports(data_dir: &std::path::Path, engine: EngineKind) -> Vec<ReportFacts> {
+    let Ok(entries) = std::fs::read_dir(crate::security::reports_dir(data_dir)) else { return Vec::new() };
+    let files: Vec<(PathBuf, SystemTime)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| std::fs::metadata(&p).and_then(|m| m.modified()).ok().map(|t| (p, t)))
+        .collect();
+    let mut cache = REPORTS.lock_safe();
+    cache.retain(|p, _| files.iter().any(|(f, _)| f == p));
+    let mut out = Vec::new();
+    for (path, modified) in files {
+        let entry = match cache.get(&path) {
+            Some((t, facts)) if *t == modified => facts.clone(),
+            _ => {
+                let facts = crate::persist::load_json::<ScanReport>(&path).map(|r| (r.engine, report_facts(&r)));
+                cache.insert(path, (modified, facts.clone()));
+                facts
+            }
+        };
+        if let Some((kind, facts)) = entry
+            && kind == engine
+        {
+            out.push(facts);
+        }
+    }
+    out
+}
+
+// ───────────── The command ─────────────
+
+/// What Quayside notices right now, from what the UI already has. Inspects only containers already
+/// in trouble (cached until their state changes) and reads scan reports from disk.
+#[tauri::command]
+pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
+    let now = now_ms();
+    let exits = recorded(engine);
+    let inspected = inspect_candidates(&state, engine, &observed, &exits).await;
+    let gathered = Gathered { inspected, exits, reports: reports(&state.data_dir(), engine) };
+    Ok(detect::detect(engine, &observed, &gathered, now))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(engine: EngineKind, action: &str, id: &str) -> EngineEvent {
+        EngineEvent { engine, generation: 1, object_type: "container".into(), action: action.into(), id: id.into(), name: Some("web".into()), time: None }
+    }
+
+    #[test]
+    fn records_exits_and_ooms_but_not_stops_someone_asked_for() {
+        // Docker says "die", Podman "died"; a stop or kill next to an exit means it was on purpose.
+        record_at(&event(EngineKind::Docker, "die", "aaa111"), 1_000_000);
+        record_at(&event(EngineKind::Docker, "kill", "bbb222"), 1_000_000);
+        record_at(&event(EngineKind::Docker, "die", "bbb222"), 1_002_000);
+        record_at(&event(EngineKind::Docker, "oom", "ccc333"), 1_003_000);
+        record_at(&event(EngineKind::Docker, "exec_start: sh", "aaa111"), 1_004_000);
+        record_at(&event(EngineKind::Podman, "died", "ddd444"), 1_005_000);
+        let docker = recorded(EngineKind::Docker);
+        assert!(docker.iter().any(|e| e.id == "aaa111" && !e.oom));
+        assert!(!docker.iter().any(|e| e.id == "bbb222"), "asked-for stops aren't crashes");
+        assert!(docker.iter().any(|e| e.id == "ccc333" && e.oom));
+        assert_eq!(recorded(EngineKind::Podman).len(), 1);
+        assert!(recorded(EngineKind::Wslc).is_empty());
+    }
+
+    #[test]
+    fn reads_docker_and_podman_inspect_and_leaves_gaps_unknown() {
+        let docker = serde_json::json!([{
+            "RestartCount": 4,
+            "State": { "Status": "restarting", "ExitCode": 137, "OOMKilled": true, "StartedAt": "2026-12-19T10:00:00Z", "FinishedAt": "2026-12-19T10:00:05Z",
+                "Health": { "Status": "unhealthy", "FailingStreak": 6, "Log": [{ "ExitCode": 1, "Output": "curl: (7) Failed to connect\n" }] } },
+            "Config": { "Healthcheck": { "Test": ["CMD-SHELL", "curl -f http://localhost/"] } },
+            "HostConfig": { "Memory": 268435456, "NanoCpus": 1500000000, "RestartPolicy": { "Name": "always" } }
+        }]);
+        let i = inspected(&docker);
+        assert_eq!((i.exit_code, i.oom_killed, i.restart_count, i.failing_streak), (Some(137), true, Some(4), Some(6)));
+        assert_eq!(i.restart_policy.as_deref(), Some("always"));
+        assert_eq!(i.healthcheck.as_deref(), Some("curl -f http://localhost/"));
+        assert_eq!(i.last_check.as_deref(), Some("exit 1: curl: (7) Failed to connect"));
+        assert_eq!((i.memory_limit, i.cpu_limit), (Some(268_435_456), Some(1.5)));
+        assert_eq!(i.finished_ms.unwrap() - i.started_ms.unwrap(), 5_000);
+
+        // Podman keeps health under Healthcheck and limits CPU by quota.
+        let podman = serde_json::json!({ "State": { "ExitCode": 0, "FinishedAt": "0001-01-01T00:00:00Z", "Healthcheck": { "Status": "healthy", "FailingStreak": 0 } }, "HostConfig": { "CpuQuota": 50000, "CpuPeriod": 100000 } });
+        let p = inspected(&podman);
+        assert_eq!((p.cpu_limit, p.failing_streak, p.finished_ms, p.restart_count), (Some(0.5), Some(0), None, None));
+
+        // WSL Containers' inspect may lack the counters; they stay unknown rather than zero.
+        let w = inspected(&serde_json::json!({ "State": { "Status": "exited", "ExitCode": 1 } }));
+        assert_eq!((w.exit_code, w.restart_count, w.memory_limit, w.oom_killed), (Some(1), None, None, false));
+    }
+
+    #[test]
+    fn report_facts_keep_fixable_critical_and_high_only() {
+        let v = |id: &str, sev: VulnSeverity, fixed: Option<&str>| crate::security::Vulnerability {
+            id: id.into(),
+            severity: sev,
+            package: "openssl".into(),
+            installed: "3.0.1".into(),
+            fixed: fixed.map(str::to_string),
+            title: None,
+            url: None,
+        };
+        let report = ScanReport {
+            image: "shop/api:1".into(),
+            image_id: Some("sha256:abc".into()),
+            engine: EngineKind::Docker,
+            scanner: crate::security::ScannerKind::Trivy,
+            scanner_version: None,
+            scanned_ms: 5,
+            summary: Default::default(),
+            vulnerabilities: vec![
+                v("CVE-1", VulnSeverity::Critical, Some("3.0.8")),
+                v("CVE-2", VulnSeverity::High, None),
+                v("CVE-3", VulnSeverity::High, Some("3.0.9")),
+                v("CVE-4", VulnSeverity::Medium, Some("3.1")),
+            ],
+        };
+        let f = report_facts(&report);
+        assert_eq!((f.fixable_critical, f.fixable_high), (1, 1));
+        assert_eq!(f.top, ["CVE-1 in openssl 3.0.1, fixed in 3.0.8 (critical)", "CVE-3 in openssl 3.0.1, fixed in 3.0.9 (high)"]);
+    }
+}

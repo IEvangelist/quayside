@@ -65,6 +65,23 @@ What changed:
 - **Stats render once per sample.** The stats hook no longer re-renders its page when a fetch starts or ends, and its lookups stay stable between samples.
 - **Build logs are followed incrementally.** A running build's log is read from where the last read ended instead of re-sending the whole file every second, and the viewer keeps a bounded tail.
 
+## Responsiveness: overlays and the command palette
+
+Measured on the production demo build (`npm run demo:build`, mocked IPC) in Edge with the CPU throttled 6×, so slow machines and a busy CPU show up. Each number is the time from a key press to the next paint.
+
+| Interaction | Before | After |
+|---|---|---|
+| Open the command palette (Ctrl+K) | 555 to 954 ms | 345 to 533 ms |
+| Close it (Escape) | 584 to 1,123 ms | 271 to 472 ms |
+| Type in it, median | 20 to 37 ms | 24 to 32 ms |
+
+Typing was already cheap; opening and closing were not, because every overlay's open flag lived in the same context as the app's actions. Opening the palette re-rendered the workspace and the whole page under it. Now:
+
+- **Open flags live in `useUiFlags()`.** `useUi()` holds only actions that never change identity, so the components that open the palette, Activity or the shortcuts sheet don't re-render when they do. The sidebar's toggle is stable too.
+- **The palette mounts only while open,** so app activity doesn't re-render it in the background, and its list filters on a deferred value so each keystroke paints first.
+
+Keep new state that flips often out of `useUi()`, or every consumer re-renders with it.
+
 ## Budgets
 
 Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.

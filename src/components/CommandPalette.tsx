@@ -1,7 +1,7 @@
 import { NoResults } from "./NoResults";
 import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,20 +10,37 @@ import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
-import { useUi } from "../lib/ui";
+import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
+import { filterSections, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { askQuestion, openAsk } from "../lib/ask";
 
-interface Command {
-  id: string;
-  label: string;
-  icon: IconType;
-  hint?: string;
-  run: () => void;
-}
+type Command = PaletteCommand<IconType>;
+type Section = PaletteSection<Command>;
+
+const NO_CONTAINERS: Container[] = [];
 
 export function CommandPalette() {
+  const { setPaletteOpen } = useUi();
+  const { paletteOpen } = useUiFlags();
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={paletteOpen} onOpenChange={setPaletteOpen} isDismissable>
+      <Modal className="modal palette">
+        <Dialog aria-label="Command palette" style={{ outline: "none" }}>
+          {({ close }) => <PaletteBody close={close} />}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+/** Mounted only while the palette is open, so app activity never re-renders it in the background. */
+function PaletteBody({ close }: { close: () => void }) {
   const [typed, setTyped] = useState("");
-  const { paletteOpen, setPaletteOpen, openPull, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild } = useUi();
+  // Typing paints first; filtering the list can wait a frame when the machine is busy.
+  const query = useDeferredValue(typed);
+  const { openPull, setActivityOpen, toggleSidebar, openSignIn, openBuild } = useUi();
+  const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
   const { engines, active, select } = useEngine();
   const { update } = usePreferences();
@@ -33,9 +50,9 @@ export function CommandPalette() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { contains } = useFilter({ sensitivity: "base" });
-  const containers = active ? (queryClient.getQueryData<Container[]>([active.kind, "containers"]) ?? []) : [];
+  const containers = (active && queryClient.getQueryData<Container[]>([active.kind, "containers"])) || NO_CONTAINERS;
 
-  const sections = useMemo(() => {
+  const sections = useMemo((): Section[] => {
     const go: Command[] = [
       { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
       { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
@@ -54,6 +71,7 @@ export function CommandPalette() {
       { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
     ];
     const actions: Command[] = [
+      ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
@@ -90,14 +108,14 @@ export function CommandPalette() {
         },
       ];
     });
-    // What can be explained right now: assists on screen, then the latest failed jobs.
+    // What AI can look into right now: assists on screen, then the latest failed jobs.
     const requests: AssistRequest[] = aiOn
       ? [
           ...onScreen,
           ...jobs
             .filter((j) => j.status === "failed")
             .slice(0, 3)
-            .map((j) => ({ label: "Explain This Failure", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+            .map((j) => ({ label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
         ]
       : [];
     const seen = new Set<string>();
@@ -109,59 +127,56 @@ export function CommandPalette() {
       .slice(0, 8)
       .map((r, i) => ({ id: `explain-${i}`, label: `${r.label}: ${r.subject}`, icon: Sparkles, run: () => openAssist(r) }));
     return [
-      ...(explain.length ? [{ id: "explain", title: "Explain", items: explain }] : []),
+      ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
       { id: "go", title: "Go to", items: go },
       { id: "actions", title: "Actions", items: actions },
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
   }, [active, aiOn, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates]);
 
-  const byId = new Map(sections.flatMap((s) => s.items).map((c) => [c.id, c]));
+  const shown = useMemo(
+    () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),
+    [sections, query, contains, aiOn],
+  );
+  const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
 
   return (
-    <ModalOverlay className="modal-overlay" isOpen={paletteOpen} onOpenChange={setPaletteOpen} isDismissable>
-      <Modal className="modal palette">
-        <Dialog aria-label="Command palette" style={{ outline: "none" }}>
-          {({ close }) => (
-            <Autocomplete filter={contains} inputValue={typed} onInputChange={setTyped}>
-              <SearchField aria-label="Search commands" className="palette-search" autoFocus>
-                <Search size={18} className="subtle" aria-hidden="true" />
-                <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
-              </SearchField>
-              <Menu
-                className="palette-list"
-                aria-label="Commands"
-                items={sections}
-                renderEmptyState={() => <NoResults what="commands" query={typed} compact />}
-                onAction={(key) => {
-                  const command = byId.get(String(key));
-                  close();
-                  command?.run();
-                }}
-              >
-                {(section) => (
-                  <MenuSection id={section.id}>
-                    <Header className="palette-section-title">{section.title}</Header>
-                    <Collection items={section.items}>
-                      {(item) => (
-                        <MenuItem id={item.id} className="menu-item" textValue={item.label}>
-                          <item.icon size={16} aria-hidden="true" />
-                          <span className="menu-item-label truncate">{item.label}</span>
-                          {item.hint && (
-                            <span className="menu-item-hint truncate" style={{ maxWidth: "40%" }}>
-                              {item.hint}
-                            </span>
-                          )}
-                        </MenuItem>
-                      )}
-                    </Collection>
-                  </MenuSection>
-                )}
-              </Menu>
-            </Autocomplete>
-          )}
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+    <Autocomplete inputValue={typed} onInputChange={setTyped}>
+      <SearchField aria-label="Search commands" className="palette-search" autoFocus>
+        <Search size={18} className="subtle" aria-hidden="true" />
+        <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
+      </SearchField>
+      <Menu
+        className="palette-list"
+        aria-label="Commands"
+        items={shown}
+        renderEmptyState={() => <NoResults what="commands" query={query} compact />}
+        onAction={(key) => {
+          const command = byId.get(String(key));
+          close();
+          command?.run();
+        }}
+      >
+        {(section) => (
+          <MenuSection id={section.id}>
+            <Header className="palette-section-title">{section.title}</Header>
+            <Collection items={section.items}>
+              {(item) => (
+                <MenuItem id={item.id} className="menu-item" textValue={item.label}>
+                  <item.icon size={16} aria-hidden="true" />
+                  <span className="menu-item-label truncate">{item.label}</span>
+                  {item.hint && (
+                    <span className="menu-item-hint truncate" style={{ maxWidth: "40%" }}>
+                      {item.hint}
+                    </span>
+                  )}
+                </MenuItem>
+              )}
+            </Collection>
+          </MenuSection>
+        )}
+      </Menu>
+    </Autocomplete>
   );
 }
+

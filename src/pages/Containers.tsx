@@ -1,7 +1,7 @@
 import { NoResults } from "../components/NoResults";
 import { ChevronRight, Ellipsis, Eraser, RotateCw, ScrollText, Sparkles, Trash, Zap, Pause, Copy, TriangleExclamationPoint } from "lucide-react";
 import { containerTrouble, openAssist, TROUBLE_LABEL, useAiOn } from "../lib/ai";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -19,6 +19,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
+import { InsightMark } from "../components/InsightMark";
+import { topInsightFor, useInsights, type Insight } from "../lib/insights";
 
 type ColumnId = "select" | "state" | "name" | "image" | "ports" | "cpu" | "memory" | "created" | "actions";
 
@@ -127,6 +129,7 @@ function ContainerTable({
   sort,
   onSortChange,
   selection,
+  markFor,
 }: {
   label: string;
   containers: Container[];
@@ -136,6 +139,8 @@ function ContainerTable({
   sort: ReturnType<typeof useListState>["sort"];
   onSortChange: ReturnType<typeof useListState>["setSort"];
   selection: ReturnType<typeof useSelection>;
+  /** The insight worth marking on a row, if any. */
+  markFor: (id: string) => Insight | null;
 }) {
   const [now] = useState(() => Date.now());
   const navigate = useNavigate();
@@ -167,7 +172,7 @@ function ContainerTable({
             )
           }
         </TableHeader>
-        <TableBody items={containers} dependencies={[columns, stats, commands]}>
+        <TableBody items={containers} dependencies={[columns, stats, commands, markFor]}>
           {(c) => {
             const pending = commands.pendingFor(c);
             const lamp = pending ? { tone: "warn" as const, label: pending, icon: RotateCw, spin: true } : containerLamp(c);
@@ -202,6 +207,7 @@ function ContainerTable({
                             <span className="cell-sub">
                               {c.composeService ? `${c.composeService} · ` : ""}
                               <IdCode id={c.id} length={8} />
+                              <InsightMark insight={markFor(c.id)} />
                             </span>
                           </span>
                         </Cell>
@@ -353,7 +359,9 @@ export function ContainersPage() {
 
   const measured = useMemo(() => [visible, stats.find], [visible, stats.find]);
   const layout = useColumnLayout("containers", columnOrder, measured, visible.map((c) => c.id).join(","));
-  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection };
+  const insights = useInsights().shown;
+  const markFor = useCallback((id: string) => topInsightFor(insights, { container: id }), [insights]);
+  const tableProps = { layout, stats: stats.find, commands, sort: list.sort, onSortChange: list.setSort, selection, markFor };
 
   const bulk = async (verb: "start" | "stop" | "restart" | "remove") => {
     const chosen = all.filter((c) => selection.selected.has(c.id));

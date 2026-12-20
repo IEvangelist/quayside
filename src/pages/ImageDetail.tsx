@@ -30,7 +30,9 @@ import { useImageActions } from "../components/ImageActions";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
 import { containerLamp, IdCode, Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows } from "../components/ui";
-import { type Container, type Image } from "../lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, type BuildRecord, type Container, type Image } from "../lib/api";
+import { useAssist } from "../components/ai/Assist";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize, shortId } from "../lib/format";
@@ -42,6 +44,13 @@ export const imageReference = (i: Image) => (i.repository ? `${i.repository}${i.
 
 function matchesImage(i: Image, key: string) {
   return imageReference(i) === key || i.id === key || shortId(i.id) === shortId(key) || (i.repository === key && i.tag === "latest");
+}
+
+/** The latest successful build Quayside ran that tagged this image, so its Dockerfile can be improved. */
+export function builtBy(builds: BuildRecord[] | undefined, reference: string | null): BuildRecord | null {
+  if (!builds || !reference) return null;
+  const bare = (r: string) => r.replace(/:latest$/, "");
+  return builds.find((b) => b.status === "succeeded" && b.spec.tags.some((t) => bare(t) === bare(reference))) ?? null;
 }
 
 function isoSeconds(iso: string | null) {
@@ -93,6 +102,9 @@ export function ImageDetailPage() {
     [image?.id, image?.sizeBytes, reference, summary], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tab = params.get("tab") ?? "layers";
+  const builds = useQuery({ queryKey: ["builds", engine], queryFn: () => api.builds(engine), staleTime: 30_000 });
+  const built = builtBy(builds.data?.filter((b) => b.engine === engine), image ? imageReference(image) : null);
+  const optimize = useAssist({ label: "Optimize Dockerfile", subject: (image && imageReference(image)) ?? key, enabled: !!built, input: () => ({ assist: "dockerfile", engine, build: built!.id }) });
 
   if (images.isPending) {
     return (
@@ -160,6 +172,7 @@ export function ImageDetailPage() {
               {summary && <MetaItem>{pluralize(summary.layers.length, "layer")}</MetaItem>}
               <MetaItem title={formatDateTime(created)}>Built {formatRelative(created)}</MetaItem>
               <MetaItem>{usedBy.length ? `Used by ${pluralize(usedBy.length, "container")}` : "Not used by any container"}</MetaItem>
+              {optimize.button}
             </>
           }
           actions={
@@ -203,6 +216,7 @@ export function ImageDetailPage() {
             </>
           }
         />
+        {optimize.panel}
         {summary?.description && <p className="image-description">{summary.description}</p>}
 
         <Facts label={`About ${tagged ?? "this image"}`}>

@@ -1,27 +1,28 @@
-//! AI in Quayside (docs/ai.md): the AI page's setup and four narrow assists that explain facts Quayside
-//! already computed. Off until a provider is chosen; every request can be previewed; secrets are
-//! redacted before a request is built; nothing changes without the user confirming it.
+//! AI in Quayside (docs/ai.md): the AI page's setup and the assist panel. Off until a provider is
+//! chosen; secrets are redacted before anything is sent; the assistant investigates with Quayside's
+//! own tools, and nothing changes until the user approves it in the panel.
 //!
 //! Every provider goes through the Copilot SDK. Its runtime is a child process Quayside starts on
 //! the first request and stops after a few idle minutes, so AI costs nothing while unused.
 
+mod agent;
 mod context;
-mod fix;
+pub(crate) mod fix;
 mod provider;
 pub mod redact;
 mod runtime;
 mod secrets;
 
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use copilot_sdk::Client;
+use copilot_sdk::{Client, session::Session};
 use serde::Serialize;
-use tauri::{State, ipc::Channel};
+use tauri::{AppHandle, State, ipc::Channel};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -42,11 +43,18 @@ use secrets::Secret;
 /// The runtime stops after this long without a request, giving its memory back.
 const IDLE: Duration = Duration::from_secs(300);
 const START_TIMEOUT: Duration = Duration::from_secs(45);
-/// The longest a whole answer may take, and the longest silence while it streams.
+/// The longest the model may work on one question (time spent in tools and waiting on the user
+/// aside), and the longest silence while it works.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(240);
 const QUIET_TIMEOUT: Duration = Duration::from_secs(120);
+/// How often a turn checks its clocks between events.
+const TICK: Duration = Duration::from_millis(500);
 /// Previews kept for Send: the newest few, so a forgotten preview doesn't linger.
 const KEEP_PREPARED: usize = 8;
+/// Conversations kept open for follow-ups: the newest few; older ones end.
+const KEEP_CONVERSATIONS: usize = 4;
+/// The longest follow-up question.
+const MAX_QUESTION: usize = 4_000;
 
 struct Live {
     key: String,
@@ -63,10 +71,22 @@ struct Prepared {
     fix: Option<FixSource>,
 }
 
+#[derive(Clone)]
 struct FixSource {
     file: PathBuf,
     source: String,
     finding: String,
+}
+
+/// An assist session kept open so the user can ask follow-ups in the same panel.
+struct Conversation {
+    id: String,
+    engine: crate::engine::model::EngineKind,
+    kind: AssistKind,
+    plan: Plan,
+    session: Arc<Session>,
+    runner: Arc<agent::Runner>,
+    fix: Option<FixSource>,
 }
 
 struct Inner {
@@ -74,6 +94,27 @@ struct Inner {
     settings: Mutex<AiSettings>,
     live: tokio::sync::Mutex<Option<Live>>,
     prepared: Mutex<VecDeque<Prepared>>,
+    conversations: tokio::sync::Mutex<VecDeque<Conversation>>,
+    /// The approval cards of each running turn, by its job id, for Approve and Deny.
+    turns: Mutex<HashMap<String, Arc<agent::Approvals>>>,
+    /// Turns running now. A turn can outlast IDLE (its clocks pause for tools and approvals), so
+    /// the idle stop waits for these rather than trusting the last time a turn started.
+    running: std::sync::atomic::AtomicUsize,
+}
+
+/// Counts a running turn while it lives.
+struct Working(Ai);
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        self.0.0.running.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.touch();
+    }
+}
+
+/// Whether the runtime has sat unused long enough to stop: no turn running, and none for IDLE.
+fn idle_due(unused_for: Duration, running: usize) -> bool {
+    running == 0 && unused_for >= IDLE
 }
 
 #[derive(Clone)]
@@ -82,8 +123,22 @@ pub struct Ai(Arc<Inner>);
 impl Ai {
     /// `dir` is Quayside's data folder; settings go in `ai.json`, runtime state under `ai/`.
     pub fn new(dir: PathBuf) -> Self {
-        let settings = persist::load_json::<AiSettings>(&dir.join("ai.json")).unwrap_or_default();
-        Ai(Arc::new(Inner { dir, settings: Mutex::new(settings), live: tokio::sync::Mutex::new(None), prepared: Mutex::new(VecDeque::new()) }))
+        let path = dir.join("ai.json");
+        let mut settings = persist::load_json::<AiSettings>(&path);
+        if let Some(s) = settings.as_mut()
+            && s.migrate()
+        {
+            let _ = persist::write_json(&path, s);
+        }
+        Ai(Arc::new(Inner {
+            dir,
+            settings: Mutex::new(settings.unwrap_or_default()),
+            live: tokio::sync::Mutex::new(None),
+            prepared: Mutex::new(VecDeque::new()),
+            conversations: tokio::sync::Mutex::new(VecDeque::new()),
+            turns: Mutex::new(HashMap::new()),
+            running: std::sync::atomic::AtomicUsize::new(0),
+        }))
     }
 
     fn settings(&self) -> AiSettings {
@@ -116,8 +171,31 @@ impl Ai {
 
     /// Stops the runtime. Used when settings change, before removing it, and at exit.
     async fn stop(&self) {
+        self.end_conversations().await;
         if let Some(live) = self.0.live.lock().await.take() {
             let _ = tokio::time::timeout(Duration::from_secs(5), live.client.stop()).await;
+        }
+    }
+
+    /// Ends every open conversation; their panels can still ask again.
+    async fn end_conversations(&self) {
+        let ended: Vec<Conversation> = self.0.conversations.lock().await.drain(..).collect();
+        for c in ended {
+            c.runner.end_turn();
+            let _ = tokio::time::timeout(Duration::from_secs(3), c.session.disconnect()).await;
+        }
+    }
+
+    /// Keeps a conversation for follow-ups, ending the oldest past the limit.
+    async fn keep(&self, conversation: Conversation) {
+        let old = {
+            let mut list = self.0.conversations.lock().await;
+            list.push_back(conversation);
+            let extra = list.len().saturating_sub(KEEP_CONVERSATIONS);
+            list.drain(..extra).collect::<Vec<_>>()
+        };
+        for c in old {
+            let _ = tokio::time::timeout(Duration::from_secs(3), c.session.disconnect()).await;
         }
     }
 
@@ -161,16 +239,31 @@ impl Ai {
         Ok(client)
     }
 
+    /// Marks a turn as running until the guard drops.
+    fn working(&self) -> Working {
+        self.0.running.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Working(self.clone())
+    }
+
     fn stop_when_idle(&self) {
         let ai = self.clone();
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(IDLE).await;
                 let mut live = ai.0.live.lock().await;
+                let running = ai.0.running.load(std::sync::atomic::Ordering::SeqCst);
+                if running > 0
+                    && let Some(l) = live.as_mut()
+                {
+                    // Still answering: idle time starts when the last turn ends.
+                    l.used = Instant::now();
+                }
                 match live.as_ref() {
                     None => return,
-                    Some(l) if l.used.elapsed() >= IDLE => {
+                    Some(l) if idle_due(l.used.elapsed(), running) => {
                         if let Some(l) = live.take() {
+                            drop(live);
+                            ai.end_conversations().await;
                             let _ = tokio::time::timeout(Duration::from_secs(5), l.client.stop()).await;
                         }
                         return;
@@ -209,7 +302,8 @@ pub fn ai_settings(ai: State<'_, Ai>) -> AiView {
 }
 
 #[tauri::command]
-pub async fn ai_settings_save(ai: State<'_, Ai>, settings: AiSettings) -> EngineResult<AiView> {
+pub async fn ai_settings_save(ai: State<'_, Ai>, mut settings: AiSettings) -> EngineResult<AiView> {
+    settings.version = provider::SETTINGS_VERSION;
     let previous = ai.settings();
     persist::write_json(&ai.0.dir.join("ai.json"), &settings).map_err(|e| EngineError::Io(format!("Quayside couldn't save the AI settings: {e}")))?;
     *ai.0.settings.lock_safe() = settings.clone();
@@ -461,7 +555,11 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             let path = compose::find_file(Path::new(file))?;
             let source = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display())))?;
             let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "compose.yaml".into());
-            let built = context::suggest_fix(engine, finding, &name, &source);
+            let mut built = context::suggest_fix(engine, finding, &name, &source);
+            // The tools find files by app, so the assistant needs the app's name.
+            if let Ok((project, _)) = compose::load_lenient(&path) {
+                built.prompt.push_str(&format!("\nApp: {}", project.name));
+            }
             fix_source = Some(FixSource { file: path, source, finding: finding.id.clone() });
             built
         }
@@ -494,6 +592,61 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             let backend = state.backend_for(engine)?;
             let ctx = image_context(&state, &backend, engine, image).await;
             context::vulnerability(engine, image, vulnerability, &ctx)
+        }
+        AssistInput::Insight { insight, .. } => {
+            // A container insight goes with the container's state and last lines; it may be gone by now.
+            let mut facts = None;
+            let mut logs = Vec::new();
+            if insight.subject.kind == "container"
+                && let Ok(backend) = state.backend_for(engine)
+                && let Ok(raw) = backend.inspect(ObjectType::Container, &insight.subject.id).await
+            {
+                facts = Some(context::container_facts(&raw));
+                logs = recent_logs(&backend, &insight.subject.id, 30).await;
+            }
+            context::insight(engine, insight, facts.as_ref(), &logs)
+        }
+        AssistInput::Ask { question, context: page, .. } => {
+            let question: String = question.trim().chars().take(MAX_QUESTION).collect();
+            if question.is_empty() {
+                return Err(EngineError::InvalidInput("Type a question first.".into()));
+            }
+            let facts = ask_facts(&state, engine, page).await;
+            context::ask(engine, &question, page, &facts)
+        }
+        AssistInput::Dockerfile { build, .. } => {
+            let backend = state.backend_for(engine)?;
+            context::dockerfile(engine, &dockerfile_facts(&state, &backend, build).await?)
+        }
+        AssistInput::Harden { name, .. } => {
+            let backend = state.backend_for(engine)?;
+            let containers = crate::apps::containers(&backend).await?;
+            let model = crate::apps::summarize(&containers, &state.data_dir(), engine)
+                .into_iter()
+                .find(|a| &a.name == name)
+                .ok_or_else(|| EngineError::InvalidInput(format!("Quayside can't find the app {name} any more.")))?;
+            let file = model
+                .file
+                .clone()
+                .filter(|_| !model.missing)
+                .ok_or_else(|| EngineError::InvalidInput(format!("Quayside doesn't know where {name}'s compose file is. Open it from the Apps page first.")))?;
+            let path = compose::find_file(Path::new(&file))?;
+            let source = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display())))?;
+            let findings = crate::preflight::run(&backend, &path).await.findings;
+            let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "compose.yaml".into());
+            context::harden(engine, &model, &file_name, &source, &findings)
+        }
+        AssistInput::Space { .. } => {
+            let backend = state.backend_for(engine)?;
+            context::space(engine, &backend.disk_overview().await?)
+        }
+        AssistInput::Performance { id, .. } => {
+            let backend = state.backend_for(engine)?;
+            let raw = backend.inspect(ObjectType::Container, id).await?;
+            let facts = context::container_facts(&raw);
+            let stats = backend.stats().await.ok().and_then(|list| list.into_iter().find(|s| s.name == facts.name || (!s.id.is_empty() && (id.starts_with(&s.id) || s.id.starts_with(id.as_str())))));
+            let logs = recent_logs(&backend, id, 40).await;
+            context::performance(engine, &facts, stats.as_ref(), &logs)
         }
     };
     let id = format!("{:016x}", rand_id());
@@ -574,6 +727,135 @@ async fn image_context(state: &AppState, backend: &crate::engine::Backend, engin
     ctx
 }
 
+/// The engine at a glance, and what Quayside knows about the object on screen, for an Ask question.
+/// Whatever can't be read is left out; the assistant can look further with its tools.
+async fn ask_facts(state: &AppState, engine: crate::engine::model::EngineKind, page: &context::AskContext) -> context::AskFacts {
+    use crate::engine::model::{ContainerState, Health};
+    let mut facts = context::AskFacts::default();
+    let Ok(backend) = state.backend_for(engine) else { return facts };
+    if let Ok(containers) = backend.containers().await {
+        let running = containers.iter().filter(|c| c.state == ContainerState::Running).count();
+        facts.engine.push(format!("Containers: {running} running, {} not running", containers.len() - running));
+        let troubled: Vec<&str> = containers
+            .iter()
+            .filter(|c| matches!(c.health, Some(Health::Unhealthy)) || matches!(c.state, ContainerState::Restarting | ContainerState::Dead))
+            .map(|c| c.name.as_str())
+            .take(10)
+            .collect();
+        if !troubled.is_empty() {
+            facts.engine.push(format!("Restarting, dead or unhealthy: {}", troubled.join(", ")));
+        }
+        let apps: std::collections::BTreeSet<&str> = containers.iter().filter_map(|c| c.compose_project.as_deref()).collect();
+        if !apps.is_empty() {
+            facts.engine.push(format!("Apps with containers: {}", apps.into_iter().take(20).collect::<Vec<_>>().join(", ")));
+        }
+    }
+    let Some(subject) = &page.subject else { return facts };
+    match subject.kind.as_str() {
+        "container" => {
+            if let Ok(raw) = backend.inspect(ObjectType::Container, &subject.id).await {
+                facts.subject = context::container_summary(&context::container_facts(&raw));
+            }
+        }
+        "app" => {
+            if let Ok(containers) = crate::apps::containers(&backend).await
+                && let Some(model) = crate::apps::summarize(&containers, &state.data_dir(), engine).into_iter().find(|a| a.name == subject.id || a.name == subject.name)
+            {
+                facts.subject.push(format!("App: {}", model.name));
+                facts.subject.push(format!("Compose file: {}", model.file.as_deref().unwrap_or("not known")));
+                facts.subject.extend(context::app_lines(&model));
+            }
+        }
+        "image" => {
+            if let Ok(images) = backend.images().await {
+                let wanted = subject.id.strip_suffix(":latest").unwrap_or(&subject.id);
+                if let Some(i) = images.iter().find(|i| {
+                    let tagged = format!("{}:{}", i.repository.as_deref().unwrap_or_default(), i.tag.as_deref().unwrap_or_default());
+                    tagged.strip_suffix(":latest").unwrap_or(&tagged) == wanted || i.id == subject.id
+                }) {
+                    facts.subject.push(format!("Image size: {}", i.size_bytes.map(context::bytes).unwrap_or_else(|| "not reported".into())));
+                    if let Some(n) = i.containers {
+                        facts.subject.push(format!("Containers using it: {n}"));
+                    }
+                }
+            }
+        }
+        "build" => {
+            if let Ok(r) = crate::builds::get(&state.data_dir(), &subject.id, |id| state.job_running(id)) {
+                facts.subject.push(format!("Build id: {}", r.id));
+                facts.subject.push(format!("Tags: {}", r.spec.tags.join(", ")));
+                facts.subject.push(format!("Status: {}", serde_json::to_value(r.status).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()));
+                facts.subject.push(format!("Folder: {}", r.spec.context));
+                if let Some(e) = r.error {
+                    facts.subject.push(format!("Error: {e}"));
+                }
+            }
+        }
+        _ => {}
+    }
+    facts
+}
+
+/// A build's Dockerfile and .dockerignore, and where its image's size comes from.
+async fn dockerfile_facts(state: &AppState, backend: &crate::engine::Backend, id: &str) -> EngineResult<context::DockerfileFacts> {
+    use crate::engine::build::StepStatus;
+    let record = crate::builds::get(&state.data_dir(), id.trim(), |job| state.job_running(job))?;
+    let file = crate::builds::dockerfile(&record)?;
+    let files = crate::mcp::files::AppFiles::for_build(&record.spec.context, record.spec.dockerfile.as_deref());
+    let shown = std::fs::canonicalize(&file.path).map(|p| files.shown(&p)).unwrap_or_else(|_| file.path.clone());
+    let dockerfile_dir = Path::new(&file.path).parent().map(Path::to_path_buf).unwrap_or_default();
+    let named_ignore = Path::new(&file.path).file_name().map(|n| dockerfile_dir.join(format!("{}.dockerignore", n.to_string_lossy())));
+    let ignore = named_ignore
+        .into_iter()
+        .chain([".dockerignore", ".containerignore"].map(|n| Path::new(&record.spec.context).join(n)))
+        .find(|p| p.is_file())
+        .and_then(|p| crate::mcp::files::read(&p).ok());
+    let image = record.spec.tags.first().cloned().unwrap_or_default();
+    let mut facts = context::DockerfileFacts {
+        build: record.id.clone(),
+        image: if image.is_empty() { "untagged".into() } else { image.clone() },
+        status: serde_json::to_value(record.status).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default(),
+        context: record.spec.context.clone(),
+        dockerfile_path: shown,
+        dockerfile: file.text,
+        ignore,
+        steps: (!record.progress.steps.is_empty()).then(|| {
+            let cached = record.progress.steps.iter().filter(|s| s.status == StepStatus::Cached).count();
+            format!("{} steps, {cached} cached", record.progress.steps.len())
+        }),
+        ..Default::default()
+    };
+    if image.is_empty() {
+        return Ok(facts);
+    }
+    if let Ok(images) = backend.images().await {
+        let wanted = image.strip_suffix(":latest").unwrap_or(&image);
+        facts.size_bytes = images
+            .iter()
+            .find(|i| {
+                let tagged = format!("{}:{}", i.repository.as_deref().unwrap_or_default(), i.tag.as_deref().unwrap_or_default());
+                tagged.strip_suffix(":latest").unwrap_or(&tagged) == wanted
+            })
+            .and_then(|i| i.size_bytes);
+    }
+    if let Ok(raw) = backend.inspect(ObjectType::Image, &image).await {
+        let raw = if let serde_json::Value::Array(a) = &raw { a.first().cloned().unwrap_or(raw) } else { raw };
+        let text = |p: &str| raw.pointer(p).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
+        facts.platform = text("/Os").zip(text("/Architecture")).map(|(o, a)| format!("{o}/{a}"));
+        facts.user = Some(text("/Config/User").unwrap_or_else(|| "root (no USER set)".into()));
+    }
+    if let Ok(mut layers) = backend.image_history(&image).await {
+        layers.sort_by_key(|l| std::cmp::Reverse(l.size_bytes.unwrap_or(0)));
+        facts.layers = layers
+            .into_iter()
+            .filter(|l| l.size_bytes.unwrap_or(0) > 0)
+            .take(12)
+            .map(|l| format!("{} · {}", context::bytes(l.size_bytes.unwrap_or(0)), l.created_by.chars().take(200).collect::<String>()))
+            .collect();
+    }
+    Ok(facts)
+}
+
 fn rand_id() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -582,12 +864,23 @@ fn rand_id() -> u64 {
 }
 
 #[derive(Serialize, Clone, Debug)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum AssistEvent {
     /// What's happening before the answer starts: "Starting Copilot…".
     Status { text: String },
     /// The next piece of the answer.
     Delta { text: String },
+    /// What the model said before using tools. The answer so far was this note, so the panel
+    /// moves it into the timeline and starts the answer again.
+    Note { text: String },
+    /// A tool call started, or finished.
+    Step { step: agent::Step },
+    /// A tool call asks the user first; `step` is the call.
+    Approval { step: u64, prompt: crate::mcp::confirm::Prompt },
+    /// An approval card closed: answered, timed out, or withdrawn.
+    ApprovalClosed { prompt_id: u64 },
+    /// The question used all its tool calls.
+    Limit { text: String },
 }
 
 #[derive(Serialize, Debug)]
@@ -608,30 +901,27 @@ pub struct FixProposal {
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistAnswer {
-    /// The answer as Markdown; for Suggest a Fix, without its edit blocks.
+    /// The answer as Markdown; for Fix with AI, without any edit blocks.
     text: String,
     fix: Option<FixProposal>,
+    /// The conversation to send follow-ups to, while it stays open.
+    conversation: Option<String>,
+    /// Tool calls this turn.
+    steps: u32,
+    /// Values hidden from tool results and the question this turn.
+    hidden: usize,
 }
 
-/// Sends a prepared request and streams the answer. Cancelling (job_cancel) stops the model.
-#[tauri::command]
-pub async fn ai_assist_run(state: State<'_, AppState>, ai: State<'_, Ai>, id: String, job_id: String, on_event: Channel<AssistEvent>) -> EngineResult<AssistAnswer> {
-    let prepared = {
-        let mut list = ai.0.prepared.lock_safe();
-        let at = list.iter().position(|p| p.id == id).ok_or_else(|| EngineError::InvalidInput("That request expired. Ask again.".into()))?;
-        list.remove(at).expect("position is in range")
-    };
-    let token = state.start_job(&job_id)?;
-    let started = telemetry::start();
-    let mut emit = |event: AssistEvent| {
+/// The current turn's events, from a channel.
+fn emitter(on_event: Channel<AssistEvent>) -> agent::Emit {
+    Arc::new(move |event| {
         let _ = on_event.send(event);
-    };
-    let result = run_assist(&ai, &prepared, &token, &mut emit).await;
-    state.finish_job(&job_id);
-    ai.touch();
+    })
+}
 
-    let sent = prepared.built.system.len() + prepared.built.prompt.len();
-    let (outcome, error) = match &result {
+/// Each turn in the Diagnostics call log: provider, model, sizes and counts, never the text.
+fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, steps: u32, started: (u64, Instant), result: &EngineResult<String>) {
+    let (outcome, error) = match result {
         Ok(_) => (Outcome::Ok, None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None),
         Err(EngineError::Timeout(_)) => (Outcome::TimedOut, Some("Timed out".into())),
@@ -641,27 +931,84 @@ pub async fn ai_assist_run(state: State<'_, AppState>, ai: State<'_, Ai>, id: St
         id: 0,
         at: started.0,
         kind: CallKind::Http,
-        operation: format!("AI {}", prepared.plan.label),
-        detail: format!("{} · {} · {sent} characters sent, {} values redacted", prepared.built.kind.name(), prepared.plan.model_label, prepared.built.redactions),
+        operation: format!("AI {}", plan.label),
+        detail: format!("{} · {} · {sent} characters sent, {hidden} values redacted, {steps} tool calls", kind.name(), plan.model_label),
         duration_ms: started.1.elapsed().as_millis() as u64,
         outcome,
         status: None,
         error,
     });
-    let text = result?;
-
-    let Some(source) = &prepared.fix else {
-        return Ok(AssistAnswer { text, fix: None });
-    };
-    let (prose, edits) = fix::split_answer(&text);
-    if edits.is_empty() {
-        return Ok(AssistAnswer { text: prose, fix: None });
-    }
-    let proposal = propose_fix(&state, prepared.engine, source, &edits).await;
-    Ok(AssistAnswer { text: prose, fix: Some(proposal) })
 }
 
-async fn run_assist(ai: &Ai, prepared: &Prepared, token: &CancellationToken, emit: &mut (dyn FnMut(AssistEvent) + Send)) -> EngineResult<String> {
+/// The answer, with Fix with AI's edit blocks (if the model wrote any instead of using its tools)
+/// turned into a diff to apply.
+async fn finish_answer(state: &AppState, engine: crate::engine::model::EngineKind, fix_source: Option<&FixSource>, text: String) -> (String, Option<FixProposal>) {
+    let Some(source) = fix_source else { return (text, None) };
+    let (prose, edits) = fix::split_answer(&text);
+    if edits.is_empty() {
+        return (prose, None);
+    }
+    let proposal = propose_fix(state, engine, source, &edits).await;
+    (prose, Some(proposal))
+}
+
+/// Sends a prepared request as the first turn of a conversation and streams the answer, with the
+/// assistant's tool calls and approval cards as events. Cancelling (job_cancel) stops it.
+#[tauri::command]
+pub async fn ai_assist_run(app: AppHandle, state: State<'_, AppState>, ai: State<'_, Ai>, id: String, job_id: String, on_event: Channel<AssistEvent>) -> EngineResult<AssistAnswer> {
+    let prepared = {
+        let mut list = ai.0.prepared.lock_safe();
+        let at = list.iter().position(|p| p.id == id).ok_or_else(|| EngineError::InvalidInput("That request expired. Ask again.".into()))?;
+        list.remove(at).expect("position is in range")
+    };
+    let token = state.start_job(&job_id)?;
+    let _working = ai.working();
+    let runner = agent::Runner::new(Arc::new(crate::mcp::AppHost::new(app)));
+    ai.0.turns.lock_safe().insert(job_id.clone(), runner.approvals());
+    let started = telemetry::start();
+    let emit = emitter(on_event);
+    let result = run_assist(&ai, &prepared, &runner, &token, &emit).await;
+    ai.0.turns.lock_safe().remove(&job_id);
+    runner.end_turn();
+    state.finish_job(&job_id);
+    ai.touch();
+
+    let (session, result) = match result {
+        Ok((session, text)) => (Some(session), text),
+        Err(e) => (None, Err(e)),
+    };
+    let sent = prepared.built.system.len() + prepared.built.prompt.len();
+    record_turn(&prepared.plan, prepared.built.kind, sent, prepared.built.redactions + runner.hidden(), runner.steps(), started, &result);
+    let (steps, hidden) = (runner.steps(), runner.hidden());
+    let (engine, fix_source) = (prepared.engine, prepared.fix.clone());
+    let conversation = match session {
+        Some(session) if opens_conversation(&result) => {
+            let id = format!("{:016x}", rand_id());
+            let Prepared { plan, built, fix, .. } = prepared;
+            ai.keep(Conversation { id: id.clone(), engine, kind: built.kind, plan, session, runner, fix }).await;
+            Some(id)
+        }
+        Some(session) => {
+            let _ = tokio::time::timeout(Duration::from_secs(3), session.disconnect()).await;
+            None
+        }
+        None => None,
+    };
+    let text = result?;
+    let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
+    Ok(AssistAnswer { text, fix, conversation, steps, hidden })
+}
+
+/// Only an answer opens a conversation. A stopped or failed first turn ends its session: the panel
+/// gets the error, never the session's id, so it could neither follow up nor end it, and a kept
+/// session would push a real conversation out.
+fn opens_conversation(result: &EngineResult<String>) -> bool {
+    result.is_ok()
+}
+
+/// Opens an assist session with Quayside's tools and runs its first turn. The session comes back
+/// even when the turn fails, so the caller can keep it or end it.
+async fn run_assist(ai: &Ai, prepared: &Prepared, runner: &Arc<agent::Runner>, token: &CancellationToken, emit: &agent::Emit) -> EngineResult<(Arc<Session>, EngineResult<String>)> {
     let plan = &prepared.plan;
     let starting = if plan.kind == ProviderKind::Copilot { "Starting Copilot…" } else { "Starting the model connection…" };
     emit(AssistEvent::Status { text: starting.into() });
@@ -669,58 +1016,150 @@ async fn run_assist(ai: &Ai, prepared: &Prepared, token: &CancellationToken, emi
         client = ai.client(plan) => client?,
         () = token.cancelled() => return Err(EngineError::Cancelled),
     };
-    let options = provider::session_options(plan, &prepared.built.system, ai.home()?);
+    let options = provider::session_options(plan, &prepared.built.system, ai.home()?, runner.tools());
     let session = tokio::select! {
-        session = client.create_session(options) => session.map_err(|e| model_error(plan, &e.to_string()))?,
+        session = client.create_session(options) => Arc::new(session.map_err(|e| model_error(plan, &e.to_string()))?),
         () = token.cancelled() => return Err(EngineError::Cancelled),
     };
+    let result = run_turn(plan, &session, &prepared.built.prompt, runner, token, emit).await;
+    Ok((session, result))
+}
+
+/// A follow-up question in an open conversation, answered like the first: with tools, approval
+/// cards and a fresh step budget.
+#[tauri::command]
+pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, conversation: String, question: String, job_id: String, on_event: Channel<AssistEvent>) -> EngineResult<AssistAnswer> {
+    let question = question.trim();
+    if question.is_empty() {
+        return Err(EngineError::InvalidInput("Type a question first.".into()));
+    }
+    let question: String = question.chars().take(MAX_QUESTION).collect();
+    let (session, runner, plan, kind, engine, fix_source) = {
+        let list = ai.0.conversations.lock().await;
+        let c = list.iter().find(|c| c.id == conversation).ok_or_else(|| EngineError::InvalidInput("This conversation has ended. Ask again to start a new one.".into()))?;
+        let fix_source = c.fix.clone();
+        (c.session.clone(), c.runner.clone(), c.plan.clone(), c.kind, c.engine, fix_source)
+    };
+    let asked = redact::redact(&question);
+    let token = state.start_job(&job_id)?;
+    let _working = ai.working();
+    ai.0.turns.lock_safe().insert(job_id.clone(), runner.approvals());
+    let started = telemetry::start();
+    let emit = emitter(on_event);
+    ai.touch();
+    let result = run_turn(&plan, &session, &asked.text, &runner, &token, &emit).await;
+    ai.0.turns.lock_safe().remove(&job_id);
+    runner.end_turn();
+    state.finish_job(&job_id);
+    ai.touch();
+    let (steps, hidden) = (runner.steps(), runner.hidden() + asked.count);
+    record_turn(&plan, kind, asked.text.len(), hidden, steps, started, &result);
+    let text = result?;
+    let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
+    Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden })
+}
+
+/// Approve or Deny on an approval card in a running turn.
+#[tauri::command]
+pub fn ai_agent_decide(ai: State<'_, Ai>, job_id: String, prompt_id: u64, approve: bool) -> EngineResult<()> {
+    let approvals = ai.0.turns.lock_safe().get(&job_id).cloned().ok_or_else(|| EngineError::InvalidInput("That answer already finished, so nothing is waiting on this.".into()))?;
+    approvals.decide(prompt_id, approve).map_err(|e| match e {
+        crate::mcp::confirm::RespondError::Expired => EngineError::InvalidInput("That waited more than 2 minutes, so it was already denied.".into()),
+        crate::mcp::confirm::RespondError::Unknown => EngineError::InvalidInput("That was already answered, or withdrawn.".into()),
+    })
+}
+
+/// Ends a conversation when its panel closes.
+#[tauri::command]
+pub async fn ai_assist_end(ai: State<'_, Ai>, conversation: String) -> EngineResult<()> {
+    let ended = {
+        let mut list = ai.0.conversations.lock().await;
+        list.iter().position(|c| c.id == conversation).and_then(|at| list.remove(at))
+    };
+    if let Some(c) = ended {
+        c.runner.end_turn();
+        let _ = tokio::time::timeout(Duration::from_secs(3), c.session.disconnect()).await;
+    }
+    Ok(())
+}
+
+/// One turn: sends the prompt and streams the answer, while the session's tool calls run through
+/// `runner`. The answer's clocks stop while a tool runs or waits on the user (their own limits
+/// apply there), so an approval card left open for a minute doesn't time the answer out.
+async fn run_turn(plan: &Plan, session: &Session, prompt: &str, runner: &agent::Runner, token: &CancellationToken, emit: &agent::Emit) -> EngineResult<String> {
+    runner.begin_turn(emit.clone());
     let mut events = session.subscribe();
     emit(AssistEvent::Status { text: format!("Waiting for {}…", plan.model_label) });
-    if let Err(e) = session.send(prepared.built.prompt.as_str()).await {
-        let _ = session.disconnect().await;
+    if token.is_cancelled() {
+        return Err(EngineError::Cancelled);
+    }
+    if let Err(e) = session.send(prompt).await {
         return Err(model_error(plan, &e.to_string()));
     }
 
-    let deadline = tokio::time::Instant::now() + ANSWER_TIMEOUT;
+    let mut working = Duration::ZERO;
+    let mut tick = Instant::now();
+    let mut heard = Instant::now();
     let mut streamed = String::new();
-    let mut last = None;
+    // The answer's parts since the last tool call: a long answer can arrive as several messages.
+    let mut answer: Vec<String> = Vec::new();
     let outcome = loop {
         let next = tokio::select! {
             () = token.cancelled() => break Err(EngineError::Cancelled),
-            () = tokio::time::sleep_until(deadline) => break Err(EngineError::Timeout(ANSWER_TIMEOUT.as_secs())),
-            next = tokio::time::timeout(QUIET_TIMEOUT, events.recv()) => next,
+            () = tokio::time::sleep(TICK) => None,
+            next = events.recv() => Some(next),
         };
-        let event = match next {
-            Err(_) => break Err(EngineError::Timeout(QUIET_TIMEOUT.as_secs())),
-            Ok(Err(_)) => break Err(EngineError::Command { message: "The Copilot runtime stopped before answering.".into(), detail: None }),
-            Ok(Ok(event)) => event,
-        };
-        match event.event_type.as_str() {
-            "assistant.message_delta" => {
-                if let Some(delta) = event.data.get("deltaContent").and_then(|v| v.as_str()) {
-                    streamed.push_str(delta);
-                    emit(AssistEvent::Delta { text: delta.to_string() });
+        let now = Instant::now();
+        if runner.busy() {
+            heard = now;
+        } else {
+            working += now - tick;
+        }
+        tick = now;
+        if let Some(next) = next {
+            heard = now;
+            let Ok(event) = next else {
+                break Err(EngineError::Command { message: "The Copilot runtime stopped before answering.".into(), detail: None });
+            };
+            match event.event_type.as_str() {
+                "assistant.message_delta" => {
+                    if let Some(delta) = event.data.get("deltaContent").and_then(|v| v.as_str()) {
+                        streamed.push_str(delta);
+                        emit(AssistEvent::Delta { text: delta.to_string() });
+                    }
                 }
-            }
-            "assistant.message" => {
-                if let Some(content) = event.data.get("content").and_then(|v| v.as_str()) {
-                    last = Some(content.to_string());
+                "assistant.message" => {
+                    let content = event.data.get("content").and_then(|v| v.as_str()).unwrap_or_default().trim().to_string();
+                    let uses_tools = event.data.get("toolRequests").and_then(|v| v.as_array()).is_some_and(|a| !a.is_empty());
+                    if uses_tools {
+                        answer.clear();
+                        streamed.clear();
+                        emit(AssistEvent::Note { text: content });
+                    } else if !content.is_empty() {
+                        answer.push(content);
+                    }
                 }
+                "session.idle" => break Ok(()),
+                "session.error" => {
+                    let message = event.data.get("message").and_then(|v| v.as_str()).unwrap_or("The model couldn't answer.");
+                    break Err(model_error(plan, message));
+                }
+                _ => {}
             }
-            "session.idle" => break Ok(()),
-            "session.error" => {
-                let message = event.data.get("message").and_then(|v| v.as_str()).unwrap_or("The model couldn't answer.");
-                break Err(model_error(plan, message));
-            }
-            _ => {}
+        }
+        if working >= ANSWER_TIMEOUT {
+            break Err(EngineError::Timeout(ANSWER_TIMEOUT.as_secs()));
+        }
+        if heard.elapsed() >= QUIET_TIMEOUT {
+            break Err(EngineError::Timeout(QUIET_TIMEOUT.as_secs()));
         }
     };
     if matches!(outcome, Err(EngineError::Cancelled) | Err(EngineError::Timeout(_))) {
+        runner.end_turn();
         let _ = tokio::time::timeout(Duration::from_secs(3), session.abort()).await;
     }
-    let _ = tokio::time::timeout(Duration::from_secs(3), session.disconnect()).await;
     outcome?;
-    let text = last.filter(|t| !t.trim().is_empty()).unwrap_or(streamed);
+    let text = if answer.is_empty() { streamed } else { answer.join("\n\n") };
     if text.trim().is_empty() {
         return Err(EngineError::Command { message: "The model sent back an empty answer.".into(), detail: None });
     }

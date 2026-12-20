@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
@@ -51,7 +51,7 @@ export function useInspect(object: ObjectType, id: string | undefined) {
   });
 }
 
-function usePageVisible() {
+export function usePageVisible() {
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState === "visible");
@@ -72,6 +72,60 @@ export interface StatsSample {
   tx: number;
 }
 
+/** One sample every 30 seconds, kept for an hour, so insights can see a trend the short history can't. */
+export const TREND_EVERY = 30_000;
+const TREND_KEEP = 120;
+
+/**
+ * Samples from every stats reader, shared: the short rolling history per container, the sparse
+ * trend and the memory each may use. Only filled while something on screen polls stats.
+ */
+const statsHistory = new Map<string, StatsSample[]>();
+const statsTrend = new Map<string, StatsSample[]>();
+const memoryLimits = new Map<string, number>();
+let trendVersion = 0;
+const trendListeners = new Set<() => void>();
+
+export function recordStats(stats: ContainerStats[], t: number) {
+  const seen = new Set<string>();
+  let trended = false;
+  for (const s of stats) {
+    seen.add(s.id);
+    const sample = { t, cpu: s.cpuPercent, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes };
+    const samples = statsHistory.get(s.id) ?? [];
+    samples.push(sample);
+    if (samples.length > HISTORY) samples.shift();
+    statsHistory.set(s.id, samples);
+    memoryLimits.set(s.id, s.memoryLimitBytes);
+    const trend = statsTrend.get(s.id) ?? [];
+    if (!trend.length || t - trend[trend.length - 1].t >= TREND_EVERY) {
+      trend.push(sample);
+      if (trend.length > TREND_KEEP) trend.shift();
+      statsTrend.set(s.id, trend);
+      trended = true;
+    }
+  }
+  for (const map of [statsHistory, statsTrend, memoryLimits]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id);
+  if (trended) {
+    trendVersion += 1;
+    trendListeners.forEach((l) => l());
+  }
+}
+
+/** What's been sampled, by container: the last couple of minutes and the hour-long trend. */
+export function statsSnapshot(): { id: string; memoryLimit: number; recent: StatsSample[]; trend: StatsSample[] }[] {
+  return [...statsHistory.entries()].map(([id, recent]) => ({ id, memoryLimit: memoryLimits.get(id) ?? 0, recent: [...recent], trend: [...(statsTrend.get(id) ?? [])] }));
+}
+
+/** Changes once per trend sample (every 30 seconds while stats are polled). */
+export function useStatsTrendVersion(): number {
+  return useSyncExternalStore(
+    (l) => (trendListeners.add(l), () => void trendListeners.delete(l)),
+    () => trendVersion,
+    () => trendVersion,
+  );
+}
+
 /**
  * Polls resource usage only while the window is visible and something needs it. Keeps a short
  * rolling history per container so detail charts have a trend to draw.
@@ -80,22 +134,12 @@ export function useStats(enabled = true) {
   const engine = useActiveKind();
   const { connected } = useEngine();
   const visible = usePageVisible();
-  const history = useRef(new Map<string, StatsSample[]>());
   const lastSeen = useRef(new Map<string, { stats: ContainerStats; at: number }>());
   const query = useQuery({
     queryKey: [engine, "stats"],
     queryFn: async () => {
       const stats = await api.stats(engine);
-      const t = Date.now();
-      const seen = new Set<string>();
-      for (const s of stats) {
-        seen.add(s.id);
-        const samples = history.current.get(s.id) ?? [];
-        samples.push({ t, cpu: s.cpuPercent, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes });
-        if (samples.length > HISTORY) samples.shift();
-        history.current.set(s.id, samples);
-      }
-      for (const id of history.current.keys()) if (!seen.has(id)) history.current.delete(id);
+      recordStats(stats, Date.now());
       return stats;
     },
     enabled: enabled && visible && connected,
@@ -122,8 +166,8 @@ export function useStats(enabled = true) {
     };
   }, [data]);
   const historyFor = useCallback(
-    (id: string) => history.current.get(id) ?? [...history.current.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [],
-    // History is a ref that grows with each sample, so a new sample is what makes this stale.
+    (id: string) => statsHistory.get(id) ?? [...statsHistory.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [],
+    // History is shared and grows with each sample, so a new sample is what makes this stale.
     [data],
   );
   // Only what callers use: spreading the query would also re-render them whenever a fetch starts or ends.

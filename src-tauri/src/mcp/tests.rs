@@ -54,6 +54,10 @@ impl Host for FakeHost {
 
     fn finish_job(&self, _id: &str) {}
 
+    fn job_live(&self, _id: &str) -> bool {
+        false
+    }
+
     fn job(&self, event: JobEvent) {
         self.jobs.lock_safe().push(event);
     }

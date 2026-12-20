@@ -1,6 +1,6 @@
 [package]
 name = "quayside"
-version = "0.1.2"
+version = "0.2.0"
 description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
 authors = ["David Pine"]
 license = "MIT"
@@ -46,6 +46,8 @@ rmcp = { version = "3.16", default-features = false, features = ["server"] }
 # AI assists (docs/ai.md). Only the client: the runtime is downloaded on first use, not bundled
 # (bundling adds about 170 MB). Keep `ai::runtime::SDK_VERSION` and its pins in step with this.
 copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runtime"] }
+# The SDK's tool handler trait is an async trait; Quayside's tools implement it for the assistant.
+async-trait = "0.1"
 regex = "1"
 
 

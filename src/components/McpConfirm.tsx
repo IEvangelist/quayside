@@ -1,12 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 import { Bot } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, engineNames, type McpDecision, type McpPrompt } from "../lib/api";
 import { bindListener } from "../lib/listen";
 import { usePreferences } from "../lib/preferences";
 import { Button } from "./ui";
+
+/** Only file edits show a diff, so it loads when one does. */
+const DiffView = lazy(() => import("./ai/DiffView").then((m) => ({ default: m.DiffView })));
 
 /** Allow stays off this long after a request appears, so a click or key meant for something else can't answer it. */
 const ARMING_MS = 800;
@@ -91,9 +94,14 @@ export function McpConfirm() {
                   </span>
                 </p>
                 <p id={`mcp-confirm-detail-${current.id}`}>{current.detail}</p>
+                {current.diff && current.diff.length > 0 && (
+                  <Suspense fallback={null}>
+                    <DiffView file={current.title.replace(/^(?:Change|Create) (.*)\?$/, "$1")} diff={current.diff} />
+                  </Suspense>
+                )}
                 <p className="mcp-confirm-note">
                   {current.destructive
-                    ? "Quayside asks every time an agent wants to delete something."
+                    ? "Quayside asks every time an agent wants to delete or overwrite something."
                     : `Allow for This Session lets ${current.client} do this again without asking until it disconnects.`}{" "}
                   Unanswered requests are denied after 2 minutes. Engine: {engineNames[current.engine]}.
                 </p>
@@ -108,7 +116,7 @@ export function McpConfirm() {
                     Allow for This Session
                   </Button>
                 )}
-                <Button variant={current.destructive ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
+                <Button variant={current.destructive && !current.diff?.length ? "danger" : "primary"} isDisabled={!armed || busy} onPress={() => void answer("allow")}>
                   Allow
                 </Button>
               </div>
