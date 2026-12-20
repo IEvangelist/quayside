@@ -48,29 +48,52 @@ Running Aspire? Publish your AppHost to Docker Compose from the Deploy page and 
 
 ## Logs, terminal and files without leaving the app
 
-Every container gets live logs (search, follow, timestamps, wrap, copy) merged across stdout and stderr, a real terminal, a file browser, live CPU, memory and network charts, and readable inspect output.
+Logs read themselves. JSON, logfmt, syslog and systemd lines show their level and message, fields open and filter, stack traces fold into the entry they belong to, and `F8` jumps to the next error. Every container also gets a real terminal, a file browser, live CPU, memory and network charts, and readable inspect output.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/logs-dark.png">
-  <img src="docs/images/logs-light.png" alt="Live, followed logs for the storefront api container">
+  <img src="docs/images/logs-light.png" alt="Structured logs for shop-api-1 with level filters and counts, and an expanded error showing its fields and stack trace">
 </picture>
 
 ## See how everything connects
 
-The network map shows which containers share which networks, and flags the ones that bridge two. It's the fastest way to answer "why can't my api reach the database?"
+The network map shows which containers share which networks, and flags the ones that bridge two.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/networks-dark.png">
   <img src="docs/images/networks-light.png" alt="Network map linking the frontend and backend networks to the containers attached to each">
 </picture>
 
+When your api can't reach the database, **Trace a Request** checks from inside the source's network: the name, the network they share, whether the target listens, the connection and the HTTP response. The step that fails says what's wrong and how to fix it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/trace-dark.png">
+  <img src="docs/images/trace-light.png" alt="Trace a Request showing that web reaches api on port 3000: a probe, the name lookup, a shared network, the listening port, the connection and an HTTP 200">
+</picture>
+
 ## Know what's in your images
 
-Scan any image with **Trivy** or **Grype**. Both are free, open source and run on your machine, so your images never leave it. Quayside downloads the scanner for you, then shows severities, what's fixable and which images are actually in use.
+The Layers tab lists every build step with its size, and the files each layer adds, changes and removes, without running the image. Registry images open the same way, one layer at a time.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/layers-dark.png">
+  <img src="docs/images/layers-light.png" alt="The Layers tab for shop-api:latest: each Dockerfile step with its layer size, and the files that layer added">
+</picture>
+
+Scan any image with **Trivy** or **Grype**. Both are free, open source and run on your machine, so your images never leave it. Quayside downloads the scanner for you, then shows severities, what's fixable and which images are actually in use. **Syft** lists each image's packages and writes its SBOM.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/security-dark.png">
-  <img src="docs/images/security-light.png" alt="Security page with Trivy and Grype scanners and vulnerability counts for eight images">
+  <img src="docs/images/security-light.png" alt="Security page with the Trivy and Grype scanners, Syft for packages and SBOMs, and vulnerability counts for each image">
+</picture>
+
+## Find the cause, with AI when you want it
+
+Quayside notices problems on its own: restart loops, memory that keeps growing, failing health checks, fixable vulnerabilities and space you can get back, each with the evidence and what to do. Set up GitHub Copilot, an OpenAI-compatible endpoint or a model on your PC (Ollama, Foundry Local), and **Diagnose** and **Fix with AI** investigate with Quayside's own tools and propose the fix. Changes wait for your approval, and you can see exactly what was sent. AI stays off until you turn it on.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ai-dark.png">
+  <img src="docs/images/ai-light.png" alt="The AI page, ready with GitHub Copilot: Ask Quayside with suggested questions, then Insights listing what needs attention, each with Explain or Fix with AI">
 </picture>
 
 ## Make it yours

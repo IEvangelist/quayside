@@ -27,9 +27,11 @@ Screenshots come from the real app UI running in a browser against a mocked back
 npm run demo:build                       # the app with mocked IPC, in dist-demo
 npm run site:shots                       # every shot in website/shots.json, light and dark
 npm run site:shots -- --only containers  # just some
+npm run site:shots -- --readme          # also the README's pairs in docs/images
+node e2e/social-preview.mjs              # docs/images/social-preview.png from the README's dark app graph
 ```
 
-Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. Without them the site falls back to the images in `docs/images/` where one exists. `npm run demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
+Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. `--readme` captures only the shots the README uses and writes them to `docs/images/` at 1800x1125 (the map is `README_IMAGES` in `e2e/docs-shots.mjs`); those are committed. GitHub has no API for the social preview, so upload `social-preview.png` in the repository's Settings › Social preview after redrawing it. Without them the site falls back to the images in `docs/images/` where one exists. `npm run demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
 
 ## Sharing and Markdown
 
