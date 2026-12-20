@@ -114,4 +114,4 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min, window hidden or in the tray | 2 | 0 |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
-| Startup JavaScript | 900 KB | 894 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands load after startup, when the app is idle |
+| Startup JavaScript | 900 KB | 859 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before) |

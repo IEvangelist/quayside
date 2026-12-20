@@ -1,7 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SignInDialog } from "../components/Registries";
-import { BuildDialog } from "../components/BuildDialog";
-import { PullDialog } from "../components/PullDialog";
 import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
@@ -30,6 +28,14 @@ interface UiFlags {
   paletteOpen: boolean;
   activityOpen: boolean;
   shortcutsOpen: boolean;
+}
+
+// Pull and Build load after startup, keeping first paint small, and are mounted long before anyone opens them.
+type Dialogs = { Pull: typeof import("../components/PullDialog").PullDialog; Build: typeof import("../components/BuildDialog").BuildDialog };
+let dialogs: Promise<Dialogs> | null = null;
+function loadDialogs() {
+  dialogs ??= Promise.all([import("../components/PullDialog"), import("../components/BuildDialog")]).then(([p, b]) => ({ Pull: p.PullDialog, Build: b.BuildDialog }));
+  return dialogs;
 }
 
 const UiContext = createContext<UiContextValue | null>(null);
@@ -91,13 +97,22 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
   const [signIn, setSignIn] = useState<string | null>(null);
   const [buildOpen, setBuildOpen] = useState(false);
+  const [Dialogs, setDialogs] = useState<Dialogs | null>(null);
+  const showDialogs = useCallback(() => void loadDialogs().then(setDialogs), []);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [buildInitial, setBuildInitial] = useState<{ spec?: BuildSpec; onStarted?: (id: string) => void }>({});
   const openBuild = useCallback((spec?: BuildSpec, onStarted?: (id: string) => void) => {
     setBuildInitial({ spec, onStarted });
     setBuildOpen(true);
-  }, []);
+    showDialogs();
+  }, [showDialogs]);
   const openSignIn = useCallback((server = "") => setSignIn(server), []);
+
+  useEffect(() => {
+    if (!("requestIdleCallback" in window)) return void setTimeout(showDialogs, 2000);
+    const id = requestIdleCallback(showDialogs, { timeout: 3000 });
+    return () => cancelIdleCallback(id);
+  }, [showDialogs]);
 
   // Toasts step aside while the Activity panel occupies their corner.
   useEffect(() => {
@@ -115,7 +130,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const openPull = useCallback((prefill = "") => {
     setReference(prefill);
     setPullOpen(true);
-  }, []);
+    showDialogs();
+  }, [showDialogs]);
 
   const confirm = useCallback((options: ConfirmOptions) => {
     resolver.current?.(false);
@@ -135,8 +151,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   return (
     <UiContext.Provider value={value}>
       <UiFlagsContext.Provider value={flags}>{children}</UiFlagsContext.Provider>
-      {active && (
-        <PullDialog
+      {active && Dialogs && (
+        <Dialogs.Pull
           isOpen={pullOpen}
           initial={reference}
           onClose={() => setPullOpen(false)}
@@ -146,7 +162,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
           }}
         />
       )}
-      {active && <BuildDialog isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
+      {active && Dialogs && <Dialogs.Build isOpen={buildOpen} initial={buildInitial.spec} onStarted={buildInitial.onStarted} onClose={() => setBuildOpen(false)} />}
       <ShortcutsSheet isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       {active && <SignInDialog isOpen={signIn !== null} initialServer={signIn ?? ""} onClose={() => setSignIn(null)} />}
       <ConfirmDialog
