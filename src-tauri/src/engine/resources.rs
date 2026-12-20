@@ -292,7 +292,7 @@ impl Backend {
             match self.containers().await {
                 Ok(_) => return Ok(()),
                 // A session caught mid-start can wedge; one more restart clears it.
-                Err(e) if !retried && e.to_string() == super::cli::STUCK_SESSION => {
+                Err(EngineError::SessionStuck) if !retried => {
                     retried = true;
                     self.stop_and_start().await?;
                 }

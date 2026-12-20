@@ -114,6 +114,8 @@ export interface ConnectionChange {
   generation: number;
   connected: boolean;
   reason: string | null;
+  /** The error's code, such as "sessionStuck", so the UI can offer the fix that works. */
+  code: string | null;
 }
 
 export type LayerPhase = "queued" | "downloading" | "verifying" | "extracting" | "done";

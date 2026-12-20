@@ -14,6 +14,8 @@ interface EngineContextValue {
   activeInfo: EngineInfo | undefined;
   connected: boolean;
   disconnectReason: string | null;
+  /** The disconnect error's code, such as "sessionStuck". */
+  disconnectCode: string | null;
   /** True while Quayside itself is restarting the engine, so losing contact is expected. */
   restarting: boolean;
   select: (kind: EngineKind) => Promise<void>;
@@ -55,6 +57,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   const [active, setActive] = useState<ActiveEngine | null>(null);
   const [connected, setConnected] = useState(true);
   const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
+  const [disconnectCode, setDisconnectCode] = useState<string | null>(null);
   const [restarting, setRestarting] = useState(false);
   const restartingRef = useRef(false);
   const [bootAttempt, setBootAttempt] = useState(0);
@@ -115,6 +118,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
           if (!was && payload.connected) void queryClient.invalidateQueries({ queryKey: [payload.engine] });
           setConnected(payload.connected);
           setDisconnectReason(payload.connected ? null : payload.reason);
+          setDisconnectCode(payload.connected ? null : payload.code);
         }),
         "engine://connection",
       ),
@@ -142,11 +146,19 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
 
   const select = useCallback(
     async (kind: EngineKind) => {
-      const next = await api.select(kind);
+      let next: ActiveEngine;
+      try {
+        next = await api.select(kind);
+      } catch (e) {
+        // An engine that failed to answer now reads as not responding, with the engine's reason.
+        void refresh();
+        throw e;
+      }
       setActive(next);
       connectedRef.current = true;
       setConnected(true);
       setDisconnectReason(null);
+      setDisconnectCode(null);
       void refresh();
     },
     [refresh],
@@ -186,6 +198,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       activeInfo: engines.find((e) => e.kind === active?.kind),
       connected,
       disconnectReason,
+      disconnectCode,
       restarting,
       select,
       reconnect,
@@ -194,7 +207,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       retryBoot: () => setBootAttempt((n) => n + 1),
       replaceInfo,
     }),
-    [phase, bootError, engines, active, connected, disconnectReason, restarting, select, reconnect, restart, refresh, replaceInfo],
+    [phase, bootError, engines, active, connected, disconnectReason, disconnectCode, restarting, select, reconnect, restart, refresh, replaceInfo],
   );
 
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;

@@ -20,10 +20,14 @@ pub enum EngineError {
     InvalidInput(String),
     #[error("{0}")]
     Io(String),
+    /// WSL reports its container session in the wrong state (`ERROR_INVALID_STATE`); restarting the
+    /// engine clears it.
+    #[error("The engine's session is stuck. Restarting the engine usually fixes it.")]
+    SessionStuck,
 }
 
 impl EngineError {
-    fn code(&self) -> &'static str {
+    pub fn code(&self) -> &'static str {
         match self {
             EngineError::NoEngine => "noEngine",
             EngineError::NotReady { .. } => "notReady",
@@ -34,6 +38,7 @@ impl EngineError {
             EngineError::Cancelled => "cancelled",
             EngineError::InvalidInput(_) => "invalidInput",
             EngineError::Io(_) => "io",
+            EngineError::SessionStuck => "sessionStuck",
         }
     }
 
