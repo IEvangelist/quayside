@@ -286,6 +286,14 @@ mod tests {
     }
 
     #[test]
+    fn releases_cached_by_0_2_0_still_load() {
+        let cache: Cache = crate::persist::fixtures::load("v0.2.0/engine-releases.json");
+        assert_eq!(cache.entries.iter().map(|e| (e.repo.as_str(), e.fetched_at)).collect::<Vec<_>>(), [("moby/moby", 1_797_629_796), ("podman-container-tools/podman", 1_797_629_801)]);
+        assert_eq!(cache.entries[0].releases[0].published_at.as_deref(), Some("2026-11-20T16:02:11Z"));
+        assert_eq!(cache.entries[1].releases[0].assets[0].name, "podman-5.7.1-setup.exe");
+    }
+
+    #[test]
     fn reads_stable_releases_newest_first() {
         let json = r#"[
             {"tag_name":"v6.0.0-rc1","prerelease":true,"html_url":"x","assets":[]},

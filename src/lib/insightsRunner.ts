@@ -15,7 +15,7 @@ import { statsSnapshot, useContainers, useImages, usePageVisible, useStatsTrendV
 // ───────────── What the backend is sent ─────────────
 
 /** Everything Quayside already has, in the shape the detectors read. Lists it hasn't read stay out. */
-export function observe(engine: EngineKind, queryClient: QueryClient, containers: Container[], images: Image[] | undefined, stats = statsSnapshot()) {
+export function observe(engine: EngineKind, queryClient: QueryClient, containers: Container[], images: Image[] | undefined, stats = statsSnapshot(engine)) {
   const disk = queryClient.getQueryData<DiskUsage>([engine, "disk"]);
   const apps = queryClient.getQueryData<AppModel[]>([engine, "apps"]);
   const resources = queryClient.getQueryData<EngineResources>(["engine", "resources", engine]);

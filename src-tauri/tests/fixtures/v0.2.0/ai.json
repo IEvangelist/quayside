@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "provider": "copilot",
+  "preview": true,
+  "copilotModel": "gpt-5",
+  "githubAuth": "automatic",
+  "endpoint": "",
+  "endpointModel": "",
+  "wireApi": "completions",
+  "localPreset": "ollama",
+  "localEndpoint": "",
+  "localModel": ""
+}

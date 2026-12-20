@@ -367,6 +367,37 @@ fn settings_persist_without_secrets_and_ai_starts_off() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn settings_saved_by_0_1_2_and_0_2_0_still_load() {
+    use crate::persist::fixtures;
+    // 0.1.2 saved no version: everything comes through but the preview, which migrating turns off once.
+    let dir = fixtures::state_dir(&[("v0.1.2/ai.json", "ai.json")]);
+    let old = Ai::new(dir.clone()).settings();
+    fixtures::assert_none_quarantined(&dir);
+    let expected = AiSettings {
+        version: provider::SETTINGS_VERSION,
+        provider: ProviderKind::OpenAi,
+        preview: false,
+        copilot_model: String::new(),
+        github_auth: provider::GitHubAuth::Token,
+        endpoint: "https://shop.openai.azure.com/openai/v1".into(),
+        endpoint_model: "gpt-4.1".into(),
+        wire_api: WireApi::Responses,
+        local_preset: LocalPreset::FoundryLocal,
+        local_endpoint: String::new(),
+        local_model: "phi-4-mini".into(),
+    };
+    assert_eq!(old, expected);
+    assert_eq!(Ai::new(dir.clone()).settings(), expected, "saved migrated");
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir = fixtures::state_dir(&[("v0.2.0/ai.json", "ai.json")]);
+    let current = Ai::new(dir.clone()).settings();
+    fixtures::assert_none_quarantined(&dir);
+    assert_eq!((current.version, current.provider, current.preview, current.copilot_model.as_str()), (1, ProviderKind::Copilot, true, "gpt-5"), "a chosen preview is kept");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The first-use download for real: fetched from GitHub, verified, unpacked, and started.
 /// Run with `cargo test runtime_download -- --ignored --nocapture` (about 120 MB).
 #[tokio::test(flavor = "multi_thread")]

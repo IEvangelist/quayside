@@ -136,6 +136,12 @@ async fn agents_list_tools_and_get_clear_errors() {
     stop.cancel();
 }
 
+#[test]
+fn the_on_switch_saved_by_0_1_2_still_loads() {
+    let settings: super::Settings = crate::persist::fixtures::load("v0.1.2/mcp.json");
+    assert!(settings.enabled);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn actions_wait_for_the_user_and_remember_session_grants() {
     let host = host(Some(missing_engine()));

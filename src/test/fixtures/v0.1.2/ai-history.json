@@ -1,0 +1,26 @@
+[
+  {
+    "id": "4f6b1f0e-2d55-4c8e-9a51-0c1f2b8d7e11",
+    "title": "Explain Why It Stopped",
+    "subject": "api",
+    "provider": "GitHub Copilot",
+    "model": "gpt-5",
+    "at": 1797629796119,
+    "text": "api exited with code 1: it couldn't reach the database at db:5432.",
+    "truncated": false,
+    "href": "/containers/3f2a9c1b7d4e",
+    "ask": { "assist": "container", "engine": "wslc", "id": "3f2a9c1b7d4e", "trouble": "stopped" }
+  },
+  {
+    "id": "9a0c7d3e-61f4-4b2a-8f3d-5e7b9c1a2d44",
+    "title": "Explain This App",
+    "subject": "storefront",
+    "provider": "Ollama",
+    "model": "llama3.2",
+    "at": 1797629700000,
+    "text": "Two of storefront's services are unhealthy.",
+    "truncated": true,
+    "href": "/apps/storefront",
+    "ask": { "assist": "app", "engine": "docker", "name": "storefront" }
+  }
+]

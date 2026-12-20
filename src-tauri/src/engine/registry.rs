@@ -165,6 +165,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sign_ins_saved_by_0_1_0_still_load() {
+        let dir = crate::persist::fixtures::state_dir(&[("v0.1.0/registries.json", "registries.json")]);
+        let list = load(&dir);
+        crate::persist::fixtures::assert_none_quarantined(&dir);
+        assert_eq!(list[0], Registry { engine: EngineKind::Docker, server: "ghcr.io".into(), username: "ana".into(), source: "quayside".into() });
+        assert_eq!((list.len(), list[1].engine, list[1].source.as_str()), (2, EngineKind::Wslc, "docker-config"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn sign_in_checks_go_to_each_registrys_api() {
         assert_eq!(api_base(DOCKER_HUB), "https://registry-1.docker.io/v2/");
         assert_eq!(api_base("ghcr.io"), "https://ghcr.io/v2/");
