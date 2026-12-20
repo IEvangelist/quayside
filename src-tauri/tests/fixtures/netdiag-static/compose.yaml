@@ -1,0 +1,49 @@
+# Static network checks fixture: an app that hasn't started yet, with the mistakes Quayside finds
+# in its compose file before the first Start. Parsed only; nothing here runs.
+name: shop
+services:
+  proxy:
+    image: traefik:v3.3
+    ports: ["80:80"]
+    networks: [frontend]
+  web:
+    image: nginx:1.29-alpine
+    # nginx listens on 80, not 8080.
+    ports: ["8081:8080"]
+    environment:
+      API_URL: http://api:8080
+      # web isn't on the backend network, so db doesn't resolve from it.
+      DB_URL: postgres://db:5432/shop
+    labels:
+      traefik.http.routers.web.rule: Host(`shop.localhost`)
+      traefik.http.services.web.loadbalancer.server.port: "8000"
+    networks: [frontend]
+  api:
+    image: shop/api:dev
+    ports: ["8080:8080"]
+    environment:
+      # localhost inside api is api itself.
+      CACHE_URL: redis://localhost:6379
+      SEARCH_URL: http://search:9300
+    networks: [frontend, backend]
+  metrics:
+    image: prom/statsd-exporter
+    network_mode: service:api
+  cache:
+    image: redis:8-alpine
+    ports: ["127.0.0.1:16379:6379"]
+    networks: [backend]
+  search:
+    image: elasticsearch:8.17.0
+    ports: ["127.0.0.1:9200:9200"]
+    networks: [backend]
+  db:
+    image: postgres:17-alpine
+    networks: [backend]
+  dns:
+    image: coredns/coredns:1.12.0
+    ports: ["127.0.0.1:1053:53/udp"]
+    networks: [backend]
+networks:
+  frontend: {}
+  backend: {}

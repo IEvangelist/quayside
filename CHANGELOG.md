@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **Checks find networking mistakes before the first Start.** An app's Checks tab now reads its compose file for settings that point at `localhost`, names a service can't reach from its networks, published ports the image doesn't listen on, and Traefik labels that don't add up, before anything runs.
+- **Trace DNS and other UDP ports.** Trace `dns:53/udp`, or any DNS server on port 53, and Quayside sends a real DNS query from the source and tells you whether the server answered. On other UDP ports it checks that something is listening there.
+- **Traefik and Caddy checks.** Network findings now read Traefik labels (a port the container doesn't listen on, a router pointing at a service that doesn't exist, a network Traefik can't reach) and Caddyfiles (`reverse_proxy` and `php_fastcgi` upstreams that point at `localhost`, at a service on another network, or at the wrong port), alongside nginx.
+
+### Changed
+
+- **Traces keep going when you switch tabs.** A trace now runs as a job in Activity: switch tabs or pages and come back to see it still running or finished, or open it with **View Trace** in Activity. Cancel still stops it and removes its helper right away.
+
 ## [0.2.0] - 2026-12-20
 
 - **AI that solves problems, in one click.** Once a provider is set up, **Diagnose** (on failed jobs, troubled containers and apps, and failed traces) and **Fix with AI** start right away, with nothing to send by hand. The assistant investigates with Quayside's own tools: it reads logs, inspects containers, checks memory and CPU, reads the app's compose file and Dockerfiles, runs the app's checks and looks at builds and scan reports, showing each step in plain words. When it finds the cause it proposes the fix. Anything that changes something (restarting, rebuilding, removing, or editing a compose file or Dockerfile) appears as a card with exactly what will happen, including the diff, and nothing happens until you press Approve. After a change it checks again and tells you whether it worked. Ask follow-ups in the same panel, stop at any time, and open **What was sent** to see the facts the model saw and how many secrets were hidden. Showing each request before sending is now off by default and is a setting on the AI page.

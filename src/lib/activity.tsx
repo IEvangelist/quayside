@@ -19,6 +19,7 @@ import {
   type WatchNotice,
 } from "./api";
 import { bindListener } from "./listen";
+import type { TraceReport, TraceRequest } from "./netdiag";
 import { usePreferences } from "./preferences";
 import { isAuthError, registryOf, requestSignIn } from "./registry";
 
@@ -46,14 +47,24 @@ export const toastQueue = new ToastQueue<ToastContent>({
 
 export type JobStatus = "running" | "succeeded" | "failed" | "cancelled";
 
+/** A request trace running as a job, so it keeps going when you leave the page that started it. */
+export interface TraceJob {
+  /** Which panel shows it: a container, an app, or the trace dialog. */
+  key: string;
+  report: TraceReport | null;
+  /** Where its result shows. */
+  href?: string;
+}
+
 export interface Job {
   id: string;
-  kind: "pull" | "push" | "prepare" | "task" | "build";
+  kind: "pull" | "push" | "prepare" | "task" | "build" | "trace";
   title: string;
   engine: EngineKind;
   status: JobStatus;
   progress?: PullProgress;
   build?: BuildProgress;
+  trace?: TraceJob;
   output: string[];
   error?: EngineErrorPayload;
   startedAt: number;
@@ -85,6 +96,8 @@ interface ActivityContextValue {
     done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
+  /** Starts a request trace as a job and returns its id; it runs until it ends or is cancelled. */
+  trace: (engine: EngineKind, request: TraceRequest, meta: { key: string; title: string; href?: string }) => string;
   /** Installs or updates an engine, as a job with its output in Activity. */
   installEngine: (engine: EngineKind, action: InstallAction, version: string | null, title: string) => Promise<EngineInfo | null>;
   cancel: (id: string) => void;
@@ -105,6 +118,37 @@ export function capJobs(list: Job[], max = MAX_FINISHED_JOBS): Job[] {
   if (finished.length <= max) return list;
   const keep = new Set(finished.sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)).slice(0, max));
   return list.filter((j) => j.status === "running" || keep.has(j));
+}
+
+/** Trace panels on screen, by key; a trace that finishes while its panel shows it needs no toast. */
+const watchedTraces = new Map<string, number>();
+
+/** Marks a trace panel as on screen while the calling component is mounted. */
+export function useTraceWatch(key: string) {
+  useEffect(() => {
+    watchedTraces.set(key, (watchedTraces.get(key) ?? 0) + 1);
+    return () => {
+      const n = (watchedTraces.get(key) ?? 1) - 1;
+      if (n > 0) watchedTraces.set(key, n);
+      else watchedTraces.delete(key);
+    };
+  }, [key]);
+}
+
+/** The latest trace job a panel started, if any. */
+export function latestTrace(jobs: Job[], key: string): Job | undefined {
+  return jobs.find((j) => j.kind === "trace" && j.trace?.key === key);
+}
+
+const verdictWord = { pass: "Reachable", warn: "Reachable, with a warning", fail: "Not reachable" } as const;
+
+/** One line for a trace job: the step it's on, or how it ended. */
+export function traceSummary(job: Job): string {
+  const report = job.trace?.report;
+  const verdict = report?.verdict;
+  if (verdict && verdict.status in verdictWord) return `${verdictWord[verdict.status as keyof typeof verdictWord]}. ${verdict.summary}`;
+  const step = report?.steps.find((s) => s.status === "running");
+  return step ? `${step.title}…` : "Starting the trace…";
 }
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
@@ -296,6 +340,45 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (engine: EngineKind, title: string) => engineJob(engine, title, (id, onOutput) => api.prepare(engine, id, onOutput), (info) => `${info.displayName} is ready`),
     [engineJob],
   );
+  const trace = useCallback(
+    (engine: EngineKind, request: TraceRequest, meta: { key: string; title: string; href?: string }) => {
+      const id = crypto.randomUUID();
+      const base = { key: meta.key, href: meta.href };
+      addJob({ id, kind: "trace", title: meta.title, engine, status: "running", output: [], startedAt: Date.now(), trace: { ...base, report: null } });
+      const quiet = () => watchedTraces.has(meta.key);
+      api
+        .netdiagTrace(engine, request, id, (report) => patchJob(id, { trace: { ...base, report } }))
+        .then((report) => {
+          patchJob(id, { trace: { ...base, report } });
+          finish(id, "succeeded");
+          if (quiet()) return;
+          const status = report.verdict?.status;
+          notify(
+            {
+              tone: status === "pass" ? "ok" : status === "warn" ? "warn" : "danger",
+              title: `${meta.title}: ${status === "pass" ? "reachable" : status === "warn" ? "reachable, with a warning" : "not reachable"}`,
+              description: report.verdict?.summary,
+              action: meta.href ? { label: "View Trace", href: meta.href } : undefined,
+            },
+            status === "fail" ? "failure" : "success",
+          );
+        })
+        .catch((error: EngineErrorPayload) => {
+          if (error.code === "cancelled") {
+            finish(id, "cancelled");
+            return;
+          }
+          finish(id, "failed", error);
+          if (!quiet()) notify({ tone: "danger", title: `${meta.title} failed`, description: error.message }, "failure");
+        })
+        .finally(() => {
+          // The helper image may have just been pulled.
+          if (request.allowPull) void queryClient.invalidateQueries({ queryKey: [engine, "netdiag"] });
+        });
+      return id;
+    },
+    [addJob, finish, notify, patchJob, queryClient],
+  );
   const installEngine = useCallback(
     async (engine: EngineKind, action: InstallAction, version: string | null, title: string) => {
       const info = await engineJob(
@@ -389,13 +472,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       build,
       runTask,
       prepare,
+      trace,
       installEngine,
       cancel,
       clearFinished,
       clearNotices,
       notify,
     }),
-    [jobs, notices, pull, push, build, runTask, prepare, installEngine, cancel, clearFinished, clearNotices, notify],
+    [jobs, notices, pull, push, build, runTask, prepare, trace, installEngine, cancel, clearFinished, clearNotices, notify],
   );
 
   return <ActivityContext.Provider value={value}>{children}</ActivityContext.Provider>;

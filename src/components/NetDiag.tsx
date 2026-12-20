@@ -50,6 +50,7 @@ import {
   type NetEndpoint,
   type NetFinding,
   type NetOverview,
+  type ProxyCheck,
   type StepStatus,
   type TraceReport,
   type TraceStep,
@@ -107,9 +108,21 @@ function FindingCounts({ findings }: { findings: NetFinding[] }) {
   return <>{parts.join(" · ")}</>;
 }
 
+function proxyLine(p: ProxyCheck): string {
+  const files = p.files.map((f) => f.split("/").pop()).join(", ");
+  const note = p.note ? ` ${p.note}` : "";
+  switch (p.kind) {
+    case "traefik":
+      return `Read ${p.container}'s Traefik labels: ${pluralize(p.targets, "router")}.${p.note ? ` Routes ${p.note}.` : ""}`;
+    case "caddy":
+      return p.files.length > 0 ? `Read ${p.container}'s Caddyfile (${files}): ${pluralize(p.targets, "upstream")}.${note}` : (p.note ?? "");
+    default:
+      return p.files.length > 0 ? `Read ${p.container}'s nginx config (${files}): ${pluralize(p.targets, "proxy target")}.${note}` : (p.note ?? "");
+  }
+}
+
 /** Findings with what was checked, for a container or an app. */
 function FindingsSection({ overview, refetch, isRefetching, scopeLabel }: { overview: NetOverview; refetch: () => void; isRefetching: boolean; scopeLabel: string }) {
-  const nginx = overview.nginx;
   return (
     <Section
       id="net-findings"
@@ -125,7 +138,7 @@ function FindingsSection({ overview, refetch, isRefetching, scopeLabel }: { over
         {overview.findings.length === 0 ? (
           <p className="summary-empty">
             <CircleCheck size={14} aria-hidden="true" className="net-ok-icon" /> No known networking problems in {scopeLabel}. Quayside checks settings that point at localhost, names that can't
-            resolve, port mismatches and conflicts, internal networks and duplicate aliases.
+            resolve, port mismatches and conflicts, internal networks, duplicate aliases, and nginx, Caddy and Traefik proxy settings.
           </p>
         ) : (
           <>
@@ -135,15 +148,9 @@ function FindingsSection({ overview, refetch, isRefetching, scopeLabel }: { over
             <FindingsList findings={overview.findings} />
           </>
         )}
-        {nginx.map((n) => (
-          <p key={n.container} className="summary-empty">
-            {n.files.length > 0 ? (
-              <>
-                Read {n.container}'s nginx config ({n.files.map((f) => f.split("/").pop()).join(", ")}): {pluralize(n.targets, "proxy target")}.{n.note ? ` ${n.note}` : ""}
-              </>
-            ) : (
-              n.note
-            )}
+        {overview.proxies.map((p) => (
+          <p key={`${p.kind}:${p.container}`} className="summary-empty">
+            {proxyLine(p)}
           </p>
         ))}
       </div>
@@ -262,25 +269,46 @@ function TraceResult({ report, running }: { report: TraceReport; running: boolea
 
 const PORT_RANGE = /^\d{1,5}$/;
 
+const sourceLabel = (e: NetEndpoint) => (e.service && e.project ? `${e.project} / ${e.service}` : e.name);
+
 /**
  * Pick a source and a target, then trace. The source is fixed on a container's own page; on the
- * Networks page and in apps it's chosen from running containers.
+ * Networks page and in apps it's chosen from running containers. Traces run as Activity jobs keyed
+ * by `traceKey`, so switching tabs doesn't stop them and the panel shows the latest one when you
+ * come back.
  */
-export function TracePanel({ overview, sourceId, sources, initialTarget = "" }: { overview: NetOverview; sourceId?: string; sources?: NetEndpoint[]; initialTarget?: string }) {
+export function TracePanel({
+  overview,
+  traceKey,
+  href,
+  sourceId,
+  sources,
+  initialTarget = "",
+}: {
+  overview: NetOverview;
+  traceKey: string;
+  href?: string;
+  sourceId?: string;
+  sources?: NetEndpoint[];
+  initialTarget?: string;
+}) {
   const idBase = useId();
-  const { state, start, cancel } = useTrace();
+  const { state, start, cancel } = useTrace(traceKey, href);
+  const report = "report" in state ? state.report : null;
   const choices = sources ?? overview.endpoints;
-  const [chosen, setChosen] = useState<string | null>(sourceId ?? choices.find((e) => e.running)?.id ?? null);
+  const [chosen, setChosen] = useState<string | null>(
+    sourceId ?? choices.find((e) => e.running && e.name === report?.source)?.id ?? choices.find((e) => e.running)?.id ?? null,
+  );
   const source = overview.endpoints.find((e) => e.id === (sourceId ?? chosen));
-  const [target, setTarget] = useState(initialTarget);
+  const [target, setTarget] = useState(initialTarget || report?.target || "");
   const [port, setPort] = useState("");
   const [error, setError] = useState<string | null>(null);
   const options = useMemo(() => targetOptions(overview.endpoints, source), [overview.endpoints, source]);
   const typed = splitTarget(target);
   const match = matchTarget(options, target);
-  const knownPorts = match?.endpoint.ports ?? [];
+  const udp = typed.protocol === "udp" || (typed.protocol == null && !!match && match.endpoint.ports.length === 0 && match.endpoint.udpPorts.length > 0);
+  const knownPorts = (udp ? match?.endpoint.udpPorts : match?.endpoint.ports) ?? [];
   const running = state.phase === "running";
-  const report = "report" in state ? state.report : null;
   const helper = overview.helper;
 
   useEffect(() => setError(null), [target, port, chosen]);
@@ -298,13 +326,12 @@ export function TracePanel({ overview, sourceId, sources, initialTarget = "" }: 
       chosenPort = n;
     }
     if (typed.port == null && chosenPort == null) {
-      if (match && knownPorts.length > 1) return setError(`${match.value} uses more than one port. Choose one: ${knownPorts.join(", ")}.`);
+      if (match && knownPorts.length > 1) return setError(`${match.value} uses more than one ${udp ? "UDP " : ""}port. Choose one: ${knownPorts.join(", ")}.`);
       if (!match) return setError(`Add a port, like ${typed.host || "host"}:443, or enter a URL.`);
     }
-    start({ source: source.id, target: target.trim(), port: chosenPort, allowPull: !helper.installed });
+    const to = target.trim();
+    start({ source: source.id, target: to, port: chosenPort, allowPull: !helper.installed }, `Trace ${source.service ?? source.name} → ${chosenPort != null ? `${to}:${chosenPort}` : to}`);
   };
-
-  const sourceLabel = (e: NetEndpoint) => (e.service && e.project ? `${e.project} / ${e.service}` : e.name);
 
   return (
     <div className="trace">
@@ -356,7 +383,13 @@ export function TracePanel({ overview, sourceId, sources, initialTarget = "" }: 
                   <Lamp spec={{ tone: o.endpoint.running ? "ok" : "idle", label: o.endpoint.running ? "Running" : "Stopped", icon: Circle, filled: o.endpoint.running }} hideLabel size={12} />
                   <span className="menu-item-label mono">{o.value}</span>
                   <span className="menu-item-hint">
-                    {[o.endpoint.ports.length ? o.endpoint.ports.join(", ") : null, o.shared ? null : "Not on a shared network", o.endpoint.running ? null : "Stopped"].filter(Boolean).join(" · ")}
+                    {[
+                      o.endpoint.ports.length || o.endpoint.udpPorts.length ? [...o.endpoint.ports.map(String), ...o.endpoint.udpPorts.map((p) => `${p}/udp`)].join(", ") : null,
+                      o.shared ? null : "Not on a shared network",
+                      o.endpoint.running ? null : "Stopped",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 </ListBoxItem>
               )}
@@ -378,8 +411,8 @@ export function TracePanel({ overview, sourceId, sources, initialTarget = "" }: 
         </div>
         <p id={`${idBase}-target-hint`} className="field-description trace-hint">
           {match && knownPorts.length > 1 && typed.port == null ? (
-            <span className="trace-port-picks" role="group" aria-label={`Ports ${match.value} uses`}>
-              Ports {match.value} uses:
+            <span className="trace-port-picks" role="group" aria-label={`${udp ? "UDP ports" : "Ports"} ${match.value} uses`}>
+              {udp ? "UDP ports" : "Ports"} {match.value} uses:
               {knownPorts.map((p) => (
                 <Button key={p} size="sm" variant="quiet" onPress={() => setPort(String(p))}>
                   {String(p)}
@@ -389,7 +422,7 @@ export function TracePanel({ overview, sourceId, sources, initialTarget = "" }: 
           ) : match && !match.shared ? (
             `${match.value} isn't on a network ${source?.service ?? source?.name ?? "this container"} is on. Trace anyway to see what that means.`
           ) : (
-            "A container or service name, host:port, or an http:// or https:// URL."
+            "A container or service name, host:port, or an http:// or https:// URL. Add /udp for UDP, like dns:53/udp."
           )}
         </p>
         {error && (
@@ -450,7 +483,7 @@ export function ContainerNetworkPanel({ id, name, running }: { id: string; name:
           <div className="summary">
             <Section id="net-trace" title="Trace a Request">
               {running ? (
-                <TracePanel overview={overview} sourceId={id} />
+                <TracePanel overview={overview} sourceId={id} traceKey={`container:${id}`} href={`/containers/${encodeURIComponent(id)}?tab=network`} />
               ) : (
                 <p className="summary-empty">Start {name} to trace requests from it. A stopped container has no network to test from.</p>
               )}
@@ -521,7 +554,7 @@ export function AppNetworkPanel({ name }: { name: string }) {
             <FindingsSection overview={overview} refetch={() => void query.refetch()} isRefetching={query.isRefetching} scopeLabel={name} />
             <Section id="net-trace" title="Trace a Request">
               {mine.some((e) => e.running) ? (
-                <TracePanel overview={overview} sources={mine} />
+                <TracePanel overview={overview} sources={mine} traceKey={`app:${name}`} href={`/apps/${encodeURIComponent(name)}?tab=network`} />
               ) : (
                 <p className="summary-empty">Start {name} to trace requests between its services.</p>
               )}
@@ -551,7 +584,7 @@ export function TraceDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () 
               <OverviewState query={query}>
                 {(overview) =>
                   overview.endpoints.some((e) => e.running) ? (
-                    <TracePanel overview={overview} />
+                    <TracePanel overview={overview} traceKey="all" />
                   ) : (
                     <p className="muted">Start a container to trace requests from it.</p>
                   )

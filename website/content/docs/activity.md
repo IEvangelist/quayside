@@ -28,6 +28,7 @@ The **Activity** tab lists jobs, newest first.
 | Pull and push | Overall percentage, bytes moved of the total, and a bar for each layer as it waits, downloads (or uploads), verifies and extracts |
 | Build | One segment per Dockerfile step, which step is running, and its last few lines of output |
 | Watch rebuild | The same as a build, for rebuilds started by an app's Watch tab |
+| Request trace | The step a [trace](/docs/networks#tracing-a-request) is on, then whether the target was reachable, with **View Trace** to open it where it started |
 | Engine setup and other tasks | The last lines of output, such as an Aspire publish from [Deploy](/docs/deploy) |
 | Agent actions | Anything an agent does through the [MCP server](/docs/mcp-server) after you allow it, with "asked by" and the agent's name |
 

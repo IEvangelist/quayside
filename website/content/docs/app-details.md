@@ -51,9 +51,9 @@ When the compose file has no rules, **Add Watch Rules** suggests them from the D
 
 ::shot app-network | A warning that web may start before api is ready, with the fix to copy
 
-**Findings** lists networking mistakes across the app's services: settings that point at `localhost`, names that can't resolve, port mismatches and conflicts, internal networks and duplicate aliases. Each finding has a lamp (Problem, Warning or Note), what it means, a fix, and often the config to copy. For services that run nginx, Quayside reads the proxy config and reports its targets. **Check Again** runs the checks again.
+**Findings** lists networking mistakes across the app's services: settings that point at `localhost`, names that can't resolve, port mismatches and conflicts, internal networks and duplicate aliases. Each finding has a lamp (Problem, Warning or Note), what it means, a fix, and often the config to copy. For services that run nginx or Caddy, Quayside reads the proxy config and reports its targets, and for services with Traefik labels, it checks the routes they set up. **Check Again** runs the checks again.
 
-Below the findings, **Trace a Request** tests whether one service can reach another; [Networks](/docs/networks) describes the trace.
+Below the findings, **Trace a Request** tests whether one service can reach another; [Networks](/docs/networks) describes the trace. A trace keeps running if you switch to another tab, and shows its result when you come back.
 
 ## Storage
 
@@ -65,7 +65,7 @@ The Storage tab lists every source of data the app mounts: a folder on your PC, 
 
 ::shot app-checks | One warning found before starting, with the depends_on fix to copy
 
-The Checks tab runs the same checks as **Start**, without starting anything. Problems will likely stop the app from starting as written, and the tab shows how many there are, while warnings and notes don't stop it. Each finding comes with a fix, and **Check Again** runs the checks again after you edit the file. With [AI](/docs/ai) on, **Suggest a Fix** proposes a change to the compose file as a diff and applies it only after you confirm.
+The Checks tab runs the same checks as **Start**, without starting anything. Problems will likely stop the app from starting as written, and the tab shows how many there are, while warnings and notes don't stop it. Besides what stops an app from starting, the tab runs the [network findings](/docs/networks#network-findings) against the compose file, so a service that uses `localhost` to reach another, a name a service can't reach from its networks, a published port the image doesn't listen on, or a Traefik label that points at the wrong port shows up before the first Start. These are warnings: the app starts, but those requests fail. Each finding comes with a fix, and **Check Again** runs the checks again after you edit the file. With [AI](/docs/ai) on, **Suggest a Fix** proposes a change to the compose file as a diff and applies it only after you confirm.
 
 ## Compose file
 

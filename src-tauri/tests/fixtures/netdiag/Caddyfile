@@ -1,0 +1,33 @@
+# Network diagnostics fixture: a Caddyfile with a snippet, an import and an env placeholder.
+{
+	email ops@example.com
+}
+
+(cached) {
+	reverse_proxy /cache/* cache:6379
+}
+
+shop.localhost {
+	encode gzip
+	handle /api/* {
+		reverse_proxy {$API_HOST}:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		reverse_proxy {
+			to web
+			lb_policy first
+		}
+	}
+	import cached
+}
+
+:8081 {
+	@local path /local/*
+	reverse_proxy @local localhost:3000
+	php_fastcgi /php/* php:9000
+	reverse_proxy /dynamic/* {http.request.header.X-Upstream}
+}
+
+import sites/*.caddy

@@ -534,7 +534,7 @@ export function calls(since: number): Call[] {
 // ───────────── Network diagnostics ─────────────
 
 function endpoints(): NetEndpoint[] {
-  return allDefs().map((d) => ({ id: containerId(d.name), name: d.name, service: d.service, project: d.project, running: d.state === "running", ports: d.ports.map((p) => p.containerPort), networks: d.networks }));
+  return allDefs().map((d) => ({ id: containerId(d.name), name: d.name, service: d.service, project: d.project, running: d.state === "running", ports: d.ports.map((p) => p.containerPort), udpPorts: [], networks: d.networks }));
 }
 
 const startBeforeReady: NetFinding = {
@@ -567,7 +567,7 @@ export function netOverview(scope: NetScope): NetOverview {
   };
   let container: NetOverview["container"] = null;
   let findings: NetFinding[] = [];
-  let nginx: NetOverview["nginx"] = [];
+  let proxies: NetOverview["proxies"] = [];
   if (scope.kind === "container") {
     const def = defOf(scope.id);
     if (def) {
@@ -578,20 +578,20 @@ export function netOverview(scope: NetScope): NetOverview {
       };
       if (def.name === "aspire-dashboard") findings = [dashboardNote];
       if (def.service === "web") findings = [startBeforeReady];
-      if (def.service === "web") nginx = [{ container: def.name, files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
+      if (def.service === "web") proxies = [{ kind: "nginx", container: def.name, files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
     }
   } else if (scope.kind === "app") {
     findings = [startBeforeReady];
-    nginx = [{ container: "shop-web-1", files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
+    proxies = [{ kind: "nginx", container: "shop-web-1", files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
   } else {
     findings = [startBeforeReady, dashboardNote];
-    nginx = [{ container: "shop-web-1", files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
+    proxies = [{ kind: "nginx", container: "shop-web-1", files: ["/etc/nginx/nginx.conf", "/etc/nginx/conf.d/default.conf"], targets: 1, note: null }];
   }
   return {
     findings,
     endpoints: scope.kind === "app" ? all.filter((e) => e.project === scope.name) : all,
     container,
-    nginx,
+    proxies,
     helper: { image: "busybox:1.37", installed: true },
     support: { verified: true, note: null },
   };
@@ -630,6 +630,7 @@ export function traceSteps(request: TraceRequest): TraceReport {
     target: request.target,
     host,
     port,
+    protocol: "tcp",
     url: /^https?:/.test(request.target) ? request.target : null,
     targetContainer: target?.name ?? null,
     helperImage: "busybox:1.37",

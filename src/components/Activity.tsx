@@ -1,7 +1,7 @@
-import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Upload, Keyboard, Sparkles, Wrench, X, RotateCw } from "lucide-react";
+import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Upload, Keyboard, Sparkles, Wrench, X, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
-import { layerFill, pullFraction, useActivity, type Job } from "../lib/activity";
+import { layerFill, pullFraction, traceSummary, useActivity, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
@@ -73,6 +73,7 @@ export function jobSummary(job: Job): string {
   }
   if (job.kind === "push" && job.status === "succeeded") return `Pushed ${pluralize(job.progress?.layers.length ?? 0, "layer")}.`;
   if (job.kind === "pull" || job.kind === "push") return pullSummary(job);
+  if (job.kind === "trace") return traceSummary(job);
   if (job.status === "succeeded") return "Done.";
   return job.output.at(-1) ?? "Working…";
 }
@@ -84,6 +85,7 @@ function JobIcon({ job }: { job: Job }) {
   if (job.kind === "pull") return <Download size={16} aria-hidden="true" className="subtle" />;
   if (job.kind === "push") return <Upload size={16} aria-hidden="true" className="subtle" />;
   if (job.kind === "build") return <Hammer size={16} aria-hidden="true" className="subtle" />;
+  if (job.kind === "trace") return <Route size={16} aria-hidden="true" className="subtle" />;
   return <Wrench size={16} aria-hidden="true" className="subtle" />;
 }
 
@@ -221,6 +223,14 @@ function JobRow({ job, now }: { job: Job; now: number }) {
       <span className="job-detail">
         {jobSummary(job)}
         {running && <span className="subtle num"> · {formatElapsed(now - job.startedAt)}</span>}
+        {job.kind === "trace" && job.trace?.href && (
+          <>
+            {" "}
+            <Link className="link" href={job.trace.href}>
+              View Trace
+            </Link>
+          </>
+        )}
       </span>
       {running && (job.kind === "pull" || job.kind === "push") && (
         <div className="job-progress">
