@@ -125,7 +125,7 @@ function ShortcutsDoc() {
       <div className="prose">
         <p>
           Press <Kbd keys={["?"]} /> anywhere in Quayside to see the shortcuts for where you are. This page is built from the same list the app uses, so it's always
-          current.
+          current. On macOS, Command (⌘) does what Ctrl does here, and Quayside shows its shortcuts with ⌘.
         </p>
         <ShortcutTable id="everywhere" title="Everywhere" items={shortcutList} />
         {groups.map((g) => (

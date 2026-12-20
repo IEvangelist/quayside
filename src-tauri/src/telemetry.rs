@@ -583,8 +583,8 @@ pub async fn diagnostics_export(
     let data_dir = state.data_dir();
     let (checks, detections) = tokio::join!(health(&data_dir, engine), async {
         let mut list = Vec::new();
-        for kind in [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman] {
-            list.push(crate::engine::detect(kind).await.info());
+        for kind in EngineKind::HERE {
+            list.push(crate::engine::detect(*kind).await.info());
         }
         list
     });
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn operations_group_by_program_and_subcommands() {
-        assert_eq!(operation(Path::new(r"C:\bin\wslc.exe"), &s(&["container", "list", "--format", "json"])), "wslc container list");
+        assert_eq!(operation(Path::new(&crate::engine::native(r"C:\bin\wslc.exe")), &s(&["container", "list", "--format", "json"])), "wslc container list");
         assert_eq!(operation(Path::new("docker"), &s(&["inspect", "--type", "container", "abc123"])), "docker inspect");
         assert_eq!(operation(Path::new("docker"), &s(&["logs", "web-1"])), "docker logs");
         assert_eq!(operation(Path::new("wsl.exe"), &s(&["-d", "Ubuntu", "--exec", "docker", "ps", "-a"])), "docker (WSL) ps");

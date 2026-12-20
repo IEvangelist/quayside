@@ -290,7 +290,7 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
                         m.target
                     ),
                     "Create the file before starting, or correct the path.".into(),
-                    Some(format!("New-Item -ItemType File -Force -Path \"{src}\"")),
+                    Some(if cfg!(windows) { format!("New-Item -ItemType File -Force -Path \"{src}\"") } else { format!("touch \"{src}\"") }),
                 ));
             } else if !f.exists {
                 let (severity, consequence) = if facts.engine == EngineKind::Podman {
@@ -301,13 +301,13 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
                 out.push(finding("missing-folder-source", &key, severity, &[name], format!("{path} doesn't exist yet")).explain(
                     format!("{name} mounts {path} at {}. {consequence}", m.target),
                     "Create the folder with what the service expects in it, or use a named volume if only the container needs the data.".into(),
-                    Some(format!("New-Item -ItemType Directory -Force -Path \"{src}\"")),
+                    Some(if cfg!(windows) { format!("New-Item -ItemType Directory -Force -Path \"{src}\"") } else { format!("mkdir -p \"{src}\"") }),
                 ));
             } else if f.is_dir && f.empty && looks_like_file(&m.target) {
                 out.push(finding("folder-instead-of-file", &key, Severity::Problem, &[name], format!("{path} is an empty folder, not a file")).explain(
                     format!("{name} expects a file at {}, but {path} is an empty folder, usually one an engine created when the file was missing.", m.target),
                     "Delete the empty folder and put the file there.".into(),
-                    Some(format!("Remove-Item \"{src}\"\nNew-Item -ItemType File -Path \"{src}\"")),
+                    Some(if cfg!(windows) { format!("Remove-Item \"{src}\"\nNew-Item -ItemType File -Path \"{src}\"") } else { format!("rmdir \"{src}\"\ntouch \"{src}\"") }),
                 ));
             }
             if is_windows_path(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
@@ -634,7 +634,7 @@ mod tests {
 
     fn lenient(yaml: &str, vars: &[(&str, &str)]) -> (Project, Vec<Issue>) {
         let vars = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        compose::parse_lenient(yaml, Path::new(r"C:\shop\compose.yaml"), Path::new(r"C:\shop"), &vars).unwrap()
+        compose::parse_lenient(yaml, Path::new(&crate::engine::native(r"C:\shop\compose.yaml")), Path::new(&crate::engine::native(r"C:\shop")), &vars).unwrap()
     }
 
     fn kinds(f: &[Finding]) -> Vec<&str> {
@@ -687,24 +687,31 @@ mod tests {
     #[test]
     fn bind_sources() {
         let mut facts = facts();
-        facts.paths.insert(r"C:\shop\nginx.conf".into(), PathFacts::default());
-        facts.paths.insert(r"C:\shop\data".into(), PathFacts::default());
-        facts.paths.insert(r"C:\shop\site.conf".into(), PathFacts { exists: true, is_dir: true, empty: true });
-        facts.paths.insert(r"C:\shop\src".into(), PathFacts { exists: true, is_dir: true, empty: false });
+        let native = crate::engine::native;
+        facts.paths.insert(native(r"C:\shop\nginx.conf"), PathFacts::default());
+        facts.paths.insert(native(r"C:\shop\data"), PathFacts::default());
+        facts.paths.insert(native(r"C:\shop\site.conf"), PathFacts { exists: true, is_dir: true, empty: true });
+        facts.paths.insert(native(r"C:\shop\src"), PathFacts { exists: true, is_dir: true, empty: false });
         let f = run_checks(
             "services:\n  web:\n    image: nginx\n    volumes:\n      - ./nginx.conf:/etc/nginx/nginx.conf:ro\n      - ./data:/data\n      - ./site.conf:/etc/nginx/conf.d/site.conf:ro\n      - ./src:/app\n      - ./src/node_modules:/app/node_modules\n      - /var/run/docker.sock:/var/run/docker.sock\n",
             &[],
             &facts,
         );
-        assert_eq!(kinds(&f), ["missing-file-source", "folder-instead-of-file", "missing-folder-source", "windows-bind"]);
+        // Only Windows folders cross into the engine's VM; Linux binds are local.
+        let crossing: &[&str] = if cfg!(windows) { &["windows-bind"] } else { &[] };
+        assert_eq!(kinds(&f), [&["missing-file-source", "folder-instead-of-file", "missing-folder-source"], crossing].concat());
         assert!(f[0].detail.contains("creates an empty folder"));
         assert_eq!(f[2].severity, Severity::Warning);
 
         // node_modules on a Windows folder is called out as slow, with a named volume to copy.
-        facts.paths.insert(r"C:\shop\src\node_modules".into(), PathFacts { exists: true, is_dir: true, empty: false });
+        facts.paths.insert(native(r"C:\shop\src\node_modules"), PathFacts { exists: true, is_dir: true, empty: false });
         let f = run_checks("services:\n  web:\n    image: node\n    volumes: [\"./src:/app\", \"./src/node_modules:/app/node_modules\"]\n", &[], &facts);
-        assert_eq!(kinds(&f), ["slow-bind"]);
-        assert!(f[0].snippet.as_deref().unwrap().contains("web-node_modules:/app/node_modules"));
+        if cfg!(windows) {
+            assert_eq!(kinds(&f), ["slow-bind"]);
+            assert!(f[0].snippet.as_deref().unwrap().contains("web-node_modules:/app/node_modules"));
+        } else {
+            assert!(f.is_empty());
+        }
 
         // Podman refuses missing folders outright.
         facts.engine = EngineKind::Podman;

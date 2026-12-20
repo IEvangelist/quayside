@@ -67,6 +67,14 @@ rmcp = { version = "3.16", default-features = false, features = ["server", "clie
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials"] }
 
+[target.'cfg(unix)'.dependencies]
+# Unix system calls: the MCP socket's peer check, free disk space and total memory.
+libc = "0.2"
+
+# AI keys and tokens: Keychain on macOS, Secret Service on Linux (Windows uses Credential Manager directly).
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "sync-secret-service", "crypto-rust"] }
+
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"

@@ -13,9 +13,12 @@ import { UpdatesProvider } from "./lib/updates";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { reportUncaughtErrors } from "./lib/diagnostics";
+import { platform } from "./lib/platform";
 import "./styles/app.css";
 
 reportUncaughtErrors();
+// Styles follow the OS: macOS's traffic lights sit over the title bar, for one.
+document.documentElement.dataset.platform = platform;
 
 const queryClient = new QueryClient({
   defaultOptions: {

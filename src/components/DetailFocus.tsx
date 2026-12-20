@@ -1,6 +1,7 @@
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useCallback, useEffect, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
+import { shortcutText } from "../lib/platform";
 import { useShortcuts } from "../lib/shortcuts";
 import { IconButton } from "./ui";
 
@@ -47,7 +48,7 @@ export function FocusToggle({ expanded, onToggle }: { expanded: boolean; onToggl
       size="sm"
       icon={expanded ? Minimize2 : Maximize2}
       label={expanded ? "Exit Focus Mode" : "Focus on This Panel"}
-      tooltip={expanded ? "Exit focus mode (Ctrl+Shift+F or Esc)" : "Focus on this panel (Ctrl+Shift+F)"}
+      tooltip={expanded ? `Exit focus mode (${shortcutText("Ctrl+Shift+F")} or Esc)` : `Focus on this panel (${shortcutText("Ctrl+Shift+F")})`}
       aria-keyshortcuts="Control+Shift+F"
       onPress={onToggle}
     />

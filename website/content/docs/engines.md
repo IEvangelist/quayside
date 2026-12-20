@@ -34,6 +34,21 @@ Podman runs Linux containers inside a Podman machine. **Get Podman** downloads t
 
 Quayside sets machines up rootful because WSL gives a rootless machine no cgroup controllers: containers can't have memory or CPU limits, and their memory isn't reported. On a rootless machine the Run dialog turns the limit fields off and says why. Turn on **Rootful** in **Settings** > **Engine resources** to switch; rootful and rootless keep separate images and containers. The same panel shows Podman's `DOCKER_HOST` value, so Docker tools can use the Podman machine too.
 
+### macOS and Linux (preview)
+
+The macOS and Linux builds are previews: the Linux build passes Quayside's tests, but neither has been checked end to end against each engine yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman.
+
+| Engine | macOS | Linux |
+|---|---|---|
+| Docker Engine | The `docker` CLI and its current context: Colima, OrbStack, Lima, Docker Desktop or a remote host. If that context doesn't answer, Quayside uses another context that does. | `dockerd` through the `docker` CLI, rootful, or rootless through its context or the socket in `$XDG_RUNTIME_DIR` |
+| Podman | A Podman machine, set up and started from Quayside as on Windows | Podman itself, rootless, with no machine |
+
+- Quayside doesn't install, update or move engines there, or change their CPUs and memory. Use your package manager and the engine's own settings.
+- When `docker` is Podman's stand-in (`podman-docker`), Docker Engine shows as not installed, and Podman is listed as itself.
+- On Linux, a socket you may not open (`permission denied`) comes with the fix: join the `docker` group or use rootless Docker.
+- Rootless Podman on Linux needs memory and CPU cgroup controllers delegated to it for container limits. Without them, the Run dialog turns the limit fields off and says why.
+- Apps opened from the Dock or a desktop launcher get a short `PATH`, so Quayside also looks where Homebrew, Podman's installer, OrbStack and Rancher Desktop put their commands.
+
 ## Detection and readiness
 
 Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, or `podman --version`, `podman machine list` and `podman info`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:

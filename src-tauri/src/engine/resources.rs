@@ -207,6 +207,8 @@ pub fn write_wslc_storage_path(existing: &str, path: Option<&str>) -> String {
     text
 }
 
+const NATIVE_PODMAN: &str = "Podman runs containers directly on this computer, so they share its CPUs and memory. Limit a container in its own settings.";
+
 pub fn wslc_settings_file() -> Option<PathBuf> {
     wslc_settings_path()
 }
@@ -223,7 +225,13 @@ fn host_memory() -> Option<u64> {
         }
         None
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        // SAFETY: sysconf only reads system configuration.
+        let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+        (pages > 0 && size > 0).then(|| pages as u64 * size as u64)
+    }
+    #[cfg(not(any(windows, unix)))]
     {
         None
     }
@@ -263,6 +271,7 @@ impl Backend {
                     ..base
                 })
             }
+            EngineKind::Podman if super::podman::NATIVE => Ok(EngineResources { reason: Some(NATIVE_PODMAN.into()), ..base }),
             EngineKind::Podman => {
                 let out = self.run(strings(&["machine", "inspect"]), QUERY_TIMEOUT).await?;
                 let value: serde_json::Value = serde_json::from_str(out.trim()).unwrap_or_default();
@@ -284,7 +293,7 @@ impl Backend {
                 })
             }
             EngineKind::Docker => Ok(EngineResources {
-                reason: Some(if self.prefix.is_empty() {
+                reason: Some(if !self.in_wsl() {
                     "This Docker Engine runs elsewhere, so its CPU and memory are set where it's hosted.".into()
                 } else {
                     "Docker Engine shares its WSL distro's resources. Set them in .wslconfig, which applies to every WSL distro.".into()
@@ -316,6 +325,7 @@ impl Backend {
                 crate::persist::write_atomic(&path, write_wslc_settings(&existing, values).as_bytes())?;
                 Ok(())
             }
+            EngineKind::Podman if super::podman::NATIVE => Err(EngineError::Unsupported(NATIVE_PODMAN.into())),
             EngineKind::Podman => {
                 // A machine's size can only change while it's stopped.
                 let _ = self.run(strings(&["machine", "stop"]), ACTION_TIMEOUT).await;
@@ -363,11 +373,12 @@ impl Backend {
     async fn stop_and_start(&self) -> EngineResult<()> {
         match self.kind {
             EngineKind::Wslc => self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await.map(drop),
+            EngineKind::Podman if super::podman::NATIVE => Err(EngineError::Unsupported("Podman runs containers itself here, without a service or machine to restart.".into())),
             EngineKind::Podman => {
                 let _ = self.run(strings(&["machine", "stop"]), ACTION_TIMEOUT).await;
                 self.run(strings(&["machine", "start"]), ACTION_TIMEOUT).await.map(drop)
             }
-            EngineKind::Docker if !self.prefix.is_empty() => {
+            EngineKind::Docker if self.in_wsl() => {
                 // Docker inside a WSL distro: restart the service as root with whichever init the distro uses.
                 let distro = self.prefix.get(1).cloned().unwrap_or_default();
                 let args = vec![

@@ -102,10 +102,16 @@ jobs:
       - name: Type check the docs site
         run: npx tsc -p website/tsconfig.json --noEmit
 
+  # Each OS compiles its own platform code (cfg(windows), cfg(unix), cfg(target_os = ...)), so all
+  # three build, lint and test.
   native:
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,17 +127,27 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
+      # WebKitGTK, the tray's AppIndicator and the rest of what Tauri links on Linux.
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        if: runner.os == 'Linux'
         with:
           tool: cargo-audit
       # Tauri embeds the built frontend at compile time, so it has to exist first.
       - run: npm ci
+      - run: npm test
       - run: npm run build
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+      # The lockfile is the same on every OS, so one audit covers them all.
       - name: Audit Rust dependencies
+        if: runner.os == 'Linux'
         run: cargo audit --file src-tauri/Cargo.lock
 
   ci:

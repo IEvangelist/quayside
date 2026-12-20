@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { ArrowLeft, ArrowRight, Bug, Monitor, Moon, Search, Sparkles, Sun, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bug, Copy, Minus, Monitor, Moon, Search, Sparkles, Square, Sun, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { flushSync } from "react-dom";
@@ -12,6 +12,7 @@ import { useEngine } from "../lib/engine";
 import { useAiOn } from "../lib/ai";
 import { toggleAsk, useAsk } from "../lib/ask";
 import { bindListener } from "../lib/listen";
+import { ariaShortcut, isMac, platform, shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
 import { BrandMark, GitHubMark } from "./art";
 import { IconButton, Kbd } from "./ui";
@@ -112,8 +113,8 @@ function HistoryNav() {
 
   return (
     <div className="history-nav" role="group" aria-label="History">
-      <IconButton size="sm" icon={ArrowLeft} label="Back" tooltip="Back (Alt+←)" isDisabled={!back} onPress={() => navigate(-1)} />
-      <IconButton size="sm" icon={ArrowRight} label="Forward" tooltip="Forward (Alt+→)" isDisabled={!forward} onPress={() => navigate(1)} />
+      <IconButton size="sm" icon={ArrowLeft} label="Back" tooltip={`Back (${shortcutText("Alt+←")})`} isDisabled={!back} onPress={() => navigate(-1)} />
+      <IconButton size="sm" icon={ArrowRight} label="Forward" tooltip={`Forward (${shortcutText("Alt+→")})`} isDisabled={!forward} onPress={() => navigate(1)} />
     </div>
   );
 }
@@ -122,8 +123,23 @@ function HistoryNav() {
 const glyphs = { minimize: "\uE921", maximize: "\uE922", restore: "\uE923", close: "\uE8BB" };
 const SNAP_HOVER_MS = 450;
 
-/** Minimize, maximize (with the Snap Layouts flyout on hover) and close. */
+/** A caption glyph: Segoe's on Windows, where it matches the system's own; drawn icons on Linux, which lacks the font. */
+function CaptionGlyph({ name }: { name: keyof typeof glyphs }) {
+  if (platform === "windows") return <span aria-hidden="true">{glyphs[name]}</span>;
+  const Icon = { minimize: Minus, maximize: Square, restore: Copy, close: X }[name];
+  return <Icon size={name === "close" ? 16 : 14} strokeWidth={1.25} aria-hidden="true" />;
+}
+
+/**
+ * Minimize, maximize (with the Snap Layouts flyout on hover on Windows) and close. macOS has its
+ * own traffic lights over the title bar instead.
+ */
 function CaptionButtons() {
+  if (isMac) return null;
+  return <CaptionButtonRow />;
+}
+
+function CaptionButtonRow() {
   const appWindow = useMemo(getCurrentWindow, []);
   const [maximized, setMaximized] = useState(false);
   const snapTimer = useRef<number | undefined>(undefined);
@@ -144,7 +160,7 @@ function CaptionButtons() {
   return (
     <div className="caption-buttons">
       <AriaButton className="caption-button" aria-label="Minimize" excludeFromTabOrder onPress={() => void appWindow.minimize()}>
-        <span aria-hidden="true">{glyphs.minimize}</span>
+        <CaptionGlyph name="minimize" />
       </AriaButton>
       <AriaButton
         className="caption-button"
@@ -156,16 +172,17 @@ function CaptionButtons() {
         }}
         onHoverStart={() => {
           cancelSnap();
+          if (platform !== "windows") return;
           snapTimer.current = window.setTimeout(() => {
             if (document.hasFocus()) void invoke("window_snap_layouts");
           }, SNAP_HOVER_MS);
         }}
         onHoverEnd={cancelSnap}
       >
-        <span aria-hidden="true">{maximized ? glyphs.restore : glyphs.maximize}</span>
+        <CaptionGlyph name={maximized ? "restore" : "maximize"} />
       </AriaButton>
       <AriaButton className="caption-button caption-close" aria-label="Close" excludeFromTabOrder onPress={() => void appWindow.close()}>
-        <span aria-hidden="true">{glyphs.close}</span>
+        <CaptionGlyph name="close" />
       </AriaButton>
     </div>
   );
@@ -188,13 +205,13 @@ function AskButton() {
         className="btn btn-icon btn-quiet titlebar-ask"
         aria-label={label}
         aria-expanded={aiOn ? open : undefined}
-        aria-keyshortcuts="Control+J"
+        aria-keyshortcuts={ariaShortcut("Control+J")}
         onPress={() => (aiOn ? toggleAsk() : navigate("/ai"))}
       >
         <Sparkles size={16} aria-hidden="true" />
       </AriaButton>
       <Tooltip className="tooltip" offset={6}>
-        {aiOn ? "Ask Quayside (Ctrl+J)" : label}
+        {aiOn ? `Ask Quayside (${shortcutText("Ctrl+J")})` : label}
       </Tooltip>
     </TooltipTrigger>
   );
@@ -239,7 +256,7 @@ export function TitleBar() {
         <HistoryNav />
       </div>
       <div className="titlebar-center" data-tauri-drag-region>
-        <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-keyshortcuts="Control+K">
+        <AriaButton className="titlebar-search" onPress={() => setPaletteOpen(true)} aria-keyshortcuts={ariaShortcut("Control+K")}>
           <Search size={14} aria-hidden="true" />
           <span className="titlebar-search-text">Search or run a command…</span>
           <span className="titlebar-search-kbd" aria-hidden="true">

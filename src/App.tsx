@@ -21,6 +21,7 @@ import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
 import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
+import { ariaShortcut, shortcutText } from "./lib/platform";
 import { useShortcuts } from "./lib/shortcuts";
 import { useUi, useUiFlags } from "./lib/ui";
 import { ContainersPage } from "./pages/Containers";
@@ -212,10 +213,10 @@ function SidebarToggle() {
   const label = sidebarRail ? "Expand Sidebar" : "Collapse Sidebar";
   const Icon = sidebarRail ? PanelLeftOpen : PanelLeftClose;
   return (
-    <AriaButton className="nav-link nav-toggle" data-label={`${label} (Ctrl+B)`} aria-keyshortcuts="Control+B" onPress={toggleSidebar}>
+    <AriaButton className="nav-link nav-toggle" data-label={`${label} (${shortcutText("Ctrl+B")})`} aria-keyshortcuts={ariaShortcut("Control+B")} onPress={toggleSidebar}>
       <Icon className="nav-icon" size={16} aria-hidden="true" />
       <span className="nav-label">{label}</span>{" "}
-      <span className="nav-count">Ctrl+B</span>
+      <span className="nav-count">{shortcutText("Ctrl+B")}</span>
     </AriaButton>
   );
 }

@@ -117,7 +117,7 @@ fn split_host_file(path: &str) -> EngineResult<(String, String)> {
 
 impl Backend {
     fn host_dir(&self, dir: &str) -> String {
-        if self.prefix.is_empty() { dir.to_string() } else { wsl_path(dir) }
+        if !self.in_wsl() { dir.to_string() } else { wsl_path(dir) }
     }
 
     /// A small image to run helpers from, pulling one only when none is present.

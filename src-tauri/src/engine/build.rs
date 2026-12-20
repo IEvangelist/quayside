@@ -253,7 +253,7 @@ impl BuildProgress {
 impl Backend {
     fn context_path(&self, path: &str) -> EngineResult<String> {
         let path = operand(path, "folder")?;
-        Ok(if self.prefix.is_empty() { path } else { wsl_path(&path) })
+        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
     }
 
     pub fn args_build(&self, spec: &BuildSpec) -> EngineResult<Vec<String>> {

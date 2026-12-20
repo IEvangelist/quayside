@@ -25,6 +25,7 @@ import { useActiveKind } from "../lib/engine";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
+import { shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
 import { FilePreview } from "./FilePreview";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows } from "./ui";
@@ -461,7 +462,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                 </Breadcrumb>
               ))}
             </Breadcrumbs>
-            <AriaButton className="files-path-edit" aria-label="Type a path (Ctrl+L)" onPress={() => setEditing(true)}>
+            <AriaButton className="files-path-edit" aria-label={`Type a path (${shortcutText("Ctrl+L")})`} onPress={() => setEditing(true)}>
               <span aria-hidden="true">Type a path</span>
             </AriaButton>
           </div>

@@ -167,7 +167,7 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const id = matchShortcut(event);
-      const blockReload = (event.ctrlKey && event.key.toLowerCase() === "r") || event.key === "F5";
+      const blockReload = ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r") || event.key === "F5";
       if (!id) {
         if (blockReload) event.preventDefault();
         return;

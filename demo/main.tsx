@@ -3,4 +3,6 @@
 import { installMocks } from "./fixtures/mock";
 
 installMocks();
+// The demo shows the Windows app on every OS.
+document.documentElement.dataset.platform = "windows";
 void import("../src/main.tsx");

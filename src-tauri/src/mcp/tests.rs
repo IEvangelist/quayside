@@ -88,7 +88,7 @@ type Client = rmcp::service::RunningService<rmcp::RoleClient, ClientConfig>;
 
 /// Serves `host` on a pipe of its own and connects an agent named "Test Agent" to it.
 async fn connect(host: Arc<FakeHost>, tag: &str) -> (Client, CancellationToken) {
-    let name = pipe::pipe_name(&format!("{}-{tag}-{}", pipe::current_user_sid().unwrap(), std::process::id()), true).replace("-debug-", "-test-");
+    let name = pipe::test_address(tag);
     let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
     let stop = CancellationToken::new();
     let host: Arc<dyn Host> = host;

@@ -1258,7 +1258,7 @@ mod tests {
 
     fn parse_str(text: &str, vars: &[(&str, &str)]) -> EngineResult<Project> {
         let vars = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        parse(text, Path::new(r"C:\src\shop\compose.yaml"), Path::new(r"C:\src\shop"), &vars)
+        parse(text, Path::new(&crate::engine::native(r"C:\src\shop\compose.yaml")), Path::new(&crate::engine::native(r"C:\src\shop")), &vars)
     }
 
     #[test]
@@ -1309,14 +1309,14 @@ volumes:
         assert_eq!(p.name, "shop");
         assert_eq!(p.skipped, ["tools"]);
         let web = &p.services.iter().find(|s| s.name == "web").unwrap();
-        assert_eq!(web.build.as_ref().unwrap().context, r"C:\src\shop\web");
+        assert_eq!(web.build.as_ref().unwrap().context, crate::engine::native(r"C:\src\shop\web"));
         assert_eq!(web.ports[1], Port { host_ip: Some("127.0.0.1".into()), host: Some(9229), container: 9229, protocol: "tcp".into() });
         assert!(web.environment.contains(&("DEBUG".into(), "true".into())));
         assert_eq!(web.networks[0].key, "default");
         assert_eq!(p.image(web), "shop-web");
         let api = &p.services.iter().find(|s| s.name == "api").unwrap();
         assert_eq!(api.image.as_deref(), Some("shop/api:latest"));
-        assert_eq!(api.mounts[0], Mount { kind: MountKind::Bind, source: Some(r"C:\src\shop\config".into()), target: "/config".into(), read_only: true });
+        assert_eq!(api.mounts[0], Mount { kind: MountKind::Bind, source: Some(crate::engine::native(r"C:\src\shop\config")), target: "/config".into(), read_only: true });
         assert_eq!(api.mounts[1].kind, MountKind::Volume);
         assert_eq!(api.mounts[2], Mount { kind: MountKind::Volume, source: None, target: "/tmp/cache".into(), read_only: false });
         assert_eq!(api.healthcheck.as_ref().unwrap().test.as_deref(), Some("curl -f http://localhost:5000/health"));
@@ -1394,7 +1394,7 @@ services:
         let rules = &web.extras.watch;
         assert_eq!(rules.len(), 3);
         assert_eq!(rules[0].action, WatchAction::Sync);
-        assert_eq!(rules[0].path, r"C:\src\shop\web\src");
+        assert_eq!(rules[0].path, crate::engine::native(r"C:\src\shop\web\src"));
         assert_eq!(rules[0].target.as_deref(), Some("/app/src"));
         assert_eq!(rules[0].ignore, ["node_modules/", "*.tmp"]);
         assert!(rules[0].initial_sync);

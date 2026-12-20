@@ -253,6 +253,12 @@ pub async fn detect(kind: EngineKind) -> Detection {
     }
 }
 
+/// Detects every engine this OS can run, at once.
+pub async fn detect_here() -> Vec<Detection> {
+    let (wslc, docker, podman) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman));
+    [wslc, docker, podman].into_iter().filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
+}
+
 /// The oldest version of each engine Quayside supports.
 pub fn minimum_version(kind: EngineKind) -> &'static str {
     match kind {
@@ -312,10 +318,16 @@ impl Backend {
         cli::run(&self.exe, &self.argv(args), timeout).await
     }
 
+    /// Whether commands run inside a WSL distro, where Windows paths need translating. A prefix
+    /// can also just pick a Docker context or host.
+    pub fn in_wsl(&self) -> bool {
+        wsl::distro_of(&self.prefix).is_some()
+    }
+
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
         let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
-        if !self.prefix.is_empty() {
+        if self.in_wsl() {
             // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
             for c in &mut list {
                 c.compose_dir = c.compose_dir.as_deref().map(windows_path);
@@ -327,7 +339,7 @@ impl Backend {
 
     /// A path the engine reported, as Windows sees it.
     pub fn host_path_of(&self, path: &str) -> String {
-        if self.prefix.is_empty() { path.to_string() } else { windows_path(path) }
+        if !self.in_wsl() { path.to_string() } else { windows_path(path) }
     }
 
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
@@ -461,7 +473,7 @@ impl Backend {
                 continue;
             }
             let source = operand(&volume.source, "volume or folder")?;
-            let source = if self.prefix.is_empty() { source } else { wsl_path(&source) };
+            let source = if !self.in_wsl() { source } else { wsl_path(&source) };
             let mode = if volume.read_only { ":ro" } else { "" };
             args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
         }
@@ -746,6 +758,19 @@ pub(crate) fn field(map: &serde_json::Map<String, Value>, key: &str) -> Option<S
 
 pub(crate) fn field_value<'a>(map: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a Value> {
     map.get(key).or_else(|| map.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).map(|(_, v)| v))
+}
+
+/// A test's Windows path as this OS writes it: `C:\src\app` on Windows, `/src/app` elsewhere.
+#[cfg(test)]
+pub(crate) fn native(path: &str) -> String {
+    if cfg!(windows) {
+        return path.to_string();
+    }
+    let path = match path.as_bytes() {
+        [drive, b':', ..] if drive.is_ascii_alphabetic() => &path[2..],
+        _ => path,
+    };
+    path.replace('\\', "/")
 }
 
 #[cfg(test)]

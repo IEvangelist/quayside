@@ -325,6 +325,23 @@ textarea {
   }
 }
 
+/* macOS draws its traffic lights over the title bar's leading corner, so the brand starts after them. */
+:root[data-platform="macos"] .titlebar-brand {
+  padding-left: var(--traffic-lights);
+}
+
+:root[data-platform="macos"][data-sidebar="rail"] .titlebar {
+  grid-template-columns: var(--traffic-lights) minmax(0, 1fr) auto;
+}
+
+:root[data-platform="macos"][data-sidebar="rail"] .titlebar-brand > :not(.history-nav) {
+  display: none;
+}
+
+:root[data-platform="macos"] .titlebar-end {
+  padding-right: var(--s2);
+}
+
 @media (max-width: 860px) {
   .titlebar {
     grid-template-columns: 3.5rem minmax(0, 1fr) auto;

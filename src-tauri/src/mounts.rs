@@ -324,15 +324,15 @@ mod tests {
     fn services_not_created_yet_show_their_mounts() {
         let p = compose::parse(
             "name: shop\nservices:\n  db:\n    image: postgres\n    volumes: [\"pgdata:/var/lib/postgresql/data\"]\n  web:\n    image: nginx\n    volumes: [\"./site:/usr/share/nginx/html:ro\", \"/cache\"]\nvolumes:\n  pgdata: {}\n",
-            Path::new(r"C:\shop\compose.yaml"),
-            Path::new(r"C:\shop"),
+            Path::new(&crate::engine::native(r"C:\shop\compose.yaml")),
+            Path::new(&crate::engine::native(r"C:\shop")),
             &Default::default(),
         )
         .unwrap();
         let mut all = from_inspect(INSPECT);
         all.extend(declared(&p, &["db".to_string()]));
         let app = aggregate(&all, |u| u.project.as_deref() == Some("shop"), |_| None);
-        let site = app.iter().find(|s| s.source.as_deref() == Some(r"C:\shop\site")).unwrap();
+        let site = app.iter().find(|s| s.source.as_deref() == Some(crate::engine::native(r"C:\shop\site").as_str())).unwrap();
         assert_eq!((site.users[0].service.as_deref(), site.users[0].container.as_deref(), site.users[0].read_only), (Some("web"), None, true));
         assert!(app.iter().any(|s| s.kind == SourceKind::Anonymous && s.users[0].target == "/cache"));
     }

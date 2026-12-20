@@ -936,8 +936,8 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 // ───────────── Reads ─────────────
 
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
-    let (wslc, docker, podman) = tokio::join!(engine::detect(EngineKind::Wslc), engine::detect(EngineKind::Docker), engine::detect(EngineKind::Podman));
-    Ok(json!({ "active": ctx.host.active(), "engines": [wslc.info(), docker.info(), podman.info()] }))
+    let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
+    Ok(json!({ "active": ctx.host.active(), "engines": engines }))
 }
 
 async fn list_containers(ctx: &Ctx, a: ListContainersArgs) -> Result<Value, Stop> {

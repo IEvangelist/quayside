@@ -1,10 +1,10 @@
 ---
 title: Install
-description: Download Quayside for Windows on x64 or Arm64, choose a per-user or per-machine installer, and remove it again from Windows Settings.
+description: Download Quayside for Windows on x64 or Arm64, choose a per-user or per-machine installer, try the macOS and Linux previews, and remove it again.
 share: Quayside on your PC in one download
 ---
 
-Quayside is a Windows app for x64 and Arm64 PCs; macOS and Linux versions are planned. Download the installer from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub, run it, and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
+Quayside is a Windows app for x64 and Arm64 PCs, with previews for macOS and Linux. Download the installer from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub, run it, and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
 
 ::shot welcome | The first-run screen, asking you to choose a container engine
 
@@ -22,6 +22,22 @@ Both installers update Quayside from then on, as [Updates](/docs/updates) descri
 > [!WARNING]
 > The installers aren't code-signed yet, so Windows SmartScreen may warn you the first time you run one. Choose **More info**, then **Run anyway**. Updates don't show this prompt: Quayside downloads them itself and installs only builds signed with its own key.
 
+## macOS and Linux previews
+
+Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's tests, but neither has been checked end to end yet, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
+
+| File | For | Install |
+|---|---|---|
+| `Quayside_x.y.z_universal.dmg` | macOS 11 or later, Apple silicon and Intel | Open it and drag Quayside to Applications |
+| `Quayside_x.y.z_amd64.AppImage` | Any x64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
+| `Quayside_x.y.z_amd64.deb` | Ubuntu, Debian and their relatives | `sudo apt install ./Quayside_x.y.z_amd64.deb` |
+| `Quayside-x.y.z-1.x86_64.rpm` | Fedora, openSUSE and their relatives | `sudo dnf install ./Quayside-x.y.z-1.x86_64.rpm` |
+
+> [!WARNING]
+> The macOS app isn't signed or notarized yet, so macOS says it can't check it for malicious software. Control-click Quayside in Applications and choose **Open**, then **Open** again; macOS remembers your choice.
+
+The AppImage and the macOS app update themselves like the Windows app. The `.deb` and `.rpm` packages update through a new download from the release.
+
 ## Get an engine
 
 Quayside doesn't include a container engine, so you install one of these yourself:
@@ -32,11 +48,11 @@ Quayside doesn't include a container engine, so you install one of these yoursel
 | Docker Engine | 24 or later, through the `docker` CLI on Windows or inside a WSL distro |
 | Podman | 5.0 or later, with a Podman machine |
 
-You can install Quayside first: the welcome screen shows which engines it found, and for a missing engine its button opens that engine's install page. [Choose an engine](/docs/engines) covers each engine and how Quayside picks between them.
+You can install Quayside first: the welcome screen shows which engines it found, and for a missing engine its button opens that engine's install page. [Choose an engine](/docs/engines) covers each engine and how Quayside picks between them, including what the macOS and Linux previews use.
 
 ## Files Quayside keeps
 
-Quayside keeps its settings in `%APPDATA%\dev.quayside.app` and its own logs in `%LOCALAPPDATA%\dev.quayside.app\logs`. The **Diagnostics** page shows both folders in its health checks, under **Quayside data folder** and **Quayside logs**.
+Quayside keeps its settings in `%APPDATA%\dev.quayside.app` and its own logs in `%LOCALAPPDATA%\dev.quayside.app\logs`. On macOS they're in `~/Library/Application Support/dev.quayside.app` and `~/Library/Logs/dev.quayside.app`, and on Linux in `~/.config/dev.quayside.app` and `~/.local/share/dev.quayside.app/logs`. The **Diagnostics** page shows both folders in its health checks, under **Quayside data folder** and **Quayside logs**.
 
 Containers, images and volumes belong to the engine, so installing, updating or removing Quayside doesn't touch them.
 
@@ -47,3 +63,5 @@ Only one copy of Quayside runs at a time. Opening it again brings the running wi
 Quit Quayside first: right-click its icon in the notification area and choose **Quit Quayside**, or close the window if it isn't set to keep running there. Then open Windows **Settings** > **Apps** > **Installed apps**, find Quayside and choose **Uninstall**.
 
 The setup.exe uninstaller also offers to delete Quayside's application data, which removes your settings and logs. Your engines and everything in them stay where they are.
+
+On macOS, quit Quayside from its menu bar icon and move it from Applications to the Trash. On Linux, remove the package with `sudo apt remove quayside` or `sudo dnf remove quayside`, or delete the AppImage. Either way, delete the folders above to remove your settings and logs too.

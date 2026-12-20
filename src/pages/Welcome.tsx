@@ -5,11 +5,19 @@ import { engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
 import { useEngine } from "../lib/engine";
 import { EngineGlyph } from "../components/art";
+import { platform } from "../lib/platform";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
-  docker: "The open-source Docker Engine. Quayside uses the docker CLI on Windows or inside a running WSL distro.",
-  podman: "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
+  docker: {
+    windows: "The open-source Docker Engine. Quayside uses the docker CLI on Windows or inside a running WSL distro.",
+    macos: "The open-source Docker Engine. Quayside uses the docker CLI and its context, such as Colima or OrbStack.",
+    linux: "The open-source Docker Engine. Quayside uses the docker CLI, with dockerd rootful or rootless.",
+  }[platform],
+  podman:
+    platform === "linux"
+      ? "The open-source, daemonless engine. Runs containers right on this computer, rootless."
+      : "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
 };
 
 export function WelcomePage() {
@@ -23,7 +31,7 @@ export function WelcomePage() {
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">
-            Quayside runs Linux containers on WSL Containers, Docker Engine or Podman. You can switch any time; each engine keeps its own containers, images and volumes.
+            Quayside runs Linux containers on {platform === "windows" ? "WSL Containers, Docker Engine or Podman" : "Docker Engine or Podman"}. You can switch any time; each engine keeps its own containers, images and volumes.
           </p>
         </div>
 

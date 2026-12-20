@@ -10,11 +10,27 @@ use super::{
 };
 
 pub const MINIMUM_VERSION: &str = "5.0.0";
-const INSTALL_URL: &str = "https://podman.io/docs/installation#windows";
+const INSTALL_URL: &str = if cfg!(windows) {
+    "https://podman.io/docs/installation#windows"
+} else if cfg!(target_os = "macos") {
+    "https://podman.io/docs/installation#macos"
+} else {
+    "https://podman.io/docs/installation#installing-on-linux"
+};
+/// On Linux Podman runs containers itself, rootless by default; elsewhere it needs a machine (a VM).
+pub const NATIVE: bool = cfg!(target_os = "linux");
+const FALLBACKS: &[&str] = if cfg!(windows) {
+    &[r"C:\Program Files\RedHat\Podman\podman.exe"]
+} else if cfg!(target_os = "macos") {
+    // The podman.io installer's location, then Homebrew's on Apple silicon and Intel.
+    &["/opt/podman/bin/podman", "/opt/homebrew/bin/podman", "/usr/local/bin/podman"]
+} else {
+    &[]
+};
 
 pub async fn detect() -> Detection {
     let kind = EngineKind::Podman;
-    let Some(exe) = cli::find_executable("podman", &[r"C:\Program Files\RedHat\Podman\podman.exe"]) else {
+    let Some(exe) = cli::find_executable("podman", FALLBACKS) else {
         return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
     let (state, info) = detect_state(&exe).await;
@@ -25,8 +41,13 @@ pub async fn detect() -> Detection {
 /// The machine's Podman version that added `update --restart`.
 pub const UPDATE_RESTART_SINCE: &str = "5.1.0";
 
-pub const ROOTLESS_LIMITS: &str =
-    "This Podman machine runs rootless, and WSL gives it no cgroup controllers, so containers can't have memory or CPU limits and their memory isn't reported. Turn on Rootful in Settings > Engine to fix it.";
+pub const ROOTLESS_LIMITS: &str = if NATIVE {
+    "Rootless Podman has no memory or CPU cgroup controllers delegated to it here, so containers can't have memory or CPU limits. Delegate them through systemd (see Podman's rootless tutorial), or run Podman as root."
+} else if cfg!(windows) {
+    "This Podman machine runs rootless, and WSL gives it no cgroup controllers, so containers can't have memory or CPU limits and their memory isn't reported. Turn on Rootful in Settings > Engine to fix it."
+} else {
+    "This Podman machine runs rootless without memory or CPU cgroup controllers, so containers can't have memory or CPU limits. Turn on Rootful in Settings > Engine to fix it."
+};
 
 /// What this machine can't do, read from `podman info --format json`: limits need the memory and
 /// cpu cgroup controllers (a rootless WSL machine has none), and changing a restart policy in
@@ -63,6 +84,12 @@ async fn detect_state(exe: &std::path::Path) -> (EngineState, Option<String>) {
     };
     if !version_at_least(&version, MINIMUM_VERSION) {
         return (EngineState::Outdated { version, minimum: MINIMUM_VERSION.into() }, None);
+    }
+    if NATIVE {
+        return match cli::run(exe, &strings(&["info", "--format", "json"]), Duration::from_secs(30)).await {
+            Ok(info) => (EngineState::Ready { version }, Some(info)),
+            Err(e) => (EngineState::Unreachable { version: Some(version), reason: e.to_string() }, None),
+        };
     }
     let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await {
         Ok(out) => machines(&out),

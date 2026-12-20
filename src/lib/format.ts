@@ -1,4 +1,17 @@
-const locale = typeof navigator === "undefined" ? undefined : navigator.languages?.[0];
+/**
+ * A language tag Intl accepts, or `undefined` for the default. On Linux, WebKitGTK reports the
+ * POSIX locale, such as "C" when LANG isn't set, and Intl throws on that.
+ */
+export function validLocale(tag: string | undefined): string | undefined {
+  if (!tag) return undefined;
+  try {
+    return Intl.getCanonicalLocales(tag)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+const locale = validLocale(typeof navigator === "undefined" ? undefined : navigator.languages?.[0]);
 
 const byteUnits = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 const byteFormatters = new Map<string, Intl.NumberFormat>();

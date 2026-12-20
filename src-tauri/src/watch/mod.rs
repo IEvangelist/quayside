@@ -1202,22 +1202,23 @@ mod tests {
 
     #[test]
     fn nested_paths_share_one_recursive_watch() {
+        use crate::engine::native;
         let spec = WatchSpec {
             workloads: vec![crate::appmodel::WatchedWorkload {
                 name: "web".into(),
                 context: None,
                 rules: vec![
-                    rule(WatchAction::Sync, r"C:\shop\web\src", Some("/app/src")),
-                    rule(WatchAction::Rebuild, r"C:\shop\web\src\package.json", None),
-                    rule(WatchAction::Sync, r"C:\shop\web", Some("/app")),
-                    rule(WatchAction::Sync, r"C:\shop\web\src", Some("/srv")),
-                    rule(WatchAction::Sync, r"C:\shop\api", Some("/api")),
+                    rule(WatchAction::Sync, &native(r"C:\shop\web\src"), Some("/app/src")),
+                    rule(WatchAction::Rebuild, &native(r"C:\shop\web\src\package.json"), None),
+                    rule(WatchAction::Sync, &native(r"C:\shop\web"), Some("/app")),
+                    rule(WatchAction::Sync, &native(r"C:\shop\web\src"), Some("/srv")),
+                    rule(WatchAction::Sync, &native(r"C:\shop\api"), Some("/api")),
                 ],
             }],
             issues: Vec::new(),
         };
         let roots: Vec<PathBuf> = roots(&compile(&spec)).into_iter().map(|(p, _)| p).collect();
-        assert_eq!(roots, [PathBuf::from(r"C:\shop\web"), PathBuf::from(r"C:\shop\api")]);
+        assert_eq!(roots, [PathBuf::from(native(r"C:\shop\web")), PathBuf::from(native(r"C:\shop\api"))]);
     }
 
     /// The real watcher on this PC: what a save, a new folder of files, a rename and a delete look

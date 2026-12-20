@@ -7,9 +7,9 @@
 :root {
   color-scheme: light dark;
 
-  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", -apple-system, system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
   /* Long-form reading: READMEs, markdown previews. Follows the interface font unless chosen. */
   --font-prose: var(--font-ui);
   /* Cascadia sets darker than Segoe UI at the same size; a lighter instance keeps codes from shouting. */
@@ -39,6 +39,8 @@
   --row: 2.5rem;
   --control: 2rem;
   --sidebar: 15rem;
+  /* macOS's close, minimize and zoom buttons over the title bar, with their margins. */
+  --traffic-lights: 5rem;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
