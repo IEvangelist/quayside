@@ -714,6 +714,10 @@ export interface BuildSpec {
   target?: string;
   noCache: boolean;
   pull: boolean;
+  /** Files the build reads as secrets; only their paths are kept. */
+  secrets?: { id: string; file: string }[];
+  /** The platform to build for, like linux/arm64. */
+  platform?: string;
 }
 
 export interface BuildStep {

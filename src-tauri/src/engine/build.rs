@@ -7,7 +7,7 @@ use super::{
     Backend,
     cli::operand,
     error::{EngineError, EngineResult},
-    model::EngineKind,
+    model::{EngineKind, Support},
     wsl_path,
 };
 
@@ -25,6 +25,47 @@ pub struct BuildSpec {
     pub no_cache: bool,
     #[serde(default)]
     pub pull: bool,
+    /// Files the build reads as secrets (`RUN --mount=type=secret,id=…`). Only their paths are
+    /// kept, never what's in them.
+    #[serde(default)]
+    pub secrets: Vec<BuildSecret>,
+    /// The platform to build for, like `linux/arm64`; the engine's own when empty.
+    #[serde(default)]
+    pub platform: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSecret {
+    pub id: String,
+    /// The file holding the secret, on this PC.
+    pub file: String,
+}
+
+/// Whether builds can read secrets on this engine.
+pub fn secrets_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::Wslc | EngineKind::Docker => Support::Available,
+        // Podman's Windows client writes the secret to a temp path it joins with the wrong
+        // separator, so every `--secret` fails (podman-container-tools/podman#29223).
+        EngineKind::Podman => Support::Unsupported {
+            reason: "Podman on Windows can't pass build secrets yet; its client fails on any --secret (podman-container-tools/podman#29223). Use Docker Engine or WSL Containers for builds that need one.".into(),
+        },
+    }
+}
+
+/// Whether builds can target another platform on this engine.
+pub fn platforms_support(kind: EngineKind) -> Support {
+    match kind {
+        EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Wslc => Support::Unsupported { reason: "WSL Containers builds for this PC's platform only; its build has no --platform.".into() },
+    }
+}
+
+/// `linux/arm64` or `linux/arm/v7`: lowercase letters, digits and underscores in two or three parts.
+fn valid_platform(platform: &str) -> bool {
+    let parts: Vec<&str> = platform.split('/').collect();
+    (2..=3).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -326,6 +367,32 @@ impl Backend {
         if spec.pull {
             args.push("--pull".into());
         }
+        if !spec.secrets.is_empty()
+            && let Support::Unsupported { reason } = secrets_support(self.kind)
+        {
+            return Err(EngineError::Unsupported(reason));
+        }
+        for secret in &spec.secrets {
+            let id = secret.id.trim();
+            if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')) {
+                return Err(EngineError::InvalidInput(format!("“{id}” isn't a valid secret id. Use letters, digits, dots, dashes and underscores.")));
+            }
+            let file = operand(secret.file.trim(), "secret file")?;
+            // `--secret` is comma-separated, so a comma in the path would split it.
+            if file.contains(',') || !std::path::Path::new(&file).is_file() {
+                return Err(EngineError::InvalidInput(format!("The secret {id} needs an existing file whose path has no commas.")));
+            }
+            args.extend(["--secret".into(), format!("id={id},type=file,src={}", self.context_path(&file)?)]);
+        }
+        if let Some(platform) = spec.platform.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            if let Support::Unsupported { reason } = platforms_support(self.kind) {
+                return Err(EngineError::Unsupported(reason));
+            }
+            if !valid_platform(platform) {
+                return Err(EngineError::InvalidInput(format!("“{platform}” isn't a platform. Use the form linux/arm64.")));
+            }
+            args.extend(["--platform".into(), platform.to_string()]);
+        }
         args.push(self.context_path(&spec.context)?);
         Ok(self.argv(args))
     }
@@ -408,6 +475,7 @@ mod tests {
             target: Some("runtime".into()),
             no_cache: true,
             pull: false,
+            ..Default::default()
         };
         assert_eq!(
             wslc.args_build(&spec).unwrap(),
@@ -429,5 +497,34 @@ mod tests {
         );
         assert!(wslc.args_build(&BuildSpec { context: "--x".into(), ..Default::default() }).is_err());
         assert!(wslc.args_build(&BuildSpec { context: "c".into(), tags: vec!["bad tag".into()], ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn secrets_and_platforms() {
+        let dir = std::env::temp_dir().join(format!("quayside-build-secret-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("token.txt");
+        std::fs::write(&file, "s3cret").unwrap();
+        let secret = |id: &str, file: &str| BuildSpec { context: r"C:\src\app".into(), secrets: vec![BuildSecret { id: id.into(), file: file.into() }], ..Default::default() };
+        let docker = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: ["-d", "Ubuntu", "--exec", "docker"].map(String::from).to_vec() };
+        let args = docker.args_build(&secret("token", &file.display().to_string())).unwrap();
+        let value = &args[args.iter().position(|a| a == "--secret").unwrap() + 1];
+        assert!(value.starts_with("id=token,type=file,src=/mnt/"), "Docker in WSL reads the file from /mnt: {value}");
+        assert!(!args.iter().any(|a| a.contains("s3cret")), "the value never goes on the command line");
+        assert!(docker.args_build(&secret("bad id", &file.display().to_string())).is_err());
+        assert!(docker.args_build(&secret("token", r"C:\missing\token.txt")).is_err());
+        let podman = Backend { kind: EngineKind::Podman, exe: "podman.exe".into(), prefix: Vec::new() };
+        assert!(matches!(podman.args_build(&secret("token", &file.display().to_string())), Err(EngineError::Unsupported(_))));
+
+        let platform = |p: &str| BuildSpec { context: r"C:\src\app".into(), platform: Some(p.into()), ..Default::default() };
+        assert!(podman.args_build(&platform("linux/arm64")).unwrap().windows(2).any(|w| w == ["--platform", "linux/arm64"]));
+        assert!(podman.args_build(&platform("linux/arm/v7")).is_ok());
+        for bad in ["arm64", "linux/arm64 --push", "Linux/ARM64", "linux//arm64"] {
+            assert!(podman.args_build(&platform(bad)).is_err(), "{bad}");
+        }
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        assert!(matches!(wslc.args_build(&platform("linux/arm64")), Err(EngineError::Unsupported(_))));
+        assert!(wslc.args_build(&secret("token", &file.display().to_string())).unwrap().iter().any(|a| a.starts_with("id=token,type=file,src=C:")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

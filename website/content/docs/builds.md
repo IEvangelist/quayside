@@ -19,6 +19,8 @@ The Builds page keeps a history of the images you build in Quayside, with each b
 | Name and tag | Empty builds an untagged image. Choosing a folder suggests a name from it, like `my-app:latest` |
 | Build arguments | **Add Argument** adds a row. Arguments the Dockerfile declares appear as chips you can add with their defaults |
 | Target stage | Empty builds the last stage. The Dockerfile's named stages appear as chips |
+| Secrets | Files the build reads with `RUN --mount=type=secret,id=<id>`. Quayside keeps each file's path, never what's in it. Not available on Podman for Windows, whose client fails on any `--secret` ([podman-container-tools/podman#29223](https://github.com/podman-container-tools/podman/issues/29223)) |
+| Platform | Builds for another platform, like `linux/arm64`. `RUN` steps for another processor need emulation (QEMU) in the engine. WSL Containers builds for this PC's platform only |
 | Don't use the cache | Runs every step again |
 | Pull newer base images | Checks the registry for newer `FROM` images |
 
@@ -52,7 +54,7 @@ A build that succeeded shows an **Efficiency** card above the tabs: the image's 
 
 ### Steps
 
-Each step shows its number as the engine counts them (`3/9`), its instruction, whether it ran or came from the cache, and how long it took. Press a step that printed output to see what it printed. The running step and a failed step open by themselves.
+Each step shows its number as the engine counts them (`3/9`), and its stage in a multi-stage build, its instruction, whether it ran or came from the cache, and how long it took. Press a step that printed output to see what it printed. The running step and a failed step open by themselves.
 
 ::shot build-steps | The numbered steps of a shop-api:latest build, each run or cached
 

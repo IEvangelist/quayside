@@ -207,6 +207,7 @@ on_every_engine!(
     outside_cli,
     outside_compose,
     build_options_and_outside_cache,
+    build_secrets_and_platform,
 );
 
 /// Moves the engine's data into `QUAYSIDE_LIVE_MOVE_TO` and back where it was, the way Storage's
@@ -1252,6 +1253,52 @@ async fn build_options_and_outside_cache(b: Backend) {
     assert!(b.run(args(&["run", "--rm", ours, "cat", "/final"]), ACTION_TIMEOUT).await.is_err(), "no final stage in the image");
     for tag in [ours, theirs] {
         let _ = b.remove(ObjectType::Image, tag, true).await;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A build reads a secret from a file without the value landing in the image or the build
+/// record, and builds for another platform, where the engine can.
+async fn build_secrets_and_platform(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let dir = temp_dir("build-secrets");
+    let data = dir.join("data");
+    std::fs::write(dir.join("token.txt"), "s3cret-value").unwrap();
+    // BuildKit leaves secrets out of its cache key, so the step is unique to this run.
+    let stamp = std::process::id();
+    std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nRUN --mount=type=secret,id=token,required=true echo {stamp} > /stamp && wc -c < /run/secrets/token > /token-length\n")).unwrap();
+    let tag = "quayside-live/secret:1";
+    let spec = BuildSpec {
+        context: dir.display().to_string(),
+        tags: vec![tag.into()],
+        secrets: vec![engine::build::BuildSecret { id: "token".into(), file: dir.join("token.txt").display().to_string() }],
+        ..Default::default()
+    };
+    let mut last = None;
+    let built = crate::builds::run(&b, &data, "secret-1", &spec, CancellationToken::new(), |p| last = Some(p.clone())).await;
+    match engine::build::secrets_support(b.kind) {
+        Support::Available => {
+            built.unwrap();
+            assert_eq!(run(&b, &["run", "--rm", tag, "cat", "/token-length"]).await.trim(), "12");
+            let record = std::fs::read_to_string(crate::places::under(&data, "builds").join("secret-1.json")).unwrap();
+            assert!(!record.contains("s3cret-value"), "the build record keeps the path, not the value");
+            let _ = b.remove(ObjectType::Image, tag, true).await;
+        }
+        Support::Unsupported { .. } => assert!(matches!(built, Err(EngineError::Unsupported(_))), "{built:?}"),
+    }
+
+    std::fs::write(dir.join("Dockerfile"), format!("FROM {ALPINE}\nCOPY token.txt /copied\n")).unwrap();
+    let tag = "quayside-live/arm:1";
+    let spec = BuildSpec { context: dir.display().to_string(), tags: vec![tag.into()], platform: Some("linux/arm64".into()), ..Default::default() };
+    let built = crate::builds::run(&b, &data, "platform-1", &spec, CancellationToken::new(), |_| {}).await;
+    match engine::build::platforms_support(b.kind) {
+        Support::Available => {
+            built.unwrap();
+            let inspect = b.inspect(ObjectType::Image, tag).await.unwrap();
+            assert_eq!(inspect["Architecture"].as_str(), Some("arm64"), "{inspect}");
+            let _ = b.remove(ObjectType::Image, tag, true).await;
+        }
+        Support::Unsupported { .. } => assert!(matches!(built, Err(EngineError::Unsupported(_))), "{built:?}"),
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

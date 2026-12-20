@@ -309,6 +309,7 @@ pub fn build_spec(project: &Project, service: &Service) -> Option<BuildSpec> {
         target: build.target.clone(),
         no_cache: false,
         pull: false,
+        ..Default::default()
     })
 }
 

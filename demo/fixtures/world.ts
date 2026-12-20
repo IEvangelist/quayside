@@ -29,6 +29,12 @@ const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
   kind === "wslc" ? { feature: "containers.pause", support: "unsupported", reason: "WSL Containers can't pause containers yet." } : { feature: "containers.pause", support: "available" },
   { feature: "images.history", support: "available" },
   kind === "podman" ? { feature: "containers.update", support: "available" } : { feature: "containers.update", support: kind === "docker" ? "available" : "unsupported", reason: "Changes apply by recreating the container." } as EngineInfo["capabilities"][number],
+  kind === "podman"
+    ? { feature: "builds.secrets", support: "unsupported", reason: "Podman on Windows can't pass build secrets yet; its client fails on any --secret (podman-container-tools/podman#29223). Use Docker Engine or WSL Containers for builds that need one." }
+    : { feature: "builds.secrets", support: "available" },
+  kind === "wslc"
+    ? { feature: "builds.platforms", support: "unsupported", reason: "WSL Containers builds for this PC's platform only; its build has no --platform." }
+    : { feature: "builds.platforms", support: "available" },
 ];
 
 export const engines: EngineInfo[] = [

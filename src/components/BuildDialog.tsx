@@ -3,15 +3,19 @@ import { Check, FileCode, Folder, Hammer, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { useQuery } from "@tanstack/react-query";
-import { api, engineCli, type BuildSpec } from "../lib/api";
+import { api, engineCli, supportOf, type BuildSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useActiveKind } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { validateNewReference } from "./ImageActions";
 import { Button, IconButton } from "./ui";
 
 type ArgRow = { id: number; key: string; value: string };
+type SecretRow = { id: number; name: string; file: string };
 let nextId = 1;
+
+/** Platforms most builds target; any `os/arch[/variant]` can be typed. */
+const PLATFORMS = ["linux/amd64", "linux/arm64"];
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -59,16 +63,23 @@ export function BuildDialog({
   onClose: () => void;
 }) {
   const engine = useActiveKind();
+  const { activeInfo } = useEngine();
   const { build } = useActivity();
   const { setActivityOpen } = useUi();
   const [context, setContext] = useState("");
   const [dockerfile, setDockerfile] = useState("");
   const [tag, setTag] = useState("");
   const [args, setArgs] = useState<ArgRow[]>([]);
+  const [secrets, setSecrets] = useState<SecretRow[]>([]);
+  const [platform, setPlatform] = useState("");
   const [target, setTarget] = useState("");
   const [noCache, setNoCache] = useState(false);
   const [pull, setPull] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const secretsSupport = supportOf(activeInfo, "builds.secrets");
+  const secretsUnsupported = secretsSupport?.support === "unsupported" ? secretsSupport.reason : null;
+  const platformSupport = supportOf(activeInfo, "builds.platforms");
+  const platformUnsupported = platformSupport?.support === "unsupported" ? platformSupport.reason : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -78,6 +89,8 @@ export function BuildDialog({
       setDockerfile(initial.dockerfile ?? "");
       setTag(initial.tags[0] ?? "");
       setArgs(initial.buildArgs.map((a) => ({ id: nextId++, key: a.key, value: a.value })));
+      setSecrets((initial.secrets ?? []).map((s) => ({ id: nextId++, name: s.id, file: s.file })));
+      setPlatform(initial.platform ?? "");
       setTarget(initial.target ?? "");
       setNoCache(initial.noCache);
       setPull(initial.pull);
@@ -93,6 +106,14 @@ export function BuildDialog({
   const contextProblem = context.trim() ? null : "Choose the folder that holds your Dockerfile.";
   const tagProblem = tag.trim() ? validateNewReference(tag) : null;
   const argProblem = args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(a.key.trim())) ? "Build argument names use letters, numbers and _." : null;
+  const secretProblem = secretsUnsupported
+    ? null
+    : secrets.some((s) => !/^[A-Za-z0-9_.-]+$/.test(s.name.trim()))
+      ? "Secret ids use letters, numbers, dots, dashes and _."
+      : secrets.some((s) => !s.file.trim() || s.file.includes(","))
+        ? "Choose a file for each secret, with no commas in its path."
+        : null;
+  const platformProblem = !platformUnsupported && platform.trim() && !/^[a-z0-9_]+\/[a-z0-9_]+(\/[a-z0-9_]+)?$/.test(platform.trim()) ? "Use the form linux/arm64." : null;
 
   const chooseFolder = async () => {
     const picked = await open({ directory: true, title: "Choose the build context folder" });
@@ -106,9 +127,14 @@ export function BuildDialog({
     if (typeof picked === "string") setDockerfile(picked);
   };
 
+  const chooseSecretFile = async (row: number) => {
+    const picked = await open({ title: "Choose the file that holds the secret", defaultPath: context || undefined });
+    if (typeof picked === "string") setSecrets((list) => list.map((s) => (s.id === row ? { ...s, file: picked } : s)));
+  };
+
   const submit = () => {
     setSubmitted(true);
-    if (contextProblem || tagProblem || argProblem) return;
+    if (contextProblem || tagProblem || argProblem || secretProblem || platformProblem) return;
     const id = build(engine, {
       context: context.trim(),
       dockerfile: dockerfile.trim() || undefined,
@@ -117,6 +143,8 @@ export function BuildDialog({
       target: target.trim() || undefined,
       noCache,
       pull,
+      secrets: secretsUnsupported ? [] : secrets.map((s) => ({ id: s.name.trim(), file: s.file.trim() })),
+      platform: (!platformUnsupported && platform.trim()) || undefined,
     });
     if (onStarted) onStarted(id);
     else setActivityOpen(true);
@@ -248,6 +276,62 @@ export function BuildDialog({
                   ))}
                 </div>
               )}
+            </TextField>
+
+            <fieldset className="run-section" disabled={!!secretsUnsupported}>
+              <legend className="field-label">Secrets</legend>
+              {secretsUnsupported ? (
+                <p className="field-description">{secretsUnsupported}</p>
+              ) : (
+                <>
+                  {secrets.map((row) => {
+                    const update = (patch: Partial<SecretRow>) => setSecrets((list) => list.map((s) => (s.id === row.id ? { ...s, ...patch } : s)));
+                    return (
+                      <div key={row.id} className="run-row run-row-secret">
+                        <Input className="input mono" aria-label="Secret id" placeholder="id…" value={row.name} onChange={(e) => update({ name: e.target.value })} spellCheck={false} />
+                        <Input className="input mono" aria-label="Secret file" placeholder="File holding the secret…" value={row.file} onChange={(e) => update({ file: e.target.value })} spellCheck={false} />
+                        <Button size="sm" icon={FileCode} onPress={() => void chooseSecretFile(row.id)}>
+                          Browse…
+                        </Button>
+                        <IconButton size="sm" label="Remove secret" icon={X} onPress={() => setSecrets((list) => list.filter((s) => s.id !== row.id))} />
+                      </div>
+                    );
+                  })}
+                  {submitted && secretProblem && <p className="field-error">{secretProblem}</p>}
+                  <div className="suggest-row">
+                    <Button size="sm" variant="quiet" icon={Plus} onPress={() => setSecrets((list) => [...list, { id: nextId++, name: "", file: "" }])}>
+                      Add Secret
+                    </Button>
+                    <span className="subtle">
+                      For <span className="mono">RUN --mount=type=secret,id=…</span>. Quayside keeps the file's path, never what's in it.
+                    </span>
+                  </div>
+                </>
+              )}
+            </fieldset>
+
+            <TextField className="field" value={platform} onChange={setPlatform} isDisabled={!!platformUnsupported} isInvalid={submitted && !!platformProblem} name="build-platform">
+              <Label className="field-label">Platform</Label>
+              <Input className="input mono" placeholder="This PC's platform…" spellCheck={false} autoComplete="off" />
+              {platformUnsupported ? (
+                <Text slot="description" className="field-description">
+                  {platformUnsupported}
+                </Text>
+              ) : (
+                <>
+                  <div className="suggest-row" role="group" aria-label="Common platforms">
+                    {PLATFORMS.map((p) => (
+                      <AriaButton key={p} className="suggest-chip mono" aria-pressed={platform.trim() === p} onPress={() => setPlatform(platform.trim() === p ? "" : p)}>
+                        {p}
+                      </AriaButton>
+                    ))}
+                  </div>
+                  <Text slot="description" className="field-description">
+                    RUN steps for another processor need emulation (QEMU) in the engine.
+                  </Text>
+                </>
+              )}
+              {submitted && platformProblem && <p className="field-error">{platformProblem}</p>}
             </TextField>
 
             <div className="field build-toggles">

@@ -275,6 +275,8 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "images.history", support: images::history_support(kind) },
         Capability { feature: "containers.update", support: update_support(kind) },
         Capability { feature: "containers.limits", support: Support::Available },
+        Capability { feature: "builds.secrets", support: build::secrets_support(kind) },
+        Capability { feature: "builds.platforms", support: build::platforms_support(kind) },
     ]
 }
 

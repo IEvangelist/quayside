@@ -1837,6 +1837,10 @@ a.port:hover {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr) auto;
 }
 
+.run-row-secret {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr) auto auto;
+}
+
 .run-row-volume {
   grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1fr) auto auto;
 }
