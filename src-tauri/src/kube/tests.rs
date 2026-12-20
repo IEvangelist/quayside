@@ -311,13 +311,21 @@ fn actions_only_take_kinds_they_know() {
     assert!(rt.block_on(actions::run(&k, &op, &token, &mut |_| {})).is_err(), "a namespace can't become a flag");
 }
 
+#[test]
+fn the_terminal_names_its_namespace_before_the_shell_command() {
+    let args = actions::terminal_args("shop", "web-1", "web").unwrap();
+    let dashes = args.iter().position(|a| a == "--").unwrap();
+    let n = args.iter().position(|a| a == "-n").unwrap();
+    assert!(n < dashes && args[n + 1] == "shop", "{args:?}");
+    assert!(actions::terminal_args("-x", "web-1", "web").is_err(), "a namespace can't become a flag");
+}
 // ───────────── Live, against a throwaway cluster ─────────────
 //
 // Run by name, against a cluster made for it (never one you use):
 //   $env:QUAYSIDE_TEST_KUBECTL = "D:\tools\kubectl.exe"
 //   $env:QUAYSIDE_TEST_KUBECONFIG = "D:\tools\kubeconfig"   # a file of its own, not ~/.kube/config
 //   $env:QUAYSIDE_TEST_CONTEXT = "kind-quayside-test"
-//   cargo test --lib kube::tests::live_ -- --ignored --test-threads=1
+//   cargo test --lib kube::tests::live::live_ -- --ignored --test-threads=1
 // It works in a namespace of its own and deletes it, and its volume, at the end.
 
 mod live {
@@ -490,5 +498,53 @@ mod live {
         objects.extend(app.kube.as_ref().unwrap().services.iter().map(|s| Target { kind: "Service".into(), name: s.name.clone() }));
         run(k, KubeOp::Delete { namespace: ns.into(), objects }).await;
         wait_for(k, ns, "shop is gone", |a| a.is_none()).await;
+    }
+
+    /// Logs, the `exec -it` terminal and port-forwards need real containers, which kwok doesn't run.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs a throwaway cluster that runs containers: QUAYSIDE_TEST_KUBECTL, QUAYSIDE_TEST_KUBECONFIG and QUAYSIDE_TEST_CONTEXT"]
+    async fn live_logs_terminal_and_port_forward() {
+        let k = kubectl();
+        let ns = format!("qs-live-io-{}", crate::engine::build::now_ms() % 1_000_000);
+        let manifest = format!(
+            "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: {ns}\n---\napiVersion: v1\nkind: Pod\nmetadata:\n  name: hello\n  namespace: {ns}\n  labels:\n    app: hello\nspec:\n  containers:\n    - name: hello\n      image: busybox:1.37\n      command: [\"sh\", \"-c\", \"mkdir -p /www && echo hello-from-pod > /www/index.html && for i in 1 2 3; do echo line-$i; done && exec httpd -f -p 8080 -h /www\"]\n      ports:\n        - containerPort: 8080\n      readinessProbe:\n        tcpSocket:\n          port: 8080\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: hello\n  namespace: {ns}\nspec:\n  selector:\n    app: hello\n  ports:\n    - port: 80\n      targetPort: 8080\n"
+        );
+        crate::engine::cli::run_with_input(&k.exe, &k.argv(["apply".to_string(), "-f".into(), "-".into()]), manifest.as_bytes(), crate::engine::QUERY_TIMEOUT)
+            .await
+            .unwrap();
+        let result = tokio::spawn({
+            let (k, ns) = (k.clone(), ns.clone());
+            async move { io_scenario(&k, &ns).await }
+        })
+        .await;
+        let _ = k.run(["delete".into(), "namespace".into(), ns.clone(), "--wait=false".into()], crate::engine::QUERY_TIMEOUT).await;
+        if let Err(e) = result {
+            std::panic::resume_unwind(e.into_panic());
+        }
+    }
+
+    async fn io_scenario(k: &Kubectl, ns: &str) {
+        k.run(["wait".into(), "--for=condition=Ready".into(), "pod/hello".into(), "-n".into(), ns.into(), "--timeout=180s".into()], Duration::from_secs(200))
+            .await
+            .unwrap();
+
+        let lines = actions::recent_logs(k, ns, "hello", "hello", 10).await.unwrap();
+        eprintln!("{lines:?}");
+        assert_eq!(lines.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(), ["line-1", "line-2", "line-3"]);
+        assert!(lines.iter().all(|(stamp, _)| !stamp.is_empty()), "every line has its timestamp");
+
+        let argv = k.argv(actions::terminal_args(ns, "hello", "hello").unwrap());
+        let (output, code) = crate::live::drive_shell(k.exe.clone(), argv).await;
+        assert!(output.contains("marker-42"), "{output}");
+        assert!(output.contains("30 100"), "the shell sees the terminal size: {output}");
+        assert_eq!(code, Some(7), "{output}");
+
+        let forwards = actions::Forwards::default();
+        let forward = forwards.start(k, ns, "service/hello", 80, None).await.unwrap();
+        let port = forward.local_port.expect("kubectl picked a port");
+        let (status, body) = crate::live::http_get(&format!("http://127.0.0.1:{port}/"), Duration::from_secs(20)).await;
+        assert_eq!((status, body.trim()), (200, "hello-from-pod"));
+        assert!(forwards.stop(&forward.id));
+        assert!(forwards.list().is_empty());
     }
 }

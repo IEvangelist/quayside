@@ -99,8 +99,9 @@ async fn stream(k: &Kubectl, rest: Vec<String>, token: &CancellationToken, log: 
 }
 
 fn namespaced(namespace: &str, rest: &[String]) -> EngineResult<Vec<String>> {
-    let mut out = rest.to_vec();
-    out.extend(["-n".into(), operand(namespace, "namespace")?]);
+    // First, so it can't land after an `exec … --`, where it would go to the shell instead.
+    let mut out = vec!["-n".into(), operand(namespace, "namespace")?];
+    out.extend_from_slice(rest);
     Ok(out)
 }
 
@@ -296,6 +297,24 @@ pub async fn kube_logs_follow(
 
 // ───────────── Terminals ─────────────
 
+/// `kubectl exec -it` into a pod's container, starting the best shell it has.
+pub(crate) fn terminal_args(namespace: &str, pod: &str, container: &str) -> EngineResult<Vec<String>> {
+    namespaced(
+        namespace,
+        &[
+            "exec".into(),
+            "-it".into(),
+            operand(pod, "pod")?,
+            "-c".into(),
+            operand(container, "container")?,
+            "--".into(),
+            "sh".into(),
+            "-c".into(),
+            SHELL_PICKER.into(),
+        ],
+    )
+}
+
 /// A shell in a pod's container (`kubectl exec -it`), in the same terminal as engine containers.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -312,20 +331,7 @@ pub fn kube_terminal_open(
     on_event: Channel<TerminalEvent>,
 ) -> EngineResult<()> {
     let k = Kubectl::new(&context)?;
-    let rest = namespaced(
-        &namespace,
-        &[
-            "exec".into(),
-            "-it".into(),
-            operand(&pod, "pod")?,
-            "-c".into(),
-            operand(&container, "container")?,
-            "--".into(),
-            "sh".into(),
-            "-c".into(),
-            SHELL_PICKER.into(),
-        ],
-    )?;
+    let rest = terminal_args(&namespace, &pod, &container)?;
     crate::terminal::open_session(app.clone(), &terminals, &k.exe, &k.argv(rest), session_id, cols, rows, on_event, || {})
 }
 

@@ -14,6 +14,12 @@ On the Apps page, select **Kubernetes** in the header and choose a **Context** a
 
 ::shot kube-context | Choosing the context and namespace
 
+### Local clusters
+
+kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine.
+
+A cluster's node image takes 1 to 1.5 GB on the engine's disk. If that drive is nearly full, the engine's disk can't grow and its file system turns read-only, so move the engine's data to a roomier drive from [Storage](/docs/storage#move-data-to-another-drive) first.
+
 If kubectl isn't on your PATH, or it has no contexts, the button reads *Kubernetes isn't set up* and says what's missing. Once a context works in a terminal, select **Check Again**.
 
 > [!NOTE]
