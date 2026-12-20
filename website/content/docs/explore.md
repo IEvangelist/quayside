@@ -46,6 +46,8 @@ The header shows the registry, the platform, the number of layers, the compresse
 
 Browse Files starts on the top layer and shows only that layer's files, so Quayside downloads one layer at a time. A layer up to 64 MB downloads as soon as you select it; for a larger one, Quayside shows the size and waits for **Download Layer**. Each layer is checked against its digest and kept for next time. **Everything Up to Here** needs every layer below the one you're on, so it offers to download them, or **Show This Layer Only**.
 
+The **Efficiency** tab beside **Files** scores the image before you pull it, the same way as an image's [Efficiency tab](/docs/image-details#efficiency). It needs every layer, so it shows the download size and waits for **Download Layers**.
+
 Private images use the sign-ins Docker already saved (with `docker login` or a credential helper), and the GitHub CLI's sign-in for `ghcr.io`.
 
 ::engines Browse the files in a registry image

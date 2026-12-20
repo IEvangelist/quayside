@@ -4347,6 +4347,312 @@ button.files-crumb[data-focus-visible] {
   inline-size: min(24rem, 100%);
 }
 
+/* ───────────── Image efficiency ───────────── */
+
+/* One column that never grows past the tab, so long paths truncate instead of widening it. */
+.efficiency {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.eff-score {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+.eff-score[data-tone="ok"],
+.eff-compare [data-tone="ok"] {
+  color: var(--ok);
+}
+
+.eff-score[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.eff-score[data-tone="danger"],
+.eff-compare [data-tone="danger"] {
+  color: var(--danger);
+}
+
+.eff-meter {
+  display: block;
+  block-size: 4px;
+  margin-top: var(--s1);
+  border-radius: var(--r0);
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.eff-meter-fill {
+  display: block;
+  block-size: 100%;
+  background: var(--ok);
+}
+
+.eff-meter-fill[data-tone="warn"] {
+  background: var(--warn);
+}
+
+.eff-meter-fill[data-tone="danger"] {
+  background: var(--danger);
+}
+
+.eff-note,
+.eff-empty,
+.eff-omitted {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.eff-note {
+  max-inline-size: 72ch;
+}
+
+.eff-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+  overflow: hidden;
+}
+
+.eff-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-block-size: 2.25rem;
+  padding: 0 var(--s3) 0 0;
+  font-size: var(--text-sm);
+}
+
+.eff-row + .eff-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.eff-path {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--s2);
+  min-inline-size: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.eff-path[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.eff-path[data-focus-visible],
+.eff-chip[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(var(--ring) * -1);
+}
+
+.eff-layer-index {
+  min-inline-size: 1.5rem;
+  color: var(--ink-3);
+  text-align: end;
+}
+
+.eff-detail {
+  flex: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.eff-chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--s1);
+  max-inline-size: 45%;
+}
+
+.eff-chip {
+  padding: 0 var(--s2);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.eff-chip[data-removed] {
+  border-color: color-mix(in oklab, var(--danger), transparent 55%);
+  color: var(--danger);
+}
+
+.eff-chip[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.eff-size {
+  flex: none;
+  min-inline-size: 4.5rem;
+  color: var(--ink-2);
+  text-align: end;
+}
+
+.eff-more {
+  justify-self: start;
+  margin-top: var(--s2);
+}
+
+.eff-suggestions {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eff-suggestion {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-inline-start: 3px solid var(--warn);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+}
+
+.eff-suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.eff-suggestion-icon {
+  flex: none;
+  color: var(--warn);
+}
+
+.eff-suggestion-title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.eff-suggestion-detail {
+  margin: 0;
+  max-inline-size: 80ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.eff-suggestion-detail code,
+.eff-ignore code {
+  padding: 0 var(--s1);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  font-size: 0.95em;
+}
+
+.eff-ignore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.eff-ignore code {
+  white-space: pre;
+}
+
+.eff-card {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+}
+
+.eff-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.eff-card-head h2 {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.eff-card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--text-sm);
+}
+
+.eff-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s8);
+  margin: 0;
+}
+
+.eff-card-stats dt {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.eff-card-stats dd {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.eff-card-stats .eff-score {
+  font-size: var(--text-lg);
+}
+
+.eff-compare {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.eff-compare .btn {
+  margin-inline-start: var(--s2);
+}
+
+@media (forced-colors: active) {
+  .eff-meter {
+    border: 1px solid CanvasText;
+  }
+
+  .eff-meter-fill {
+    background: Highlight;
+  }
+
+  .eff-suggestion {
+    border-inline-start-color: CanvasText;
+  }
+
+  .eff-path[data-hovered],
+  .eff-chip[data-hovered] {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 /* Narrow pages (or large text) stack the layers above the files. */
 @container page (width < 40rem) {
   .layer-browser {

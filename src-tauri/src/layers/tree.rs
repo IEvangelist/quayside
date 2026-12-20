@@ -52,7 +52,7 @@ pub struct LayerTree {
 }
 
 /// Each path's current version: (position in the chain, entry index in that layer).
-type Merged<'a> = BTreeMap<&'a str, (usize, usize)>;
+pub(super) type Merged<'a> = BTreeMap<&'a str, (usize, usize)>;
 
 fn under<'a>(map: &Merged<'a>, dir: &str) -> Vec<(&'a str, (usize, usize))> {
     let prefix = format!("{dir}/");
@@ -65,7 +65,7 @@ fn remove_under(map: &mut Merged<'_>, dir: &str) {
     }
 }
 
-fn apply<'a>(map: &mut Merged<'a>, layers: &'a [Arc<LayerIndex>], n: usize) {
+pub(super) fn apply<'a>(map: &mut Merged<'a>, layers: &'a [Arc<LayerIndex>], n: usize) {
     let layer = &layers[n];
     for dir in &layer.opaque {
         remove_under(map, dir);

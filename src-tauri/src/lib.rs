@@ -128,6 +128,7 @@ pub fn run() {
             layers::layers_remote,
             layers::layers_fetch,
             layers::layer_tree,
+            layers::layer_efficiency,
             layers::layer_file_read,
             layers::layer_file_save,
             layers::layer_file_open,

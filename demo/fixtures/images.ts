@@ -3,7 +3,7 @@
  * the files they add, change or remove. Layer trees, sizes, inspect output, history and container
  * filesystems are all derived from these, so every view of an image agrees with the others.
  */
-import type { HistoryEntry, Image, ImageLayers, LayerNode, LayerTree } from "../../src/lib/api";
+import type { EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree } from "../../src/lib/api";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, rng, sha } from "./util";
 
 export interface FileDef {
@@ -247,6 +247,9 @@ export function nodeRuntime(): FileDef[] {
     d("/home/node", { uid: 1000, gid: 1000 }),
     f("/lib/apk/db/installed", 26_740),
     f("/etc/apk/world", 82),
+    // As in the real node:22-alpine: the package index stays behind in the apk cache.
+    f("/var/cache/apk/APKINDEX.6473a856.tar.gz", 2_513_399),
+    f("/var/cache/apk/APKINDEX.65472242.tar.gz", 538_893),
   ];
 }
 
@@ -716,8 +719,16 @@ const IMAGES: ImageDef[] = [
   },
 ];
 
-// The previous build of shop-api, left dangling when `latest` moved on.
-IMAGES.push({ ...IMAGES[0], repository: null, tag: null, seed: "shop-api-prev", createdAgo: 2 * DAY + 5 * HOUR });
+// The previous build of shop-api, left dangling when `latest` moved on. It didn't clean npm's cache yet.
+const NPM_CACHE: FileDef[] = spread("npm-cache", Array.from({ length: 24 }, (_, i) => `/root/.npm/_cacache/content-v2/sha512/${hex(`npm-cache-${i}`, 2)}/${hex(`npm-cache-blob-${i}`, 40)}`), 40_000, 2_400_000);
+IMAGES.push({
+  ...IMAGES[0],
+  repository: null,
+  tag: null,
+  seed: "shop-api-prev",
+  createdAgo: 2 * DAY + 5 * HOUR,
+  steps: IMAGES[0].steps.map((s) => (s.instruction.includes("npm cache clean") ? { instruction: s.instruction.replace(" && npm cache clean --force", ""), files: [...(s.files ?? []), ...NPM_CACHE] } : s)),
+});
 
 // ───────────── Derived views ─────────────
 
@@ -961,6 +972,101 @@ export function layerTree(chain: string[], layer: number, merged: boolean): Laye
 export function layerFile(diffId: string, path: string): FileDef | undefined {
   for (const i of built) for (const l of i.layers) if (l.diffId === diffId) return l.files.find((f) => f.path === path);
   return undefined;
+}
+
+// ───────────── Efficiency ─────────────
+
+const CACHE_ROOTS: [string, string, string][] = [
+  ["apk", "apk package cache left in the image", "/var/cache/apk/"],
+  ["apt", "apt package lists left in the image", "/var/lib/apt/lists/"],
+  ["npm", "npm cache left in the image", "/root/.npm/"],
+  ["pip", "pip cache left in the image", "/root/.cache/pip/"],
+];
+const CACHE_FIX: Record<string, string> = {
+  apk: "Install with `apk add --no-cache`.",
+  apt: "End the RUN that runs `apt-get update` and `apt-get install` with `&& rm -rf /var/lib/apt/lists/*`.",
+  npm: "Run `npm cache clean --force` in the same RUN as `npm ci`, or use a cache mount: `RUN --mount=type=cache,target=/root/.npm npm ci`.",
+  pip: "Install with `pip install --no-cache-dir`.",
+};
+
+/** The same analysis as layers/efficiency.rs, over the fixture's layers: Dive's score, then where the space goes. */
+export function layerEfficiency(chain: string[], instructions: string[]): ImageEfficiency {
+  const image = built.find((i) => i.layers.length === chain.length && chain.every((d, n) => i.layers[n].diffId === d)) ?? built[0];
+  const seen = new Map<string, { total: number; smallest: number; sightings: EfficiencySighting[] }>();
+  const record = (path: string, sighting: EfficiencySighting) => {
+    const s = seen.get(path) ?? { total: 0, smallest: Infinity, sightings: [] };
+    s.total += sighting.size;
+    s.smallest = Math.min(s.smallest, sighting.size);
+    s.sightings.push(sighting);
+    seen.set(path, s);
+  };
+  const stacked = new Map<string, { dir: boolean; size: number }>();
+  const inside = <T,>(map: Map<string, T>, dir: string) => [...map.keys()].filter((k) => k.startsWith(`${dir}/`));
+  const hidden: ImageEfficiency["hidden"] = [];
+  image.layers.forEach((layer, n) => {
+    const folders = new Set(layer.files.flatMap((f) => parents(f.path)));
+    for (const f of layer.files) {
+      if (f.removed) {
+        const below = stacked.get(f.path);
+        record(f.path, { layer: n, size: below?.dir ? inside(stacked, f.path).reduce((sum, k) => sum + stacked.get(k)!.size, 0) : 0, removed: true });
+      } else if (!folders.has(f.path)) {
+        record(f.path, { layer: n, size: f.kind === "dir" ? 0 : (f.size ?? 0), removed: false });
+      }
+    }
+    const before = n > 0 ? mergedFs(image, n - 1) : new Map<string, Entry>();
+    for (const f of layer.files.filter((x) => x.removed && (seen.get(x.path)?.sightings.length ?? 0) < 2)) {
+      const files = inside(before, f.path).map((k) => before.get(k)!).filter((e) => e.kind !== KIND.dir);
+      if (files.length) hidden.push({ path: f.path, bytes: files.reduce((s, e) => s + e.size, 0), files: files.length, layers: [...new Set(files.map((e) => e.layer))].sort((a, b) => a - b), removedIn: n, opaque: false });
+      for (const k of [f.path, ...inside(stacked, f.path)]) stacked.delete(k);
+    }
+    for (const p of folders) stacked.set(p, { dir: false, size: 0 });
+    for (const f of layer.files) if (!f.removed) stacked.set(f.path, { dir: f.kind === "dir", size: f.kind === "dir" ? 0 : (f.size ?? 0) });
+  });
+
+  let smallest = 0;
+  let total = 0;
+  for (const s of seen.values()) (smallest += s.smallest), (total += s.total);
+  const layers = image.layers.map((l, n) => ({ layer: n, bytes: l.files.reduce((s, f) => s + (f.kind === "dir" || f.removed ? 0 : (f.size ?? 0)), 0), files: l.files.filter((f) => f.kind !== "dir" && !f.removed).length, wasted: 0, instruction: instructions[n] ?? "" }));
+  const wasted = [...seen.entries()].filter(([, s]) => s.sightings.length > 1);
+  for (const [, s] of wasted) for (const x of s.sightings) layers[x.layer].wasted += x.size;
+  const finalFs = [...mergedFs(image).entries()].filter(([, e]) => e.kind !== KIND.dir);
+  const folders = new Map<string, { size: number; files: number }>();
+  for (const [path, e] of finalFs) {
+    for (const p of parents(path)) {
+      const f = folders.get(p) ?? { size: 0, files: 0 };
+      f.size += e.size;
+      f.files++;
+      folders.set(p, f);
+    }
+  }
+  const suggestions: EfficiencySuggestion[] = CACHE_ROOTS.flatMap(([id, title, root]) => {
+    const files = finalFs.filter(([p, e]) => p.startsWith(root) && e.size > 0).map(([path, e]) => ({ path, size: e.size, layer: e.layer, removedIn: null, folder: false }));
+    const bytes = files.reduce((s, f) => s + f.size, 0);
+    return bytes >= 64 << 10 ? [{ kind: "cache" as const, id, title, detail: CACHE_FIX[id], bytes, files: files.sort((a, b) => b.size - a.size), more: 0, ignore: [] }] : [];
+  });
+  const meaningful = wasted.filter(([, s]) => s.total > 0).sort((a, b) => b[1].total - a[1].total);
+  return {
+    score: total === 0 ? 1 : smallest / total,
+    wastedBytes: wasted.reduce((sum, [, s]) => sum + s.total, 0),
+    totalBytes: layers.reduce((s, l) => s + l.bytes, 0),
+    userBytes: layers.slice(1).reduce((s, l) => s + l.bytes, 0),
+    wastedFiles: meaningful.length,
+    wasted: meaningful.slice(0, 200).map(([path, s]) => ({ path, bytes: s.total, sightings: s.sightings })),
+    hiddenBytes: hidden.reduce((s, h) => s + h.bytes, 0),
+    hidden: hidden.sort((a, b) => b.bytes - a.bytes),
+    files: finalFs.length,
+    bytes: finalFs.reduce((s, [, e]) => s + e.size, 0),
+    largestFiles: finalFs
+      .map(([path, e]) => ({ path, size: e.size, layer: e.layer }))
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 100),
+    largestFolders: [...folders.entries()]
+      .map(([path, f]) => ({ path, ...f }))
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 50),
+    layers,
+    suggestions,
+  };
 }
 
 export const IMAGE_SIZES = () => built.map((b) => [b.reference, b.size] as const);

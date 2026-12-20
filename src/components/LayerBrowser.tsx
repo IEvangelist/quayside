@@ -33,7 +33,7 @@ import { NoResults } from "./NoResults";
 import { Banner, Button, IconButton, SearchFilter, Segmented, SkeletonRows } from "./ui";
 
 /** Local images up to this size are read as soon as their files are shown; larger ones ask first. */
-const AUTO_READ_BYTES = 1 << 30;
+export const AUTO_READ_BYTES = 1 << 30;
 /** Remote layers up to this size download as soon as they're opened; larger ones ask first. */
 const AUTO_FETCH_BYTES = 64 << 20;
 /** Small layers open with every folder expanded, so their changes are in view at once. */
@@ -72,17 +72,25 @@ function markReady(ids: string[]) {
 
 const subscribe = (listener: () => void) => (store.listeners.add(listener), () => void store.listeners.delete(listener));
 
-function useLayerStore() {
+/** Re-renders when any layer read or download moves on. */
+export function useLayerStore() {
   return useSyncExternalStore(subscribe, () => store.version);
 }
 
 const fetchKey = (ids: string[]) => `remote:${ids.join(",")}`;
 
+/** Whether a layer's files can be read now, counting reads that finished since it was listed. */
+export const isLayerReady = (l: LayerInfo) => l.ready || store.ready.has(l.diffId);
+/** The read of a whole local image, if one started. */
+export const localLayerJob = (engine: EngineKind, imageId: string) => store.jobs.get(`local:${engine}:${imageId}`);
+/** The download of exactly these remote layers, if one started. */
+export const remoteLayerJob = (ids: string[]) => store.jobs.get(fetchKey(ids));
+
 /** Images whose layers are on screen right now; their reads finish without a toast. */
 const watching = new Map<string, number>();
 const onScreen = (reference: string) => () => (watching.get(reference) ?? 0) > 0 && document.visibilityState === "visible";
 
-function useWatching(reference: string) {
+export function useWatching(reference: string) {
   useEffect(() => {
     watching.set(reference, (watching.get(reference) ?? 0) + 1);
     return () => {
@@ -93,13 +101,13 @@ function useWatching(reference: string) {
   }, [reference]);
 }
 
-function fetching(diffId: string) {
+export function fetching(diffId: string) {
   for (const job of store.jobs.values()) if (job.status === "running" && job.layers.includes(diffId)) return job;
   return null;
 }
 
 /** Starts reads and downloads as Activity jobs, so they keep going when you leave the page. */
-function useLayerJobs() {
+export function useLayerJobs() {
   const { runTask } = useActivity();
   const queryClient = useQueryClient();
 
@@ -178,7 +186,7 @@ function useLayerJobs() {
 // ───────────── Pieces ─────────────
 
 /** A Dockerfile instruction with its keyword set apart, as on the Builds page. */
-function Instruction({ text }: { text: string }) {
+export function Instruction({ text }: { text: string }) {
   const m = /^([A-Z]+)(\s[\s\S]*)?$/.exec(text);
   if (!m) return <>{text}</>;
   return (
@@ -210,7 +218,7 @@ function shortDigest(digest: string) {
   return digest.replace(/^sha256:/, "").slice(0, 12);
 }
 
-function ProgressBar({ progress }: { progress: LayersProgress | null }) {
+export function ProgressBar({ progress }: { progress: LayersProgress | null }) {
   const fraction = progress && progress.total > 0 ? Math.min(1, (progress.done + (progress.size ? Math.min(1, progress.bytes / progress.size) : 0)) / progress.total) : null;
   return (
     <div className={fraction == null ? "progress progress-indeterminate layer-progress" : "progress layer-progress"}>
@@ -222,7 +230,7 @@ function ProgressBar({ progress }: { progress: LayersProgress | null }) {
 }
 
 /** A centered note in the files pane: what's happening or what to do next. */
-function PaneNote({ title, children, actions, busy }: { title: string; children?: React.ReactNode; actions?: React.ReactNode; busy?: boolean }) {
+export function PaneNote({ title, children, actions, busy }: { title: string; children?: React.ReactNode; actions?: React.ReactNode; busy?: boolean }) {
   return (
     <div className="layer-note" role="status">
       {busy ? <LoaderCircle size={20} className="lamp-spin subtle" aria-hidden="true" /> : <Layers size={20} className="subtle" aria-hidden="true" />}
@@ -658,6 +666,11 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
     setParam({ open: fileTree.path(i) });
   };
   const reveal = (path: string) => {
+    if (!focusPath(path)) return false;
+    setParam({ open: null });
+    return true;
+  };
+  const focusPath = (path: string) => {
     const i = index.get(path);
     if (i === undefined || !fileTree) return false;
     setOpenPaths((s) => {
@@ -668,9 +681,16 @@ export function LayerBrowser({ source }: { source: LayerSource }) {
     setCollapsed(new Set());
     setFilter("");
     setActivePath(path);
-    setParam({ open: null });
     return true;
   };
+
+  // Other views link here with `reveal`: once the files are in, select that path and drop the param.
+  const revealPath = params.get("reveal");
+  useEffect(() => {
+    if (revealPath === null || !fileTree || tree.isPlaceholderData) return;
+    if (focusPath(revealPath)) requestAnimationFrame(() => treeFocus.current?.querySelector<HTMLElement>(".tree")?.focus({ preventScroll: true }));
+    setParam({ reveal: null, open: null });
+  }, [revealPath, fileTree, tree.isPlaceholderData]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (openPath === null) return;

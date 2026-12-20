@@ -393,6 +393,7 @@ export const api = {
     return call<void>("layers_fetch", { reference, layers, jobId, onProgress: channel });
   },
   layerTree: (chain: string[], layer: number, merged: boolean) => call<LayerTree>("layer_tree", { chain, layer, merged }),
+  layerEfficiency: (chain: string[], instructions: string[]) => call<ImageEfficiency>("layer_efficiency", { chain, instructions }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
@@ -842,6 +843,8 @@ export interface BuildRecord {
   progress: BuildProgress;
   error: string | null;
   logBytes: number;
+  /** The image a successful build made, as the engine lists it. Older records don't have it. */
+  imageId?: string | null;
 }
 
 export interface BuildProgress {
@@ -954,6 +957,55 @@ export interface LayerTree {
 }
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };
+
+/** One time a path shows up in a layer: written, or deleted. Layers count from 0, base first. */
+export interface EfficiencySighting {
+  layer: number;
+  size: number;
+  removed: boolean;
+}
+
+export interface EfficiencyFile {
+  path: string;
+  size: number;
+  /** The layer that added it. */
+  layer: number;
+  /** The layer that deleted it, when a later step did. */
+  removedIn: number | null;
+  folder: boolean;
+}
+
+export interface EfficiencySuggestion {
+  kind: "cache" | "buildTools" | "context";
+  id: string;
+  title: string;
+  detail: string;
+  bytes: number;
+  files: EfficiencyFile[];
+  /** Files not listed. */
+  more: number;
+  /** `.dockerignore` lines, for build-context findings. */
+  ignore: string[];
+}
+
+/** How efficiently an image is built; see layers/efficiency.rs. `score` and `wastedBytes` are Dive's. */
+export interface ImageEfficiency {
+  score: number;
+  wastedBytes: number;
+  totalBytes: number;
+  userBytes: number;
+  wastedFiles: number;
+  wasted: { path: string; bytes: number; sightings: EfficiencySighting[] }[];
+  /** Files inside folders a later layer deleted or emptied, which Dive doesn't count. */
+  hiddenBytes: number;
+  hidden: { path: string; bytes: number; files: number; layers: number[]; removedIn: number; opaque: boolean }[];
+  files: number;
+  bytes: number;
+  largestFiles: { path: string; size: number; layer: number }[];
+  largestFolders: { path: string; size: number; files: number }[];
+  layers: { layer: number; bytes: number; files: number; wasted: number; instruction: string }[];
+  suggestions: EfficiencySuggestion[];
+}
 
 export function supportOf(engine: EngineInfo | undefined, feature: string): Capability | undefined {
   return engine?.capabilities.find((c) => c.feature === feature);

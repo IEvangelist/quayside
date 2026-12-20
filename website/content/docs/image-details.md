@@ -1,6 +1,6 @@
 ---
 title: Image details
-description: One page per image, with the files each layer adds, its configuration, the containers that use it, its vulnerability scan and inspect output.
+description: One page per image, with the files each layer adds, how efficiently it's built, its configuration, the containers that use it, its vulnerability scan and inspect output.
 share: See which files each layer of an image added
 ---
 
@@ -44,6 +44,32 @@ Opening a file previews it in place: text and code with highlighting, Markdown, 
 > Deleting a file in a later step doesn't make the image smaller. Open a removed file and **Show in Layer** takes you to the layer that still carries it.
 
 ::engines Browse the files in a local image
+
+## Efficiency
+
+The Efficiency tab shows how efficiently the image is built and where space goes to waste. It reads the same layers as the Layers tab, so an image read there scores at once, and one that isn't is read the same way: on its own up to 1 GB, or with **Read Layers**.
+
+| Fact | Shows |
+|---|---|
+| Efficiency | The score, scored the way [Dive](https://github.com/wagoodman/dive) scores images, so the two agree. Below 90% is worth a look |
+| Wasted space | Bytes of files written in one layer and then changed or deleted in a later one, and their share of the image |
+| Files in the image | What the final filesystem holds |
+| In deleted folders | Files inside folders a later step deleted or emptied. Dive leaves these out of its score, but they still take space |
+
+A file written in one layer keeps its bytes in that layer even when a later step replaces or deletes it, so every copy counts as waste, the one you keep included, as in Dive. The tab then lists:
+
+| Section | Lists |
+|---|---|
+| Suggestions | What to change, each with the files it's about: package caches left behind (apt, apk, npm, pip and others), to clean in the same `RUN` that makes them; compilers and build tools in the final image, for a multi-stage build; and `.git`, `node_modules`, tests or `.env` files copied from the build context, with the `.dockerignore` lines to copy |
+| Wasted files | The largest first, with a chip for each layer that wrote or deleted the file |
+| Deleted folders | Folders a later step removed, the layers their files came from and the layer that deleted them |
+| Largest files and Largest folders | Where the image's size is |
+| Biggest layers | Each layer's size, the step that made it and how much of it is waste |
+
+Press a path to open the Layers tab with it selected: a file in the final filesystem opens **Everything Up to Here**, and a layer chip opens that layer's own changes, where the file is marked *Added*, *Modified* or *Removed*. Lists show their first rows; **Show More** shows the rest.
+
+> [!TIP]
+> With [AI](/docs/ai) turned on, **Optimize Dockerfile** reads these findings too and proposes the changes, for an image Quayside built.
 
 ## Config
 

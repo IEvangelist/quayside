@@ -9,6 +9,7 @@
 
 mod archive;
 mod cache;
+mod efficiency;
 mod index;
 mod remote;
 mod tree;
@@ -29,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use archive::Step;
 use cache::{CACHE_CAP, Cache, digest_hex};
+pub use efficiency::Efficiency;
 use index::{Entry, Kind};
 pub use tree::LayerTree;
 
@@ -140,8 +142,13 @@ impl Reporter {
     }
 }
 
+/// Where layers are cached: their tars, indexes and image summaries.
+pub fn cache_root(app: &AppHandle) -> EngineResult<PathBuf> {
+    app.path().app_cache_dir().map(|d| crate::places::under(&d, "layers")).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
+}
+
 fn cache_of(app: &AppHandle) -> EngineResult<Cache> {
-    app.path().app_cache_dir().map(|d| Cache::new(crate::places::under(&d, "layers"))).map_err(|e| EngineError::Io(format!("Quayside couldn't find its cache folder: {e}")))
+    cache_root(app).map(Cache::new)
 }
 
 fn joined<T>(result: Result<EngineResult<T>, tauri::Error>) -> EngineResult<T> {
@@ -461,6 +468,59 @@ fn evicted() -> EngineError {
     EngineError::InvalidInput("This layer was cleared from Quayside's cache to save space. Open the image's files again to read it.".into())
 }
 
+// ───────────── Efficiency ─────────────
+
+/// The step that made each layer, or an empty string where the history doesn't say.
+fn instructions_of(summary: &ImageLayers) -> Vec<String> {
+    let mut out = vec![String::new(); summary.layers.len()];
+    for step in &summary.steps {
+        if let Some(slot) = step.layer.and_then(|l| out.get_mut(l)) {
+            *slot = step.instruction.clone();
+        }
+    }
+    out
+}
+
+fn efficiency_of(cache: &Cache, chain: &[String], instructions: &[String]) -> EngineResult<Efficiency> {
+    let layers = chain
+        .iter()
+        .map(|id| if cache.has(id) { cache.load(id).ok() } else { None })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| EngineError::InvalidInput("Read every layer of this image first.".into()))?;
+    Ok(efficiency::analyze(&layers, instructions))
+}
+
+/// How efficiently an image is built, from every layer in `chain` (diff_ids, base first, all
+/// read). `instructions` holds the step that made each layer, or an empty string.
+#[tauri::command]
+pub async fn layer_efficiency(app: AppHandle, chain: Vec<String>, instructions: Vec<String>) -> EngineResult<Efficiency> {
+    if chain.len() > 1024 {
+        return Err(EngineError::InvalidInput("That image has too many layers.".into()));
+    }
+    for id in &chain {
+        digest_hex(id).map_err(io_error)?;
+    }
+    let cache = cache_of(&app)?;
+    joined(tauri::async_runtime::spawn_blocking(move || efficiency_of(&cache, &chain, &instructions)).await)
+}
+
+/// Scores a local image for an agent, reading its layers first when Quayside hasn't yet.
+pub async fn local_efficiency(backend: &Backend, root: PathBuf, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<(ImageLayers, Efficiency)> {
+    let cache = Cache::new(root);
+    let known = {
+        let (cache, key) = (cache.clone(), image_id.to_string());
+        joined(tauri::async_runtime::spawn_blocking(move || Ok(cache.load_summary::<ImageLayers>(&key).map(|s| s.refreshed(&cache)))).await)?
+    };
+    let summary = match known {
+        Some(summary) if summary.layers.iter().all(|l| l.ready) => summary,
+        _ => read_local(backend, cache.clone(), image_id, reference, 0, token, Channel::new(|_| Ok(()))).await?,
+    };
+    let chain: Vec<String> = summary.layers.iter().map(|l| l.diff_id.clone()).collect();
+    let instructions = instructions_of(&summary);
+    let efficiency = joined(tauri::async_runtime::spawn_blocking(move || efficiency_of(&cache, &chain, &instructions)).await)?;
+    Ok((summary, efficiency))
+}
+
 /// Finds a path in a cached layer, returning the tar holding its bytes and the entry for them.
 fn locate(cache: &Cache, diff_id: &str, path: &str) -> EngineResult<(PathBuf, Entry, String)> {
     let tar = cache.tar_path(diff_id).map_err(io_error)?;
@@ -608,6 +668,95 @@ mod tests {
         let names: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert!(names.iter().all(|n| !n.ends_with(".part")), "{names:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn efficiency_needs_every_layer_and_takes_each_layers_step() {
+        let dir = std::env::temp_dir().join(format!("quayside-layer-efficiency-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = Cache::new(dir.clone());
+        let mut chain = Vec::new();
+        for items in [&[("app/main.js", "one")][..], &[("app/main.js", "three")]] {
+            let tar = index::tests::layer(items);
+            let indexed = index::tests::index_of(&tar);
+            let (tmp, _) = cache.temp_file().unwrap();
+            std::fs::write(&tmp, &tar).unwrap();
+            cache.commit(&indexed.diff_id, &tmp, &indexed.index).unwrap();
+            chain.push(indexed.diff_id);
+        }
+        let summary = ImageLayers {
+            reference: "app".into(),
+            digest: None,
+            platform: None,
+            platforms: Vec::new(),
+            layers: chain.iter().map(|d| LayerInfo { diff_id: d.clone(), size: 0, blob: None, media_type: None, ready: true }).collect(),
+            steps: vec![
+                Step { instruction: "COPY main.js /app/".into(), created: None, layer: Some(0) },
+                Step { instruction: "ENV A=1".into(), created: None, layer: None },
+                Step { instruction: "RUN build".into(), created: None, layer: Some(1) },
+            ],
+            remote: false,
+        };
+        let instructions = instructions_of(&summary);
+        assert_eq!(instructions, ["COPY main.js /app/", "RUN build"]);
+        let e = efficiency_of(&cache, &chain, &instructions).unwrap();
+        assert_eq!((e.wasted_bytes, e.layers[1].instruction.as_str()), (8, "RUN build"));
+        let missing = vec![chain[0].clone(), format!("sha256:{}", "0".repeat(64))];
+        assert!(matches!(efficiency_of(&cache, &missing, &[]), Err(EngineError::InvalidInput(m)) if m.contains("every layer")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Compares with Dive's own analysis of the same `docker save` archive (made with `dive
+    /// --source docker-archive image.tar --json image.json`). It only reads those files: set
+    /// `QUAYSIDE_DIVE_PARITY` to `image.tar;image.json`, with more pairs separated by `|`.
+    #[test]
+    fn efficiency_matches_dive_on_saved_images() {
+        let Ok(pairs) = std::env::var("QUAYSIDE_DIVE_PARITY") else { return };
+        for pair in pairs.split('|') {
+            let (tar, json) = pair.split_once(';').expect("image.tar;image.json");
+            let dir = std::env::temp_dir().join(format!("quayside-dive-parity-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let cache = Cache::new(dir.clone());
+            let found = archive::read_archive(BufReader::new(File::open(tar).unwrap()), &cache, |_| {}).unwrap();
+            let (config, layers) = found.image().unwrap();
+            let loaded: Vec<_> = layers.iter().map(|l| cache.load(&l.diff_id).unwrap()).collect();
+            let summary = ImageLayers {
+                reference: tar.into(),
+                digest: None,
+                platform: None,
+                platforms: Vec::new(),
+                steps: archive::steps(&config.history, layers.len()),
+                layers: layers.iter().map(|l| LayerInfo { diff_id: l.diff_id.clone(), size: l.tar_size, blob: None, media_type: None, ready: true }).collect(),
+                remote: false,
+            };
+            let e = efficiency::analyze(&loaded, &instructions_of(&summary));
+            let dive: serde_json::Value = serde_json::from_slice(&std::fs::read(json).unwrap()).unwrap();
+            let image = &dive["image"];
+            assert_eq!(e.total_bytes, image["sizeBytes"].as_u64().unwrap(), "{tar}: size");
+            assert_eq!(e.wasted_bytes, image["inefficientBytes"].as_u64().unwrap(), "{tar}: wasted bytes");
+            assert!((e.score - image["efficiencyScore"].as_f64().unwrap()).abs() < 1e-12, "{tar}: score {} vs {}", e.score, image["efficiencyScore"]);
+            let theirs: std::collections::BTreeMap<String, (u64, u64)> = image["fileReference"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|f| f["sizeBytes"].as_u64() > Some(0))
+                .map(|f| (f["file"].as_str().unwrap().to_string(), (f["count"].as_u64().unwrap(), f["sizeBytes"].as_u64().unwrap())))
+                .collect();
+            let ours: std::collections::BTreeMap<String, (u64, u64)> = e.wasted.iter().map(|w| (w.path.clone(), (w.sightings.len() as u64, w.bytes))).collect();
+            assert_eq!(ours, theirs, "{tar}: wasted files");
+            eprintln!(
+                "{tar}: score {:.6} (Dive {}), wasted {} (Dive {}), {} files; hidden {}; {} suggestions: {:?}",
+                e.score,
+                image["efficiencyScore"],
+                e.wasted_bytes,
+                image["inefficientBytes"],
+                e.wasted_files,
+                e.hidden_bytes,
+                e.suggestions.len(),
+                e.suggestions.iter().map(|s| format!("{} {} {:?}", s.id, s.bytes, s.files.iter().take(3).map(|f| (&f.path, f.size, f.removed_in)).collect::<Vec<_>>())).collect::<Vec<_>>()
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     crate::live::on_every_engine!(live_images_are_read_from_save);

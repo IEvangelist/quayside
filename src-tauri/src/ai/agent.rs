@@ -123,6 +123,10 @@ impl Host for AgentHost {
         self.base.data_dir()
     }
 
+    fn layer_cache(&self) -> Option<std::path::PathBuf> {
+        self.base.layer_cache()
+    }
+
     fn start_job(&self, id: &str) -> EngineResult<CancellationToken> {
         self.base.start_job(id)
     }
@@ -422,6 +426,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "edit_app_file" => verb("Changing", "Changed", &path),
         "get_disk_usage" => pair("Measuring disk use".into(), "Measured disk use and what uses it".into()),
         "get_image_history" => verb("Reading", "Read", &format!("the layers of {image}")),
+        "image_efficiency" => pair(format!("Checking how efficiently {image} is built"), format!("Checked how efficiently {image} is built")),
         "remove_image" => verb("Removing", "Removed", &image),
         "remove_volume" => {
             let volume = arg("volume").unwrap_or_else(|| "the volume".into());

@@ -76,6 +76,10 @@ pub trait Host: Send + Sync + 'static {
     /// The active engine's backend, or why there isn't one.
     fn backend(&self) -> EngineResult<Backend>;
     fn data_dir(&self) -> PathBuf;
+    /// Where image layers are cached, when there's a place for them.
+    fn layer_cache(&self) -> Option<PathBuf> {
+        None
+    }
     fn start_job(&self, id: &str) -> EngineResult<CancellationToken>;
     fn finish_job(&self, id: &str);
     /// Whether a job (such as a build) is still running.
@@ -184,6 +188,11 @@ pub const SPECS: &[Spec] = &[
         "get_image_history",
         "Get Image Layers",
         "An image's size, platform, base image and user, and the layers it's built from, newest first, each with the instruction that made it and its size, so you can see where the size comes from.",
+    ),
+    reader(
+        "image_efficiency",
+        "Get Image Efficiency",
+        "How efficiently an image on the active engine is built, scored as Dive scores it: the efficiency score, the wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions tied to what's there (package caches left behind, build tools in the final image, build-context files that belong in .dockerignore), each naming its files and the layer and step that added them. Reads the image's layers the first time, which takes a while for a large image.",
     ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
@@ -295,7 +304,7 @@ fn schema(name: &str) -> Value {
         "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
         "get_build" => object(json!({ "id": build() }), &["id"]),
         "rebuild_image" => object(json!({ "build": build() }), &["build"]),
-        "get_image_history" | "remove_image" => object(json!({ "image": image() }), &["image"]),
+        "get_image_history" | "image_efficiency" | "remove_image" => object(json!({ "image": image() }), &["image"]),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
         "read_app_file" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
@@ -819,6 +828,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             Ok(render(json!({ "engine": backend.kind, "disk": Box::pin(backend.disk_overview()).await? })))
         }
         "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
+        "image_efficiency" => Box::pin(image_efficiency(ctx, parse(args)?)).await.map(render),
         "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
         "remove_volume" => Box::pin(remove_volume(ctx, spec, parse(args)?, consent)).await,
         "prune_build_cache" => {
@@ -1836,6 +1846,70 @@ async fn image_history(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
     Ok(value)
 }
 
+/// The most entries in each list image_efficiency returns.
+const EFFICIENCY_ITEMS: usize = 15;
+
+async fn image_efficiency(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
+    let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let backend = ctx.host.backend()?;
+    let found = find_image(&backend, &requested).await?;
+    let name = Some(tagged(&found)).filter(|t| !t.is_empty()).unwrap_or_else(|| found.id.clone());
+    let root = ctx.host.layer_cache().ok_or_else(|| Stop::Invalid("Quayside can't read image layers here.".into()))?;
+    (ctx.progress)(format!("Reading the layers of {name}")).await;
+    let (_, e) = crate::layers::local_efficiency(&backend, root, &found.id, &name, &CancellationToken::new()).await?;
+    // Layers count from 1, base first, as Quayside shows them.
+    let wasted: Vec<Value> = e
+        .wasted
+        .iter()
+        .take(EFFICIENCY_ITEMS)
+        .map(|w| {
+            let sightings: Vec<Value> = w.sightings.iter().map(|s| json!({ "layer": s.layer + 1, "size": s.size, "deleted": s.removed })).collect();
+            json!({ "path": w.path, "bytes": w.bytes, "sightings": sightings })
+        })
+        .collect();
+    let hidden: Vec<Value> = e
+        .hidden
+        .iter()
+        .take(EFFICIENCY_ITEMS)
+        .map(|h| json!({ "path": h.path, "bytes": h.bytes, "files": h.files, "fromLayers": h.layers.iter().map(|l| l + 1).collect::<Vec<_>>(), "deletedInLayer": h.removed_in + 1 }))
+        .collect();
+    let layers: Vec<Value> = e
+        .layers
+        .iter()
+        .take(MAX_LAYERS)
+        .map(|l| json!({ "layer": l.layer + 1, "step": truncate(l.instruction.clone(), 300), "bytes": l.bytes, "files": l.files, "wastedBytes": l.wasted }))
+        .collect();
+    let suggestions: Vec<Value> = e
+        .suggestions
+        .iter()
+        .map(|s| {
+            let files: Vec<Value> = s
+                .files
+                .iter()
+                .take(10)
+                .map(|f| json!({ "path": f.path, "bytes": f.size, "folder": f.folder, "addedInLayer": f.layer + 1, "deletedInLayer": f.removed_in.map(|l| l + 1) }))
+                .collect();
+            json!({ "kind": s.kind, "title": s.title, "detail": s.detail, "bytes": s.bytes, "files": files, "moreFiles": s.more as usize + s.files.len().saturating_sub(10), "dockerignore": s.ignore })
+        })
+        .collect();
+    Ok(json!({
+        "engine": backend.kind,
+        "image": name,
+        "score": (e.score * 10_000.0).round() / 10_000.0,
+        "wastedBytes": e.wasted_bytes,
+        "totalBytes": e.total_bytes,
+        "wastedFiles": e.wasted_files,
+        "hiddenBytes": e.hidden_bytes,
+        "note": "score and wastedBytes are Dive's: every copy of a path written in more than one layer, or written and then deleted, counts as wasted. hiddenBytes are files inside folders a later layer deleted, which Dive doesn't count but the image still carries.",
+        "wasted": wasted,
+        "hidden": hidden,
+        "largestFiles": e.largest_files.iter().take(EFFICIENCY_ITEMS).map(|f| json!({ "path": f.path, "bytes": f.size, "layer": f.layer + 1 })).collect::<Vec<_>>(),
+        "largestFolders": e.largest_folders.iter().take(EFFICIENCY_ITEMS).map(|f| json!({ "path": f.path, "bytes": f.size, "files": f.files })).collect::<Vec<_>>(),
+        "layers": layers,
+        "suggestions": suggestions,
+    }))
+}
+
 async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
@@ -1984,7 +2058,7 @@ mod tests {
             "deleting and overwriting always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
-        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history"] {
+        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency"] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
         for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {
