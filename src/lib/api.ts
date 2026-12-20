@@ -324,6 +324,20 @@ export const api = {
   },
   securityReport: (engine: EngineKind, image: string) => call<ScanReport | null>("security_report", { engine, image }),
   securityReports: (engine: EngineKind) => call<ScanReport[]>("security_reports", { engine }),
+  sbomTool: () => call<SbomTool | null>("sbom_tool"),
+  sbomInstall: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("sbom_install", { jobId, onOutput: channel });
+  },
+  sbomUninstall: () => call<void>("sbom_uninstall"),
+  imagePackages: (engine: EngineKind, imageId: string) => call<PackageReport | null>("image_packages", { engine, imageId }),
+  imagePackagesGenerate: (engine: EngineKind, image: string, imageId: string, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<PackageReport>("image_packages_generate", { engine, image, imageId, jobId, onOutput: channel });
+  },
+  sbomExport: (engine: EngineKind, imageId: string, format: SbomFormat, path: string) => call<void>("sbom_export", { engine, imageId, format, path }),
   aspireInfo: () => call<{ path: string | null; version: string | null }>("aspire_info"),
   aspirePublish: (apphost: string, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
@@ -556,6 +570,50 @@ export interface ScanReport {
   summary: SeveritySummary;
   /** Empty in fleet listings; full on a single image's report. */
   vulnerabilities: Vulnerability[];
+}
+
+/** Syft, which lists an image's packages and writes its SBOMs. */
+export interface SbomTool {
+  path: string;
+  version: string | null;
+  /** Downloaded by Quayside into its own data folder. */
+  managed: boolean;
+}
+
+export type SbomFormat = "syft" | "cyclonedx" | "spdx";
+
+/** The image's /etc/os-release, as Syft read it. */
+export interface OsRelease {
+  id: string;
+  name: string | null;
+  version: string | null;
+  prettyName: string | null;
+  codename: string | null;
+  homeUrl: string | null;
+}
+
+export interface ImagePackage {
+  name: string;
+  version: string;
+  /** Syft's package type: apk, deb, rpm, npm, python, dotnet, go-module, rust-crate, java-archive... */
+  type: string;
+  licenses: string[];
+  /** The file it was found in. */
+  path: string | null;
+  /** The layer holding that file, counting from 1 at the bottom. */
+  layer: number | null;
+  purl: string | null;
+}
+
+export interface PackageReport {
+  image: string;
+  imageId: string;
+  engine: EngineKind;
+  syftVersion: string | null;
+  generatedMs: number;
+  os: OsRelease | null;
+  layers: number;
+  packages: ImagePackage[];
 }
 
 /** What a registry says about a repository. */

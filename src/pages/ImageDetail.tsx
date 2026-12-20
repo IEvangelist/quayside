@@ -19,6 +19,7 @@ import {
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { ImageSecurity } from "../components/Security";
+import { ImagePackages } from "../components/Packages";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { EnvSection, LabelsSection } from "../components/ContainerSummary";
@@ -313,6 +314,9 @@ export function ImageDetailPage() {
             <Tab id="config" className="tab">
               Config
             </Tab>
+            <Tab id="packages" className="tab">
+              Packages
+            </Tab>
             <Tab id="containers" className="tab">
               Containers{usedBy.length ? ` (${usedBy.length})` : ""}
             </Tab>
@@ -337,6 +341,9 @@ export function ImageDetailPage() {
           ) : (
             <SkeletonRows rows={6} label="Loading configuration" />
           )}
+        </TabPanel>
+        <TabPanel id="packages" className="tab-panel">
+          <ImagePackages reference={reference} imageId={image.id} />
         </TabPanel>
         <TabPanel id="containers" className="tab-panel">
           <UsedByPanel containers={usedBy} />

@@ -88,7 +88,7 @@ async fn quayside_place(config_dir: &Path) -> Place {
     Place {
         engine: None,
         label: "Quayside".into(),
-        detail: "Build history, scanners, the AI runtime, downloads and the image layer cache".into(),
+        detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs".into(),
         path: Some(places::folder().unwrap_or_else(|| config_dir.to_path_buf()).display().to_string()),
         size_bytes: Some(size),
         support: Support::Available,

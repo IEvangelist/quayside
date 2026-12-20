@@ -6,6 +6,7 @@ import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
 import { ScannerCard, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
+import { SyftCard } from "../components/Packages";
 import { ActionMenu, Button, EmptyState, IconButton, SearchFilter } from "../components/ui";
 import { api, type Image, type ScanReport } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
@@ -116,6 +117,7 @@ export function SecurityPage() {
       </header>
 
       <ScannerCard />
+      <SyftCard />
 
       {scanned.length > 0 && (
         <section className="security-totals" aria-label="Across scanned images">

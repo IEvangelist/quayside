@@ -342,7 +342,7 @@ If the question has nothing to do with containers, apps, images, builds or Quays
 Answer in a few sentences, or a short list or table when comparing several things.";
 
 const DOCKERFILE: &str = "Make this image smaller and faster to rebuild without changing what it does. \
-Read the Dockerfile and .dockerignore with read_app_file (pass the build id, not an app) and see where the size comes from with get_image_history. \
+Read the Dockerfile and .dockerignore with read_app_file (pass the build id, not an app) and see where the size comes from with get_image_history; get_image_packages, when Quayside has listed the image's packages, shows what's installed (compilers, package managers and dev headers in a final image give away a missing multi-stage build). \
 Look for: a large base image (a slim or alpine variant of the same version, pinned to a tag), build tools and sources left in the final image (a multi-stage build that copies only what runs), \
 layers ordered so a code change busts the dependency cache (copy the dependency manifests and install before copying the rest), package caches left behind (apt lists, npm, pip; clean them in the same RUN), \
 RUN steps that could be one, a missing or thin .dockerignore (node_modules, .git, build output, local env files), and running as root. \
@@ -351,7 +351,7 @@ then rebuild_image with the build id, and report the image's size before and aft
 Don't move to a different major version of the base image or runtime; if a change carries risk (alpine's musl libc, say), say so and offer it separately.";
 
 const HARDEN: &str = "Make this app sturdier without changing what it does. Read its compose file with read_app_file and its services with get_app, then check each long-running service for: \
-a healthcheck whose command the image actually has, a restart policy (unless-stopped, or on-failure for jobs), depends_on with condition: service_healthy (or service_completed_successfully for init steps) where a service needs another ready, \
+a healthcheck whose command the image actually has (get_image_packages shows whether it has curl or wget, when Quayside has listed its packages), a restart policy (unless-stopped, or on-failure for jobs), depends_on with condition: service_healthy (or service_completed_successfully for init steps) where a service needs another ready, \
 memory and CPU limits (sized from get_container_stats when it's running), images pinned to a version tag instead of latest, secrets in plain environment values (suggest env_file or secrets, and never repeat a value), \
 bind mounts that only need reading marked :ro, and ports bound to 127.0.0.1 when only this PC needs them. \
 Lead with a short list of what you'd change and why, most important first, and skip what's already fine. Then make the changes with edit_app_file, a few related ones per edit, \

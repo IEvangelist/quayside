@@ -1,0 +1,45 @@
+{
+  "image": "shop-api:latest",
+  "imageId": "sha256:c96c11305a41cdebda62f4480db5a0603f737cb7eca27bd4646fd4d6496784b8",
+  "engine": "wslc",
+  "syftVersion": "1.58.0",
+  "generatedMs": 1797770000000,
+  "os": {
+    "id": "alpine",
+    "name": "Alpine Linux",
+    "version": "3.22.2",
+    "prettyName": "Alpine Linux v3.22",
+    "codename": null,
+    "homeUrl": "https://alpinelinux.org/"
+  },
+  "layers": 4,
+  "packages": [
+    {
+      "name": "musl",
+      "version": "1.2.5-r10",
+      "type": "apk",
+      "licenses": ["MIT"],
+      "path": "/lib/apk/db/installed",
+      "layer": 1,
+      "purl": "pkg:apk/alpine/musl@1.2.5-r10?arch=x86_64&distro=alpine-3.22.2"
+    },
+    {
+      "name": "express",
+      "version": "4.21.2",
+      "type": "npm",
+      "licenses": ["MIT"],
+      "path": "/app/node_modules/express/package.json",
+      "layer": 4,
+      "purl": "pkg:npm/express@4.21.2"
+    },
+    {
+      "name": "pg",
+      "version": "8.16.3",
+      "type": "npm",
+      "licenses": [],
+      "path": null,
+      "layer": null,
+      "purl": null
+    }
+  ]
+}

@@ -21,6 +21,7 @@ mod mounts;
 mod persist;
 mod places;
 mod preflight;
+mod sbom;
 mod pty;
 mod state;
 mod storage;
@@ -155,6 +156,12 @@ pub fn run() {
             commands::security_scan,
             commands::security_report,
             commands::security_reports,
+            commands::sbom_tool,
+            commands::sbom_install,
+            commands::sbom_uninstall,
+            commands::image_packages,
+            commands::image_packages_generate,
+            commands::sbom_export,
             commands::apps_list,
             commands::app_open,
             commands::app_load,

@@ -54,6 +54,7 @@ Tools that only read answer at once, on whichever engine is active:
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden |
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
+| `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
 
 ## Changes ask you first
 

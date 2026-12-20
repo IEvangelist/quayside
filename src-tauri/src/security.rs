@@ -1,10 +1,11 @@
 //! Image vulnerability scanning with Trivy or Grype. Images are exported with the engine's own
-//! `save`, so scanning works the same on every engine, including WSL Containers. Reports are kept
+//! `save`, so scanning works the same on every engine, including WSL Containers; when Syft has
+//! already made an SBOM of the image (`sbom.rs`), a Grype scan reads that instead. Reports are kept
 //! per image so the fleet view can show what's known without rescanning.
 //!
-//! Quayside can also fetch Trivy for you: it downloads the official release into its own data folder
-//! (nothing system-wide), verifies the SHA-256 from the release's checksum file, and uses it from
-//! there.
+//! Quayside can also fetch Trivy, Grype and Syft for you: it downloads the official release into
+//! its own data folder (nothing system-wide), verifies the SHA-256 from the release's checksum
+//! file, and uses it from there.
 
 use std::{
     fs,
@@ -281,18 +282,25 @@ pub fn parse_version(output: &str) -> Option<String> {
         .map(|v| v.trim_start_matches('v').to_string())
 }
 
+/// A tool Quayside can run (`trivy`, `grype`, `syft`): its own copy first, then one on PATH or
+/// from WinGet. The flag says whether it's Quayside's copy.
+pub(crate) async fn locate(data_dir: &Path, exe: &str) -> Option<(PathBuf, bool, Option<String>)> {
+    let managed = tools_dir(data_dir).join(exe_name(exe));
+    let winget = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft").join("WinGet").join("Links").join(exe_name(exe)));
+    let fallbacks: Vec<String> = winget.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let fallback_refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+    let (path, is_managed) = if managed.is_file() { (Some(managed), true) } else { (find_executable(exe, &fallback_refs), false) };
+    let path = path?;
+    let version = crate::engine::cli::run(&path, &["--version".to_string()], Duration::from_secs(20)).await.ok().and_then(|o| parse_version(&o));
+    Some((path, is_managed, version))
+}
+
 /// Installed scanners, Quayside's own copy first.
 pub async fn detect(data_dir: &Path) -> Vec<Scanner> {
     let mut found = Vec::new();
     for kind in [ScannerKind::Trivy, ScannerKind::Grype] {
-        let managed = tools_dir(data_dir).join(exe_name(kind.exe()));
-        let winget = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft").join("WinGet").join("Links").join(exe_name(kind.exe())));
-        let fallbacks: Vec<String> = winget.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-        let fallback_refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
-        let (path, is_managed) = if managed.is_file() { (Some(managed), true) } else { (find_executable(kind.exe(), &fallback_refs), false) };
-        let Some(path) = path else { continue };
-        let version = crate::engine::cli::run(&path, &["--version".to_string()], Duration::from_secs(20)).await.ok().and_then(|o| parse_version(&o));
-        found.push(Scanner { kind, path: path.to_string_lossy().into_owned(), version, managed: is_managed });
+        let Some((path, managed, version)) = locate(data_dir, kind.exe()).await else { continue };
+        found.push(Scanner { kind, path: path.to_string_lossy().into_owned(), version, managed });
     }
     found
 }
@@ -325,12 +333,23 @@ fn http() -> EngineResult<reqwest::Client> {
         .map_err(|e| EngineError::Io(e.to_string()))
 }
 
-/// Where each scanner's Windows build comes from, so one verified installer serves both.
-struct ReleaseSpec {
-    name: &'static str,
-    repo: &'static str,
-    zip: fn(&str) -> String,
-    checksums: fn(&str) -> String,
+/// Where a tool's Windows build comes from, so one verified installer serves the scanners and Syft.
+pub(crate) struct ReleaseSpec {
+    pub name: &'static str,
+    pub repo: &'static str,
+    /// The executable's name without `.exe`.
+    pub exe: &'static str,
+    pub zip: fn(&str) -> String,
+    pub checksums: fn(&str) -> String,
+    /// A fixed release and the SHA-256 of its Windows archive, copied from that release's checksum
+    /// file; without one, the latest release is checked against the checksum file it publishes.
+    pub pinned: Option<Pinned>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Pinned {
+    pub version: &'static str,
+    pub sha256: &'static str,
 }
 
 fn release_spec(kind: ScannerKind) -> ReleaseSpec {
@@ -338,14 +357,18 @@ fn release_spec(kind: ScannerKind) -> ReleaseSpec {
         ScannerKind::Trivy => ReleaseSpec {
             name: "Trivy",
             repo: "aquasecurity/trivy",
+            exe: "trivy",
             zip: |v| format!("trivy_{v}_windows-64bit.zip"),
             checksums: |v| format!("trivy_{v}_checksums.txt"),
+            pinned: None,
         },
         ScannerKind::Grype => ReleaseSpec {
             name: "Grype",
             repo: "anchore/grype",
+            exe: "grype",
             zip: |v| format!("grype_{v}_windows_amd64.zip"),
             checksums: |v| format!("grype_{v}_checksums.txt"),
+            pinned: None,
         },
     }
 }
@@ -361,32 +384,48 @@ pub fn expected_sha256(checksums: &str, file: &str) -> Option<String> {
 
 /// Downloads a scanner's latest release into Quayside's tools folder, verified against its checksum.
 pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
-    let spec = release_spec(kind);
+    install_release(data_dir, &release_spec(kind), token, log).await
+}
+
+/// The download URL for a pinned release's archive.
+pub(crate) fn pinned_url(spec: &ReleaseSpec, pin: &Pinned) -> String {
+    format!("https://github.com/{}/releases/download/v{}/{}", spec.repo, pin.version, (spec.zip)(pin.version))
+}
+
+/// Downloads a tool into Quayside's tools folder: the pinned release when the spec has one, else the
+/// latest. Either way the archive must match its published SHA-256 before anything is unpacked.
+pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     let name = spec.name;
     if !cfg!(windows) {
-        return Err(EngineError::Unsupported(format!("Install {name} with your package manager, like `brew install {}`, then check again.", kind.exe())));
+        return Err(EngineError::Unsupported(format!("Install {name} with your package manager, like `brew install {}`, then check again.", spec.exe)));
     }
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     let client = http()?;
-    log(format!("Finding the latest {name} release…"));
-    let response = client
-        .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(|e| net(&e))?;
-    let release: Release = json_capped(response, MAX_RELEASE_JSON).await.map_err(|e| net(&e))?;
-    let version = release.tag_name.trim_start_matches('v').to_string();
-    let zip_name = (spec.zip)(&version);
-    let sums_name = (spec.checksums)(&version);
-    let url = |file: &str| release.assets.iter().find(|a| a.name == file).map(|a| a.browser_download_url.clone());
-    let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
-        return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
+    let (version, zip_url, expected) = match spec.pinned {
+        Some(pin) => (pin.version.to_string(), pinned_url(spec, &pin), pin.sha256.to_ascii_lowercase()),
+        None => {
+            log(format!("Finding the latest {name} release…"));
+            let response = client
+                .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|e| net(&e))?;
+            let release: Release = json_capped(response, MAX_RELEASE_JSON).await.map_err(|e| net(&e))?;
+            let version = release.tag_name.trim_start_matches('v').to_string();
+            let zip_name = (spec.zip)(&version);
+            let sums_name = (spec.checksums)(&version);
+            let url = |file: &str| release.assets.iter().find(|a| a.name == file).map(|a| a.browser_download_url.clone());
+            let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
+                return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
+            };
+            let response = client.get(sums_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+            let sums = text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
+            let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
+            (version, zip_url, expected)
+        }
     };
-    let response = client.get(sums_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
-    let sums = text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
-    let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
 
     log(format!("Downloading {name} {version}…"));
     let response = client.get(zip_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
@@ -411,7 +450,7 @@ pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationTok
     }
     log("Checksum verified".into());
 
-    let exe = exe_name(kind.exe());
+    let exe = exe_name(spec.exe);
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
     let entry = archive.by_name(&exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
     let too_large = || EngineError::Command { message: format!("{exe} in the {name} download is larger than Quayside allows."), detail: None };
@@ -442,7 +481,12 @@ pub async fn install(data_dir: &Path, kind: ScannerKind, token: &CancellationTok
 
 /// Removes Quayside's own copy of a scanner (never one installed another way).
 pub fn uninstall(data_dir: &Path, kind: ScannerKind) -> EngineResult<()> {
-    let path = tools_dir(data_dir).join(exe_name(kind.exe()));
+    remove_tool(data_dir, kind.exe())
+}
+
+/// Removes Quayside's own copy of a tool (never one installed another way).
+pub(crate) fn remove_tool(data_dir: &Path, exe: &str) -> EngineResult<()> {
+    let path = tools_dir(data_dir).join(exe_name(exe));
     if path.is_file() {
         fs::remove_file(path).map_err(|e| EngineError::Io(e.to_string()))?;
     }
@@ -486,6 +530,43 @@ pub fn reports(data_dir: &Path, engine: EngineKind) -> Vec<ScanReport> {
         .collect()
 }
 
+/// What a scanner reads: the image exported with the engine's `save`, or an SBOM Syft already made
+/// of it, which skips exporting the image again (see `sbom::scan_input` for when that's used).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanInput<'a> {
+    Archive(&'a Path),
+    Sbom(&'a Path),
+}
+
+/// The scanner's command line for `input`, writing its JSON report to `out`.
+pub fn scan_args(kind: ScannerKind, input: ScanInput, out: &Path, trivy_cache: Option<&Path>) -> Vec<String> {
+    let out = out.to_string_lossy().into_owned();
+    let mut args: Vec<String> = match (kind, input) {
+        // The first run downloads Trivy's vulnerability database into its cache.
+        (ScannerKind::Trivy, ScanInput::Archive(tar)) => vec!["image".into(), "--input".into(), tar.to_string_lossy().into_owned()],
+        (ScannerKind::Trivy, ScanInput::Sbom(sbom)) => vec!["sbom".into(), sbom.to_string_lossy().into_owned()],
+        (ScannerKind::Grype, ScanInput::Archive(tar)) => vec![format!("docker-archive:{}", tar.to_string_lossy())],
+        (ScannerKind::Grype, ScanInput::Sbom(sbom)) => vec![format!("sbom:{}", sbom.to_string_lossy())],
+    };
+    match kind {
+        ScannerKind::Trivy => {
+            args.extend(["--scanners".into(), "vuln".into(), "--format".into(), "json".into(), "--output".into(), out, "--quiet".into()]);
+            if let Some(cache) = trivy_cache {
+                args.extend(["--cache-dir".into(), cache.to_string_lossy().into_owned()]);
+            }
+        }
+        ScannerKind::Grype => args.extend(["-o".into(), "json".into(), "--file".into(), out, "-q".into()]),
+    }
+    args
+}
+
+/// Exports `image` with the engine's own `save`, the way every engine can, to `tar`.
+pub(crate) async fn export_image(backend: &Backend, image: &str, tar: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    log(format!("Exporting {image}…"));
+    let save = backend.args_file_op(&ImageFileOp::Save { references: vec![image.to_string()], path: tar.to_string_lossy().into_owned() })?;
+    stream_lines(&backend.exe, &save, token.clone(), |_| {}).await
+}
+
 pub async fn scan(
     backend: &Backend,
     data_dir: &Path,
@@ -498,33 +579,24 @@ pub async fn scan(
     let work = std::env::temp_dir().join(format!("quayside-scan-{}", now_ms()));
     fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
     let tar = work.join("image.tar");
+    let sbom = image_id.as_deref().and_then(|id| crate::sbom::scan_input(data_dir, backend.kind, id, scanner.kind));
     let result = async {
-        log(format!("Exporting {image}…"));
-        let save = backend.args_file_op(&ImageFileOp::Save { references: vec![image.to_string()], path: tar.to_string_lossy().into_owned() })?;
-        stream_lines(&backend.exe, &save, token.clone(), |_| {}).await?;
+        let input = match &sbom {
+            Some(path) => {
+                log(format!("Using the SBOM saved for {image}…"));
+                ScanInput::Sbom(path)
+            }
+            None => {
+                export_image(backend, image, &tar, token, log).await?;
+                ScanInput::Archive(&tar)
+            }
+        };
 
         log(format!("Scanning with {}…", if scanner.kind == ScannerKind::Trivy { "Trivy" } else { "Grype" }));
         let out = work.join("report.json");
-        let mut args: Vec<String> = match scanner.kind {
-            // The first run downloads Trivy's vulnerability database into its cache.
-            ScannerKind::Trivy => vec![
-                "image".into(),
-                "--input".into(),
-                tar.to_string_lossy().into_owned(),
-                "--scanners".into(),
-                "vuln".into(),
-                "--format".into(),
-                "json".into(),
-                "--output".into(),
-                out.to_string_lossy().into_owned(),
-                "--quiet".into(),
-            ],
-            ScannerKind::Grype => vec![format!("docker-archive:{}", tar.to_string_lossy()), "-o".into(), "json".into(), "--file".into(), out.to_string_lossy().into_owned(), "-q".into()],
-        };
         // With a data folder chosen, Trivy's vulnerability database lives there too.
-        if scanner.kind == ScannerKind::Trivy && let Some(folder) = crate::places::folder() {
-            args.extend(["--cache-dir".into(), folder.join("tools").join("trivy-cache").to_string_lossy().into_owned()]);
-        }
+        let trivy_cache = crate::places::folder().map(|folder| folder.join("tools").join("trivy-cache"));
+        let args = scan_args(scanner.kind, input, &out, trivy_cache.as_deref());
         let mut last_error = String::new();
         stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
             if let Signal::Line { text, .. } = signal {
@@ -624,9 +696,30 @@ mod tests {
 
 
     #[test]
+    fn scans_read_a_saved_sbom_instead_of_the_image() {
+        let (tar, sbom, out) = (Path::new("w/image.tar"), Path::new("s/wslc-abc.syft.json"), Path::new("w/report.json"));
+        assert_eq!(scan_args(ScannerKind::Grype, ScanInput::Archive(tar), out, None), ["docker-archive:w/image.tar", "-o", "json", "--file", "w/report.json", "-q"]);
+        assert_eq!(scan_args(ScannerKind::Grype, ScanInput::Sbom(sbom), out, None), ["sbom:s/wslc-abc.syft.json", "-o", "json", "--file", "w/report.json", "-q"]);
+        let tail = ["--scanners", "vuln", "--format", "json", "--output", "w/report.json", "--quiet"];
+        assert_eq!(scan_args(ScannerKind::Trivy, ScanInput::Archive(tar), out, None), [&["image", "--input", "w/image.tar"][..], &tail].concat());
+        let cdx = Path::new("s/wslc-abc.cdx.json");
+        assert_eq!(scan_args(ScannerKind::Trivy, ScanInput::Sbom(cdx), out, Some(Path::new("D/trivy-cache"))), [&["sbom", "s/wslc-abc.cdx.json"][..], &tail, &["--cache-dir", "D/trivy-cache"]].concat());
+    }
+
+    #[test]
+    fn pinned_releases_download_from_their_tag() {
+        let syft = &crate::sbom::SYFT;
+        let pin = syft.pinned.unwrap();
+        assert_eq!(pinned_url(syft, &pin), format!("https://github.com/anchore/syft/releases/download/v{0}/syft_{0}_windows_amd64.zip", crate::sbom::SYFT_VERSION));
+        assert!(pin.sha256.len() == 64 && pin.sha256.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(release_spec(ScannerKind::Trivy).pinned.is_none(), "scanners follow their latest release");
+    }
+
+    #[test]
     fn versions_and_checksums() {
         assert_eq!(parse_version("Version: 0.77.0\nVulnerability DB:\n").as_deref(), Some("0.77.0"));
         assert_eq!(parse_version("Application: grype\nVersion:    0.124.0\n").as_deref(), Some("0.124.0"));
+        assert_eq!(parse_version("syft 1.58.0\n").as_deref(), Some("1.58.0"));
         let sums = format!("{}  trivy_0.77.0_windows-64bit.zip\n{}  other.zip\n", "a".repeat(64), "b".repeat(64));
         assert_eq!(expected_sha256(&sums, "trivy_0.77.0_windows-64bit.zip"), Some("a".repeat(64)));
         assert_eq!(expected_sha256(&sums, "missing.zip"), None);

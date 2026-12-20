@@ -8157,6 +8157,117 @@ button.step-row[data-focus-visible] {
   margin: var(--s3) 0;
 }
 
+/* Packages: the OS release up top, then one virtualized list grouped by package type. */
+.packages-panel {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.packages-os {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+}
+
+.pkg-list {
+  --pkg-cols: minmax(10rem, 2fr) minmax(6rem, 1fr) minmax(6rem, 1fr) minmax(10rem, 2.4fr);
+  position: relative;
+  max-block-size: min(40rem, 70vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  outline: none;
+  --scroll-bg: var(--surface-2);
+}
+
+.pkg-list:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.pkg-canvas {
+  position: relative;
+  inline-size: 100%;
+}
+
+.pkg-row,
+.pkg-group {
+  display: grid;
+  grid-template-columns: var(--pkg-cols);
+  align-items: center;
+  gap: var(--s3);
+  padding-inline: var(--s3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.pkg-canvas > .pkg-row,
+.pkg-canvas > .pkg-group {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+}
+
+.pkg-canvas > .pkg-row + .pkg-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.pkg-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  block-size: 2rem;
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.pkg-group {
+  display: flex;
+  align-items: flex-end;
+  padding-block-end: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.pkg-group strong {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.pkg-row > [role="cell"],
+.pkg-row > [role="columnheader"] {
+  min-width: 0;
+}
+
+.pkg-found {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.pkg-layer {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+@container page (max-width: 44rem) {
+  .pkg-list {
+    --pkg-cols: minmax(8rem, 2fr) minmax(5rem, 1fr) minmax(8rem, 1.6fr);
+  }
+
+  .pkg-row > :nth-child(3) {
+    display: none;
+  }
+}
+
 /* ───────────── Appearance ───────────── */
 
 .palette-grid {

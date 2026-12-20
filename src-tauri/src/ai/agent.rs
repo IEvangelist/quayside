@@ -422,6 +422,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "edit_app_file" => verb("Changing", "Changed", &path),
         "get_disk_usage" => pair("Measuring disk use".into(), "Measured disk use and what uses it".into()),
         "get_image_history" => verb("Reading", "Read", &format!("the layers of {image}")),
+        "get_image_packages" => verb("Reading", "Read", &format!("the packages in {image}")),
         "remove_image" => verb("Removing", "Removed", &image),
         "remove_volume" => {
             let volume = arg("volume").unwrap_or_else(|| "the volume".into());

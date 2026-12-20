@@ -190,6 +190,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files, only in its folder and build contexts (resolved after symlinks), or a recorded build's folder and Dockerfile (`build`). A build folder that's a drive root or the home folder (or above it) opens nothing up; a named Dockerfile outside those folders isn't offered (a build's may be, only when it's named like a Dockerfile), and one named like `.env` stays masked and read-only. `.env` values and compose environment values are always hidden | No |
 | `get_disk_usage` | Disk use by kind with what's reclaimable, the largest images and the containers made from each, stopped containers, and volumes with what mounts them | No |
 | `get_image_history` | An image's size, platform, base image, user and layers with the instruction and size of each | No |
+| `get_image_packages` | An image's OS release, package counts by type, and its packages (name, version, type, licenses, file and layer), filtered by type or name, from the list Syft made on its Packages tab; it never runs Syft | No |
 | `start_container`, `stop_container`, `restart_container` | As the buttons do | Yes |
 | `pull_image` | Pulls an image, with layer progress in Activity | Yes |
 | `start_app`, `apply_app_changes`, `stop_app`, `restart_app` | App lifecycle; start and apply run preflight first and list any problems in the prompt | Yes |
