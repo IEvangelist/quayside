@@ -1,4 +1,4 @@
-import type { EngineKind, ImagePackage, OsRelease, PackageReport, SbomTool } from "../../src/lib/api";
+import type { EngineKind, ImagePackage, OsRelease, PackageChange, PackageComparison, PackageReport, SbomTool } from "../../src/lib/api";
 import { findImage, images } from "./images";
 import { msAgo } from "./util";
 
@@ -147,6 +147,14 @@ export function packageReport(engine: EngineKind, imageId: string): PackageRepor
   if (!image) return null;
   if (image.reference === "shop-api:latest") return shopApi(engine, image.id);
   if (!listed.has(image.id)) return null;
+  // The build before the latest: a few dependencies older, one since replaced.
+  if (image.def.seed === "shop-api-prev") {
+    const now = shopApi(engine, image.id);
+    const older: Record<string, string> = { "body-parser": "2.1.0", cookie: "0.7.2", cors: "2.8.4" };
+    const packages = now.packages.filter((p) => p.name !== "accepts").map((p) => (p.type === "npm" && older[p.name] ? { ...p, version: older[p.name], purl: `pkg:npm/${p.name}@${older[p.name]}` } : p));
+    packages.push(pkg("npm", ["negotiator", "0.6.3", "MIT"], "/app/node_modules/negotiator/package.json", null, "pkg:npm/negotiator@0.6.3"));
+    return { ...now, image: image.id, generatedMs: msAgo(0), packages };
+  }
   const debian = !(image.reference ?? "").includes("alpine") && /python|shop-worker|ubuntu/.test(image.reference ?? "");
   const base = debian ? DEBIAN_BASE : ALPINE_BASE;
   const db = debian ? DPKG_DB : ALPINE_DB;
@@ -158,4 +166,32 @@ export function listPackages(engine: EngineKind, imageId: string): PackageReport
   const image = findImage(imageId);
   if (image) listed.add(image.id);
   return packageReport(engine, imageId);
+}
+
+/** The same pairing as layers/compare.rs: by type and name, differing when the set of versions does. */
+export function comparePackages(engine: EngineKind, a: string | null, b: string | null): PackageComparison {
+  const [ra, rb] = [a, b].map((id) => (id ? packageReport(engine, id) : null));
+  const info = (r: PackageReport | null) => (r ? { packages: r.packages.length, generatedMs: r.generatedMs } : null);
+  if (!ra || !rb) return { lists: [info(ra), info(rb)], diff: null };
+  const versions = (r: PackageReport) => {
+    const map = new Map<string, Set<string>>();
+    for (const p of r.packages) {
+      const key = `${p.type}\u0000${p.name}`;
+      map.set(key, (map.get(key) ?? new Set()).add(p.version));
+    }
+    return map;
+  };
+  const [va, vb] = [versions(ra), versions(rb)];
+  const joined = (v: Set<string> | undefined) => (v ? [...v].sort().join(", ") : null);
+  const changes: PackageChange[] = [];
+  let unchanged = 0;
+  for (const key of [...new Set([...va.keys(), ...vb.keys()])].sort()) {
+    const [x, y] = [joined(va.get(key)), joined(vb.get(key))];
+    if (x === y) unchanged++;
+    else {
+      const [type, name] = key.split("\u0000");
+      changes.push({ type, name, a: x, b: y });
+    }
+  }
+  return { lists: [info(ra), info(rb)], diff: { changes, unchanged } };
 }

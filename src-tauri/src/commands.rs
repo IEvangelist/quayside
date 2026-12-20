@@ -684,6 +684,38 @@ pub fn image_packages(state: State<'_, AppState>, engine: EngineKind, image_id: 
     crate::sbom::report(&state.data_dir(), engine, &image_id)
 }
 
+/// A saved package list, as the Compare page sums it up.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageListInfo {
+    pub packages: usize,
+    pub generated_ms: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageComparison {
+    /// Each image's saved list, or `None` where packages haven't been listed (or it isn't local).
+    pub lists: [Option<PackageListInfo>; 2],
+    /// The differences, once both lists exist.
+    pub diff: Option<crate::layers::PackageDiff>,
+}
+
+/// Compares two local images' saved package lists, paired by type and name. A side without a
+/// local image ID, or without a saved list, has none.
+#[tauri::command]
+pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>) -> EngineResult<PackageComparison> {
+    let data_dir = state.data_dir();
+    tauri::async_runtime::spawn_blocking(move || {
+        let [ra, rb] = [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id)));
+        let info = |r: &Option<crate::sbom::PackageReport>| r.as_ref().map(|r| PackageListInfo { packages: r.packages.len(), generated_ms: r.generated_ms });
+        let diff = ra.as_ref().zip(rb.as_ref()).map(|(x, y)| crate::layers::diff_packages(&x.packages, &y.packages));
+        PackageComparison { lists: [info(&ra), info(&rb)], diff }
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))
+}
+
 /// Lists an image's packages with Syft and saves them with its SBOMs.
 #[tauri::command]
 pub async fn image_packages_generate(state: State<'_, AppState>, engine: EngineKind, image: String, image_id: String, job_id: String, on_output: Channel<String>) -> EngineResult<crate::sbom::PackageReport> {

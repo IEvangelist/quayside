@@ -211,7 +211,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "compare_images",
         "Compare Images",
-        "Compares two images on the active engine, such as two builds of the same Dockerfile or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, exposed ports and volumes that differ; which layers they share and which changed, were added or removed, with the step that made each; and the files added, removed and changed between their filesystems, largest first and by folder. Reads each image's layers the first time, which takes a while for a large image.",
+        "Compares two images on the active engine, such as two builds of the same Dockerfile or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, exposed ports and volumes that differ; packages added, removed or at another version, when both images' packages were listed in Quayside; which layers they share and which changed, were added or removed, with the step that made each; and the files added, removed and changed between their filesystems, largest first and by folder. Reads each image's layers the first time, which takes a while for a large image.",
     ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
@@ -2043,7 +2043,36 @@ async fn compare_images(ctx: &Ctx, a: CompareArgs) -> Result<Value, Stop> {
     let root = ctx.host.layer_cache().ok_or_else(|| Stop::Invalid("Quayside can't read image layers here.".into()))?;
     (ctx.progress)(format!("Reading the layers of {name_a} and {name_b}")).await;
     let (semantic, layers, rows, totals) = crate::layers::local_compare(&backend, root, (&id_a, &name_a), (&id_b, &name_b), &CancellationToken::new()).await?;
-    Ok(comparison_report(backend.kind, (&name_a, &name_b), &semantic, &layers, &rows, &totals))
+    let mut value = comparison_report(backend.kind, (&name_a, &name_b), &semantic, &layers, &rows, &totals);
+    let lists = [&id_a, &id_b].map(|id| crate::sbom::report(&ctx.host.data_dir(), backend.kind, id));
+    value["packages"] = package_report(&lists, (&name_a, &name_b));
+    Ok(value)
+}
+
+/// Package differences, when both images' packages were listed (Quayside never runs Syft for an agent).
+fn package_report(lists: &[Option<crate::sbom::PackageReport>; 2], names: (&str, &str)) -> Value {
+    let [Some(a), Some(b)] = lists else {
+        let missing: Vec<&str> = [names.0, names.1].into_iter().zip(lists).filter(|(_, l)| l.is_none()).map(|(n, _)| n).collect();
+        return json!({ "listed": false, "note": format!("Packages haven't been listed for {}. The user can list them on the image's Packages tab in Quayside, which runs Syft.", missing.join(" and ")) });
+    };
+    let diff = crate::layers::diff_packages(&a.packages, &b.packages);
+    let pick = |test: fn(&crate::layers::PackageChange) -> bool| diff.changes.iter().filter(|c| test(c)).collect::<Vec<_>>();
+    let (added, removed, changed) = (pick(|c| c.a.is_none()), pick(|c| c.b.is_none()), pick(|c| c.a.is_some() && c.b.is_some()));
+    let list = |items: &[&crate::layers::PackageChange]| -> Vec<Value> {
+        items.iter().take(COMPARE_ITEMS * 2).map(|c| json!({ "type": c.kind, "name": c.name, "image": c.a, "other": c.b })).collect()
+    };
+    json!({
+        "listed": true,
+        "imagePackages": a.packages.len(),
+        "otherPackages": b.packages.len(),
+        "unchanged": diff.unchanged,
+        "added": added.len(),
+        "removed": removed.len(),
+        "changed": changed.len(),
+        "addedList": list(&added),
+        "removedList": list(&removed),
+        "changedList": list(&changed),
+    })
 }
 
 /// What compare_images tells an agent: only what differs, with layers and folders counted from 1
@@ -2272,6 +2301,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn compared_packages_need_both_lists() {
+        let p = |name: &str, version: &str| crate::sbom::Package { name: name.into(), version: version.into(), kind: "apk".into(), licenses: Vec::new(), path: None, layer: None, purl: None };
+        let report = |packages| crate::sbom::PackageReport {
+            image: "app".into(),
+            image_id: "sha256:1".into(),
+            engine: crate::engine::model::EngineKind::Wslc,
+            syft_version: None,
+            generated_ms: 0,
+            os: None,
+            layers: 1,
+            packages,
+        };
+        let missing = package_report(&[Some(report(vec![p("musl", "1")])), None], ("app:1", "app:2"));
+        assert_eq!(missing["listed"], json!(false));
+        assert!(missing["note"].as_str().unwrap().contains("app:2") && !missing["note"].as_str().unwrap().contains("app:1"));
+        let both = package_report(&[Some(report(vec![p("musl", "1"), p("zlib", "1")])), Some(report(vec![p("musl", "2"), p("curl", "8")]))], ("a", "b"));
+        assert_eq!((both["added"].clone(), both["removed"].clone(), both["changed"].clone(), both["unchanged"].clone()), (json!(1), json!(1), json!(1), json!(0)));
+        assert_eq!(both["changedList"][0], json!({ "type": "apk", "name": "musl", "image": "1", "other": "2" }));
+    }
     #[test]
     fn every_tool_has_a_strict_schema_and_honest_hints() {
         let tools = catalog();

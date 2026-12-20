@@ -195,6 +195,53 @@ pub fn semantic(a: About, b: About) -> Semantic {
     }
 }
 
+// ───────────── Packages ─────────────
+
+/// A package whose versions differ between the images, paired by type and name. A side lists
+/// every version it has (an image can carry one package at several versions), or is `None`
+/// when that image doesn't have the package at all.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PackageChange {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub name: String,
+    pub a: Option<String>,
+    pub b: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageDiff {
+    /// By type, then name.
+    pub changes: Vec<PackageChange>,
+    /// Packages with the same versions in both.
+    pub unchanged: u32,
+}
+
+/// Pairs two package lists by type and name; a package differs when its set of versions does.
+pub fn diff_packages(a: &[crate::sbom::Package], b: &[crate::sbom::Package]) -> PackageDiff {
+    fn versions(list: &[crate::sbom::Package]) -> BTreeMap<(&str, &str), BTreeSet<&str>> {
+        let mut map: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+        for p in list {
+            map.entry((p.kind.as_str(), p.name.as_str())).or_default().insert(p.version.as_str());
+        }
+        map
+    }
+    let (va, vb) = (versions(a), versions(b));
+    let keys: BTreeSet<&(&str, &str)> = va.keys().chain(vb.keys()).collect();
+    let joined = |v: Option<&BTreeSet<&str>>| v.map(|v| v.iter().copied().collect::<Vec<_>>().join(", "));
+    let mut diff = PackageDiff::default();
+    for key in keys {
+        let (x, y) = (va.get(key), vb.get(key));
+        if x == y {
+            diff.unchanged += 1;
+            continue;
+        }
+        diff.changes.push(PackageChange { kind: key.0.to_string(), name: key.1.to_string(), a: joined(x), b: joined(y) });
+    }
+    diff
+}
+
 // ───────────── Layers ─────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -646,6 +693,36 @@ mod tests {
         assert_eq!((os.id.as_str(), os.version.as_str(), os.label()), ("alpine", "3.22.2", "Alpine Linux v3.22".to_string()));
         assert_eq!(OsRelease::parse("ID=debian\nVERSION_ID='12'\n").unwrap().label(), "debian 12");
         assert!(OsRelease::parse("# nothing").is_none());
+    }
+
+    #[test]
+    fn packages_pair_by_type_and_name_and_differ_by_their_versions() {
+        let p = |kind: &str, name: &str, version: &str| crate::sbom::Package {
+            name: name.into(),
+            version: version.into(),
+            kind: kind.into(),
+            licenses: Vec::new(),
+            path: None,
+            layer: None,
+            purl: None,
+        };
+        let a = [p("apk", "musl", "1.2.5-r10"), p("apk", "zlib", "1.3.1-r2"), p("npm", "ms", "2.1.3"), p("npm", "ms", "2.0.0"), p("npm", "debug", "4.3.7"), p("apk", "busybox", "1.37.0-r18")];
+        let b = [p("apk", "musl", "1.2.5-r10"), p("apk", "zlib", "1.3.1-r3"), p("npm", "ms", "2.1.3"), p("deb", "zlib", "1:1.2.13"), p("npm", "debug", "4.3.7"), p("npm", "debug", "4.3.7"), p("npm", "express", "5.1.0")];
+        let diff = diff_packages(&a, &b);
+        let shown: Vec<String> = diff.changes.iter().map(|c| format!("{} {}: {:?} -> {:?}", c.kind, c.name, c.a, c.b)).collect();
+        assert_eq!(
+            shown,
+            [
+                "apk busybox: Some(\"1.37.0-r18\") -> None",
+                "apk zlib: Some(\"1.3.1-r2\") -> Some(\"1.3.1-r3\")",
+                "deb zlib: None -> Some(\"1:1.2.13\")",
+                "npm express: None -> Some(\"5.1.0\")",
+                "npm ms: Some(\"2.0.0, 2.1.3\") -> Some(\"2.1.3\")",
+            ]
+        );
+        // The same version found twice is still the same package.
+        assert_eq!(diff.unchanged, 2, "musl and debug");
+        assert_eq!(diff_packages(&a, &a).changes, []);
     }
 
     #[test]

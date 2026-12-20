@@ -55,7 +55,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
-import { listPackages, packageReport, sbomTool } from "./packages";
+import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
 import {
@@ -804,6 +804,7 @@ export const handlers: Record<string, Handler> = {
   },
   sbom_uninstall: noop,
   image_packages: (a) => packageReport(a.engine, a.imageId),
+  image_packages_compare: (a) => comparePackages(a.engine, a.a ?? null, a.b ?? null),
   image_packages_generate: (a) => {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 400, lines(send, [`Exporting ${a.image}…`, "Listing packages with Syft…"]), () => listPackages(a.engine, a.imageId));

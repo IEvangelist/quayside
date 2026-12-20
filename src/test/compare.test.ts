@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CompareRow } from "../lib/api";
-import { compareHref, describeWhat, listItems, parseCompareRef, sizeChange, WHAT } from "../lib/compare";
+import type { CompareRow, PackageChange } from "../lib/api";
+import { compareHref, describeWhat, listItems, packageGroups, parseCompareRef, sizeChange, WHAT } from "../lib/compare";
 
 const row = (path: string, change: number, what = 0): CompareRow => [path, change, 0, 1, 2, 0o644, 0o644, 0, 0, what, "", ""];
 
@@ -24,8 +24,17 @@ describe("comparing images", () => {
     expect(listItems(rows, "removed", "app")).toEqual([]);
   });
 
-  it("says what changed in plain words", () => {
-    expect(describeWhat(WHAT.content | WHAT.size)).toBe("content");
+  it("groups package differences by type, OS packages first, and filters them", () => {
+    const pkg = (type: string, name: string, a: string | null, b: string | null): PackageChange => ({ type, name, a, b });
+    const changes = [pkg("npm", "zod", null, "3.24.1"), pkg("npm", "Express", "4.21.1", "4.21.2"), pkg("binary", "node", "22.20.0", "22.21.1"), pkg("apk", "musl", "1.2.5-r9", null)];
+    const shown = (groups: ReturnType<typeof packageGroups>) => groups.map((g) => `${g.type}: ${g.changes.map((c) => c.name).join(", ")}`);
+    expect(shown(packageGroups(changes, "all", ""))).toEqual(["apk: musl", "npm: Express, zod", "binary: node"]);
+    expect(shown(packageGroups(changes, "added", ""))).toEqual(["npm: zod"]);
+    expect(shown(packageGroups(changes, "changed", "4.21"))).toEqual(["npm: Express"]);
+    expect(packageGroups(changes, "removed", "zod")).toEqual([]);
+  });
+
+  it("says what changed in plain words", () => {    expect(describeWhat(WHAT.content | WHAT.size)).toBe("content");
     expect(describeWhat(WHAT.size | WHAT.mode | WHAT.owner)).toBe("size, permissions and owner");
     expect(describeWhat(WHAT.link)).toBe("link target");
     const bytes = (n: number) => `${n} B`;

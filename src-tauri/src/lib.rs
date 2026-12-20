@@ -169,6 +169,7 @@ pub fn run() {
             commands::sbom_install,
             commands::sbom_uninstall,
             commands::image_packages,
+            commands::image_packages_compare,
             commands::image_packages_generate,
             commands::sbom_export,
             commands::apps_list,

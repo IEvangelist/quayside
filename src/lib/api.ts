@@ -332,6 +332,7 @@ export const api = {
   },
   sbomUninstall: () => call<void>("sbom_uninstall"),
   imagePackages: (engine: EngineKind, imageId: string) => call<PackageReport | null>("image_packages", { engine, imageId }),
+  imagePackagesCompare: (engine: EngineKind, a: string | null, b: string | null) => call<PackageComparison>("image_packages_compare", { engine, a, b }),
   imagePackagesGenerate: (engine: EngineKind, image: string, imageId: string, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -627,6 +628,21 @@ export interface PackageReport {
   os: OsRelease | null;
   layers: number;
   packages: ImagePackage[];
+}
+
+/** A package whose versions differ between two images, paired by type and name; null where an image doesn't have it. */
+export interface PackageChange {
+  type: string;
+  name: string;
+  /** Every version of it in each image, comma-separated. */
+  a: string | null;
+  b: string | null;
+}
+
+/** Two images' saved package lists and, once both exist, how they differ. */
+export interface PackageComparison {
+  lists: [{ packages: number; generatedMs: number } | null, { packages: number; generatedMs: number } | null];
+  diff: { changes: PackageChange[]; unchanged: number } | null;
 }
 
 /** What a registry says about a repository. */

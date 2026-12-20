@@ -38,11 +38,11 @@ Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an 
 - Suggestions grounded in what was found: package caches left behind (clean them in the same `RUN`), build tools in the final image (a multi-stage build), and build-context files such as `.git`, `node_modules` or tests (a `.dockerignore` entry). Each one lists the files involved.
 - Stretch: "tree shaking", meaning files the app never touches at runtime, as in [mint/slim](https://github.com/mintoolkit/mint). This needs runtime tracing, so it's an exploration, not a commitment.
 
-### Compare: done (packages open)
+### Compare: done
 Shipped as the Compare page (`/images/compare`), opened from **Compare With…** on image detail and Explore's Browse Files, and **Compare with Previous Build** on a finished build, plus the `compare_images` agent tool, all from the layer index (`src-tauri/src/layers/compare.rs`).
 - Two images side by side, each local or straight from a registry, starting with a semantic view: base OS (`os-release`), platform, size, entrypoint, command, user, working folder, stop signal, health check, env, labels, exposed ports and volumes.
 - Then a layer diff (shared layers line up by `diff_id`; between them, layers pair up as changed, or are added or removed, each with its step and size), and a file diff of the merged filesystems (whiteouts and opaque folders applied; changed means type, size, content hash, permissions, owner or link target), grouped by folder, that opens a text diff in the built-in viewer or both versions in VS Code.
-- Still to do: packages added, removed or changed, from the SBOM work. `Semantic` in `compare.rs` pairs values by key, so package lists join it the same way (name to version).
+- Packages added, removed or at another version, from both images' saved Syft lists, paired by type and name (`diff_packages` in `compare.rs`); an image without a list gets **List Packages** right there, and a registry image needs pulling first.
 
 ### Registry browsing without pulling: done
 Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri/src/layers/oci.rs`) and the `get_registry_manifest` MCP tool.
@@ -53,7 +53,7 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 
 ### Packages and SBOM
 - **Shipped** as the Packages tab on image detail (`src-tauri/src/sbom.rs`): Syft, a pinned and checksum-verified download, lists the OS release, OS packages and language packages and writes CycloneDX and SPDX SBOMs, kept per image ID. Grype scans read the saved SBOM instead of the image, with the same findings. Trivy still reads the image: from Syft's CycloneDX it misses most Debian and Alpine findings.
-- Still to do: packages added, removed or changed between two tags (with the image diff above), and reading SBOMs attached to images in a registry.
+- Packages added, removed or changed between two images are on the Compare page (see Compare). Still to do: reading SBOMs attached to images in a registry, which would also let Compare show a registry image's packages without pulling it.
 
 ### How to build it
 - **Native first:** read layers and manifests in Rust, from the engine's image archive or the registry HTTP API (the registry client and auth already exist). The UI then stays fast, accessible and consistent with the rest of Quayside.
