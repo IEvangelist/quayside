@@ -1,18 +1,19 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Dialog, Header, Input, Menu, MenuItem, MenuSection, Modal, ModalOverlay, SearchField, useFilter } from "react-aria-components";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, type Container } from "../lib/api";
+import { api, type AppModel, type Container, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
-import { filterSections, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 
 type Command = PaletteCommand<IconType>;
@@ -51,6 +52,12 @@ function PaletteBody({ close }: { close: () => void }) {
   const queryClient = useQueryClient();
   const { contains } = useFilter({ sensitivity: "base" });
   const containers = (active && queryClient.getQueryData<Container[]>([active.kind, "containers"])) || NO_CONTAINERS;
+  // The app whose page is open can be watched from here, as its Watch toggle would.
+  const { pathname } = useLocation();
+  const appName = appOnScreen(pathname);
+  const app = active && appName ? queryClient.getQueryData<AppModel[]>([active.kind, "apps"])?.find((a) => a.name === appName) : undefined;
+  const watch = watchCommand(app, active && app ? queryClient.getQueryData<WatchStatus[]>([active.kind, "watch"])?.find((s) => s.app === app.name) : null);
+  const [watchOn, watchLabel] = [watch?.on, watch?.label];
 
   const sections = useMemo((): Section[] => {
     const go: Command[] = [
@@ -71,6 +78,9 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
     ];
     const actions: Command[] = [
+      ...(active && app && watchLabel
+        ? [{ id: "watch-toggle", label: watchLabel, icon: watchOn ? Eye : EyeOff, run: () => void setWatching(active.kind, app, !!watchOn, { notify, queryClient }) }]
+        : []),
       ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
@@ -132,7 +142,7 @@ function PaletteBody({ close }: { close: () => void }) {
       { id: "actions", title: "Actions", items: actions },
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates]);
+  }, [active, aiOn, app, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   const shown = useMemo(
     () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),

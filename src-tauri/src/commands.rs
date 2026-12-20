@@ -675,6 +675,18 @@ pub fn build_log(state: State<'_, AppState>, id: String, from: Option<u64>) -> E
     crate::builds::log(&state.data_dir(), &id, from.unwrap_or(0))
 }
 
+/// Streams a build's log from `from` while it runs; returns when the build ends or the job is cancelled.
+#[tauri::command]
+pub async fn build_log_follow(state: State<'_, AppState>, id: String, from: Option<u64>, job_id: String, on_chunk: Channel<crate::builds::LogChunk>) -> EngineResult<()> {
+    let token = state.start_job(&job_id)?;
+    let result = crate::builds::follow(&state.data_dir(), &id, from.unwrap_or(0), token, |chunk| {
+        let _ = on_chunk.send(chunk);
+    })
+    .await;
+    state.finish_job(&job_id);
+    result
+}
+
 #[tauri::command]
 pub fn build_delete(state: State<'_, AppState>, id: String) -> EngineResult<()> {
     if state.job_running(&id) {

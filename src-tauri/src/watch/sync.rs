@@ -4,17 +4,18 @@
 //! engine calls (on WSL Containers, about 30 ms for one file and 55 ms for a thousand).
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     io,
     path::{Component, Path, PathBuf},
 };
 
 use super::{
+    Engine,
     ignore::{Patterns, always_skipped},
     plan::Change,
 };
 use crate::engine::{
-    Backend, ACTION_TIMEOUT,
+    ACTION_TIMEOUT,
     error::{EngineError, EngineResult},
     files::container_path,
 };
@@ -90,7 +91,7 @@ impl Filter {
 }
 
 /// What one sync does in the container.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct SyncPlan {
     /// Files to copy: where they are on this PC and where they land.
     pub copies: Vec<(PathBuf, String)>,
@@ -140,12 +141,62 @@ pub fn plan(filter: &Filter, target: &str, changes: &BTreeMap<PathBuf, Change>) 
             Err(e) => return Err(EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display()))),
         }
     }
-    plan.deletes.sort();
-    plan.deletes.dedup();
-    // A deleted folder takes what's in it, so its children needn't be named too.
-    let folders: Vec<String> = plan.deletes.clone();
-    plan.deletes.retain(|d| !folders.iter().any(|f| d.len() > f.len() && d.starts_with(f.as_str()) && d.as_bytes()[f.len()] == b'/'));
+    tidy(&mut plan.deletes);
     Ok(plan)
+}
+
+/// Sorts deletions and drops any inside a folder that's deleted too, since it takes what's in it.
+pub fn tidy(deletes: &mut Vec<String>) {
+    deletes.sort();
+    deletes.dedup();
+    let folders: Vec<String> = deletes.clone();
+    deletes.retain(|d| !folders.iter().any(|f| inside(d, f)));
+}
+
+/// Whether container path `path` is somewhere under folder `folder`.
+fn inside(path: &str, folder: &str) -> bool {
+    path.len() > folder.len() && path.starts_with(folder) && path.as_bytes()[folder.len()] == b'/'
+}
+
+/// What a rule has put in the container (files, and the empty folders it created), so a full
+/// re-sync can tell what was deleted while the watcher wasn't reporting. Windows drops events when
+/// a burst overflows its buffer; the re-sync that follows copies everything, and this finds what's
+/// gone. Paths are container paths, as they land.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Synced(BTreeSet<String>);
+
+impl Synced {
+    /// What was synced before but a full walk of the rule (`walked`) no longer found. A path the
+    /// walk found something under stays: a folder that was empty and has files in it now.
+    pub fn vanished(&self, walked: &SyncPlan) -> Vec<String> {
+        let found: BTreeSet<&str> = walked.copies.iter().map(|(_, d)| d.as_str()).chain(walked.folders.iter().map(String::as_str)).collect();
+        self.0
+            .iter()
+            .filter(|p| {
+                if found.contains(p.as_str()) {
+                    return false;
+                }
+                let under = format!("{}/", p.trim_end_matches('/'));
+                !found.range(under.as_str()..).next().is_some_and(|f| f.starts_with(&under))
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Takes in a sync that landed: what it copied and created is there now, and what it deleted
+    /// (with everything in it) isn't.
+    pub fn record(&mut self, plan: &SyncPlan) {
+        for gone in &plan.deletes {
+            self.0.remove(gone);
+            let under = format!("{}/", gone.trim_end_matches('/'));
+            let inner: Vec<String> = self.0.range(under.clone()..).take_while(|p| p.starts_with(&under)).cloned().collect();
+            for p in inner {
+                self.0.remove(&p);
+            }
+        }
+        self.0.extend(plan.copies.iter().map(|(_, d)| d.clone()));
+        self.0.extend(plan.folders.iter().cloned());
+    }
 }
 
 fn add_file(plan: &mut SyncPlan, path: &Path, dest: String, len: u64) -> EngineResult<()> {
@@ -227,7 +278,7 @@ fn now_secs() -> u64 {
 const RM_BATCH: usize = 200;
 
 /// Deletes what's gone, then copies the rest, in as few engine calls as the plan allows.
-pub async fn apply(backend: &Backend, container: &str, plan: &SyncPlan, archive: Vec<u8>) -> EngineResult<()> {
+pub async fn apply(backend: &impl Engine, container: &str, plan: &SyncPlan, archive: Vec<u8>) -> EngineResult<()> {
     for chunk in plan.deletes.chunks(RM_BATCH) {
         let mut args: Vec<String> = vec!["exec".into(), container.into(), "rm".into(), "-rf".into(), "--".into()];
         args.extend(chunk.iter().filter(|p| p.as_str() != "/").cloned());
@@ -247,6 +298,7 @@ pub async fn apply(backend: &Backend, container: &str, plan: &SyncPlan, archive:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::watch::fake::{Call, FakeEngine};
 
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("quayside-sync-{name}-{}", std::process::id()));
@@ -335,5 +387,96 @@ mod tests {
         assert!(!filter.skips(&at(r"src\components"), true), "folders are walked for included files");
         assert!(filter.skips(&at(r"src\.git\HEAD"), false));
         assert!(filter.skips(&at(r"other\x.js"), false), "outside the rule");
+    }
+
+    #[test]
+    fn a_full_resync_finds_what_was_deleted_meanwhile() {
+        let root = temp("synced");
+        std::fs::create_dir_all(root.join("gone/deep")).unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        std::fs::write(root.join("index.html"), "<h1>hi</h1>").unwrap();
+        std::fs::write(root.join("old.css"), "a{}").unwrap();
+        std::fs::write(root.join("gone/a.js"), "a").unwrap();
+        std::fs::write(root.join("gone/deep/b.js"), "b").unwrap();
+        let filter = Filter { root: root.clone(), ignore: Patterns::new(["*.tmp"]), include: None, context: None };
+        let walk = || plan(&filter, "/app", &[(root.clone(), Change::Tree)].into()).unwrap();
+
+        let mut synced = Synced::default();
+        let first = walk();
+        assert!(synced.vanished(&first).is_empty(), "nothing synced yet, so nothing to compare with");
+        synced.record(&first);
+
+        std::fs::remove_file(root.join("old.css")).unwrap();
+        std::fs::remove_dir_all(root.join("gone")).unwrap();
+        std::fs::write(root.join("empty/now.js"), "n").unwrap();
+        std::fs::write(root.join("new.js"), "n").unwrap();
+        std::fs::write(root.join("scratch.tmp"), "t").unwrap();
+        let mut second = walk();
+        let gone = synced.vanished(&second);
+        assert_eq!(gone, ["/app/gone/a.js", "/app/gone/deep/b.js", "/app/old.css"], "a folder that has files now isn't gone");
+        second.deletes.extend(gone);
+        tidy(&mut second.deletes);
+        synced.record(&second);
+        assert!(synced.vanished(&walk()).is_empty(), "what's deleted is forgotten");
+
+        // A sync that deletes a folder forgets everything that was in it.
+        let mut cleared = SyncPlan { deletes: vec!["/app/empty".into()], ..Default::default() };
+        synced.record(&cleared);
+        cleared.deletes.clear();
+        assert_eq!(synced.vanished(&cleared), ["/app/index.html", "/app/new.js"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deletions_inside_a_deleted_folder_are_dropped() {
+        let mut deletes: Vec<String> = ["/app/b", "/app/a/x", "/app/a", "/app/ab", "/app/a/y/z", "/app/b"].map(String::from).into();
+        tidy(&mut deletes);
+        assert_eq!(deletes, ["/app/a", "/app/ab", "/app/b"]);
+    }
+
+    #[tokio::test]
+    async fn apply_deletes_in_batches_then_copies_one_archive() {
+        let root = temp("apply");
+        std::fs::write(root.join("index.html"), "<h1>hi</h1>").unwrap();
+        std::fs::write(root.join("run.sh"), "#!/bin/sh\n").unwrap();
+        let mut plan = SyncPlan { folders: vec!["/app/new".into()], ..Default::default() };
+        for name in ["index.html", "run.sh", "vanished.txt"] {
+            add_file(&mut plan, &root.join(name), format!("/app/{name}"), 0).unwrap();
+        }
+        plan.deletes = (0..450).map(|i| format!("/app/old/{i:03}")).chain(["/".to_string()]).collect();
+        tidy(&mut plan.deletes);
+        let tar = archive(&plan).unwrap();
+        let engine = FakeEngine::default();
+        apply(&engine, "c1", &plan, tar.clone()).await.unwrap();
+
+        let batches = engine.removed();
+        assert_eq!(batches.iter().map(Vec::len).collect::<Vec<_>>(), [199, 200, 51], "the container's root is never named");
+        assert_eq!(batches[0][0], "/app/old/000");
+        assert_eq!(batches[2][50], "/app/old/449");
+        let calls = engine.calls();
+        assert!(matches!(&calls[0], Call::Run(args) if args[..5] == ["exec", "c1", "rm", "-rf", "--"]));
+        assert_eq!(calls.last(), Some(&Call::Archive { container: "c1".into(), archive: tar }), "one archive, after the deletions");
+
+        let entries = engine.copied().remove(0);
+        assert_eq!(entries.keys().collect::<Vec<_>>(), ["app/index.html", "app/new", "app/run.sh"], "a file gone since the plan is left out");
+        assert_eq!(entries["app/index.html"].bytes, b"<h1>hi</h1>");
+        assert_eq!(entries["app/index.html"].mode, 0o644);
+        assert_eq!(entries["app/run.sh"].mode, 0o755);
+        assert!(entries["app/new"].dir);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn apply_says_when_the_image_has_no_rm() {
+        let engine = FakeEngine::default();
+        engine.fail_when("rm", "OCI runtime exec failed: exec: \"rm\": executable file not found in $PATH");
+        let plan = SyncPlan { deletes: vec!["/app/old.css".into()], ..Default::default() };
+        let err = apply(&engine, "c1", &plan, Vec::new()).await.unwrap_err();
+        assert!(matches!(err, EngineError::Unsupported(_)), "{err:?}");
+        assert_eq!(engine.calls().len(), 1, "nothing to copy, so no archive");
+
+        let plan = SyncPlan { deletes: vec!["/app/old.css".into()], ..Default::default() };
+        engine.fail_when("rm", "No such container: c1");
+        assert!(matches!(apply(&engine, "c1", &plan, Vec::new()).await, Err(EngineError::Command { .. })), "other failures stay as they are");
     }
 }

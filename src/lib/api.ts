@@ -272,6 +272,12 @@ export const api = {
   builds: (engine: EngineKind) => call<BuildRecord[]>("builds_list", { engine }),
   buildGet: (id: string) => call<BuildRecord>("build_get", { id }),
   buildLog: (id: string, from = 0) => call<{ text: string; next: number }>("build_log", { id, from }),
+  /** Streams a running build's log from byte `from`: what's there first (even if empty), then lines as they're written. Resolves when the build ends. */
+  followBuildLog: (id: string, from: number, jobId: string, onChunk: (chunk: { text: string; next: number }) => void) => {
+    const channel = new Channel<{ text: string; next: number }>();
+    channel.onmessage = onChunk;
+    return call<void>("build_log_follow", { id, from, jobId, onChunk: channel });
+  },
   buildResolveDrop: (path: string) => call<DropTarget>("build_resolve_drop", { path }),
   buildDockerfile: (id: string) => call<{ path: string; text: string }>("build_dockerfile", { id }),
   buildDelete: (id: string) => call<void>("build_delete", { id }),

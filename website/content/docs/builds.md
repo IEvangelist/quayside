@@ -60,7 +60,7 @@ The Dockerfile tab shows the Dockerfile with highlighting, its path and a button
 
 ### Log
 
-The Log tab has the build's full output with line numbers, and its label shows the log's size. Lines that mention an error or a failure stand out. Filter the lines, or **Copy Log** to copy all of it. While the build runs, the log follows the end unless you scroll up to read. The tab shows the last 10,000 lines, and a runaway build's log stops growing at 20 MB with a note saying so.
+The Log tab has the build's full output with line numbers, and its label shows the log's size. Lines that mention an error or a failure stand out. Filter the lines, or **Copy Log** to copy all of it. While the build runs, new lines appear as the build prints them, and the log follows the end unless you scroll up to read. The tab shows the last 10,000 lines, and a runaway build's log stops growing at 20 MB with a note saying so.
 
 ::shot build-log | The log of a failed build, with the npm errors highlighted
 

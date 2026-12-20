@@ -41,7 +41,9 @@ The Logs tab follows every service at once, in time order, with each line tagged
 
 The Watch tab lists the `develop.watch` rules in the compose file: the service, the action (**Sync**, **Sync and Restart**, **Sync and Run**, **Restart** or **Rebuild**), the path it follows and any patterns it skips.
 
-Turn on **Watch** in the header once the app is running, and Quayside acts on each file you save as its rule says. **Changes** lists everything Watch did, newest first, with the time, how long it took and the files involved; a rebuild links to its build with **View Build**. Watch stops when you stop the app, and picks up again when you start it from Quayside.
+Turn on **Watch** in the header once the app is running, or use **Start Watching** in the [command palette](/docs/command-palette) while the app's page is open, and Quayside acts on each file you save as its rule says. **Changes** lists everything Watch did, newest first, with the time, how long it took and the files involved; a rebuild links to its build with **View Build**. Watch stops when you stop the app, and picks up again when you start it from Quayside.
+
+When Windows can't keep up with a burst of changes, such as switching Git branches, Quayside copies the whole folder again and removes from the container the files you deleted meanwhile.
 
 When the compose file has no rules, **Add Watch Rules** suggests them from the Dockerfile of each service with a `build:` section: dependency files and the Dockerfile trigger a rebuild, and what the Dockerfile copies into the image syncs as you save. Copy a service's snippet, or select **Add to compose.yaml** (named after your file) to have Quayside add a `develop:` section to each service, leaving the rest of the file and its comments as they are.
 

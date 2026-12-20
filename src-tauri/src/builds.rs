@@ -1,15 +1,19 @@
 //! Build history. Every build Quayside runs is recorded with its settings, steps, outcome and full
 //! log, so it can be reviewed later and run again. Records live in `<data>/builds/<id>.json`, with
-//! the log beside them in `<id>.log`; only the newest `MAX_BUILDS` are kept.
+//! the log beside them in `<id>.log`; only the newest `MAX_BUILDS` are kept. While a build runs,
+//! viewers `follow` its log: what's in the file, then each line as it's written.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -20,6 +24,7 @@ use crate::{
         model::EngineKind,
         parse::strip_ansi,
     },
+    locks::LockExt,
     persist,
     streams::{Signal, stream_lines},
 };
@@ -86,7 +91,29 @@ pub struct BuildLog {
     record: BuildRecord,
     log: Option<fs::File>,
     last_save: Instant,
+    /// Lines for viewers following the log while it's written.
+    live: broadcast::Sender<Arc<LiveLine>>,
 }
+
+/// A line a running build wrote, and where it starts in the log file.
+#[derive(Debug)]
+struct LiveLine {
+    start: u64,
+    /// With its line break.
+    text: String,
+}
+
+impl LiveLine {
+    fn end(&self) -> u64 {
+        self.start + self.text.len() as u64
+    }
+}
+
+/// Builds running now, for `follow`. A build leaves when its `BuildLog` is dropped, which ends
+/// every follower.
+static LIVE: Mutex<BTreeMap<String, broadcast::Sender<Arc<LiveLine>>>> = Mutex::new(BTreeMap::new());
+/// Lines a follower can fall behind by before it rereads the file instead.
+const LIVE_LINES: usize = 1024;
 
 impl BuildLog {
     pub fn start(data_dir: &Path, id: &str, engine: EngineKind, spec: &BuildSpec) -> EngineResult<Self> {
@@ -107,20 +134,36 @@ impl BuildLog {
         };
         save(data_dir, &record).map_err(|e| EngineError::Io(format!("Couldn't record this build: {e}")))?;
         prune(data_dir);
-        Ok(Self { data_dir: data_dir.to_path_buf(), record, log, last_save: Instant::now() })
+        let (live, _) = broadcast::channel(LIVE_LINES);
+        LIVE.lock_safe().insert(record.id.clone(), live.clone());
+        Ok(Self { data_dir: data_dir.to_path_buf(), record, log, last_save: Instant::now(), live })
     }
 
     pub fn line(&mut self, raw: &str) {
-        let Some(file) = self.log.as_mut() else { return };
+        if self.log.is_none() {
+            return;
+        }
         let text = strip_ansi(raw);
         let text = text.trim_end_matches(['\r', '\n']);
         if self.record.log_bytes + text.len() as u64 > MAX_LOG_BYTES {
-            let _ = writeln!(file, "… Quayside stopped recording this log at {} MB.", MAX_LOG_BYTES >> 20);
+            self.write(&format!("… Quayside stopped recording this log at {} MB.", MAX_LOG_BYTES >> 20));
             self.log = None;
             return;
         }
-        if writeln!(file, "{text}").is_ok() {
-            self.record.log_bytes += text.len() as u64 + 1;
+        self.write(text);
+    }
+
+    /// Appends a line in one write, so a follower reading the file never sees half of it, and
+    /// passes it on to followers.
+    fn write(&mut self, text: &str) {
+        let Some(file) = self.log.as_mut() else { return };
+        let line = format!("{text}\n");
+        if file.write_all(line.as_bytes()).is_ok() {
+            let start = self.record.log_bytes;
+            self.record.log_bytes += line.len() as u64;
+            if self.live.receiver_count() > 0 {
+                let _ = self.live.send(Arc::new(LiveLine { start, text: line }));
+            }
         }
     }
 
@@ -147,6 +190,15 @@ impl BuildLog {
             let _ = file.flush();
         }
         save_logged(&self.data_dir, &self.record);
+    }
+}
+
+impl Drop for BuildLog {
+    fn drop(&mut self) {
+        let mut live = LIVE.lock_safe();
+        if live.get(&self.record.id).is_some_and(|tx| tx.same_channel(&self.live)) {
+            live.remove(&self.record.id);
+        }
     }
 }
 
@@ -272,6 +324,75 @@ pub fn log(data_dir: &Path, id: &str, from: u64) -> EngineResult<LogChunk> {
     bytes.truncate(end);
     let next = from + end as u64;
     Ok(LogChunk { text: String::from_utf8(bytes).unwrap_or_default(), next })
+}
+
+/// How long a follower gathers lines before sending them, so a fast build sends a few batches a
+/// second rather than a message per line.
+const FOLLOW_BATCH: Duration = Duration::from_millis(100);
+const FOLLOW_BATCH_BYTES: usize = 256 * 1024;
+
+/// Follows a build's log from byte `from`: what's there now (always sent, even if empty, so the
+/// viewer knows it's caught up), then each line as the build writes it, until the build ends or
+/// `token` is cancelled. A build that isn't running sends what's there and returns.
+pub async fn follow(data_dir: &Path, id: &str, from: u64, token: CancellationToken, mut send: impl FnMut(LogChunk)) -> EngineResult<()> {
+    let id = checked(id)?;
+    // Listen before reading, so nothing written in between is missed.
+    let live = LIVE.lock_safe().get(id).map(|tx| tx.subscribe());
+    let mut next = catch_up(data_dir, id, from, true, &mut send)?;
+    let Some(mut live) = live else { return Ok(()) };
+    let mut batch = String::new();
+    let mut flush_at = tokio::time::Instant::now();
+    loop {
+        tokio::select! {
+            _ = token.cancelled() => return Ok(()),
+            _ = tokio::time::sleep_until(flush_at), if !batch.is_empty() => send(LogChunk { text: std::mem::take(&mut batch), next }),
+            line = live.recv() => match line {
+                Ok(line) if line.end() <= next => {}
+                Ok(line) if line.start <= next => {
+                    if batch.is_empty() {
+                        flush_at = tokio::time::Instant::now() + FOLLOW_BATCH;
+                    }
+                    batch.push_str(line.text.get((next - line.start) as usize..).unwrap_or(&line.text));
+                    next = line.end();
+                    if batch.len() >= FOLLOW_BATCH_BYTES {
+                        send(LogChunk { text: std::mem::take(&mut batch), next });
+                    }
+                }
+                // Lines were missed (this follower fell behind): the file has them.
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                    if !batch.is_empty() {
+                        send(LogChunk { text: std::mem::take(&mut batch), next });
+                    }
+                    next = catch_up(data_dir, id, next, false, &mut send)?;
+                }
+                Err(broadcast::error::RecvError::Closed) => {
+                    if !batch.is_empty() {
+                        send(LogChunk { text: std::mem::take(&mut batch), next });
+                    }
+                    catch_up(data_dir, id, next, false, &mut send)?;
+                    return Ok(());
+                }
+            },
+        }
+    }
+}
+
+/// Sends the log from `from` to its end, in chunks; returns where the next read starts.
+fn catch_up(data_dir: &Path, id: &str, mut from: u64, always: bool, send: &mut impl FnMut(LogChunk)) -> EngineResult<u64> {
+    let mut first = always;
+    loop {
+        let chunk = log(data_dir, id, from)?;
+        let next = chunk.next;
+        let more = !chunk.text.is_empty() && next != from;
+        if more || first {
+            send(chunk);
+        }
+        first = false;
+        if !more {
+            return Ok(next);
+        }
+        from = next;
+    }
 }
 
 fn remove_files(data_dir: &Path, id: &str) {
@@ -480,6 +601,86 @@ mod tests {
         // A log that got shorter was replaced, so reading starts over.
         fs::write(&path, "new\n").unwrap();
         assert_eq!(super::log(&data, "f-1", second.next).unwrap().text, "new\n");
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    /// Follows a build in the background, collecting what it sends.
+    fn follower(data: &Path, id: &str, from: u64) -> (tokio::task::JoinHandle<EngineResult<()>>, tokio::sync::mpsc::UnboundedReceiver<LogChunk>) {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (data, id) = (data.to_path_buf(), id.to_string());
+        let task = tokio::spawn(async move {
+            follow(&data, &id, from, CancellationToken::new(), |chunk| {
+                let _ = tx.send(chunk);
+            })
+            .await
+        });
+        (task, rx)
+    }
+
+    async fn rest(task: tokio::task::JoinHandle<EngineResult<()>>, mut rx: tokio::sync::mpsc::UnboundedReceiver<LogChunk>) -> Vec<LogChunk> {
+        tokio::time::timeout(Duration::from_secs(10), task).await.expect("the follower ends with the build").unwrap().unwrap();
+        let mut chunks = Vec::new();
+        while let Ok(chunk) = rx.try_recv() {
+            chunks.push(chunk);
+        }
+        chunks
+    }
+
+    #[tokio::test]
+    async fn following_streams_each_line_as_the_build_writes_it() {
+        let data = temp("stream");
+        let mut build = BuildLog::start(&data, "stream-1", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        build.line("one\r\n");
+        let (task, mut rx) = follower(&data, "stream-1", 0);
+        let first = rx.recv().await.unwrap();
+        assert_eq!((first.text.as_str(), first.next), ("one\n", 4), "what's there already");
+
+        build.line("\x1b[31mtwo é\x1b[0m");
+        let second = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("sent while the build runs").unwrap();
+        assert_eq!(second.text, "two é\n");
+        assert_eq!(second.next, build.record.log_bytes);
+
+        build.line("three");
+        build.finish(&BuildProgress::default(), &Ok(()));
+        let text: String = rest(task, rx).await.into_iter().map(|c| c.text).collect();
+        assert_eq!(text, "three\n", "and the rest when it ends");
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn a_follower_that_falls_behind_rereads_the_file() {
+        let data = temp("lagged");
+        let mut build = BuildLog::start(&data, "lagged-1", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        let (task, mut rx) = follower(&data, "lagged-1", 0);
+        assert_eq!(rx.recv().await.unwrap().text, "", "caught up with an empty log");
+        // Nothing yields here, so the follower can't keep up.
+        let lines: Vec<String> = (0..LIVE_LINES * 3).map(|i| format!("step {i}")).collect();
+        for line in &lines {
+            build.line(line);
+        }
+        tokio::task::yield_now().await;
+        build.line("last");
+        build.finish(&BuildProgress::default(), &Ok(()));
+        let chunks = rest(task, rx).await;
+        let text: String = chunks.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(text, format!("{}\nlast\n", lines.join("\n")), "every line once, in order");
+        assert!(chunks.windows(2).all(|w| w[0].next <= w[1].next));
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[tokio::test]
+    async fn following_a_finished_build_sends_its_log_and_returns() {
+        let data = temp("finished");
+        let mut build = BuildLog::start(&data, "done-1", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        build.line("one");
+        build.line("two");
+        build.finish(&BuildProgress::default(), &Ok(()));
+        let (task, rx) = follower(&data, "done-1", 4);
+        let chunks = rest(task, rx).await;
+        assert_eq!(chunks.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["two\n"], "from where the viewer left off");
+
+        let (task, rx) = follower(&data, "never-ran", 0);
+        assert_eq!(rest(task, rx).await.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), [""]);
         let _ = fs::remove_dir_all(&data);
     }
 

@@ -63,7 +63,7 @@ What changed:
 - **Apps follow events** instead of polling every 5 seconds; a 30-second poll remains as a safety net.
 - **Pages load on demand.** Everything but Containers is a separate chunk, preloaded once the app is idle, and Markdown rendering loads only when release notes are shown.
 - **Stats render once per sample.** The stats hook no longer re-renders its page when a fetch starts or ends, and its lookups stay stable between samples.
-- **Build logs are followed incrementally.** A running build's log is read from where the last read ended instead of re-sending the whole file every second, and the viewer keeps a bounded tail.
+- **Build logs stream.** A running build's log is sent as the build writes it, over a Channel (`build_log_follow`), batched every 100 ms, instead of being read every second; a viewer that falls behind rereads the file from where it was, and a finished build's log is read once from where the viewer left off. The viewer keeps a bounded tail.
 
 ## Responsiveness: overlays and the command palette
 
