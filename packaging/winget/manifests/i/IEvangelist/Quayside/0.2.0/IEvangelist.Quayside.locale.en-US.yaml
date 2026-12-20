@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: IEvangelist.Quayside
+PackageVersion: 0.2.0
+PackageLocale: en-US
+Publisher: David Pine
+PublisherUrl: https://github.com/IEvangelist
+PublisherSupportUrl: https://github.com/IEvangelist/quayside/issues
+Author: David Pine
+PackageName: Quayside
+PackageUrl: https://ievangelist.github.io/quayside/
+License: MIT
+LicenseUrl: https://github.com/IEvangelist/quayside/blob/main/LICENSE
+Copyright: Copyright (c) 2026-Present David Pine
+ShortDescription: Run and manage containers on WSL Containers, Docker Engine and Podman.
+Description: Quayside is a desktop app for containers. Run, inspect and manage containers, images, volumes, networks and Compose apps on WSL Containers, Docker Engine or Podman.
+Moniker: quayside
+Tags:
+- compose
+- containers
+- docker
+- podman
+- wsl
+- wslc
+ReleaseNotesUrl: https://github.com/IEvangelist/quayside/releases/tag/v0.2.0
+Documentations:
+- DocumentLabel: Docs
+  DocumentUrl: https://ievangelist.github.io/quayside/
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

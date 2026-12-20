@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64) and a signed `latest.json` that the app's updater reads.
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per architecture. Stable releases then go to WinGet.
 
 ## Cut a release
 
@@ -16,7 +16,7 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, and publishes the release.
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release. For a Stable release it then submits the new version to WinGet.
 
 ## Smoke test
 
@@ -40,7 +40,100 @@ The script refuses to start when another copy with that identifier is running, u
 ## Signing
 
 - **Update signatures (required).** The updater only installs builds signed with Quayside's key. The public key is in `src-tauri/tauri.conf.json`. The private key is at `%USERPROFILE%\.quayside\updater.key` on the machine that created it, and in the repository secret `TAURI_SIGNING_PRIVATE_KEY`. It has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays unset. Back the key up somewhere safe: if it's lost, existing installs can never update again.
-- **Code signing (not yet).** Installers aren't Authenticode-signed, so a browser download shows a SmartScreen prompt on first run. Updates never do, because Quayside downloads them itself. The plan is SignPath Foundation's free signing for open source. When that's set up, sign the app and installer first, then compute the update signature over the signed installer so updates keep verifying.
+- **Code signing (not yet).** Installers aren't Authenticode-signed, so a browser download shows a SmartScreen prompt on first run. Updates never do, because Quayside downloads them itself. The workflow is ready to sign through the [SignPath Foundation](https://signpath.org/), free for open source, once the project is approved. See [Code signing](#code-signing).
+
+## Code signing
+
+The signing steps in `release.yml` only run when the repository variable `SIGNPATH_ENABLED` is `true`. Until then, releases build exactly as before.
+
+### Order of signatures
+
+An update signature (`.sig`, and the copy in `latest.json`) covers the installer's exact bytes, so Authenticode signing has to come first or every update would fail to verify. tauri-action builds the installers, signs them for the updater and uploads it all to the draft in one step. Tauri's hook for signing during the build (`bundle.windows.signCommand`) can't be used: SignPath Foundation requires origin verification, which only works when SignPath's GitHub action submits a workflow artifact. So with signing on, the release goes:
+
+1. **build** (each architecture): after tauri-action and the smoke test, upload the setup.exe and `.msi` as a workflow artifact, submit them to SignPath and wait for the signed files, check each has a valid Authenticode signature, then sign them again for the updater with `tauri signer sign --app-version`.
+2. **publish**: replace the draft's installers and `.sig` files with the signed ones, rewrite `latest.json` with the new signatures and asset URLs (replacing an asset changes its ID, and the manifest links assets by ID), and only then publish.
+
+The release is a draft until that last step, so the unsigned files are never public. If signing fails, the release stays a draft: delete it and the tag, fix the problem, and tag again.
+
+### Turn it on
+
+1. **Prepare the repository.** SignPath Foundation's [conditions](https://signpath.org/terms) ask for a "Code signing policy" section on the project's home page and on the download page, naming the team's roles and stating a privacy policy. Add one to the README and the website, for example:
+   > **Code signing policy.** Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Committers, reviewers and approvers: [David Pine](https://github.com/IEvangelist). Privacy: Quayside checks GitHub for updates; otherwise it doesn't send information to other networked systems unless you ask it to.
+
+   Check the privacy line against what the app does at the time. Turn on multi-factor authentication for every GitHub and SignPath account on the team.
+2. **Apply** at [signpath.org/apply](https://signpath.org/apply) with the repository URL. Once approved, SignPath creates an organization for the project.
+3. **In SignPath**, with the organization they set up:
+   - Add the predefined trusted build system **GitHub.com** to the organization and link it to the project, and install the SignPath GitHub app on the repository.
+   - Create the project (slug, for example, `quayside`) and a signing policy for releases (slug `release-signing`), with the Foundation certificate and manual approval.
+   - Set the project's default artifact configuration to the one below. The build uploads the files from `src-tauri/target/<target>/release/bundle/`, so the zip has an `nsis` and an `msi` folder. The file metadata restrictions (product name and version) are a Foundation requirement:
+     ```xml
+     <?xml version="1.0" encoding="utf-8"?>
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <parameters>
+         <parameter name="version" required="true" />
+       </parameters>
+       <zip-file>
+         <directory path="nsis">
+           <pe-file path="Quayside_${version}_*-setup.exe" product-name="Quayside" product-version="${version}">
+             <authenticode-sign />
+           </pe-file>
+         </directory>
+         <directory path="msi">
+           <msi-file path="Quayside_${version}_*_en-US.msi" product-name="Quayside" product-version="${version}">
+             <pe-file path="**/quayside.exe" product-name="Quayside" product-version="${version}">
+               <authenticode-sign />
+             </pe-file>
+             <authenticode-sign />
+           </msi-file>
+         </directory>
+       </zip-file>
+     </artifact-configuration>
+     ```
+     The workflow passes `version` with each request. Test the configuration in SignPath with a release's installers before the first signed release, and adjust the path of `quayside.exe` inside the MSI if SignPath lists it differently.
+   - Create a CI user (or API token) that can submit signing requests to the project.
+4. **In GitHub**, under Settings › Secrets and variables › Actions:
+
+   | Kind | Name | Value |
+   | --- | --- | --- |
+   | Secret | `SIGNPATH_API_TOKEN` | The CI user's API token. |
+   | Variable | `SIGNPATH_ORGANIZATION_ID` | The organization's ID, from SignPath's organization settings. |
+   | Variable | `SIGNPATH_PROJECT_SLUG` | The project slug, such as `quayside`. |
+   | Variable | `SIGNPATH_SIGNING_POLICY_SLUG` | The signing policy slug, such as `release-signing`. |
+   | Variable | `SIGNPATH_ENABLED` | `true` |
+
+5. **Release as usual.** Each architecture submits one signing request. Approve both in SignPath; each build waits up to an hour for its approval.
+6. **Update the README.** Drop the SmartScreen note from the install section once a signed release is out.
+
+### Limits
+
+- The app inside the MSI is signed (deep signing), but the copy inside setup.exe isn't: SignPath can't open an NSIS installer. SmartScreen looks at the downloaded installer, which is signed. If SignPath starts requiring signed contents, or Smart App Control blocks the unsigned app, sign `quayside.exe` before NSIS packs it. Tauri writes the installer type into the binary for each installer, so the build would become `tauri build --no-bundle`, then for each type a patched, signed copy of `quayside.exe` and `tauri bundle --bundles <type> --no-binary-patching`, then the installer signing and updater signing above, with the workflow uploading the files and writing `latest.json` instead of tauri-action.
+- The NSIS uninstaller (`uninstall.exe`) stays unsigned for the same reason.
+
+## SBOM
+
+Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `@cyclonedx/cyclonedx-npm --omit dev`, reading `package-lock.json`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job.
+
+To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
+
+## WinGet
+
+Quayside's WinGet package is `IEvangelist.Quayside`. The manifest lists all four installers, setup.exe first: it's `nullsoft`, installs per user with no admin prompt, and is what the README recommends. The MSI (`wix`, per machine) is there for `winget install IEvangelist.Quayside --scope machine`. Both install silently, and both keep updating themselves afterwards.
+
+### First submission
+
+The workflow can only update a package that's already in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), so the first version goes in by hand. [`packaging/winget/`](../packaging/winget/) holds a validated manifest for 0.2.0, laid out as winget-pkgs expects:
+
+```powershell
+winget install Microsoft.WingetCreate
+winget validate --manifest packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
+wingetcreate submit packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
+```
+
+`wingetcreate submit` signs in to GitHub, forks winget-pkgs and opens the pull request. To submit a newer version instead, copy the folder, then update the version, URLs, `InstallerSha256` (from `Get-FileHash`) and each MSI's `ProductCode`. The package shows up in `winget search quayside` once the pull request merges.
+
+### Later releases
+
+After a Stable release is published, the `winget` job runs `wingetcreate update` with the four installer URLs and opens the pull request. It skips with a notice when the `WINGET_TOKEN` secret isn't set or the package isn't in winget-pkgs yet; Preview releases never go to WinGet. `WINGET_TOKEN` is a classic personal access token with the `public_repo` scope (fine-grained tokens don't work with wingetcreate), from an account that can fork winget-pkgs.
 
 ## Testing an update locally
 

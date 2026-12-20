@@ -44,6 +44,10 @@ jobs:
           - target: x86_64-pc-windows-msvc
           - target: aarch64-pc-windows-msvc
     runs-on: windows-latest
+    permissions:
+      contents: write
+      # SignPath fetches the unsigned installers and checks the job with this workflow's token.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -99,9 +103,113 @@ jobs:
           # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
           node e2e/smoke.mjs --exe src-tauri/target/${{ matrix.target }}/release/quayside.exe
+      # Authenticode signing through SignPath stays off until the project is approved; set the
+      # SIGNPATH_ENABLED variable to turn it on (docs/releasing.md, "Code signing"). tauri-action has
+      # already put the unsigned installers in the draft, and each .sig covers the exact bytes it
+      # signs, so the signed installers get fresh updater signatures here. publish swaps both into the
+      # draft and latest.json before the release goes public.
+      - name: Collect the installers for signing
+        id: unsigned
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ matrix.target }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/Quayside_${{ needs.check.outputs.version }}_*-setup.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/Quayside_${{ needs.check.outputs.version }}_*.msi
+          if-no-files-found: error
+      - name: Sign the installers
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ needs.check.outputs.version }}"
+          wait-for-completion: true
+          # Every signing request needs a person to approve it in SignPath.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Re-sign the signed installers for the updater
+        if: vars.SIGNPATH_ENABLED == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          $installers = @(Get-ChildItem signed -Recurse -File -Include *-setup.exe, *.msi)
+          if ($installers.Count -ne 2) { throw "Expected a signed setup.exe and .msi, got: $($installers.Name -join ', ')" }
+          foreach ($file in $installers) {
+            $signature = Get-AuthenticodeSignature $file.FullName
+            if ($signature.Status -ne 'Valid') { throw "$($file.Name) isn't signed: $($signature.StatusMessage)" }
+            npx tauri signer sign --app-version ${{ needs.check.outputs.version }} $file.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Hand the signed installers to publish
+        if: vars.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ matrix.target }}
+          path: signed/
+          if-no-files-found: error
+
+  # A CycloneDX SBOM per architecture: the Rust crates that build compiles in (build-dependencies
+  # excluded) plus the npm packages the frontend ships (devDependencies excluded).
+  sbom:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-cyclonedx@0.5.10,cyclonedx@0.33.1
+      - name: Generate the SBOMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sbom
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --package-lock-only --flatten-components \
+            --short-PURLs --spec-version 1.6 --output-file sbom/web.json
+          for arch in x64 arm64; do
+            case "$arch" in
+              x64) target=x86_64-pc-windows-msvc ;;
+              arm64) target=aarch64-pc-windows-msvc ;;
+            esac
+            (cd src-tauri && cargo cyclonedx --format json --spec-version 1.6 --no-build-deps \
+              --target "$target" --override-filename "rust-$arch")
+            mv "src-tauri/rust-$arch.json" sbom/
+            cyclonedx merge --input-files "sbom/rust-$arch.json" sbom/web.json --output-file sbom/merged.json \
+              --output-format json --output-version v1_6 --name Quayside --version "$VERSION"
+            # The merge names the app but doesn't link it to the two halves; give it a ref and edges.
+            out="sbom/Quayside_${VERSION}_${arch}.cdx.json"
+            jq --arg ref "pkg:github/$GITHUB_REPOSITORY@v$VERSION" \
+              --slurpfile rust "sbom/rust-$arch.json" --slurpfile web sbom/web.json '
+              .metadata.component += {"bom-ref": $ref, purl: $ref}
+              | .dependencies += [{ref: $ref, dependsOn: [$rust[0].metadata.component["bom-ref"], $web[0].metadata.component["bom-ref"]]}]
+            ' sbom/merged.json > "$out"
+            cyclonedx validate --input-file "$out" --input-version v1_6 --fail-on-errors
+            jq -r '"\(input_filename): \(.components | length) components"' "$out"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom/Quayside_*.cdx.json
+          if-no-files-found: error
 
   publish:
-    needs: [check, build]
+    needs: [check, build, sbom]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,6 +218,42 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: sbom
+      - name: Attach the SBOMs
+        run: gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json --clobber
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: vars.SIGNPATH_ENABLED == 'true'
+        with:
+          pattern: signed-*
+          path: signed
+          merge-multiple: true
+      # latest.json points each platform at an installer's asset API URL, and replacing an asset gives
+      # it a new one, so note which file each entry points at before swapping in the signed installers.
+      - name: Swap in the signed installers
+        if: vars.SIGNPATH_ENABLED == 'true'
+        run: |
+          set -euo pipefail
+          gh release view "$GITHUB_REF_NAME" --json assets \
+            --jq '[.assets[] | {key: .apiUrl, value: .name}, {key: .url, value: .name}] | from_entries' > before.json
+          mapfile -t files < <(find signed -type f)
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          gh release view "$GITHUB_REF_NAME" --json assets --jq '[.assets[] | {key: .name, value: .apiUrl}] | from_entries' > after.json
+          for sig in $(find signed -type f -name '*.sig'); do
+            jq -n --arg name "$(basename "$sig" .sig)" --rawfile sig "$sig" '{($name): $sig}'
+          done | jq -s add > signatures.json
+          gh release download "$GITHUB_REF_NAME" --pattern latest.json --dir unsigned
+          jq --slurpfile before before.json --slurpfile after after.json --slurpfile sigs signatures.json '
+            .platforms |= with_entries(
+              ($before[0][.value.url] // error("latest.json points at an unknown asset: \(.value.url)")) as $name
+              | .value.signature = ($sigs[0][$name] // error("no new signature for \($name)"))
+              | if .value.url | test("/releases/assets/")
+                then .value.url = ($after[0][$name] // error("\($name) is missing from the release"))
+                else . end
+            )' unsigned/latest.json > latest.json
+          gh release upload "$GITHUB_REF_NAME" latest.json --clobber
       - name: Publish the release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
       # Stable users read releases/latest, which skips prereleases. Preview users read a fixed
@@ -125,3 +269,47 @@ jobs:
       # rebuild directly; it picks up the new version and download links.
       - name: Rebuild the website
         run: gh workflow run pages.yml --ref main
+
+  # WinGet takes Stable releases only. The first version goes to microsoft/winget-pkgs by hand
+  # (docs/releasing.md, "WinGet"); after that, wingetcreate opens the pull request for each release.
+  winget:
+    needs: [check, publish]
+    if: needs.check.outputs.prerelease == 'false'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      PACKAGE: IEvangelist.Quayside
+      VERSION: ${{ needs.check.outputs.version }}
+      WINGETCREATE_URL: https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe
+      WINGETCREATE_SHA256: 63D980BA79E97042395BD6EB5992C2DB9E01E9E7A8A22958A95C288F27310413
+      # wingetcreate targets .NET 9; let it run on whichever newer runtime the runner has.
+      DOTNET_ROLL_FORWARD: Major
+    steps:
+      - name: Submit the new version to WinGet
+        run: |
+          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
+            "::notice title=WinGet::Skipped: the WINGET_TOKEN secret isn't set."
+            exit 0
+          }
+          $found = gh api "repos/microsoft/winget-pkgs/contents/manifests/i/$($env:PACKAGE -replace '\.', '/')" --silent 2>&1
+          if ($LASTEXITCODE) {
+            if ("$found" -match 'HTTP 404') {
+              "::notice title=WinGet::Skipped: $env:PACKAGE isn't in winget-pkgs yet. Submit the first version by hand (docs/releasing.md)."
+              exit 0
+            }
+            throw "Couldn't check winget-pkgs for ${env:PACKAGE}: $found"
+          }
+          Invoke-WebRequest $env:WINGETCREATE_URL -OutFile wingetcreate.exe
+          if ((Get-FileHash wingetcreate.exe -Algorithm SHA256).Hash -ne $env:WINGETCREATE_SHA256) { throw "wingetcreate.exe doesn't match its pinned hash." }
+          $tag = "v$env:VERSION"
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/Quayside_$env:VERSION"
+          # setup.exe's NSIS stub is a 32-bit program whatever it installs, so name each architecture.
+          .\wingetcreate.exe update $env:PACKAGE --version $env:VERSION --submit --no-open `
+            --release-notes-url "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag" `
+            --release-date (Get-Date -AsUTC -Format yyyy-MM-dd) `
+            --urls "${base}_x64-setup.exe|x64|user" "${base}_arm64-setup.exe|arm64|user" `
+                   "${base}_x64_en-US.msi|x64|machine" "${base}_arm64_en-US.msi|arm64|machine"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
