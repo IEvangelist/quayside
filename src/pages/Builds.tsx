@@ -12,6 +12,7 @@ import {
   FileCode,
   FolderInput,
   FolderOpen,
+  GitCompareArrows,
   Hammer,
   Layers,
   LoaderCircle,
@@ -44,6 +45,8 @@ import { CodeView } from "../components/FilePreview";
 import { suggestTag } from "../components/BuildDialog";
 import { useFileDrop } from "../lib/drop";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
+import { compareHref } from "../lib/compare";
+import { previousBuild } from "../lib/efficiency";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { buildFailureRequest } from "../lib/ai";
@@ -669,6 +672,10 @@ export function BuildDetailPage() {
   const tab = params.get("tab") ?? "steps";
   const [openSteps, setOpenSteps] = useState<Set<number>>(new Set());
   const engine = useActiveKind();
+  // The build before this one of the same tag, when both recorded the image they made.
+  const history = useQuery({ queryKey: ["builds", r?.engine ?? engine], queryFn: () => api.builds(r?.engine ?? engine), staleTime: 30_000, enabled: r?.status === "succeeded" });
+  const previous = r && history.data ? previousBuild(history.data, r) : null;
+  const compareWith = r?.status === "succeeded" && r.engine === engine && r.imageId && previous?.imageId && previous.imageId !== r.imageId ? previous.imageId : null;
   // Smaller, faster images: offered once a build has finished on the engine in use.
   const optimize = useAssist({
     label: "Optimize Dockerfile",
@@ -741,6 +748,11 @@ export function BuildDetailPage() {
           actions={
             <>
               <IconButton icon={Trash} label={`Delete this build of ${name}`} tooltip={running ? "Cancel the build to delete it" : "Delete build"} isDisabled={running} onPress={() => void actions.remove(r, () => navigate("/builds"))} />
+              {compareWith && (
+                <Button icon={GitCompareArrows} onPress={() => navigate(compareHref({ kind: "local", ref: compareWith }, { kind: "local", ref: r.imageId! }))}>
+                  Compare with Previous Build
+                </Button>
+              )}
               <Button icon={SlidersHorizontal} onPress={() => actions.edit(r)}>
                 Edit and Build Again…
               </Button>

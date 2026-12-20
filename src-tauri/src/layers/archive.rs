@@ -4,7 +4,7 @@
 //! whole image in memory or on disk twice.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     io::{self, BufWriter, Read, Write},
 };
 
@@ -32,6 +32,59 @@ pub struct ImageConfig {
     pub architecture: String,
     #[serde(default)]
     pub variant: Option<String>,
+    /// What containers run with (`Env`, `Cmd`, `Labels`…), read leniently by `RunConfig::from_value`.
+    #[serde(default)]
+    pub config: Option<serde_json::Value>,
+}
+
+/// The settings a container from the image starts with: the image config's `config` object,
+/// which engines also show as `Config` when inspecting an image.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RunConfig {
+    pub env: Vec<String>,
+    pub entrypoint: Vec<String>,
+    pub cmd: Vec<String>,
+    pub user: String,
+    pub working_dir: String,
+    pub exposed_ports: Vec<String>,
+    pub volumes: Vec<String>,
+    pub labels: BTreeMap<String, String>,
+    pub stop_signal: String,
+    pub healthcheck: Vec<String>,
+}
+
+impl RunConfig {
+    /// Reads the fields Quayside compares, tolerating nulls, missing keys and odd shapes
+    /// (a command written as one string), so an unusual config never stops a layer read.
+    pub fn from_value(value: &serde_json::Value) -> RunConfig {
+        use serde_json::Value;
+        let field = |name: &str| value.as_object().and_then(|o| o.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v));
+        let strings = |v: Option<&Value>| match v {
+            Some(Value::Array(items)) => items.iter().filter_map(|i| i.as_str().map(str::to_string)).collect(),
+            Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
+            _ => Vec::new(),
+        };
+        let text = |name: &str| field(name).and_then(Value::as_str).unwrap_or_default().to_string();
+        let keys = |name: &str| field(name).and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
+        let labels = field("Labels")
+            .and_then(Value::as_object)
+            .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))).collect())
+            .unwrap_or_default();
+        let healthcheck = field("Healthcheck").and_then(|h| h.as_object()).and_then(|h| h.iter().find(|(k, _)| k.eq_ignore_ascii_case("Test")).map(|(_, v)| v));
+        RunConfig {
+            env: strings(field("Env")),
+            entrypoint: strings(field("Entrypoint")),
+            cmd: strings(field("Cmd")),
+            user: text("User"),
+            working_dir: text("WorkingDir"),
+            exposed_ports: keys("ExposedPorts"),
+            volumes: keys("Volumes"),
+            labels,
+            stop_signal: text("StopSignal"),
+            healthcheck: strings(healthcheck),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -54,6 +107,10 @@ impl ImageConfig {
     pub fn platform(&self) -> Option<String> {
         (!self.os.is_empty() && !self.architecture.is_empty())
             .then(|| [Some(self.os.as_str()), Some(self.architecture.as_str()), self.variant.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("/"))
+    }
+
+    pub fn run_config(&self) -> RunConfig {
+        self.config.as_ref().map(RunConfig::from_value).unwrap_or_default()
     }
 }
 

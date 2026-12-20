@@ -9,6 +9,7 @@
 
 mod archive;
 mod cache;
+mod compare;
 mod efficiency;
 mod index;
 pub mod oci;
@@ -29,15 +30,16 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio_util::sync::CancellationToken;
 
-pub use archive::Step;
+pub use archive::{RunConfig, Step};
 use cache::{CACHE_CAP, Cache, digest_hex};
+pub use compare::{FileRow, FileTotals, LayerDiff, LayerStatus, Pair, Semantic};
 pub use efficiency::Efficiency;
-use index::{Entry, Kind};
+use index::{Entry, Kind, LayerIndex};
 pub use tree::LayerTree;
 
 use crate::{
     engine::{
-        Backend,
+        Backend, ObjectType,
         cli::{command_error, operand},
         error::{EngineError, EngineResult},
         files::preview_limit,
@@ -75,6 +77,9 @@ pub struct ImageLayers {
     pub layers: Vec<LayerInfo>,
     pub steps: Vec<Step>,
     pub remote: bool,
+    /// What containers start with. Summaries saved before Quayside kept it don't have it.
+    #[serde(default)]
+    pub config: Option<RunConfig>,
 }
 
 impl ImageLayers {
@@ -305,6 +310,7 @@ async fn read_local(
         steps: archive::steps(&config.history, layers.len()),
         layers,
         remote: false,
+        config: Some(config.run_config()),
     };
     let kept = keep(&summary.layers);
     let saved = summary.clone();
@@ -342,6 +348,7 @@ pub async fn layers_remote(app: AppHandle, reference: String, platform: Option<S
         steps: archive::steps(&resolved.config.history, layers.len()),
         layers,
         remote: true,
+        config: Some(resolved.config.run_config()),
     };
     joined(tauri::async_runtime::spawn_blocking(move || Ok(summary.refreshed(&cache))).await)
 }
@@ -505,22 +512,315 @@ pub async fn layer_efficiency(app: AppHandle, chain: Vec<String>, instructions: 
     joined(tauri::async_runtime::spawn_blocking(move || efficiency_of(&cache, &chain, &instructions)).await)
 }
 
-/// Scores a local image for an agent, reading its layers first when Quayside hasn't yet.
-pub async fn local_efficiency(backend: &Backend, root: PathBuf, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<(ImageLayers, Efficiency)> {
-    let cache = Cache::new(root);
+/// A local image's layers, read through the engine first when Quayside hasn't yet.
+async fn local_layers(backend: &Backend, cache: &Cache, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<ImageLayers> {
     let known = {
         let (cache, key) = (cache.clone(), image_id.to_string());
         joined(tauri::async_runtime::spawn_blocking(move || Ok(cache.load_summary::<ImageLayers>(&key).map(|s| s.refreshed(&cache)))).await)?
     };
-    let summary = match known {
-        Some(summary) if summary.layers.iter().all(|l| l.ready) => summary,
-        _ => read_local(backend, cache.clone(), image_id, reference, 0, token, Channel::new(|_| Ok(()))).await?,
-    };
+    match known {
+        Some(summary) if summary.layers.iter().all(|l| l.ready) => Ok(summary),
+        _ => read_local(backend, cache.clone(), image_id, reference, 0, token, Channel::new(|_| Ok(()))).await,
+    }
+}
+
+/// Scores a local image for an agent, reading its layers first when Quayside hasn't yet.
+pub async fn local_efficiency(backend: &Backend, root: PathBuf, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<(ImageLayers, Efficiency)> {
+    let cache = Cache::new(root);
+    let summary = local_layers(backend, &cache, image_id, reference, token).await?;
     let chain: Vec<String> = summary.layers.iter().map(|l| l.diff_id.clone()).collect();
     let instructions = instructions_of(&summary);
     let efficiency = joined(tauri::async_runtime::spawn_blocking(move || efficiency_of(&cache, &chain, &instructions)).await)?;
     Ok((summary, efficiency))
 }
+
+// ───────────── Comparing ─────────────
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompareSide {
+    /// The image's layers, every one read, as `layers_cached`, `layers_local` or `layers_remote` gave them.
+    pub summary: ImageLayers,
+    /// The engine a local image is on, to read its settings when its summary predates them.
+    #[serde(default)]
+    pub engine: Option<EngineKind>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CompareEvent {
+    /// What each image is and which layers they share; sent before the files are compared.
+    Summary { semantic: Box<Semantic>, layers: LayerDiff },
+    /// The next paths that differ, folder by folder.
+    Files { rows: Vec<FileRow> },
+    Done { totals: FileTotals },
+}
+
+/// Rows per `Files` event, so a long list arrives in pieces the page can show as they come.
+const COMPARE_CHUNK: usize = 4000;
+/// How much of `/etc/os-release` is read.
+const OS_RELEASE_BYTES: u64 = 64 << 10;
+
+fn load_chain(cache: &Cache, summary: &ImageLayers) -> EngineResult<Vec<Arc<LayerIndex>>> {
+    summary
+        .layers
+        .iter()
+        .map(|l| {
+            if !cache.has(&l.diff_id) {
+                return Err(EngineError::InvalidInput(format!("Read every layer of {} first.", summary.reference)));
+            }
+            cache.load(&l.diff_id).map_err(|_| evicted())
+        })
+        .collect()
+}
+
+/// The first bytes of a file entry in a cached layer, following a hard link inside the layer.
+fn read_head(cache: &Cache, diff_id: &str, layer: &LayerIndex, entry: &Entry, limit: u64) -> Option<Vec<u8>> {
+    let tar = cache.tar_path(diff_id).ok()?;
+    let content = index::content_entry(layer, entry).ok()?;
+    let mut bytes = Vec::new();
+    index::open_contents(&tar, content).ok()?.take(limit).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// The settings in an engine's `inspect` of an image.
+async fn inspect_config(backend: &Backend, image: &str) -> Option<RunConfig> {
+    let value = backend.inspect(ObjectType::Image, image).await.ok()?;
+    let config = value.as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case("config")).map(|(_, v)| v)?;
+    Some(RunConfig::from_value(config))
+}
+
+async fn config_of(backend: Option<Backend>, summary: &ImageLayers) -> Option<RunConfig> {
+    if let Some(config) = &summary.config {
+        return Some(config.clone());
+    }
+    let image = summary.digest.as_deref().unwrap_or(&summary.reference);
+    inspect_config(&backend?, image).await
+}
+
+fn about<'c>(cache: &Cache, image: &compare::Image, map: &tree::Merged, summary: &ImageLayers, config: Option<&'c RunConfig>) -> compare::About<'c> {
+    let read = |l: usize, e: &Entry| read_head(cache, &image.chain[l], &image.layers[l], e, OS_RELEASE_BYTES);
+    compare::About {
+        platform: summary.platform.clone(),
+        config,
+        os: compare::os_release(map, image.layers, &read),
+        bytes: image.layers.iter().map(|l| l.tar_size).sum(),
+        layers: image.layers.len(),
+    }
+}
+
+/// Compares two images whose layers are all cached. `emit` gets the summary first, then the
+/// differing files in chunks, then the totals.
+fn compare_cached(
+    cache: &Cache,
+    a: (&ImageLayers, Option<RunConfig>),
+    b: (&ImageLayers, Option<RunConfig>),
+    token: &CancellationToken,
+    mut emit: impl FnMut(CompareEvent),
+) -> EngineResult<FileTotals> {
+    let panicked = || EngineError::Io("Quayside couldn't compare these images.".into());
+    let (la, lb) = std::thread::scope(|s| {
+        let other = s.spawn(|| load_chain(cache, b.0));
+        (load_chain(cache, a.0), other.join())
+    });
+    let (la, lb) = (la?, lb.map_err(|_| panicked())??);
+    let chains = [a.0, b.0].map(|s| s.layers.iter().map(|l| l.diff_id.clone()).collect::<Vec<_>>());
+    let instructions = [instructions_of(a.0), instructions_of(b.0)];
+    let ia = compare::Image { chain: &chains[0], layers: &la, instructions: &instructions[0] };
+    let ib = compare::Image { chain: &chains[1], layers: &lb, instructions: &instructions[1] };
+    let (ma, mb) = std::thread::scope(|s| {
+        let other = s.spawn(|| tree::merged(&lb, lb.len()));
+        (tree::merged(&la, la.len()), other.join())
+    });
+    let mb = mb.map_err(|_| panicked())?;
+    if token.is_cancelled() {
+        return Err(EngineError::Cancelled);
+    }
+
+    let semantic = Box::new(compare::semantic(about(cache, &ia, &ma, a.0, a.1.as_ref()), about(cache, &ib, &mb, b.0, b.1.as_ref())));
+    emit(CompareEvent::Summary { semantic, layers: compare::diff_layers(&ia, &ib) });
+
+    let (rows, totals) = compare::diff_files(&ia, &ib, &ma, &mb, &|| token.is_cancelled()).ok_or(EngineError::Cancelled)?;
+    let mut rows = rows.into_iter();
+    loop {
+        let chunk: Vec<FileRow> = rows.by_ref().take(COMPARE_CHUNK).collect();
+        if chunk.is_empty() {
+            break;
+        }
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        emit(CompareEvent::Files { rows: chunk });
+    }
+    emit(CompareEvent::Done { totals: totals.clone() });
+    Ok(totals)
+}
+
+fn check_side(side: &ImageLayers) -> EngineResult<()> {
+    if side.layers.len() > 1024 {
+        return Err(EngineError::InvalidInput("That image has too many layers.".into()));
+    }
+    for layer in &side.layers {
+        digest_hex(&layer.diff_id).map_err(io_error)?;
+    }
+    Ok(())
+}
+
+/// Compares two images, local or remote, whose layers are read, as a cancellable job. Results
+/// stream over `on_event`: what the images are and their layers first, then the files.
+#[tauri::command]
+pub async fn layers_compare(app: AppHandle, state: State<'_, AppState>, a: CompareSide, b: CompareSide, job_id: String, on_event: Channel<CompareEvent>) -> EngineResult<()> {
+    check_side(&a.summary)?;
+    check_side(&b.summary)?;
+    let cache = cache_of(&app)?;
+    let backend = |side: &CompareSide| side.engine.filter(|_| !side.summary.remote).and_then(|e| state.backend_for(e).ok());
+    let config_a = config_of(backend(&a), &a.summary).await;
+    let config_b = config_of(backend(&b), &b.summary).await;
+    let token = state.start_job(&job_id)?;
+    let worker = token.clone();
+    let result = joined(
+        tauri::async_runtime::spawn_blocking(move || {
+            compare_cached(&cache, (&a.summary, config_a), (&b.summary, config_b), &worker, |event| {
+                let _ = on_event.send(event);
+            })
+            .map(drop)
+        })
+        .await,
+    );
+    state.finish_job(&job_id);
+    result
+}
+
+/// Compares two local images for an agent, reading their layers first when Quayside hasn't yet.
+/// Each image is `(id, reference)`; returns the summary, then every differing file and the totals.
+pub async fn local_compare(
+    backend: &Backend,
+    root: PathBuf,
+    a: (&str, &str),
+    b: (&str, &str),
+    token: &CancellationToken,
+) -> EngineResult<(Semantic, LayerDiff, Vec<FileRow>, FileTotals)> {
+    let cache = Cache::new(root);
+    let summary_a = local_layers(backend, &cache, a.0, a.1, token).await?;
+    let summary_b = local_layers(backend, &cache, b.0, b.1, token).await?;
+    let config_a = config_of(Some(backend.clone()), &summary_a).await;
+    let config_b = config_of(Some(backend.clone()), &summary_b).await;
+    let token = token.clone();
+    joined(
+        tauri::async_runtime::spawn_blocking(move || {
+            let (mut summary, mut rows) = (None, Vec::new());
+            let totals = compare_cached(&cache, (&summary_a, config_a), (&summary_b, config_b), &token, |event| match event {
+                CompareEvent::Summary { semantic, layers } => summary = Some((semantic, layers)),
+                CompareEvent::Files { rows: more } => rows.extend(more),
+                CompareEvent::Done { .. } => {}
+            })?;
+            let (semantic, layers) = summary.ok_or(EngineError::Cancelled)?;
+            Ok((*semantic, layers, rows, totals))
+        })
+        .await,
+    )
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextDiff {
+    /// Either version isn't text, so there are no lines to show.
+    pub binary: bool,
+    /// A version was longer than Quayside reads, or the diff longer than it shows.
+    pub truncated: bool,
+    pub lines: Vec<crate::ai::fix::DiffLine>,
+}
+
+/// How much of each version a text diff reads.
+const TEXT_DIFF_BYTES: u64 = 1 << 20;
+/// The most lines a text diff returns.
+const TEXT_DIFF_LINES: usize = 5_000;
+
+fn looks_binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(8000)].contains(&0) || std::str::from_utf8(bytes).is_err_and(|e| e.error_len().is_some())
+}
+
+fn text_diff(cache: &Cache, a: &str, b: &str, path: &str) -> EngineResult<TextDiff> {
+    let read = |diff_id: &str| -> EngineResult<(Vec<u8>, bool)> {
+        let (tar, entry, _) = locate(cache, diff_id, path)?;
+        let mut bytes = Vec::with_capacity(entry.size.min(TEXT_DIFF_BYTES) as usize);
+        index::open_contents(&tar, &entry)?.take(TEXT_DIFF_BYTES).read_to_end(&mut bytes)?;
+        Ok((bytes, entry.size > TEXT_DIFF_BYTES))
+    };
+    let ((old, cut_a), (new, cut_b)) = (read(a)?, read(b)?);
+    if looks_binary(&old) || looks_binary(&new) {
+        return Ok(TextDiff { binary: true, truncated: false, lines: Vec::new() });
+    }
+    let mut lines = crate::ai::fix::diff(&String::from_utf8_lossy(&old), &String::from_utf8_lossy(&new), 3);
+    let long = lines.len() > TEXT_DIFF_LINES;
+    lines.truncate(TEXT_DIFF_LINES);
+    Ok(TextDiff { binary: false, truncated: cut_a || cut_b || long, lines })
+}
+
+/// A line diff of one path's two versions: `a` and `b` are the layers holding each.
+#[tauri::command]
+pub async fn layers_compare_file(app: AppHandle, a: String, b: String, path: String) -> EngineResult<TextDiff> {
+    let cache = cache_of(&app)?;
+    joined(tauri::async_runtime::spawn_blocking(move || text_diff(&cache, &a, &b, &path)).await)
+}
+
+/// VS Code's command-line launcher, when it's on PATH.
+fn vscode() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) { &["code.cmd", "code.exe"] } else { &["code"] };
+    std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| p.is_file())
+}
+
+/// Whether a changed file can open side by side in an external diff tool (VS Code).
+#[tauri::command]
+pub async fn layers_diff_tool() -> bool {
+    tauri::async_runtime::spawn_blocking(|| vscode().is_some()).await.unwrap_or(false)
+}
+
+/// Copies both versions of a file to a temporary folder, each under its image's name, and opens
+/// them side by side in VS Code.
+#[tauri::command]
+pub async fn layers_diff_open(app: AppHandle, a: String, b: String, path: String, names: [String; 2]) -> EngineResult<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let code = vscode().ok_or_else(|| EngineError::Unsupported("Install Visual Studio Code and add it to PATH to compare files there.".into()))?;
+    let cache = cache_of(&app)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+    let dir = crate::commands::open_dir().join(format!("{stamp:x}-compare-{:x}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let file = safe_file_name(&path);
+    let folders = diff_folders(&names);
+    let (left, right) = (dir.join(&folders[0]).join(&file), dir.join(&folders[1]).join(&file));
+    let (l, r) = (left.clone(), right.clone());
+    let copied = joined(
+        tauri::async_runtime::spawn_blocking(move || {
+            for (diff_id, target) in [(&a, &l), (&b, &r)] {
+                std::fs::create_dir_all(target.parent().unwrap_or(Path::new(".")))?;
+                save_to(&cache, diff_id, &path, target)?;
+            }
+            Ok(())
+        })
+        .await,
+    );
+    let opened = copied.and_then(|()| {
+        let mut command = std::process::Command::new(&code);
+        command.arg("--diff").arg(&left).arg(&right).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        command.spawn().map(drop).map_err(|e| EngineError::Io(format!("Quayside couldn't open VS Code: {e}")))
+    });
+    if opened.is_err() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    opened
+}
+
+/// Folder names for the two versions: each image's name made safe, told apart when they match.
+fn diff_folders(names: &[String; 2]) -> [String; 2] {
+    let [a, b] = names.clone().map(|n| safe_file_name(&n.replace('/', "_")));
+    if a == b { [format!("{a} (1)"), format!("{b} (2)")] } else { [a, b] }
+}
+
 
 /// Finds a path in a cached layer, returning the tar holding its bytes and the entry for them.
 fn locate(cache: &Cache, diff_id: &str, path: &str) -> EngineResult<(PathBuf, Entry, String)> {
@@ -697,6 +997,7 @@ mod tests {
                 Step { instruction: "RUN build".into(), created: None, layer: Some(1) },
             ],
             remote: false,
+            config: None,
         };
         let instructions = instructions_of(&summary);
         assert_eq!(instructions, ["COPY main.js /app/", "RUN build"]);
@@ -729,6 +1030,7 @@ mod tests {
                 steps: archive::steps(&config.history, layers.len()),
                 layers: layers.iter().map(|l| LayerInfo { diff_id: l.diff_id.clone(), size: l.tar_size, blob: None, media_type: None, ready: true }).collect(),
                 remote: false,
+                config: None,
             };
             let e = efficiency::analyze(&loaded, &instructions_of(&summary));
             let dive: serde_json::Value = serde_json::from_slice(&std::fs::read(json).unwrap()).unwrap();
@@ -758,6 +1060,87 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// Compares real images and prints what it found, reading only: set `QUAYSIDE_COMPARE` to
+    /// `a|b`, each `local:<reference>` (read through `wslc save`, or the executable in
+    /// `QUAYSIDE_COMPARE_ENGINE`) or `remote:<reference>` (downloaded from its registry).
+    #[test]
+    fn compare_real_images() {
+        let Ok(spec) = std::env::var("QUAYSIDE_COMPARE") else { return };
+        let dir = std::env::temp_dir().join(format!("quayside-compare-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = Cache::new(dir.clone());
+        let exe = std::env::var("QUAYSIDE_COMPARE_ENGINE").unwrap_or_else(|_| "wslc.exe".into());
+        let read = |side: &str| -> (ImageLayers, Option<RunConfig>) {
+            let started = Instant::now();
+            let summary = if let Some(reference) = side.strip_prefix("remote:") {
+                tauri::async_runtime::block_on(async {
+                    let resolved = remote::resolve(reference, None).await.unwrap();
+                    let layers: Vec<FetchLayer> = resolved.layers.iter().map(|l| FetchLayer { blob: l.blob.clone(), diff_id: l.diff_id.clone(), size: l.size }).collect();
+                    fetch(cache.clone(), reference, &layers, &CancellationToken::new(), Channel::new(|_| Ok(()))).await.unwrap();
+                    let infos = resolved.layers.iter().map(|l| LayerInfo { diff_id: l.diff_id.clone(), size: l.size, blob: Some(l.blob.clone()), media_type: None, ready: true }).collect::<Vec<_>>();
+                    ImageLayers {
+                        reference: reference.into(),
+                        digest: Some(resolved.digest),
+                        platform: resolved.platform,
+                        platforms: Vec::new(),
+                        steps: archive::steps(&resolved.config.history, infos.len()),
+                        layers: infos,
+                        remote: true,
+                        config: Some(resolved.config.run_config()),
+                    }
+                })
+            } else {
+                let reference = side.strip_prefix("local:").unwrap_or(side);
+                let mut child = std::process::Command::new(&exe).args(["save", reference]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+                let found = archive::read_archive(BufReader::with_capacity(1 << 20, child.stdout.take().unwrap()), &cache, |_| {}).unwrap();
+                assert!(child.wait().unwrap().success());
+                let (config, layers) = found.image().unwrap();
+                let infos = layers.iter().map(|l| LayerInfo { diff_id: l.diff_id.clone(), size: l.tar_size, blob: None, media_type: None, ready: true }).collect::<Vec<_>>();
+                ImageLayers {
+                    reference: reference.into(),
+                    digest: None,
+                    platform: config.platform(),
+                    platforms: Vec::new(),
+                    steps: archive::steps(&config.history, infos.len()),
+                    layers: infos,
+                    remote: false,
+                    config: Some(config.run_config()),
+                }
+            };
+            eprintln!("{side}: {} layers read in {:?}", summary.layers.len(), started.elapsed());
+            let config = summary.config.clone();
+            (summary, config)
+        };
+        let (a, b) = spec.split_once('|').expect("a|b");
+        let (sa, ca) = read(a);
+        let (sb, cb) = read(b);
+        let started = Instant::now();
+        let mut events = Vec::new();
+        let totals = compare_cached(&cache, (&sa, ca), (&sb, cb), &CancellationToken::new(), |e| events.push(e)).unwrap();
+        let elapsed = started.elapsed();
+        let rows: Vec<&FileRow> = events.iter().flat_map(|e| if let CompareEvent::Files { rows } = e { rows.iter().collect() } else { Vec::new() }).collect();
+        let Some(CompareEvent::Summary { semantic, layers }) = events.first() else { panic!("the summary comes first") };
+        eprintln!("compared in {elapsed:?}: {} rows in {} events, {} KB as JSON", rows.len(), events.len(), serde_json::to_vec(&events).unwrap().len() >> 10);
+        eprintln!("os: {:?}", semantic.os.iter().map(|o| o.as_ref().map(compare::OsRelease::label)).collect::<Vec<_>>());
+        eprintln!("platform {:?}, bytes {:?}, layers {:?}", semantic.platform, semantic.bytes, semantic.layers);
+        for list in [&semantic.settings, &semantic.ports, &semantic.volumes] {
+            for p in list.iter().filter(|p| p.changed()) {
+                eprintln!("  {}: {:?} -> {:?}", p.key, p.a, p.b);
+            }
+        }
+        eprintln!("env changed: {:?}", semantic.env.iter().filter(|p| p.changed()).map(|p| format!("{}: {:?} -> {:?}", p.key, p.a, p.b)).collect::<Vec<_>>());
+        eprintln!("labels changed: {:?}", semantic.labels.iter().filter(|p| p.changed()).map(|p| &p.key).collect::<Vec<_>>());
+        for p in &layers.pairs {
+            let side = |l: &Option<compare::LayerRef>| l.as_ref().map(|l| format!("{} {} ({} KB)", l.index + 1, l.instruction.chars().take(60).collect::<String>(), l.size >> 10));
+            eprintln!("  {:?}: {:?} | {:?}", p.status, side(&p.a), side(&p.b));
+        }
+        eprintln!("{totals:?}");
+        for r in rows.iter().filter(|r| r.1 == compare::CHANGED).take(15) {
+            eprintln!("  ~ {} {:?} {} -> {}", r.0, r.differences(), r.3, r.4);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     crate::live::on_every_engine!(live_images_are_read_from_save);

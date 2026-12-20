@@ -208,6 +208,11 @@ pub const SPECS: &[Spec] = &[
         "Get Image Packages",
         "What's installed in an image, as Syft listed it on the image's Packages tab: the OS release, counts by package type, and each OS package (apk, dpkg, rpm) and language package (npm, pip, NuGet, Go, Cargo, Maven...) with its version, licenses and the file and layer it was found in. Filter by type or name.",
     ),
+    reader(
+        "compare_images",
+        "Compare Images",
+        "Compares two images on the active engine, such as two builds of the same Dockerfile or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, exposed ports and volumes that differ; which layers they share and which changed, were added or removed, with the step that made each; and the files added, removed and changed between their filesystems, largest first and by folder. Reads each image's layers the first time, which takes a while for a large image.",
+    ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
     changer("restart_container", "Restart Container", "Stops and starts a container. Quayside asks the user to allow this first.", false),
@@ -334,6 +339,13 @@ fn schema(name: &str) -> Value {
                 "limit": { "type": "integer", "minimum": 1, "maximum": MAX_PACKAGES, "description": "How many packages to include. Default 200." }
             }),
             &["image"],
+        ),
+        "compare_images" => object(
+            json!({
+                "image": { "type": "string", "description": "The image to compare from, such as the older build: a reference like app:1.0, or its ID." },
+                "other": { "type": "string", "description": "The image to compare it with, such as the newer build: a reference or ID." }
+            }),
+            &["image", "other"],
         ),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
@@ -799,6 +811,13 @@ struct PackagesArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct CompareArgs {
+    image: String,
+    other: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct VolumeArgs {
     volume: String,
 }
@@ -877,6 +896,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
         "get_image_packages" => image_packages(ctx, parse(args)?).await.map(render),
         "image_efficiency" => Box::pin(image_efficiency(ctx, parse(args)?)).await.map(render),
+        "compare_images" => Box::pin(compare_images(ctx, parse(args)?)).await.map(render),
         "get_registry_manifest" => {
             let a: RegistryArgs = parse(args)?;
             let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
@@ -2007,6 +2027,123 @@ fn packages_view(report: crate::sbom::PackageReport, kind: Option<&str>, query: 
     })
 }
 
+/// The most entries in each list compare_images returns.
+const COMPARE_ITEMS: usize = 40;
+
+async fn compare_images(ctx: &Ctx, a: CompareArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let mut found = Vec::new();
+    for requested in [&a.image, &a.other] {
+        let requested = image_reference(requested).map_err(Stop::Invalid)?;
+        let image = find_image(&backend, &requested).await?;
+        let name = Some(tagged(&image)).filter(|t| !t.is_empty()).unwrap_or_else(|| image.id.clone());
+        found.push((image.id, name));
+    }
+    let [(id_a, name_a), (id_b, name_b)] = <[_; 2]>::try_from(found).map_err(|_| Stop::Invalid("Name two images.".into()))?;
+    let root = ctx.host.layer_cache().ok_or_else(|| Stop::Invalid("Quayside can't read image layers here.".into()))?;
+    (ctx.progress)(format!("Reading the layers of {name_a} and {name_b}")).await;
+    let (semantic, layers, rows, totals) = crate::layers::local_compare(&backend, root, (&id_a, &name_a), (&id_b, &name_b), &CancellationToken::new()).await?;
+    Ok(comparison_report(backend.kind, (&name_a, &name_b), &semantic, &layers, &rows, &totals))
+}
+
+/// What compare_images tells an agent: only what differs, with layers and folders counted from 1
+/// as Quayside shows them. Environment values stay hidden, as everywhere else; their names don't.
+fn comparison_report(
+    engine: crate::engine::model::EngineKind,
+    names: (&str, &str),
+    s: &crate::layers::Semantic,
+    layers: &crate::layers::LayerDiff,
+    rows: &[crate::layers::FileRow],
+    totals: &crate::layers::FileTotals,
+) -> Value {
+    use crate::layers::{LayerStatus, Pair};
+    let both = |a: Value, b: Value| json!({ "image": a, "other": b });
+    let names_where = |pairs: &[Pair], pick: fn(&Pair) -> bool| pairs.iter().filter(|p| pick(p)).map(|p| p.key.clone()).take(COMPARE_ITEMS).collect::<Vec<_>>();
+    let sets = |pairs: &[Pair]| json!({ "added": names_where(pairs, |p| p.a.is_none()), "removed": names_where(pairs, |p| p.b.is_none()) });
+    let settings: Vec<Value> = s.settings.iter().filter(|p| p.changed()).map(|p| json!({ "setting": p.key, "image": p.a, "other": p.b })).collect();
+    let labels: Vec<Value> = s.labels.iter().filter(|p| p.changed()).take(COMPARE_ITEMS).map(|p| json!({ "label": p.key, "image": p.a, "other": p.b })).collect();
+    let layer_list: Vec<Value> = layers
+        .pairs
+        .iter()
+        .filter(|p| p.status != LayerStatus::Shared)
+        .take(MAX_LAYERS)
+        .map(|p| {
+            let step = p.b.as_ref().or(p.a.as_ref()).map(|l| truncate(l.instruction.clone(), 300)).unwrap_or_default();
+            json!({
+                "status": p.status,
+                "imageLayer": p.a.as_ref().map(|l| l.index + 1),
+                "otherLayer": p.b.as_ref().map(|l| l.index + 1),
+                "step": step,
+                "imageStep": p.a.as_ref().filter(|_| p.status == LayerStatus::Changed).map(|l| truncate(l.instruction.clone(), 300)),
+                "imageBytes": p.a.as_ref().map(|l| l.size),
+                "otherBytes": p.b.as_ref().map(|l| l.size),
+            })
+        })
+        .collect();
+    let mut largest: Vec<&crate::layers::FileRow> = rows.iter().filter(|r| r.2 != 1).collect();
+    largest.sort_by_key(|r| std::cmp::Reverse(r.3.max(r.4)));
+    let largest: Vec<Value> = largest
+        .into_iter()
+        .take(COMPARE_ITEMS)
+        .map(|r| json!({ "path": r.0, "change": r.change(), "imageBytes": r.3, "otherBytes": r.4, "differs": r.differences() }))
+        .collect();
+    // Folders three levels deep, so a big change reads as /usr/lib/node_modules, not 3,000 rows.
+    let mut folders: std::collections::BTreeMap<String, (u32, u32, u32, i64)> = std::collections::BTreeMap::new();
+    for r in rows {
+        let parts: Vec<&str> = r.0.trim_start_matches('/').split('/').collect();
+        let folder = format!("/{}", parts[..parts.len().saturating_sub(1).min(3)].join("/"));
+        let f = folders.entry(folder).or_default();
+        match r.change() {
+            "added" => f.0 += 1,
+            "removed" => f.1 += 1,
+            _ => f.2 += 1,
+        }
+        f.3 += r.4 as i64 - r.3 as i64;
+    }
+    let mut folders: Vec<(String, (u32, u32, u32, i64))> = folders.into_iter().collect();
+    folders.sort_by_key(|(_, (a, r, c, _))| std::cmp::Reverse(a + r + c));
+    let folders: Vec<Value> = folders.into_iter().take(20).map(|(path, (a, r, c, bytes))| json!({ "folder": path, "added": a, "removed": r, "changed": c, "bytesChange": bytes })).collect();
+    let env_changed = |p: &&Pair| p.a.is_some() && p.b.is_some() && p.changed();
+    json!({
+        "engine": engine,
+        "image": names.0,
+        "other": names.1,
+        "note": "Everything reads from image to other: added means only other has it. Shared layers are identical. Environment values are hidden; only names are listed.",
+        "baseOs": both(json!(s.os[0].as_ref().map(|o| o.label())), json!(s.os[1].as_ref().map(|o| o.label()))),
+        "platform": both(json!(s.platform[0]), json!(s.platform[1])),
+        "layerBytes": both(json!(s.bytes[0]), json!(s.bytes[1])),
+        "layerCount": both(json!(s.layers[0]), json!(s.layers[1])),
+        "settingsKnown": s.config[0] && s.config[1],
+        "settings": settings,
+        "envVariables": {
+            "added": names_where(&s.env, |p| p.a.is_none()),
+            "removed": names_where(&s.env, |p| p.b.is_none()),
+            "changed": s.env.iter().filter(env_changed).map(|p| p.key.clone()).take(COMPARE_ITEMS).collect::<Vec<_>>(),
+        },
+        "labels": labels,
+        "exposedPorts": sets(&s.ports),
+        "volumes": sets(&s.volumes),
+        "layers": {
+            "shared": layers.totals.shared,
+            "sharedBytes": layers.totals.shared_bytes,
+            "changed": layers.totals.changed,
+            "added": layers.totals.added,
+            "removed": layers.totals.removed,
+            "differing": layer_list,
+        },
+        "files": {
+            "added": totals.added,
+            "addedBytes": totals.added_bytes,
+            "removed": totals.removed,
+            "removedBytes": totals.removed_bytes,
+            "changed": totals.changed,
+            "unchanged": totals.unchanged,
+            "largest": largest,
+            "byFolder": folders,
+        },
+    })
+}
+
 async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
@@ -2155,7 +2292,7 @@ mod tests {
             "deleting and overwriting always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
-        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages"] {
+        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages", "compare_images"] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
         for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {

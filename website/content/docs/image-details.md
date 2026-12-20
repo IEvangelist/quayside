@@ -1,10 +1,10 @@
 ---
 title: Image details
-description: One page per image, with the files each layer adds, how efficiently it's built, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
+description: One page per image, with the files each layer adds, how efficiently it's built, how it compares with another image, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
 share: See which files each layer of an image added
 ---
 
-Open any image from the [Images](/docs/images) list to see its details. The header shows the image's platform, size, layer count, when it was built and how many containers use it. Its actions are **Run…**, **Pull Again** for a tagged image, **More** with **Tag…**, **Push** and **Save to File…**, and a remove button that asks first. If containers still use the image, the confirmation tells you the engine will refuse until they're gone.
+Open any image from the [Images](/docs/images) list to see its details. The header shows the image's platform, size, layer count, when it was built and how many containers use it. Its actions are **Run…**, **Pull Again** for a tagged image, **More** with **Tag…**, **Push**, **Save to File…** and **Compare With…**, and a remove button that asks first. If containers still use the image, the confirmation tells you the engine will refuse until they're gone.
 
 ::shot image-layers | The Layers tab for shop-api:latest, with the files one step added
 
@@ -70,6 +70,24 @@ Press a path to open the Layers tab with it selected: a file in the final filesy
 
 > [!TIP]
 > With [AI](/docs/ai) turned on, **Optimize Dockerfile** reads these findings too and proposes the changes, for an image Quayside built.
+
+## Compare with another image
+
+**More** > **Compare With…** puts this image beside another one: pick an image on this engine (or type its name or ID), or choose **A Registry** and type a reference like `node:22-slim` to read that one straight from its registry without pulling it. **Compare with Previous Build** on a [build](/docs/builds) and **Compare With…** on Browse Files in [Explore](/docs/explore) open the same page, and **Change…** on either side, or **Swap**, picks again.
+
+Comparing needs every layer of both images, read the same way as the Layers tab: a local image up to 1 GB is read on its own, larger ones wait for **Read Layers**, and a registry image shows its download size and waits for **Download Layers**. Layers both images share are only read once. The comparison then has three tabs:
+
+| Tab | Shows |
+|---|---|
+| Summary | The base OS (from `/etc/os-release`), platform, size, layer and file counts, entrypoint, command, user, working folder, stop signal and health check side by side, then the environment variables, exposed ports, volumes and labels that differ. **Show Unchanged** adds the rest, and values whose names look like secrets stay hidden until **Show Secrets** |
+| Layers | Both images' layers, base first, lined up: *Shared* layers are identical (nothing in them differs), *Changed* ones sit in the same place with different contents, and *Added* or *Removed* ones are in only one image. Each shows the step that made it and its size, and opens that layer in its image's Layers tab |
+| Files | Every file added, removed or changed between the two images' final filesystems, grouped by folder, with **All**, **Added**, **Removed** or **Changed** and a path filter. A changed file says what changed: its contents, size, permissions, owner, type or link target |
+
+Files are compared after each image's layers are merged, the way containers see them, so files a later step deleted don't count, and a file rewritten with the same bytes isn't a change. Open a file to see it: a changed text file shows a line-by-line diff (the first megabyte of each version), and **Open in VS Code** shows the two versions side by side in VS Code's diff view when VS Code is on your `PATH`. An added or removed file opens in the usual preview. **Save** keeps either version.
+
+The file list takes the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Page Up</kbd> or <kbd>Page Down</kbd>; <kbd>←</kbd> and <kbd>→</kbd> fold and unfold a folder, and <kbd>Enter</kbd> opens a file. <kbd>Esc</kbd> goes back to the list.
+
+::engines Compare two images
 
 ## Config
 

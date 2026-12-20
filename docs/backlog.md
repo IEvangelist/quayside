@@ -38,10 +38,11 @@ Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an 
 - Suggestions grounded in what was found: package caches left behind (clean them in the same `RUN`), build tools in the final image (a multi-stage build), and build-context files such as `.git`, `node_modules` or tests (a `.dockerignore` entry). Each one lists the files involved.
 - Stretch: "tree shaking", meaning files the app never touches at runtime, as in [mint/slim](https://github.com/mintoolkit/mint). This needs runtime tracing, so it's an exploration, not a commitment.
 
-### Compare
-- Two tags or two digests side by side, starting with a semantic view: base OS, packages added, removed or changed, env, entrypoint, user, exposed ports and labels.
-- Then a layer diff, and a file diff that opens either the built-in viewer or an external diff tool.
-- From Builds: "compare with the previous build".
+### Compare: done (packages open)
+Shipped as the Compare page (`/images/compare`), opened from **Compare With…** on image detail and Explore's Browse Files, and **Compare with Previous Build** on a finished build, plus the `compare_images` agent tool, all from the layer index (`src-tauri/src/layers/compare.rs`).
+- Two images side by side, each local or straight from a registry, starting with a semantic view: base OS (`os-release`), platform, size, entrypoint, command, user, working folder, stop signal, health check, env, labels, exposed ports and volumes.
+- Then a layer diff (shared layers line up by `diff_id`; between them, layers pair up as changed, or are added or removed, each with its step and size), and a file diff of the merged filesystems (whiteouts and opaque folders applied; changed means type, size, content hash, permissions, owner or link target), grouped by folder, that opens a text diff in the built-in viewer or both versions in VS Code.
+- Still to do: packages added, removed or changed, from the SBOM work. `Semantic` in `compare.rs` pairs values by key, so package lists join it the same way (name to version).
 
 ### Registry browsing without pulling: done
 Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri/src/layers/oci.rs`) and the `get_registry_manifest` MCP tool.

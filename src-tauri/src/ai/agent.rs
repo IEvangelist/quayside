@@ -429,6 +429,10 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "image_efficiency" => pair(format!("Checking how efficiently {image} is built"), format!("Checked how efficiently {image} is built")),
         "get_registry_manifest" => verb("Reading", "Read", &format!("{image} from its registry")),
         "get_image_packages" => verb("Reading", "Read", &format!("the packages in {image}")),
+        "compare_images" => {
+            let other = arg("other").unwrap_or_else(|| "another image".into());
+            verb("Comparing", "Compared", &format!("{image} with {other}"))
+        }
         "remove_image" => verb("Removing", "Removed", &image),
         "remove_volume" => {
             let volume = arg("volume").unwrap_or_else(|| "the volume".into());

@@ -1,70 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CloudDownload, File, Folder, FolderX, Gauge, HardDrive, Layers, Lightbulb, PackageX, Recycle, TriangleExclamationPoint, Wrench } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowRight, File, Folder, FolderX, Gauge, HardDrive, Layers, Lightbulb, PackageX, Recycle, TriangleExclamationPoint, Wrench } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button as AriaButton, Link } from "react-aria-components";
-import { useLocation } from "react-router";
-import { api, type BuildRecord, type EfficiencyFile, type EfficiencySuggestion, type ImageEfficiency, type ImageLayers } from "../lib/api";
-import { useActivity } from "../lib/activity";
+import { api, type BuildRecord, type EfficiencyFile, type EfficiencySuggestion, type ImageEfficiency } from "../lib/api";
 import { useActiveKind } from "../lib/engine";
 import { compareEfficiency, describeChange, formatScore, instructionsOf, previousBuild, scoreTone, type LayerTarget } from "../lib/efficiency";
 import { formatBytes, formatCount, pluralize } from "../lib/format";
-import { describeProgress } from "../lib/layers";
 import { useImages } from "../lib/queries";
 import { CopyButton, Fact, Facts } from "./DetailLayout";
-import { AUTO_READ_BYTES, fetching, Instruction, isLayerReady, localLayerJob, PaneNote, ProgressBar, remoteLayerJob, useLayerJobs, useLayerStore, useWatching } from "./LayerBrowser";
+import { Instruction, useWatching } from "./LayerBrowser";
+import { ReadPending, useReadLayers, type ImageSource, type LayerRead, type ReadCopy } from "./LayerRead";
 import { Section } from "./Section";
 import { Banner, Button, SkeletonRows } from "./ui";
 
-export type EfficiencySource =
-  | { kind: "local"; imageId: string; reference: string; sizeBytes: number | null }
-  | { kind: "remote"; reference: string; platform: string | null };
+export type EfficiencySource = ImageSource;
 
 /** Rows a list shows before "Show All". */
 const FIRST_ROWS = 8;
 
 // ───────────── Reading the layers, then scoring them ─────────────
 
-/**
- * An image's efficiency. Scoring needs every layer read, through the same cache as the Layers
- * tab: local images are read through the engine (on their own when `autoRead` and not huge),
- * remote ones download only when asked.
- */
+/** An image's efficiency: scoring needs every layer read, through the same cache as the Layers tab. */
 function useEfficiency(source: EfficiencySource | null, autoRead: boolean) {
-  useLayerStore();
-  const engine = useActiveKind();
-  const jobs = useLayerJobs();
-  const location = useLocation();
-  const local = source?.kind === "local";
-  const imageId = source?.kind === "local" ? source.imageId : "";
-  const reference = source?.reference ?? "";
-  const platform = source?.kind === "remote" ? source.platform : null;
-  const cached = useQuery({ queryKey: ["layers", "cached", imageId], queryFn: () => api.layersCached(imageId), enabled: local, staleTime: 30_000 });
-  const remote = useQuery({
-    queryKey: ["layers", "remote", reference, platform],
-    queryFn: () => api.layersRemote(reference, platform),
-    enabled: source?.kind === "remote",
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-  const localJob = local ? localLayerJob(engine, imageId) : undefined;
-  const info: ImageLayers | null = local ? (localJob?.result ?? cached.data ?? null) : (remote.data ?? null);
-  const missing = info?.layers.filter((l) => !isLayerReady(l)) ?? [];
-  const complete = !!info && missing.length === 0;
-  const remoteJob = missing.map((l) => fetching(l.diffId)).find(Boolean) ?? (missing.length ? remoteLayerJob(missing.map((l) => l.diffId)) : undefined);
-  const job = local ? localJob : (remoteJob ?? undefined);
-  const known = local ? cached.isSuccess : remote.isSuccess;
-
-  const start = useCallback(() => {
-    if (!source) return;
-    if (source.kind === "local") jobs.readLocal(engine, source.imageId, source.reference, info?.layers.length ?? 0);
-    else if (missing.length) jobs.fetchRemote(engine, source.reference, missing, location.pathname + location.search);
-  }, [source, jobs, engine, info, missing, location]);
-
-  const tooBig = source?.kind === "local" && (source.sizeBytes ?? 0) > AUTO_READ_BYTES;
-  useEffect(() => {
-    if (autoRead && local && cached.isSuccess && !complete && !localJob && !tooBig) start();
-  }, [autoRead, local, cached.isSuccess, complete, localJob, tooBig, start]);
-
+  const read = useReadLayers(source, autoRead);
+  const { info, complete } = read;
   const chain = info?.layers.map((l) => l.diffId) ?? [];
   const efficiency = useQuery({
     queryKey: ["layers", "efficiency", chain.join(",")],
@@ -74,68 +33,18 @@ function useEfficiency(source: EfficiencySource | null, autoRead: boolean) {
     gcTime: 5 * 60_000,
     retry: false,
   });
-  return { info, missing, complete, known, job, start, efficiency, error: local ? cached.error : remote.error, tooBig };
+  return { ...read, efficiency };
 }
 
-type Efficiency = ReturnType<typeof useEfficiency>;
+const READ_COPY: ReadCopy = {
+  waiting: "The score is ready as soon as every layer is read.",
+  remote: "Checking efficiency needs every layer",
+  local: "Check how efficiently this image is built",
+};
 
 /** What's in the way of a score: reading, downloading, or a button to start. Null once it's ready. */
-function Pending({ eff, source, compact = false }: { eff: Efficiency; source: EfficiencySource; compact?: boolean }) {
-  const { cancel } = useActivity();
-  const job = eff.job;
-  if (eff.error) {
-    return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${source.reference}`}>
-        {eff.error.message}
-      </Banner>
-    );
-  }
-  if (!eff.known) return <SkeletonRows rows={compact ? 2 : 6} label="Loading layers" />;
-  if (eff.complete) return null;
-  if (job?.status === "running") {
-    return (
-      <PaneNote busy title={describeProgress(job.progress)} actions={job.jobId && <Button size="sm" onPress={() => cancel(job.jobId!)}>Cancel</Button>}>
-        <ProgressBar progress={job.progress} />
-        {!compact && <p>The score is ready as soon as every layer is read.</p>}
-      </PaneNote>
-    );
-  }
-  if (job?.status === "failed") {
-    return (
-      <Banner tone="danger" icon={TriangleExclamationPoint} title={source.kind === "local" ? "Couldn't read this image's layers" : "Couldn't download the layers"} actions={<Button size="sm" onPress={eff.start}>Try Again</Button>}>
-        {job.error?.message}
-      </Banner>
-    );
-  }
-  if (source.kind === "remote") {
-    const bytes = eff.missing.reduce((sum, l) => sum + l.size, 0);
-    return (
-      <PaneNote
-        title="Checking efficiency needs every layer"
-        actions={
-          <Button variant="primary" icon={CloudDownload} onPress={eff.start}>
-            {`Download ${pluralize(eff.missing.length, "Layer")} (${formatBytes(bytes)})`}
-          </Button>
-        }
-      >
-        Quayside reads them straight from the registry, without pulling the image, and keeps them for the Files view too.
-      </PaneNote>
-    );
-  }
-  return (
-    <PaneNote
-      title="Check how efficiently this image is built"
-      actions={
-        <Button variant="primary" onPress={eff.start}>
-          Read Layers
-        </Button>
-      }
-    >
-      {job?.status === "cancelled"
-        ? "Reading stopped. Start again whenever you're ready."
-        : `Quayside exports the image (${formatBytes(source.sizeBytes)}) through the engine and reads each layer once, without running it.`}
-    </PaneNote>
-  );
+function Pending({ eff, source, compact = false }: { eff: LayerRead; source: EfficiencySource; compact?: boolean }) {
+  return <ReadPending read={eff} source={source} copy={READ_COPY} compact={compact} />;
 }
 
 // ───────────── Pieces ─────────────

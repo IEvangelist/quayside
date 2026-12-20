@@ -5,6 +5,7 @@ import {
   Ellipsis,
   Fingerprint,
   Folder,
+  GitCompareArrows,
   Hash,
   HardDrive,
   Plug,
@@ -34,23 +35,22 @@ import { layerParams } from "../lib/efficiency";
 import { containerLamp, IdCode, Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
-import { api, type BuildRecord, type Container, type Image } from "../lib/api";
+import { api, type BuildRecord, type Container } from "../lib/api";
 import { useAssist } from "../components/ai/Assist";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, formatDateTime, formatRelative, pluralize, shortId } from "../lib/format";
 import { summarizeImage } from "../lib/inspect";
+import { compareHref, imageReference, matchesImage } from "../lib/compare";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
 
 /** The Efficiency tab loads the first time it opens. */
 const ImageEfficiency = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.ImageEfficiency })));
+/** Compare With… loads its dialog the first time it's chosen. */
+const CompareDialog = lazy(() => import("../components/CompareDialog").then((m) => ({ default: m.CompareDialog })));
 
-export const imageReference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
-
-function matchesImage(i: Image, key: string) {
-  return imageReference(i) === key || i.id === key || shortId(i.id) === shortId(key) || (i.repository === key && i.tag === "latest");
-}
+export { imageReference } from "../lib/compare";
 
 /** The latest successful build Quayside ran that tagged this image, so its Dockerfile can be improved. */
 export function builtBy(builds: BuildRecord[] | undefined, reference: string | null): BuildRecord | null {
@@ -99,6 +99,7 @@ export function ImageDetailPage() {
   const focus = useDetailFocus();
   const imageActions = useImageActions();
   const [running, setRunning] = useState<string | null>(null);
+  const [comparing, setComparing] = useState(false);
   const image = images.data?.find((i) => matchesImage(i, key));
   const reference = image ? (imageReference(image) ?? image.id) : key;
   const inspect = useInspect("image", image ? reference : undefined);
@@ -210,8 +211,8 @@ export function ImageDetailPage() {
                 )}
                 <ActionMenu
                   label="More image actions"
-                  actions={imageActions.menuFor(tagged)}
-                  onAction={(id) => imageActions.handle(id, tagged)}
+                  actions={[...imageActions.menuFor(tagged), { id: "compare", label: "Compare With…", icon: GitCompareArrows, separatorBefore: true }]}
+                  onAction={(id) => (id === "compare" ? setComparing(true) : imageActions.handle(id, tagged))}
                   trigger={
                     <AriaButton className="btn" aria-label="More image actions">
                       <Ellipsis size={16} aria-hidden="true" />
@@ -381,6 +382,18 @@ export function ImageDetailPage() {
         </TabPanel>
       </Tabs>
       <RunDialog image={running} onClose={() => setRunning(null)} />
+      {comparing && (
+        <Suspense fallback={null}>
+          <CompareDialog
+            isOpen
+            title="Compare With Another Image"
+            submitLabel="Compare"
+            excludeId={image.id}
+            onClose={() => setComparing(false)}
+            onPick={(other) => navigate(compareHref({ kind: "local", ref: tagged ?? image.id }, other))}
+          />
+        </Suspense>
+      )}
       {imageActions.dialogs}
     </div>
   );
