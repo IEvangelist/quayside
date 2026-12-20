@@ -1,6 +1,6 @@
 ---
 title: Storage
-description: See how much disk your images, containers, volumes and build cache take, what you can reclaim, and clean up one kind at a time.
+description: See how much disk your images, containers, volumes and build cache take, clean up one kind at a time, and move engine data to another drive.
 share: Find what's filling your disk and clear it
 ---
 
@@ -48,3 +48,9 @@ To remove only untagged images, use **Clean Up** on the [Images](/docs/images) p
 WSL Containers has no `system df`, so Quayside works the numbers out itself: it adds up the image sizes and each container's writable layer. WSL Containers doesn't report volume sizes, so the Volumes row shows *Size not reported*, and there's no build cache row.
 
 WSL Containers keeps everything in one virtual disk file, and a note at the bottom of the page names that file and its size. Cleaning up frees space inside the virtual disk for new images and containers, but the file itself doesn't shrink on its own.
+
+## Move data to another drive
+
+**Where data lives**, at the bottom of the page, lists Quayside and each installed engine with the folder its data is in, how much room it takes, and how much space is left on each drive. It covers every installed engine, not only the one in use.
+
+**Move…** asks for a folder and moves that data there. The engine stops while it moves and starts again from the new folder with its images, containers and volumes. Quayside's own row holds build history, scanners, the AI runtime, downloads and the layer cache; once moved, **Use Default Folder** puts them back. A Docker Engine that Docker Desktop hosts has no **Move…** button, because Docker Desktop sets where its disk goes. The move runs in [Activity](/docs/activity), and [Engines](/docs/engines#engine-data-on-disk) covers how each engine moves.
