@@ -16,7 +16,7 @@ import {
   TriangleExclamationPoint,
   User,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { ImageSecurity } from "../components/Security";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -28,6 +28,8 @@ import { JsonView } from "../components/Inspect";
 import { RunDialog } from "../components/RunDialog";
 import { useImageActions } from "../components/ImageActions";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
+import type { EfficiencySource } from "../components/Efficiency";
+import { layerParams } from "../lib/efficiency";
 import { containerLamp, IdCode, Lamp } from "../components/status";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SkeletonRows } from "../components/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -39,6 +41,9 @@ import { formatBytes, formatDateTime, formatRelative, pluralize, shortId } from 
 import { summarizeImage } from "../lib/inspect";
 import { useContainers, useImages, useInspect, useRemove } from "../lib/queries";
 import { useUi } from "../lib/ui";
+
+/** The Efficiency tab loads the first time it opens. */
+const ImageEfficiency = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.ImageEfficiency })));
 
 export const imageReference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
 
@@ -100,6 +105,10 @@ export function ImageDetailPage() {
   const layerSource = useMemo<LayerSource | null>(
     () => (image && summary ? { kind: "local", imageId: image.id, reference, diffIds: summary.layers, sizeBytes: image.sizeBytes ?? summary.sizeBytes ?? null } : null),
     [image?.id, image?.sizeBytes, reference, summary], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const efficiencySource = useMemo<EfficiencySource | null>(
+    () => (image ? { kind: "local", imageId: image.id, reference, sizeBytes: image.sizeBytes ?? summary?.sizeBytes ?? null } : null),
+    [image?.id, image?.sizeBytes, reference, summary?.sizeBytes], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const tab = params.get("tab") ?? "layers";
   const builds = useQuery({ queryKey: ["builds", engine], queryFn: () => api.builds(engine), staleTime: 30_000 });
@@ -310,6 +319,9 @@ export function ImageDetailPage() {
             <Tab id="layers" className="tab">
               Layers
             </Tab>
+            <Tab id="efficiency" className="tab">
+              Efficiency
+            </Tab>
             <Tab id="config" className="tab">
               Config
             </Tab>
@@ -327,6 +339,11 @@ export function ImageDetailPage() {
         </div>
         <TabPanel id="layers" className="tab-panel">
           {summary ? <LayerBrowser source={layerSource!} /> : <SkeletonRows rows={6} label="Loading layers" />}
+        </TabPanel>
+        <TabPanel id="efficiency" className="tab-panel">
+          <Suspense fallback={<SkeletonRows rows={6} label="Loading efficiency" />}>
+            <ImageEfficiency source={efficiencySource!} reveal={(target) => setParams((p) => layerParams(p, target))} />
+          </Suspense>
         </TabPanel>
         <TabPanel id="config" className="tab-panel">
           {summary ? (

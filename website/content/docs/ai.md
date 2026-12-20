@@ -35,7 +35,7 @@ Beyond finding out what went wrong, a few buttons ask the assistant to improve t
 
 | Button | Where | What it does |
 |---|---|---|
-| **Optimize Dockerfile** | A build's page, and an image Quayside built | Finds where the image's size and build time go, proposes a smaller, better-cached Dockerfile and `.dockerignore` (multi-stage builds, slimmer pinned base images, dependency layers that survive code changes), builds again and reports the size before and after |
+| **Optimize Dockerfile** | A build's page, and an image Quayside built | Finds where the image's size and build time go, using the image's [efficiency findings](/docs/image-details#efficiency), proposes a smaller, better-cached Dockerfile and `.dockerignore` (multi-stage builds, slimmer pinned base images, dependency layers that survive code changes, caches cleaned in the same step), builds again and reports the size before and after |
 | **Harden This App** | An app's page | Adds health checks, restart policies, memory and CPU limits, pinned image tags, `depends_on` conditions, secrets out of plain environment values and read-only mounts to the compose file, then checks the app again |
 | **Free Up Space** | Storage | Lists what's safe to delete with the evidence for each (unnamed images, the build cache, long-stopped containers, unused images and volumes) and removes them one at a time as you approve |
 | **Why Is It Slow?** | A running container's Stats tab | Compares CPU and memory with the container's limits, reads its logs and its dependencies, and recommends or makes the change, then measures again |

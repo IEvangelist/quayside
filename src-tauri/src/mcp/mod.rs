@@ -295,6 +295,10 @@ impl tools::Host for AppHost {
         self.app.state::<AppState>().data_dir()
     }
 
+    fn layer_cache(&self) -> Option<PathBuf> {
+        crate::layers::cache_root(&self.app).ok()
+    }
+
     fn start_job(&self, id: &str) -> EngineResult<CancellationToken> {
         self.app.state::<AppState>().start_job(id)
     }

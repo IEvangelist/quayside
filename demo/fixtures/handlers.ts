@@ -24,7 +24,7 @@ import type {
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import type { AssistEvent } from "../../src/lib/ai";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
-import { findImage, imageHistory, imageInspect, imageLayers, imageList, layerFile, layerTree, remoteLayers } from "./images";
+import { findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
 import {
   APP_VERSION,
@@ -295,6 +295,7 @@ const goals: Record<string, { name: string; steps: DemoStep[]; text: string; pro
     steps: [
       { tool: "read_app_file", doing: "Reading Dockerfile", done: "Read Dockerfile", evidence: "Dockerfile (Dockerfile, 18 lines):\nFROM node:22-alpine AS build\nWORKDIR /src\nCOPY package.json package-lock.json ./\nRUN npm ci\n…" },
       { tool: "get_image_history", doing: "Reading the layers of shop-api:latest", done: "Read the layers of shop-api:latest", evidence: "96 MB · RUN npm ci --omit=dev …\n41 MB · FROM node:22-alpine\n12 MB · COPY --from=build /src/dist ./dist" },
+      { tool: "image_efficiency", doing: "Checking how efficiently shop-api:latest is built", done: "Checked how efficiently shop-api:latest is built", evidence: "Efficiency 99.9% (as Dive scores it), 61 KB wasted\nSuggestion: apk package cache left in the image (2.9 MB): /var/cache/apk/APKINDEX.6473a856.tar.gz, layer 2" },
     ],
     text: "**shop-api:latest is already a lean multi-stage build (162 MB); what's left is mostly production dependencies and rebuild time.**\n\n1. **Cache npm's downloads between builds:** `RUN --mount=type=cache,target=/root/.npm npm ci` in both stages. Expected: dependency steps drop from about 40 s to under 10 s when the lockfile changes.\n2. **Pin the base image** to `node:22.12-alpine` so a rebuild can't change Node underneath you.\n3. **Grow `.dockerignore`** (it only lists `node_modules`): add `.git`, `dist`, `coverage` and `.env*`, so the build context stops sending 40 MB to the engine.\n4. **Prune dev-only packages** that `npm ci --omit=dev` still installs because they're listed as dependencies: `typescript` and `@types/*`. Expected: about 30 MB smaller.\n\nIn Quayside I'd propose each file as a diff for you to approve, rebuild with the same settings, and report the size before and after.",
     prompt: "An image Quayside built, to make smaller and faster to rebuild.\nImage: shop-api:latest\nImage size: 162 MB\nLargest layers:\n96 MB · RUN npm ci --omit=dev …\n41 MB · FROM node:22-alpine",
@@ -411,6 +412,7 @@ function mcpStatus() {
       tool("get_scan_report", "Get Scan Report", "read"),
       tool("get_disk_usage", "Get Disk Usage", "read"),
       tool("get_image_history", "Get Image Layers", "read"),
+      tool("image_efficiency", "Get Image Efficiency", "read"),
       tool("start_container", "Start Container", "change"),
       tool("stop_container", "Stop Container", "change"),
       tool("restart_container", "Restart Container", "change"),
@@ -670,6 +672,7 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 200, layers.map((l, i) => () => send({ phase: "downloading", done: i + 1, total: layers.length, bytes: l.size, size: l.size, ready: layers.slice(0, i + 1).map((x) => x.diffId) })), () => null);
   },
   layer_tree: (a) => layerTree(a.chain, a.layer, a.merged),
+  layer_efficiency: (a) => layerEfficiency(a.chain, a.instructions ?? []),
 
   // Apps and watch
   apps_list: () => (activeKind ? [shopApp(), blogApp()] : []),

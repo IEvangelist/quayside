@@ -25,7 +25,7 @@ import {
   TriangleExclamationPoint,
   Zap,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -47,6 +47,9 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { buildFailureRequest } from "../lib/ai";
+
+/** The efficiency card loads with the first finished build you open. */
+const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
 
 const BUILD_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
   { id: "name", label: "Image", className: "", min: 160, max: 380, grow: 1 },
@@ -787,6 +790,11 @@ export function BuildDetailPage() {
         <Banner tone="warn" icon={TriangleExclamationPoint} title="This build was cut short">
           Quayside closed while it was running, so it never finished. Build it again to get the image.
         </Banner>
+      )}
+      {r.status === "succeeded" && (
+        <Suspense fallback={null}>
+          <BuildEfficiencyCard record={r} />
+        </Suspense>
       )}
 
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>

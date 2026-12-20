@@ -4,6 +4,12 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **See how efficiently an image is built.** The new Efficiency tab on an image, and on Browse Files in Explore before you pull, scores the image the way [Dive](https://github.com/wagoodman/dive) does, with the same numbers, and shows the wasted space: files written in one layer and then changed or deleted in a later one, each with the layers involved. It also lists the largest files, folders and layers, and files inside folders a later step deleted, which Dive misses. Every path opens the Layers tab right where it is.
+- **Suggestions tied to what's in the image.** Package caches left behind (apt, apk, npm, pip and more) point you to cleaning them in the same `RUN`, compilers and build tools in the final image point you to a multi-stage build, and `.git`, `node_modules`, tests or `.env` files copied from your folder come with the `.dockerignore` lines to add. Each suggestion lists the files it's about.
+- **Efficiency after every build.** A finished build's page shows its image's score, wasted space and size next to the previous build of the same tag, so you can see whether a change helped.
+- **Agents can check efficiency too.** The new `image_efficiency` MCP tool answers right away with the score, the waste and the suggestions, and **Optimize Dockerfile** uses it to find what to change.
 ## [0.2.0] - 2026-12-20
 
 - **AI that solves problems, in one click.** Once a provider is set up, **Diagnose** (on failed jobs, troubled containers and apps, and failed traces) and **Fix with AI** start right away, with nothing to send by hand. The assistant investigates with Quayside's own tools: it reads logs, inspects containers, checks memory and CPU, reads the app's compose file and Dockerfiles, runs the app's checks and looks at builds and scan reports, showing each step in plain words. When it finds the cause it proposes the fix. Anything that changes something (restarting, rebuilding, removing, or editing a compose file or Dockerfile) appears as a card with exactly what will happen, including the diff, and nothing happens until you press Approve. After a change it checks again and tells you whether it worked. Ask follow-ups in the same panel, stop at any time, and open **What was sent** to see the facts the model saw and how many secrets were hidden. Showing each request before sending is now off by default and is a setting on the AI page.

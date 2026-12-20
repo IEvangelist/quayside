@@ -28,13 +28,14 @@ A first-class way to look inside any image, local or remote, without running it.
 - **Files:** each layer's own files, or the merged filesystem up to that layer, with added, modified and removed markers, like Dive. File previews reuse the existing file explorer and preview: text, images, hex and markdown. Files can be saved out.
 - **Works on images, not just containers:** for local images via the engine's `save`; for remote images straight from the registry API, so nothing is pulled (like Dredge and Registry Explorer).
 - **Where it lives:** the Layers tab on image detail, plus Browse Files on Explore's tags.
-- **Still to do:** file history across layers (which layers touched a path), "Open in Dive", and verifying sizes and file sets against Dive and Dredge on more images. Each file's content hash is already in the index, so efficiency and waste (below) can build on it.
+- **Still to do:** file history across layers (which layers touched a path), "Open in Dive", and verifying sizes and file sets against Dredge. Efficiency (below) is checked against Dive.
 
-### Efficiency and waste
-- An efficiency score and wasted bytes per image, with the files responsible (duplicated across layers, or deleted after being added).
-- The largest files and directories, and the biggest layers.
-- After a build: an efficiency card on the build result, comparing it to the previous build of the same tag.
-- Suggestions grounded in what was found, like cleaning the package cache in the same `RUN`, moving to a multi-stage build, or adding a `.dockerignore` entry. Each one points at the files involved.
+### Efficiency and waste: done (stretch open)
+Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an efficiency card on a finished build's page, and the `image_efficiency` agent tool, all from the layer index (`src-tauri/src/layers/efficiency.rs`).
+- An efficiency score and wasted bytes per image, computed exactly as Dive's `filetree/efficiency.go` does (it matches Dive 0.13.1 on node:22-alpine and python:3.12-slim, file by file), with the files responsible and the layers they appear in. Files inside folders a later step deleted or emptied, which Dive doesn't count, are listed separately.
+- The largest files and folders, and the biggest layers, each opening the Layers tab at that path or layer.
+- After a build: an efficiency card on the build result, comparing it to the previous build of the same tag (build records now keep the image ID).
+- Suggestions grounded in what was found: package caches left behind (clean them in the same `RUN`), build tools in the final image (a multi-stage build), and build-context files such as `.git`, `node_modules` or tests (a `.dockerignore` entry). Each one lists the files involved.
 - Stretch: "tree shaking", meaning files the app never touches at runtime, as in [mint/slim](https://github.com/mintoolkit/mint). This needs runtime tracing, so it's an exploration, not a commitment.
 
 ### Compare

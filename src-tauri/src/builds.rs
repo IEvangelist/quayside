@@ -53,6 +53,10 @@ pub struct BuildRecord {
     pub progress: BuildProgress,
     pub error: Option<String>,
     pub log_bytes: u64,
+    /// The image a successful build made, as the engine lists it, so the next build of the same
+    /// tag can be compared with it. Older records don't have it.
+    #[serde(default)]
+    pub image_id: Option<String>,
 }
 
 fn dir(data_dir: &Path) -> PathBuf {
@@ -104,6 +108,7 @@ impl BuildLog {
             progress: BuildProgress::default(),
             error: None,
             log_bytes: 0,
+            image_id: None,
         };
         save(data_dir, &record).map_err(|e| EngineError::Io(format!("Couldn't record this build: {e}")))?;
         prune(data_dir);
@@ -132,9 +137,10 @@ impl BuildLog {
         }
     }
 
-    pub fn finish(mut self, progress: &BuildProgress, result: &EngineResult<()>) {
+    pub fn finish(mut self, progress: &BuildProgress, result: &EngineResult<()>, image_id: Option<String>) {
         self.record.progress = progress.clone();
         self.record.finished_ms = Some(now_ms());
+        self.record.image_id = image_id;
         self.record.status = match result {
             Ok(()) => BuildStatus::Succeeded,
             Err(EngineError::Cancelled) => BuildStatus::Cancelled,
@@ -190,7 +196,11 @@ pub async fn run(backend: &Backend, data_dir: &Path, id: &str, spec: &BuildSpec,
         progress.complete();
     }
     on_progress(&progress);
-    history.finish(&progress, &result);
+    let image_id = match &result {
+        Ok(()) => built_image(backend, spec).await,
+        Err(_) => None,
+    };
+    history.finish(&progress, &result, image_id);
     match (result, progress.error) {
         (Err(EngineError::Command { .. }), Some(message)) => {
             let detail = progress.steps.iter().find(|s| s.status == StepStatus::Failed).map(|s| format!("{}\n{}", s.instruction, s.output.join("\n")));
@@ -198,6 +208,20 @@ pub async fn run(backend: &Backend, data_dir: &Path, id: &str, spec: &BuildSpec,
         }
         (other, _) => other,
     }
+}
+
+/// Whether `repository:tag` from an image list names `reference` (`app` means `app:latest`).
+fn names(repository: Option<&str>, tag: Option<&str>, reference: &str) -> bool {
+    let bare = |r: &str| r.strip_suffix(":latest").map(str::to_string).unwrap_or_else(|| r.to_string());
+    let listed = format!("{}:{}", repository.unwrap_or_default(), tag.unwrap_or("latest"));
+    bare(&listed) == bare(reference)
+}
+
+/// The ID of the image a build just tagged.
+async fn built_image(backend: &Backend, spec: &BuildSpec) -> Option<String> {
+    let tag = spec.tags.first()?;
+    let images = backend.images().await.ok()?;
+    images.into_iter().find(|i| names(i.repository.as_deref(), i.tag.as_deref(), tag)).map(|i| i.id)
 }
 
 fn read_all(data_dir: &Path) -> Vec<BuildRecord> {
@@ -453,7 +477,7 @@ mod tests {
         let spec = BuildSpec { context: "C:\\app".into(), tags: vec!["app:dev".into()], ..Default::default() };
         let mut log = BuildLog::start(&data, "a-1", EngineKind::Wslc, &spec).unwrap();
         log.line("\x1b[32m[1/1] RUN echo hi\x1b[0m\r\n");
-        log.finish(&BuildProgress::default(), &Err(EngineError::Command { message: "boom".into(), detail: None }));
+        log.finish(&BuildProgress::default(), &Err(EngineError::Command { message: "boom".into(), detail: None }), None);
 
         let all = list(&data, Some(EngineKind::Wslc), |_| false);
         assert_eq!(all.len(), 1);
@@ -553,5 +577,16 @@ mod tests {
         assert!(checked("../settings").is_err());
         assert!(checked("").is_err());
         assert!(checked("0f8e-11aa").is_ok());
+    }
+
+    #[test]
+    fn successful_builds_remember_their_image() {
+        let data = temp("image");
+        let log = BuildLog::start(&data, "ok-1", EngineKind::Wslc, &BuildSpec { tags: vec!["app:dev".into()], ..Default::default() }).unwrap();
+        log.finish(&BuildProgress::default(), &Ok(()), Some("sha256:abc".into()));
+        assert_eq!(get(&data, "ok-1", |_| false).unwrap().image_id.as_deref(), Some("sha256:abc"));
+        let _ = fs::remove_dir_all(&data);
+        assert!(names(Some("app"), Some("latest"), "app") && names(Some("app"), Some("dev"), "app:dev") && !names(Some("app"), Some("dev"), "app"));
+        assert!(names(Some("ghcr.io/o/app"), None, "ghcr.io/o/app:latest"));
     }
 }

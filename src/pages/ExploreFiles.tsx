@@ -1,16 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Download, Fingerprint, Tag } from "lucide-react";
-import { useMemo } from "react";
-import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link } from "react-aria-components";
+import { lazy, Suspense, useMemo } from "react";
+import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { CopyButton, DetailHeader, MetaItem } from "../components/DetailLayout";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
-import { ActionMenu, Button, EmptyState } from "../components/ui";
+import { ActionMenu, Button, EmptyState, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
+import { layerParams } from "../lib/efficiency";
 import { useUi } from "../lib/ui";
+
+const ImageEfficiency = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.ImageEfficiency })));
 
 /** `ghcr.io/owner/app:1.0` → repository `ghcr.io/owner/app`, tag `1.0`. */
 export function splitReference(reference: string) {
@@ -120,7 +123,26 @@ export function ExploreFilesPage() {
         }
       />
 
-      <LayerBrowser source={source} />
+      <Tabs className="tabs" selectedKey={params.get("tab") ?? "layers"} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
+        <div className="tabs-bar">
+          <TabList className="tab-list" aria-label="Image views">
+            <Tab id="layers" className="tab">
+              Files
+            </Tab>
+            <Tab id="efficiency" className="tab">
+              Efficiency
+            </Tab>
+          </TabList>
+        </div>
+        <TabPanel id="layers" className="tab-panel">
+          <LayerBrowser source={source} />
+        </TabPanel>
+        <TabPanel id="efficiency" className="tab-panel">
+          <Suspense fallback={<SkeletonRows rows={6} label="Loading efficiency" />}>
+            <ImageEfficiency source={source} reveal={(target) => setParams((p) => layerParams(p, target))} />
+          </Suspense>
+        </TabPanel>
+      </Tabs>
     </div>
   );
 }

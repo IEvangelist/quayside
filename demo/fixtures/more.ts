@@ -161,11 +161,14 @@ function record(id: string, tag: string, context: string, status: BuildRecord["s
   };
 }
 
+const imageOf = (seed: string) => images.find((i) => i.def.seed === seed)?.id ?? null;
+
 export const builds: BuildRecord[] = [
-  record("3f9c2a71-5b8e-4d0a-9c61-2e7b8f4d1a90", "shop-api:latest", `${SHOP_DIR}\\api`, "succeeded", 3 * HOUR + 13 * MIN, apiSteps(false)),
-  record("8b14e6d2-0c3a-4f7e-a5b9-61d2c7e0f3a4", "shop-worker:latest", `${SHOP_DIR}\\worker`, "succeeded", 3 * HOUR + 10 * MIN, workerSteps),
+  { ...record("3f9c2a71-5b8e-4d0a-9c61-2e7b8f4d1a90", "shop-api:latest", `${SHOP_DIR}\\api`, "succeeded", 3 * HOUR + 13 * MIN, apiSteps(false)), imageId: imageOf("shop-api") },
+  { ...record("8b14e6d2-0c3a-4f7e-a5b9-61d2c7e0f3a4", "shop-worker:latest", `${SHOP_DIR}\\worker`, "succeeded", 3 * HOUR + 10 * MIN, workerSteps), imageId: imageOf("shop-worker") },
   record("c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17", "shop-api:latest", `${SHOP_DIR}\\api`, "failed", 2 * DAY + 6 * HOUR, failedSteps, "process \"/bin/sh -c npm ci\" did not complete successfully: exit code: 1"),
-  record("51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25", "shop-api:latest", `${SHOP_DIR}\\api`, "succeeded", 2 * DAY + 5 * HOUR, apiSteps(true)),
+  // The build before the latest one left this image dangling when `latest` moved on.
+  { ...record("51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25", "shop-api:latest", `${SHOP_DIR}\\api`, "succeeded", 2 * DAY + 5 * HOUR, apiSteps(true)), imageId: imageOf("shop-api-prev") },
 ];
 
 export function buildDockerfile(id: string) {

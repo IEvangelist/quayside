@@ -46,6 +46,10 @@ Filter by image, folder or status. A row's menu has **Build Again** (**Cancel Bu
 
 Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**. The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them.
 
+### Efficiency
+
+A build that succeeded shows an **Efficiency** card above the tabs: the image's efficiency score, wasted space, size and how many suggestions it has, read from its layers like the image's [Efficiency tab](/docs/image-details#efficiency), which **Details** opens. Below that, the card compares it with the previous successful build of the same tag: the score in points, and the change in wasted space and size. When there's no earlier build, or the earlier build's image has since been removed, the card says so instead.
+
 ### Steps
 
 Each step shows its number as the engine counts them (`3/9`), its instruction, whether it ran or came from the cache, and how long it took. Press a step that printed output to see what it printed. The running step and a failed step open by themselves.
