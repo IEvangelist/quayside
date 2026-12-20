@@ -2,9 +2,16 @@
 //! manifest and config, then download single layer blobs only when someone opens them. Every
 //! response is size-capped and every blob is checked against its digest.
 
-use std::{io::Write, path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    collections::HashMap,
+    io::Write,
+    path::PathBuf,
+    process::Stdio,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
 
-use reqwest::{StatusCode, header};
+use reqwest::{Method, StatusCode, header};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -21,13 +28,17 @@ use crate::{
         registry::normalize_server,
     },
     http::read_capped,
+    locks::LockExt,
     telemetry::TimedSend,
 };
 
-const MAX_MANIFEST: u64 = 4 << 20;
+pub(super) const MAX_MANIFEST: u64 = 4 << 20;
 const MAX_CONFIG: u64 = 16 << 20;
 const MAX_TOKEN: u64 = 1 << 20;
-const ACCEPT_MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
+/// Registry tokens usually last five minutes; reusing one for a little less saves a round trip
+/// per request when a page reads many tags.
+const TOKEN_TTL: Duration = Duration::from_secs(240);
+pub(super) const ACCEPT_MANIFESTS: &str = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 
 /// A reference split into what the registry API needs.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,31 +113,45 @@ pub struct Registry {
     challenge: Option<String>,
 }
 
-fn unreachable(registry: &str, e: impl std::fmt::Display) -> EngineError {
+pub(super) fn unreachable(registry: &str, e: impl std::fmt::Display) -> EngineError {
     EngineError::Command { message: format!("Couldn't reach {registry}."), detail: Some(e.to_string()) }
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(super) fn sha256(bytes: &[u8]) -> String {
     format!("sha256:{}", hex(Sha256::digest(bytes).as_slice()))
+}
+
+/// One client for every registry read, so connections are reused across requests.
+static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+/// Bearer tokens by registry host and repository.
+static TOKENS: Mutex<Option<HashMap<String, (Instant, String)>>> = Mutex::new(None);
+
+fn client() -> EngineResult<reqwest::Client> {
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| EngineError::Io(e.to_string()))?;
+    Ok(CLIENT.get_or_init(|| client).clone())
 }
 
 impl Registry {
     pub fn new(image: ImageRef) -> EngineResult<Self> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(15))
-            .read_timeout(Duration::from_secs(60))
-            .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .map_err(|e| EngineError::Io(e.to_string()))?;
-        Ok(Self { http, image, token: None, basic: None, credentials: None, credentials_tried: false, challenge: None })
+        let key = format!("{}/{}", image.api, image.repository);
+        let token = TOKENS.lock_safe().as_ref().and_then(|t| t.get(&key)).filter(|(at, _)| at.elapsed() < TOKEN_TTL).map(|(_, t)| t.clone());
+        Ok(Self { http: client()?, image, token, basic: None, credentials: None, credentials_tried: false, challenge: None })
     }
 
     pub fn image(&self) -> &ImageRef {
         &self.image
     }
 
-    async fn send(&self, url: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
-        let mut request = self.http.get(url);
+    async fn send(&self, method: Method, url: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+        let mut request = self.http.request(method, url);
         if let Some(accept) = accept {
             request = request.header(header::ACCEPT, accept);
         }
@@ -141,8 +166,15 @@ impl Registry {
     /// GETs a path under the repository, signing in as the registry asks: anonymously first,
     /// then with a saved sign-in when that isn't enough.
     async fn get(&mut self, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
-        let url = format!("https://{}/v2/{}/{path}", self.image.api, self.image.repository);
-        let mut response = self.send(&url, accept).await?;
+        self.request(Method::GET, path, accept).await
+    }
+
+    /// Like `get`, with any method (HEAD reads a manifest's digest without counting as a pull).
+    pub(super) async fn request(&mut self, method: Method, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+        // A registry on this computer speaks plain HTTP, as the engines assume.
+        let scheme = if crate::engine::parse::is_loopback_registry(&self.image.api) { "http" } else { "https" };
+        let url = format!("{scheme}://{}/v2/{}/{path}", self.image.api, self.image.repository);
+        let mut response = self.send(method.clone(), &url, accept).await?;
         let mut attempts = 0;
         while matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) && attempts < 2 {
             attempts += 1;
@@ -161,7 +193,7 @@ impl Registry {
             if !self.authenticate(answer).await? {
                 continue;
             }
-            response = self.send(&url, accept).await?;
+            response = self.send(method.clone(), &url, accept).await?;
         }
         Ok(response)
     }
@@ -186,6 +218,13 @@ impl Registry {
         let token: Token = serde_json::from_slice(&read_capped(reply, MAX_TOKEN).await.map_err(|e| unreachable(&self.image.registry, e))?).map_err(|e| unreachable(&self.image.registry, e))?;
         self.token = token.token.or(token.access_token);
         self.basic = None;
+        if let Some(token) = &self.token {
+            let key = format!("{}/{}", self.image.api, self.image.repository);
+            let mut tokens = TOKENS.lock_safe();
+            let tokens = tokens.get_or_insert_with(HashMap::new);
+            tokens.retain(|_, (at, _)| at.elapsed() < TOKEN_TTL);
+            tokens.insert(key, (Instant::now(), token.clone()));
+        }
         Ok(self.token.is_some())
     }
 
@@ -196,7 +235,7 @@ impl Registry {
         ))
     }
 
-    fn check(&self, status: StatusCode, what: &str) -> EngineResult<()> {
+    pub(super) fn check(&self, status: StatusCode, what: &str) -> EngineResult<()> {
         match status {
             s if s.is_success() => Ok(()),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(self.denied()),

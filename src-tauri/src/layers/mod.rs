@@ -11,6 +11,7 @@ mod archive;
 mod cache;
 mod efficiency;
 mod index;
+pub mod oci;
 mod remote;
 mod tree;
 

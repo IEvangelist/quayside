@@ -37,7 +37,7 @@ The Agents section shows the configuration for each agent with the real path to 
 
 ## Reading answers right away
 
-Tools that only read answer at once, on whichever engine is active:
+Tools that only read answer at once, on whichever engine is active (`get_registry_manifest` reads the registry instead):
 
 | Tool | What it returns |
 |---|---|
@@ -55,6 +55,7 @@ Tools that only read answer at once, on whichever engine is active:
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
 | `image_efficiency` | How efficiently an image is built, scored the way Dive scores it: the wasted space and the files behind it, the largest files, folders and layers, and suggestions with the files and steps involved. Reads the image's layers the first time |
+| `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it |
 
 ## Changes ask you first
 

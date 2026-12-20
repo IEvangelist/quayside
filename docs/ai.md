@@ -191,6 +191,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `get_disk_usage` | Disk use by kind with what's reclaimable, the largest images and the containers made from each, stopped containers, and volumes with what mounts them | No |
 | `get_image_history` | An image's size, platform, base image, user and layers with the instruction and size of each | No |
 | `image_efficiency` | How efficiently an image is built, from Quayside's layer index (`layers/efficiency.rs`, reading the layers through `save` the first time): Dive's score and wasted bytes with the files behind them and their layers, files in deleted folders (which Dive doesn't count), the largest files, folders and layers, and suggestions (package caches, build tools in the final image, build-context files for `.dockerignore`), each naming its files and the layer and step that added them | No |
+| `get_registry_manifest` | An image read straight from its registry without pulling it: the digest per platform, one platform's layers, sizes and config, and its signatures, SBOMs and attestations, every document checked against its digest | No |
 | `start_container`, `stop_container`, `restart_container` | As the buttons do | Yes |
 | `pull_image` | Pulls an image, with layer progress in Activity | Yes |
 | `start_app`, `apply_app_changes`, `stop_app`, `restart_app` | App lifecycle; start and apply run preflight first and list any problems in the prompt | Yes |

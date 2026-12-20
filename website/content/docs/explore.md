@@ -1,6 +1,6 @@
 ---
 title: Explore
-description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, read a repository's README and tags, and browse an image's files before pulling.
+description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, read a repository's README and tags, and look at an image's files, manifests and signatures before pulling.
 share: Look inside an image before you pull it
 ---
 
@@ -30,7 +30,7 @@ The **Overview** tab renders the repository's README. When the registry doesn't 
 
 ## Tags
 
-The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these; other registries may only list the names. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files** and **Copy Reference**.
+The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these. Other registries often list only the names, so Quayside reads the size and date of each tag you can see from the registry itself: the size of the layers for this PC's platform (or `linux/amd64`), and the date the image's config says it was built. It reads four tags at a time, only as rows scroll into view, and remembers each by digest. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files**, **View Manifest** and **Copy Reference**.
 
 ::shot explore-tags | The tags of nginx with their sizes and platforms
 
@@ -40,7 +40,7 @@ Pulls from Explore run in [Activity](/docs/activity) with progress for each laye
 
 **Browse Files** opens an image's layers and files straight from the registry, without pulling it into the engine. It uses the same layer browser as an image's Layers tab (see [Image details](/docs/image-details)): the build steps on the left, and on the right either **This Layer** or **Everything Up to Here**, with a path filter, **Name** or **Size** order, and a preview for each file.
 
-The header shows the registry, the platform, the number of layers, the compressed download size and the manifest digest. When the tag is built for more than one platform, the platform button switches between them. **Pull** pulls the image into the engine.
+The header shows the registry, the platform, the number of layers, the compressed download size and the manifest digest. When the tag is built for more than one platform, the platform button switches between them. **View Manifest** opens the tag's manifest (below), and **Pull** pulls the image into the engine.
 
 ::shot explore-files | nginx:1.29-alpine's files on Docker Hub, read without pulling it
 
@@ -51,3 +51,15 @@ The **Efficiency** tab beside **Files** scores the image before you pull it, the
 Private images use the sign-ins Docker already saved (with `docker login` or a credential helper), and the GitHub CLI's sign-in for `ghcr.io`.
 
 ::engines Browse the files in a registry image
+
+## Manifests, signatures and attestations
+
+**View Manifest** on a tag (or in Browse Files) shows what the registry says about an image, read straight from it like [Registry Explorer](https://oci.dag.dev/): the index, each platform's manifest, the config, and anything that refers to them. It reads OCI indexes and manifests and Docker's manifest lists and v2 manifests. The header names the kind of document, how many platforms or layers it has and their compressed size, and **Verified** once Quayside has checked that the SHA-256 of what the registry sent matches its digest. Every document and blob is checked this way; one that doesn't match is discarded. Fact tiles show the digest (with a copy button), the media type, and the creation date, source and revision when the image is labeled with them.
+
+The **Platforms** tab (for an index or manifest list) resolves the tag to a digest for each platform, each with a copy button. A platform with BuildKit attestations (its SBOM and provenance) says how many. For a single manifest, the **Layers** tab lists the config and each layer with its digest, type and size; the config opens as JSON, and a layer opens in Browse Files.
+
+The **Referrers** tab lists the signatures, SBOMs and attestations that point at the document, with their artifact type and date. Quayside asks the registry's referrers API (OCI 1.1) and, when the registry has none, reads the `sha256-<digest>` tag the OCI spec uses instead. It also finds cosign's `.sig`, `.att` and `.sbom` tags and BuildKit's attestations in the image's index. Open one to read its manifest, then its payload: in-toto attestations and sigstore bundles also show their decoded statement.
+
+The **JSON** tab shows the document as the registry sent it, indented and highlighted. Every digest in it is a link: a platform's to its manifest, the config's to the config, and a layer's to its files.
+
+Reading a tag asks the registry for its digest first (a HEAD request, which Docker Hub doesn't count against its pull limit) and reads the document by digest only if Quayside hasn't already. Documents are kept in memory by digest while Quayside runs, so going back and forth costs nothing. It works anonymously for Docker Hub, GitHub's registry and Microsoft's, and with the same saved sign-ins as Browse Files for private images.

@@ -194,6 +194,13 @@ pub const SPECS: &[Spec] = &[
         "Get Image Efficiency",
         "How efficiently an image on the active engine is built, scored as Dive scores it: the efficiency score, the wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions tied to what's there (package caches left behind, build tools in the final image, build-context files that belong in .dockerignore), each naming its files and the layer and step that added them. Reads the image's layers the first time, which takes a while for a large image.",
     ),
+    Spec {
+        name: "get_registry_manifest",
+        title: "Get Registry Manifest",
+        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and their sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it. Every document is checked against its digest. Works for public images and registries the user signed in to.",
+        effect: Effect::Read,
+        open_world: true,
+    },
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
     changer("restart_container", "Restart Container", "Stops and starts a container. Quayside asks the user to allow this first.", false),
@@ -305,6 +312,13 @@ fn schema(name: &str) -> Value {
         "get_build" => object(json!({ "id": build() }), &["id"]),
         "rebuild_image" => object(json!({ "build": build() }), &["build"]),
         "get_image_history" | "image_efficiency" | "remove_image" => object(json!({ "image": image() }), &["image"]),
+        "get_registry_manifest" => object(
+            json!({
+                "reference": { "type": "string", "description": "An image reference with a tag or digest, such as alpine:3.20, ghcr.io/owner/app:1.0 or mcr.microsoft.com/dotnet/runtime@sha256:…." },
+                "platform": { "type": "string", "description": "The platform to describe when the image has several, such as linux/arm64. Default: this PC's." }
+            }),
+            &["reference"],
+        ),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
         "read_app_file" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
@@ -686,6 +700,13 @@ struct PullArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RegistryArgs {
+    reference: String,
+    platform: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TraceArgs {
     from: String,
     to: String,
@@ -829,6 +850,12 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         }
         "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
         "image_efficiency" => Box::pin(image_efficiency(ctx, parse(args)?)).await.map(render),
+        "get_registry_manifest" => {
+            let a: RegistryArgs = parse(args)?;
+            let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
+            let platform = a.platform.as_deref().map(|p| operand(p, "platform")).transpose()?;
+            Ok(render(crate::layers::oci::summary(&reference, platform.as_deref()).await?))
+        }
         "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
         "remove_volume" => Box::pin(remove_volume(ctx, spec, parse(args)?, consent)).await,
         "prune_build_cache" => {
@@ -2058,7 +2085,7 @@ mod tests {
             "deleting and overwriting always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
-        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency"] {
+        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest"] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
         for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {

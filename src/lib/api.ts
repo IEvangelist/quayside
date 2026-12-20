@@ -394,6 +394,10 @@ export const api = {
   },
   layerTree: (chain: string[], layer: number, merged: boolean) => call<LayerTree>("layer_tree", { chain, layer, merged }),
   layerEfficiency: (chain: string[], instructions: string[]) => call<ImageEfficiency>("layer_efficiency", { chain, instructions }),
+  registryManifest: (reference: string) => call<RegistryManifest>("registry_manifest", { reference }),
+  registryBlob: (reference: string) => call<RegistryBlob>("registry_blob", { reference }),
+  registryReferrers: (reference: string, index: string | null) => call<RegistryReferrers>("registry_referrers", { reference, index }),
+  registryTagDetails: (reference: string) => call<TagDetails>("registry_tag_details", { reference }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   copyFrom: (engine: EngineKind, id: string, path: string, destination: string, isDir: boolean) =>
     call<void>("container_copy_from", { engine, id, path, destination, isDir }),
@@ -954,6 +958,77 @@ export interface LayerTree {
   /** False when earlier layers aren't read, so added and modified can't be told apart yet. */
   baseline: boolean;
   totals: { added: number; modified: number; removed: number; addedBytes: number; modifiedBytes: number; removedBytes: number; files: number; bytes: number };
+}
+
+/** What a media type names; see layers/oci.rs. */
+export type OciKind = "index" | "manifest" | "legacy" | "config" | "layer" | "empty" | "blob";
+
+/** A descriptor in an index or manifest. */
+export interface OciEntry {
+  mediaType: string;
+  kind: OciKind;
+  digest: string;
+  size: number;
+  platform: string | null;
+  artifactType: string | null;
+  annotations: Record<string, string>;
+  /** For a BuildKit attestation in an index: the image manifest it describes. */
+  describes: string | null;
+}
+
+/** An index or manifest read straight from a registry, checked against its digest. */
+export interface RegistryManifest {
+  registry: string;
+  repository: string;
+  tag: string | null;
+  digest: string;
+  size: number;
+  verified: boolean;
+  /** The document exactly as the registry sent it. */
+  text: string;
+  mediaType: string;
+  kind: OciKind;
+  artifactType: string | null;
+  manifests: OciEntry[];
+  config: OciEntry | null;
+  layers: OciEntry[];
+  subject: OciEntry | null;
+  annotations: Record<string, string>;
+  layersSize: number;
+}
+
+export interface RegistryBlob {
+  digest: string;
+  size: number;
+  verified: boolean;
+  /** Null for binary blobs. */
+  text: string | null;
+}
+
+export type ReferrerCategory = "signature" | "sbom" | "attestation" | "other";
+export type ReferrerFound = "api" | "tagSchema" | "cosignTag" | "index";
+
+export interface Referrer extends OciEntry {
+  category: ReferrerCategory;
+  created: string | null;
+  found: ReferrerFound;
+  tag: string | null;
+}
+
+export interface RegistryReferrers {
+  /** How the registry's own list was read; null when it has neither the API nor the fallback tag. */
+  source: "api" | "tagSchema" | null;
+  items: Referrer[];
+}
+
+/** A tag's size and date, read from the registry when its own API doesn't say. */
+export interface TagDetails {
+  digest: string;
+  platform: string | null;
+  platformDigest: string;
+  size: number | null;
+  created: string | null;
+  platforms: string[];
 }
 
 export type TerminalEvent = { kind: "data"; data: string } | { kind: "exit"; code: number | null };

@@ -14,6 +14,9 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - **Suggestions tied to what's in the image.** Package caches left behind (apt, apk, npm, pip and more) point you to cleaning them in the same `RUN`, compilers and build tools in the final image point you to a multi-stage build, and `.git`, `node_modules`, tests or `.env` files copied from your folder come with the `.dockerignore` lines to add. Each suggestion lists the files it's about.
 - **Efficiency after every build.** A finished build's page shows its image's score, wasted space and size next to the previous build of the same tag, so you can see whether a change helped.
 - **Agents can check efficiency too.** The new `image_efficiency` MCP tool answers right away with the score, the waste and the suggestions, and **Optimize Dockerfile** uses it to find what to change.
+- **See an image's manifest, signatures and attestations without pulling it.** **View Manifest** on an Explore tag (or in Browse Files) shows the index with each platform's digest, the manifest with its config and layers, and the config, as highlighted JSON where every digest opens what it names. Docker and OCI formats both work, and every document is checked against its digest and marked Verified. The Referrers tab lists signatures, SBOMs and attestations, from the registry's referrers API, its fallback tag, cosign's tags or BuildKit, and opens each one, with in-toto statements decoded. Works anonymously on Docker Hub, GitHub's registry and Microsoft's, and with your saved sign-ins for private registries.
+- **Sizes and dates for every tag.** Explore's Tags tab now reads the size and build date of tags that GitHub's registry, Microsoft's and others don't describe, only for the rows on screen and a few at a time.
+- **A `get_registry_manifest` tool for agents** reads an image from its registry without pulling it: the digest per platform, layers, config, and what refers to it.
 
 ### Changed
 
