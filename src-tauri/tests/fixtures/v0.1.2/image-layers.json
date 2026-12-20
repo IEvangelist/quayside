@@ -1,0 +1,40 @@
+{
+  "reference": "node:22-alpine",
+  "digest": "sha256:c96c11305a41f2dd9c4ff3e8d1e5f1f2c6a7b8e9d0a1b2c3d4e5f60718293a4b",
+  "platform": "linux/amd64",
+  "platforms": [],
+  "layers": [
+    {
+      "diffId": "sha256:8d3ac3489996423f53d6087c81180006263b79f206d3fdec9e66f0e27ceb8759",
+      "size": 8121856,
+      "blob": null,
+      "mediaType": null,
+      "ready": true
+    },
+    {
+      "diffId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 3584,
+      "blob": null,
+      "mediaType": null,
+      "ready": false
+    }
+  ],
+  "steps": [
+    {
+      "instruction": "ADD alpine-minirootfs-3.21.3-x86_64.tar.gz /",
+      "created": "2025-02-14T03:28:36Z",
+      "layer": 0
+    },
+    {
+      "instruction": "CMD [\"/bin/sh\"]",
+      "created": "2025-02-14T03:28:36Z",
+      "layer": null
+    },
+    {
+      "instruction": "WORKDIR /app",
+      "created": "2025-03-01T10:00:00Z",
+      "layer": 1
+    }
+  ],
+  "remote": false
+}

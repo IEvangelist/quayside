@@ -18,7 +18,7 @@ import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
-import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, type StatsSample } from "../lib/queries";
+import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, useStatsHistory, type StatsSample } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { useEngine } from "../lib/engine";
 import { containerTrouble, TROUBLE_LABEL } from "../lib/ai";
@@ -38,6 +38,7 @@ function rates(samples: StatsSample[], key: "rx" | "tx") {
 function StatsPanel({ container }: { container: Container }) {
   const running = container.state === "running";
   const stats = useStats(running);
+  const history = useStatsHistory(container.id);
   const engine = useEngine().active?.kind;
   const slow = useAssist({
     label: "Why Is It Slow?",
@@ -53,7 +54,6 @@ function StatsPanel({ container }: { container: Container }) {
     );
   }
   const current = stats.find(container.id);
-  const history = stats.historyFor(container.id);
   if (!current) {
     return stats.isError ? (
       <Banner tone="warn" icon={TriangleExclamationPoint} title="Live usage is unavailable">

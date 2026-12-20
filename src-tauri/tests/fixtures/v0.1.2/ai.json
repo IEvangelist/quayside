@@ -1,0 +1,12 @@
+{
+  "provider": "openAi",
+  "preview": true,
+  "copilotModel": "",
+  "githubAuth": "token",
+  "endpoint": "https://shop.openai.azure.com/openai/v1",
+  "endpointModel": "gpt-4.1",
+  "wireApi": "responses",
+  "localPreset": "foundryLocal",
+  "localEndpoint": "",
+  "localModel": "phi-4-mini"
+}

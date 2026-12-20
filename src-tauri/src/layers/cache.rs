@@ -266,4 +266,36 @@ mod tests {
         assert!(cache.has(&new));
         let _ = fs::remove_dir_all(root);
     }
+
+    fn shipped_index() -> LayerIndex {
+        use index::{Entry, Kind};
+        let entry = |path: &str, kind, size, mode, link: &str, offset, hash| Entry { path: path.into(), kind, size, mode, uid: 1000, gid: 1000, mtime: 1_740_823_200, link: link.into(), offset, hash };
+        LayerIndex {
+            entries: vec![
+                entry("app", Kind::Dir, 0, 0o755, "", 0, 0),
+                entry("app/server.js", Kind::File, 12, 0o644, "", 1536, 0x9e37_79b9_7f4a_7c15),
+                entry("app/start", Kind::Symlink, 0, 0o777, "server.js", 0, 0),
+            ],
+            whiteouts: vec!["app/old.js".into()],
+            opaque: vec!["tmp".into()],
+            tar_size: 3584,
+        }
+    }
+
+    #[test]
+    fn layers_cached_by_0_1_2_still_load() {
+        use crate::persist::fixtures;
+        let image = "c96c11305a41f2dd9c4ff3e8d1e5f1f2c6a7b8e9d0a1b2c3d4e5f60718293a4b";
+        let layer = "8d3ac3489996423f53d6087c81180006263b79f206d3fdec9e66f0e27ceb8759";
+        let root = fixtures::state_dir(&[("v0.1.2/image-layers.json", &format!("images/{image}.json")), ("v0.1.2/layer.idx", &format!("index/{layer}.idx"))]);
+        let cache = Cache::new(root.clone());
+        let summary: crate::layers::ImageLayers = cache.load_summary(&format!("sha256:{image}")).expect("the summary reads");
+        fixtures::assert_none_quarantined(&root);
+        assert_eq!((summary.reference.as_str(), summary.platform.as_deref(), summary.remote), ("node:22-alpine", Some("linux/amd64"), false));
+        assert_eq!(summary.layers.iter().map(|l| (l.size, l.ready)).collect::<Vec<_>>(), [(8_121_856, true), (3584, false)]);
+        assert_eq!(summary.steps.iter().map(|s| s.layer).collect::<Vec<_>>(), [Some(0), None, Some(1)]);
+        // Changing the index format means bumping index::VERSION, which makes this a miss the layer is reread for.
+        assert_eq!(*cache.load(&format!("sha256:{layer}")).unwrap(), shipped_index());
+        let _ = fs::remove_dir_all(root);
+    }
 }

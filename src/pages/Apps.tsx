@@ -39,6 +39,7 @@ import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp }
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
 import { useActiveKind } from "../lib/engine";
+import { useConfirmedMissing } from "../lib/queries";
 import { useAssist } from "../components/ai/Assist";
 import { pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
@@ -514,11 +515,12 @@ export function AppDetailPage() {
   const services = useMemo(() => (app ? appContainers(app) : []), [app]);
   const tab = params.get("tab") ?? "graph";
   const engine = useActiveKind();
+  const missing = useConfirmedMissing(apps, !!app, `${engine}/${name}`);
   const troubled = !!app && ["unhealthy", "failed", "partial"].includes(app.status.phase);
   const explain = useAssist({ label: "Diagnose", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
   const harden = useAssist({ label: "Harden This App", subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
 
-  if (apps.isPending) {
+  if (missing === "checking") {
     return (
       <div className="page">
         <SkeletonRows rows={3} label="Loading app" />

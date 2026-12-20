@@ -86,6 +86,57 @@ fn quarantine(path: &Path) -> io::Result<std::path::PathBuf> {
     Ok(to)
 }
 
+/// State files as released versions of Quayside wrote them (`src-tauri/tests/fixtures/<version>/`),
+/// so a change to a persisted type that would make an upgrade lose the user's state fails a test.
+/// Every persisted type gets one when it ships.
+#[cfg(test)]
+pub mod fixtures {
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        sync::atomic::{AtomicU64, Ordering},
+    };
+
+    use serde::de::DeserializeOwned;
+
+    pub fn path(fixture: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join(fixture)
+    }
+
+    /// A fresh folder holding copies of shipped files, each `(fixture, name Quayside saves it as)`.
+    pub fn state_dir(files: &[(&str, &str)]) -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!("quayside-fixtures-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let _ = fs::remove_dir_all(&dir);
+        for (fixture, name) in files {
+            let to = dir.join(name);
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(path(fixture), to).unwrap();
+        }
+        dir
+    }
+
+    /// Fails if Quayside set anything in `dir` aside as unreadable.
+    pub fn assert_none_quarantined(dir: &Path) {
+        let set_aside: Vec<_> = walk(dir).into_iter().filter(|p| p.to_string_lossy().contains(".corrupt-")).collect();
+        assert!(set_aside.is_empty(), "these no longer read: {set_aside:?}");
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(dir).into_iter().flatten().flatten().flat_map(|e| if e.path().is_dir() { walk(&e.path()) } else { vec![e.path()] }).collect()
+    }
+
+    /// Reads one shipped file through `load_json`, the way Quayside does, and checks it wasn't set aside.
+    pub fn load<T: DeserializeOwned>(fixture: &str) -> T {
+        let name = Path::new(fixture).file_name().unwrap().to_string_lossy().into_owned();
+        let dir = state_dir(&[(fixture, &name)]);
+        let value = super::load_json(&dir.join(&name));
+        assert_none_quarantined(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        value.unwrap_or_else(|| panic!("{fixture} no longer reads"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,14 @@
+[
+  {
+    "engine": "docker",
+    "server": "ghcr.io",
+    "username": "ana",
+    "source": "quayside"
+  },
+  {
+    "engine": "wslc",
+    "server": "docker.io",
+    "username": "ana",
+    "source": "docker-config"
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "entries": [
+    {
+      "repo": "moby/moby",
+      "fetched_at": 1797629796,
+      "releases": [
+        {
+          "version": "29.1.0",
+          "url": "https://github.com/moby/moby/releases/tag/docker-v29.1.0",
+          "publishedAt": "2026-11-20T16:02:11Z",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "repo": "podman-container-tools/podman",
+      "fetched_at": 1797629801,
+      "releases": [
+        {
+          "version": "5.7.1",
+          "url": "https://github.com/podman-container-tools/podman/releases/tag/v5.7.1",
+          "publishedAt": null,
+          "assets": [
+            {
+              "name": "podman-5.7.1-setup.exe",
+              "url": "https://github.com/podman-container-tools/podman/releases/download/v5.7.1/podman-5.7.1-setup.exe"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

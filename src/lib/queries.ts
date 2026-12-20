@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type ObjectType, type PruneTarget } from "./api";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
 import { useActiveKind, useEngine } from "./engine";
 
@@ -61,6 +61,33 @@ export function usePageVisible() {
   return visible;
 }
 
+/**
+ * Whether an item missing from a cached list is really gone. A list read before the item appeared
+ * (opened through the API or MCP, or a deep link) doesn't have it yet, so refetch once and only call
+ * it missing when a list read since then still lacks it.
+ */
+export function missingState(present: boolean, known: boolean, checkedAt: number | null, readAt: number): "present" | "checking" | "missing" {
+  if (present) return "present";
+  return known && checkedAt !== null && readAt >= checkedAt ? "missing" : "checking";
+}
+
+export function useConfirmedMissing(
+  query: { data: unknown; isError: boolean; dataUpdatedAt: number; errorUpdatedAt: number; refetch: () => Promise<unknown> },
+  present: boolean,
+  key: string,
+) {
+  const [check, setCheck] = useState<{ key: string; at: number } | null>(null);
+  const known = query.data !== undefined || query.isError;
+  const checkedAt = check?.key === key ? check.at : null;
+  const { refetch } = query;
+  useEffect(() => {
+    if (present || !known || checkedAt !== null) return;
+    setCheck({ key, at: Date.now() });
+    void refetch();
+  }, [present, known, checkedAt, key, refetch]);
+  return missingState(present, known, checkedAt, Math.max(query.dataUpdatedAt, query.errorUpdatedAt));
+}
+
 export const STATS_INTERVAL = 3_000;
 const HISTORY = 40;
 
@@ -78,42 +105,61 @@ const TREND_KEEP = 120;
 
 /**
  * Samples from every stats reader, shared: the short rolling history per container, the sparse
- * trend and the memory each may use. Only filled while something on screen polls stats.
+ * trend and the memory each may use. Only filled while something on screen polls stats, and only
+ * for one engine at a time: a sample from another engine starts over.
  */
+let statsEngine: EngineKind | null = null;
 const statsHistory = new Map<string, StatsSample[]>();
 const statsTrend = new Map<string, StatsSample[]>();
 const memoryLimits = new Map<string, number>();
+const sampleListeners = new Set<() => void>();
 let trendVersion = 0;
 const trendListeners = new Set<() => void>();
 
-export function recordStats(stats: ContainerStats[], t: number) {
+export function recordStats(engine: EngineKind, stats: ContainerStats[], t: number) {
+  if (engine !== statsEngine) {
+    statsEngine = engine;
+    for (const map of [statsHistory, statsTrend, memoryLimits]) map.clear();
+  }
   const seen = new Set<string>();
   let trended = false;
   for (const s of stats) {
     seen.add(s.id);
     const sample = { t, cpu: s.cpuPercent, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes };
-    const samples = statsHistory.get(s.id) ?? [];
-    samples.push(sample);
-    if (samples.length > HISTORY) samples.shift();
-    statsHistory.set(s.id, samples);
+    // A new array each sample, so readers holding the last one can tell it changed.
+    statsHistory.set(s.id, [...(statsHistory.get(s.id) ?? []), sample].slice(-HISTORY));
     memoryLimits.set(s.id, s.memoryLimitBytes);
     const trend = statsTrend.get(s.id) ?? [];
     if (!trend.length || t - trend[trend.length - 1].t >= TREND_EVERY) {
-      trend.push(sample);
-      if (trend.length > TREND_KEEP) trend.shift();
-      statsTrend.set(s.id, trend);
+      statsTrend.set(s.id, [...trend, sample].slice(-TREND_KEEP));
       trended = true;
     }
   }
   for (const map of [statsHistory, statsTrend, memoryLimits]) for (const id of map.keys()) if (!seen.has(id)) map.delete(id);
+  sampleListeners.forEach((l) => l());
   if (trended) {
     trendVersion += 1;
     trendListeners.forEach((l) => l());
   }
 }
 
-/** What's been sampled, by container: the last couple of minutes and the hour-long trend. */
-export function statsSnapshot(): { id: string; memoryLimit: number; recent: StatsSample[]; trend: StatsSample[] }[] {
+const NO_SAMPLES: StatsSample[] = [];
+
+/** The rolling history sampled for a container on `engine`, oldest first; empty until sampled. */
+export function statsHistoryFor(engine: EngineKind, id: string): StatsSample[] {
+  if (engine !== statsEngine) return NO_SAMPLES;
+  return statsHistory.get(id) ?? [...statsHistory.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? NO_SAMPLES;
+}
+
+/** Calls `listener` after every stats sample, whichever reader took it. Returns the unsubscribe. */
+export function subscribeStats(listener: () => void): () => void {
+  sampleListeners.add(listener);
+  return () => void sampleListeners.delete(listener);
+}
+
+/** What's been sampled on `engine`, by container: the last couple of minutes and the hour-long trend. */
+export function statsSnapshot(engine: EngineKind): { id: string; memoryLimit: number; recent: StatsSample[]; trend: StatsSample[] }[] {
+  if (engine !== statsEngine) return [];
   return [...statsHistory.entries()].map(([id, recent]) => ({ id, memoryLimit: memoryLimits.get(id) ?? 0, recent: [...recent], trend: [...(statsTrend.get(id) ?? [])] }));
 }
 
@@ -126,6 +172,18 @@ export function useStatsTrendVersion(): number {
   );
 }
 
+/** The shared stats query: whichever reader's fetch runs records the sample for all of them. */
+export function statsQuery(engine: EngineKind) {
+  return {
+    queryKey: [engine, "stats"],
+    queryFn: async () => {
+      const stats = await api.stats(engine);
+      recordStats(engine, stats, Date.now());
+      return stats;
+    },
+  };
+}
+
 /**
  * Polls resource usage only while the window is visible and something needs it. Keeps a short
  * rolling history per container so detail charts have a trend to draw.
@@ -136,12 +194,7 @@ export function useStats(enabled = true) {
   const visible = usePageVisible();
   const lastSeen = useRef(new Map<string, { stats: ContainerStats; at: number }>());
   const query = useQuery({
-    queryKey: [engine, "stats"],
-    queryFn: async () => {
-      const stats = await api.stats(engine);
-      recordStats(stats, Date.now());
-      return stats;
-    },
+    ...statsQuery(engine),
     enabled: enabled && visible && connected,
     refetchInterval: STATS_INTERVAL,
     refetchIntervalInBackground: false,
@@ -165,13 +218,19 @@ export function useStats(enabled = true) {
       return held && Date.now() - held.at < STATS_INTERVAL * 3 ? held.stats : undefined;
     };
   }, [data]);
-  const historyFor = useCallback(
-    (id: string) => statsHistory.get(id) ?? [...statsHistory.entries()].find(([k]) => k.startsWith(id) || id.startsWith(k))?.[1] ?? [],
-    // History is shared and grows with each sample, so a new sample is what makes this stale.
-    [data],
-  );
   // Only what callers use: spreading the query would also re-render them whenever a fetch starts or ends.
-  return { data, error: query.error, isError: query.isError, find, historyFor };
+  return { data, error: query.error, isError: query.isError, find };
+}
+
+/**
+ * A container's rolling history, for charts. Shared by every stats reader, and re-renders with each
+ * sample whichever reader took it, even when the readings didn't change. Pair it with `useStats`,
+ * which does the sampling.
+ */
+export function useStatsHistory(id: string): StatsSample[] {
+  const engine = useActiveKind();
+  const read = () => statsHistoryFor(engine, id);
+  return useSyncExternalStore(subscribeStats, read, read);
 }
 
 function useEngineMutation<TVars>(

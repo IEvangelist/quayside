@@ -164,6 +164,13 @@ Built as agreed: `src-tauri/src/mcp/`, on the official Rust SDK (`rmcp` 3.16).
 - **Audit:** every call is recorded in the Diagnostics call log (kind Agents, operation `MCP · <tool>`) with the agent's name, the masked arguments, how long it took, and the answer you gave.
 - **Engine scoping:** tools always use the engine that's active in Quayside. An action allowed after you switched engines fails rather than run on the other one.
 
+### Checking the pipe with a second account
+
+The other-user checks need a second Windows account, so no automated test covers them. Run this before a release that changes `src-tauri/src/mcp/pipe.rs`. Account A runs Quayside; account B is any other local user. Find A's SID with `whoami /user`.
+
+1. **B can't connect.** In A's Quayside, turn the MCP server on. As B (`runas /user:B powershell`), run `$p = [IO.Pipes.NamedPipeClientStream]::new('.', 'quayside-mcp-<A's SID>', 'InOut'); $p.Connect(2000)`. It must fail with access denied, and nothing new appears in A's Diagnostics call log. If B is an administrator who gets through the ACL, Diagnostics shows `MCP · connect` with "Turned away a client running as a different user." and the connection closes.
+2. **B can't stand in for Quayside.** Quit A's Quayside. As B, run `$s = [IO.Pipes.NamedPipeServerStream]::new('quayside-mcp-<A's SID>', 'InOut', 1); $s.WaitForConnection()`. As A, run `quayside mcp` and send `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`. The reply must be an error that starts "Quayside's MCP pipe isn't safe to use", not a connection to B's pipe.
+
 
 
 

@@ -178,6 +178,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_distro_remembered_by_0_2_0_still_loads() {
+        let r: Remembered = crate::persist::fixtures::load("v0.2.0/docker-wsl.json");
+        assert_eq!(r, Remembered { distro: "Ubuntu-24.04".into(), version: "29.1.0".into() });
+    }
+
+    #[test]
     fn lists_running_distros_and_skips_docker_desktop() {
         let raw = "  NAME                   STATE           VERSION\r\n* Ubuntu                 Running         2\r\n  Debian                 Stopped         2\r\n  docker-desktop         Running         2\r\n";
         let utf16_like: String = raw.chars().flat_map(|c| [c, '\0']).collect();
