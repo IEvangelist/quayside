@@ -1,0 +1,21 @@
+# Started by the outside Compose CLI and by Quayside in turn, to check each can manage the other's app.
+name: quayside-interop
+services:
+  web:
+    image: alpine:3.21
+    command: ["sleep", "300"]
+    networks: [front, back]
+    volumes:
+      - data:/data
+    depends_on: [db]
+  db:
+    image: alpine:3.21
+    command: ["sleep", "300"]
+    networks: [back]
+    volumes:
+      - data:/data
+networks:
+  front: {}
+  back: {}
+volumes:
+  data: {}

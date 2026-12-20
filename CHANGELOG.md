@@ -32,6 +32,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ### Fixed
 
+- **Multi-stage builds show every step.** On Docker Engine, a Dockerfile with named stages (`FROM … AS base`) built with no steps on the Builds page, and on Podman, steps from different stages overwrote each other. Each step now shows its stage, and steps the CLI already built show as cached.
 - Watch removes files you deleted even when Windows couldn't keep up with a burst of changes, like switching Git branches. The full copy that follows now also takes out what's gone, and the same happens when a watched folder comes back.
 - Opening an app's page right after it was started by an agent or from outside Quayside no longer says "This app isn't here anymore". Quayside checks for the app again before saying it's gone.
 - A container's Stats charts take in every sample, even while its usage holds steady or another view also reads live usage, and start fresh after you switch engines.

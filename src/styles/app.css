@@ -7508,6 +7508,11 @@ button.step-row[data-focus-visible] {
   font-size: var(--text-xs);
 }
 
+.step-stage {
+  margin-inline-end: var(--s1);
+  color: var(--ink-2);
+}
+
 .step-instruction {
   flex: 1;
   min-width: 0;

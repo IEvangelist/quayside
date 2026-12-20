@@ -39,6 +39,9 @@ pub enum StepStatus {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildStep {
+    /// The Dockerfile stage, in a multi-stage build: its name, or `stage-N` (from 0) when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
     pub index: u32,
     pub total: u32,
     pub instruction: String,
@@ -72,6 +75,12 @@ pub struct BuildProgress {
     pub steps: Vec<BuildStep>,
     pub exporting: bool,
     pub error: Option<String>,
+    /// Stages in the order they first appeared, which orders the steps.
+    #[serde(skip)]
+    stages: Vec<Option<String>>,
+    /// Podman's numbered stages, named by their `FROM … AS name`.
+    #[serde(skip)]
+    stage_names: Vec<(u32, String)>,
 }
 
 const STEP_OUTPUT_LINES: usize = 6;
@@ -90,12 +99,25 @@ fn plain_failure(message: &str) -> String {
     message.to_string()
 }
 
-/// `[2/3] RUN echo` or `2/3: RUN echo` → (2, 3, "RUN echo").
-fn step_header(s: &str) -> Option<(u32, u32, String)> {
+/// `[2/3] RUN echo`, `[base 2/3] RUN echo` or `2/3: RUN echo` → (stage, 2, 3, "RUN echo").
+fn step_header(s: &str) -> Option<(Option<String>, u32, u32, String)> {
     let s = s.trim_start();
     let (counter, rest) = if let Some(r) = s.strip_prefix('[') { r.split_once(']')? } else { s.split_once(':')? };
-    let (i, n) = counter.trim().split_once('/')?;
-    Some((i.trim().parse().ok()?, n.trim().parse().ok()?, rest.trim().to_string()))
+    let counter = counter.trim();
+    let (stage, counter) = match counter.rsplit_once(' ') {
+        Some((stage, counter)) => (Some(stage.trim().to_string()), counter),
+        None => (None, counter),
+    };
+    let (i, n) = counter.split_once('/')?;
+    Some((stage, i.trim().parse().ok()?, n.trim().parse().ok()?, rest.trim().to_string()))
+}
+
+/// Podman's stage counter on a multi-stage build's lines: `[2/3] STEP 1/2: …` → (2, "STEP 1/2: …").
+fn podman_stage(line: &str) -> Option<(u32, &str)> {
+    let (counter, rest) = line.strip_prefix('[')?.split_once("] ")?;
+    let (k, n) = counter.split_once('/')?;
+    n.parse::<u32>().ok()?;
+    (rest.starts_with("STEP ") || rest.starts_with("COMMIT")).then_some((k.parse().ok()?, rest))
 }
 
 impl BuildProgress {
@@ -103,17 +125,21 @@ impl BuildProgress {
         self.steps.iter_mut().rev().find(|s| s.status == StepStatus::Running)
     }
 
-    fn start(&mut self, index: u32, total: u32, instruction: String) {
-        for step in self.steps.iter_mut().filter(|s| s.status == StepStatus::Running && s.index != index) {
+    fn start(&mut self, stage: Option<String>, index: u32, total: u32, instruction: String) {
+        if !self.stages.contains(&stage) {
+            self.stages.push(stage.clone());
+        }
+        for step in self.steps.iter_mut().filter(|s| s.status == StepStatus::Running && (s.stage != stage || s.index != index)) {
             step.settle(StepStatus::Done);
         }
-        match self.steps.iter_mut().find(|s| s.index == index) {
+        match self.steps.iter_mut().find(|s| s.stage == stage && s.index == index) {
             Some(step) => {
                 if !instruction.is_empty() && !instruction.eq_ignore_ascii_case("CACHED") {
                     step.instruction = instruction;
                 }
             }
             None => self.steps.push(BuildStep {
+                stage,
                 index,
                 total,
                 instruction,
@@ -123,11 +149,12 @@ impl BuildProgress {
                 finished_ms: None,
             }),
         }
-        self.steps.sort_by_key(|s| s.index);
+        let stages = &self.stages;
+        self.steps.sort_by_key(|s| (stages.iter().position(|x| *x == s.stage), s.index));
     }
 
-    fn set(&mut self, index: u32, status: StepStatus) {
-        if let Some(step) = self.steps.iter_mut().find(|s| s.index == index) {
+    fn set(&mut self, stage: &Option<String>, index: u32, status: StepStatus) {
+        if let Some(step) = self.steps.iter_mut().find(|s| s.stage == *stage && s.index == index) {
             step.settle(status);
         }
     }
@@ -171,8 +198,8 @@ impl BuildProgress {
             let (id, body) = rest.split_once(' ').unwrap_or((rest, ""));
             if id.chars().all(|c| c.is_ascii_digit()) {
                 let body = body.trim();
-                if let Some((i, n, instruction)) = step_header(body).filter(|_| body.starts_with('[')) {
-                    self.start(i, n, instruction);
+                if let Some((stage, i, n, instruction)) = step_header(body).filter(|_| body.starts_with('[')) {
+                    self.start(stage, i, n, instruction);
                     return true;
                 }
                 if body.starts_with("exporting to image") || body.starts_with("naming to") {
@@ -199,27 +226,36 @@ impl BuildProgress {
             }
         }
 
-        // Podman: `STEP 2/3: RUN …`, `--> Using cache …`, `--> 1a2b3c`, `COMMIT name`.
-        if let Some(rest) = trimmed.strip_prefix("STEP ") && let Some((i, n, instruction)) = step_header(rest) {
-            self.start(i, n, instruction);
+        // Podman: `STEP 2/3: RUN …`, `--> Using cache …`, `--> 1a2b3c`, `COMMIT name`; in a
+        // multi-stage build each line starts with the stage's counter, `[1/2] STEP 2/3: …`.
+        let (stage_number, podman) = podman_stage(trimmed).map_or((None, trimmed), |(k, rest)| (Some(k), rest));
+        if let Some(rest) = podman.strip_prefix("STEP ") && let Some((_, i, n, instruction)) = step_header(rest) {
+            let stage = stage_number.map(|k| {
+                if let Some((_, name)) = instruction.split_once(" AS ").or_else(|| instruction.split_once(" as ")).filter(|_| i == 1) {
+                    self.stage_names.retain(|(n, _)| *n != k);
+                    self.stage_names.push((k, name.trim().to_string()));
+                }
+                self.stage_names.iter().find(|(n, _)| *n == k).map_or_else(|| format!("stage-{}", k.saturating_sub(1)), |(_, name)| name.clone())
+            });
+            self.start(stage, i, n, instruction);
             return true;
         }
         if let Some(rest) = trimmed.strip_prefix("--> ") {
             self.finish_running(if rest.starts_with("Using cache") { StepStatus::Cached } else { StepStatus::Done });
             return true;
         }
-        if trimmed.starts_with("COMMIT") || trimmed.starts_with("exporting to image") {
+        if podman.starts_with("COMMIT") || trimmed.starts_with("exporting to image") {
             self.finish_running(StepStatus::Done);
             self.exporting = true;
             return true;
         }
 
         // WSL Containers: `[2/3] RUN …`, `[1/3] CACHED`, then indented `  | output`.
-        if let Some((i, n, instruction)) = step_header(trimmed).filter(|_| trimmed.starts_with('[')) {
+        if let Some((stage, i, n, instruction)) = step_header(trimmed).filter(|_| trimmed.starts_with('[')) {
             if instruction.eq_ignore_ascii_case("CACHED") {
-                self.set(i, StepStatus::Cached);
+                self.set(&stage, i, StepStatus::Cached);
             } else {
-                self.start(i, n, instruction);
+                self.start(stage, i, n, instruction);
             }
             return true;
         }
@@ -332,6 +368,24 @@ mod tests {
         assert_eq!(p.steps[1].output, ["fetch https://x"]);
         assert_eq!(p.steps[1].status, StepStatus::Done);
         assert!(p.exporting);
+    }
+
+    #[test]
+    fn multi_stage_steps_keep_their_stage() {
+        let buildkit = run(
+            "#4 [base 1/2] FROM docker.io/library/alpine:3.21@sha256:bc21\n#4 DONE 0.0s\n#5 [base 2/2] RUN echo \"hello\" > /greeting\n#5 CACHED\n#6 [final 1/1] RUN echo final > /final\n#6 DONE 0.3s\n#7 exporting to image\n#7 DONE 0.1s",
+        );
+        let steps: Vec<_> = buildkit.steps.iter().map(|s| (s.stage.as_deref(), s.index, s.status)).collect();
+        assert_eq!(steps, [(Some("base"), 1, StepStatus::Done), (Some("base"), 2, StepStatus::Cached), (Some("final"), 1, StepStatus::Done)]);
+
+        let podman = run(
+            "[1/2] STEP 1/2: FROM alpine:3.21 AS base\n[1/2] STEP 2/2: RUN echo hi > /greeting\n--> Using cache e296\n--> e296\n[2/2] STEP 1/2: FROM e296 AS final\n[2/2] STEP 2/2: RUN echo final > /final\n[2/2] COMMIT app\n--> fdf2\nSuccessfully tagged localhost/app:latest",
+        );
+        let steps: Vec<_> = podman.steps.iter().map(|s| (s.stage.as_deref(), s.index, s.status)).collect();
+        assert_eq!(steps, [(Some("base"), 1, StepStatus::Done), (Some("base"), 2, StepStatus::Cached), (Some("final"), 1, StepStatus::Done), (Some("final"), 2, StepStatus::Done)]);
+        assert!(podman.exporting, "the stage-prefixed COMMIT is the commit, not a step");
+        let unnamed = run("[1/2] STEP 1/1: FROM alpine\n[2/2] STEP 1/1: FROM alpine");
+        assert_eq!(unnamed.steps.iter().map(|s| s.stage.as_deref()).collect::<Vec<_>>(), [Some("stage-0"), Some("stage-1")]);
     }
 
     #[test]

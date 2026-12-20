@@ -58,7 +58,7 @@ function buildSummary(job: Job): string {
   if (job.build?.exporting) return "Writing the image…";
   const current = [...steps].reverse().find((s) => s.status === "running") ?? steps.at(-1);
   if (!current) return "Reading the Dockerfile…";
-  return `Step ${current.index} of ${current.total} · ${current.instruction}`;
+  return `Step ${current.index} of ${current.total}${current.stage ? ` in ${current.stage}` : ""} · ${current.instruction}`;
 }
 
 export function jobSummary(job: Job): string {

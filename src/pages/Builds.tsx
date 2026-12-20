@@ -451,6 +451,9 @@ function DockerfileView({ record }: { record: BuildRecord }) {
   );
 }
 
+/** A step's identity: its number repeats in each stage of a multi-stage build. */
+const stepKey = (s: BuildStep) => `${s.stage ?? ""}:${s.index}`;
+
 /** One step: its status, instruction and timing; steps with output expand to show it. */
 function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; open: boolean; onToggle: () => void }) {
   const lamp: LampSpec =
@@ -467,6 +470,7 @@ function StepRow({ step, now, open, onToggle }: { step: BuildStep; now: number; 
     <>
       <Lamp spec={lamp} hideLabel />
       <span className="step-index num">
+        {step.stage && <span className="step-stage mono" translate="no">{step.stage}</span>}
         {step.index}/{step.total}
       </span>
       <span className="step-instruction mono truncate" title={step.instruction} translate="no">
@@ -670,7 +674,7 @@ export function BuildDetailPage() {
   const running = r?.status === "running";
   const now = useNow(running);
   const tab = params.get("tab") ?? "steps";
-  const [openSteps, setOpenSteps] = useState<Set<number>>(new Set());
+  const [openSteps, setOpenSteps] = useState<Set<string>>(new Set());
   const engine = useActiveKind();
   // The build before this one of the same tag, when both recorded the image they made.
   const history = useQuery({ queryKey: ["builds", r?.engine ?? engine], queryFn: () => api.builds(r?.engine ?? engine), staleTime: 30_000, enabled: r?.status === "succeeded" });
@@ -685,7 +689,8 @@ export function BuildDetailPage() {
   });
 
   // Failed steps open on their own; that's where the answer is.
-  const failedIndex = r?.progress.steps.find((s) => s.status === "failed")?.index;
+  const failedStep = r?.progress.steps.find((s) => s.status === "failed");
+  const failedIndex = failedStep ? stepKey(failedStep) : null;
   useEffect(() => {
     if (failedIndex != null) setOpenSteps((s) => new Set([...s, failedIndex]));
   }, [failedIndex]);
@@ -856,15 +861,15 @@ export function BuildDetailPage() {
             <ol className="steps">
               {r.progress.steps.map((s) => (
                 <StepRow
-                  key={s.index}
+                  key={stepKey(s)}
                   step={s}
                   now={now}
-                  open={openSteps.has(s.index) || s.status === "running"}
+                  open={openSteps.has(stepKey(s)) || s.status === "running"}
                   onToggle={() =>
                     setOpenSteps((set) => {
                       const next = new Set(set);
-                      if (next.has(s.index)) next.delete(s.index);
-                      else next.add(s.index);
+                      if (next.has(stepKey(s))) next.delete(stepKey(s));
+                      else next.add(stepKey(s));
                       return next;
                     })
                   }
