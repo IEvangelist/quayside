@@ -1,0 +1,58 @@
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "website/**", "*.md"]
+
+rust:
+  - changed-files:
+      - any-glob-to-any-file: ["src-tauri/**/*.rs", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock"]
+
+engines:
+  - changed-files:
+      - any-glob-to-any-file: ["src-tauri/src/engine/**", "src/lib/engine.tsx", "docs/compatibility.md"]
+
+ai:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src-tauri/src/ai/**"
+          - "src-tauri/src/mcp/**"
+          - "src/lib/ai*.ts"
+          - "src/lib/ask*.ts"
+          - "src/lib/assistSession.ts"
+          - "src/lib/mcp.ts"
+          - "src/pages/Ai.tsx"
+          - "docs/ai.md"
+
+image craft:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src-tauri/src/layers/**"
+          - "src/lib/layers.ts"
+          - "src/pages/Images.tsx"
+          - "src/pages/ImageDetail.tsx"
+
+release:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/workflows/release.yml"
+          - "scripts/version.mjs"
+          - "src-tauri/tauri.conf.json"
+          - "docs/releasing.md"
+
+testing:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "e2e/**"
+          - "src/test/**"
+          - "src-tauri/tests/**"
+          - "src-tauri/src/live.rs"
+          - "**/*.test.ts"
+          - "**/*.test.tsx"
+          - "**/tests.rs"
+
+ux:
+  - changed-files:
+      - any-glob-to-any-file: ["src/styles/**", "src/components/**", "DESIGN.md"]
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ["package-lock.json", "src-tauri/Cargo.lock"]

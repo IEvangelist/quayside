@@ -37,7 +37,7 @@ serde_yaml_ng = "0.10"
 sha2 = "0.11"
 tar = { version = "0.4.47", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
-zstd = { version = "0.13", default-features = false }
+zstd = { version = "0.14", default-features = false }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Native file events (FSEvents on macOS), never polling.
 notify = "9"

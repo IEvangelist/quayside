@@ -7,7 +7,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -21,6 +21,8 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: version
         name: Tag matches the app version
         shell: bash
@@ -50,24 +52,25 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No npm or Rust caches here: a poisoned cache would end up inside signed installers.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
       - run: npm ci
       - run: npm test
       - name: Release notes from CHANGELOG.md
         shell: bash
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          awk -v v="## [${{ needs.check.outputs.version }}]" '
+          awk -v v="## [$VERSION]" '
             index($0, v) == 1 { on = 1; next }
             on && /^## \[/ { exit }
             on { print }
@@ -138,13 +141,14 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           $installers = @(Get-ChildItem signed -Recurse -File -Include *-setup.exe, *.msi)
           if ($installers.Count -ne 2) { throw "Expected a signed setup.exe and .msi, got: $($installers.Name -join ', ')" }
           foreach ($file in $installers) {
             $signature = Get-AuthenticodeSignature $file.FullName
             if ($signature.Status -ne 'Valid') { throw "$($file.Name) isn't signed: $($signature.StatusMessage)" }
-            npx tauri signer sign --app-version ${{ needs.check.outputs.version }} $file.FullName
+            npx tauri signer sign --app-version $env:VERSION $file.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Hand the signed installers to publish
@@ -166,9 +170,12 @@ jobs:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
