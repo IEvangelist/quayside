@@ -92,7 +92,7 @@ fn merged(layers: &[Arc<LayerIndex>], upto: usize) -> Merged<'_> {
 }
 
 /// Whether a later version of a path differs from the one below it in a way people care about.
-fn differs(before: &Entry, after: &Entry) -> bool {
+pub(super) fn differs(before: &Entry, after: &Entry) -> bool {
     before.kind != after.kind
         || before.mode != after.mode
         || before.uid != after.uid

@@ -1,4 +1,4 @@
-import type { FileEntry, LayerNode, LayersProgress } from "./api";
+import type { FileEntry, FileSighting, LayerNode, LayersProgress } from "./api";
 import { formatBytes } from "./format";
 
 /** Node fields, by position in a `LayerNode` tuple. */
@@ -146,5 +146,47 @@ export function describeProgress(p: LayersProgress | null | undefined, live = tr
       return `Downloading ${which}${bytes}`;
     default:
       return `Reading ${which}${bytes}`;
+  }
+}
+
+/** What a layer did to a path, in a word or two. */
+export const SIGHTING_LABEL: Record<FileSighting["change"], string> = {
+  added: "Added",
+  modified: "Modified",
+  unchanged: "Copied again",
+  removed: "Removed",
+};
+
+/** How a layer touched a path, for its history: what changed, and for removals, how. */
+export function describeSighting(s: FileSighting, previous: FileSighting | undefined): string {
+  switch (s.change) {
+    case "added":
+      return previous?.change === "removed" ? "Added back after being removed" : s.kind === KIND.dir ? "Created" : "First written";
+    case "modified": {
+      if (!previous || previous.change === "removed") return "Changed";
+      const what: string[] = [];
+      if (previous.kind !== s.kind) what.push("type");
+      else if (s.kind === KIND.symlink && previous.link !== s.link) what.push("target");
+      else if (previous.size !== s.size) what.push(`size ${formatBytes(previous.size)} → ${formatBytes(s.size)}`);
+      else if (s.kind === KIND.file) what.push("contents");
+      if (previous.mode !== s.mode) what.push(`mode ${modeString(s.kind, previous.mode)} → ${modeString(s.kind, s.mode)}`);
+      if (previous.uid !== s.uid || previous.gid !== s.gid) what.push(`owner ${previous.uid}:${previous.gid} → ${s.uid}:${s.gid}`);
+      return `Changed ${what.join(", ") || "metadata"}`;
+    }
+    case "unchanged":
+      return "Same bytes stored again, so the image carries both copies";
+    case "removed":
+      switch (s.cause) {
+        case "whiteout":
+          return "Deleted (a whiteout file)";
+        case "folderWhiteout":
+          return `Deleted with its folder /${s.via}`;
+        case "opaque":
+          return `/${s.via} was emptied (an opaque folder)`;
+        case "replaced":
+          return `/${s.via} was replaced by a file`;
+        default:
+          return "Deleted";
+      }
   }
 }

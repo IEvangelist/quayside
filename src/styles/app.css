@@ -4301,6 +4301,231 @@ button.files-crumb[data-focus-visible] {
   color: var(--danger);
 }
 
+/* The pointer's way to a path's history; keyboard users press H on the row. */
+.tree-history {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--s5);
+  block-size: var(--s5);
+  border-radius: var(--r1);
+  color: var(--ink-3);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.tree-row:hover .tree-history,
+.tree-row[data-selected] .tree-history {
+  visibility: visible;
+}
+
+.tree-history:hover {
+  background: var(--surface-pressed);
+  color: var(--ink);
+}
+
+.file-history-popover {
+  width: min(34rem, 92vw);
+  max-width: none;
+  max-height: min(28rem, 70vh);
+}
+
+.file-history {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  outline: none;
+}
+
+.file-history-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.file-history-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.file-history-path {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.file-history-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.file-history-note p {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin: 0;
+}
+
+.file-history-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  list-style: none;
+}
+
+.file-history-list > li + li {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.file-history-row {
+  display: grid;
+  grid-template-columns: var(--s5) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2);
+  inline-size: 100%;
+  padding: var(--s2) var(--s3) var(--s2) var(--s2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  outline: none;
+  cursor: pointer;
+}
+
+.file-history-row[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.file-history-row[data-focus-visible] {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.file-history-row .layer-step-index {
+  line-height: var(--leading-chip-sm);
+}
+
+.file-history-body {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.file-history-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.file-history-size {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-chip-sm);
+}
+
+.file-history-foot {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+/* Dive or Dredge in Quayside's terminal, over the page. */
+.modal.explorer-modal {
+  display: flex;
+  width: min(80rem, 100%);
+  height: min(52rem, 100%);
+  overflow: hidden;
+}
+
+.explorer-dialog {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  outline: none;
+}
+
+.explorer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+}
+
+.explorer-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.explorer-title .mono {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.explorer-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.explorer-preparing {
+  position: absolute;
+  inset-inline: var(--s6);
+  top: var(--s6);
+}
+
+.explorer-foot {
+  display: flex;
+  gap: var(--s3);
+  padding: var(--s1) var(--s3);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+@media (forced-colors: active) {
+  .tree-history {
+    color: ButtonText;
+  }
+
+  .file-history-row[data-focus-visible] {
+    outline: var(--ring) solid Highlight;
+    outline-offset: calc(-1 * var(--ring));
+  }
+}
+
 /* What's happening in the files pane, or what to do next. */
 .layer-note {
   display: grid;

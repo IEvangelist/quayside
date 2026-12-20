@@ -28,7 +28,8 @@ A first-class way to look inside any image, local or remote, without running it.
 - **Files:** each layer's own files, or the merged filesystem up to that layer, with added, modified and removed markers, like Dive. File previews reuse the existing file explorer and preview: text, images, hex and markdown. Files can be saved out.
 - **Works on images, not just containers:** for local images via the engine's `save`; for remote images straight from the registry API, so nothing is pulled (like Dredge and Registry Explorer).
 - **Where it lives:** the Layers tab on image detail, plus Browse Files on Explore's tags.
-- **Still to do:** file history across layers (which layers touched a path), "Open in Dive", and verifying sizes and file sets against Dredge. Efficiency (below) is checked against Dive.
+- **File history:** every layer that added, changed, stored again or removed a path, and how it was removed (`src-tauri/src/layers/history.rs`), from the path's row in the tree.
+- **Still to do:** verifying sizes and file sets against Dredge. Efficiency (below) is checked against Dive.
 
 ### Efficiency and waste: done (stretch open)
 Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an efficiency card on a finished build's page, and the `image_efficiency` agent tool, all from the layer index (`src-tauri/src/layers/efficiency.rs`).
@@ -54,7 +55,7 @@ Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an 
 
 ### How to build it
 - **Native first:** read layers and manifests in Rust, from the engine's image archive or the registry HTTP API (the registry client and auth already exist). The UI then stays fast, accessible and consistent with the rest of Quayside.
-- **Optional hand-off:** "Open in Dive" or "Open in Dredge" for people who already use those tools, with an optional verified download like the scanners. Don't make them a dependency.
+- **Optional hand-off: shipped.** "Open in Dive" and "Open in Dredge" in the Layers tab's menu, run in Quayside's terminal, with an optional verified download of a pinned release like the scanners (`src-tauri/src/explorers.rs`). Neither is a dependency.
 - **Verify** against Dive and Dredge output on the same images (layer sizes, file sets, waste) before trusting the numbers.
 
 ## Distribution and updates

@@ -7,6 +7,7 @@ mod security;
 mod commands;
 mod crash;
 pub mod engine;
+mod explorers;
 mod http;
 mod hub;
 mod insights;
@@ -132,6 +133,7 @@ pub fn run() {
             layers::layer_file_read,
             layers::layer_file_save,
             layers::layer_file_open,
+            layers::layer_file_history,
             telemetry::diagnostics_calls,
             telemetry::diagnostics_export,
             telemetry::diagnostics_clear_logs,
@@ -200,6 +202,10 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            explorers::explorers_list,
+            explorers::explorer_install,
+            explorers::explorer_uninstall,
+            explorers::explorer_open,
             watch::watch_list,
             watch::watch_start,
             watch::watch_stop,

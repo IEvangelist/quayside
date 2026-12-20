@@ -264,11 +264,11 @@ pub fn parse_grype(json: &str) -> EngineResult<Vec<Vulnerability>> {
 
 // ───────────── Scanners ─────────────
 
-fn tools_dir(data_dir: &Path) -> PathBuf {
+pub(crate) fn tools_dir(data_dir: &Path) -> PathBuf {
     crate::places::under(data_dir, "tools")
 }
 
-fn exe_name(name: &str) -> String {
+pub(crate) fn exe_name(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
@@ -315,9 +315,9 @@ const MAX_CHECKSUMS: u64 = 1 << 20;
 /// Trivy's and Grype's Windows archives are well under this.
 const MAX_ARCHIVE: u64 = 300 << 20;
 /// The executable inside, which a malformed archive could claim is any size.
-const MAX_EXECUTABLE: u64 = 1 << 30;
+pub(crate) const MAX_EXECUTABLE: u64 = 1 << 30;
 
-fn http() -> EngineResult<reqwest::Client> {
+pub(crate) fn http() -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(600))
         .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
@@ -572,7 +572,7 @@ pub async fn scan(
 }
 
 /// Lowercase hex SHA-256, the form scanner releases publish their checksums in.
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
