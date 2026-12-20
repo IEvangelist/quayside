@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest something Quayside should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The task or problem, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+      description: How you'd like Quayside to handle it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: engines
+    attributes:
+      label: Which engines does this apply to?
+      options:
+        - label: WSL Containers
+        - label: Docker Engine
+        - label: Podman
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you've tried instead?

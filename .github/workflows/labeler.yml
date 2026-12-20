@@ -1,0 +1,20 @@
+name: Label pull requests
+
+# Applies area labels from the paths a pull request touches. Rules live in .github/labeler.yml.
+on:
+  # pull_request_target so fork PRs can be labeled too. Safe here: nothing from the PR is checked
+  # out or run, the labeler only reads the list of changed files.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0

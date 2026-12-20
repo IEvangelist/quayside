@@ -1,0 +1,31 @@
+name: Lock closed threads
+
+# Locks issues and pull requests 90 days after they close, so new reports land in new issues
+# instead of comments on old ones.
+on:
+  schedule:
+    - cron: "0 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lock-threads
+
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: dessant/lock-threads@89ae32b08ed1a541efecbab17912962a5e38981c # v6.0.2
+        with:
+          process-only: issues, prs
+          issue-inactive-days: 90
+          pr-inactive-days: 90
+          issue-comment: >
+            This issue has been closed for 90 days, so it's locked. If you're seeing something
+            similar, please open a new issue and link this one.
+          pr-comment: ""

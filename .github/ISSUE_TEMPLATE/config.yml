@@ -1,0 +1,9 @@
+# Blank issues stay on: the app's Report a bug button opens one with system details filled in.
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://ievangelist.github.io/quayside/
+    about: How each page of the app works, with screenshots.
+  - name: Engine compatibility
+    url: https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md
+    about: Check whether your engine supports a feature before reporting it missing.

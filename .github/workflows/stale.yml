@@ -1,0 +1,39 @@
+name: Stale
+
+# Marks issues and pull requests with no activity, then closes them if nothing happens. Any comment
+# or update removes the label. Bugs, accessibility issues and anything in a milestone or assigned
+# are never marked.
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: 60
+          days-before-issue-close: 14
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: bug,accessibility,help wanted,good first issue
+          exempt-pr-labels: dependencies
+          exempt-all-milestones: true
+          exempt-all-assignees: true
+          stale-issue-message: >
+            This issue hasn't had activity in 60 days, so it's marked stale. It closes in 14 days
+            unless someone comments or updates it.
+          stale-pr-message: >
+            This pull request hasn't had activity in 30 days, so it's marked stale. It closes in
+            14 days unless someone comments or pushes to it.
+          close-issue-reason: not_planned
