@@ -1,6 +1,6 @@
 import type { EngineErrorPayload } from "./api";
-import type { AgentPrompt, AgentStep, AssistAnswer, AssistEvent, AssistPreview } from "./ai";
-import { pluralize } from "./format";
+import type { AgentPrompt, AgentStep, AnswerUsage, AssistAnswer, AssistEvent, AssistPreview } from "./ai";
+import { formatCount, pluralize } from "./format";
 
 /**
  * The assist panel's state: one conversation with the assistant, turn by turn. Each turn has a
@@ -145,6 +145,28 @@ export function sentSummary(preview: AssistPreview, turns: Turn[]): string {
   const what = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   const secrets = hidden > 0 ? `${pluralize(hidden, "value")} that looked secret ${hidden === 1 ? "was" : "were"} hidden first.` : "Nothing in it looked secret.";
   return `Sent to ${preview.provider}: ${what}. ${secrets}`;
+}
+
+const locale = typeof navigator === "undefined" ? undefined : navigator.languages?.[0];
+const tenths = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const hundredths = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+
+/** A token count at a glance: 340, 1.2k, 3.4M. */
+export function compactTokens(n: number): string {
+  if (n < 1000) return formatCount(Math.round(n));
+  if (n < 999_950) return `${tenths.format(n / 1000)}k`;
+  return `${tenths.format(n / 1_000_000)}M`;
+}
+
+/** The quiet line under an answer: "1.2k tokens in, 340 out", with Copilot's charge when it reported one. Null when the provider didn't report usage. */
+export function usageLine(usage: AnswerUsage | null | undefined): string | null {
+  if (!usage || usage.inputTokens + usage.outputTokens <= 0) return null;
+  const tokens = `${compactTokens(usage.inputTokens)} ${usage.inputTokens === 1 ? "token" : "tokens"} in, ${compactTokens(usage.outputTokens)} out`;
+  const credits = usage.credits;
+  if (credits == null || !Number.isFinite(credits) || credits < 0) return tokens;
+  if (credits === 0) return `${tokens} · no AI credits`;
+  if (credits < 0.01) return `${tokens} · under 0.01 AI credits`;
+  return `${tokens} · ${hundredths.format(credits)} AI ${Math.round(credits * 100) === 100 ? "credit" : "credits"}`;
 }
 
 /** The conversation as one answer, for Recent sessions: the first answer, then each follow-up. */

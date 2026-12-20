@@ -12,6 +12,7 @@ mod provider;
 pub mod redact;
 mod runtime;
 mod secrets;
+mod usage;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -265,6 +266,8 @@ impl Ai {
                             drop(live);
                             ai.end_conversations().await;
                             let _ = tokio::time::timeout(Duration::from_secs(5), l.client.stop()).await;
+                            let pruner = ai.clone();
+                            let _ = tauri::async_runtime::spawn_blocking(move || pruner.prune_runtimes()).await;
                         }
                         return;
                     }
@@ -272,6 +275,16 @@ impl Ai {
                 }
             }
         });
+    }
+
+    /// Clears out runtimes an earlier Quayside downloaded, once this version's is in place, and
+    /// only while no runtime is running. False when it couldn't run now.
+    pub fn prune_runtimes(&self) -> bool {
+        let idle = self.0.running.load(std::sync::atomic::Ordering::SeqCst) == 0 && self.0.live.try_lock().is_ok_and(|live| live.is_none());
+        if idle {
+            runtime::prune_old(&self.0.dir);
+        }
+        idle
     }
 
     fn touch(&self) {
@@ -342,6 +355,10 @@ pub async fn ai_runtime_install(state: State<'_, AppState>, ai: State<'_, Ai>, j
     };
     let result = runtime::install(&ai.0.dir, &token, &mut log).await;
     state.finish_job(&job_id);
+    if result.is_ok() {
+        let ai = ai.inner().clone();
+        tauri::async_runtime::spawn_blocking(move || ai.prune_runtimes());
+    }
     result.map(|()| ai.view())
 }
 
@@ -442,8 +459,12 @@ struct ModelEntry {
 }
 
 async fn endpoint_models(base: &str, key: Option<&str>) -> Result<Vec<String>, String> {
-    use crate::telemetry::TimedSend;
     let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?;
+    list_models(&client, base, key).await
+}
+
+async fn list_models(client: &reqwest::Client, base: &str, key: Option<&str>) -> Result<Vec<String>, String> {
+    use crate::telemetry::TimedSend;
     let mut request = client.get(format!("{base}/models"));
     if let Some(key) = key {
         let azure = reqwest::Url::parse(base).ok().and_then(|u| u.host_str().map(|h| h.ends_with(".azure.com"))).unwrap_or(false);
@@ -480,23 +501,30 @@ pub async fn ai_test(ai: State<'_, Ai>) -> EngineResult<ConnectionTest> {
     if !matches!(settings.provider, ProviderKind::OpenAi | ProviderKind::Local) {
         return Err(EngineError::InvalidInput("Test Connection checks an endpoint; choose one first.".into()));
     }
-    let base = match endpoint_of(&settings) {
-        Ok(base) => base,
-        Err(e) => return Ok(ConnectionTest { ok: false, message: e.to_string(), models: Vec::new() }),
-    };
     let key = (settings.provider == ProviderKind::OpenAi).then(|| secrets::get(Secret::ProviderKey).ok().flatten()).flatten();
-    Ok(match endpoint_models(&base, key.as_deref()).await {
+    Ok(connection_test(&settings, key.as_deref()).await)
+}
+
+async fn connection_test(settings: &AiSettings, key: Option<&str>) -> ConnectionTest {
+    let base = match endpoint_of(settings) {
+        Ok(base) => base,
+        Err(e) => return ConnectionTest { ok: false, message: e.to_string(), models: Vec::new() },
+    };
+    match endpoint_models(&base, key).await {
         Ok(models) => {
             let chosen = if settings.provider == ProviderKind::Local { &settings.local_model } else { &settings.endpoint_model };
             let message = match (models.len(), chosen.trim()) {
                 (0, _) => format!("{base} answered, but lists no models yet."),
-                (n, c) if !c.is_empty() && !models.iter().any(|m| m == c) => format!("{base} answered with {n} models, but not {c}."),
+                (n, c) if !c.is_empty() && !models.iter().any(|m| m == c) => {
+                    let pull = if settings.provider == ProviderKind::Local && settings.local_preset == provider::LocalPreset::Ollama { format!(" Get it with `ollama pull {c}`.") } else { String::new() };
+                    format!("{base} answered with {n} {}, but not {c}.{pull}", if n == 1 { "model" } else { "models" })
+                }
                 (n, _) => format!("{base} answered with {n} {}.", if n == 1 { "model" } else { "models" }),
             };
             ConnectionTest { ok: !models.is_empty(), message, models }
         }
         Err(message) => ConnectionTest { ok: false, message, models: Vec::new() },
-    })
+    }
 }
 
 /// Foundry Local listens on a port it picks; its CLI says which.
@@ -910,6 +938,8 @@ pub struct AssistAnswer {
     steps: u32,
     /// Values hidden from tool results and the question this turn.
     hidden: usize,
+    /// Tokens (and Copilot's charge) this turn, when the provider reported them.
+    usage: Option<usage::Usage>,
 }
 
 /// The current turn's events, from a channel.
@@ -920,19 +950,21 @@ fn emitter(on_event: Channel<AssistEvent>) -> agent::Emit {
 }
 
 /// Each turn in the Diagnostics call log: provider, model, sizes and counts, never the text.
-fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, steps: u32, started: (u64, Instant), result: &EngineResult<String>) {
+/// `hidden` counts every value redacted this turn, the runner's tool results included.
+fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner: &agent::Runner, started: (u64, Instant), result: &EngineResult<String>) {
     let (outcome, error) = match result {
         Ok(_) => (Outcome::Ok, None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None),
         Err(EngineError::Timeout(_)) => (Outcome::TimedOut, Some("Timed out".into())),
         Err(e) => (Outcome::Error, Some(e.to_string())),
     };
+    let used = runner.usage().map(|u| format!(", {} tokens in, {} out", u.input_tokens, u.output_tokens)).unwrap_or_default();
     telemetry::record(Call {
         id: 0,
         at: started.0,
         kind: CallKind::Http,
         operation: format!("AI {}", plan.label),
-        detail: format!("{} · {} · {sent} characters sent, {hidden} values redacted, {steps} tool calls", kind.name(), plan.model_label),
+        detail: format!("{} · {} · {sent} characters sent, {hidden} values redacted, {} tool calls{used}", kind.name(), plan.model_label, runner.steps()),
         duration_ms: started.1.elapsed().as_millis() as u64,
         outcome,
         status: None,
@@ -978,8 +1010,8 @@ pub async fn ai_assist_run(app: AppHandle, state: State<'_, AppState>, ai: State
         Err(e) => (None, Err(e)),
     };
     let sent = prepared.built.system.len() + prepared.built.prompt.len();
-    record_turn(&prepared.plan, prepared.built.kind, sent, prepared.built.redactions + runner.hidden(), runner.steps(), started, &result);
-    let (steps, hidden) = (runner.steps(), runner.hidden());
+    let (steps, hidden, used) = (runner.steps(), runner.hidden(), runner.usage());
+    record_turn(&prepared.plan, prepared.built.kind, sent, prepared.built.redactions + hidden, &runner, started, &result);
     let (engine, fix_source) = (prepared.engine, prepared.fix.clone());
     let conversation = match session {
         Some(session) if opens_conversation(&result) => {
@@ -996,7 +1028,7 @@ pub async fn ai_assist_run(app: AppHandle, state: State<'_, AppState>, ai: State
     };
     let text = result?;
     let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, conversation, steps, hidden })
+    Ok(AssistAnswer { text, fix, conversation, steps, hidden, usage: used })
 }
 
 /// Only an answer opens a conversation. A stopped or failed first turn ends its session: the panel
@@ -1012,6 +1044,18 @@ async fn run_assist(ai: &Ai, prepared: &Prepared, runner: &Arc<agent::Runner>, t
     let plan = &prepared.plan;
     let starting = if plan.kind == ProviderKind::Copilot { "Starting Copilot…" } else { "Starting the model connection…" };
     emit(AssistEvent::Status { text: starting.into() });
+    // The runtime retries a server that isn't there for half a minute; a model on this PC that
+    // isn't running is the usual case, and says so at once.
+    if plan.kind == ProviderKind::Local {
+        let up = tokio::select! {
+            up = listening(plan) => up,
+            () = token.cancelled() => return Err(EngineError::Cancelled),
+        };
+        if !up {
+            let at = plan.byok.as_ref().map(|b| b.base_url.as_str()).unwrap_or_default();
+            return Err(EngineError::Command { message: unreachable(plan), detail: Some(format!("Nothing is listening at {at}.")) });
+        }
+    }
     let client = tokio::select! {
         client = ai.client(plan) => client?,
         () = token.cancelled() => return Err(EngineError::Cancelled),
@@ -1023,6 +1067,17 @@ async fn run_assist(ai: &Ai, prepared: &Prepared, runner: &Arc<agent::Runner>, t
     };
     let result = run_turn(plan, &session, &prepared.built.prompt, runner, token, emit).await;
     Ok((session, result))
+}
+
+/// Whether something accepts connections at the plan's endpoint.
+async fn listening(plan: &Plan) -> bool {
+    let Some(url) = plan.byok.as_ref().and_then(|b| reqwest::Url::parse(&b.base_url).ok()) else { return true };
+    let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default()) else { return true };
+    matches!(tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(format!("{host}:{port}"))).await, Ok(Ok(_)))
+}
+
+fn unreachable(plan: &Plan) -> String {
+    format!("Quayside couldn't reach {}. Check that it's running and the address on the AI page.", plan.label)
 }
 
 /// A follow-up question in an open conversation, answered like the first: with tools, approval
@@ -1052,11 +1107,11 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
     runner.end_turn();
     state.finish_job(&job_id);
     ai.touch();
-    let (steps, hidden) = (runner.steps(), runner.hidden() + asked.count);
-    record_turn(&plan, kind, asked.text.len(), hidden, steps, started, &result);
+    let (steps, hidden, used) = (runner.steps(), runner.hidden() + asked.count, runner.usage());
+    record_turn(&plan, kind, asked.text.len(), hidden, &runner, started, &result);
     let text = result?;
     let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
-    Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden })
+    Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden, usage: used })
 }
 
 /// Approve or Deny on an approval card in a running turn.
@@ -1139,6 +1194,7 @@ async fn run_turn(plan: &Plan, session: &Session, prompt: &str, runner: &agent::
                         answer.push(content);
                     }
                 }
+                "assistant.usage" => runner.count_usage(&event.data),
                 "session.idle" => break Ok(()),
                 "session.error" => {
                     let message = event.data.get("message").and_then(|v| v.as_str()).unwrap_or("The model couldn't answer.");
@@ -1166,18 +1222,32 @@ async fn run_turn(plan: &Plan, session: &Session, prompt: &str, runner: &agent::
     Ok(text)
 }
 
+/// Whether a server turned the request down because the model can't call tools: Ollama says the
+/// model "does not support tools", vLLM that tool choice needs a parser, others in their own words.
+fn is_tools_refusal(lower: &str) -> bool {
+    ["does not support tool", "doesn't support tool", "tools are not supported", "tool calling is not supported", "tool choice requires", "tool_choice is not supported"]
+        .iter()
+        .any(|p| lower.contains(p))
+}
+
 /// A provider's error in words that say what to do.
 fn model_error(plan: &Plan, raw: &str) -> EngineError {
     let lower = raw.to_ascii_lowercase();
-    let message = if lower.contains("not available") || lower.contains("model_not_found") || lower.contains("does not exist") {
-        format!("{} isn't available from {}. Choose another model on the AI page.", plan.model_label, plan.label)
+    let message = if is_tools_refusal(&lower) {
+        format!("{} can't call tools, and assists investigate with Quayside's tools. Choose a model that supports tool calling on the AI page.", plan.model_label)
+    } else if lower.contains("not available") || lower.contains("model_not_found") || lower.contains("does not exist") || (lower.contains("model") && lower.contains("not found")) {
+        if plan.byok.as_ref().and_then(|b| b.model_provider) == Some("ollama") {
+            format!("{} isn't available from {}. Get it with `ollama pull {}`, or choose another model on the AI page.", plan.model_label, plan.label, plan.model_label)
+        } else {
+            format!("{} isn't available from {}. Choose another model on the AI page.", plan.model_label, plan.label)
+        }
     } else if lower.contains("401") || lower.contains("unauthorized") || lower.contains("authenticat") || lower.contains("not signed in") || lower.contains("403") {
         match plan.kind {
             ProviderKind::Copilot => "Copilot couldn't sign you in. Run `copilot login` or `gh auth login`, or paste a token on the AI page.".to_string(),
             _ => format!("{} turned the request down. Check the key on the AI page.", plan.label),
         }
     } else if lower.contains("connect") || lower.contains("refused") || lower.contains("dns") {
-        format!("Quayside couldn't reach {}. Check that it's running and the address on the AI page.", plan.label)
+        unreachable(plan)
     } else if lower.contains("rate limit") || lower.contains("429") || lower.contains("quota") {
         format!("{} is limiting requests right now. Try again in a minute.", plan.label)
     } else {

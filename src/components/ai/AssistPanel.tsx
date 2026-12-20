@@ -6,7 +6,7 @@ import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
 import { aiApi, visibleAnswer, type AgentStep, type AssistAnswer, type AssistEvent, type AssistInput, type AssistPreview, type FixProposal } from "../../lib/ai";
 import { recordExplanation } from "../../lib/aiHistory";
-import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, transcript, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
+import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sentSummary, transcript, usageLine, type Approval, type TimelineItem, type Turn } from "../../lib/assistSession";
 import { formatCount } from "../../lib/format";
 import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
@@ -156,6 +156,7 @@ function TurnView({ turn, assist, onDecide, onRetry, onStop }: { turn: Turn; ass
   const shown = visibleAnswer(turn.text, assist);
   const answering = turn.state === "answering";
   const waiting = turn.approvals.length > 0;
+  const usage = usageLine(turn.answer?.usage);
   return (
     <div className="assist-turn">
       {turn.question && (
@@ -172,6 +173,7 @@ function TurnView({ turn, assist, onDecide, onRetry, onStop }: { turn: Turn; ass
           </Suspense>
         </div>
       )}
+      {turn.state === "done" && usage && <p className="assist-usage">{usage}</p>}
       {answering && (
         <div className="assist-status-row">
           <p className="assist-status">

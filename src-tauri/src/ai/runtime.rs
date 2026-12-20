@@ -22,21 +22,39 @@ pub const SDK_VERSION: &str = "2.0.15";
 /// The runtime that SDK speaks to: its `cli-version-in-process.txt`.
 pub const RUNTIME_VERSION: &str = "1.0.128";
 
-/// The npm platform name and SHA-256 of `github-copilot-<version>-<platform>.tgz` for this build,
-/// with its size for the Settings note.
-fn package() -> Option<(&'static str, &'static str, u64)> {
+/// Each platform's package, `github-copilot-<version>-<platform>.tgz`: its npm platform name,
+/// SHA-256 (from the SDK crate's `cli-version-in-process.txt`) and size, for the Settings note.
+const PACKAGES: &[(&str, &str, u64)] = &[
+    ("win32-x64", "945145e30e011ffb5d1432485bae7cf49ad72d6d91b5b944653d11bf46bfdda0", 117_697_389),
+    ("win32-arm64", "7aae64f6a29fcfedadee7cfc610e8b843ec8203bb8d4736f074c8efc27f7650a", 124_783_057),
+    ("darwin-arm64", "d6f5e1a1ea1ffc37f6096a04180317b961f8fcfd9c2692d6f4d5dd7b0ce490ca", 129_394_804),
+    ("darwin-x64", "b814471377992249ce1a4db7374943d3603f343ef4a02dabffc3bf335ac61faa", 134_690_462),
+    ("linuxmusl-x64", "60dc9b2eccbfdfc0bf8dc533c1e6191511e04746f715a82b7bdd8b6ca6cba607", 139_752_754),
+    ("linuxmusl-arm64", "004f208f04897ee7e193b6e85580537900560608b00f6d89d486ab4826ade8f0", 125_411_398),
+    ("linux-x64", "8d7d5fbdf31a980934db9565c66f781eb057ab4b8aabfad62f828f5d3caa0d5b", 139_659_811),
+    ("linux-arm64", "7995a7eeb1ec15796c6612be2dd46ec74b992021456a8b37b8a7527a0c185196", 134_050_184),
+];
+
+/// This build's npm platform name.
+fn platform() -> Option<&'static str> {
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
     Some(match (os, arch) {
-        ("windows", "x86_64") => ("win32-x64", "945145e30e011ffb5d1432485bae7cf49ad72d6d91b5b944653d11bf46bfdda0", 117_697_389),
-        ("windows", "aarch64") => ("win32-arm64", "7aae64f6a29fcfedadee7cfc610e8b843ec8203bb8d4736f074c8efc27f7650a", 124_783_057),
-        ("macos", "aarch64") => ("darwin-arm64", "d6f5e1a1ea1ffc37f6096a04180317b961f8fcfd9c2692d6f4d5dd7b0ce490ca", 129_394_804),
-        ("macos", "x86_64") => ("darwin-x64", "b814471377992249ce1a4db7374943d3603f343ef4a02dabffc3bf335ac61faa", 134_690_462),
-        ("linux", "x86_64") if cfg!(target_env = "musl") => ("linuxmusl-x64", "60dc9b2eccbfdfc0bf8dc533c1e6191511e04746f715a82b7bdd8b6ca6cba607", 139_752_754),
-        ("linux", "aarch64") if cfg!(target_env = "musl") => ("linuxmusl-arm64", "004f208f04897ee7e193b6e85580537900560608b00f6d89d486ab4826ade8f0", 125_411_398),
-        ("linux", "x86_64") => ("linux-x64", "8d7d5fbdf31a980934db9565c66f781eb057ab4b8aabfad62f828f5d3caa0d5b", 139_659_811),
-        ("linux", "aarch64") => ("linux-arm64", "7995a7eeb1ec15796c6612be2dd46ec74b992021456a8b37b8a7527a0c185196", 134_050_184),
+        ("windows", "x86_64") => "win32-x64",
+        ("windows", "aarch64") => "win32-arm64",
+        ("macos", "aarch64") => "darwin-arm64",
+        ("macos", "x86_64") => "darwin-x64",
+        ("linux", "x86_64") if cfg!(target_env = "musl") => "linuxmusl-x64",
+        ("linux", "aarch64") if cfg!(target_env = "musl") => "linuxmusl-arm64",
+        ("linux", "x86_64") => "linux-x64",
+        ("linux", "aarch64") => "linux-arm64",
         _ => return None,
     })
+}
+
+/// The npm platform name, SHA-256 and size of this build's package.
+fn package() -> Option<(&'static str, &'static str, u64)> {
+    let platform = platform()?;
+    PACKAGES.iter().find(|p| p.0 == platform).copied()
 }
 
 const WRAPPER: &str = if cfg!(windows) { "copilot-runtime.exe" } else { "copilot-runtime" };
@@ -281,6 +299,69 @@ pub fn remove(data_dir: &Path) -> EngineResult<()> {
     Ok(())
 }
 
+/// Suffix of an old runtime folder on its way out.
+const REMOVING: &str = ".removing";
+
+/// Whether `name` in the runtime folder belongs to this build: its runtime, an install of it in
+/// progress, or its download.
+fn is_current(name: &str) -> bool {
+    name == RUNTIME_VERSION || name == format!("{RUNTIME_VERSION}.partial") || name.starts_with(&format!("github-copilot-{RUNTIME_VERSION}-"))
+}
+
+/// Whether `name` is a runtime (or an interrupted install or download of one) an earlier Quayside
+/// left behind. Anything else in the folder isn't Quayside's to remove.
+fn is_old(name: &str) -> bool {
+    if is_current(name) {
+        return false;
+    }
+    if name.starts_with("github-copilot-") && name.ends_with(".tgz.download") {
+        return true;
+    }
+    let version = name.strip_suffix(".partial").or_else(|| name.strip_suffix(REMOVING)).unwrap_or(name);
+    version.starts_with(|c: char| c.is_ascii_digit()) && version.contains('.') && version.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+/// Once this build's runtime is installed and verified, removes the runtimes earlier versions of
+/// Quayside downloaded, with their leftover downloads. Each folder is renamed before it's deleted,
+/// so one still in use (Windows won't rename a folder whose program is running) is left whole for
+/// next time rather than half removed. Returns what was removed.
+pub fn prune_old(data_dir: &Path) -> Vec<String> {
+    let own = own_dir(data_dir);
+    if !(own.join(MARKER).is_file() && own.join(WRAPPER).is_file()) {
+        return Vec::new();
+    }
+    let Some(root) = own.parent() else { return Vec::new() };
+    let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
+    let mut removed = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !is_old(&name) {
+            continue;
+        }
+        let path = entry.path();
+        let gone = if path.is_dir() {
+            let doomed = if name.ends_with(REMOVING) { path.clone() } else { root.join(format!("{name}{REMOVING}")) };
+            (doomed == path || fs::rename(&path, &doomed).is_ok()) && fs::remove_dir_all(&doomed).is_ok()
+        } else {
+            fs::remove_file(&path).is_ok()
+        };
+        if gone {
+            removed.push(name);
+        }
+    }
+    removed.sort();
+    removed
+}
+
+#[cfg(test)]
+pub(super) fn fake_install(data_dir: &Path, version: &str) -> PathBuf {
+    let dir = crate::places::under(data_dir, "ai").join("runtime").join(version);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(WRAPPER), b"x").unwrap();
+    fs::write(dir.join(MARKER), format!("{version}\n")).unwrap();
+    dir
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +393,71 @@ mod tests {
         let version = lock[at..].lines().nth(1).and_then(|l| l.strip_prefix("version = \"")).map(|v| v.trim_end_matches('"'));
         assert_eq!(version, Some(SDK_VERSION), "copilot-sdk changed: update RUNTIME_VERSION and the package hashes from its cli-version-in-process.txt");
         assert!(package().is_some(), "this platform has a pinned runtime package");
+        let manifest = include_str!("../../Cargo.toml");
+        assert!(manifest.contains(&format!("copilot-sdk = {{ version = \"={SDK_VERSION}\"")) || manifest.contains(&format!("copilot-sdk = \"={SDK_VERSION}\"")), "Cargo.toml pins copilot-sdk to exactly {SDK_VERSION}");
+    }
+
+    /// The SDK crate's own record of the runtime it speaks to, from Cargo's download of it.
+    fn sdk_snapshot() -> Option<String> {
+        let home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| PathBuf::from(h).join(".cargo")))?;
+        let registries = fs::read_dir(home.join("registry").join("src")).ok()?;
+        registries.flatten().find_map(|r| fs::read_to_string(r.path().join(format!("copilot-sdk-{SDK_VERSION}")).join("cli-version-in-process.txt")).ok())
+    }
+
+    #[test]
+    fn pins_match_the_runtime_the_sdk_was_built_against() {
+        let Some(snapshot) = sdk_snapshot() else {
+            eprintln!("skipped: copilot-sdk {SDK_VERSION}'s source isn't in this machine's Cargo registry");
+            return;
+        };
+        let pairs: Vec<(&str, &str)> = snapshot.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.trim().split_once('=')).collect();
+        assert_eq!(pairs.iter().find(|(k, _)| *k == "version").map(|(_, v)| *v), Some(RUNTIME_VERSION), "RUNTIME_VERSION is the SDK's cli-version-in-process.txt version");
+        let pinned: Vec<(&str, &str)> = pairs.iter().filter_map(|(k, v)| k.strip_prefix("copilot-").map(|p| (p, *v))).collect();
+        assert_eq!(pinned.len(), PACKAGES.len(), "a package for every platform the SDK lists: {pinned:?}");
+        for (platform, hash) in pinned {
+            assert_eq!(PACKAGES.iter().find(|p| p.0 == platform).map(|p| p.1), Some(hash), "the {platform} hash");
+        }
+    }
+
+    #[test]
+    fn old_runtimes_go_once_the_new_one_is_verified() {
+        let dir = std::env::temp_dir().join(format!("quayside-ai-runtime-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let own = own_dir(&dir);
+        let root = own.parent().unwrap().to_path_buf();
+        for old in ["1.0.100", "1.0.99.partial", "1.0.98.removing"] {
+            fs::create_dir_all(root.join(old)).unwrap();
+            fs::write(root.join(old).join(WRAPPER), b"x").unwrap();
+        }
+        fs::write(root.join("github-copilot-1.0.100-win32-x64.tgz.download"), b"x").unwrap();
+        fs::create_dir_all(root.join("notes")).unwrap();
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join(WRAPPER), b"x").unwrap();
+        fs::create_dir_all(root.join(format!("{RUNTIME_VERSION}.partial"))).unwrap();
+        fs::write(root.join(format!("github-copilot-{RUNTIME_VERSION}-win32-x64.tgz.download")), b"x").unwrap();
+
+        assert!(prune_old(&dir).is_empty(), "nothing goes until the new runtime is verified");
+        assert!(root.join("1.0.100").join(WRAPPER).is_file());
+
+        fs::write(own.join(MARKER), b"v").unwrap();
+        assert_eq!(prune_old(&dir), ["1.0.100", "1.0.98.removing", "1.0.99.partial", "github-copilot-1.0.100-win32-x64.tgz.download"]);
+        let mut left: Vec<String> = fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        let mut kept = vec![RUNTIME_VERSION.to_string(), format!("{RUNTIME_VERSION}.partial"), format!("github-copilot-{RUNTIME_VERSION}-win32-x64.tgz.download"), "notes".to_string()];
+        kept.sort();
+        assert_eq!(left, kept, "this version's runtime, its install and download, and anything not Quayside's stay");
+        assert_eq!(locate(&dir).map(|(_, s)| s), Some("quayside"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_runtime_leftovers_count_as_old() {
+        for old in ["1.0.127", "1.0.127.partial", "1.0.127.removing", "1.1.0-beta.2", "github-copilot-1.0.1-linux-x64.tgz.download"] {
+            assert!(is_old(old), "{old}");
+        }
+        for kept in [RUNTIME_VERSION, &format!("{RUNTIME_VERSION}.partial"), "notes", "latest", ".quayside-runtime", "1", "github-copilot-1.0.1-linux-x64.tgz"] {
+            assert!(!is_old(kept), "{kept}");
+        }
     }
 
     #[test]

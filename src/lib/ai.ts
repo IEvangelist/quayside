@@ -259,6 +259,14 @@ export interface AssistAnswer {
   steps: number;
   /** Values hidden from tool results (and the question) this turn. */
   hidden: number;
+  /** Tokens this turn, and Copilot's charge in AI credits when it reported one for every call; null when the provider didn't say. */
+  usage: AnswerUsage | null;
+}
+
+export interface AnswerUsage {
+  inputTokens: number;
+  outputTokens: number;
+  credits: number | null;
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {

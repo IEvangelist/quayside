@@ -23,11 +23,15 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - **Agents can compare images.** The new `compare_images` MCP tool reports what differs between two images on your engine.
 - **A file's history across layers.** In an image's Layers tab, choose the history icon on a file or folder, or press H on it, to see every layer that added it, changed it, stored it again unchanged or deleted it, with each layer's build step, the size, and how it was deleted (a whiteout, its folder deleted or emptied, or a file taking its folder's place). Choose a layer to go there.
 - **Open in Dive or Dredge.** For people who already use them, the Layers tab's **…** menu opens the image in [Dive](https://github.com/wagoodman/dive) or [Dredge](https://github.com/mthalman/dredge), running in Quayside's own terminal. Neither is needed for anything else: Quayside uses the copy you have, or downloads a pinned release into its own folder and checks it against the release's published checksum, like the scanners. Dive reads local images on every engine (Quayside saves the image for it, so nothing is pulled); Dredge reads registry images and Docker Engine's.
+- **See what each answer used.** When the provider reports it, a quiet line under each assistant answer, in a panel or the Ask Quayside dock, says how many tokens it took ("1.2k tokens in, 340 out"), and with GitHub Copilot, what it charged in AI credits. Diagnostics lists the tokens with each turn too.
 
 ### Changed
 
 - A running build's log now streams onto the Builds page as the build prints it, instead of being read again every second.
 - **Traces keep going when you switch tabs.** A trace now runs as a job in Activity: switch tabs or pages and come back to see it still running or finished, or open it with **View Trace** in Activity. Cancel still stops it and removes its helper right away.
+- **Clearer answers from local models.** When a model on your PC can't call tools (which the assistant needs), isn't downloaded yet, or its server isn't running, the panel now says which and what to do, such as "Get it with `ollama pull llama3.2`", and says so at once instead of after half a minute of retries. A server set up under Other is named by its address.
+- **Azure OpenAI deployment URLs work as pasted.** A deployment's full address, with its `api-version`, now becomes the resource's `/openai/v1` endpoint, which serves the same deployments by name.
+- **Old AI runtimes are cleaned up.** When an update moves to a newer Copilot runtime, Quayside removes the old one once the new one is downloaded and verified, and never while the assistant is working.
 
 ### Fixed
 

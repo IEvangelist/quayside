@@ -17,6 +17,7 @@ struct Seen {
     paths: Vec<String>,
     bodies: Vec<serde_json::Value>,
     auth: Vec<Option<String>>,
+    api_key: Vec<Option<String>>,
 }
 
 /// One chat completion the mock streams back.
@@ -61,12 +62,14 @@ async fn mock_replies(replies: Vec<Reply>) -> (String, Arc<StdMutex<Seen>>) {
                     }
                 };
                 let path = head.lines().next().unwrap_or_default().split_whitespace().nth(1).unwrap_or_default().to_string();
-                let auth = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("authorization")).map(|(_, v)| v.trim().to_string()));
+                let header = |name: &str| head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string()));
+                let (auth, api_key) = (header("authorization"), header("api-key"));
                 {
                     let mut seen = log.lock().unwrap();
                     seen.paths.push(path.clone());
                     seen.bodies.push(serde_json::from_str(&body).unwrap_or(serde_json::Value::Null));
                     seen.auth.push(auth);
+                    seen.api_key.push(api_key);
                 }
                 if path.ends_with("/models") {
                     let body = r#"{"object":"list","data":[{"id":"mock-model","object":"model"},{"id":"other","object":"model"}]}"#;
@@ -320,6 +323,103 @@ async fn cancelling_stops_before_anything_is_sent() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Azure OpenAI and Foundry: a classic deployment URL becomes the v1 API, whose model list takes the
+/// key in `api-key` and needs no api-version. The host resolves to the mock on loopback.
+#[tokio::test(flavor = "multi_thread")]
+async fn azure_endpoints_list_models_on_the_v1_path_with_their_key_header() {
+    let (base, seen) = mock(Vec::new()).await;
+    let port = reqwest::Url::parse(&base).unwrap().port().unwrap();
+    let host = "shop-ai.openai.azure.com";
+    let pasted = format!("http://{host}:{port}/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21");
+    let azure = provider::normalize_endpoint(&pasted, false).unwrap();
+    assert_eq!(azure, format!("http://{host}:{port}/openai/v1"));
+    let client = reqwest::Client::builder().resolve(host, std::net::SocketAddr::from(([127, 0, 0, 1], port))).build().unwrap();
+    assert_eq!(list_models(&client, &azure, Some("azure-key")).await.unwrap(), ["mock-model", "other"]);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.paths, ["/openai/v1/models"], "the v1 path, without an api-version");
+    assert_eq!((seen.api_key[0].as_deref(), seen.auth[0].as_deref()), (Some("azure-key"), None), "Azure takes the key as api-key");
+}
+
+/// An endpoint on an `/openai/v1` path (Azure OpenAI and Foundry's shape) gets its chat
+/// completions there, with the key as a bearer token and no query; the answer carries the tokens
+/// the server reported for each call, and no cost, since only Copilot reports one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_openai_v1_endpoint_gets_the_key_and_reports_usage_per_answer() {
+    let dir = temp("e2e-v1");
+    if no_runtime(&dir) {
+        return;
+    }
+    let (base, seen) = mock_replies(vec![Reply::Tool("get_logs", r#"{"container":"api","tail":20}"#), Reply::Words(vec!["Done.".into()])]).await;
+    let ai = Ai::new(dir.clone());
+    let settings = AiSettings { provider: ProviderKind::OpenAi, endpoint: base.replace("/v1", "/openai/v1"), endpoint_model: "mock-model".into(), ..AiSettings::default() };
+    let plan = provider::plan(&settings, Some("sk-test-key".into()), None).unwrap();
+    let built = context::failure(EngineKind::Wslc, &JobFacts { kind: "task".into(), title: "Up shop".into(), error: "boom".into(), ..Default::default() }, None);
+    let prepared = Prepared { id: "t".into(), engine: EngineKind::Wslc, plan, built, fix: None };
+    let runner = agent::Runner::new(Arc::new(NoEngine));
+    let (emit, _) = collect();
+    let (session, text) = run_assist(&ai, &prepared, &runner, &CancellationToken::new(), &emit).await.unwrap();
+    assert_eq!(text.unwrap(), "Done.");
+    let _ = session.disconnect().await;
+    let seen = seen.lock().unwrap().clone();
+    let chats: Vec<usize> = seen.paths.iter().enumerate().filter(|(_, p)| p.ends_with("/chat/completions")).map(|(i, _)| i).collect();
+    assert_eq!(chats.len(), 2, "{:?}", seen.paths);
+    for at in chats {
+        assert_eq!(seen.paths[at], "/openai/v1/chat/completions");
+        assert_eq!(seen.auth[at].as_deref(), Some("Bearer sk-test-key"));
+    }
+    assert_eq!(runner.usage(), Some(usage::Usage { input_tokens: 20, output_tokens: 12, credits: None }), "both calls count");
+    ai.stop().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What Test Connection and an assist say when nothing listens where the local model should be.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_local_model_that_isnt_running_says_so() {
+    let dir = temp("e2e-down");
+    let ai = local_ai(&dir, "http://127.0.0.1:9/v1");
+    let test = connection_test(&ai.settings(), None).await;
+    assert!(!test.ok && test.message.contains("Nothing answered at http://127.0.0.1:9/v1"), "{}", test.message);
+    let prepared = prepare(&ai, context::failure(EngineKind::Wslc, &JobFacts { title: "Up shop".into(), error: "boom".into(), ..Default::default() }, None), None).await;
+    let started = Instant::now();
+    let error = ask(&ai, &prepared, &CancellationToken::new(), Arc::new(|_| {})).await.unwrap_err();
+    assert!(error.to_string().contains("couldn't reach 127.0.0.1:9"), "{error:?}");
+    assert!(started.elapsed() < Duration::from_secs(10), "at once, not after the runtime's retries: {:?}", started.elapsed());
+    ai.stop().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn model_errors_say_what_to_do() {
+    let settings = AiSettings { provider: ProviderKind::Local, local_model: "gemma3:1b".into(), ..AiSettings::default() };
+    let plan = provider::plan(&settings, None, None).unwrap();
+    let said = |raw: &str| match model_error(&plan, raw) {
+        EngineError::Command { message, .. } => message,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(said("400 registry.ollama.ai/library/gemma3:1b does not support tools"), "gemma3:1b can't call tools, and assists investigate with Quayside's tools. Choose a model that supports tool calling on the AI page.");
+    assert!(said(r#"400 "auto" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"#).contains("can't call tools"), "vLLM");
+    assert_eq!(said(r#"404 model "gemma3:1b" not found, try pulling it first"#), "gemma3:1b isn't available from Ollama on this PC. Get it with `ollama pull gemma3:1b`, or choose another model on the AI page.");
+    assert!(said("Connection error.").contains("couldn't reach Ollama on this PC"));
+    assert_eq!(said("something else"), "Ollama on this PC couldn't answer.");
+}
+
+#[test]
+fn an_old_runtime_goes_after_an_update_but_never_while_a_turn_runs() {
+    let dir = temp("prune");
+    let old = runtime::fake_install(&dir, "1.0.100");
+    runtime::fake_install(&dir, runtime::RUNTIME_VERSION);
+    let ai = Ai::new(dir.clone());
+    {
+        let _turn = ai.working();
+        assert!(!ai.prune_runtimes(), "not while a turn runs");
+        assert!(old.exists());
+    }
+    assert!(ai.prune_runtimes());
+    assert!(!old.exists(), "the old runtime is gone once nothing runs");
+    assert_eq!(runtime::locate(&dir).map(|(_, s)| s), Some("quayside"), "and the new one stays");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_runtime_waits_for_running_turns_before_stopping_when_idle() {
     use std::sync::atomic::Ordering::SeqCst;
@@ -448,6 +548,67 @@ async fn copilot_live() {
     let first = *first.lock().unwrap();
     println!("first words after {first:?}, done after {:?}:\n{text}", started.elapsed());
     assert!(!text.trim().is_empty());
+    ai.stop().await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A real local model, the way the AI page and an assist use it: Test Connection, the model list,
+/// then a Diagnose-style assist with Quayside's tools (no engine behind them, so they say so).
+/// Ollama by default (`QUAYSIDE_LOCAL_ENDPOINT` for another address, `QUAYSIDE_LOCAL_PRESET=foundry`
+/// for Foundry Local), with `QUAYSIDE_LOCAL_MODEL` (default qwen2.5:0.5b). With nothing running
+/// there it prints what the user would read instead. Run with
+/// `cargo test local_model_live -- --ignored --nocapture`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a model server on this PC"]
+async fn local_model_live() {
+    let dir = temp("local-live");
+    if no_runtime(&dir) {
+        return;
+    }
+    let ai = Ai::new(dir.clone());
+    let preset = if std::env::var("QUAYSIDE_LOCAL_PRESET").is_ok_and(|p| p.eq_ignore_ascii_case("foundry")) { LocalPreset::FoundryLocal } else { LocalPreset::Ollama };
+    *ai.0.settings.lock_safe() = AiSettings {
+        provider: ProviderKind::Local,
+        local_preset: preset,
+        local_endpoint: std::env::var("QUAYSIDE_LOCAL_ENDPOINT").unwrap_or_default(),
+        local_model: std::env::var("QUAYSIDE_LOCAL_MODEL").unwrap_or_else(|_| "qwen2.5:0.5b".into()),
+        ..AiSettings::default()
+    };
+    let test = connection_test(&ai.settings(), None).await;
+    println!("Test Connection: ok={} {}\nmodels: {:?}", test.ok, test.message, test.models);
+
+    let job = JobFacts {
+        kind: "task".into(),
+        title: "Up shop".into(),
+        error: "container shop-api-1 exited with code 137".into(),
+        output: vec!["api  | Listening on :8080".into(), "api  | Killed".into()],
+        ..Default::default()
+    };
+    let prepared = prepare(&ai, context::failure(EngineKind::Wslc, &job, None), None).await;
+    let runner = agent::Runner::new(Arc::new(NoEngine));
+    let (emit, events) = collect();
+    let started = Instant::now();
+    let outcome = run_assist(&ai, &prepared, &runner, &CancellationToken::new(), &emit).await;
+    let elapsed = started.elapsed();
+    for e in events.lock().unwrap().iter() {
+        match e {
+            AssistEvent::Step { step } => println!("step {:?}: {} ({})", step.status, step.title, step.tool),
+            AssistEvent::Note { text } if !text.is_empty() => println!("note: {text}"),
+            AssistEvent::Limit { text } | AssistEvent::Status { text } => println!("status: {text}"),
+            _ => {}
+        }
+    }
+    match outcome.and_then(|(session, text)| text.map(|t| (session, t))) {
+        Ok((session, text)) => {
+            println!("answer after {elapsed:?}, {:?}:\n{text}", runner.usage());
+            let _ = session.disconnect().await;
+            assert!(test.ok, "an answer means the server is up");
+        }
+        Err(e) => {
+            println!("error after {elapsed:?}: {e}\n{e:?}");
+            assert!(!test.ok || matches!(e, EngineError::Command { .. }), "{e:?}");
+        }
+    }
     ai.stop().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
