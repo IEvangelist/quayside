@@ -1,0 +1,179 @@
+import { NoResults } from "./NoResults";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope, Truck } from "lucide-react";
+import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
+import { useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, type AppModel, type Container, type WatchStatus } from "../lib/api";
+import { PlayIcon, StopIcon, type IconType } from "./ui";
+import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { usePreferences } from "../lib/preferences";
+import { useUi, useUiFlags } from "../lib/ui";
+import { useUpdates } from "../lib/updates";
+import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { setWatching } from "../lib/watching";
+import { askQuestion, openAsk } from "../lib/ask";
+
+type Command = PaletteCommand<IconType>;
+type Section = PaletteSection<Command>;
+
+const NO_CONTAINERS: Container[] = [];
+
+/** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
+export function PaletteBody({ close }: { close: () => void }) {
+  const [typed, setTyped] = useState("");
+  // Typing paints first; filtering the list can wait a frame when the machine is busy.
+  const query = useDeferredValue(typed);
+  const { openPull, setActivityOpen, toggleSidebar, openSignIn, openBuild } = useUi();
+  const { sidebarRail } = useUiFlags();
+  const updates = useUpdates();
+  const { engines, active, select } = useEngine();
+  const { update } = usePreferences();
+  const { notify, jobs } = useActivity();
+  const aiOn = useAiOn();
+  const onScreen = useExplainables();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { contains } = useFilter({ sensitivity: "base" });
+  const containers = (active && queryClient.getQueryData<Container[]>([active.kind, "containers"])) || NO_CONTAINERS;
+  // The app whose page is open can be watched from here, as its Watch toggle would.
+  const { pathname } = useLocation();
+  const appName = appOnScreen(pathname);
+  const app = active && appName ? queryClient.getQueryData<AppModel[]>([active.kind, "apps"])?.find((a) => a.name === appName) : undefined;
+  const watch = watchCommand(app, active && app ? queryClient.getQueryData<WatchStatus[]>([active.kind, "watch"])?.find((s) => s.app === app.name) : null);
+  const [watchOn, watchLabel] = [watch?.on, watch?.label];
+
+  const sections = useMemo((): Section[] => {
+    const go: Command[] = [
+      { id: "go-containers", label: "Go to Containers", icon: Boxes, hint: "Ctrl+1", run: () => navigate("/containers") },
+      { id: "go-images", label: "Go to Images", icon: Layers, hint: "Ctrl+2", run: () => navigate("/images") },
+      { id: "go-apps", label: "Go to Apps", icon: Blocks, run: () => navigate("/apps") },
+      { id: "go-explore", label: "Explore Registries", icon: Telescope, run: () => navigate("/explore") },
+      { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
+      { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
+      { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
+      { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
+      { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
+      { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
+      { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
+      { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
+      { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
+      { id: "move", label: "Move to Another Engine…", icon: Truck, run: () => navigate("/move") },
+      { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },
+      { id: "updates", label: updates.status === "ready" ? "Restart to Update" : updates.status === "available" ? `Update to ${updates.info?.version}` : "Check for Updates", icon: RefreshCw, run: () => (updates.status === "available" || updates.status === "ready" ? updates.setDialogOpen(true) : void updates.check(true)) },
+    ];
+    const actions: Command[] = [
+      ...(active && app && watchLabel
+        ? [{ id: "watch-toggle", label: watchLabel, icon: watchOn ? Eye : EyeOff, run: () => void setWatching(active.kind, app, !!watchOn, { notify, queryClient }) }]
+        : []),
+      ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
+      ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
+      ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
+      ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
+      ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
+      { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
+      { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
+      ...engines
+        .filter((e) => e.kind !== active?.kind && e.state.kind === "ready")
+        .map((e) => ({
+          id: `engine-${e.kind}`,
+          label: `Switch to ${e.displayName}`,
+          icon: Monitor,
+          run: () => void select(e.kind).catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
+        })),
+      { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
+      { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
+      { id: "theme-system", label: "Match Windows Theme", icon: Monitor, run: () => update({ theme: "system" }) },
+    ];
+    const containerCommands: Command[] = containers.flatMap((c) => {
+      const running = c.state === "running";
+      return [
+        { id: `open-${c.id}`, label: `Open ${c.name}`, icon: Boxes, hint: c.image, run: () => navigate(`/containers/${encodeURIComponent(c.id)}`) },
+        {
+          id: `toggle-${c.id}`,
+          label: `${running ? "Stop" : "Start"} ${c.name}`,
+          icon: running ? StopIcon : PlayIcon,
+          run: () => {
+            if (!active) return;
+            api
+              .containerAction(active.kind, c.id, running ? "stop" : "start")
+              .then(() => queryClient.invalidateQueries({ queryKey: [active.kind, "containers"] }))
+              .catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't ${running ? "stop" : "start"} ${c.name}`, description: err.message }, "failure"));
+          },
+        },
+      ];
+    });
+    // What AI can look into right now: assists on screen, then the latest failed jobs.
+    const requests: AssistRequest[] = aiOn
+      ? [
+          ...onScreen,
+          ...jobs
+            .filter((j) => j.status === "failed")
+            .slice(0, 3)
+            .map((j) => ({ label: "Diagnose", subject: j.title, input: () => ({ assist: "failure" as const, engine: j.engine, job: jobFacts(j) }) })),
+        ]
+      : [];
+    const seen = new Set<string>();
+    const explain: Command[] = requests
+      .filter((r) => {
+        const key = `${r.label}\u0000${r.subject}`;
+        return !seen.has(key) && (seen.add(key), true);
+      })
+      .slice(0, 8)
+      .map((r, i) => ({ id: `explain-${i}`, label: `${r.label}: ${r.subject}`, icon: Sparkles, run: () => openAssist(r) }));
+    return [
+      ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
+      { id: "go", title: "Go to", items: go },
+      { id: "actions", title: "Actions", items: actions },
+      ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
+    ];
+  }, [active, aiOn, app, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+
+  const shown = useMemo(
+    () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),
+    [sections, query, contains, aiOn],
+  );
+  const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
+
+  return (
+    <Autocomplete inputValue={typed} onInputChange={setTyped}>
+      <SearchField aria-label="Search commands" className="palette-search" autoFocus>
+        <Search size={18} className="subtle" aria-hidden="true" />
+        <Input className="input" placeholder="Type a command or container name…" spellCheck={false} autoComplete="off" />
+      </SearchField>
+      <Menu
+        className="palette-list"
+        aria-label="Commands"
+        items={shown}
+        renderEmptyState={() => <NoResults what="commands" query={query} compact />}
+        onAction={(key) => {
+          const command = byId.get(String(key));
+          close();
+          command?.run();
+        }}
+      >
+        {(section) => (
+          <MenuSection id={section.id}>
+            <Header className="palette-section-title">{section.title}</Header>
+            <Collection items={section.items}>
+              {(item) => (
+                <MenuItem id={item.id} className="menu-item" textValue={item.label}>
+                  <item.icon size={16} aria-hidden="true" />
+                  <span className="menu-item-label truncate">{item.label}</span>
+                  {item.hint && (
+                    <span className="menu-item-hint truncate" style={{ maxWidth: "40%" }}>
+                      {item.hint}
+                    </span>
+                  )}
+                </MenuItem>
+              )}
+            </Collection>
+          </MenuSection>
+        )}
+      </Menu>
+    </Autocomplete>
+  );
+}
+
