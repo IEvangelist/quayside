@@ -103,7 +103,7 @@ Comparing needs every layer of both images, read the same way as the Layers tab:
 
 | Tab | Shows |
 |---|---|
-| Summary | The base OS (from `/etc/os-release`), platform, size, layer and file counts, entrypoint, command, user, working folder, stop signal and health check side by side, then the environment variables, exposed ports, volumes and labels that differ. **Show Unchanged** adds the rest, and values whose names look like secrets stay hidden until **Show Secrets** |
+| Summary | The base OS (from `/etc/os-release`), platform, size, layer and file counts, entrypoint, command, user, working folder, stop signal and health check side by side; then the packages added, removed or at another version, grouped by type with **All**, **Added**, **Removed** or **Changed** and a filter; then the environment variables, exposed ports, volumes and labels that differ. **Show Unchanged** adds the rest, and values whose names look like secrets stay hidden until **Show Secrets** |
 | Layers | Both images' layers, base first, lined up: *Shared* layers are identical (nothing in them differs), *Changed* ones sit in the same place with different contents, and *Added* or *Removed* ones are in only one image. Each shows the step that made it and its size, and opens that layer in its image's Layers tab |
 | Files | Every file added, removed or changed between the two images' final filesystems, grouped by folder, with **All**, **Added**, **Removed** or **Changed** and a path filter. A changed file says what changed: its contents, size, permissions, owner, type or link target |
 

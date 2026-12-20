@@ -4961,6 +4961,39 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-3);
 }
 
+/* Package differences come in groups by type, each under a heading row. */
+.cmp-table .cmp-group > th {
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.cmp-package-prompts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  list-style: none;
+}
+
+.cmp-package-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  min-block-size: 2.75rem;
+  padding: var(--s2) var(--s4);
+  font-size: var(--text-sm);
+}
+
+.cmp-package-prompt + .cmp-package-prompt {
+  border-top: var(--hairline) solid var(--line);
+}
+
 .change-mark[data-change="shared"] {
   background: var(--surface-1);
   color: var(--ink-2);

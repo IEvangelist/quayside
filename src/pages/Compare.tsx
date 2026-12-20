@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, Copy, CornerDownRight, Download, ExternalLink, Folder, SquareDot, SquareEqual, SquareMinus, SquarePlus, TriangleExclamationPoint } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, ChevronDown, ChevronRight, Copy, CornerDownRight, Download, ExternalLink, Folder, PackageSearch, SquareDot, SquareEqual, SquareMinus, SquarePlus, TriangleExclamationPoint } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -13,6 +13,7 @@ import { FilePreview } from "../components/FilePreview";
 import { Instruction, PaneNote, useWatching } from "../components/LayerBrowser";
 import { ReadPending, useReadLayers, type ImageSource, type LayerRead, type ReadCopy } from "../components/LayerRead";
 import { NoResults } from "../components/NoResults";
+import { useListPackages, useSbomTool, useSyftInstall } from "../components/Packages";
 import { Section } from "../components/Section";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows } from "../components/ui";
 import {
@@ -40,6 +41,8 @@ import {
   listItems,
   matchesImage,
   nameOf,
+  packageChange,
+  packageGroups,
   parseCompareRef,
   R,
   sizeChange,
@@ -47,11 +50,13 @@ import {
   type CompareRef,
   type FileFilter,
   type ListItem,
+  type PackageFilter,
 } from "../lib/compare";
 import { useActiveKind } from "../lib/engine";
 import { fileType } from "../lib/fileTypes";
 import { formatBytes, formatCount, pluralize, shortId } from "../lib/format";
 import { KIND, modeString } from "../lib/layers";
+import { packageType } from "../lib/packages";
 import { useImages } from "../lib/queries";
 
 // ───────────── The two images ─────────────
@@ -315,7 +320,7 @@ function PairSection({ id, title, pairs, names, sets = false, secrets = false, e
   );
 }
 
-function SummaryView({ s, totals, names }: { s: CompareSemantic; totals: CompareTotals | null; names: [string, string] }) {
+function SummaryView({ s, totals, names, sides }: { s: CompareSemantic; totals: CompareTotals | null; names: [string, string]; sides: [Side, Side] }) {
   const os = s.os.map((o) => o && (o.pretty || [o.name || o.id, o.version].filter(Boolean).join(" "))) as [string | null, string | null];
   const mark = (a: string | null, b: string | null): MarkKind | null => (a === b ? null : a == null ? "added" : b == null ? "removed" : "modified");
   const text = (a: string | null, b: string | null, empty = "Unknown", mono = true) => ({ a: <Value value={a} empty={empty} mono={mono} />, b: <Value value={b} empty={empty} mono={mono} />, mark: mark(a, b) });
@@ -349,11 +354,201 @@ function SummaryView({ s, totals, names }: { s: CompareSemantic; totals: Compare
         <CompareTable names={names} head="Setting" caption="Image settings" rows={rows} />
         <p className="eff-note subtle">Sizes are uncompressed, as the layers sit on disk.</p>
       </Section>
+      <PackagesSection sides={sides} names={names} />
       <PairSection id="env" title="Environment" pairs={s.env} names={names} secrets empty="Neither image sets environment variables." />
       <PairSection id="ports" title="Exposed ports" pairs={s.ports} names={names} sets empty="Neither image exposes ports." />
       <PairSection id="volumes" title="Volumes" pairs={s.volumes} names={names} sets empty="Neither image declares volumes." />
       <PairSection id="labels" title="Labels" pairs={s.labels} names={names} empty="Neither image has labels." />
     </div>
+  );
+}
+
+// ───────────── Packages ─────────────
+
+/** Rows the package table shows before Show More. */
+const PACKAGE_ROWS = 300;
+
+/** Asks to list a local image's packages, with the same Syft job the Packages tab runs. */
+function ListPackagesPrompt({ name, reference, imageId }: { name: string; reference: string; imageId: string }) {
+  const tool = useSbomTool();
+  const { install, getting } = useSyftInstall();
+  const { generate, busy } = useListPackages(reference, imageId);
+  return (
+    <li className="cmp-package-prompt">
+      <span>
+        {"Packages in "}
+        <span className="mono" translate="no">
+          {name}
+        </span>
+        {busy ? " are being listed…" : " haven't been listed yet."}
+      </span>
+      {tool.data || tool.isPending ? (
+        <Button size="sm" icon={PackageSearch} isPending={busy} isDisabled={busy || !tool.data} onPress={generate}>
+          List Packages
+        </Button>
+      ) : (
+        <Button size="sm" icon={PackageSearch} isPending={getting} isDisabled={getting} onPress={() => void install()}>
+          Get Syft
+        </Button>
+      )}
+    </li>
+  );
+}
+
+/** Packages added, removed or at another version, paired by type and name, from both images' saved lists. */
+function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string, string] }) {
+  const engine = useActiveKind();
+  const ids = sides.map((s) => (s.source?.kind === "local" ? s.source.imageId : null)) as [string | null, string | null];
+  const result = useQuery({
+    queryKey: [engine, "packages", "compare", ids[0] ?? "", ids[1] ?? ""],
+    queryFn: () => api.imagePackagesCompare(engine, ids[0], ids[1]),
+    staleTime: 0,
+  });
+  const [filter, setFilter] = useState<PackageFilter>("all");
+  const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const diff = result.data?.diff ?? null;
+  const groups = useMemo(() => (diff ? packageGroups(diff.changes, filter, query) : []), [diff, filter, query]);
+  const counts = useMemo(() => {
+    const c = { all: diff?.changes.length ?? 0, added: 0, removed: 0, changed: 0 };
+    for (const p of diff?.changes ?? []) c[packageChange(p)]++;
+    return c;
+  }, [diff]);
+
+  const body = () => {
+    if (result.isPending) return <SkeletonRows rows={2} label="Loading packages" />;
+    if (result.error) return <p className="eff-empty subtle">{result.error.message}</p>;
+    if (!diff) {
+      return (
+        <>
+          <p className="eff-note subtle">{"Packages are compared from the lists Syft saves on each image's Packages tab, by type and name."}</p>
+          <ul className="cmp-package-prompts">
+            {sides.map((side, i) =>
+              side.source?.kind === "local" ? (
+                result.data?.lists[i] ? (
+                  <li key={i} className="cmp-package-prompt">
+                    <span>
+                      <span className="mono" translate="no">
+                        {side.name}
+                      </span>
+                      {` has ${pluralize(result.data.lists[i]!.packages, "package")} listed.`}
+                    </span>
+                  </li>
+                ) : (
+                  <ListPackagesPrompt key={i} name={side.name} reference={side.source.reference} imageId={side.source.imageId} />
+                )
+              ) : (
+                <li key={i} className="cmp-package-prompt">
+                  <span>
+                    <span className="mono" translate="no">
+                      {side.name}
+                    </span>
+                    {" is read from its registry. Packages are listed from a local image, so pull it first to compare its packages."}
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+        </>
+      );
+    }
+    if (diff.changes.length === 0) return <p className="eff-empty subtle">{`The same packages at the same versions in both images (${pluralize(diff.unchanged, "package")}).`}</p>;
+    let left = showAll ? Infinity : PACKAGE_ROWS;
+    const shownGroups = groups.map((g) => {
+      const take = g.changes.slice(0, Math.max(0, left));
+      left -= take.length;
+      return { ...g, take };
+    });
+    const total = groups.reduce((n, g) => n + g.changes.length, 0);
+    return (
+      <>
+        <div className="layer-files-bar" role="search">
+          <Segmented<PackageFilter>
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: "all", label: `All ${formatCount(counts.all)}` },
+              { id: "added", label: `Added ${formatCount(counts.added)}` },
+              { id: "removed", label: `Removed ${formatCount(counts.removed)}` },
+              { id: "changed", label: `Changed ${formatCount(counts.changed)}` },
+            ]}
+          />
+          <SearchFilter label="Filter packages" value={query} onChange={setQuery} placeholder="Filter packages…" />
+        </div>
+        {total === 0 ? (
+          <NoResults query={query || undefined} what="packages" onClear={() => (setQuery(""), setFilter("all"))} compact />
+        ) : (
+          <div className="cmp-table-frame">
+            <table className="kv cmp-table cmp-packages">
+              <caption className="visually-hidden">Packages that differ, by type</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Package</th>
+                  <th scope="col" className="cmp-col">
+                    <span className="truncate mono" title={names[0]} translate="no">
+                      {names[0]}
+                    </span>
+                  </th>
+                  <th scope="col" className="cmp-col">
+                    <span className="truncate mono" title={names[1]} translate="no">
+                      {names[1]}
+                    </span>
+                  </th>
+                  <th scope="col" className="cmp-mark-col">
+                    <span className="visually-hidden">Difference</span>
+                  </th>
+                </tr>
+              </thead>
+              {shownGroups
+                .filter((g) => g.take.length > 0)
+                .map((g) => (
+                  <tbody key={g.type}>
+                    <tr className="cmp-group">
+                      <th scope="rowgroup" colSpan={4}>
+                        {`${packageType(g.type).label} · ${formatCount(g.changes.length)}`}
+                      </th>
+                    </tr>
+                    {g.take.map((c) => {
+                      const kind = packageChange(c);
+                      return (
+                        <tr key={`${c.type}:${c.name}`} data-change={kind === "changed" ? "modified" : kind}>
+                          <th scope="row">
+                            <code className="mono kv-key" title={c.name} translate="no">
+                              {c.name}
+                            </code>
+                          </th>
+                          <td>
+                            <Value value={c.a} empty="Not installed" />
+                          </td>
+                          <td>
+                            <Value value={c.b} empty="Not installed" />
+                          </td>
+                          <td className="cmp-mark-col">
+                            <Mark kind={kind === "changed" ? "modified" : kind} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                ))}
+            </table>
+          </div>
+        )}
+        {total > PACKAGE_ROWS && (
+          <Button size="sm" variant="quiet" className="eff-more" onPress={() => setShowAll((v) => !v)}>
+            {showAll ? "Show Fewer" : `Show ${formatCount(total - PACKAGE_ROWS)} More`}
+          </Button>
+        )}
+        <p className="eff-note subtle">{`${pluralize(diff.unchanged, "package")} the same in both. Packages pair by type and name; one listed at several versions shows them all.`}</p>
+      </>
+    );
+  };
+
+  return (
+    <Section id="compare-packages" elementId="compare-packages" title="Packages" count={diff ? (diff.changes.length ? `${formatCount(diff.changes.length)} differ` : undefined) : undefined}>
+      {body()}
+    </Section>
   );
 }
 
@@ -950,7 +1145,7 @@ export function ComparePage() {
           </TabList>
         </div>
         <TabPanel id="summary" className="tab-panel">
-          <SummaryView s={comparison.semantic} totals={t} names={names} />
+          <SummaryView s={comparison.semantic} totals={t} names={names} sides={sides} />
         </TabPanel>
         <TabPanel id="layers" className="tab-panel">
           <LayersView layers={comparison.layers} sides={sides} />

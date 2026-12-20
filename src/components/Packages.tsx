@@ -144,23 +144,13 @@ export function SyftCard() {
   );
 }
 
-/** An image's packages: its OS release, then every package grouped by type, filterable, with SBOM export. */
-export function ImagePackages({ reference, imageId }: { reference: string; imageId: string }) {
+/** Lists an image's packages with Syft as an Activity job: the same job from the Packages tab and Compare. */
+export function useListPackages(reference: string, imageId: string) {
   const engine = useActiveKind();
-  const tool = useSbomTool();
-  const { install, getting } = useSyftInstall();
-  const { runTask, jobs, notify } = useActivity();
-  const report = useQuery({ queryKey: [engine, "packages", imageId], queryFn: () => api.imagePackages(engine, imageId), staleTime: 0 });
-  const [query, setQuery] = useState("");
-  const [only, setOnly] = useState<string | null>(null);
+  const { runTask, jobs } = useActivity();
   const title = `List packages in ${reference}`;
   const busy = jobs.some((j) => j.kind === "task" && j.status === "running" && j.title === title);
-  const r = report.data;
-  const types = useMemo(() => countTypes(r?.packages ?? []), [r]);
-  const rows = useMemo(() => packageRows(r?.packages ?? [], query, only), [r, query, only]);
-  const isWindows = navigator.userAgent.includes("Windows");
   useWatching(imageId);
-
   const generate = () =>
     runTask(engine, title, (id, onOutput) => api.imagePackagesGenerate(engine, reference, imageId, id, onOutput).then(() => undefined), {
       title: `Listed packages in ${reference}`,
@@ -168,6 +158,23 @@ export function ImagePackages({ reference, imageId }: { reference: string; image
       invalidate: ["packages"],
       quiet: () => (watching.get(imageId) ?? 0) > 0 && document.visibilityState === "visible",
     });
+  return { generate, busy };
+}
+
+/** An image's packages: its OS release, then every package grouped by type, filterable, with SBOM export. */
+export function ImagePackages({ reference, imageId }: { reference: string; imageId: string }) {
+  const engine = useActiveKind();
+  const tool = useSbomTool();
+  const { install, getting } = useSyftInstall();
+  const { notify } = useActivity();
+  const report = useQuery({ queryKey: [engine, "packages", imageId], queryFn: () => api.imagePackages(engine, imageId), staleTime: 0 });
+  const [query, setQuery] = useState("");
+  const [only, setOnly] = useState<string | null>(null);
+  const { generate, busy } = useListPackages(reference, imageId);
+  const r = report.data;
+  const types = useMemo(() => countTypes(r?.packages ?? []), [r]);
+  const rows = useMemo(() => packageRows(r?.packages ?? [], query, only), [r, query, only]);
+  const isWindows = navigator.userAgent.includes("Windows");
 
   const exportSbom = async (format: (typeof EXPORTS)[number]) => {
     const path = await save({ title: `Save the SBOM for ${reference}`, defaultPath: `${fileSafe(reference)}.${format.ext}`, filters: [{ name: format.filter, extensions: ["json"] }] });

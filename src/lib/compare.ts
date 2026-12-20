@@ -1,5 +1,6 @@
-import type { CompareRow, Image } from "./api";
+import type { CompareRow, Image, PackageChange } from "./api";
 import { shortId } from "./format";
+import { compareTypes } from "./packages";
 
 export const imageReference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
 
@@ -106,4 +107,24 @@ export function sizeChange(before: number, after: number, bytes: (n: number) => 
   const delta = after - before;
   if (delta === 0) return "same size";
   return `${delta > 0 ? "+" : "−"}${bytes(Math.abs(delta))}`;
+}
+
+// ───────────── Packages ─────────────
+
+export type PackageFilter = "all" | "added" | "removed" | "changed";
+
+export const packageChange = (c: PackageChange): Exclude<PackageFilter, "all"> => (c.a == null ? "added" : c.b == null ? "removed" : "changed");
+
+/** Package differences grouped by type (OS packages first, as on the Packages tab), names in order, after the filter and a name search. */
+export function packageGroups(changes: PackageChange[], filter: PackageFilter, query: string): { type: string; changes: PackageChange[] }[] {
+  const q = query.trim().toLowerCase();
+  const groups = new Map<string, PackageChange[]>();
+  for (const c of changes) {
+    if (filter !== "all" && packageChange(c) !== filter) continue;
+    if (q && !`${c.name} ${c.a ?? ""} ${c.b ?? ""}`.toLowerCase().includes(q)) continue;
+    const list = groups.get(c.type);
+    if (list) list.push(c);
+    else groups.set(c.type, [c]);
+  }
+  return [...groups.keys()].sort(compareTypes).map((type) => ({ type, changes: groups.get(type)!.sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" })) }));
 }

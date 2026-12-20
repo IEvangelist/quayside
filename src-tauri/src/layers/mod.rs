@@ -33,7 +33,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use archive::{RunConfig, Step};
 use cache::{CACHE_CAP, Cache, digest_hex};
-pub use compare::{FileRow, FileTotals, LayerDiff, LayerStatus, Pair, Semantic};
+pub use compare::{FileRow, FileTotals, LayerDiff, LayerStatus, PackageChange, PackageDiff, Pair, Semantic, diff_packages};
 pub use efficiency::Efficiency;
 pub use history::FileHistory;
 use index::{Entry, Kind, LayerIndex};
