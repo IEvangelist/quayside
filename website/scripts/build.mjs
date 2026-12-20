@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
-import { renderCards } from "./og.mjs";
+import { launch, renderCards } from "./og.mjs";
 import { writeMarkdown } from "./markdown-export.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -16,13 +16,19 @@ const SITE = process.env.SITE_URL ?? "https://ievangelist.github.io/quayside/";
 
 await import("./lint-prose.mjs");
 
-await build({ configFile, logLevel: "warn" });
-await build({
-  configFile,
-  logLevel: "warn",
-  define: { "import.meta.env.SITE_URL": JSON.stringify(SITE) },
-  build: { ssr: join(site, "src", "entry-server.tsx"), outDir: ssr, emptyOutDir: true, copyPublicDir: false },
-});
+// The browser for the share cards starts while Vite builds; the two builds don't depend on each other.
+const browser = launch();
+await Promise.all([
+  build({ configFile, logLevel: "warn" }),
+  build({
+    configFile,
+    logLevel: "warn",
+    define: { "import.meta.env.SITE_URL": JSON.stringify(SITE) },
+    // Bundled rather than imported at render time: react-aria-components' entry alone takes over a second to load in Node.
+    ssr: { noExternal: ["react-aria-components", "lucide-react"] },
+    build: { ssr: join(site, "src", "entry-server.tsx"), outDir: ssr, emptyOutDir: true, copyPublicDir: false },
+  }),
+]);
 
 const { render, routes, shares, markdownInput } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
 const template = readFileSync(join(dist, "index.html"), "utf8");
@@ -38,7 +44,7 @@ async function page(path, file) {
 const paths = routes();
 for (const path of paths) await page(path, path === "/" ? "index.html" : `${path.slice(1)}.html`);
 await page("/404", "404.html");
-await renderCards(shares(), dist);
+await renderCards(shares(), dist, await browser);
 const exported = writeMarkdown({ dist, site, siteUrl: SITE, ...markdownInput() });
 console.log(`Wrote ${exported} Markdown pages, llms.txt and llms-full.txt.`);
 

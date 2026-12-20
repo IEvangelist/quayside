@@ -1,7 +1,8 @@
 // Draws a 1200x630 share card for every page (og:image and twitter:image), so a link to any page
 // unfurls with its own headline, copy and screenshot. Cards are HTML in the site's own look,
 // captured with the same browser the screenshots use. Called by build.mjs after prerendering.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
@@ -10,6 +11,7 @@ import { lampSvg } from "../src/lamps.mjs";
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const pub = join(site, "public");
+const cache = join(repo, "node_modules", ".cache", "quayside-og");
 const W = 1200;
 const H = 630;
 
@@ -216,7 +218,7 @@ function cardHtml(share) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body class="card-${c.kind}">${body}</body></html>`;
 }
 
-async function launch() {
+export async function launch() {
   const options = process.env.CHROME_PATH ? [{ executablePath: process.env.CHROME_PATH }] : [{ channel: "chrome" }, { channel: "msedge" }, {}];
   for (const o of options) {
     try {
@@ -228,24 +230,43 @@ async function launch() {
   return null;
 }
 
-/** Writes og/<image> into outDir for every share. Without a browser, every card falls back to the repo's social preview. */
-export async function renderCards(shares, outDir) {
+/**
+ * Writes og/<image> into outDir for every share. Without a browser, every card falls back to the repo's social preview.
+ * Cards are cached by their HTML in node_modules/.cache, so a rebuild only draws the cards that changed.
+ */
+export async function renderCards(shares, outDir, browser) {
   const dir = join(outDir, "og");
   mkdirSync(dir, { recursive: true });
-  const browser = await launch();
   if (!browser) {
     console.warn("og: no Chrome or Edge found; every share card falls back to social-preview.png.");
     for (const s of shares) copyFileSync(join(repo, "docs", "images", "social-preview.png"), join(dir, s.image));
     return;
   }
-  const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  mkdirSync(cache, { recursive: true });
+  const used = new Set();
+  const queue = [];
   for (const s of shares) {
     const html = cardHtml(s);
     writeFileSync(join(dir, s.image.replace(/\.png$/, ".html")), html);
-    await page.setContent(html, { waitUntil: "load" });
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(dir, s.image), type: "png" });
+    const cached = join(cache, `${createHash("sha256").update(html).digest("hex").slice(0, 32)}.png`);
+    used.add(cached);
+    if (existsSync(cached)) copyFileSync(cached, join(dir, s.image));
+    else queue.push({ s, html, cached });
   }
+  const drawn = queue.length;
+  // Chromium captures one screenshot at a time, but a few pages keep it busy while others load.
+  const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+  const worker = async () => {
+    const page = await context.newPage();
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      await page.setContent(job.html, { waitUntil: "load" });
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(dir, job.s.image), type: "png" });
+      copyFileSync(join(dir, job.s.image), job.cached);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, drawn) }, worker));
   await browser.close();
-  console.log(`og: drew ${shares.length} share cards.`);
+  for (const f of readdirSync(cache)) if (!used.has(join(cache, f))) rmSync(join(cache, f));
+  console.log(`og: drew ${drawn} share cards, reused ${shares.length - drawn}.`);
 }

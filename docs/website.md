@@ -35,7 +35,7 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 
 `site:build` also writes, for every page:
 
-- A 1200x630 share card at `og/<page>.png`, drawn by `website/scripts/og.mjs` with the page's headline, description and first screenshot (the landing, introduction, compatibility, shortcuts and release notes pages have their own layouts). The page's `og:title` comes from a `share` line in its front matter, falling back to its title.
+- A 1200x630 share card at `og/<page>.png`, drawn by `website/scripts/og.mjs` with the page's headline, description and first screenshot (the landing, introduction, compatibility, shortcuts and release notes pages have their own layouts). The page's `og:title` comes from a `share` line in its front matter, falling back to its title. Cards are cached in `node_modules/.cache/quayside-og` by their HTML, so a rebuild only redraws the ones that changed; delete that folder to force a full redraw.
 - OpenGraph, Twitter and JSON-LD metadata (`website/src/entry-server.tsx`).
 - A Markdown copy at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
 
