@@ -51,6 +51,8 @@
   --term-bg: var(--surface-2);
   --term-fg: var(--ink);
   --term-selection: light-dark(#c9d4e0, #3a4652);
+  /* Code comments in the light theme; GitHub's own gray is 4.05:1 on code backgrounds, this is 5.6:1. */
+  --code-comment-light: #59636e;
   --scrim: light-dark(rgb(21 24 28 / 0.32), rgb(0 0 0 / 0.55));
 
   --ok: light-dark(#18794a, #4fc483);

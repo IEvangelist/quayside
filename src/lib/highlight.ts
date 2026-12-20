@@ -96,5 +96,7 @@ export async function highlight(code: string, lang: string): Promise<string> {
     lang,
     themes: { light: "github-light-default", dark: "github-dark-default" },
     defaultColor: false,
+    // GitHub's light comment gray is too faint on Quayside's code background; the token meets WCAG AA.
+    colorReplacements: { "github-light-default": { "#6e7781": "var(--code-comment-light)" } }, // token-exempt: the key is the theme's color being replaced
   });
 }

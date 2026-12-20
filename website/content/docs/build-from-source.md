@@ -62,6 +62,7 @@ Then, from a second terminal:
 
 ```powershell
 npm run a11y                     # axe across every route and theme
+npm run a11y:demo                # the same on the demo (npm run demo:dev first), no engine needed
 node e2e/review.mjs screens r1   # screenshots: wide, narrow, dark, high contrast
 ```
 

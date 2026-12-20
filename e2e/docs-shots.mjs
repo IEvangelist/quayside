@@ -1,5 +1,5 @@
 // Captures every panel of the demo build (dist-demo/) for the docs website, in light and dark.
-// Usage: npm run demo:build && npm run site:shots [-- --only containers,images]
+// Usage: npm run demo:build && npm run site:shots [-- --only containers,images] [-- --readme]
 // Reads website/shots.json; writes website/public/shots/<id>-<theme>.webp and index.json.
 // CHROME_PATH overrides the browser; otherwise the installed Chrome (or Edge) is used.
 import { createServer } from "node:http";
@@ -24,6 +24,21 @@ const only = flag("only")?.split(",").map((s) => s.trim()).filter(Boolean);
 const verbose = argv.includes("--verbose");
 // Also keeps PNGs in e2e/_shots (ignored by git), handy for reviewing captures.
 const keepPng = argv.includes("--png");
+// Writes the README's light and dark pairs to docs/images from the same captures, at 1800×1125.
+// Alone, it captures only the shots the README uses.
+const readme = argv.includes("--readme");
+/** Docs shot id → README image name (docs/images/<name>-<theme>.png). */
+const README_IMAGES = {
+  containers: "containers",
+  "app-graph": "app-graph",
+  "container-logs": "logs",
+  networks: "networks",
+  "network-trace": "trace",
+  "image-layers": "layers",
+  security: "security",
+  ai: "ai",
+  "settings-appearance": "appearance",
+};
 
 if (!existsSync(join(dist, "index.html"))) {
   console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first.`);
@@ -45,7 +60,7 @@ if (only) {
     process.exit(1);
   }
 }
-const shots = only ? manifest.filter((s) => only.includes(s.id)) : manifest;
+const shots = only ? manifest.filter((s) => only.includes(s.id)) : readme ? manifest.filter((s) => s.id in README_IMAGES) : manifest;
 
 // ───────────── A tiny static server for the SPA ─────────────
 
@@ -106,6 +121,23 @@ async function toWebp(png) {
     canvas.height = img.naturalHeight;
     canvas.getContext("2d").drawImage(img, 0, 0);
     return canvas.toDataURL("image/webp", 0.86);
+  }, png.toString("base64"));
+  return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
+}
+
+/** A 1280×800 capture at 2× scaled to the README's 1800×1125. */
+async function toReadmePng(png) {
+  const dataUrl = await converter.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 1125;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
   }, png.toString("base64"));
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
@@ -176,6 +208,10 @@ async function capture(shot, theme) {
     if (keepPng) {
       mkdirSync(join(repo, "e2e", "_shots"), { recursive: true });
       writeFileSync(join(repo, "e2e", "_shots", `${shot.id}-${theme}.png`), png);
+    }
+    if (readme && README_IMAGES[shot.id]) {
+      if ((shot.width ?? 1280) * 10 !== (shot.height ?? 800) * 16) throw new Error("README images are 16:10");
+      writeFileSync(join(repo, "docs", "images", `${README_IMAGES[shot.id]}-${theme}.png`), await toReadmePng(png));
     }
     if (problems.length) throw new Error(problems.join("; "));
   } finally {

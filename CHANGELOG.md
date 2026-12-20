@@ -41,6 +41,7 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ### Fixed
 
+- **Accessibility fixes.** Build steps and an image's layer list keep their duration, cached tag and size in view when an instruction is long, at any window size. Storage rows and app group headers wrap at large text sizes instead of overlapping or cutting off buttons. The selected tab stays marked in high contrast. Dockerfile comments and step keywords meet WCAG contrast in the light theme, and links inside insight sentences are underlined. Storage counts cache entries correctly.
 - **Multi-stage builds show every step.** On Docker Engine, a Dockerfile with named stages (`FROM … AS base`) built with no steps on the Builds page, and on Podman, steps from different stages overwrote each other. Each step now shows its stage, and steps the CLI already built show as cached.
 - Watch removes files you deleted even when Windows couldn't keep up with a burst of changes, like switching Git branches. The full copy that follows now also takes out what's gone, and the same happens when a watched folder comes back.
 - Opening an app's page right after it was started by an agent or from outside Quayside no longer says "This app isn't here anymore". Quayside checks for the app again before saying it's gone.
@@ -54,7 +55,6 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 - With large text, the sidebar scrolls instead of hiding its last items under the status bar, and the rows of Compare's file list and an image's Packages tab no longer overlap or clip.
 - The Images list keeps tags whole in narrow windows, and long image, build, volume and network names show in full when you point at them.
 - Keyboard focus no longer lands under a notification; the page scrolls it clear.
-- Dockerfile comments and step keywords meet 4.5:1 contrast in the light theme, and the container or image named under an insight on the AI page is underlined as a link.
 - The file permission labels in a container's or volume's Files tab show the pointer, like every other control.
 
 ## [0.2.1] - 2026-12-20
