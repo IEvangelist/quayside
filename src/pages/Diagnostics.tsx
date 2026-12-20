@@ -17,7 +17,7 @@ import {
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
@@ -130,7 +130,7 @@ export function DiagnosticsPage() {
 
       <Performance calls={calls} />
 
-      <CallLog calls={calls} paused={paused} onPause={() => setPaused((p) => !p)} initialKind={initialKind} />
+      <CallLog calls={calls} paused={paused} onPause={() => setPaused((p) => !p)} initialKind={initialKind} focusCall={params.get("call")} />
     </div>
   );
 }
@@ -244,11 +244,41 @@ function Performance({ calls }: { calls: Call[] }) {
   );
 }
 
-function CallLog({ calls, paused, onPause, initialKind }: { calls: Call[]; paused: boolean; onPause: () => void; initialKind: KindFilter }) {
+/** Links such as /diagnostics?call=42 (from the recent log) open that call, expanded and scrolled into view. */
+function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Call[]; paused: boolean; onPause: () => void; initialKind: KindFilter; focusCall: string | null }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<KindFilter>(initialKind);
   const [show, setShow] = useState<Show>("all");
   const [open, setOpen] = useState<Call["id"] | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const handled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!focusCall || handled.current === focusCall) return;
+    const target = calls.find((c) => String(c.id) === focusCall);
+    if (!target) return;
+    handled.current = focusCall;
+    setQuery("");
+    setKind("all");
+    setShow(failed(target) ? "failed" : "all");
+    setOpen(target.id);
+    setFocused(focusCall);
+  }, [focusCall, calls]);
+
+  useEffect(() => {
+    if (!focused) return;
+    // Wait for the health tiles above to settle so the row doesn't scroll back out of view.
+    const scroll = window.setTimeout(() => {
+      const row = document.getElementById(`call-row-${focused}`);
+      row?.scrollIntoView({ block: "center" });
+      row?.querySelector<HTMLButtonElement>(".diag-toggle")?.focus({ preventScroll: true });
+    }, 300);
+    const fade = window.setTimeout(() => setFocused(null), 2500);
+    return () => {
+      window.clearTimeout(scroll);
+      window.clearTimeout(fade);
+    };
+  }, [focused]);
 
   const matching = useMemo(
     () =>
@@ -338,7 +368,7 @@ function CallLog({ calls, paused, onPause, initialKind }: { calls: Call[]; pause
             </thead>
             <tbody>
               {shown.map((c) => (
-                <LogRow key={c.id} call={c} longest={longest} expanded={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} />
+                <LogRow key={c.id} call={c} longest={longest} expanded={open === c.id} focused={focused === String(c.id)} onToggle={() => setOpen(open === c.id ? null : c.id)} />
               ))}
             </tbody>
           </table>
@@ -353,7 +383,7 @@ function CallLog({ calls, paused, onPause, initialKind }: { calls: Call[]; pause
   );
 }
 
-function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest: number; expanded: boolean; onToggle: () => void }) {
+function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call; longest: number; expanded: boolean; focused: boolean; onToggle: () => void }) {
   const k = KIND[c.kind];
   const Icon = k.icon;
   const result = outcomeLabel(c);
@@ -361,8 +391,10 @@ function LogRow({ call: c, longest, expanded, onToggle }: { call: Call; longest:
   const detailId = `call-${c.id}`;
   return (
     <>
-      <tr className="diag-row" data-outcome={c.outcome} data-expanded={expanded || undefined}>
-        <td className="diag-col-time num">{time.format(c.at)}</td>
+      <tr id={`call-row-${c.id}`} className="diag-row" data-outcome={c.outcome} data-expanded={expanded || undefined} data-focused={focused || undefined}>
+        <td className="diag-col-time num" title={formatDateTime(c.at / 1000)}>
+          {time.format(c.at)}
+        </td>
         <td className="diag-col-op">
           <button type="button" className="diag-toggle" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={onToggle}>
             <ChevronRight size={14} className="diag-chevron" aria-hidden="true" />

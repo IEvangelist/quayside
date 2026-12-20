@@ -1,5 +1,5 @@
 import { CircleCheck, FolderOpen, ScrollText } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tooltip, TooltipTrigger } from "react-aria-components";
 import { api } from "../lib/api";
 import { formatDuration, useCalls, type Call } from "../lib/diagnostics";
@@ -23,32 +23,48 @@ export function countFailures(calls: Call[]) {
   }
   return count;
 }
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const ago = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
-function LedgerRow({ call: c }: { call: Call }) {
+/** "now", "42 sec. ago", "5 min. ago", "3 hr. ago", "2 days ago": how long ago a call ran. */
+export function formatAgo(at: number, now: number) {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 5) return ago.format(0, "second");
+  if (s < 60) return ago.format(-s, "second");
+  if (s < 3600) return ago.format(-Math.floor(s / 60), "minute");
+  if (s < 86400) return ago.format(-Math.floor(s / 3600), "hour");
+  return ago.format(-Math.floor(s / 86400), "day");
+}
+
+function LedgerRow({ call: c, now, onOpen }: { call: Call; now: number; onOpen: () => void }) {
   const kind = KIND[c.kind];
   const KindIcon = kind.icon;
   const result = outcomeLabel(c);
   const ResultIcon = result.icon;
+  const when = stamp.format(c.at);
   return (
-    <li className="ledger-row" data-outcome={c.outcome}>
-      <span className="ledger-time num">{clock.format(c.at)}</span>
-      <KindIcon size={13} className="subtle" aria-label={kind.label} />
-      <span className="ledger-op mono" title={c.detail} translate="no">
-        {c.operation}
-      </span>
-      <span className="ledger-ms num" data-slow={slow(c) || undefined}>
-        {formatDuration(c.durationMs)}
-      </span>
-      <span className="lamp ledger-result" data-tone={result.tone}>
-        <ResultIcon className="lamp-icon" size={13} aria-hidden="true" />
-        {result.text}
-      </span>
-      {c.error && (
-        <span className="ledger-error" title={c.error}>
-          {c.error}
+    <li>
+      <Link className="ledger-row" data-outcome={c.outcome} href={`/diagnostics?call=${encodeURIComponent(String(c.id))}`} onPress={onOpen}>
+        <time className="ledger-time num" dateTime={new Date(c.at).toISOString()} title={when}>
+          {formatAgo(c.at, now)}
+        </time>
+        <KindIcon size={13} className="subtle" aria-label={kind.label} />
+        <span className="ledger-op mono" title={c.detail} translate="no">
+          {c.operation}
         </span>
-      )}
+        <span className="ledger-ms num" data-slow={slow(c) || undefined}>
+          {formatDuration(c.durationMs)}
+        </span>
+        <span className="lamp ledger-result" data-tone={result.tone}>
+          <ResultIcon className="lamp-icon" size={13} aria-hidden="true" />
+          {result.text}
+        </span>
+        {c.error && (
+          <span className="ledger-error" title={c.error}>
+            {c.error}
+          </span>
+        )}
+      </Link>
     </li>
   );
 }
@@ -58,6 +74,13 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
   const failures = useMemo(() => calls.filter(failed), [calls]);
   const source = show === "failed" ? failures : calls;
   const rows = source.slice(-SHOWN).reverse();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+  // New calls arrive between ticks; read the clock with them so they don't render as "in 3 sec."
+  const at = Math.max(now, calls[calls.length - 1]?.at ?? 0);
 
   return (
     <Dialog className="ledger" aria-label="Recent log">
@@ -90,7 +113,7 @@ function LedgerPanel({ calls, onClose }: { calls: Call[]; onClose: () => void })
       ) : (
         <ol className="ledger-list" tabIndex={0} aria-label={show === "failed" ? "Recent failures, newest first" : "Recent calls, newest first"}>
           {rows.map((c) => (
-            <LedgerRow key={c.id} call={c} />
+            <LedgerRow key={c.id} call={c} now={at} onOpen={onClose} />
           ))}
         </ol>
       )}
