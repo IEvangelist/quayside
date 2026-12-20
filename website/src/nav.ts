@@ -34,6 +34,10 @@ export interface NavItem {
   slug: string;
   title: string;
   icon: LucideIcon;
+  /** Nests the item under another page in the sidebar. */
+  parent?: string;
+  /** Shorter sidebar label for a nested item; the title still names the page elsewhere. */
+  label?: string;
 }
 
 export interface NavGroup {
@@ -56,11 +60,11 @@ export const docsNav: NavGroup[] = [
     title: "Run and manage",
     items: [
       { slug: "containers", title: "Containers", icon: Boxes },
-      { slug: "container-details", title: "Container details", icon: PanelsTopLeft },
+      { slug: "container-details", title: "Container details", icon: PanelsTopLeft, parent: "containers", label: "Details" },
       { slug: "apps", title: "Apps", icon: Blocks },
-      { slug: "app-details", title: "App details", icon: PanelsTopLeft },
+      { slug: "app-details", title: "App details", icon: PanelsTopLeft, parent: "apps", label: "Details" },
       { slug: "images", title: "Images", icon: Layers },
-      { slug: "image-details", title: "Image details", icon: PanelsTopLeft },
+      { slug: "image-details", title: "Image details", icon: PanelsTopLeft, parent: "images", label: "Details" },
       { slug: "builds", title: "Builds", icon: Hammer },
       { slug: "volumes", title: "Volumes", icon: HardDrive },
       { slug: "networks", title: "Networks", icon: Network },

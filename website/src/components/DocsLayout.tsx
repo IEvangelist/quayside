@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { docOrder, publishedNav, type Heading } from "../content";
 import { REPO_URL } from "../data";
+import type { NavItem } from "../nav";
 import { PageActions } from "./PageActions";
 import { headerLinks } from "./ui";
 
@@ -52,18 +53,38 @@ export function DocsSidebar() {
         <div key={group.title} className="docs-nav-group">
           <h2>{group.title}</h2>
           <ul>
-            {group.items.map(({ slug, title, icon: Icon }) => (
-              <li key={slug}>
-                <NavLink to={`/docs/${slug}`} className="docs-nav-link">
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{title}</span>
-                </NavLink>
-              </li>
-            ))}
+            {group.items
+              .filter((item) => !item.parent)
+              .map((item) => {
+                const children = group.items.filter((c) => c.parent === item.slug);
+                return (
+                  <li key={item.slug}>
+                    <DocsNavLink item={item} />
+                    {children.length > 0 && (
+                      <ul className="docs-nav-sub">
+                        {children.map((c) => (
+                          <li key={c.slug}>
+                            <DocsNavLink item={c} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </div>
       ))}
     </nav>
+  );
+}
+
+function DocsNavLink({ item: { slug, title, label, icon: Icon } }: { item: NavItem }) {
+  return (
+    <NavLink to={`/docs/${slug}`} className="docs-nav-link" aria-label={label ? title : undefined}>
+      <Icon size={16} aria-hidden="true" />
+      <span>{label ?? title}</span>
+    </NavLink>
   );
 }
 

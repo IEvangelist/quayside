@@ -1836,6 +1836,18 @@ html:has(.lightbox[open]) {
   color: var(--accent);
 }
 
+/* Detail pages hang off their list page, on a guide line that runs down from the parent's icon. */
+.docs-nav .docs-nav-sub {
+  margin: var(--s0-5) 0 var(--s1) calc(var(--s3) + 7.5px);
+  padding-left: var(--s2);
+  border-left: var(--hairline) solid var(--line);
+}
+
+.docs-nav-sub .docs-nav-link {
+  min-height: 1.875rem;
+  padding-left: var(--s2-5);
+}
+
 .docs-main {
   min-width: 0;
   padding: var(--s10) 0 var(--s16);
@@ -1846,19 +1858,10 @@ html:has(.lightbox[open]) {
   display: none;
 }
 
-/* Text keeps a reading measure; screenshots and tables use the whole column, so they're large
-   enough to read without zooming. */
+/* One column width for everything on a docs page: text, screenshots, tables, code and the pager share
+   both edges. */
 .doc {
-  max-width: 64rem;
-}
-
-.prose > :not(.shot):not(.table-wrap):not(.code),
-.doc-footer {
-  max-width: var(--measure);
-}
-
-.prose > .code {
-  max-width: calc(var(--measure) + 8rem);
+  max-width: 52rem;
 }
 
 .doc-header h1 {
@@ -1873,7 +1876,6 @@ html:has(.lightbox[open]) {
 }
 
 .doc-header .lede {
-  max-width: 60ch;
   margin-top: var(--s4);
 }
 
@@ -1915,8 +1917,9 @@ html:has(.lightbox[open]) {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  color: var(--ink-3);
+  color: var(--accent);
   font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .pager-next .pager-dir {
@@ -2618,7 +2621,7 @@ html:has(.lightbox[open]) {
 
 .doc-header .lede {
   grid-column: 1 / -1;
-  max-width: 60ch;
+  max-width: none;
 }
 
 .page-actions {
