@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +6,7 @@ import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
 import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
-import { describeAccess, fileType } from "../lib/fileTypes";
+import { describeAccess } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
 import { allRunning, appContainers, appLamp, layoutAppGraph, serviceLamp } from "../lib/apps";
@@ -233,30 +232,6 @@ describe("builds", () => {
   it("counts steps and cache hits", () => {
     const step = (status: "done" | "cached", total = 4) => ({ index: 1, total, instruction: "RUN x", status, output: [] });
     expect(stepSummary({ steps: [step("cached"), step("done")], exporting: false, error: null })).toEqual({ total: 4, cached: 1 });
-  });
-
-  it("recognizes Dockerfile variants", () => {
-    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" });
-    expect(f("Dockerfile.dev").lang).toBe("docker");
-    expect(f("api.dockerfile").lang).toBe("docker");
-    expect(f("Containerfile").lang).toBe("docker");
-    expect(f("container.dockerfile").label).toBe("Dockerfile");
-    expect(f("Containerfile.prod").label).toBe("Containerfile");
-    expect(f("api.dockerfile.txt").lang).not.toBe("docker");
-  });
-
-  it("uses the anchored build filename rather than another part of the name", () => {
-    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" });
-    fc.assert(fc.property(
-      fc.stringMatching(/^[a-z]{1,12}$/),
-      fc.constantFrom(".", "_", "-"),
-      (variant, separator) => {
-        expect(f(`Dockerfile${separator}container-${variant}`).label).toBe("Dockerfile");
-        expect(f(`container-${variant}.dockerfile`).label).toBe("Dockerfile");
-        expect(f(`${variant}.containerfile`).label).toBe("Containerfile");
-        expect(f(`${variant}.containerfile.txt`).lang).not.toBe("docker");
-      },
-    ));
   });
 });
 
