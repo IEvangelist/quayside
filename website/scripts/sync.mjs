@@ -7,6 +7,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSyn
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { previousVersion } from "../../scripts/release-notes.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -133,6 +134,7 @@ async function release() {
 function releaseNotes() {
   const md = read("CHANGELOG.md");
   const sections = md.split(/^## /m).slice(1);
+  const versions = sections.map((s) => /^\[([^\]]+)\]/.exec(s)?.[1]).filter((v) => v && v.toLowerCase() !== "unreleased");
   const parts = sections.map((s) => {
     const [head, ...body] = s.split(/\r?\n/);
     const m = /^\[([^\]]+)\](?:\s*-\s*(\S+))?/.exec(head);
@@ -143,7 +145,9 @@ function releaseNotes() {
       return text ? `## Coming in the next release\n\nThese changes are on \`main\` and ship in the next release.\n\n${text}` : "";
     }
     const when = date ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
-    return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})\n\n${text}`;
+    const previous = previousVersion(versions, name);
+    const compare = previous ? ` · [Changes since ${previous}](https://github.com/${REPO}/compare/v${previous}...v${name})` : "";
+    return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})${compare}\n\n${text}`;
   });
   return `---\ntitle: Release notes\ndescription: Every Quayside release, newest first, with what changed for people using the app and the date it shipped.\nshare: What's new in Quayside\n---\n\nEvery release's notes, newest first. Quayside shows the same text in its update dialog.\n\n${parts.filter(Boolean).join("\n\n")}\n`;
 }
