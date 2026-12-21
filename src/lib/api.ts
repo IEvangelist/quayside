@@ -920,6 +920,44 @@ export interface KubeStatus {
 
 export type KubeClusterState = "notInstalled" | "stopped" | "starting" | "running" | "failed";
 
+/** A kind the API server serves, as the cluster browser lists it. */
+export interface KubeResourceKind {
+  /** What kubectl takes: `deployments.apps`, or `pods`. */
+  resource: string;
+  kind: string;
+  apiVersion: string;
+  namespaced: boolean;
+  shortNames: string[];
+  category: string;
+  canDelete: boolean;
+  canUpdate: boolean;
+}
+
+export interface KubeObjectRow {
+  name: string;
+  namespace: string | null;
+  created: string | null;
+  status: string | null;
+  healthy: boolean | null;
+  detail: string | null;
+}
+
+export interface KubeObjectList {
+  rows: KubeObjectRow[];
+  warnings: string[];
+}
+
+export interface HelmRelease {
+  name: string;
+  namespace: string;
+  revision: number;
+  status: string;
+  chart: string | null;
+  chartVersion: string | null;
+  appVersion: string | null;
+  updated: string | null;
+}
+
 /** Quayside's own cluster: k3s in its own WSL distro. */
 export type KubeClusterStatus = ({ support: "available" } | { support: "unsupported"; reason: string }) & {
   state: KubeClusterState;

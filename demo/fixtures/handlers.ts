@@ -55,7 +55,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
-import { kubeApps, kubeCanI, kubeClusterStatus, kubeForwardStart, kubeForwardStop, kubeLogLines, kubeNamespaces, kubeRunning, kubeSelect, kubeStatus } from "./kube";
+import { kubeApps, kubeCanI, kubeClusterStatus, kubeDescribe, kubeForwardStart, kubeForwardStop, kubeHelmReleases, kubeKinds, kubeLogLines, kubeNamespaces, kubeObjects, kubeObjectYaml, kubeRunning, kubeSelect, kubeStatus } from "./kube";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
@@ -858,6 +858,20 @@ export const handlers: Record<string, Handler> = {
 
   // Kubernetes (Apps page): kind with two apps, one of them crash-looping.
   kube_status: () => kubeStatus(),
+  kube_kinds: () => kubeKinds(),
+  kube_objects: (a) => kubeObjects(a.resource, a.namespace ?? null),
+  kube_object_yaml: (a) => kubeObjectYaml(a.resource, a.namespace ?? null, a.name),
+  kube_object_describe: (a) => kubeDescribe(a.name, a.namespace ?? null),
+  kube_object_events: () => [],
+  kube_object_preview: () => [
+    { kind: "context", old: 8, new: 8, text: "spec:" },
+    { kind: "remove", old: 9, new: null, text: "  replicas: 2" },
+    { kind: "add", old: null, new: 9, text: "  replicas: 3" },
+    { kind: "context", old: 10, new: 10, text: "  selector:" },
+  ],
+  kube_object_replace: (a) => `${String(a.yaml).match(/kind: (\w+)/)?.[1]?.toLowerCase() ?? "object"}/${String(a.yaml).match(/name: ([\w.-]+)/)?.[1] ?? ""} replaced`,
+  kube_object_delete: (a) => `${a.resource} "${a.name}" deleted`,
+  kube_helm_releases: () => kubeHelmReleases(),
   kube_cluster_status: () => kubeClusterStatus(),
   kube_cluster_start: () => kubeClusterStatus(),
   kube_cluster_stop: () => ({ ...kubeClusterStatus(), state: "stopped" }),

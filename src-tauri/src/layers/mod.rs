@@ -14,7 +14,7 @@ mod efficiency;
 mod history;
 mod index;
 pub mod oci;
-mod remote;
+pub(crate) mod remote;
 mod tree;
 
 use std::{

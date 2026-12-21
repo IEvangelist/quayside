@@ -13321,6 +13321,122 @@ a.btn {
   font-weight: var(--weight-semibold);
 }
 
+/* The cluster browser: kinds beside the objects of the chosen one. */
+.kube-browser-body {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: var(--s6);
+  align-items: start;
+}
+
+.kube-kinds {
+  position: sticky;
+  top: var(--s4);
+  display: grid;
+  gap: var(--s2);
+  max-height: calc(100vh - 12rem);
+  min-height: 0;
+}
+
+.kube-kind-list {
+  display: grid;
+  gap: var(--s3);
+  overflow-y: auto;
+  min-height: 0;
+  outline: none;
+}
+
+.kube-kind-group {
+  display: grid;
+  gap: var(--s0);
+}
+
+.kube-kind-heading {
+  padding: 0 var(--s2);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-kind {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r1);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.kube-kind[data-hovered] {
+  background: var(--surface-2);
+}
+
+.kube-kind[data-selected] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-kind-group-name {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kube-browser-main,
+.kube-objects,
+.kube-object,
+.kube-yaml {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.kube-object-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.kube-object-name {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.kube-describe {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  overflow: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  font-size: var(--text-xs);
+  white-space: pre;
+}
+
+.kube-yaml-edit textarea {
+  width: 100%;
+  min-height: 24rem;
+  font-size: var(--text-xs);
+  white-space: pre;
+}
+
+@media (max-width: 900px) {
+  .kube-browser-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kube-kinds {
+    position: static;
+    max-height: 16rem;
+  }
+}
+
 .kube-event {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

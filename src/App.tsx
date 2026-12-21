@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -68,6 +68,7 @@ const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
 const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
+const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeBrowserPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
@@ -242,6 +243,7 @@ function Sidebar() {
         <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
         <NavItem to="/storage" icon={Database} label="Storage" />
         <NavItem to="/security" icon={ShieldCheck} label="Security" />
+        <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
       </ul>
       <span className="nav-spacer" />
       <ul className="nav">
@@ -389,6 +391,7 @@ function Workspace() {
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />
             <Route path="/apps/k8s/:namespace/:name" element={<KubeAppPage />} />
+              <Route path="/kubernetes" element={<KubeBrowserPage />} />
               <Route path="/deploy" element={<DeployPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />

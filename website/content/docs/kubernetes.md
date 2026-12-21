@@ -108,6 +108,26 @@ Every action runs as a job in [Activity](/docs/activity), where you can follow k
 
 Quayside asks the cluster (`kubectl auth can-i`) which of these your account may do when you open an app, and turns off the rest with the reason. Anything the account can't list is reported on the Apps page as the API server said it.
 
+## The cluster browser
+
+**Kubernetes** in the sidebar lists everything the cluster serves, not only what makes an app: every kind the API server lists, grouped as Workloads, Network, Config, Storage, Access, Cluster and Custom resources (so CRDs like cert-manager's Certificate show up), plus the cluster's Helm releases. It uses the context and namespace chosen with the **Kubernetes** button.
+
+::shot kube-browser | Deployments on a kind cluster, with each one's status and ready replicas
+
+Choose a kind to see its objects with the status and detail `kubectl get` would show: ready replicas for workloads, a pod's waiting reason, restarts and node, a Service's type and cluster IP, a node's Ready condition and version, and the Ready condition of custom resources. Select an object to open it:
+
+| Tab | Shows |
+|---|---|
+| YAML | The object as YAML, without the server's managed fields. A Secret's values stay hidden until you select **Show Values** |
+| Describe | `kubectl describe`, as it prints it |
+| Events | Events about the object, newest first |
+
+::shot kube-browser-object | The web Deployment's YAML, ready to edit
+
+**Edit** turns the YAML into a text box. **Review Changes** sends it to the cluster as a server-side dry run, so the cluster's defaults, validation and admission all apply but nothing is stored, and shows what would change as a diff. **Apply** then replaces the object. If someone changed it since you opened it, the cluster refuses and nothing is overwritten. **Delete…** removes the object after you confirm; what owns it, like a Deployment for its pods, may create it again.
+
+Helm releases come from the Secrets Helm 3 keeps for each one, so Quayside needs no `helm` command: each release's chart and version, app version, revision, status and when it last changed.
+
 ## Agents
 
 The [MCP server](/docs/mcp-server) lists Kubernetes apps in `list_apps` with ids like `k8s/shop/web`, and `get_app`, `get_logs`, `restart_app`, `restart_service` and `remove_app` take them. `scale_workload` sets a Deployment's or StatefulSet's replicas, after asking you. They use the context and namespace chosen on the Apps page.

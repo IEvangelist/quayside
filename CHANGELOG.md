@@ -27,6 +27,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Insights point out Kubernetes containers that keep crashing, run out of memory, can't pull their image or can't be scheduled.
 - Pods' ports can be forwarded to this PC from a Kubernetes app's Workloads tab, not only Services' ports.
 - Agents can scale a Kubernetes Deployment or StatefulSet with the MCP server's new `scale_workload` tool, after you allow it.
+- **Kubernetes** in the sidebar browses everything on a cluster: every kind including custom resources, each object's YAML, describe output and events, and Helm releases. Edit an object's YAML, review what the cluster would change as a diff, then apply it, or delete it.
 
 ### Fixed
 

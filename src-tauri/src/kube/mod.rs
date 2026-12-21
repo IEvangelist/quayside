@@ -3,6 +3,7 @@
 //! app model by `map`; actions, logs, terminals and port-forwards are in `actions`.
 
 pub mod actions;
+pub mod browse;
 pub mod cluster;
 pub mod map;
 pub mod objects;

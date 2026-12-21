@@ -1,6 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
-import { call, type AppModel, type AppWorkload, type CanI, type CanIAnswer, type EngineKind, type KubeApps, type KubeClusterStatus, type KubeForward, type KubeOp, type KubeStatus, type LogLine, type TerminalEvent } from "./api";
+import {
+  call,
+  type AppModel,
+  type AppWorkload,
+  type CanI,
+  type CanIAnswer,
+  type EngineKind,
+  type HelmRelease,
+  type KubeApps,
+  type KubeClusterStatus,
+  type KubeEvent,
+  type KubeForward,
+  type KubeObjectList,
+  type KubeOp,
+  type KubeResourceKind,
+  type KubeStatus,
+  type LogLine,
+  type TerminalEvent,
+} from "./api";
+import type { DiffLine } from "./ai";
 import { useActivity } from "./activity";
 import { useActiveKind } from "./engine";
 
@@ -42,6 +61,16 @@ export const kubeApi = {
   clusterLoadImage: (engine: EngineKind, image: string, jobId: string, onOutput: (line: string) => void) =>
     call<void>("kube_cluster_load_image", { engine, image, jobId, onOutput: lines(onOutput) }),
   kubectlInstall: (jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kubectl_install", { jobId, onOutput: lines(onOutput) }),
+  kinds: (context: string) => call<KubeResourceKind[]>("kube_kinds", { context }),
+  objects: (context: string, resource: string, namespace: string | null) => call<KubeObjectList>("kube_objects", { context, resource, namespace }),
+  objectYaml: (context: string, resource: string, namespace: string | null, name: string, reveal: boolean) =>
+    call<string>("kube_object_yaml", { context, resource, namespace, name, reveal }),
+  objectDescribe: (context: string, resource: string, namespace: string | null, name: string) => call<string>("kube_object_describe", { context, resource, namespace, name }),
+  objectEvents: (context: string, namespace: string | null, kind: string, name: string) => call<KubeEvent[]>("kube_object_events", { context, namespace, kind, name }),
+  objectPreview: (context: string, yaml: string) => call<DiffLine[]>("kube_object_preview", { context, yaml }),
+  objectReplace: (context: string, yaml: string) => call<string>("kube_object_replace", { context, yaml }),
+  objectDelete: (context: string, resource: string, namespace: string | null, name: string) => call<string>("kube_object_delete", { context, resource, namespace, name }),
+  helmReleases: (context: string, namespace: string | null) => call<HelmRelease[]>("kube_helm_releases", { context, namespace }),
 };
 
 function lines(onOutput: (line: string) => void) {
