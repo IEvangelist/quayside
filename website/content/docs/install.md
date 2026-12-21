@@ -1,10 +1,10 @@
 ---
 title: Install
-description: Download Quayside for Windows on x64 or Arm64, choose a per-user or per-machine installer, try the macOS and Linux previews, and remove it again.
+description: Download Quayside for Windows (x64 or Arm64), macOS or Linux, choose an installer, and remove it again.
 share: Quayside on your PC in one download
 ---
 
-Quayside is a Windows app for x64 and Arm64 PCs, with previews for macOS and Linux. Download the installer from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub, run it, and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
+Quayside runs on Windows (x64 and Arm64), with preview builds for macOS (Apple silicon and Intel) and Linux (x64). Download it from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub; on Windows, run the installer and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
 
 ::shot welcome | The first-run screen, asking you to choose a container engine
 
@@ -45,8 +45,8 @@ Quayside doesn't include a container engine, so you install one of these yoursel
 | Engine | Version Quayside needs |
 |---|---|
 | WSL Containers | 2.9.3 or later |
-| Docker Engine | 24 or later, through the `docker` CLI on Windows or inside a WSL distro |
-| Podman | 5.0 or later, with a Podman machine |
+| Docker Engine | 24 or later, through the `docker` CLI (on Windows, also inside a WSL distro) |
+| Podman | 5.0 or later, with a Podman machine (on Linux, Podman itself) |
 
 You can install Quayside first: the welcome screen shows which engines it found, and for a missing engine its button opens that engine's install page. [Choose an engine](/docs/engines) covers each engine and how Quayside picks between them, including what the macOS and Linux previews use.
 

@@ -13,6 +13,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - A new Compatibility page in the app shows what works on WSL Containers, Docker Engine and Podman, with the engine you're using highlighted and how each workflow was checked. Open it from Diagnostics, the command palette or Settings > About. ([e826e5a](https://github.com/IEvangelist/quayside/commit/e826e5a))
 - WSL Containers 3.1 passed the full live test suite, so the matrix now lists it as verified for build targets and secrets, version checks and changes made with its own CLI. ([e826e5a](https://github.com/IEvangelist/quayside/commit/e826e5a))
 
+### Changed
+
+- On macOS and Linux, Settings and the command palette name your OS instead of Windows: **macOS notifications** or **Linux notifications**, and **Match macOS Theme** or **Match Linux Theme**.
+
 ## [0.3.0] - 2026-12-20
 
 Quayside 0.3.0 looks beyond the containers on your PC. Kubernetes apps show up in the same list as your Compose apps, an image can be scored, compared and read from its registry without pulling it, and the first macOS and Linux builds are out as previews. Running every workflow on every engine and a long accessibility pass found most of the fixes below.

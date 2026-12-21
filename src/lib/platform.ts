@@ -14,6 +14,9 @@ export const platform: Platform =
 
 export const isMac = platform === "macos";
 
+/** The OS's name for UI text: "Windows", "macOS" or "Linux". */
+export const osName = { windows: "Windows", macos: "macOS", linux: "Linux" }[platform];
+
 const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Enter: "↩", Backspace: "⌫" };
 /** Apple writes modifiers in this order, before the key. */
 const MAC_ORDER = ["Alt", "Shift", "Ctrl"];

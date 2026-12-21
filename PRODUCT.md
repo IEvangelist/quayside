@@ -6,7 +6,7 @@
 
 web
 
-Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux are planned ports.
+Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux ship as previews from the same code, not yet verified end to end against a live engine.
 
 ## Users
 

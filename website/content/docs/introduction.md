@@ -1,10 +1,10 @@
 ---
 title: Introduction
-share: Containers on Windows, with the engine you already have
-description: Quayside runs containers on Windows on top of WSL Containers, Docker Engine or Podman, without Docker Desktop, an account or telemetry.
+share: Containers on your desktop, with the engine you already have
+description: Quayside runs containers on Windows, macOS and Linux on top of WSL Containers, Docker Engine or Podman, without Docker Desktop, an account or telemetry.
 ---
 
-Quayside is a Windows desktop app for running containers. It works with an engine you already have (WSL Containers, Docker Engine or Podman) and shows what's running, its logs, a shell and its files in one window. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+Quayside is a desktop app for running containers on Windows, with preview builds for macOS and Linux. It works with an engine you already have (WSL Containers, Docker Engine or Podman) and shows what's running, its logs, a shell and its files in one window. It doesn't need Docker Desktop or an account, and it sends no telemetry.
 
 ::shot containers | Quayside's Containers page with a Compose app and its five services
 
@@ -17,7 +17,7 @@ Quayside is a Windows desktop app for running containers. It works with an engin
 
 ## Getting started
 
-1. [Install Quayside](/docs/install). The setup installs per user with no admin prompt.
+1. [Install Quayside](/docs/install). On Windows the setup installs per user with no admin prompt; macOS and Linux have a DMG, an AppImage and packages.
 2. [Choose an engine](/docs/engines). Quayside finds the engines you have and picks one that's ready.
 3. Open [Containers](/docs/containers), or press <kbd>Ctrl</kbd> <kbd>K</kbd> to reach any action from the keyboard.
 

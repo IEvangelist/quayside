@@ -4,11 +4,11 @@ description: Set up Node, Rust and the Tauri prerequisites, run Quayside with ho
 share: Run Quayside from a clone of the repository
 ---
 
-Quayside is a Tauri app, with a Rust backend in `src-tauri/` and a React and TypeScript UI in `src/`. You can run it from a clone of [the repository](https://github.com/IEvangelist/quayside) on Windows, with hot reload for the UI. Building from source is for working on Quayside itself; to use it, [install a release](/docs/install).
+Quayside is a Tauri app, with a Rust backend in `src-tauri/` and a React and TypeScript UI in `src/`. You can run it from a clone of [the repository](https://github.com/IEvangelist/quayside) on Windows, macOS or Linux, with hot reload for the UI. Building from source is for working on Quayside itself; to use it, [install a release](/docs/install).
 
 ## Prerequisites
 
-You need Node 24 or later, a stable Rust toolchain, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for Windows. The app opens without an engine, but to work with containers you need one of the [engines](/docs/engines) installed.
+You need Node 24 or later, a stable Rust toolchain, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS (WebKitGTK 4.1 on Linux). The app opens without an engine, but to work with containers you need one of the [engines](/docs/engines) installed.
 
 ```powershell
 git clone https://github.com/IEvangelist/quayside

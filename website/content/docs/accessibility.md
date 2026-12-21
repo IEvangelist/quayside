@@ -16,7 +16,7 @@ Quayside's accessibility checks run axe against the WCAG 2.2 A and AA rules. `np
 
 ## Windows high contrast
 
-With **Theme** set to **System**, Quayside follows Windows, including its contrast themes. When a contrast theme is on, Quayside hands every color role to the Windows system colors: backgrounds, text, lines, focus and selection all come from your theme, and shadows are dropped. Every focus ring becomes an outline in your theme's highlight color, and the selected row, layer, file or Settings section gets one too. Status colors become the text color, so the lamp's shape and word carry the meaning.
+With **Theme** set to **System**, Quayside follows your OS's light or dark setting and, on Windows, its contrast themes. When a contrast theme is on, Quayside hands every color role to the Windows system colors: backgrounds, text, lines, focus and selection all come from your theme, and shadows are dropped. Every focus ring becomes an outline in your theme's highlight color, and the selected row, layer, file or Settings section gets one too. Status colors become the text color, so the lamp's shape and word carry the meaning.
 
 ## Status without color
 
@@ -39,7 +39,7 @@ Status is always a lamp shape plus a word:
 
 ## Motion
 
-**Motion** set to **System** follows the **Animation effects** setting in Windows. **Reduce** turns motion off in Quayside whatever Windows says. Either way, under reduced motion page transitions, spinners, glowing lamps and other animations stop, and changes happen at once.
+**Motion** set to **System** follows your OS's reduce-motion setting (**Animation effects** in Windows). **Reduce** turns motion off in Quayside whatever the OS says. Either way, under reduced motion page transitions, spinners, glowing lamps and other animations stop, and changes happen at once.
 
 ## Keyboard
 

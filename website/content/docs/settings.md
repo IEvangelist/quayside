@@ -30,14 +30,14 @@ See [Updates](/docs/updates).
 
 | Setting | Options |
 |---|---|
-| Theme | **System** (default) follows Windows, including high contrast. **Light** and **Dark** fix it |
+| Theme | **System** (default) follows your OS, including Windows high contrast. **Light** and **Dark** fix it |
 | Palette | Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each previewed as a small Quayside window |
 | Accent color | The color of primary actions, selection and progress. Pink Ink is the default |
 | Accent reach | **Subtle** keeps the accent to controls. **Tinted** (default) washes the title bar, sidebar and status bar with it. **Vivid** also fills the status bar and the current page in the sidebar |
 | Text size | **Small**, **Default**, **Large** or **Larger**, scaling text, spacing and controls together |
 | Interface font, Code font, Reading font | Any installed font for the interface, for logs, the terminal and files, and for READMEs |
 | Density | **Comfortable** (default) or **Compact**, which fits more rows and hides secondary row details |
-| Motion | **System** (default) follows the Windows animation effects setting. **Reduce** turns off transitions and spinners |
+| Motion | **System** (default) follows your OS's reduce-motion setting (Animation effects on Windows). **Reduce** turns off transitions and spinners |
 
 ## Engines
 
@@ -84,13 +84,13 @@ Other registries, and anyone who prefers to paste a token, use **Use a password 
 
 ## Startup
 
-**Start Quayside when you sign in** opens Quayside in the notification area when you sign in to Windows. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
+**Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
 
 ::engines Tray icon
 
 ## Notifications
 
-**Windows notifications**, **When a job finishes**, **When a job fails** and **When the engine stops responding** are all on by default. See [Activity and notifications](/docs/activity).
+**Windows notifications** (named for your OS), **When a job finishes**, **When a job fails** and **When the engine stops responding** are all on by default. See [Activity and notifications](/docs/activity).
 
 ## Logs
 

@@ -13,8 +13,10 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 [![Downloads](https://img.shields.io/github/downloads/IEvangelist/quayside/total?style=flat-square&color=55e6e6&label=downloads)](https://github.com/IEvangelist/quayside/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a2433?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-universal%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
+[![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
 
-### [Download for Windows &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
+### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
 
 </div>
 
@@ -31,7 +33,7 @@ You want to run a few containers. You don't want a licence conversation, a backg
 
 Quayside is a small native app (Tauri and Rust under a React UI) that sits on top of the engine you already have. It finds WSL Containers, Docker Engine or Podman, picks the one that's ready, and tells you plainly what each one can and can't do. It never switches engines behind your back.
 
-- **Native and light.** A real Windows app with its own window chrome, not a web page in a wrapper.
+- **Native and light.** A real desktop app with each OS's own window controls, tray and notifications, not a web page in a wrapper.
 - **Engine-honest.** Every feature says whether your engine supports it, and why not when it doesn't. The [compatibility matrix](docs/compatibility.md) is verified, not guessed.
 - **Free, open and yours.** MIT licensed, no account, no telemetry, no seat counting.
 
@@ -125,7 +127,7 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 
 Quayside can install and update each engine from Settings › Engines on Windows, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
-Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux builds share the same UI. Those builds are previews: the Linux one builds and passes the unit tests on Linux, the macOS one is built and tested only in CI, and neither has been checked end to end against a live engine yet.
+Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews: the Linux one builds and passes the unit tests on Linux, the macOS one is built and tested only in CI, and neither has been checked end to end against a live engine yet.
 
 ## Install
 
@@ -138,7 +140,7 @@ Previews for macOS (`Quayside_x.y.z_universal.dmg`, not signed or notarized yet)
 
 ## Build from source
 
-You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for Windows.
+You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```powershell
 npm install

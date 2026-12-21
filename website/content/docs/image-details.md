@@ -38,7 +38,7 @@ On the right are the files for the selected layer:
 
 A line above the tree counts the files and bytes and what the layer changed. Folders you open stay open as you move between layers. The tree takes the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Page Up</kbd> or <kbd>Page Down</kbd>; <kbd>←</kbd> and <kbd>→</kbd> fold and unfold folders.
 
-Opening a file previews it in place: text and code with highlighting, Markdown, images, audio, video, or a hex view for binary data. **Download…** saves the file to your PC, and **Open** opens it in its Windows app. <kbd>Esc</kbd> goes back to the tree. A symbolic link offers **Go to Target**.
+Opening a file previews it in place: text and code with highlighting, Markdown, images, audio, video, or a hex view for binary data. **Download…** saves the file to your PC, and **Open** opens it in the app your OS uses for that type. <kbd>Esc</kbd> goes back to the tree. A symbolic link offers **Go to Target**.
 
 > [!NOTE]
 > Deleting a file in a later step doesn't make the image smaller. Open a removed file and **Show in Layer** takes you to the layer that still carries it.

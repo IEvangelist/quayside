@@ -171,26 +171,44 @@ export function ThemeSwitch() {
     </button>
   );
 }
-/** Resolves to "arm64" on Windows on Arm, where the browser can tell; x64 otherwise. */
-function useArch(): "x64" | "arm64" {
-  const [arch, setArch] = useState<"x64" | "arm64">("x64");
+export type Os = "windows" | "windows-arm" | "mac" | "linux";
+
+/** The visitor's OS (and Windows on Arm, where the browser can tell); Windows otherwise. */
+export function useOs(): Os {
+  const [os, setOs] = useState<Os>("windows");
   useEffect(() => {
+    const ua = navigator.userAgent;
+    if (/Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua)) return setOs("mac");
+    if (/Linux/.test(ua) && !/Android/.test(ua)) return setOs("linux");
     const data = (navigator as Navigator & { userAgentData?: { getHighEntropyValues(h: string[]): Promise<{ architecture?: string; platform?: string }> } }).userAgentData;
     void data
       ?.getHighEntropyValues(["architecture"])
-      .then((v) => v.platform === "Windows" && v.architecture === "arm" && setArch("arm64"))
+      .then((v) => v.platform === "Windows" && v.architecture === "arm" && setOs("windows-arm"))
       .catch(() => undefined);
   }, []);
-  return arch;
+  return os;
 }
 
+/** The release file for each OS. */
+export function assetFor(os: Os) {
+  const a = release.assets;
+  return { windows: a.x64, "windows-arm": a.arm64 ?? a.x64, mac: a.mac, linux: a.appImage }[os] ?? null;
+}
+
+export const DOWNLOAD_LABEL: Record<Os, string> = {
+  windows: "Download for Windows",
+  "windows-arm": "Download for Windows on Arm",
+  mac: "Download for macOS (preview)",
+  linux: "Download for Linux (preview)",
+};
+
 export function DownloadButton({ size = "md", children }: { size?: "sm" | "md" | "lg"; children?: ReactNode }) {
-  const arch = useArch();
-  const asset = arch === "arm64" ? (release.assets.arm64 ?? release.assets.x64) : release.assets.x64;
+  const os = useOs();
+  const asset = assetFor(os);
   return (
-    <a className="button button-primary" data-size={size} href={asset?.url ?? release.url} data-arch={arch}>
+    <a className="button button-primary" data-size={size} href={asset?.url ?? release.url} data-os={os}>
       <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
-      {children ?? (arch === "arm64" ? "Download for Windows on Arm" : "Download for Windows")}
+      {children ?? DOWNLOAD_LABEL[os]}
     </a>
   );
 }
@@ -283,7 +301,7 @@ export function SiteFooter() {
             <BrandMark size={32} />
             <span>Quayside</span>
           </Link>
-          <p>A native Windows app for containers on WSL Containers, Docker Engine or Podman.</p>
+          <p>A native desktop app for containers on WSL Containers, Docker Engine or Podman, for Windows, macOS and Linux.</p>
           <div className="site-footer-actions">
             <DownloadButton size="sm">Download {release.version}</DownloadButton>
             <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">

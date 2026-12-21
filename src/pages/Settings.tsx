@@ -6,6 +6,7 @@ import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SIGN_IN_CLIS, SignInAgainButton, SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
 import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
+import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
@@ -618,7 +619,7 @@ export function SettingsPage() {
       title: "Notifications",
       resetKeys: ["desktopNotifications", "notifyOnSuccess", "notifyOnFailure", "notifyOnDisconnect"],
       rows: [
-        switchRow("desktopNotifications", "Windows notifications", "Show a Windows notification when Quayside is in the background. In-app notifications always appear."),
+        switchRow("desktopNotifications", `${osName} notifications`, `Show a ${osName} notification when Quayside is in the background. In-app notifications always appear.`),
         switchRow("notifyOnSuccess", "When a job finishes", "Pulls and engine setup that complete successfully."),
         switchRow("notifyOnFailure", "When a job fails", "Pulls, setup and actions that end in an error."),
         switchRow("notifyOnDisconnect", "When the engine stops responding", "Quayside keeps retrying and tells you when it's back."),

@@ -15,7 +15,7 @@ import { useUpdates } from "../lib/updates";
 import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
 import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
-import { shortcutText } from "../lib/platform";
+import { osName, shortcutText } from "../lib/platform";
 
 type Command = PaletteCommand<IconType>;
 type Section = PaletteSection<Command>;
@@ -87,7 +87,7 @@ export function PaletteBody({ close }: { close: () => void }) {
         })),
       { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
       { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
-      { id: "theme-system", label: "Match Windows Theme", icon: Monitor, run: () => update({ theme: "system" }) },
+      { id: "theme-system", label: `Match ${osName} Theme`, icon: Monitor, run: () => update({ theme: "system" }) },
     ];
     const containerCommands: Command[] = containers.flatMap((c) => {
       const running = c.state === "running";

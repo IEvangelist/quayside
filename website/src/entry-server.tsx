@@ -26,8 +26,8 @@ const BASE = import.meta.env.BASE_URL;
 // SITE_URL lets a local build point share links at a local server, for previewing cards.
 const SITE = (import.meta.env.SITE_URL as string | undefined) ?? "https://ievangelist.github.io/quayside/";
 const LANDING_DESCRIPTION =
-  "A native Windows app for running containers on WSL Containers, Docker Engine or Podman. It doesn't need Docker Desktop or an account, and it sends no telemetry.";
-const LANDING_SHARE = "Quayside: containers on Windows without Docker Desktop";
+  "A native desktop app for running containers on WSL Containers, Docker Engine or Podman, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.";
+const LANDING_SHARE = "Quayside: containers on your desktop without Docker Desktop";
 
 /** Every path to prerender, relative to the site root. */
 export function routes(): string[] {
@@ -106,7 +106,7 @@ export function shares(): Share[] {
     card: {
       kind: "landing",
       headline: "Where your containers come ashore.",
-      sub: "A native Windows app for WSL Containers, Docker Engine and Podman. No Docker Desktop, no account, no telemetry.",
+      sub: "A native desktop app for WSL Containers, Docker Engine and Podman. Windows, with macOS and Linux previews. No Docker Desktop, no account, no telemetry.",
       shot: "containers",
     },
   };
@@ -178,7 +178,7 @@ function structuredData(share: Share, url: string) {
       url,
       image: `${SITE}og/${share.image}`,
       applicationCategory: "DeveloperApplication",
-      operatingSystem: "Windows",
+      operatingSystem: "Windows, macOS, Linux",
       softwareVersion: release.version,
       downloadUrl: release.assets.x64?.url ?? release.url,
       license: "https://opensource.org/licenses/MIT",

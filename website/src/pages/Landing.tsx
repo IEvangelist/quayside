@@ -3,15 +3,15 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
-import { BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink } from "../components/ui";
+import { assetFor, BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink, useOs, type Os } from "../components/ui";
 import { compatibility, formatSize, release, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
 import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
 
 const where: Record<EngineKind, string> = {
-  wslc: "Built into WSL on Windows",
-  docker: "The Windows CLI, or docker in a WSL distro",
-  podman: "Podman Machine on Windows",
+  wslc: "Built into WSL, on Windows",
+  docker: "The docker CLI and its context, or docker in a WSL distro",
+  podman: "A Podman machine, or Podman itself on Linux",
 };
 
 const statusOrder: SupportStatus[] = ["yes", "built", "unverified", "no", "planned"];
@@ -361,25 +361,39 @@ function useLanded<T extends HTMLElement>() {
   return ref;
 }
 
+const OTHER_DOWNLOADS: { os: Os; label: string }[] = [
+  { os: "windows", label: "Windows x64" },
+  { os: "windows-arm", label: "Windows on Arm" },
+  { os: "mac", label: "macOS preview" },
+  { os: "linux", label: "Linux preview" },
+];
+
 function Closer() {
   const a = release.assets;
+  const os = useOs();
+  const mine = assetFor(os);
   const ref = useLanded<HTMLElement>();
   return (
     <section ref={ref} className="closer" aria-labelledby="closer-title">
       <BrandMark size={88} />
       <h2 id="closer-title">Download Quayside</h2>
-      <p>It's free and open source. The setup installs per user without an admin prompt, and Quayside keeps itself up to date after that.</p>
+      <p>It's free and open source. On Windows the setup installs per user without an admin prompt, and Quayside keeps itself up to date after that.</p>
       <div className="closer-actions">
-        <DownloadButton size="lg">Download for Windows x64</DownloadButton>
-        <a className="button" data-size="lg" href={a.arm64?.url ?? release.url}>
-          Windows on Arm
-        </a>
+        <DownloadButton size="lg" />
+        {OTHER_DOWNLOADS.filter((d) => d.os !== os).map((d) => (
+          <a key={d.os} className="button" data-size="lg" href={assetFor(d.os)?.url ?? release.url}>
+            {d.label}
+          </a>
+        ))}
       </div>
       <ul className="closer-meta">
         <li>Version {release.version}</li>
-        {a.x64 && <li>{formatSize(a.x64.size)}</li>}
+        {mine && <li>{formatSize(mine.size)}</li>}
         <li>
           <a href={a.x64Msi?.url ?? release.url}>.msi for managed installs</a>
+        </li>
+        <li>
+          <Link to="/docs/install#macos-and-linux-previews">.deb, .rpm and more</Link>
         </li>
         <li>
           <Link to="/docs/release-notes">What's new</Link>
@@ -429,7 +443,7 @@ export function Landing() {
           <h1 id="hero-title">Where your containers come ashore.</h1>
           <div className="hero-side">
             <p className="lede">
-              A native Windows app for running containers on WSL Containers, Docker Engine or Podman. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              A native desktop app for running containers on WSL Containers, Docker Engine or Podman, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
             </p>
             <div className="hero-actions">
               <DownloadButton size="lg" />

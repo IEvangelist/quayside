@@ -88,6 +88,10 @@ function pickAssets(assets) {
     arm64: find(/_arm64-setup\.exe$/i),
     x64Msi: find(/_x64_.*\.msi$/i),
     arm64Msi: find(/_arm64_.*\.msi$/i),
+    mac: find(/_universal\.dmg$/i),
+    appImage: find(/\.AppImage$/i),
+    deb: find(/_amd64\.deb$/i),
+    rpm: find(/\.x86_64\.rpm$/i),
   };
 }
 
@@ -109,7 +113,7 @@ async function release() {
     tag: `v${version}`,
     url: `https://github.com/${REPO}/releases/latest`,
     publishedAt: null,
-    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null },
+    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null, mac: null, appImage: null, deb: null, rpm: null },
     preview: null,
   };
   try {

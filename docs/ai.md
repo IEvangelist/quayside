@@ -178,7 +178,7 @@ Built as agreed: `src-tauri/src/mcp/`, on the official Rust SDK (`rmcp` 3.16).
 - **`quayside mcp`** is the command an agent runs. `main.rs` checks for it before Tauri starts, so there's no window, WebView, tray or single-instance hand-off. The executable stays a GUI-subsystem program (no console window flashes); a GUI-subsystem process still inherits the stdin and stdout pipes its parent hands it, which is all an MCP client provides. Verified with the built executable.
 - **The relay:** `quayside mcp` copies bytes between its stdio and a per-user named pipe, `\\.\pipe\quayside-mcp-<user SID>` (`quayside-mcp-debug-<SID>` for debug builds, which keep their own data too). The MCP server itself runs inside the app, with the same backend functions as the Tauri commands.
 - **Not listening:** if Quayside isn't running or its server is off, `quayside mcp` answers every request with an error that says to open Quayside and turn the server on on the AI page. It never launches the app on its own.
-- **macOS and Linux (later):** the same code serves a Unix socket in a `0700` folder in the user's runtime directory, with the socket itself `0600`.
+- **macOS and Linux:** the same code serves a Unix socket in a `0700` folder in the user's runtime directory, with the socket itself `0600`, and both ends check the peer's uid.
 
 ### Security
 
