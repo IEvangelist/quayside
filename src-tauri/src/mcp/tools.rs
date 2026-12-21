@@ -253,12 +253,13 @@ pub const SPECS: &[Spec] = &[
         "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Quayside asks the user to allow this first.",
         false,
     ),
-    changer(
-        "scale_workload",
-        "Scale Workload",
-        "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale). 0 stops its pods and keeps the workload. Quayside asks the user to allow this first.",
-        false,
-    ),
+    Spec {
+        name: "scale_workload",
+        title: "Scale Workload",
+        description: "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale), up to 1000. 0 stops its pods and keeps the workload. Quayside always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
     changer(
         "rebuild_service",
         "Rebuild Service",
@@ -644,7 +645,11 @@ pub async fn read(ctx: &Ctx, name: &str, args: Value) -> Result<String, String> 
 /// Masks secrets, then serializes compactly within the size cap.
 fn render(mut value: Value) -> String {
     redact::json(&mut value);
-    let text = value.to_string();
+    bounded(value.to_string())
+}
+
+/// A result within the size cap, saying so when it was cut.
+fn bounded(text: String) -> String {
     if text.len() > MAX_RESULT_CHARS {
         return format!("{}\n(Cut at {} KB. Ask for less, such as a smaller tail or one app.)", truncate(text, MAX_RESULT_CHARS), MAX_RESULT_CHARS >> 10);
     }
@@ -665,9 +670,27 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T, Stop> {
     serde_json::from_value(args).map_err(|e| Stop::Invalid(format!("The arguments aren't valid: {e}.")))
 }
 
-/// A name or ID passed to the engine: never a flag, never a control character.
+/// A name or ID passed to the engine: never a flag, never a control character, never a character
+/// that reorders or hides text in the prompt the user reads.
 fn operand(value: &str, what: &str) -> Result<String, Stop> {
+    if value.chars().any(spoofs) {
+        return Err(Stop::Engine(EngineError::InvalidInput(format!("That {what} has invisible or text-reordering characters."))));
+    }
     Ok(cli::operand(value, what)?)
+}
+
+/// Bidirectional overrides and isolates, and zero-width characters: they can make a prompt read
+/// differently from what it does.
+fn spoofs(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{FEFF}')
+}
+
+/// Text for a prompt, with any character that `spoofs` written out as `\u{XXXX}`.
+fn visible(text: &str) -> String {
+    if !text.chars().any(spoofs) {
+        return text.to_string();
+    }
+    text.chars().map(|c| if spoofs(c) { format!("\\u{{{:04X}}}", c as u32) } else { c.to_string() }).collect()
 }
 
 /// An image reference: the characters a registry allows, nothing a shell or the engine would read differently.
@@ -865,11 +888,15 @@ struct ServiceArgs {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ScaleArgs {
     app: String,
     workload: String,
     replicas: u32,
 }
+
+/// The most pods scale_workload sets, as its schema says.
+const MAX_REPLICAS: u32 = 1000;
 
 async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let Some(spec) = spec(name) else {
@@ -960,6 +987,9 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         }
         "scale_workload" => {
             let a: ScaleArgs = parse(args)?;
+            if a.replicas > MAX_REPLICAS {
+                return Err(Stop::Invalid(format!("replicas can be at most {MAX_REPLICAS}.")));
+            }
             if !is_kube(&a.app) {
                 return Err(Stop::Invalid("scale_workload works on Kubernetes apps (ids like k8s/<namespace>/<name>). For a Compose app, set replicas in its compose file and use apply_app_changes.".into()));
             }
@@ -1202,7 +1232,7 @@ async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, re
         _ => return Err(Stop::Invalid(KUBE_TOOLS.into())),
     };
     let engine = ctx.host.active().unwrap_or(EngineKind::Wslc);
-    ask(ctx, spec, engine, title, detail, consent).await?;
+    ask_with(ctx, spec, engine, &confirm::kube_scope(&k.context), title, detail, None, consent).await?;
     let job = Job::start(ctx, engine, "task", format!("{verb} {name}"), format!("{done} {name}"))?;
     let mut log = job.logger();
     let result = crate::kube::actions::run(&k, &op, &job.token, &mut log).await;
@@ -1472,7 +1502,7 @@ async fn read_app_file(ctx: &Ctx, a: FileArgs) -> Result<String, Stop> {
     let (masked, hidden) = files::masked(kind, &text);
     let lines = masked.lines().count();
     let note = if hidden > 0 && kind != files::FileKind::Env { format!(", {hidden} values hidden as [redacted]") } else { String::new() };
-    Ok(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind)))
+    Ok(bounded(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind))))
 }
 
 // ───────────── Actions ─────────────
@@ -1489,27 +1519,34 @@ impl Drop for Pending {
     }
 }
 
-/// Asks the user, unless they already allowed this tool for the session.
+/// Asks the user, unless they already allowed this tool on this engine for the session.
 async fn ask(ctx: &Ctx, spec: &Spec, engine: EngineKind, title: String, detail: String, consent: &mut Option<Consent>) -> Result<(), Stop> {
-    ask_with(ctx, spec, engine, title, detail, None, consent).await
+    ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, None, consent).await
 }
 
-/// `ask`, showing a file change as a diff.
+/// `ask`, with a grant scope of its own (a Kubernetes context), and showing a file change as a diff.
+#[allow(clippy::too_many_arguments)]
 async fn ask_with(
     ctx: &Ctx,
     spec: &Spec,
     engine: EngineKind,
+    scope: &str,
     title: String,
     detail: String,
     diff: Option<Vec<crate::ai::fix::DiffLine>>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
-    if ctx.grants.lock_safe().covers(spec.name, destructive) {
+    if ctx.grants.lock_safe().covers(spec.name, scope, destructive) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
-    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title, detail, destructive, engine, expires_ms: 0, diff };
+    // Nothing the agent named may reorder or hide text in what the user reads.
+    let diff = diff.map(|lines| lines.into_iter().map(|mut l| {
+        l.text = visible(&l.text);
+        l
+    }).collect());
+    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title: visible(&title), detail: visible(&detail), destructive, engine, expires_ms: 0, diff };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;
@@ -1523,7 +1560,7 @@ async fn ask_with(
         }
     };
     drop(pending);
-    ctx.grants.lock_safe().record(spec.name, decision, destructive);
+    ctx.grants.lock_safe().record(spec.name, scope, decision, destructive);
     let given = match decision {
         Decision::Allow => Consent::Allowed,
         Decision::AllowSession => Consent::AllowedForSession,
@@ -1891,6 +1928,9 @@ fn plan_edit(path: &Path, kind: files::FileKind, shown: &str, source: &str, edit
     if patched == source {
         return Err(format!("The change leaves {shown} as it is."));
     }
+    if patched.len() as u64 > files::MAX_FILE_BYTES {
+        return Err(format!("With this change {shown} would be more than the {} KB Quayside edits, so it won't make it.", files::MAX_FILE_BYTES >> 10));
+    }
     if kind == files::FileKind::Compose {
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         crate::engine::compose::parse_lenient(&patched, path, &dir, &crate::engine::compose::variables(&dir))
@@ -1946,15 +1986,19 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
                 scope.place,
                 if text.lines().count() == 1 { "line".to_string() } else { format!("{} lines", text.lines().count()) }
             );
-            ask_with(ctx, spec, engine, format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
+            ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
             commit_new(&path, &shown, &text).map_err(Stop::Invalid)?;
-            return Ok(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff)));
+            return Ok(bounded(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff))));
         }
     };
     let shown = found.shown(&path);
     if !kind.editable() {
         return Err(Stop::Invalid(format!("{shown} holds values Quayside keeps hidden, so it can't be edited this way. Say what to change and the user can edit it.")));
     }
+    if !found.editable(&path) {
+        return Err(Stop::Invalid(format!("{shown} is outside {}, so Quayside only reads it. Say what to change and the user can edit it.", scope.place)));
+    }
+    let place = if found.in_base(&path) { scope.place.clone() } else { format!("the folder {}", path.parent().map(|p| found.shown(p)).unwrap_or_default()) };
     let source = files::read(&path).map_err(|e| Stop::Invalid(format!("{shown}: {e}")))?;
     let edits: Vec<fix::Edit> = a.edits.into_iter().map(|e| fix::Edit { find: e.find, replace: e.replace }).collect();
     let plan = plan_edit(&path, kind, &shown, &source, &edits).map_err(Stop::Invalid)?;
@@ -1964,17 +2008,17 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
     let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{n} lines") };
     let detail = format!(
         "Saves {shown} in {} with the change shown: {} added, {} removed. Everything else in the file stays as it is, comments included. Nothing is rebuilt or restarted until you allow that separately.",
-        scope.place,
+        place,
         lines(added),
         lines(removed)
     );
-    ask_with(ctx, spec, engine, format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
+    ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
     commit_edit(&path, &shown, &plan).map_err(Stop::Invalid)?;
     let next = match kind {
         files::FileKind::Compose => "Nothing was restarted. apply_app_changes recreates what changed; get_preflight checks the file first.".to_string(),
         _ => format!("Nothing was rebuilt. {rebuild}"),
     };
-    Ok(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff)))
+    Ok(bounded(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff))))
 }
 
 /// A new file's text: one edit with an empty find, whose replace is the whole file.
@@ -1982,7 +2026,11 @@ fn new_file_text(shown: &str, edits: &[EditArg]) -> Result<String, Stop> {
     match edits {
         [only] if only.find.trim().is_empty() && !only.replace.trim().is_empty() => {
             let text = only.replace.replace("\r\n", "\n");
-            Ok(if text.ends_with('\n') { text } else { format!("{text}\n") })
+            let text = if text.ends_with('\n') { text } else { format!("{text}\n") };
+            if text.len() as u64 > files::MAX_FILE_BYTES {
+                return Err(Stop::Invalid(format!("{shown} would be more than the {} KB Quayside edits.", files::MAX_FILE_BYTES >> 10)));
+            }
+            Ok(text)
         }
         _ => Err(Stop::Invalid(format!("{shown} doesn't exist yet. To create it, give one edit with an empty find and the whole file as replace."))),
     }
@@ -2120,7 +2168,7 @@ async fn image_history(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
     match backend.image_history(&name).await {
         Ok(entries) => {
             let total = entries.len();
-            let layers: Vec<Value> = entries.into_iter().take(MAX_LAYERS).map(|e| json!({ "createdBy": truncate(e.created_by, 600), "sizeBytes": e.size_bytes })).collect();
+            let layers: Vec<Value> = entries.into_iter().take(MAX_LAYERS).map(|e| json!({ "createdBy": truncate(redact::build_step(&e.created_by), 600), "sizeBytes": e.size_bytes })).collect();
             value["layers"] = json!(layers);
             value["omitted"] = json!(total.saturating_sub(MAX_LAYERS));
         }
@@ -2160,7 +2208,7 @@ async fn image_efficiency(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
         .layers
         .iter()
         .take(MAX_LAYERS)
-        .map(|l| json!({ "layer": l.layer + 1, "step": truncate(l.instruction.clone(), 300), "bytes": l.bytes, "files": l.files, "wastedBytes": l.wasted }))
+        .map(|l| json!({ "layer": l.layer + 1, "step": truncate(redact::build_step(&l.instruction), 300), "bytes": l.bytes, "files": l.files, "wastedBytes": l.wasted }))
         .collect();
     let suggestions: Vec<Value> = e
         .suggestions
@@ -2284,6 +2332,11 @@ fn package_report(lists: &[Option<crate::sbom::PackageReport>; 2], names: (&str,
     })
 }
 
+/// A label's value as compare_images shows it: hidden when the label's name looks secret.
+fn label_value(key: &str, value: &Option<String>) -> Option<String> {
+    value.as_ref().map(|v| if redact::secret_key(key) && !v.is_empty() { redact::MASK.to_string() } else { v.clone() })
+}
+
 /// What compare_images tells an agent: only what differs, with layers and folders counted from 1
 /// as Quayside shows them. Environment values stay hidden, as everywhere else; their names don't.
 fn comparison_report(
@@ -2299,20 +2352,27 @@ fn comparison_report(
     let names_where = |pairs: &[Pair], pick: fn(&Pair) -> bool| pairs.iter().filter(|p| pick(p)).map(|p| p.key.clone()).take(COMPARE_ITEMS).collect::<Vec<_>>();
     let sets = |pairs: &[Pair]| json!({ "added": names_where(pairs, |p| p.a.is_none()), "removed": names_where(pairs, |p| p.b.is_none()) });
     let settings: Vec<Value> = s.settings.iter().filter(|p| p.changed()).map(|p| json!({ "setting": p.key, "image": p.a, "other": p.b })).collect();
-    let labels: Vec<Value> = s.labels.iter().filter(|p| p.changed()).take(COMPARE_ITEMS).map(|p| json!({ "label": p.key, "image": p.a, "other": p.b })).collect();
+
+    let labels: Vec<Value> = s
+        .labels
+        .iter()
+        .filter(|p| p.changed())
+        .take(COMPARE_ITEMS)
+        .map(|p| json!({ "label": p.key, "image": label_value(&p.key, &p.a), "other": label_value(&p.key, &p.b) }))
+        .collect();
     let layer_list: Vec<Value> = layers
         .pairs
         .iter()
         .filter(|p| p.status != LayerStatus::Shared)
         .take(MAX_LAYERS)
         .map(|p| {
-            let step = p.b.as_ref().or(p.a.as_ref()).map(|l| truncate(l.instruction.clone(), 300)).unwrap_or_default();
+            let step = p.b.as_ref().or(p.a.as_ref()).map(|l| truncate(redact::build_step(&l.instruction), 300)).unwrap_or_default();
             json!({
                 "status": p.status,
                 "imageLayer": p.a.as_ref().map(|l| l.index + 1),
                 "otherLayer": p.b.as_ref().map(|l| l.index + 1),
                 "step": step,
-                "imageStep": p.a.as_ref().filter(|_| p.status == LayerStatus::Changed).map(|l| truncate(l.instruction.clone(), 300)),
+                "imageStep": p.a.as_ref().filter(|_| p.status == LayerStatus::Changed).map(|l| truncate(redact::build_step(&l.instruction), 300)),
                 "imageBytes": p.a.as_ref().map(|l| l.size),
                 "otherBytes": p.b.as_ref().map(|l| l.size),
             })
@@ -2546,8 +2606,8 @@ mod tests {
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
         assert_eq!(
             destroy,
-            ["remove_container", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
-            "deleting and overwriting always ask"
+            ["remove_container", "scale_workload", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
+            "deleting, overwriting and scaling always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
         for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages", "compare_images"] {
@@ -2623,6 +2683,10 @@ mod tests {
         // Typing a hidden value out instead of copying [redacted] can't be shown plainly, so it's refused.
         let typed = plan(&[Edit { find: "      - DB_HOST=db.internal".into(), replace: "      - DB_HOST=db2.internal".into() }]);
         assert!(typed.unwrap_err().contains("can't show this change"));
+
+        // An edit can't grow the file past what Quayside reads.
+        let huge = format!("    image: shop/api\n    labels:\n      note: \"{}\"", "x".repeat(files::MAX_FILE_BYTES as usize));
+        assert!(plan(&[Edit { find: "    image: shop/api".into(), replace: huge }]).unwrap_err().contains("KB Quayside edits"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2668,6 +2732,8 @@ mod tests {
         assert!(parse::<VolumeArgs>(json!({ "volume": "pgdata", "force": true })).is_err(), "volumes are never force-removed");
         assert!(parse::<ImageArgs>(json!({ "image": "nginx", "force": true })).is_err(), "images are never force-removed");
         assert!(parse::<NoArgs>(json!({ "all": true })).is_err(), "prune_build_cache takes nothing");
+        assert!(parse::<ScaleArgs>(json!({ "app": "k8s/a/b", "workload": "web", "replicas": 3 })).is_ok());
+        assert!(parse::<ScaleArgs>(json!({ "app": "k8s/a/b", "workload": "web", "replicas": 3, "force": true })).is_err());
     }
 
     #[test]
@@ -2687,6 +2753,12 @@ mod tests {
         assert!(matches!(operand("--privileged", "container"), Err(Stop::Engine(EngineError::InvalidInput(_)))));
         assert!(matches!(operand("web\n--rm", "container"), Err(Stop::Engine(EngineError::InvalidInput(_)))));
         assert!(operand(" web-1 ", "container").is_ok_and(|v| v == "web-1"));
+        for spoof in ["web\u{202E}1", "web\u{2066}", "we\u{200B}b", "\u{FEFF}web"] {
+            assert!(operand(spoof, "container").is_err(), "{spoof:?}");
+        }
+        assert_eq!(visible("Restart \u{202E}gnp.exe?"), "Restart \\u{202E}gnp.exe?");
+        assert_eq!(visible("a\u{200B}b\u{FEFF}"), "a\\u{200B}b\\u{FEFF}");
+        assert_eq!(visible("Restart web?"), "Restart web?");
 
         assert_eq!(image_reference("nginx:1.27").as_deref(), Ok("nginx:1.27"));
         assert!(image_reference("ghcr.io/owner/app@sha256:abc123").is_ok());
@@ -2731,6 +2803,11 @@ mod tests {
         assert!(!text.contains("abc") && text.contains("TOKEN=••••"));
         let big = render(json!({ "lines": vec!["x".repeat(1000); 400] }));
         assert!(big.len() < MAX_RESULT_CHARS + 200 && big.contains("Cut at 256 KB"));
+        assert_eq!(label_value("com.example.api-token", &Some("abc".into())).as_deref(), Some(redact::MASK));
+        assert_eq!(label_value("org.opencontainers.image.version", &Some("1.2".into())).as_deref(), Some("1.2"));
+        assert_eq!(label_value("db.password", &None), None);
+        let long = bounded("y".repeat(MAX_RESULT_CHARS * 2));
+        assert!(long.len() < MAX_RESULT_CHARS + 200 && long.contains("Cut at 256 KB"), "file reads and diffs are cut too");
         assert_eq!(capped(vec![1, 2, 3], 2), json!([1, 2, { "omitted": 1 }]));
         assert_eq!(split_timestamp("2026-12-18T10:00:00.123456789Z hello world"), (Some("2026-12-18T10:00:00.123456789Z"), "hello world"));
         assert_eq!(split_timestamp("hello world"), (None, "hello world"));

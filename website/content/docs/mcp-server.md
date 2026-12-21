@@ -51,13 +51,13 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
 | `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
-| `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden |
+| `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden. Files in build folders outside the app's own folder can be read but not edited |
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
-| `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each |
+| `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each. Build argument and `ENV`/`ARG` values are hidden |
 | `image_efficiency` | How efficiently an image is built, scored the way Dive scores it: the wasted space and the files behind it, the largest files, folders and layers, and suggestions with the files and steps involved. Reads the image's layers the first time |
 | `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it |
 | `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
-| `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values stay hidden. Reads the images' layers the first time |
+| `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values, build argument values and secret-looking label values stay hidden. Reads the images' layers the first time |
 
 ## Changes ask you first
 
@@ -70,10 +70,10 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_container`, `stop_container`, `restart_container` | `remove_container` |
 | `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`) |
-| `restart_service`, `rebuild_service`, `scale_workload` | `remove_image`, `remove_volume`, `prune_build_cache` |
-| `run_network_trace`, `rebuild_image` | |
+| `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
+| `run_network_trace`, `rebuild_image` | `scale_workload` |
 
-**Allow for This Session** lets that agent do the same thing again without asking until it disconnects. Removing anything or editing a file never offers it.
+**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file or scaling a workload never offers it.
 
 > [!TIP]
 > Try asking your agent "Why can't the api in my shop app reach the database?" It can read the app, its logs and the network findings, and it asks you before running a trace.

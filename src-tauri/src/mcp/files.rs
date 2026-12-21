@@ -88,6 +88,9 @@ pub struct AppFiles {
     roots: Vec<PathBuf>,
     /// Files the compose file names itself, wherever they are: the compose file and its Dockerfiles.
     named: Vec<(PathBuf, FileKind)>,
+    /// Folders (or single files) whose files may be changed. Anything else is only read: a compose
+    /// file's build contexts can point anywhere, so only the app's own folder is writable.
+    writable: Vec<PathBuf>,
 }
 
 impl AppFiles {
@@ -108,24 +111,26 @@ impl AppFiles {
                 roots.push(c);
             }
         }
-        // Dockerfiles named outside every allowed folder aren't offered.
+        // A Dockerfile is offered only inside its own (allowed) build context, and outside the app's
+        // folder only when it's named like one: `context: ~/.ssh` with `dockerfile: id_rsa` opens nothing.
         for build in project.services.iter().filter_map(|s| s.build.as_ref()) {
-            let context = absolute(&base, &build.context);
+            let Some(context) = canonical(&absolute(&base, &build.context)).filter(|c| roots.contains(c)) else { continue };
             if let Some(f) = build.dockerfile.as_deref().and_then(|d| canonical(&absolute(&context, d)))
                 && !named.iter().any(|(n, _)| n == &f)
-                && let Some(kind) = named_kind(&f, &roots, false)
+                && let Some(kind) = named_kind(&f, std::slice::from_ref(&context), false)
+                && (f.starts_with(&base) || f.file_name().and_then(|n| kind_of(&n.to_string_lossy())).is_some())
             {
                 named.push((f, kind));
             }
         }
-        AppFiles { base, roots, named }
+        AppFiles { writable: vec![base.clone()], base, roots, named }
     }
 
     /// Just the compose file's folder, for a compose file Quayside can't read.
     pub fn from_file(file: &Path) -> Self {
         let file = canonical(file).unwrap_or_else(|| file.to_path_buf());
         let base = file.parent().map(Path::to_path_buf).unwrap_or_default();
-        AppFiles { roots: vec![base.clone()], base, named: vec![(file, FileKind::Compose)] }
+        AppFiles { roots: vec![base.clone()], writable: vec![base.clone()], base, named: vec![(file, FileKind::Compose)] }
     }
 
     /// A recorded build's folder and the Dockerfile it named (outside the folder only when it's named
@@ -140,7 +145,19 @@ impl AppFiles {
             .and_then(|d| canonical(&absolute(&base, d)))
             .and_then(|f| named_kind(&f, &roots, true).map(|k| vec![(f, k)]))
             .unwrap_or_default();
-        AppFiles { roots, base, named }
+        // The user ran this build with these paths, so its folder and Dockerfile may be changed.
+        let writable = roots.iter().cloned().chain(named.iter().map(|(f, _)| f.clone())).collect();
+        AppFiles { roots, base, named, writable }
+    }
+
+    /// Whether a file may be changed, not just read.
+    pub fn editable(&self, path: &Path) -> bool {
+        self.writable.iter().any(|w| path.starts_with(w))
+    }
+
+    /// Whether a file is in the app's (or build's) own folder.
+    pub fn in_base(&self, path: &Path) -> bool {
+        path.starts_with(&self.base)
     }
 
     /// Where a new `.dockerignore` (or `.containerignore`) may be created: at the top of the app's
@@ -158,6 +175,9 @@ impl AppFiles {
         let folder = path.parent().and_then(canonical).ok_or_else(|| format!("The folder for {req} doesn't exist."))?;
         if !self.roots.contains(&folder) {
             return Err("Quayside only creates a .dockerignore at the top of the app's folder or a build folder.".into());
+        }
+        if !self.editable(&folder) {
+            return Err(format!("{req} is outside the app's own folder, so Quayside won't create it there."));
         }
         let target = folder.join(&name);
         if target.exists() {
@@ -228,27 +248,58 @@ impl AppFiles {
     }
 }
 
-/// `.env` lines keep their names; every value is hidden.
+/// `.env` lines keep their names; every value is hidden, including every line of a quoted value
+/// that runs over several lines. `KEY: value` lines are read the same way as `KEY=value`.
 fn mask_env(text: &str) -> (String, usize) {
     let mut count = 0;
+    // The quote a multi-line value is still open with.
+    let mut open: Option<char> = None;
     let lines: Vec<String> = text
         .split('\n')
         .map(|raw| {
             let (line, cr) = raw.strip_suffix('\r').map_or((raw, ""), |l| (l, "\r"));
+            if let Some(q) = open {
+                if closes(line, q) {
+                    open = None;
+                }
+                return if line.is_empty() { raw.to_string() } else { format!("{MASK}{cr}") };
+            }
             let t = line.trim_start();
             if t.is_empty() || t.starts_with('#') {
                 return raw.to_string();
             }
-            match line.split_once('=') {
-                Some((key, value)) if !value.trim().is_empty() => {
-                    count += 1;
-                    format!("{key}={MASK}{cr}")
-                }
-                _ => raw.to_string(),
+            // A line that isn't an assignment may be the rest of an unquoted value: hidden too.
+            let Some(at) = line.find(['=', ':']) else { return format!("{MASK}{cr}") };
+            let (key, value) = (&line[..at], &line[at + 1..]);
+            if value.trim().is_empty() {
+                return raw.to_string();
             }
+            let v = value.trim_start();
+            if let Some(q) = v.chars().next().filter(|c| *c == '"' || *c == '\'')
+                && !closes(&v[1..], q)
+            {
+                open = Some(q);
+            }
+            count += 1;
+            format!("{key}{}{MASK}{cr}", &line[at..at + 1])
         })
         .collect();
     (lines.join("\n"), count)
+}
+
+/// Whether text holds the quote that closes a value (a `\"` inside double quotes doesn't).
+fn closes(text: &str, quote: char) -> bool {
+    let mut escaped = false;
+    for c in text.chars() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quote == '"' {
+            escaped = true;
+        } else if c == quote {
+            return true;
+        }
+    }
+    false
 }
 
 /// A file's text with its secrets hidden, and how many were. Paths stay as written (no `~`), so the
@@ -314,8 +365,12 @@ mod tests {
     fn only_the_apps_own_files_resolve() {
         let root = temp("resolve");
         let app = root.join("shop");
-        write(&app.join("compose.yaml"), "services:\n  api:\n    build: ./api\n  web:\n    build:\n      context: ../shared-web\n      dockerfile: docker/web.df\n");
+        write(
+            &app.join("compose.yaml"),
+            "services:\n  api:\n    build: ./api\n  worker:\n    build:\n      context: ./api\n      dockerfile: worker.df\n  web:\n    build:\n      context: ../shared-web\n      dockerfile: docker/web.df\n",
+        );
         write(&app.join("api").join("Dockerfile"), "FROM node:22\n");
+        write(&app.join("api").join("worker.df"), "FROM node:22\n");
         write(&app.join(".env"), "DB_PASSWORD=hunter2\n");
         write(&app.join("package.json"), "{}");
         write(&root.join("shared-web").join("docker").join("web.df"), "FROM nginx\n");
@@ -329,8 +384,14 @@ mod tests {
         assert_eq!(kind("compose.yaml"), Ok(FileKind::Compose));
         assert_eq!(kind("api/Dockerfile"), Ok(FileKind::Dockerfile), "inside the app's folder");
         assert_eq!(kind(".env"), Ok(FileKind::Env));
-        assert_eq!(kind("../shared-web/docker/web.df"), Ok(FileKind::Dockerfile), "named by the compose file, odd name and all");
+        assert_eq!(kind("api/worker.df"), Ok(FileKind::Dockerfile), "named by the compose file, odd name and all");
+        assert!(kind("../shared-web/docker/web.df").is_err(), "outside the app's folder, only files named like a Dockerfile");
         assert_eq!(kind("../shared-web/.dockerignore"), Ok(FileKind::Ignore), "in a build context");
+        let (inside, _) = files.resolve("api/Dockerfile").unwrap();
+        let (outside, _) = files.resolve("../shared-web/.dockerignore").unwrap();
+        assert!(files.editable(&inside) && !files.editable(&outside), "a build context outside the app's folder is only read");
+        assert!(files.in_base(&inside) && !files.in_base(&outside));
+        assert!(files.resolve_new("../shared-web/.dockerignore").is_err());
 
         assert!(files.resolve("package.json").unwrap_err().contains("only reads"), "not an app file");
         assert!(files.resolve("../elsewhere/Dockerfile").unwrap_err().contains("app's folder"), "no escaping the folder");
@@ -344,7 +405,7 @@ mod tests {
         let listed: Vec<String> = files.list().iter().map(|(p, _)| files.shown(p)).collect();
         assert_eq!(listed[0], "compose.yaml");
         assert!(listed.contains(&".env".to_string()) && listed.contains(&"api/Dockerfile".to_string()), "{listed:?}");
-        assert!(listed.iter().any(|l| l.ends_with("web.df")) && listed.iter().any(|l| l.ends_with(".dockerignore")), "{listed:?}");
+        assert!(listed.iter().any(|l| l.ends_with("worker.df")) && listed.iter().any(|l| l.ends_with(".dockerignore")), "{listed:?}");
         assert!(!listed.iter().any(|l| l.contains("package.json") || l.contains("elsewhere")), "{listed:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -412,6 +473,39 @@ mod tests {
         let broad = AppFiles::for_build(&home.to_string_lossy(), None);
         assert!(broad.roots.is_empty() && broad.list().is_empty(), "a build of the home folder opens nothing up");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_build_context_cant_pass_off_other_files_as_dockerfiles() {
+        let root = temp("context");
+        let app = root.join("shop");
+        let ssh = root.join("ssh");
+        write(&ssh.join("id_rsa"), "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n");
+        write(&ssh.join("authorized_keys"), "ssh-ed25519 AAAA\n");
+        write(&app.join("api").join("Dockerfile"), "FROM node\n");
+        write(&root.join("secrets").join("credentials"), "x\n");
+        write(
+            &app.join("compose.yaml"),
+            "services:\n  key:\n    build:\n      context: ../ssh\n      dockerfile: id_rsa\n  keys:\n    build:\n      context: ../ssh\n      dockerfile: authorized_keys\n  out:\n    build:\n      context: ./api\n      dockerfile: ../../secrets/credentials\n",
+        );
+        let project = compose::load(&app.join("compose.yaml")).unwrap();
+        let files = AppFiles::new(&project);
+        assert!(files.resolve("../ssh/id_rsa").is_err(), "an odd name outside the app's folder isn't a Dockerfile");
+        assert!(files.resolve("../ssh/authorized_keys").is_err());
+        assert!(files.resolve("../secrets/credentials").is_err(), "a dockerfile outside its context isn't offered");
+        assert!(files.list().iter().all(|(p, _)| !p.starts_with(canonical(&ssh).unwrap())), "nothing from the key folder is listed");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn multi_line_and_colon_env_values_are_hidden() {
+        let text = "PRIVATE_KEY=\"-----BEGIN KEY-----\nMIIabc\n-----END KEY-----\"\nPORT=8080\nSINGLE='a\nb'\nESC=\"x\\\"\ny\"\nTOKEN: s3cr3t\nloose line\n";
+        let (env, n) = masked(FileKind::Env, text);
+        assert_eq!(env, "PRIVATE_KEY=[redacted]\n[redacted]\n[redacted]\nPORT=[redacted]\nSINGLE=[redacted]\n[redacted]\nESC=[redacted]\n[redacted]\nTOKEN:[redacted]\n[redacted]\n");
+        assert_eq!(n, 5);
+        for secret in ["MIIabc", "END KEY", "s3cr3t", "loose"] {
+            assert!(!env.contains(secret), "{secret} leaked: {env}");
+        }
     }
 
     #[test]
