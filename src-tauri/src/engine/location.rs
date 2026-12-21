@@ -280,22 +280,49 @@ impl Backend {
             std::fs::create_dir_all(parent)?;
         }
         crate::persist::write_atomic(&settings, resources::write_wslc_storage_path(&existing, (to != local_app_data()).then(|| to.display().to_string()).as_deref()).as_bytes())?;
+        // A session something started while the disks copied still uses the old folder.
+        let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
         log("Starting WSL Containers from the new folder…".into());
-        match self.containers().await {
-            Ok(_) => {
+        let started = match self.containers().await {
+            // WSL Containers starts on its default folder when it can't read the setting.
+            Ok(_) if !disk_in_use(&new) => Err("It started, but not from the new folder.".to_string()),
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        };
+        match started {
+            Ok(()) => {
                 if old.exists() && std::fs::remove_dir_all(&old).is_err() {
                     log(format!("Some files in {} are in use and stay there; remove them later.", old.display()));
                 }
                 Ok(())
             }
-            Err(e) => {
+            Err(detail) => {
                 // The old disks were never touched, so putting the setting back restores everything.
                 let _ = crate::persist::write_atomic(&settings, existing.as_bytes());
+                let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
                 let _ = std::fs::remove_dir_all(&new);
-                Err(EngineError::Command { message: "WSL Containers didn't start from the new folder, so Quayside left its data where it was.".into(), detail: Some(e.to_string()) })
+                Err(EngineError::Command { message: "WSL Containers didn't start from the new folder, so Quayside left its data where it was.".into(), detail: Some(detail) })
             }
         }
     }
+}
+
+/// Whether a running session holds a disk under this sessions folder open.
+fn disk_in_use(sessions: &Path) -> bool {
+    let disks = std::fs::read_dir(sessions).into_iter().flatten().flatten().map(|e| e.path().join("storage.vhdx")).filter(|p| p.is_file());
+    disks.into_iter().any(|disk| {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // ERROR_SHARING_VIOLATION: the VM has it open.
+            std::fs::OpenOptions::new().read(true).share_mode(0).open(&disk).is_err_and(|e| e.raw_os_error() == Some(32))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = disk;
+            true
+        }
+    })
 }
 
 #[cfg(test)]

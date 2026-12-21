@@ -21,6 +21,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Fixed
 
+- Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.
 - A file named `container.dockerfile` is labeled Dockerfile in the file browser.
 - Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes.
 

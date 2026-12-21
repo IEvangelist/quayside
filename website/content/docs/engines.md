@@ -97,7 +97,7 @@ Nothing is deleted from the engine you moved from. What moved is stopped there, 
 
 **Storage** > **Where data lives** lists the folder and drive Quayside and each installed engine keep their data on, how much each takes and how much room each drive has left. **Move…** moves one of them to a folder you choose, so a full system drive isn't the limit:
 
-- WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it answers from the new place. If it doesn't, the setting goes back and nothing is lost.
+- WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it runs from the new place. If it doesn't, the setting goes back and nothing is lost.
 - Docker Engine's WSL distro and Podman's machine move with `wsl --manage <distro> --move`. The engine stops first and starts again after.
 - Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back.
 
