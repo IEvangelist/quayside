@@ -420,7 +420,11 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
           )}
         </TabPanel>
         <TabPanel id="events" className="tab-panel">
-          {(events.data ?? []).length === 0 ? (
+          {events.isPending ? (
+            <SkeletonRows rows={4} label="Loading" />
+          ) : events.error ? (
+            <Problem error={events.error} />
+          ) : (events.data ?? []).length === 0 ? (
             <EmptyState title="No events">Kubernetes hasn't reported anything about it lately. Events are kept for an hour by default.</EmptyState>
           ) : (
             <ul className="kube-events" aria-label="Events, newest first">
@@ -519,7 +523,13 @@ export function KubeBrowserPage() {
             ) : !kind ? (
               kinds.data && <EmptyState title="That kind isn't on this cluster">Choose another kind.</EmptyState>
             ) : open ? (
-              <ObjectDetail context={context} kind={kind} row={open} onBack={() => set({ name: null, ns: null })} />
+              <ObjectDetail
+                key={`${context}/${kind.resource}/${open.namespace ?? ""}/${open.name}`}
+                context={context}
+                kind={kind}
+                row={open}
+                onBack={() => set({ name: null, ns: null })}
+              />
             ) : (
               <ObjectTable context={context} kind={kind} namespace={namespace} onOpen={(r) => set({ name: r.name, ns: r.namespace })} />
             )}

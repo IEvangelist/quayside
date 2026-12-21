@@ -130,11 +130,19 @@ function useForward(app: AppModel) {
       setStarting(null);
     }
   };
+  const [stopping, setStopping] = useState<string | null>(null);
   const stop = async (id: string) => {
-    await kubeApi.forwardStop(id);
-    refresh();
+    setStopping(id);
+    try {
+      await kubeApi.forwardStop(id);
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't stop the port-forward", description: (e as { message: string }).message }, "failure");
+    } finally {
+      setStopping(null);
+      refresh();
+    }
   };
-  return { forward, stop, starting };
+  return { forward, stop, starting, stopping };
 }
 
 /** The TCP ports a workload's containers declare, which a pod can be forwarded on. */
@@ -274,7 +282,7 @@ function WorkloadsPanel({
 
 function ServicesPanel({ app, allowed }: { app: AppModel; allowed: Permission }) {
   const kube = app.kube!;
-  const { forward: start, stop, starting } = useForward(app);
+  const { forward: start, stop, starting, stopping } = useForward(app);
   const forwardWhy = allowed("forward");
   const forward = (service: string, port: number) => start(`service/${service}`, port);
   if (kube.services.length === 0 && kube.forwards.length === 0) {
@@ -298,7 +306,7 @@ function ServicesPanel({ app, allowed }: { app: AppModel; allowed: Permission })
                     Open
                   </Button>
                 )}
-                <Button size="sm" icon={Unplug} onPress={() => void stop(f.id)}>
+                <Button size="sm" icon={Unplug} isPending={stopping === f.id} isDisabled={stopping !== null} onPress={() => void stop(f.id)}>
                   Stop
                 </Button>
               </li>
@@ -378,6 +386,12 @@ function ClaimsPanel({ app }: { app: AppModel }) {
 
 /** A Kubernetes app: the same graph, roles and logs as a Compose app, plus pods, Services, claims and events. */
 export function KubeAppPage() {
+  const { namespace = "", name = "" } = useParams();
+  return <KubeApp key={`${namespace}/${name}`} />;
+}
+
+/** Keyed by the route so an open shell or log never stays attached to the previous app. */
+function KubeApp() {
   const { namespace: rawNs = "", name: raw = "" } = useParams();
   const namespace = decodeURIComponent(rawNs);
   const name = decodeURIComponent(raw);

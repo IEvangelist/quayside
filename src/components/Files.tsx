@@ -379,6 +379,9 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
+  const layout = useColumnLayout("files", FILE_COLUMNS, entries);
+  const columns = layout.columns;
+
   if (!running && where.kind === "container") {
     return (
       <EmptyState
@@ -399,8 +402,6 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const current = crumbs.at(-1)?.path ?? "/";
   const folderCount = entries.filter((e) => e.isDir).length;
   const viewingFile = selected !== null && (openEntry !== undefined || files.isPending);
-  const layout = useColumnLayout("files", FILE_COLUMNS, entries);
-  const columns = layout.columns;
   return (
     <div className="files explorer" ref={frameRef} tabIndex={-1} data-view={viewingFile ? "file" : "folder"}>
       <div className="files-toolbar">

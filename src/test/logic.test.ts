@@ -646,3 +646,23 @@ describe("engineList", () => {
     expect(engineList(["docker", "podman", "apple"])).toBe("Docker Engine, Podman or Apple's containers");
   });
 });
+describe("imageKey", () => {
+  it("tells apart the rows the engine lists for each tag of one image", async () => {
+    const { imageKey } = await import("../pages/Images");
+    const base = { id: "sha256:abc", sizeBytes: null, createdAt: null, containers: null };
+    const keys = [
+      imageKey({ ...base, repository: "app", tag: "1.0" }),
+      imageKey({ ...base, repository: "app", tag: "latest" }),
+      imageKey({ ...base, repository: null, tag: null }),
+    ];
+    expect(new Set(keys).size).toBe(3);
+  });
+});
+describe("textHash", () => {
+  it("differs for texts that only differ in the middle", async () => {
+    const { textHash } = await import("../components/FilePreview");
+    const edge = "x".repeat(100);
+    expect(textHash(`${edge}a${edge}`)).not.toBe(textHash(`${edge}b${edge}`));
+    expect(textHash(`${edge}a${edge}`)).toBe(textHash(`${edge}a${edge}`));
+  });
+});
