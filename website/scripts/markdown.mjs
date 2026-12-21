@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { createHighlighter } from "shiki";
 import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
+import { htmlText } from "./html-text.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const generated = join(site, "src", "generated");
@@ -23,30 +24,15 @@ export function docExists(slug) {
   return generatedDocs.includes(slug) || existsSync(join(site, "content", "docs", `${slug}.md`));
 }
 
-export function slugify(text) {
-  return text
+export function slugify(html) {
+  return htmlText(html)
     .toLowerCase()
-    .replace(/<[^>]+>/g, "")
-    .replace(/&[a-z]+;/g, "")
     .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .trim()
     .replace(/\s+/g, "-");
 }
 
-const plain = (html) =>
-  html
-    .replace(/<svg[\s\S]*?<\/svg>/g, " ")
-    .replace(/<figure[\s\S]*?<\/figure>/g, " ")
-    .replace(/<a class="anchor"[^>]*>#<\/a>/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&#39;|&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&[a-z#0-9]+;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const plain = (html) => htmlText(html, { separateTags: true }).replace(/\s+/g, " ");
 
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -124,7 +110,7 @@ export function markdown({ base }) {
         heading({ tokens, depth }) {
           const html = this.parser.parseInline(tokens);
           const id = slugify(html);
-          if (depth === 2 || depth === 3) headings.push({ depth, id, text: html.replace(/<[^>]+>/g, "") });
+          if (depth === 2 || depth === 3) headings.push({ depth, id, text: htmlText(html) });
           return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
         },
         code({ text, lang }) {
@@ -170,7 +156,7 @@ export function markdown({ base }) {
       const h = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(part);
       const body = plain(h ? part.slice(h[0].length) : part);
       if (!h && !body) continue;
-      sections.push({ id: h ? h[1] : "", heading: h ? plain(h[2]).replace(/^#/, "").trim() : "", text: body });
+      sections.push({ id: h ? h[1] : "", heading: h ? plain(h[2]) : "", text: body });
     }
     return { meta, headings, html, text, sections, shots: shotIds };
   }

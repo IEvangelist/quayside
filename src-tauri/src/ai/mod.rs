@@ -748,7 +748,9 @@ async fn image_context(state: &AppState, backend: &crate::engine::Backend, engin
             Some(v) => format!("{scanner} {v}"),
             None => scanner,
         });
-        ctx.scanned = chrono::DateTime::from_timestamp_millis(report.scanned_ms as i64).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string());
+        ctx.scanned = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(report.scanned_ms) * 1_000_000)
+            .ok()
+            .and_then(|t| t.format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute] UTC")).ok());
     }
     if let Ok(raw) = backend.inspect(ObjectType::Image, image).await {
         let raw = if let serde_json::Value::Array(a) = &raw { a.first().cloned().unwrap_or(raw) } else { raw };

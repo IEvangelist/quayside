@@ -235,10 +235,13 @@ describe("builds", () => {
   });
 
   it("recognizes Dockerfile variants", () => {
-    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" }).lang;
-    expect(f("Dockerfile.dev")).toBe("docker");
-    expect(f("api.dockerfile")).toBe("docker");
-    expect(f("Containerfile")).toBe("docker");
+    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" });
+    expect(f("Dockerfile.dev").lang).toBe("docker");
+    expect(f("api.dockerfile").lang).toBe("docker");
+    expect(f("Containerfile").lang).toBe("docker");
+    expect(f("container.dockerfile").label).toBe("Dockerfile");
+    expect(f("Containerfile.prod").label).toBe("Containerfile");
+    expect(f("api.dockerfile.txt").lang).not.toBe("docker");
   });
 });
 

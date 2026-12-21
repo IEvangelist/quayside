@@ -3,9 +3,11 @@
 // build.mjs; the page-actions menu on each doc links to and copies these files.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { htmlText } from "./html-text.mjs";
 import { docExists } from "./markdown.mjs";
 
-const strip = (html) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").trim();
+const markdownText = (text) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const tableCell = (text) => markdownText(text).replace(/[\\|]/g, "\\$&");
 
 function frontmatter(raw) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
@@ -31,7 +33,7 @@ function portable(body, { site, shots, compat }) {
         if (!row) return "";
         const names = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman" };
         const cells = Object.entries(row.engines).map(([k, v]) => `${names[k]}: ${v.label}${v.note ? ` (${v.note})` : ""}`);
-        return `> Engine support for ${strip(row.workflow)}: ${cells.join("; ")}.`;
+        return `> Engine support for ${markdownText(row.workflowText)}: ${cells.join("; ")}.`;
       }
       return line.replace(/\[([^\]]+)\]\(\/docs\/([\w-]+)[^)]*\)/g, (m, text, slug) => (docExists(slug) ? m : text)).replace(/\]\(\/(?!\/)/g, `](${site}`).replace(/<kbd>([^<]*)<\/kbd>/g, "$1");
     })
@@ -43,8 +45,8 @@ function portable(body, { site, shots, compat }) {
 function compatibilityMd(compat) {
   const names = ["WSL Containers", "Docker Engine", "Podman"];
   const cell = (v) => `${v.label}${v.note ? ` (${v.note})` : ""}`;
-  const rows = compat.rows.map((r) => `| ${strip(r.workflow)} | ${cell(r.engines.wslc)} | ${cell(r.engines.docker)} | ${cell(r.engines.podman)} | ${strip(r.evidence).replace(/\|/g, "\\|")} |`);
-  return [strip(compat.intro).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|", ...rows].join("\n");
+  const rows = compat.rows.map((r) => `| ${tableCell(r.workflowText)} | ${tableCell(cell(r.engines.wslc))} | ${tableCell(cell(r.engines.docker))} | ${tableCell(cell(r.engines.podman))} | ${tableCell(r.evidenceText)} |`);
+  return [markdownText(htmlText(compat.intro)).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|", ...rows].join("\n");
 }
 
 function shortcutsMd(shortcutList, groups) {

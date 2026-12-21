@@ -4,6 +4,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- A file named `container.dockerfile` is labeled Dockerfile in the file browser.
+
 ## [0.3.1] - 2026-12-20
 
 Quayside 0.3.1 signs you in to cloud registries with the CLI you already use, and adds a page that shows what works on each engine.

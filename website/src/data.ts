@@ -17,6 +17,8 @@ export interface CompatRow {
   key: string;
   engines: Record<EngineKind, Support>;
   evidence: string;
+  workflowText: string;
+  evidenceText: string;
 }
 
 export interface Asset {

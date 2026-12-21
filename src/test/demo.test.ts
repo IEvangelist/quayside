@@ -7,7 +7,7 @@ describe("demo build", () => {
   // The docs screenshots run the real UI over these fixtures; a command without one would quietly answer null.
   it("has a fixture for every backend command the UI calls", () => {
     const text = Object.values(sources);
-    const viaCall = text.flatMap((t) => [...t.matchAll(/\bcall<[^>]*(?:<[^>]*>[^>]*)*>\(\s*"([^"]+)"/g)].map((m) => m[1]));
+    const viaCall = text.flatMap((t) => [...t.matchAll(/\bcall<(?:[^<>]|<[^<>]*>)*>\(\s*"([^"]+)"/g)].map((m) => m[1]));
     const direct = text.flatMap((t) => [...t.matchAll(/\binvoke(?:<[^>]*>)?\(\s*"([^"]+)"/g)].map((m) => m[1]));
     const commands = [...new Set([...viaCall, ...direct])];
 
