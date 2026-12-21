@@ -1,3 +1,5 @@
+import { readJson, writeJson } from "./storage";
+
 /** Fired to open the sign-in dialog from places outside the UI provider, such as a failed pull. */
 export const SIGN_IN_EVENT = "quayside:sign-in";
 
@@ -21,4 +23,15 @@ export const EXPLORE_TABS: Record<string, string> = { "docker.io": "hub", "quay.
 
 export function exploreHref(server: string) {
   return `/explore?registry=${encodeURIComponent(EXPLORE_TABS[server] ?? server)}`;
+}
+
+/** Registries added to Explore with its + button, as hosts. */
+export const EXPLORE_REGISTRIES_KEY = "quayside.explore.registries.v1";
+
+export function savedExploreRegistries(): string[] {
+  return readJson<string[]>(EXPLORE_REGISTRIES_KEY, [], (v) => Array.isArray(v) && v.every((s) => typeof s === "string"));
+}
+
+export function saveExploreRegistries(hosts: string[]) {
+  writeJson(EXPLORE_REGISTRIES_KEY, hosts);
 }

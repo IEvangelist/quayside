@@ -6,6 +6,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
 - The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows.
+- Explore shows your registry sign-ins. The right end of the tab bar says whether you're signed in to the selected registry, with **Sign In…**, **Sign In Again** and **Sign Out**. The **+** after the tabs adds a private registry, such as Azure, AWS, Google or your own, as a tab that stays; it lists the registry's repositories or opens one by name. Every registry you're signed in to gets a tab too.
+- Private tags, manifests and files in Explore read with your sign-in, including tokens from the Azure, AWS and Google Cloud CLIs. Signing in starts with a choice of provider, and Registries now sits second in Settings with **Browse** to open each one in Explore.
 
 ### Fixed
 

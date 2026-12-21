@@ -17,8 +17,7 @@ import { useActiveKind } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
-import { EXPLORE_TABS, exploreHref, isAuthError, registryOf as hostOf, requestSignIn } from "../lib/registry";
-import { readJson, writeJson } from "../lib/storage";
+import { EXPLORE_TABS, exploreHref, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
@@ -84,8 +83,6 @@ const withoutHost = (name: string) => {
   return display(host === "docker.io" ? name : name.slice(host.length + 1));
 };
 
-/** Registries added with the + button, remembered between runs. */
-const SAVED_KEY = "quayside.explore.registries.v1";
 const BUILT_IN_HOSTS = new Set(REGISTRIES.map((r) => r.host));
 
 /**
@@ -93,14 +90,14 @@ const BUILT_IN_HOSTS = new Set(REGISTRIES.map((r) => r.host));
  * from a link. Signed-in ones stay until you sign out.
  */
 function useCustomRegistries(current: string) {
-  const [saved, setSaved] = useState<string[]>(() => readJson<string[]>(SAVED_KEY, [], (v) => Array.isArray(v) && v.every((s) => typeof s === "string")));
+  const [saved, setSaved] = useState<string[]>(savedExploreRegistries);
   const signedIn = useRegistries();
   const signedInHosts = (signedIn.data ?? []).map((r) => r.server);
   const linked = /[.:]/.test(current) ? [current] : [];
   const tabs = [...new Set([...saved, ...signedInHosts, ...linked])].filter((h) => !BUILT_IN_HOSTS.has(h));
   const update = (next: string[]) => {
     setSaved(next);
-    writeJson(SAVED_KEY, next);
+    saveExploreRegistries(next);
   };
   return {
     tabs,
