@@ -203,7 +203,7 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "get_registry_manifest",
         title: "Get Registry Manifest",
-        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and their sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it. Every document is checked against its digest. Works for public images and registries the user signed in to.",
+        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and their sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it. Every document is checked against its digest. Works for public images and registries the user signed in to. Reading from a registry other than Docker Hub, mcr.microsoft.com, ghcr.io, quay.io or one the engine's images already come from asks the user first.",
         effect: Effect::Read,
         open_world: true,
     },
@@ -693,6 +693,16 @@ fn visible(text: &str) -> String {
     text.chars().map(|c| if spoofs(c) { format!("\\u{{{:04X}}}", c as u32) } else { c.to_string() }).collect()
 }
 
+/// Registries anyone may read from without asking: Docker Hub, Microsoft's, GitHub's and Quay.
+const PUBLIC_REGISTRIES: [&str; 4] = ["docker.io", "mcr.microsoft.com", "ghcr.io", "quay.io"];
+
+/// Whether reading from `registry` needs the user's approval: an agent could be steered into
+/// sending data out through a registry or repository name, so only well-known public registries
+/// and ones the engine's images already come from answer at once.
+fn registry_needs_approval(registry: &str, local: &[String]) -> bool {
+    !PUBLIC_REGISTRIES.iter().any(|r| r.eq_ignore_ascii_case(registry)) && !local.iter().any(|r| r.eq_ignore_ascii_case(registry))
+}
+
 /// An image reference: the characters a registry allows, nothing a shell or the engine would read differently.
 pub fn image_reference(value: &str) -> Result<String, String> {
     let v = cli::operand(value, "image reference").map_err(|e| e.to_string())?;
@@ -967,6 +977,23 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             let a: RegistryArgs = parse(args)?;
             let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
             let platform = a.platform.as_deref().map(|p| operand(p, "platform")).transpose()?;
+            let registry = crate::layers::remote::parse_reference(&reference)?.registry;
+            if !PUBLIC_REGISTRIES.contains(&registry.as_str()) {
+                let backend = ctx.host.backend()?;
+                let local: Vec<String> = backend
+                    .images()
+                    .await?
+                    .iter()
+                    .filter_map(|i| i.repository.as_deref())
+                    .filter_map(|r| crate::layers::remote::parse_reference(r).ok())
+                    .map(|r| r.registry)
+                    .collect();
+                if registry_needs_approval(&registry, &local) {
+                    let title = format!("Read {reference} from {registry}?");
+                    let detail = format!("{registry} isn't a registry any image on {} comes from. The agent will contact it to read {reference}'s manifest.", backend.kind.display_name());
+                    ask_with(ctx, spec, backend.kind, &confirm::registry_scope(&registry), title, detail, None, consent).await?;
+                }
+            }
             Ok(render(crate::layers::oci::summary(&reference, platform.as_deref()).await?))
         }
         "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
@@ -2767,6 +2794,23 @@ mod tests {
         assert!(image_reference("nginx:").is_err());
         assert!(image_reference("a//b").is_err());
         assert!(image_reference("$(whoami)").is_err());
+    }
+
+    #[test]
+    fn unfamiliar_registries_ask_before_they_are_read() {
+        let local = vec!["registry.contoso.com".to_string(), "localhost".to_string()];
+        for public in ["docker.io", "mcr.microsoft.com", "ghcr.io", "quay.io", "GHCR.IO"] {
+            assert!(!registry_needs_approval(public, &[]), "{public}");
+        }
+        assert!(!registry_needs_approval("registry.contoso.com", &local), "a registry the engine's images come from");
+        assert!(!registry_needs_approval("localhost", &local));
+        assert!(registry_needs_approval("evil.example", &local));
+        assert!(registry_needs_approval("registry.contoso.com.evil.example", &local));
+        assert!(registry_needs_approval("registry.contoso.com", &[]), "nothing local comes from it");
+        let registry = |r: &str| crate::layers::remote::parse_reference(r).unwrap().registry;
+        assert_eq!(registry("nginx:1.27"), "docker.io");
+        assert_eq!(registry("evil.example/secret-abc:1"), "evil.example");
+        assert_ne!(confirm::registry_scope("evil.example"), confirm::registry_scope("other.example"), "allowing one registry covers no other");
     }
 
     #[test]

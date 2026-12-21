@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(env, "PRIVATE_KEY=[redacted]\n[redacted]\n[redacted]\nPORT=[redacted]\nSINGLE=[redacted]\n[redacted]\nESC=[redacted]\n[redacted]\nTOKEN:[redacted]\n[redacted]\n");
         assert_eq!(n, 5);
         for secret in ["MIIabc", "END KEY", "s3cr3t", "loose"] {
-            assert!(!env.contains(secret), "{secret} leaked: {env}");
+            assert!(!env.contains(secret), "a value leaked past the mask");
         }
     }
 

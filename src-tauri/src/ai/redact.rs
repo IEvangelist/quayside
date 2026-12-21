@@ -10,6 +10,8 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
+use crate::mcp::redact::{CommandSecrets, Word, secret_name};
+
 /// What a hidden value is replaced with. Suggest a Fix maps it back when applying an edit.
 pub const MASK: &str = "[redacted]";
 
@@ -103,8 +105,39 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
                 Some(format!("{}{}{}", &c[1], &c[2], masked_like(&c[3])))
             },
         ),
+        // Keys that end like a secret's name: `SMTP_PASS: x`, `DB_PWD=x`, `SIGNING_KEY = x`.
+        rule(
+            r#"(?i)(["']?\b[A-Za-z0-9_.\-]*(?:pass|pwd|passwd|password|secret|token|key)["']?)([ \t]*[=:][ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|\[redacted\]|[^\s,;&"'}\]]+)"#,
+            |c| (secret_name(&c[1]) && !harmless(&c[3])).then(|| format!("{}{}{}", &c[1], &c[2], masked_like(&c[3]))),
+        ),
     ]
 });
+
+/// Command-line secrets that depend on the words around them (`redis-cli -a x`, `mysql -px`,
+/// `--requirepass x`, `ENV DB_PASS x`), read one line at a time the way the MCP server reads them.
+fn mask_command_words(text: &str) -> (String, usize) {
+    let mut count = 0;
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|raw| {
+            let (line, cr) = raw.strip_suffix('\r').map_or((raw, ""), |l| (l, "\r"));
+            let mut scan = CommandSecrets::default();
+            let mut out: Vec<String> = Vec::new();
+            for word in line.split(' ') {
+                match scan.word(word, MASK) {
+                    Word::Keep => out.push(word.to_string()),
+                    Word::Mask(masked) => {
+                        count += 1;
+                        out.push(masked);
+                    }
+                    Word::Drop => {}
+                }
+            }
+            format!("{}{cr}", out.join(" "))
+        })
+        .collect();
+    (lines.join("\n"), count)
+}
 
 /// The home folder, so paths read `~\src\shop` rather than naming the user.
 static HOME: LazyLock<Option<String>> = LazyLock::new(|| std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok().filter(|h| h.len() > 3));
@@ -129,6 +162,11 @@ pub fn redact_with_home(text: &str, home: Option<&str>) -> Redacted {
             None => c[0].to_string(),
         });
         out = replaced.into_owned();
+    }
+    if out.contains(' ') {
+        let (masked, words) = mask_command_words(&out);
+        out = masked;
+        count += words;
     }
     if let Some(home) = home {
         out = replace_home(&out, home);
@@ -348,6 +386,26 @@ mod tests {
             r("docker run -e PORT=8080 --env=API_URL=http://api -e DEBUG=${DEBUG} nginx"),
             "docker run -e PORT=[redacted] --env=API_URL=[redacted] -e DEBUG=${DEBUG} nginx"
         );
+    }
+
+    #[test]
+    fn password_flags_and_secret_suffixes() {
+        assert_eq!(r("redis-server --requirepass s3cret --port 6379"), "redis-server --requirepass [redacted] --port 6379");
+        assert_eq!(r("redis-cli -a s3cret ping"), "redis-cli -a [redacted] ping");
+        assert_eq!(r("mysqladmin ping -pS3cret"), "mysqladmin ping -p[redacted]");
+        assert_eq!(r("mysql -u root -pSecret shop"), "mysql -u root -p[redacted] shop");
+        assert_eq!(r("SMTP_PASS: hunter2"), "SMTP_PASS: [redacted]");
+        assert_eq!(r("MAIL_PASS=hunter2 DB_PWD=x SIGNING_KEY = 'abc'"), "MAIL_PASS=[redacted] DB_PWD=[redacted] SIGNING_KEY = '[redacted]'");
+        assert_eq!(r("ENV DB_PASS hunter2\r\nENV PORT 80"), "ENV DB_PASS [redacted]\r\nENV PORT 80");
+        assert_eq!(r("app --password=hunter2 --auth-token t0k"), "app --password=[redacted] --auth-token [redacted]");
+        assert_eq!(r(r#"redis-server --requirepass "two words" --port 1"#), r#"redis-server --requirepass "[redacted]" --port 1"#);
+        assert_eq!(r(r#"    test: ["CMD", "redis-cli", "-a", "s3cret", "ping"]"#), r#"    test: ["CMD", "redis-cli", "-a", "[redacted]", "ping"]"#);
+        // Ordinary text stays.
+        assert_eq!(r("docker run -p 8080:80 -p8443:443 --keep-alive nginx"), "docker run -p 8080:80 -p8443:443 --keep-alive nginx");
+        assert_eq!(r("ls -a /data; gcc -pthread x.c"), "ls -a /data; gcc -pthread x.c");
+        assert_eq!(r("cache key: users:42, bypass: true, passed: 3"), "cache key: users:42, bypass: true, passed: 3");
+        assert_eq!(r("DB_PASS: ${DB_PASS}"), "DB_PASS: ${DB_PASS}");
+        assert_eq!(redact_with_home("redis-cli -a s3cret\nmysql -pX1", None).count, 2);
     }
 
     #[test]
