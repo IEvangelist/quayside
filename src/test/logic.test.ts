@@ -646,6 +646,20 @@ describe("engineList", () => {
     expect(engineList(["docker", "podman", "apple"])).toBe("Docker Engine, Podman or Apple's containers");
   });
 });
+describe("enginesElsewhere", () => {
+  const found = (kind: EngineInfo["kind"]) => ({ kind }) as EngineInfo;
+  it("lists the engines this computer can't run, with why", async () => {
+    const { enginesElsewhere } = await import("../lib/engine");
+    expect(enginesElsewhere([found("wslc"), found("docker"), found("podman")])).toEqual([
+      { kind: "apple", displayName: "Apple Containers", reason: "Needs a Mac with Apple silicon." },
+    ]);
+    expect(enginesElsewhere([found("docker"), found("podman")]).map((e) => e.kind)).toEqual(["wslc", "apple"]);
+  });
+  it("lists nothing until the backend has found engines", async () => {
+    const { enginesElsewhere } = await import("../lib/engine");
+    expect(enginesElsewhere([])).toEqual([]);
+  });
+});
 describe("imageKey", () => {
   it("tells apart the rows the engine lists for each tag of one image", async () => {
     const { imageKey } = await import("../pages/Images");

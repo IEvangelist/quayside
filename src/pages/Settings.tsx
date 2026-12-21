@@ -4,11 +4,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SIGN_IN_CLIS, SignInAgainButton, SignOutButton, useRegistries } from "../components/Registries";
-import { engineLamp, Lamp } from "../components/status";
+import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
 import { osName, platform, trayArea } from "../lib/platform";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
 import type { FontRole } from "../lib/fonts";
 import { accents, defaultPreferences, usePreferences, type Accent, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
@@ -518,6 +518,13 @@ export function SettingsPage() {
               <EngineAction info={info} isCurrent={active?.kind === info.kind} />
             </span>
           ),
+        })),
+        ...enginesElsewhere(engines).map<SettingRow>((e) => ({
+          id: `engine-${e.kind}`,
+          label: e.displayName,
+          hint: e.reason,
+          keywords: "engine wsl apple container mac windows unavailable",
+          render: () => <Lamp spec={elsewhereLamp} />,
         })),
         {
           id: "engine-move",

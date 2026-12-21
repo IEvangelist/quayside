@@ -1,9 +1,9 @@
 import { RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
-import { engineLamp, Lamp } from "../components/status";
+import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { EngineGlyph } from "../components/art";
 import { platform } from "../lib/platform";
 import { engineNames, type EngineKind } from "../lib/api";
@@ -76,6 +76,22 @@ export function WelcomePage() {
                   </div>
                 </section>
               ))}
+          {phase === "ready" &&
+            enginesElsewhere(engines).map((e) => (
+              <section key={e.kind} className="engine-card" data-elsewhere="" aria-disabled="true" aria-labelledby={`engine-${e.kind}`}>
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--s3)" }}>
+                  <EngineGlyph kind={e.kind} size={32} />
+                  <h2 id={`engine-${e.kind}`} style={{ marginRight: "auto" }}>
+                    {e.displayName}
+                  </h2>
+                  <Lamp spec={elsewhereLamp} />
+                </div>
+                <p className="engine-card-body">{about[e.kind]}</p>
+                <p className="subtle" style={{ fontSize: "var(--text-sm)" }}>
+                  {e.reason}
+                </p>
+              </section>
+            ))}
         </div>
 
         {phase === "ready" && (

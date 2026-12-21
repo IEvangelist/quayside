@@ -5,6 +5,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ## [Unreleased]
 
 - The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
+- The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows.
 
 ### Fixed
 
