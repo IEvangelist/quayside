@@ -520,6 +520,7 @@ pub fn spec_from_inspect(container: &Value, image: &Value) -> RunSpec {
         hostname: None,
         health,
         tmpfs,
+        ..Default::default()
     }
 }
 

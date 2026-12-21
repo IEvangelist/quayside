@@ -167,7 +167,7 @@ pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding>
     ports(project, facts, &mut out);
     health_gates(project, facts, &mut out);
     platforms(project, facts, &mut out);
-    references(project, &mut out);
+    options(project, facts, &mut out);
     externals(project, facts, &mut out);
     network(project, facts, &mut out);
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
@@ -246,6 +246,14 @@ fn parse_issues(project: &Project, issues: &[Issue], out: &mut Vec<Finding>) {
                     "Named volumes have to be listed under the top-level volumes: section. A source that starts with ./ or / is a folder on this PC instead.".into(),
                     "Define it, or write the source as a path if you meant a folder.".into(),
                     Some(format!("volumes:\n  {key}: {{}}")),
+                )
+            }
+            Issue::UndefinedReference { service, kind, name } => {
+                let read = if *kind == "secret" { "/run/secrets/" } else { "/" };
+                finding("undefined-reference", &format!("{service}:{kind}:{name}"), Severity::Problem, &[service], format!("{service} uses the {kind} {name}, which isn't defined")).explain(
+                    format!("docker compose and Quayside refuse a file like this: {service} reads {read}{name}, and nothing says where its contents come from."),
+                    format!("Define it under the top-level {kind}s: section."),
+                    Some(format!("{kind}s:\n  {name}:\n    file: ./{name}.txt")),
                 )
             }
             Issue::UnknownDependency { service, dependency } => {
@@ -452,26 +460,65 @@ fn platforms(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
             && let Some(want) = wanted.split('/').nth(1).map(oci_arch)
             && want != arch
         {
-            out.push(finding("platform-setting", &s.name, Severity::Warning, &[&s.name], format!("{} asks for {wanted}", s.name)).explain(
-                format!("Quayside doesn't pass platform: to {engine}, which runs {arch} containers, so {} gets the {arch} image if there is one, or fails to run.", s.name),
-                format!("Remove platform: to use the {arch} image, or switch to an engine that emulates {want}."),
-                None,
-            ));
+            let (severity, detail, fix) = if facts.engine == EngineKind::Wslc {
+                (
+                    Severity::Problem,
+                    format!("{engine} runs {arch} containers only, so it can't start {}.", s.name),
+                    format!("Remove platform: to use the {arch} image, or switch to Docker Engine or Podman with {want} emulation set up."),
+                )
+            } else {
+                (
+                    Severity::Warning,
+                    format!("{engine} runs {arch} containers. {} starts only if the engine emulates {want} (QEMU through binfmt_misc).", s.name),
+                    format!("Remove platform: to use the {arch} image, or set up {want} emulation for {engine}."),
+                )
+            };
+            out.push(finding("platform-setting", &s.name, severity, &[&s.name], format!("{} asks for {wanted}", s.name)).explain(detail, fix, None));
         }
     }
 }
 
-fn references(project: &Project, out: &mut Vec<Finding>) {
+/// Settings an engine can't apply, and replica counts that can't work as written.
+fn options(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     for s in &project.services {
-        for (what, used, defined, read) in [("secret", &s.extras.secrets, &project.secrets, "/run/secrets/"), ("config", &s.extras.configs, &project.configs, "/")] {
-            for name in used.iter().filter(|n| !defined.contains(n)) {
-                out.push(finding("undefined-reference", &format!("{}:{what}:{name}", s.name), Severity::Warning, &[&s.name], format!("{} uses the {what} {name}, which isn't defined", s.name)).explain(
-                    format!(
-                        "docker compose refuses a file like this. Quayside doesn't apply {what}s yet, so here {} starts without it, and anything reading {read}{name} won't find it.",
-                        s.name
-                    ),
-                    format!("Define it under the top-level {what}s: section."),
-                    Some(format!("{what}s:\n  {name}:\n    file: ./{name}.txt")),
+        let o = &s.options;
+        if facts.engine == EngineKind::Wslc {
+            let unsupported: Vec<&str> = [
+                ("privileged", o.privileged),
+                ("init", o.init),
+                ("read_only", o.read_only),
+                ("security_opt", !o.security_opt.is_empty()),
+                ("sysctls", !o.sysctls.is_empty()),
+                ("devices", !o.devices.is_empty()),
+                ("a privileged hook", o.post_start.iter().chain(&o.pre_stop).any(|h| h.privileged)),
+            ]
+            .into_iter()
+            .filter_map(|(key, set)| set.then_some(key))
+            .collect();
+            if !unsupported.is_empty() {
+                let list = who(&unsupported);
+                out.push(finding("engine-option", &s.name, Severity::Problem, &[&s.name], format!("WSL Containers can't apply {}'s {list}", s.name)).explain(
+                    format!("WSL Containers has no way to set {list} on a container, so Quayside won't start {} rather than run it without them.", s.name),
+                    "Remove them if the service works without them, or switch to Docker Engine or Podman, which apply all of them.".into(),
+                    None,
+                ));
+            }
+        }
+        let replicas = o.replicas.unwrap_or(1);
+        if replicas > 1 {
+            let fixed = s.ports.iter().find(|p| p.host.is_some());
+            if s.container_name.is_some() || fixed.is_some() {
+                let why = match fixed {
+                    Some(p) => format!("host port {} can belong to only one of them", p.host.unwrap_or_default()),
+                    None => "container_name gives every replica the same name".into(),
+                };
+                out.push(finding("replicas", &s.name, Severity::Problem, &[&s.name], format!("{} can't run {replicas} replicas", s.name)).explain(
+                    format!("It asks for {replicas} containers, but {why}."),
+                    match fixed {
+                        Some(p) => format!("Publish only the container port ({}) so each replica gets its own host port, or run one replica.", p.container),
+                        None => "Remove container_name, or run one replica.".into(),
+                    },
+                    None,
                 ));
             }
         }
@@ -760,8 +807,21 @@ mod tests {
             &[],
             &facts,
         );
-        assert_eq!(kinds(&f), ["undefined-reference", "undefined-reference", "image-platform", "platform-setting"]);
-        assert!(f[2].detail.contains("exec format error"));
+        assert_eq!(kinds(&f), ["undefined-reference", "undefined-reference", "platform-setting", "image-platform"]);
+        assert!(f[3].detail.contains("exec format error"));
+        assert_eq!(f[2].severity, Severity::Problem, "WSL Containers can't run another architecture at all");
+    }
+
+    #[test]
+    fn options_wsl_containers_cant_apply_and_replicas_that_cant_work() {
+        let yaml = "services:\n  a:\n    image: x\n    privileged: true\n    sysctls: { net.core.somaxconn: 1024 }\n  b:\n    image: x\n    scale: 2\n    ports: [\"8080:80\"]\n  c:\n    image: x\n    deploy: { replicas: 3 }\n    ports: [\"80\"]\n";
+        let f = run_checks(yaml, &[], &facts());
+        assert_eq!(kinds(&f), ["engine-option", "replicas"]);
+        assert!(f[0].title.contains("privileged and sysctls"), "{}", f[0].title);
+        assert!(f[1].fix.contains("container port (80)"), "{}", f[1].fix);
+        let mut docker = facts();
+        docker.engine = EngineKind::Docker;
+        assert_eq!(kinds(&run_checks(yaml, &[], &docker)), ["replicas"], "Docker Engine applies them all");
     }
 
     #[test]

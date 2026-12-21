@@ -14,7 +14,7 @@ use oneyaml::{Mapping, Value as Yaml};
 use serde::Serialize;
 
 use super::{
-    EnvVar,
+    EnvVar, compose_merge,
     error::{EngineError, EngineResult},
     files, split_command,
 };
@@ -46,6 +46,11 @@ pub struct Project {
     pub configs: Vec<String>,
     /// Services left out because they belong to a profile.
     pub skipped: Vec<String>,
+    /// Every profile a service names, and the ones turned on (`COMPOSE_PROFILES` or the app's choice).
+    pub profiles: Vec<String>,
+    pub active_profiles: Vec<String>,
+    /// The compose file, then the override and `COMPOSE_FILE` files merged onto it, in order.
+    pub files: Vec<String>,
     pub warnings: Vec<String>,
     /// The file as written, for showing it.
     pub source: String,
@@ -75,6 +80,108 @@ pub struct Service {
     pub memory: Option<String>,
     #[serde(flatten)]
     pub extras: ServiceExtras,
+    #[serde(flatten)]
+    pub options: ServiceOptions,
+}
+
+/// The rest of what a service can set. Each field joins the config hash only when it's set, so
+/// containers created before Quayside applied it aren't recreated.
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceOptions {
+    /// `extra_hosts`, `host-gateway` included.
+    pub extra_hosts: Vec<(String, String)>,
+    pub dns: Vec<String>,
+    pub dns_search: Vec<String>,
+    pub dns_opt: Vec<String>,
+    pub cap_add: Vec<String>,
+    pub cap_drop: Vec<String>,
+    pub init: bool,
+    pub privileged: bool,
+    pub read_only: bool,
+    pub security_opt: Vec<String>,
+    pub sysctls: Vec<(String, String)>,
+    pub devices: Vec<String>,
+    /// `(name, soft, hard)`.
+    pub ulimits: Vec<(String, i64, i64)>,
+    pub stop_signal: Option<String>,
+    /// Seconds, from `stop_grace_period`.
+    pub stop_timeout: Option<u64>,
+    pub shm_size: Option<String>,
+    pub domainname: Option<String>,
+    /// `gpus: all`, or a GPU device reservation under `deploy`.
+    pub gpus: bool,
+    /// Mounted read-only at `/run/secrets/<name>` (or their target).
+    pub secrets: Vec<FileMount>,
+    /// Mounted read-only at `/<name>` (or their target).
+    pub configs: Vec<FileMount>,
+    // Not part of the container: never hashed.
+    /// `always`, `never`, `missing`, `build` or `daily`/`weekly`.
+    pub pull_policy: Option<String>,
+    /// `deploy.replicas` or `scale`.
+    pub replicas: Option<u32>,
+    pub post_start: Vec<Hook>,
+    pub pre_stop: Vec<Hook>,
+    /// Dependencies with `required: false`: a missing one isn't an error.
+    pub optional_deps: Vec<String>,
+    /// Dependencies with `restart: true`: recreating them recreates this service.
+    pub restart_with: Vec<String>,
+}
+
+impl Hash for ServiceOptions {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        fn some<T: Hash, H: Hasher>(state: &mut H, name: &str, value: &T, set: bool) {
+            if set {
+                name.hash(state);
+                value.hash(state);
+            }
+        }
+        let o = self;
+        some(state, "extra_hosts", &o.extra_hosts, !o.extra_hosts.is_empty());
+        some(state, "dns", &o.dns, !o.dns.is_empty());
+        some(state, "dns_search", &o.dns_search, !o.dns_search.is_empty());
+        some(state, "dns_opt", &o.dns_opt, !o.dns_opt.is_empty());
+        some(state, "cap_add", &o.cap_add, !o.cap_add.is_empty());
+        some(state, "cap_drop", &o.cap_drop, !o.cap_drop.is_empty());
+        some(state, "init", &o.init, o.init);
+        some(state, "privileged", &o.privileged, o.privileged);
+        some(state, "read_only", &o.read_only, o.read_only);
+        some(state, "security_opt", &o.security_opt, !o.security_opt.is_empty());
+        some(state, "sysctls", &o.sysctls, !o.sysctls.is_empty());
+        some(state, "devices", &o.devices, !o.devices.is_empty());
+        some(state, "ulimits", &o.ulimits, !o.ulimits.is_empty());
+        some(state, "stop_signal", &o.stop_signal, o.stop_signal.is_some());
+        some(state, "stop_timeout", &o.stop_timeout, o.stop_timeout.is_some());
+        some(state, "shm_size", &o.shm_size, o.shm_size.is_some());
+        some(state, "domainname", &o.domainname, o.domainname.is_some());
+        some(state, "gpus", &o.gpus, o.gpus);
+        some(state, "secrets", &o.secrets, !o.secrets.is_empty());
+        some(state, "configs", &o.configs, !o.configs.is_empty());
+    }
+}
+
+/// A secret or config, as a file mounted into the container.
+#[derive(Serialize, Clone, Debug, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMount {
+    pub name: String,
+    /// A file on this PC (`file:`).
+    pub file: Option<String>,
+    /// The text itself (`environment:` or, for configs, `content:`); Quayside writes it to a file.
+    #[serde(skip)]
+    pub content: Option<String>,
+    pub target: String,
+}
+
+/// A `post_start` or `pre_stop` command, run in the container with `exec`.
+#[derive(Serialize, Clone, Debug, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct Hook {
+    pub command: Vec<String>,
+    pub user: Option<String>,
+    pub working_dir: Option<String>,
+    pub privileged: bool,
+    pub environment: Vec<(String, String)>,
 }
 
 /// Settings read for roles and preflight. Only `network_mode` shapes the container, and it joins
@@ -84,9 +191,9 @@ pub struct Service {
 pub struct ServiceExtras {
     /// `service:<name>`, `container:<name>`, `host`, `none` or `bridge`.
     pub network_mode: Option<String>,
-    /// `platform:` as written, like `linux/arm64`. Quayside doesn't pass it to the engine.
+    /// `platform:` as written, like `linux/arm64`, passed to the engine when it runs the service.
     pub platform: Option<String>,
-    /// Names under the service's `secrets:` and `configs:` (Quayside doesn't apply either yet).
+    /// Names under the service's `secrets:` and `configs:` (the files are in `ServiceOptions`).
     pub secrets: Vec<String>,
     pub configs: Vec<String>,
     /// `env_file:` entries, resolved against the project folder.
@@ -177,6 +284,9 @@ impl Hash for ServiceExtras {
         if let Some(mode) = &self.network_mode {
             mode.hash(state);
         }
+        if let Some(platform) = &self.platform {
+            ("platform", platform).hash(state);
+        }
     }
 }
 
@@ -199,6 +309,8 @@ pub enum Issue {
     UndefinedNetwork { service: String, key: String },
     UndefinedVolume { service: String, key: String },
     UnknownDependency { service: String, dependency: String },
+    /// A service's secret or config (`kind`) that isn't defined at the top level.
+    UndefinedReference { service: String, kind: &'static str, name: String },
     /// Anything else that stops the app from starting, said plainly, with what to change.
     Invalid { service: Option<String>, message: String, fix: String },
 }
@@ -219,6 +331,7 @@ impl Issue {
             Issue::UndefinedNetwork { service, key } => format!("The {service} service uses the {key} network, which isn't defined under networks:."),
             Issue::UndefinedVolume { service, key } => format!("The {service} service mounts the {key} volume, which isn't defined under volumes:."),
             Issue::UnknownDependency { service, dependency } => format!("{service} depends on {dependency}, which isn't a service in this file."),
+            Issue::UndefinedReference { service, kind, name } => format!("{service} uses the {kind} {name}, which isn't defined under {kind}s:."),
             Issue::Invalid { message, fix, .. } => format!("{message} {fix}"),
         }))
     }
@@ -348,7 +461,70 @@ const SUPPORTED: &[&str] = &[
     "tty",
     "network_mode",
     "develop",
+    "extends",
+    "secrets",
+    "configs",
+    "extra_hosts",
+    "dns",
+    "dns_search",
+    "dns_opt",
+    "cap_add",
+    "cap_drop",
+    "init",
+    "privileged",
+    "read_only",
+    "security_opt",
+    "sysctls",
+    "devices",
+    "ulimits",
+    "stop_signal",
+    "stop_grace_period",
+    "shm_size",
+    "domainname",
+    "gpus",
+    "pull_policy",
+    "platform",
+    "post_start",
+    "pre_stop",
+    "scale",
+    "mem_limit",
+    "cpus",
+    "tmpfs",
 ];
+
+/// Profiles chosen for each app (by compose file) in Quayside, on top of `COMPOSE_PROFILES`, and the
+/// file they're saved in.
+type ProfileChoices = Option<(PathBuf, BTreeMap<String, Vec<String>>)>;
+static PROFILES: std::sync::Mutex<ProfileChoices> = std::sync::Mutex::new(None);
+
+fn profiles_lock() -> std::sync::MutexGuard<'static, ProfileChoices> {
+    PROFILES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Loads the profiles chosen in earlier sessions from `compose-profiles.json` in `config_dir`.
+pub fn init_profiles(config_dir: &Path) {
+    let path = config_dir.join("compose-profiles.json");
+    let saved = crate::persist::load_json::<BTreeMap<String, Vec<String>>>(&path).unwrap_or_default();
+    *profiles_lock() = Some((path, saved));
+}
+
+/// The profiles chosen in Quayside for this compose file.
+pub fn chosen_profiles(file: &Path) -> Vec<String> {
+    profiles_lock().as_ref().and_then(|(_, map)| map.get(&file.to_string_lossy().to_string()).cloned()).unwrap_or_default()
+}
+
+/// Chooses the profiles to turn on for this compose file, and saves the choice.
+pub fn choose_profiles(file: &Path, profiles: Vec<String>) -> std::io::Result<()> {
+    let mut guard = profiles_lock();
+    let Some((path, map)) = guard.as_mut() else { return Ok(()) };
+    let key = file.to_string_lossy().to_string();
+    if profiles.is_empty() {
+        map.remove(&key);
+    } else {
+        map.insert(key, profiles);
+    }
+    crate::persist::write_json(path, map)
+}
 
 fn invalid(message: impl Into<String>) -> EngineError {
     EngineError::InvalidInput(message.into())
@@ -583,6 +759,11 @@ fn pairs(v: Option<&Yaml>, from_shell: &HashMap<String, String>) -> Vec<(String,
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// A path from a compose file, absolute against `dir`.
+pub(crate) fn resolve(dir: &Path, raw: &str) -> PathBuf {
+    PathBuf::from(resolve_path(dir, raw))
 }
 
 fn resolve_path(dir: &Path, raw: &str) -> String {
@@ -837,7 +1018,259 @@ fn develop_watch(v: Option<&Yaml>, dir: &Path, service: &str, has_build: bool) -
     (rules, problems)
 }
 
-fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<Service> {
+/// Where a top-level secret or config comes from.
+#[derive(Clone, Debug, PartialEq)]
+enum Source {
+    File(String),
+    Text(String),
+    External,
+    /// `environment:` names a variable that isn't set.
+    Unset(String),
+}
+
+/// Top-level `secrets:` and `configs:`.
+#[derive(Default)]
+struct Sources {
+    secrets: BTreeMap<String, Source>,
+    configs: BTreeMap<String, Source>,
+}
+
+fn sources(v: Option<&Yaml>, dir: &Path, vars: &HashMap<String, String>, configs: bool) -> BTreeMap<String, Source> {
+    let mut out = BTreeMap::new();
+    let Some(Yaml::Mapping(map)) = v else { return out };
+    for (k, def) in map {
+        let Some(name) = scalar(k) else { continue };
+        let source = match def {
+            Yaml::Mapping(m) if get(m, "external").is_some_and(|e| e.as_bool().unwrap_or(true)) => Source::External,
+            Yaml::Mapping(m) => match (text(m, "file"), text(m, "environment"), get(m, "content").and_then(scalar)) {
+                (Some(file), _, _) => Source::File(resolve_path(dir, &file)),
+                (None, Some(var), _) => vars.get(&var).map(|v| Source::Text(v.clone())).unwrap_or(Source::Unset(var)),
+                (None, None, Some(content)) if configs => Source::Text(content),
+                _ => Source::Unset(String::new()),
+            },
+            _ => Source::Unset(String::new()),
+        };
+        out.insert(name, source);
+    }
+    out
+}
+
+/// A service's `secrets:` or `configs:` as files to mount.
+fn file_mounts(v: Option<&Yaml>, defs: &BTreeMap<String, Source>, secrets: bool, service: &str, issues: &mut Issues) -> EngineResult<Vec<FileMount>> {
+    let kind = if secrets { "secret" } else { "config" };
+    let section = if secrets { "secrets" } else { "configs" };
+    let refs: Vec<(String, Option<String>)> = match v {
+        Some(Yaml::Sequence(items)) => items
+            .iter()
+            .filter_map(|i| match i {
+                Yaml::Mapping(m) => text(m, "source").map(|s| (s, text(m, "target"))),
+                other => scalar(other).map(|s| (s, None)),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for (name, target) in refs {
+        let invalid = |message: String, fix: String| Issue::Invalid { service: Some(service.to_string()), message, fix };
+        let (file, content) = match defs.get(&name) {
+            Some(Source::File(f)) => (Some(f.clone()), None),
+            Some(Source::Text(t)) => (None, Some(t.clone())),
+            Some(Source::External) => {
+                issues.push(invalid(format!("The {kind} {name} is external, which only Docker Swarm provides."), format!("Give it a file: under {section}:.")))?;
+                continue;
+            }
+            Some(Source::Unset(var)) if !var.is_empty() => {
+                issues.push(invalid(format!("The {kind} {name} reads the {var} variable, which isn't set."), format!("Set {var} in .env or your environment.")))?;
+                continue;
+            }
+            Some(Source::Unset(_)) => {
+                issues.push(invalid(format!("The {kind} {name} has no file:{}.", if secrets { " or environment:" } else { ", environment: or content:" }), "Say where its value comes from.".into()))?;
+                continue;
+            }
+            None => {
+                issues.push(Issue::UndefinedReference { service: service.to_string(), kind, name })?;
+                continue;
+            }
+        };
+        let target = match target {
+            Some(t) if t.starts_with('/') => t,
+            Some(t) if secrets => format!("/run/secrets/{t}"),
+            Some(t) => format!("/{t}"),
+            None if secrets => format!("/run/secrets/{name}"),
+            None => format!("/{name}"),
+        };
+        out.push(FileMount { name, file, content, target });
+    }
+    Ok(out)
+}
+
+/// A Compose duration (`1m30s`, `10s`, `500ms`) in whole seconds, rounded up.
+pub fn duration_secs(raw: &str) -> Option<u64> {
+    let mut total_ms: u64 = 0;
+    let mut number = String::new();
+    let mut chars = raw.trim().chars().peekable();
+    if raw.trim().chars().all(|c| c.is_ascii_digit()) {
+        return raw.trim().parse().ok();
+    }
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() || c == '.' {
+            number.push(c);
+            continue;
+        }
+        let mut unit = c.to_string();
+        while chars.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+            unit.push(chars.next()?);
+        }
+        let n: f64 = number.parse().ok()?;
+        number.clear();
+        let ms = match unit.as_str() {
+            "h" => n * 3_600_000.0,
+            "m" => n * 60_000.0,
+            "s" => n * 1000.0,
+            "ms" => n,
+            "us" | "µs" => n / 1000.0,
+            _ => return None,
+        };
+        total_ms += ms.ceil() as u64;
+    }
+    if !number.is_empty() {
+        return None;
+    }
+    Some(total_ms.div_ceil(1000))
+}
+
+fn hooks(v: Option<&Yaml>) -> EngineResult<Vec<Hook>> {
+    let Some(Yaml::Sequence(items)) = v else { return Ok(Vec::new()) };
+    let mut out = Vec::new();
+    for item in items {
+        let Yaml::Mapping(m) = item else { continue };
+        let Some(command) = command(get(m, "command"))?.filter(|c| !c.is_empty()) else { continue };
+        out.push(Hook {
+            command,
+            user: text(m, "user"),
+            working_dir: text(m, "working_dir"),
+            privileged: get(m, "privileged").and_then(Yaml::as_bool).unwrap_or(false),
+            environment: pairs(get(m, "environment"), &HashMap::new()),
+        });
+    }
+    Ok(out)
+}
+
+/// Everything in `ServiceOptions`, from a service's keys.
+fn parse_options(name: &str, map: &Mapping, sources: &Sources, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<ServiceOptions> {
+    let list = |key: &str| get(map, key).map(strings).unwrap_or_default();
+    let flag = |key: &str| get(map, key).and_then(Yaml::as_bool).unwrap_or(false);
+    let extra_hosts = match get(map, "extra_hosts") {
+        Some(Yaml::Mapping(m)) => m.iter().filter_map(|(k, v)| Some((scalar(k)?, strings(v).into_iter().next()?))).collect(),
+        Some(other) => strings(other)
+            .into_iter()
+            .filter_map(|e| e.split_once('=').or_else(|| e.split_once(':')).map(|(h, ip)| (h.trim().to_string(), ip.trim().trim_matches(['[', ']']).to_string())))
+            .collect(),
+        None => Vec::new(),
+    };
+    let ulimits = match get(map, "ulimits") {
+        Some(Yaml::Mapping(m)) => m
+            .iter()
+            .filter_map(|(k, v)| {
+                let name = scalar(k)?;
+                match v {
+                    Yaml::Mapping(l) => Some((name, text(l, "soft")?.parse().ok()?, text(l, "hard")?.parse().ok()?)),
+                    other => {
+                        let n: i64 = scalar(other)?.parse().ok()?;
+                        Some((name, n, n))
+                    }
+                }
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let stop_timeout = match text(map, "stop_grace_period") {
+        Some(raw) => match duration_secs(&raw) {
+            Some(secs) => Some(secs),
+            None => {
+                warnings.push(format!("{name}: stop_grace_period “{raw}” isn't a duration like 30s or 1m30s, so it's ignored."));
+                None
+            }
+        },
+        None => None,
+    };
+    let mut replicas = text(map, "scale").and_then(|s| s.parse().ok());
+    let mut gpus = get(map, "gpus").is_some_and(|g| !strings(g).is_empty() || matches!(g, Yaml::Sequence(_)));
+    if let Some(Yaml::Mapping(deploy)) = get(map, "deploy") {
+        if let Some(n) = text(deploy, "replicas").and_then(|r| r.parse().ok()) {
+            replicas = Some(n);
+        }
+        if let Some(Yaml::Mapping(resources)) = get(deploy, "resources")
+            && let Some(Yaml::Mapping(reservations)) = get(resources, "reservations")
+            && let Some(Yaml::Sequence(devices)) = get(reservations, "devices")
+        {
+            gpus |= devices.iter().any(|d| matches!(d, Yaml::Mapping(m) if get(m, "capabilities").map(strings).unwrap_or_default().iter().any(|c| c == "gpu")));
+        }
+    }
+    let pull_policy = text(map, "pull_policy");
+    if let Some(p) = &pull_policy
+        && !matches!(p.as_str(), "always" | "never" | "missing" | "if_not_present" | "build" | "daily" | "weekly")
+        && !p.starts_with("every_")
+    {
+        warnings.push(format!("{name}: pull_policy “{p}” isn't one Compose knows, so missing images are pulled."));
+    }
+    let (mut optional_deps, mut restart_with) = (Vec::new(), Vec::new());
+    if let Some(Yaml::Mapping(deps)) = get(map, "depends_on") {
+        for (k, v) in deps {
+            let (Some(dep), Yaml::Mapping(m)) = (scalar(k), v) else { continue };
+            if get(m, "required").and_then(Yaml::as_bool) == Some(false) {
+                optional_deps.push(dep.clone());
+            }
+            if get(m, "restart").and_then(Yaml::as_bool) == Some(true) {
+                restart_with.push(dep);
+            }
+        }
+    }
+    let sysctls = pairs(get(map, "sysctls"), &HashMap::new());
+    Ok(ServiceOptions {
+        extra_hosts,
+        dns: list("dns"),
+        dns_search: list("dns_search"),
+        dns_opt: list("dns_opt"),
+        cap_add: list("cap_add"),
+        cap_drop: list("cap_drop"),
+        init: flag("init"),
+        privileged: flag("privileged"),
+        read_only: flag("read_only"),
+        security_opt: list("security_opt"),
+        sysctls,
+        devices: match get(map, "devices") {
+            Some(Yaml::Sequence(items)) => items
+                .iter()
+                .filter_map(|d| match d {
+                    Yaml::Mapping(m) => text(m, "source").map(|s| match (text(m, "target"), text(m, "permissions")) {
+                        (Some(t), Some(p)) => format!("{s}:{t}:{p}"),
+                        (Some(t), None) => format!("{s}:{t}"),
+                        _ => s,
+                    }),
+                    other => scalar(other),
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        ulimits,
+        stop_signal: text(map, "stop_signal"),
+        stop_timeout,
+        shm_size: text(map, "shm_size"),
+        domainname: text(map, "domainname"),
+        gpus,
+        secrets: file_mounts(get(map, "secrets"), &sources.secrets, true, name, issues)?,
+        configs: file_mounts(get(map, "configs"), &sources.configs, false, name, issues)?,
+        pull_policy,
+        replicas,
+        post_start: hooks(get(map, "post_start"))?,
+        pre_stop: hooks(get(map, "pre_stop"))?,
+        optional_deps,
+        restart_with,
+    })
+}
+
+fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, String>, sources: &Sources, warnings: &mut Vec<String>, issues: &mut Issues) -> EngineResult<Service> {
     for (key, _) in map {
         if let Some(key) = key.as_str() && !SUPPORTED.contains(&key) {
             warnings.push(format!("{name}: Quayside doesn't apply “{key}” yet, so it's ignored."));
@@ -893,12 +1326,15 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
             memory = text(limits, "memory");
         }
         for (key, _) in deploy {
-            if key.as_str().is_some_and(|k| k != "resources") {
-                warnings.push(format!("{name}: only deploy.resources.limits applies outside Swarm; the rest of deploy is ignored."));
+            if key.as_str().is_some_and(|k| !matches!(k, "resources" | "replicas")) {
+                warnings.push(format!("{name}: only deploy.replicas and deploy.resources apply outside Swarm; the rest of deploy is ignored."));
                 break;
             }
         }
     }
+    // The keys Compose had before deploy.resources.
+    cpus = cpus.or_else(|| text(map, "cpus"));
+    memory = memory.or_else(|| text(map, "mem_limit"));
 
     let restart = text(map, "restart").map(|r| r.split(':').next().unwrap_or("no").to_string());
     if let Some(r) = &restart && !matches!(r.as_str(), "no" | "always" | "on-failure" | "unless-stopped") {
@@ -927,7 +1363,13 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
         }
     };
 
-    let mounts = mounts(get(map, "volumes"), dir, name, warnings);
+    let mut mounts = mounts(get(map, "volumes"), dir, name, warnings);
+    if let Some(tmpfs) = get(map, "tmpfs") {
+        for target in strings(tmpfs) {
+            mounts.push(Mount { kind: MountKind::Tmpfs, source: None, target, read_only: false });
+        }
+    }
+    let options = parse_options(name, map, sources, warnings, issues)?;
     let (mut watch, mut watch_issues) = develop_watch(get(map, "develop"), dir, name, build.is_some());
     // As Compose does: a folder that's already bind-mounted shows changes in the container by itself.
     watch.retain(|rule| {
@@ -968,6 +1410,7 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
             watch,
             watch_issues,
         },
+        options,
     })
 }
 
@@ -1022,16 +1465,89 @@ pub fn parse_lenient(source: &str, file: &Path, dir: &Path, vars: &HashMap<Strin
     parse_with(source, file, dir, vars, true)
 }
 
+/// Reads one compose file of a project into YAML, interpolated with `vars`.
+fn read_part(path: &Path, vars: &HashMap<String, String>, issues: &mut Issues) -> EngineResult<Mapping> {
+    let text = std::fs::read_to_string(path).map_err(|e| invalid(format!("Quayside couldn't read {}: {e}", path.display())))?;
+    let mut value: Yaml = oneyaml::from_str_with(&text, &oneyaml::Compat::serde_yaml()).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", path.display())))?;
+    interpolate_root(&mut value, &mut Interp { vars, service: None, issues })?;
+    match value {
+        Yaml::Mapping(m) => Ok(m),
+        Yaml::Null => Ok(Mapping::new()),
+        _ => Err(invalid(format!("{} doesn't start with a mapping.", path.display()))),
+    }
+}
+
+/// The files merged onto `file`: those after it in `COMPOSE_FILE` when `.env` lists it first,
+/// otherwise the standard override file beside it.
+fn extra_files(file: &Path, dir: &Path, vars: &HashMap<String, String>) -> Vec<PathBuf> {
+    if let Some(list) = vars.get("COMPOSE_FILE").filter(|l| !l.trim().is_empty()) {
+        let separator = vars.get("COMPOSE_PATH_SEPARATOR").and_then(|s| s.chars().next()).unwrap_or(if cfg!(windows) { ';' } else { ':' });
+        let files: Vec<PathBuf> = list.split(separator).map(str::trim).filter(|f| !f.is_empty()).map(|f| resolve(dir, f)).collect();
+        if files.first().is_some_and(|first| first == file) {
+            return files[1..].to_vec();
+        }
+    }
+    compose_merge::override_for(file).into_iter().collect()
+}
+
 fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, String>, lenient: bool) -> EngineResult<(Project, Vec<Issue>)> {
     let mut issues = Issues { lenient, list: Vec::new() };
     let mut root: Yaml = oneyaml::from_str_with(source, &oneyaml::Compat::serde_yaml()).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", file.file_name().unwrap_or_default().to_string_lossy())))?;
     interpolate_root(&mut root, &mut Interp { vars, service: None, issues: &mut issues })?;
-    let Yaml::Mapping(root) = root else { return Err(invalid("A compose file starts with a services: section.")) };
-    let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
+    let Yaml::Mapping(mut root) = root else { return Err(invalid("A compose file starts with a services: section.")) };
     let mut warnings = Vec::new();
+
+    let mut files = vec![file.to_string_lossy().into_owned()];
+    for extra in extra_files(file, dir, vars) {
+        let part = read_part(&extra, vars, &mut issues)?;
+        root = compose_merge::merge_files(root, part);
+        files.push(extra.to_string_lossy().into_owned());
+    }
+    for include in compose_merge::includes(&root, dir) {
+        let mut inc_vars = variables(&include.project_dir);
+        for env in &include.env_files {
+            if let Ok(text) = std::fs::read_to_string(env) {
+                inc_vars.extend(parse_env_file(&text));
+            }
+        }
+        let mut merged = Mapping::new();
+        for part in &include.files {
+            let mut doc = read_part(part, &inc_vars, &mut issues)?;
+            compose_merge::absolutize(&mut doc, &include.project_dir);
+            merged = compose_merge::merge_files(merged, doc);
+        }
+        for conflict in compose_merge::merge_include(&mut root, merged, include.files.first().map(PathBuf::as_path).unwrap_or(dir)) {
+            issues.push(Issue::Invalid { service: None, message: conflict, fix: "Rename one of the services, or remove one definition.".into() })?;
+        }
+    }
+    root.remove(&Yaml::String("include".into()));
+    if let Some(Yaml::Mapping(services)) = root.get_mut(&Yaml::String("services".into())) {
+        let mut load_other = |path: &Path| -> Result<Mapping, String> {
+            let other_dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+            let mut scratch = Issues { lenient: true, list: Vec::new() };
+            let mut doc = read_part(path, &variables(&other_dir), &mut scratch).map_err(|e| e.to_string())?;
+            compose_merge::absolutize(&mut doc, &other_dir);
+            match doc.remove(&Yaml::String("services".into())) {
+                Some(Yaml::Mapping(services)) => Ok(services),
+                _ => Err(format!("{} has no services.", path.display())),
+            }
+        };
+        if let Err(message) = compose_merge::apply_extends(services, &mut load_other) {
+            issues.push(Issue::Invalid { service: None, message, fix: "Point extends: at a service that exists, without a loop.".into() })?;
+        }
+    }
+
+    let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
     for (key, _) in &root {
-        if let Some(key) = key.as_str() && !matches!(key, "name" | "services" | "networks" | "volumes" | "version") && !key.starts_with("x-") {
+        if let Some(key) = key.as_str() && !matches!(key, "name" | "services" | "networks" | "volumes" | "version" | "secrets" | "configs") && !key.starts_with("x-") {
             warnings.push(format!("Quayside doesn't apply the top-level “{key}” section yet."));
+        }
+    }
+    let sources = Sources { secrets: sources(get(&root, "secrets"), dir, vars, false), configs: sources(get(&root, "configs"), dir, vars, true) };
+    let mut active_profiles: Vec<String> = vars.get("COMPOSE_PROFILES").map(|p| p.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
+    for chosen in chosen_profiles(file) {
+        if !active_profiles.contains(&chosen) {
+            active_profiles.push(chosen);
         }
     }
 
@@ -1040,17 +1556,26 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
     };
     let mut services = Vec::new();
     let mut skipped = Vec::new();
+    let mut profiles: Vec<String> = Vec::new();
     for (key, value) in services_map {
         let Some(service_name) = scalar(key) else { continue };
         let Yaml::Mapping(map) = value else { return Err(invalid(format!("The {service_name} service is empty."))) };
-        if get(map, "profiles").is_some_and(|p| !strings(p).is_empty()) {
+        let own = get(map, "profiles").map(strings).unwrap_or_default();
+        for p in &own {
+            if !profiles.contains(p) {
+                profiles.push(p.clone());
+            }
+        }
+        if !own.is_empty() && !own.iter().any(|p| active_profiles.contains(p) || active_profiles.iter().any(|a| a == "*")) {
             skipped.push(service_name);
             continue;
         }
-        services.push(parse_service(&service_name, map, dir, vars, &mut warnings, &mut issues)?);
+        services.push(parse_service(&service_name, map, dir, vars, &sources, &mut warnings, &mut issues)?);
     }
+    profiles.sort();
+    active_profiles.retain(|p| p == "*" || profiles.contains(p));
     if services.is_empty() {
-        return Err(invalid("Every service in this file belongs to a profile, so there's nothing to start."));
+        return Err(invalid("Every service in this file belongs to a profile that isn't turned on, so there's nothing to start."));
     }
 
     let mut networks: Vec<NetworkDef> = definitions(get(&root, "networks"))
@@ -1101,7 +1626,9 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
         let mut unknown = Vec::new();
         for dep in &service.depends_on {
             if !known.contains(&dep.service) {
-                issues.push(Issue::UnknownDependency { service: service.name.clone(), dependency: dep.service.clone() })?;
+                if !service.options.optional_deps.contains(&dep.service) {
+                    issues.push(Issue::UnknownDependency { service: service.name.clone(), dependency: dep.service.clone() })?;
+                }
                 unknown.push(dep.service.clone());
             }
         }
@@ -1134,6 +1661,9 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
         secrets: definitions(get(&root, "secrets")).into_keys().collect(),
         configs: definitions(get(&root, "configs")).into_keys().collect(),
         skipped,
+        profiles,
+        active_profiles,
+        files,
         warnings,
         source: source.to_string(),
     };
@@ -1205,6 +1735,11 @@ impl Project {
         service.container_name.clone().unwrap_or_else(|| format!("{}-{}-1", self.name, service.name))
     }
 
+    /// The container for replica `n` (from 1) of a service.
+    pub fn replica_name(&self, service: &Service, n: u32) -> String {
+        if n == 1 { self.container_name(service) } else { format!("{}-{}-{n}", self.name, service.name) }
+    }
+
     /// The image a service runs: its own, or the one Compose names for a build.
     pub fn image(&self, service: &Service) -> String {
         service.image.clone().unwrap_or_else(|| format!("{}-{}", self.name, service.name))
@@ -1241,7 +1776,7 @@ impl Project {
             (LABEL_PROJECT, self.name.clone()),
             (LABEL_SERVICE, service.name.clone()),
             (LABEL_WORKING_DIR, self.dir.clone()),
-            (LABEL_CONFIG_FILES, self.file.clone()),
+            (LABEL_CONFIG_FILES, if self.files.is_empty() { self.file.clone() } else { self.files.join(",") }),
             (LABEL_CONFIG_HASH, self.config_hash(service)),
             (LABEL_NUMBER, "1".into()),
             (LABEL_ONEOFF, "False".into()),
@@ -1334,8 +1869,121 @@ volumes:
         assert!(parse_str("services:\n  a:\n    image: x\n    depends_on: [b]\n  b:\n    image: y\n    depends_on: [a]\n", &[]).unwrap_err().to_string().contains("loop"));
         assert!(parse_str("services:\n  a:\n    environment: {}\n", &[]).unwrap_err().to_string().contains("needs an image"));
         assert!(parse_str("services:\n  a:\n    image: x\n    volumes: [missing:/data]\n", &[]).unwrap_err().to_string().contains("isn't defined"));
-        let p = parse_str("services:\n  a:\n    image: x\n    privileged: true\nsecrets: {}\n", &[]).unwrap();
+        let p = parse_str("services:\n  a:\n    image: x\n    logging:\n      driver: syslog\nmodels: {}\n", &[]).unwrap();
         assert_eq!(p.warnings.len(), 2);
+    }
+
+    #[test]
+    fn options_secrets_and_configs_are_read() {
+        let p = parse_str(
+            r#"
+services:
+  api:
+    image: api
+    extra_hosts: ["host.docker.internal:host-gateway", "db.local=10.0.0.2"]
+    dns: 1.1.1.1
+    cap_add: [NET_ADMIN]
+    init: true
+    read_only: true
+    sysctls: { net.core.somaxconn: 1024 }
+    ulimits:
+      nofile: { soft: 1024, hard: 2048 }
+      nproc: 512
+    stop_signal: SIGINT
+    stop_grace_period: 1m30s
+    shm_size: 256m
+    pull_policy: always
+    deploy:
+      replicas: 2
+      resources:
+        reservations:
+          devices: [{ capabilities: [gpu] }]
+    secrets: [db_password, { source: api_key, target: key.txt }]
+    configs: [{ source: app_config, target: /etc/app.json }, motd]
+    post_start: [{ command: ["sh", "-c", "echo up"], user: root }]
+    depends_on:
+      cache: { condition: service_started, required: false }
+secrets:
+  db_password: { file: ./secrets/db.txt }
+  api_key: { environment: API_KEY }
+configs:
+  app_config: { content: '{"debug": true}' }
+  motd: { file: ./motd }
+"#,
+            &[("API_KEY", "s3cr3t")],
+        )
+        .unwrap();
+        let o = &p.services[0].options;
+        assert_eq!(o.extra_hosts, [("host.docker.internal".to_string(), "host-gateway".to_string()), ("db.local".to_string(), "10.0.0.2".to_string())]);
+        assert_eq!((o.dns.clone(), o.cap_add.clone(), o.init, o.read_only), (vec!["1.1.1.1".to_string()], vec!["NET_ADMIN".to_string()], true, true));
+        assert_eq!(o.sysctls, [("net.core.somaxconn".to_string(), "1024".to_string())]);
+        assert_eq!(o.ulimits, [("nofile".to_string(), 1024, 2048), ("nproc".to_string(), 512, 512)]);
+        assert_eq!((o.stop_signal.as_deref(), o.stop_timeout, o.shm_size.as_deref()), (Some("SIGINT"), Some(90), Some("256m")));
+        assert_eq!((o.pull_policy.as_deref(), o.replicas, o.gpus), (Some("always"), Some(2), true));
+        assert_eq!(o.optional_deps, ["cache"], "cache isn't in the file, but it isn't required, so the strict parse passed");
+        assert_eq!(o.secrets[0].target, "/run/secrets/db_password");
+        assert!(o.secrets[0].file.as_deref().unwrap().ends_with(&crate::engine::native(r"shop\secrets\db.txt")));
+        assert_eq!((o.secrets[1].target.as_str(), o.secrets[1].content.as_deref()), ("/run/secrets/key.txt", Some("s3cr3t")));
+        assert_eq!((o.configs[0].target.as_str(), o.configs[0].content.as_deref()), ("/etc/app.json", Some(r#"{"debug": true}"#)));
+        assert_eq!(o.configs[1].target, "/motd");
+        assert_eq!(o.post_start[0].command, ["sh", "-c", "echo up"]);
+        assert!(p.warnings.is_empty(), "{:?}", p.warnings);
+
+        let missing = parse_str("services:\n  a:\n    image: x\n    secrets: [nope]\n", &[]).unwrap_err().to_string();
+        assert!(missing.contains("isn't defined under secrets"), "{missing}");
+        let unset = parse_str("services:\n  a:\n    image: x\n    secrets: [k]\nsecrets:\n  k: { environment: NOT_SET }\n", &[]).unwrap_err().to_string();
+        assert!(unset.contains("NOT_SET"), "{unset}");
+    }
+
+    #[test]
+    fn new_options_only_change_the_hash_when_set() {
+        let plain = parse_str("services:\n  web:\n    image: nginx\n", &[]).unwrap();
+        let with_policy = parse_str("services:\n  web:\n    image: nginx\n    pull_policy: always\n    post_start: [{ command: [\"true\"] }]\n", &[]).unwrap();
+        assert_eq!(plain.config_hash(&plain.services[0]), with_policy.config_hash(&with_policy.services[0]), "neither changes the container");
+        let hosts = parse_str("services:\n  web:\n    image: nginx\n    extra_hosts: [\"a:1.2.3.4\"]\n", &[]).unwrap();
+        assert_ne!(plain.config_hash(&plain.services[0]), hosts.config_hash(&hosts.services[0]));
+    }
+
+    #[test]
+    fn profiles_follow_compose_profiles() {
+        let file = "services:\n  web:\n    image: web\n  debug:\n    image: busybox\n    profiles: [debug]\n  tools:\n    image: tools\n    profiles: [tools, debug]\n";
+        let off = parse_str(file, &[]).unwrap();
+        assert_eq!((off.skipped.clone(), off.profiles.clone(), off.active_profiles.clone()), (vec!["debug".to_string(), "tools".to_string()], vec!["debug".to_string(), "tools".to_string()], vec![]));
+        let on = parse_str(file, &[("COMPOSE_PROFILES", "debug")]).unwrap();
+        assert_eq!(on.services.len(), 3);
+        assert_eq!(on.active_profiles, ["debug"]);
+        assert_eq!(parse_str(file, &[("COMPOSE_PROFILES", "*")]).unwrap().services.len(), 3);
+    }
+
+    #[test]
+    fn durations_read_like_compose() {
+        assert_eq!(duration_secs("10s"), Some(10));
+        assert_eq!(duration_secs("1m30s"), Some(90));
+        assert_eq!(duration_secs("1500ms"), Some(2));
+        assert_eq!(duration_secs("2h"), Some(7200));
+        assert_eq!(duration_secs("15"), Some(15));
+        assert_eq!(duration_secs("soon"), None);
+    }
+
+    #[test]
+    fn override_and_included_files_join_the_project() {
+        let dir = std::env::temp_dir().join(format!("quayside-compose-merge-{}", std::process::id()));
+        let db = dir.join("db");
+        std::fs::create_dir_all(&db).unwrap();
+        std::fs::write(dir.join("compose.yaml"), "name: shop\ninclude: [./db/compose.yaml]\nservices:\n  web:\n    image: web:1\n    environment: [MODE=prod]\n    depends_on: [db]\n").unwrap();
+        std::fs::write(dir.join("compose.override.yaml"), "services:\n  web:\n    environment:\n      MODE: dev\n    ports: [\"8080:80\"]\n").unwrap();
+        std::fs::write(db.join("compose.yaml"), "services:\n  db:\n    image: postgres:${PG:-17}\n    volumes: [\"./init:/docker-entrypoint-initdb.d\"]\n").unwrap();
+        std::fs::write(db.join(".env"), "PG=16\n").unwrap();
+        let p = load(&dir.join("compose.yaml")).unwrap();
+        let web = p.service("web").unwrap();
+        assert!(web.environment.contains(&("MODE".into(), "dev".into())));
+        assert_eq!(web.ports.len(), 1);
+        let db_service = p.service("db").unwrap();
+        assert_eq!(db_service.image.as_deref(), Some("postgres:16"), "the included project reads its own .env");
+        assert_eq!(db_service.mounts[0].source.as_deref().map(Path::new), Some(db.join("init").as_path()));
+        assert_eq!(p.files.len(), 2);
+        assert!(p.labels(web).iter().any(|l| l.key == LABEL_CONFIG_FILES && l.value.contains(',')));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

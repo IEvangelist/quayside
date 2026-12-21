@@ -421,7 +421,8 @@ impl AppProvider for ComposeProvider<'_> {
         for c in containers {
             let Some(project) = &c.compose_project else { continue };
             let entry = found.entry(project.clone()).or_insert_with(|| Found { file: None, dir: None, containers: Vec::new(), opened_ms: None, from_recent: false });
-            entry.file = entry.file.take().or_else(|| c.compose_file.clone());
+            // Compose lists every file it merged, comma-separated; the first is the project's own.
+            entry.file = entry.file.take().or_else(|| c.compose_file.as_deref().and_then(|f| f.split(',').next()).map(str::to_string));
             entry.dir = entry.dir.take().or_else(|| c.compose_dir.clone());
             entry.containers.push(c);
         }

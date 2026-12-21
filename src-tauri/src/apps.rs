@@ -160,6 +160,7 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         .as_deref()
         .map(|m| parse_bytes(m).ok_or_else(|| EngineError::InvalidInput(format!("{}: “{m}” isn't a memory size.", service.name))))
         .transpose()?;
+    let o = &service.options;
     Ok(RunSpec {
         image: project.image(service),
         name: Some(project.container_name(service)),
@@ -191,7 +192,93 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
             start_period: h.start_period.clone(),
         }),
         tmpfs,
+        extra_hosts: o.extra_hosts.clone(),
+        dns: o.dns.clone(),
+        dns_search: o.dns_search.clone(),
+        dns_options: o.dns_opt.clone(),
+        cap_add: o.cap_add.clone(),
+        cap_drop: o.cap_drop.clone(),
+        init: o.init,
+        privileged: o.privileged,
+        read_only: o.read_only,
+        security_opt: o.security_opt.clone(),
+        sysctls: o.sysctls.clone(),
+        devices: o.devices.clone(),
+        ulimits: o.ulimits.clone(),
+        stop_signal: o.stop_signal.clone(),
+        stop_timeout: o.stop_timeout,
+        shm_size: o.shm_size.clone(),
+        domainname: o.domainname.clone(),
+        gpus: o.gpus,
+        platform: service.extras.platform.clone(),
     })
+}
+
+/// The run spec for one of a service's replicas (`n` counts from 1).
+fn replica_spec(project: &Project, service: &Service, n: u32) -> EngineResult<RunSpec> {
+    let mut spec = run_spec(project, service)?;
+    spec.name = Some(project.replica_name(service, n));
+    if let Some(l) = spec.labels.iter_mut().find(|l| l.key == compose::LABEL_NUMBER) {
+        l.value = n.to_string();
+    }
+    Ok(spec)
+}
+
+/// A service's secrets and configs as one archive, copied into its container before it starts.
+/// (WSL Containers can't bind-mount a single file, so copying works the same on every engine.)
+fn file_archive(project: &Project, service: &Service) -> EngineResult<Option<Vec<u8>>> {
+    let o = &service.options;
+    if o.secrets.is_empty() && o.configs.is_empty() {
+        return Ok(None);
+    }
+    let mut tar = tar::Builder::new(Vec::new());
+    for f in o.secrets.iter().chain(&o.configs) {
+        let bytes = match (&f.file, &f.content) {
+            (_, Some(text)) => text.clone().into_bytes(),
+            (Some(file), None) => {
+                let path = Path::new(&project.dir).join(file);
+                std::fs::read(&path).map_err(|e| EngineError::InvalidInput(format!("{}: can't read {} for {}: {e}", service.name, path.display(), f.name)))?
+            }
+            (None, None) => continue,
+        };
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o444);
+        header.set_mtime(0);
+        header.set_entry_type(tar::EntryType::Regular);
+        tar.append_data(&mut header, f.target.trim_start_matches('/'), bytes.as_slice()).map_err(|e| EngineError::InvalidInput(format!("{}: {}: {e}", service.name, f.target)))?;
+    }
+    tar.into_inner().map(Some).map_err(|e| EngineError::InvalidInput(e.to_string()))
+}
+
+/// Runs a service's `post_start` or `pre_stop` hooks in its container, in order.
+async fn run_hooks(backend: &Backend, container: &str, service: &str, hooks: &[compose::Hook], which: &str, log: Log<'_>) -> EngineResult<()> {
+    for hook in hooks {
+        let mut args: Vec<String> = vec!["exec".into()];
+        if let Some(user) = &hook.user {
+            args.extend(["--user".into(), user.clone()]);
+        }
+        if let Some(dir) = &hook.working_dir {
+            args.extend(["--workdir".into(), dir.clone()]);
+        }
+        if hook.privileged {
+            if backend.kind == EngineKind::Wslc {
+                return Err(EngineError::Unsupported(format!("{service}: WSL Containers can't run a privileged {which} hook.")));
+            }
+            args.push("--privileged".into());
+        }
+        for (k, v) in &hook.environment {
+            args.extend(["--env".into(), format!("{k}={v}")]);
+        }
+        args.push(container.to_string());
+        args.extend(hook.command.iter().cloned());
+        log(format!("{service} | {which}: {}", hook.command.join(" ")));
+        backend.run(args, ACTION_TIMEOUT).await.map_err(|e| match e {
+            EngineError::Command { message, detail } => EngineError::Command { message: format!("{service}'s {which} hook failed: {message}"), detail },
+            other => other,
+        })?;
+    }
+    Ok(())
 }
 
 async fn stream(backend: &Backend, args: Vec<String>, token: &CancellationToken, prefix: &str, log: Log<'_>) -> EngineResult<()> {
@@ -352,21 +439,17 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
     let ordered = compose::order(project)?;
     for service in ordered.iter().filter(|_| only.is_none()) {
         check(token)?;
-        let image = project.image(service);
-        if service.build.is_some() && (force_build || !image_exists(backend, &image).await) {
-            build_service(backend, project, service, token, log).await?;
-        } else if !image_exists(backend, &image).await {
-            pull_service(backend, project, service, token, log).await?;
-        }
+        ensure_image(backend, project, service, force_build, token, log).await?;
     }
 
     let all = backend.containers().await?;
     let existing = project_containers(&all, &project.name);
-    // A container sharing another's network has to follow it when that one is created anew.
+    // A container sharing another's network has to follow it when that one is created anew, and
+    // so does one that depends on it with `restart: true`.
     let mut fresh: HashSet<&str> = HashSet::new();
     for service in &ordered {
         check(token)?;
-        let follows = service.network_service().is_some_and(|main| fresh.contains(main));
+        let follows = service.network_service().is_some_and(|main| fresh.contains(main)) || service.options.restart_with.iter().any(|d| fresh.contains(d.as_str()));
         if let Some(only) = only {
             if !only.contains(&service.name) && !follows {
                 continue;
@@ -376,53 +459,128 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
                 wait_for(backend, project, dep, token, log).await?;
             }
         }
-        let name = project.container_name(service);
+        let replicas = service.options.replicas.unwrap_or(1);
+        if replicas > 1 {
+            if service.container_name.is_some() {
+                return Err(EngineError::InvalidInput(format!("{} sets container_name, so it can't run {replicas} replicas. Remove one or the other.", service.name)));
+            }
+            if let Some(p) = service.ports.iter().find(|p| p.host.is_some()) {
+                return Err(EngineError::InvalidInput(format!(
+                    "{} publishes host port {}, which only one of its {replicas} replicas can have. Publish just the container port ({}) instead.",
+                    service.name,
+                    p.host.unwrap_or_default(),
+                    p.container
+                )));
+            }
+        }
         // The image ID is part of the fingerprint, so a rebuilt or newly pulled image recreates the container.
         let image_id = backend.inspect(ObjectType::Image, &project.image(service)).await.ok().and_then(|i| i.get("Id").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         let hash = format!("{}-{}", project.config_hash(service), image_id.trim_start_matches("sha256:").chars().take(12).collect::<String>());
-        let current = existing.iter().find(|c| c.name == name).copied().or_else(|| all.iter().find(|c| c.name == name));
-        if let Some(c) = current {
-            let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
-            let same = info.as_ref().and_then(|i| label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
-            if same && !follows {
-                if c.state != ContainerState::Running {
-                    backend.container_action(&c.id, crate::engine::ContainerAction::Start).await?;
-                    log(format!("{} | started", service.name));
-                } else {
-                    log(format!("{} | running, unchanged", service.name));
+        let files = file_archive(project, service)?;
+        let keep: Vec<String> = (1..=replicas).map(|n| project.replica_name(service, n)).collect();
+        for (n, name) in (1..=replicas).zip(&keep) {
+            check(token)?;
+            let label = if replicas > 1 { format!("{}-{n}", service.name) } else { service.name.clone() };
+            let current = existing.iter().find(|c| &c.name == name).copied().or_else(|| all.iter().find(|c| &c.name == name));
+            if let Some(c) = current {
+                let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
+                let same = info.as_ref().and_then(|i| self::label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
+                if same && !follows {
+                    if c.state != ContainerState::Running {
+                        backend.container_action(&c.id, crate::engine::ContainerAction::Start).await?;
+                        run_hooks(backend, &c.id, &service.name, &service.options.post_start, "post_start", log).await?;
+                        log(format!("{label} | started"));
+                    } else {
+                        log(format!("{label} | running, unchanged"));
+                    }
+                    continue;
                 }
-                continue;
+                let why = if !same { "settings changed" } else if service.network_service().is_some_and(|m| fresh.contains(m)) { "its network's container was recreated" } else { "a service it restarts with was recreated" };
+                log(format!("{label} | {why}, recreating"));
+                stop_hooks(backend, Some(project), c, log).await;
+                backend.remove(ObjectType::Container, &c.id, true).await?;
             }
-            log(format!("{} | {}, recreating", service.name, if same { "its network's container was recreated" } else { "settings changed" }));
+            fresh.insert(service.name.as_str());
+            let mut spec = replica_spec(project, service, n)?;
+            if let Some(l) = spec.labels.iter_mut().find(|l| l.key == LABEL_CONFIG_HASH) {
+                l.value = hash.clone();
+            }
+            let id = start_container(backend, &spec, files.as_deref()).await.map_err(|e| match e {
+                EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {label} failed: {message}"), detail },
+                other => other,
+            })?;
+            // Further networks are joined after the container exists, each with the service's name.
+            for extra in service.networks.iter().skip(1) {
+                let Some(net) = project.network(&extra.key) else { continue };
+                let flag = if backend.kind == EngineKind::Wslc { "--network-alias" } else { "--alias" };
+                let mut args = vec!["network".into(), "connect".into()];
+                for alias in std::iter::once(&service.name).chain(extra.aliases.iter()) {
+                    args.extend([flag.into(), alias.clone()]);
+                }
+                args.extend([net.name.clone(), id.clone()]);
+                backend.run(args, ACTION_TIMEOUT).await?;
+            }
+            run_hooks(backend, &id, &service.name, &service.options.post_start, "post_start", log).await?;
+            log(format!("{label} | started"));
+        }
+        // Replicas past the count, from a larger `scale` before.
+        for c in existing.iter().filter(|c| c.compose_service.as_deref() == Some(service.name.as_str()) && !keep.contains(&c.name)) {
+            stop_hooks(backend, Some(project), c, log).await;
             backend.remove(ObjectType::Container, &c.id, true).await?;
+            log(format!("{} | removed {}, scaled to {replicas}", service.name, c.name));
         }
-        fresh.insert(service.name.as_str());
-        let mut spec = run_spec(project, service)?;
-        if let Some(l) = spec.labels.iter_mut().find(|l| l.key == LABEL_CONFIG_HASH) {
-            l.value = hash.clone();
-        }
-        let id = backend.run_container(&spec).await.map_err(|e| match e {
-            EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {} failed: {message}", service.name), detail },
-            other => other,
-        })?;
-        // Further networks are joined after the container exists, each with the service's name.
-        for extra in service.networks.iter().skip(1) {
-            let Some(net) = project.network(&extra.key) else { continue };
-            let flag = if backend.kind == EngineKind::Wslc { "--network-alias" } else { "--alias" };
-            let mut args = vec!["network".into(), "connect".into()];
-            for alias in std::iter::once(&service.name).chain(extra.aliases.iter()) {
-                args.extend([flag.into(), alias.clone()]);
-            }
-            args.extend([net.name.clone(), id.clone()]);
-            backend.run(args, ACTION_TIMEOUT).await?;
-        }
-        log(format!("{} | started", service.name));
     }
     let known: HashSet<&str> = project.services.iter().map(|s| s.name.as_str()).collect();
     for orphan in existing.iter().filter(|c| only.is_none() && c.compose_service.as_deref().is_some_and(|s| !known.contains(s))) {
         log(format!("Note | {} isn't in the compose file anymore. Remove the app to clean it up.", orphan.name));
     }
     Ok(ordered.iter().filter(|s| fresh.contains(s.name.as_str())).map(|s| s.name.clone()).collect())
+}
+
+/// Builds or pulls a service's image as its `pull_policy` asks (`missing` when it doesn't say).
+async fn ensure_image(backend: &Backend, project: &Project, service: &Service, force_build: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let image = project.image(service);
+    let policy = service.options.pull_policy.as_deref().unwrap_or("missing");
+    if service.build.is_some() && (force_build || policy == "build" || !image_exists(backend, &image).await) {
+        return build_service(backend, project, service, token, log).await;
+    }
+    match policy {
+        "always" => pull_service(backend, project, service, token, log).await,
+        "never" if !image_exists(backend, &image).await => {
+            Err(EngineError::InvalidInput(format!("{}'s pull_policy is never, and {image} isn't on this engine. Pull or build it first.", service.name)))
+        }
+        _ if !image_exists(backend, &image).await => pull_service(backend, project, service, token, log).await,
+        _ => Ok(()),
+    }
+}
+
+/// Creates and starts a container. With secrets or configs, it's created first so they can be
+/// copied in before it starts.
+async fn start_container(backend: &Backend, spec: &RunSpec, files: Option<&[u8]>) -> EngineResult<String> {
+    let Some(files) = files else { return backend.run_container(spec).await };
+    let id = backend.run(backend.args_spec(spec, false)?, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
+    let started = async {
+        backend.copy_archive(&id, files.to_vec()).await?;
+        backend.container_action(&id, crate::engine::ContainerAction::Start).await
+    }
+    .await;
+    if let Err(e) = started {
+        let _ = backend.remove(ObjectType::Container, &id, true).await;
+        return Err(e);
+    }
+    Ok(id)
+}
+
+/// Runs a running container's `pre_stop` hooks. A failing hook is logged and doesn't keep the
+/// container from stopping.
+async fn stop_hooks(backend: &Backend, project: Option<&Project>, c: &Container, log: Log<'_>) {
+    let Some(service) = project.zip(c.compose_service.as_deref()).and_then(|(p, s)| p.service(s)) else { return };
+    if c.state != ContainerState::Running || service.options.pre_stop.is_empty() {
+        return;
+    }
+    if let Err(e) = run_hooks(backend, &c.id, &service.name, &service.options.pre_stop, "pre_stop", log).await {
+        log(format!("{} | {e}", service.name));
+    }
 }
 
 /// Rebuilds one service's image (or pulls it again, when it has no build section) and recreates
@@ -443,6 +601,7 @@ pub async fn down(backend: &Backend, name: &str, project: Option<&Project>, remo
     let all = backend.containers().await?;
     for c in project_containers(&all, name) {
         check(token)?;
+        stop_hooks(backend, project, c, log).await;
         backend.remove(ObjectType::Container, &c.id, true).await?;
         log(format!("{} | removed", c.compose_service.as_deref().unwrap_or(&c.name)));
     }
@@ -490,7 +649,15 @@ pub async fn lifecycle(backend: &Backend, name: &str, project: Option<&Project>,
         if (verb == crate::engine::ContainerAction::Stop && c.state != ContainerState::Running) || (verb == crate::engine::ContainerAction::Start && c.state == ContainerState::Running) {
             continue;
         }
+        if verb != crate::engine::ContainerAction::Start {
+            stop_hooks(backend, project, c, log).await;
+        }
         backend.container_action(&c.id, verb).await?;
+        if verb != crate::engine::ContainerAction::Stop
+            && let Some(service) = project.zip(c.compose_service.as_deref()).and_then(|(p, s)| p.service(s))
+        {
+            run_hooks(backend, &c.id, &service.name, &service.options.post_start, "post_start", log).await?;
+        }
         let done = match action {
             AppAction::Stop => "stopped",
             AppAction::Restart => "restarted",
@@ -612,5 +779,51 @@ mod tests {
         // Ports on a sidecar are refused, plainly.
         let err = compose::parse("services:\n  web:\n    image: a\n  side:\n    image: b\n    network_mode: service:web\n    ports: [\"9000:9000\"]\n", Path::new("c.yaml"), Path::new("."), &vars).unwrap_err();
         assert!(err.to_string().contains("Move its ports: to web"));
+    }
+
+    #[test]
+    fn options_reach_each_engine_or_are_refused() {
+        let vars = [("DB_PASSWORD".to_string(), "s3cret".to_string())].into();
+        let p = compose::parse(
+            "name: shop\nservices:\n  api:\n    image: shop/api\n    extra_hosts: [\"db.local:10.0.0.5\", \"me=host-gateway\"]\n    cap_add: [NET_ADMIN]\n    ulimits: { nofile: { soft: 1024, hard: 2048 } }\n    stop_grace_period: 1m\n    secrets: [db]\n    configs: [{ source: site, target: /etc/site.conf }]\n    scale: 2\nsecrets:\n  db: { environment: DB_PASSWORD }\nconfigs:\n  site: { content: \"port=80\" }\n",
+            Path::new(r"C:\shop\compose.yaml"),
+            Path::new(r"C:\shop"),
+            &vars,
+        )
+        .unwrap();
+        let api = &p.services[0];
+        let spec = replica_spec(&p, api, 2).unwrap();
+        assert_eq!(spec.name.as_deref(), Some("shop-api-2"));
+        assert!(spec.labels.iter().any(|l| l.key == compose::LABEL_NUMBER && l.value == "2"));
+        assert_eq!(spec.stop_timeout, Some(60));
+
+        let docker = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        let args = docker.args_run(&spec).unwrap();
+        for pair in [["--add-host", "db.local:10.0.0.5"], ["--add-host", "me:host-gateway"], ["--cap-add", "NET_ADMIN"], ["--ulimit", "nofile=1024:2048"], ["--stop-timeout", "60"]] {
+            assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
+        }
+        // WSL Containers has no --add-host: the hosts ride along in a label instead.
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        let args = wslc.args_run(&spec).unwrap();
+        assert!(!args.iter().any(|a| a == "--add-host"));
+        assert!(args.iter().any(|a| a.starts_with(&format!("{}=", crate::engine::hosts::LABEL_HOSTS))));
+        let privileged = RunSpec { privileged: true, ..spec.clone() };
+        assert!(matches!(wslc.args_run(&privileged), Err(EngineError::Unsupported(_))));
+        assert!(docker.args_run(&privileged).unwrap().iter().any(|a| a == "--privileged"));
+
+        // Secrets and configs travel as one read-only archive, copied in before the container starts.
+        let tar = file_archive(&p, api).unwrap().unwrap();
+        let mut archive = tar::Archive::new(tar.as_slice());
+        let files: Vec<(String, u32, String)> = archive
+            .entries()
+            .unwrap()
+            .map(|e| {
+                let mut e = e.unwrap();
+                let mut body = String::new();
+                std::io::Read::read_to_string(&mut e, &mut body).unwrap();
+                (e.path().unwrap().to_string_lossy().into_owned(), e.header().mode().unwrap(), body)
+            })
+            .collect();
+        assert_eq!(files, [("run/secrets/db".to_string(), 0o444, "s3cret".to_string()), ("etc/site.conf".to_string(), 0o444, "port=80".to_string())]);
     }
 }

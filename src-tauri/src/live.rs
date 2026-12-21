@@ -208,7 +208,64 @@ on_every_engine!(
     outside_compose,
     build_options_and_outside_cache,
     build_secrets_and_platform,
+    compose_options,
 );
+
+/// The Compose runner applies an override file, profiles, secrets, configs, extra_hosts, a
+/// post_start hook and replicas, and scales back down, the same on every engine.
+async fn compose_options(b: Backend) {
+    ensure_image(&b, ALPINE).await;
+    let dir = temp_dir("compose-options");
+    std::fs::write(dir.join("token.txt"), "t0ken").unwrap();
+    let main = format!(
+        "name: quayside-live-options\nservices:\n  web:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    extra_hosts: [\"db.local:10.9.8.7\"]\n    secrets: [token]\n    configs: [{{ source: site, target: /etc/site.conf }}]\n    post_start: [{{ command: [\"sh\", \"-c\", \"echo hooked > /tmp/hook\"] }}]\n    stop_grace_period: 2s\n  worker:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    scale: 2\n  debug:\n    image: {ALPINE}\n    command: [\"sleep\", \"3600\"]\n    profiles: [debug]\nsecrets:\n  token: {{ file: ./token.txt }}\nconfigs:\n  site: {{ content: \"port=80\" }}\n"
+    );
+    let file = dir.join("compose.yaml");
+    std::fs::write(&file, &main).unwrap();
+    std::fs::write(dir.join("compose.override.yaml"), "services:\n  web:\n    environment:\n      FROM_OVERRIDE: \"yes\"\n").unwrap();
+    compose::init_profiles(&dir);
+    let project = compose::load(&file).unwrap();
+    assert_eq!(project.files.len(), 2, "the override file is merged: {:?}", project.files);
+    assert_eq!(project.skipped, ["debug"]);
+    let name = project.name.clone();
+    let token = CancellationToken::new();
+    let mut log = |line: String| eprintln!("  {line}");
+    let _ = crate::apps::down(&b, &name, Some(&project), true, &token, &mut log).await;
+    let in_app = |all: Vec<Container>| {
+        let mut names: Vec<String> = all.into_iter().filter(|c| c.compose_project.as_deref() == Some(name.as_str()) && c.state == ContainerState::Running).map(|c| c.name).collect();
+        names.sort();
+        names
+    };
+
+    crate::apps::up(&b, &project, false, &token, &mut log).await.unwrap();
+    let web = format!("{name}-web-1");
+    assert_eq!(in_app(b.containers().await.unwrap()), [web.clone(), format!("{name}-worker-1"), format!("{name}-worker-2")]);
+    let read = |path: &'static str| {
+        let (b, web) = (b.clone(), web.clone());
+        async move { b.run(args(&["exec", &web, "cat", path]), ACTION_TIMEOUT).await.unwrap_or_default() }
+    };
+    assert_eq!(read("/run/secrets/token").await, "t0ken");
+    assert_eq!(read("/etc/site.conf").await, "port=80");
+    assert_eq!(read("/tmp/hook").await.trim(), "hooked", "the post_start hook ran");
+    assert!(run(&b, &["exec", &web, "env"]).await.contains("FROM_OVERRIDE=yes"));
+    wait_for("db.local in /etc/hosts", Duration::from_secs(20), || async { read("/etc/hosts").await.contains("10.9.8.7\tdb.local") || read("/etc/hosts").await.contains("10.9.8.7 db.local") }).await;
+    if b.kind == EngineKind::Wslc {
+        assert!(read("/etc/hosts").await.contains("host.docker.internal"), "Quayside writes host.docker.internal on WSL Containers");
+    }
+
+    // A profile turned on starts its service; a smaller scale removes the extra replica.
+    compose::choose_profiles(&file, vec!["debug".into()]).unwrap();
+    std::fs::write(&file, main.replace("scale: 2", "scale: 1")).unwrap();
+    let changed = compose::load(&file).unwrap();
+    assert_eq!(changed.active_profiles, ["debug"]);
+    crate::apps::up(&b, &changed, false, &token, &mut log).await.unwrap();
+    assert_eq!(in_app(b.containers().await.unwrap()), [format!("{name}-debug-1"), web.clone(), format!("{name}-worker-1")]);
+    compose::choose_profiles(&file, Vec::new()).unwrap();
+
+    crate::apps::down(&b, &name, Some(&changed), true, &token, &mut log).await.unwrap();
+    assert!(in_app(b.containers().await.unwrap()).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
 
 /// Moves the engine's data into `QUAYSIDE_LIVE_MOVE_TO` and back where it was, the way Storage's
 /// Move… does, and checks the engine answers with the same containers each time. Moving copies the

@@ -49,9 +49,26 @@ Apps with `develop.watch` rules also get a **Watch** switch, which syncs, restar
 
 ::engines Watch and rebuild
 
+## Compose files Quayside reads
+
+Quayside reads the compose file the way `docker compose` does. Next to the file you open, it merges `compose.override.yaml` (or `docker-compose.override.yml`), then any files `COMPOSE_FILE` names in the folder's `.env`. It follows `include:` and `extends:` too.
+
+| Setting | On every engine |
+|---|---|
+| `profiles` | Services in a profile start only when it's on. Turn profiles on with the **Profiles** button in the app's header, or with `COMPOSE_PROFILES`; **Apply Changes** then starts or removes their services |
+| `secrets`, `configs` | Copied into the container, read-only, before it starts: secrets at `/run/secrets/<name>`, configs at `/<name>`, or each one's `target`. A change to the file takes effect when the container is recreated |
+| `scale`, `deploy.replicas` | One container per replica, named `<app>-<service>-<n>`. A smaller count removes the extra ones. Replicas can't share a fixed host port or a `container_name` |
+| `pull_policy` | `always` pulls on every start, `never` refuses to start without the image, `build` builds every time, and `missing` (the default) pulls or builds only what isn't there |
+| `post_start`, `pre_stop` | Run in the container with `exec` after it starts and before it stops. A failing `pre_stop` hook is logged and the container still stops |
+| `depends_on` with `restart: true` | The service is recreated whenever the service it depends on is |
+| `depends_on` with `required: false` | A dependency that isn't in the file is skipped |
+| `extra_hosts`, `dns`, `cap_add`, `ulimits`, `stop_grace_period`, `shm_size`, `gpus`, `platform` | Passed to the engine |
+
+WSL Containers has no way to set `privileged`, `init`, `read_only`, `security_opt`, `sysctls` or `devices`, so a service that uses them doesn't start there, and the checks say so first. It also has no `--add-host`: Quayside writes `extra_hosts` and `host.docker.internal` into the container's hosts file after each start.
+
 ## Checks before starting
 
-Starting an app from its compose file runs its checks first. They look for missing variables and env files, bind-mounted files and folders that don't exist, ports already taken, services that don't wait for a health check, images built for another processor, and secrets, networks or volumes that aren't defined or don't exist.
+Starting an app from its compose file runs its checks first. They look for missing variables and env files, bind-mounted files and folders that don't exist, ports already taken, services that don't wait for a health check, images built for another processor, settings the engine can't apply, replicas that can't share a port, and secrets, networks or volumes that aren't defined or don't exist.
 
 When a check finds a problem that will likely stop the app from starting, Quayside asks before going ahead. The dialog lists each problem with its fix, and **Start Anyway** starts the app as written. Warnings and notes don't interrupt the start. If the checks can't run at all, the app starts and the engine reports any error itself.
 

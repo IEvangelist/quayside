@@ -906,6 +906,7 @@ export const handlers: Record<string, Handler> = {
   app_preflight: (a) => preflight(a.file),
   app_open: (a) => (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
   app_load: (a) => (a.path === BLOG_FILE ? blogProject() : shopProject()),
+  app_profiles_set: (a) => ({ ...(a.path === BLOG_FILE ? blogProject() : shopProject()), activeProfiles: a.profiles as string[] }),
   app_forget: noop,
   app_job: (a) => {
     const send = sender<string>(a.onOutput);

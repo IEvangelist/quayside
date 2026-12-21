@@ -10,10 +10,9 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 /// Where `ExtraHosts` are kept on the container, so every start can write them to `/etc/hosts`.
-pub const LABEL_HOSTS: &str = "dev.quayside.extra-hosts";
+pub use crate::engine::hosts::{HOST_GATEWAY, LABEL_HOSTS};
 /// Paths in WSL Containers' VM that the container mounts, mounted again on every start.
 pub const LABEL_VM_BINDS: &str = "dev.quayside.vm-binds";
-pub const HOST_GATEWAY: &str = "host-gateway";
 /// Where a single file from the VM is mounted inside the container; a symlink points at it.
 pub const VM_FILE_ROOT: &str = "/run/quayside-vm";
 

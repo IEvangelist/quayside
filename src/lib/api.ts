@@ -287,6 +287,7 @@ export const api = {
   volumeSize: (engine: EngineKind, name: string) => call<number>("volume_size", { engine, name }),
   appOpen: (engine: EngineKind, path: string) => call<ComposeProject>("app_open", { engine, path }),
   appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
+  appProfilesSet: (path: string, profiles: string[]) => call<ComposeProject>("app_profiles_set", { path, profiles }),
   appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
   watchList: (engine: EngineKind) => call<WatchStatus[]>("watch_list", { engine }),
   watchStart: (engine: EngineKind, name: string, file: string) => call<WatchStatus>("watch_start", { engine, name, file }),
@@ -1088,6 +1089,11 @@ export interface ComposeProject {
   networks: { key: string; name: string; external: boolean }[];
   volumes: { key: string; name: string; external: boolean }[];
   skipped: string[];
+  /** Every profile a service names, and the ones turned on. */
+  profiles: string[];
+  activeProfiles: string[];
+  /** The compose file, then the files merged onto it. */
+  files: string[];
   warnings: string[];
   source: string;
 }

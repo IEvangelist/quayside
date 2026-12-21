@@ -12,6 +12,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Apps started with `docker compose` on WSL Containers show up in Quayside's app list, and the Compose CLI manages apps Quayside starts.
 - Requests from Docker clients are in Diagnostics under **Docker clients**.
 
+### More of Compose
+
+- Quayside merges `compose.override.yaml` and the files `COMPOSE_FILE` names, and follows `include:` and `extends:`.
+- The **Profiles** button on an app's page turns Compose profiles on and off, and Quayside remembers the choice.
+- Secrets and configs are readable inside containers, `scale` and `deploy.replicas` start that many containers, and `pull_policy`, `post_start` and `pre_stop` hooks, `extra_hosts`, `dns`, `cap_add`, `ulimits`, `stop_grace_period`, `shm_size`, `gpus` and `platform` all apply. A dependency with `restart: true` recreates the services that depend on it.
+- An app's checks point out settings the engine can't apply, such as `privileged` on WSL Containers, and replicas that would share a host port.
+
 ### Fixed
 
 - A file named `container.dockerfile` is labeled Dockerfile in the file browser.

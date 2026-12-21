@@ -104,6 +104,7 @@ pub fn run() {
             telemetry::init(app.path().app_log_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
+            engine::compose::init_profiles(&app.path().app_config_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -213,6 +214,7 @@ pub fn run() {
             commands::sbom_export,
             commands::apps_list,
             commands::app_open,
+            commands::app_profiles_set,
             commands::app_load,
             commands::app_forget,
             commands::app_job,

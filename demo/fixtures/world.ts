@@ -816,6 +816,9 @@ export function shopProject(): ComposeProject {
       { key: "redis-data", name: "shop_redis-data", external: false },
     ],
     skipped: [],
+    profiles: [],
+    activeProfiles: [],
+    files: [SHOP_FILE],
     warnings: [],
     source: SHOP_COMPOSE,
   };
@@ -871,6 +874,9 @@ export function blogProject(): ComposeProject {
       { key: "db", name: "blog_db", external: false },
     ],
     skipped: [],
+    profiles: [],
+    activeProfiles: [],
+    files: [BLOG_FILE],
     warnings: [],
     source: BLOG_COMPOSE,
   };

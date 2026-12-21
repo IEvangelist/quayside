@@ -784,6 +784,14 @@ pub fn app_load(path: String) -> EngineResult<engine::compose::Project> {
     engine::compose::load(std::path::Path::new(&path))
 }
 
+/// Turns on these Compose profiles for an app (on top of `COMPOSE_PROFILES`), and reads it again.
+#[tauri::command]
+pub fn app_profiles_set(path: String, profiles: Vec<String>) -> EngineResult<engine::compose::Project> {
+    let file = engine::compose::find_file(std::path::Path::new(&path))?;
+    engine::compose::choose_profiles(&file, profiles).map_err(|e| EngineError::InvalidInput(format!("Couldn't save the profiles: {e}")))?;
+    engine::compose::load(&file)
+}
+
 #[tauri::command]
 pub fn app_forget(state: State<'_, AppState>, engine: EngineKind, name: String) {
     crate::apps::forget(&state.data_dir(), engine, &name);

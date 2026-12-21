@@ -27,9 +27,9 @@ use tokio::sync::OnceCell;
 use super::{
     Target,
     proxy::{self, Body, Conn},
-    translate::{self, HOST_GATEWAY, LABEL_HOSTS, LABEL_VM_BINDS, VM_FILE_ROOT, VmBind},
+    translate::{self, LABEL_HOSTS, LABEL_VM_BINDS, VM_FILE_ROOT, VmBind},
 };
-use crate::engine::{error::EngineError, strings};
+use crate::engine::{error::EngineError, hosts, strings};
 
 const META_LABEL: &str = "com.microsoft.wsl.container.metadata";
 
@@ -42,35 +42,12 @@ pub struct Session {
 impl Session {
     /// The address of this PC as WSL Containers' containers reach it.
     pub async fn host_gateway(&self, target: &Target) -> Option<String> {
-        self.gateway
-            .get_or_init(|| async {
-                let out = target.cli.run(session(&["sh", "-c", "ip -4 -o addr show dev loopback0 2>/dev/null; ip -4 route show default 2>/dev/null"])).await.ok()?;
-                host_gateway(&out)
-            })
-            .await
-            .clone()
+        self.gateway.get_or_init(|| async { target.cli.run(session(&["sh", "-c", hosts::PROBE])).await.ok().and_then(|out| hosts::host_gateway(&out)) }).await.clone()
     }
 }
 
 fn session(args: &[&str]) -> Vec<String> {
-    let mut all = strings(&["system", "session", "run"]);
-    all.extend(args.iter().map(|s| s.to_string()));
-    all
-}
-
-/// Mirrored networking gives the VM a `loopback0` link whose last address is this PC (it reaches
-/// services bound to 127.0.0.1 too). Without it (NAT), the default gateway is this PC.
-pub fn host_gateway(out: &str) -> Option<String> {
-    for line in out.lines() {
-        if line.contains("loopback0")
-            && let Some(brd) = line.split_whitespace().skip_while(|w| *w != "brd").nth(1)
-            && let Ok(addr) = brd.parse::<std::net::Ipv4Addr>()
-        {
-            let n = u32::from(addr);
-            return Some(std::net::Ipv4Addr::from(n - 1).to_string());
-        }
-    }
-    out.lines().find_map(|line| line.strip_prefix("default via ").and_then(|rest| rest.split_whitespace().next()).filter(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok()).map(str::to_string))
+    hosts::session(args)
 }
 
 fn cli_error(e: EngineError) -> Response<Body> {
@@ -341,22 +318,12 @@ async fn write_hosts(conn: &Conn, target: &Target, id: &str, info: &Value) {
         },
     };
     let gateway = target.session.host_gateway(target).await;
-    let extra: Vec<(String, String)> = label(info, LABEL_HOSTS).and_then(|l| serde_json::from_str(&l).ok()).unwrap_or_default();
-    let mut lines = Vec::new();
-    if let Some(gw) = &gateway {
-        lines.push(format!("{gw}\thost.docker.internal"));
-    }
-    for (name, ip) in extra {
-        match (ip.as_str(), &gateway) {
-            (HOST_GATEWAY, Some(gw)) => lines.push(format!("{gw}\t{name}")),
-            (HOST_GATEWAY, None) => {}
-            _ => lines.push(format!("{ip}\t{name}")),
-        }
-    }
+    let extra: Vec<(String, String)> = hosts::from_label(label(info, LABEL_HOSTS).as_deref());
+    let lines = hosts::lines(gateway.as_deref(), &extra);
     if lines.is_empty() {
         return;
     }
-    let mut args = session(&["sh", "-c", r#"f=$1; shift; for l in "$@"; do grep -qxF "$l" "$f" || printf '%s\n' "$l" >> "$f"; done"#, "sh", &path]);
+    let mut args = session(&["sh", "-c", hosts::SCRIPT, "sh", &path]);
     args.extend(lines);
     if let Err(e) = target.cli.run(args).await {
         crate::telemetry::warn("Docker API · hosts", &path, &e.to_string());
@@ -600,14 +567,6 @@ mod tests {
         assert_eq!(info["HostConfig"]["PortBindings"]["80/tcp"], expected);
         assert_eq!(info["NetworkSettings"]["Ports"]["443/tcp"], Value::Null);
         assert_eq!(info["Mounts"][0]["Source"], r"C:\Users\me\src");
-    }
-
-    #[test]
-    fn the_host_gateway_comes_from_mirrored_loopback_or_the_default_route() {
-        let mirrored = "3: loopback0    inet 169.254.73.250/28 brd 169.254.73.255 scope global loopback0\\       valid_lft forever preferred_lft forever\ndefault via 192.168.0.1 dev eth0 proto kernel onlink\n";
-        assert_eq!(host_gateway(mirrored).as_deref(), Some("169.254.73.254"));
-        assert_eq!(host_gateway("default via 172.22.16.1 dev eth0\n").as_deref(), Some("172.22.16.1"));
-        assert_eq!(host_gateway(""), None);
     }
 
     #[test]

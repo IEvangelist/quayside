@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Rocket,
   Blocks,
+  Check,
   Download,
   LoaderCircle,
   Ellipsis,
@@ -14,6 +15,7 @@ import { Rocket,
   FolderOpen,
   Hammer,
   HardDrive,
+  Layers,
   Network as NetworkIcon,
   RefreshCw,
   RotateCw,
@@ -22,7 +24,7 @@ import { Rocket,
   TriangleExclamationPoint,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Menu, MenuItem, MenuTrigger, Popover, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ChecksPanel, preflightKey, PreflightProblems, problemsIn, usePreflight } from "../components/AppChecks";
@@ -35,7 +37,7 @@ import { AppNetworkPanel } from "../components/NetDiag";
 import { Lamp, openPort, portUrl, Ports, type LampSpec } from "../components/status";
 import { useWatchStatus, WatchPanel, WatchToggle } from "../components/Watch";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, SearchFilter, SkeletonRows, StopIcon } from "../components/ui";
-import { api, type AppAction, type AppContainer, type AppModel, type Preflight } from "../lib/api";
+import { api, type AppAction, type AppContainer, type AppModel, type ComposeProject, type Preflight } from "../lib/api";
 import { allRunning, appContainers, appLamp, ROLE_LABEL, roleNote, serviceLamp } from "../lib/apps";
 import { useActivity } from "../lib/activity";
 import { useFileDrop } from "../lib/drop";
@@ -489,6 +491,54 @@ export function AppsPage() {
 // ───────────── Merged logs ─────────────
 
 /** Every service's log in one stream, in time order, each line tagged with its service. */
+/** Turns Compose profiles on or off for an app. Apply Changes starts or removes their services. */
+function ProfilePicker({ project, file, isDisabled }: { project: ComposeProject; file: string; isDisabled?: boolean }) {
+  const queryClient = useQueryClient();
+  const engine = useActiveKind();
+  const { notify } = useActivity();
+  const active = project.activeProfiles.filter((p) => p !== "*");
+  const label = active.length ? `Profiles: ${active.join(", ")}` : "No profiles";
+  const choose = async (keys: Set<string>) => {
+    try {
+      const next = await api.appProfilesSet(file, [...keys]);
+      queryClient.setQueryData(["compose", file], next);
+      void queryClient.invalidateQueries({ queryKey: preflightKey(engine, file) });
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't change the profiles", description: (e as { message: string }).message }, "failure");
+    }
+  };
+  return (
+    <MenuTrigger>
+      <Button size="sm" variant="quiet" icon={Layers} isDisabled={isDisabled} aria-label={`${label}. ${pluralize(project.skipped.length, "service")} skipped. Choose profiles`}>
+        {label}
+        {project.skipped.length > 0 && ` · ${project.skipped.length} skipped`}
+      </Button>
+      <Popover className="popover" placement="bottom start" offset={4}>
+        <Menu
+          className="menu"
+          aria-label="Profiles to turn on"
+          selectionMode="multiple"
+          selectedKeys={active}
+          onSelectionChange={(keys) => void choose(new Set(keys === "all" ? project.profiles : [...keys].map(String)))}
+        >
+          {project.profiles.map((profile) => (
+            <MenuItem key={profile} id={profile} className="menu-item" textValue={profile}>
+              {({ isSelected }) => (
+                <>
+                  <Check size={16} aria-hidden="true" style={{ visibility: isSelected ? "visible" : "hidden" }} />
+                  <span className="menu-item-label" translate="no">
+                    {profile}
+                  </span>
+                </>
+              )}
+            </MenuItem>
+          ))}
+        </Menu>
+      </Popover>
+    </MenuTrigger>
+  );
+}
+
 function AppLogs({ name, services }: { name: string; services: AppContainer[] }) {
   const sources = useMemo(
     () => services.flatMap((s, i) => (s.containerId ? [{ id: s.containerId, name: s.name, state: s.state, color: i % 8 }] : [])),
@@ -688,7 +738,13 @@ export function AppDetailPage() {
                   {app.status.initsDone} of {pluralize(app.status.inits, "init step")} done
                 </MetaItem>
               )}
-              {p && p.skipped.length > 0 && <MetaItem title={p.skipped.join(", ")}>{pluralize(p.skipped.length, "profile service")} skipped</MetaItem>}
+              {p && p.profiles.length > 0 && app.file ? (
+                <MetaItem>
+                  <ProfilePicker project={p} file={app.file} isDisabled={!!working} />
+                </MetaItem>
+              ) : (
+                p && p.skipped.length > 0 && <MetaItem title={p.skipped.join(", ")}>{pluralize(p.skipped.length, "profile service")} skipped</MetaItem>
+              )}
               {explain.button}
               {harden.button}
             </>

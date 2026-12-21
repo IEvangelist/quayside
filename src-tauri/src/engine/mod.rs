@@ -1,10 +1,12 @@
 pub mod build;
 pub mod cli;
 pub mod compose;
+pub mod compose_merge;
 pub mod disk;
 pub mod docker;
 pub mod error;
 pub mod files;
+pub mod hosts;
 pub mod images;
 pub mod install;
 pub mod logs;
@@ -112,6 +114,48 @@ pub struct RunSpec {
     pub health: Option<HealthSpec>,
     #[serde(default)]
     pub tmpfs: Vec<String>,
+    /// `host:address` entries. WSL Containers has no `--add-host`, so there they're kept in a
+    /// label and written to the hosts file after each start (`engine::hosts`).
+    #[serde(default)]
+    pub extra_hosts: Vec<(String, String)>,
+    #[serde(default)]
+    pub dns: Vec<String>,
+    #[serde(default)]
+    pub dns_search: Vec<String>,
+    #[serde(default)]
+    pub dns_options: Vec<String>,
+    #[serde(default)]
+    pub cap_add: Vec<String>,
+    #[serde(default)]
+    pub cap_drop: Vec<String>,
+    #[serde(default)]
+    pub init: bool,
+    #[serde(default)]
+    pub privileged: bool,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub security_opt: Vec<String>,
+    #[serde(default)]
+    pub sysctls: Vec<(String, String)>,
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// `(name, soft, hard)`.
+    #[serde(default)]
+    pub ulimits: Vec<(String, i64, i64)>,
+    #[serde(default)]
+    pub stop_signal: Option<String>,
+    #[serde(default)]
+    pub stop_timeout: Option<u64>,
+    #[serde(default)]
+    pub shm_size: Option<String>,
+    #[serde(default)]
+    pub domainname: Option<String>,
+    #[serde(default)]
+    pub gpus: bool,
+    /// `os/arch`, as `platform:` writes it.
+    #[serde(default)]
+    pub platform: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -416,7 +460,11 @@ impl Backend {
                 if action == ContainerAction::Pause { "pause" } else { "unpause" }
             }
         };
-        self.run(vec![verb.into(), id], ACTION_TIMEOUT).await.map(drop)
+        self.run(vec![verb.into(), id.clone()], ACTION_TIMEOUT).await?;
+        if matches!(action, ContainerAction::Start | ContainerAction::Restart) {
+            hosts::write_soon(self, &id);
+        }
+        Ok(())
     }
 
     pub async fn remove(&self, object: ObjectType, id: &str, force: bool) -> EngineResult<()> {
@@ -565,6 +613,7 @@ impl Backend {
         if let Some(entrypoint) = spec.entrypoint.as_deref() {
             args.extend(["--entrypoint".into(), entrypoint.to_string()]);
         }
+        self.args_options(spec, &mut args)?;
         args.push(operand(&spec.image, "image")?);
         match &spec.args {
             Some(list) => args.extend(list.iter().cloned()),
@@ -579,7 +628,102 @@ impl Backend {
 
     pub async fn run_container(&self, spec: &RunSpec) -> EngineResult<String> {
         let args = self.args_run(spec)?;
-        Ok(self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string())
+        let id = self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
+        hosts::write_soon(self, &id);
+        Ok(id)
+    }
+
+    /// The flags for `RunSpec`'s less common settings, or why this engine can't honor one.
+    fn args_options(&self, spec: &RunSpec, args: &mut Vec<String>) -> EngineResult<()> {
+        let wslc = self.kind == EngineKind::Wslc;
+        let refuse = |what: &str| Err(EngineError::Unsupported(format!("WSL Containers can't {what}. Docker Engine and Podman can.")));
+        if wslc {
+            if spec.init {
+                return refuse("run an init process in a container (init: true)");
+            }
+            if spec.privileged {
+                return refuse("run privileged containers");
+            }
+            if spec.read_only {
+                return refuse("make a container's root filesystem read-only");
+            }
+            if !spec.security_opt.is_empty() {
+                return refuse("set security options (security_opt)");
+            }
+            if !spec.sysctls.is_empty() {
+                return refuse("set kernel parameters (sysctls)");
+            }
+            if !spec.devices.is_empty() {
+                return refuse("pass devices into containers");
+            }
+        }
+        let host_ok = |h: &str| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) && !h.starts_with('-');
+        let ip_ok = |ip: &str| ip == hosts::HOST_GATEWAY || (!ip.is_empty() && ip.chars().all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':'));
+        for (host, ip) in &spec.extra_hosts {
+            if !host_ok(host) || !ip_ok(ip) {
+                return Err(EngineError::InvalidInput(format!("“{host}:{ip}” isn't a host and address.")));
+            }
+        }
+        if !spec.extra_hosts.is_empty() {
+            if wslc {
+                args.extend(["--label".into(), format!("{}={}", hosts::LABEL_HOSTS, hosts::label_value(&spec.extra_hosts))]);
+            } else {
+                for (host, ip) in &spec.extra_hosts {
+                    args.extend(["--add-host".into(), format!("{host}:{ip}")]);
+                }
+            }
+        }
+        let alias = if wslc { "--dns-option" } else { "--dns-opt" };
+        for (flag, values) in [("--dns", &spec.dns), ("--dns-search", &spec.dns_search), (alias, &spec.dns_options), ("--cap-add", &spec.cap_add), ("--cap-drop", &spec.cap_drop), ("--security-opt", &spec.security_opt), ("--device", &spec.devices)] {
+            for value in values {
+                args.extend([flag.into(), operand(value, "value")?]);
+            }
+        }
+        for (key, value) in &spec.sysctls {
+            args.extend(["--sysctl".into(), format!("{}={value}", operand(key, "sysctl")?)]);
+        }
+        for (name, soft, hard) in &spec.ulimits {
+            args.extend(["--ulimit".into(), format!("{}={soft}:{hard}", operand(name, "ulimit")?)]);
+        }
+        for (flag, on) in [("--init", spec.init), ("--privileged", spec.privileged), ("--read-only", spec.read_only)] {
+            if on {
+                args.push(flag.into());
+            }
+        }
+        if let Some(signal) = &spec.stop_signal {
+            args.extend(["--stop-signal".into(), operand(signal, "signal")?]);
+        }
+        if let Some(timeout) = spec.stop_timeout {
+            args.extend(["--stop-timeout".into(), timeout.to_string()]);
+        }
+        if let Some(size) = &spec.shm_size {
+            if !size.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+                return Err(EngineError::InvalidInput(format!("“{size}” isn't a size like 64m.")));
+            }
+            args.extend(["--shm-size".into(), size.clone()]);
+        }
+        if let Some(domain) = &spec.domainname {
+            args.extend(["--domainname".into(), operand(domain, "domain name")?]);
+        }
+        if spec.gpus {
+            match self.kind {
+                // Podman reaches GPUs through CDI.
+                EngineKind::Podman => args.extend(["--device".into(), "nvidia.com/gpu=all".into()]),
+                _ => args.extend(["--gpus".into(), "all".into()]),
+            }
+        }
+        if let Some(platform) = spec.platform.as_deref().filter(|p| !p.is_empty()) {
+            if wslc {
+                let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "amd64" };
+                let mut parts = platform.split('/');
+                if parts.next() != Some("linux") || parts.next().is_some_and(|a| a != arch) {
+                    return Err(EngineError::Unsupported(format!("WSL Containers runs linux/{arch} containers; it can't run {platform}.")));
+                }
+            } else {
+                args.extend(["--platform".into(), operand(platform, "platform")?]);
+            }
+        }
+        Ok(())
     }
 
     /// Live restart-policy changes; only Docker supports `update --restart` reliably.
