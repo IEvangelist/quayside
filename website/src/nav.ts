@@ -2,7 +2,6 @@ import {
   BellRing,
   Bot,
   Blocks,
-  BookOpen,
   Boxes,
   Code,
   Command,
@@ -109,4 +108,3 @@ export const docsNav: NavGroup[] = [
   },
 ];
 
-export const docsIcon = BookOpen;

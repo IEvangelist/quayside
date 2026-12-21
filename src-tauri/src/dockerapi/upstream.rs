@@ -108,6 +108,7 @@ impl ProcessIo {
         let mut child = cmd.spawn()?;
         contain(&child);
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.start_kill();
             return Err(io::Error::other("The engine's connection process has no pipes."));
         };
         Ok(Self { child: Some(child), stdin: Some(stdin), stdout, started: Instant::now() })
@@ -119,21 +120,32 @@ impl ProcessIo {
 }
 
 /// Ends the connection the way a client would: closing stdin lets `dial-stdio` close its end and
-/// exit. Killing it outright can leave its half inside WSL Containers' VM running.
+/// exit. Killing it outright can leave its half inside WSL Containers' VM running. The wait for it
+/// to exit runs on the async runtime when there is one, so busy clients don't start a thread per
+/// connection.
 impl Drop for ProcessIo {
     fn drop(&mut self) {
         drop(self.stdin.take());
-        if let Some(mut child) = self.child.take() {
-            std::thread::spawn(move || {
-                for _ in 0..30 {
-                    if !matches!(child.try_wait(), Ok(None)) {
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
+        let Some(mut child) = self.child.take() else { return };
+        const GRACE: Duration = Duration::from_secs(3);
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move {
+                if tokio::time::timeout(GRACE, child.wait()).await.is_err() {
+                    let _ = child.kill().await;
                 }
-                let _ = child.start_kill();
             });
+            return;
         }
+        std::thread::spawn(move || {
+            let deadline = Instant::now() + GRACE;
+            while Instant::now() < deadline {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let _ = child.start_kill();
+        });
     }
 }
 

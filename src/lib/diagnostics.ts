@@ -122,6 +122,9 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
   useEffect(() => {
     if (paused) return;
     let alive = true;
+    let timer: number | undefined;
+    // Each poll starts only after the last one settles, so a slow backend never gets two
+    // requests for the same cursor and the list never gains duplicates.
     const tick = async () => {
       try {
         const fresh = await fetchSince(cursor.current.backend);
@@ -138,12 +141,12 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
       } catch {
         // The next tick tries again; a failed poll isn't worth interrupting the page for.
       }
+      if (alive) timer = window.setTimeout(tick, intervalMs);
     };
     void tick();
-    const id = window.setInterval(tick, intervalMs);
     return () => {
       alive = false;
-      window.clearInterval(id);
+      window.clearTimeout(timer);
     };
   }, [fetchSince, paused, intervalMs]);
 
