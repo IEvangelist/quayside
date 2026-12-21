@@ -20,7 +20,7 @@ The Builds page keeps a history of the images you build in Quayside, with each b
 | Build arguments | **Add Argument** adds a row. Arguments the Dockerfile declares appear as chips you can add with their defaults |
 | Target stage | Empty builds the last stage. The Dockerfile's named stages appear as chips |
 | Secrets | Files the build reads with `RUN --mount=type=secret,id=<id>`. Quayside keeps each file's path, never what's in it. Not available on Podman for Windows, whose client fails on any `--secret` ([podman-container-tools/podman#29223](https://github.com/podman-container-tools/podman/issues/29223)) |
-| Platform | Builds for another platform, like `linux/arm64`. `RUN` steps for another processor need emulation (QEMU) in the engine. WSL Containers builds for this PC's platform only |
+| Platform | Builds for another platform, like `linux/arm64`. `RUN` steps for another processor need emulation (QEMU) in the engine. On Podman, the base image you already had is replaced by that platform's, so pull it again before running it here. WSL Containers builds for this PC's platform only |
 | Don't use the cache | Runs every step again |
 | Pull newer base images | Checks the registry for newer `FROM` images |
 

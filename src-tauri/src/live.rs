@@ -1362,6 +1362,10 @@ async fn build_secrets_and_platform(b: Backend) {
             let inspect = b.inspect(ObjectType::Image, tag).await.unwrap();
             assert_eq!(inspect["Architecture"].as_str(), Some("arm64"), "{inspect}");
             let _ = b.remove(ObjectType::Image, tag, true).await;
+            // Podman's build retagged the local base image as its arm64 variant; get the native one back.
+            if b.kind == EngineKind::Podman {
+                run(&b, &["pull", ALPINE]).await;
+            }
         }
         Support::Unsupported { .. } => assert!(matches!(built, Err(EngineError::Unsupported(_))), "{built:?}"),
     }

@@ -53,6 +53,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Fixed
 
+- On Linux, Settings shows Podman's version as the engine's, since Podman without a machine reports no server, so update advice works there.
+- Connecting a container to a network on rootless Podman says why it can't (the container is on pasta or slirp4netns networking) and to recreate it on that network, instead of Podman's "invalid network mode".
 - Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.
 - A file named `container.dockerfile` is labeled Dockerfile in the file browser.
 - A tab with nothing to click in it shows a focus ring when it has keyboard focus.
