@@ -4,65 +4,89 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
+Quayside 0.4.0 lets the tools built for Docker work on every engine, WSL Containers included: the docker CLI, Docker Compose, Testcontainers and Docker Desktop's extensions. It also runs a Kubernetes cluster for you, and adds a page to browse and edit everything on any cluster.
+
 ### Docker clients on every engine
 
-- Quayside serves the Docker Engine API, so the docker CLI, Docker Compose, Buildx, Testcontainers and VS Code's container tools work with the engine selected in Quayside. That includes WSL Containers, which has no Docker API of its own: Quayside passes requests to the daemon inside its session, so BuildKit builds, `exec`, attaching and copying files behave as they do on Docker Engine, and published ports and folders from your PC work as they do in Quayside. Clients find it on Windows' default `docker_engine` pipe when nothing else uses it, or on `\\.\pipe\quayside-docker`. Settings > Docker API shows both, creates a `quayside` Docker context, and turns it off.
+Quayside serves the Docker Engine API, so the docker CLI, Docker Compose, Buildx, Testcontainers and VS Code's container tools work with the engine selected in Quayside. ([6edb967](https://github.com/IEvangelist/quayside/commit/6edb967), [4a2fd8e](https://github.com/IEvangelist/quayside/commit/4a2fd8e))
+
+- On WSL Containers, which has no Docker API of its own, Quayside passes requests to the daemon inside its session, so BuildKit builds, `exec`, attaching and copying files behave as they do on Docker Engine, and published ports and folders from your PC work as they do in Quayside.
+- Clients find it on Windows' default `docker_engine` pipe when nothing else uses it, or on `\\.\pipe\quayside-docker`. Settings > Docker API shows both, creates a `quayside` Docker context, and turns it off.
 - On WSL Containers, containers reach your PC as `host.docker.internal`, `extra_hosts` with `host-gateway` works, and containers can mount `/var/run/docker.sock`, as Testcontainers' Ryuk does. What WSL Containers can't do, like privileged containers, is refused with the reason.
 - **Get the docker CLI** in Settings > Docker API downloads the docker CLI, Docker Compose and Buildx into Quayside's own folder, checked against pinned checksums, and can add them to your PATH.
 - Apps started with `docker compose` on WSL Containers show up in Quayside's app list, and the Compose CLI manages apps Quayside starts.
 - Requests from Docker clients are in Diagnostics under **Docker clients**.
 
+### Docker Desktop extensions
+
+**Extensions** in the sidebar installs Docker Desktop extensions from Docker Hub's Marketplace, or from any image, on every engine. ([#11](https://github.com/IEvangelist/quayside/issues/11), [190e2b3](https://github.com/IEvangelist/quayside/commit/190e2b3))
+
+- Before keeping one, Quayside shows what it gets: its backend's images, the Docker socket, privileges, ports and programs it runs on your PC.
+- An extension's UI opens in Quayside, in Quayside's theme, and its `ddClient` calls run docker commands, list containers and images, reach its backend and show notifications. Extensions whose UI can't be framed, like Portainer, open in a window of their own.
+- Backends run with Docker Compose against Quayside's Docker API, so they can mount `/var/run/docker.sock` and publish ports on WSL Containers too.
+
+### A Kubernetes cluster and a browser for it
+
+- Settings > Kubernetes sets up a single-node k3s cluster in its own WSL distro, in a folder you choose. It starts in seconds, works with every engine (WSL Containers included), adds a `quayside` context to your kubeconfig if you want it, and stops when Quayside quits. Reset empties it and Remove deletes its disk. ([4998659](https://github.com/IEvangelist/quayside/commit/4998659))
+- **Load into Quayside's Cluster** on an image copies it from your engine into the cluster, so pods run it without a registry, and **Get kubectl** downloads kubectl when it isn't on your PATH. ([4998659](https://github.com/IEvangelist/quayside/commit/4998659))
+- **Kubernetes** in the sidebar browses everything on a cluster: every kind including custom resources, each object's YAML, describe output and events, and Helm releases. Edit an object's YAML, review what the cluster would change as a diff, then apply it, or delete it. ([0eb921a](https://github.com/IEvangelist/quayside/commit/0eb921a))
+- Insights point out Kubernetes containers that keep crashing, run out of memory, can't pull their image or can't be scheduled. ([#29](https://github.com/IEvangelist/quayside/issues/29), [ccf84fe](https://github.com/IEvangelist/quayside/commit/ccf84fe))
+- Pods' ports can be forwarded to this PC from a Kubernetes app's Workloads tab, not only Services' ports, and agents can scale a Deployment or StatefulSet with the MCP server's new `scale_workload` tool, after you allow it. ([#29](https://github.com/IEvangelist/quayside/issues/29), [ccf84fe](https://github.com/IEvangelist/quayside/commit/ccf84fe))
+
 ### More of Compose
+
+Quayside applies much more of the Compose file. ([6692a41](https://github.com/IEvangelist/quayside/commit/6692a41))
 
 - Quayside merges `compose.override.yaml` and the files `COMPOSE_FILE` names, and follows `include:` and `extends:`.
 - The **Profiles** button on an app's page turns Compose profiles on and off, and Quayside remembers the choice.
 - Secrets and configs are readable inside containers, `scale` and `deploy.replicas` start that many containers, and `pull_policy`, `post_start` and `pre_stop` hooks, `extra_hosts`, `dns`, `cap_add`, `ulimits`, `stop_grace_period`, `shm_size`, `gpus` and `platform` all apply. A dependency with `restart: true` recreates the services that depend on it.
 - An app's checks point out settings the engine can't apply, such as `privileged` on WSL Containers, and replicas that would share a host port.
 
-### Kubernetes
+### Images and their packages
 
-- Settings > Kubernetes sets up a single-node k3s cluster in its own WSL distro, in a folder you choose. It starts in seconds, works with every engine (WSL Containers included), adds a `quayside` context to your kubeconfig if you want it, and stops when Quayside quits. Reset empties it and Remove deletes its disk.
-- **Load into Quayside's Cluster** on an image copies it from your engine into the cluster, so pods run it without a registry.
-- **Get kubectl** downloads kubectl when it isn't on your PATH.
-- Insights point out Kubernetes containers that keep crashing, run out of memory, can't pull their image or can't be scheduled.
-- Pods' ports can be forwarded to this PC from a Kubernetes app's Workloads tab, not only Services' ports.
-- Agents can scale a Kubernetes Deployment or StatefulSet with the MCP server's new `scale_workload` tool, after you allow it.
-- **Kubernetes** in the sidebar browses everything on a cluster: every kind including custom resources, each object's YAML, describe output and events, and Helm releases. Edit an object's YAML, review what the cluster would change as a diff, then apply it, or delete it.
+- Comparing a registry image shows its packages without pulling it, from the SBOM its registry holds, such as the one Docker's official images carry. ([#28](https://github.com/IEvangelist/quayside/issues/28), [3815313](https://github.com/IEvangelist/quayside/commit/3815313))
+- Trivy scans read the image's saved SBOM once its packages are listed, as Grype scans do, and find the same vulnerabilities as scanning the image on Debian, Ubuntu and Alpine images. ([ad6566c](https://github.com/IEvangelist/quayside/commit/ad6566c))
+- Explore reads every page of a registry's referrers, shows a reproducible build's 1970 date as *Not recorded*, and says plainly that signatures aren't verified. ([3815313](https://github.com/IEvangelist/quayside/commit/3815313))
+- Long text files changed in several places diff line by line in Compare, instead of showing as removed and added whole, and **Open in** on a changed file uses the diff tool you set for `git difftool`, or VS Code. ([3815313](https://github.com/IEvangelist/quayside/commit/3815313))
+- A build's Efficiency card warns when the image scores under 90%, where Dive's CI check fails. ([3815313](https://github.com/IEvangelist/quayside/commit/3815313))
+- Reading a Podman image's layers uses `podman save --uncompressed`, so Podman no longer gzips each layer only for Quayside to unzip it. ([1fe166c](https://github.com/IEvangelist/quayside/commit/1fe166c))
 
-### Docker Desktop extensions
+### macOS and Linux
 
-- **Extensions** in the sidebar installs Docker Desktop extensions from Docker Hub's Marketplace, or from any image, on every engine. Before keeping one, Quayside shows what it gets: its backend's images, the Docker socket, privileges, ports and programs it runs on your PC.
-- An extension's UI opens in Quayside, and its `ddClient` calls run docker commands, list containers and images, reach its backend and show notifications. Backends run with Docker Compose against Quayside's Docker API, so they can mount `/var/run/docker.sock` and publish ports on WSL Containers too.
+The Linux build now passes Quayside's live engine tests against Docker Engine and rootless Podman. ([#10](https://github.com/IEvangelist/quayside/issues/10))
 
-### Also new
+- On macOS, a stopped Colima VM or Docker Desktop, OrbStack or Rancher Desktop app behind the current Docker context shows **Start**, which runs `colima start` or opens the app and waits for its engine. ([a86ed34](https://github.com/IEvangelist/quayside/commit/a86ed34))
+- On macOS, the slow-bind check notes heavy folders (such as `node_modules`) bound from the Mac, since every engine there runs in a VM. ([a86ed34](https://github.com/IEvangelist/quayside/commit/a86ed34))
+- **Use the system title bar** in Settings > Appearance on Linux lets the desktop draw the title bar and window buttons. ([a86ed34](https://github.com/IEvangelist/quayside/commit/a86ed34))
+- Settings, the AI page and the Run dialog name the right tray area, credential store and example folder on macOS and Linux. ([a86ed34](https://github.com/IEvangelist/quayside/commit/a86ed34))
+- On Linux, Settings shows Podman's version as the engine's, since Podman without a machine reports no server, so update advice works there. ([3fb0186](https://github.com/IEvangelist/quayside/commit/3fb0186))
+- Connecting a container to a network on rootless Podman says why it can't (the container is on pasta or slirp4netns networking) and to recreate it on that network, instead of Podman's "invalid network mode". ([3fb0186](https://github.com/IEvangelist/quayside/commit/3fb0186))
 
-- An insight warns when the drive holding the engine's data or Quayside's is nearly full (under 5 GB, or under 5% of a big drive). A full drive stops the engine's disk from growing, which shows up only as read-only file system errors from inside its VM.
-- Text size goes up to 150% and 200%.
-- Logs are a tree grid for screen readers: each line says whether its details are open, and <kbd>→</kbd> and <kbd>←</kbd> open and close them.
-- **Diagnose** on a UDP trace tells the AI the trace was over UDP.
-- Comparing a registry image shows its packages without pulling it, from the SBOM its registry holds, such as the one Docker's official images carry.
-- **Open in** on a changed file uses the diff tool you set for `git difftool`, or VS Code.
-- A build's Efficiency card warns when the image scores under 90%, where Dive's CI check fails.
-- Trivy scans read the image's saved SBOM once its packages are listed, as Grype scans do, with the same findings as scanning the image on Debian, Ubuntu and Alpine images.
-- Reading a Podman image's layers uses `podman save --uncompressed`, so Podman no longer gzips each layer only for Quayside to unzip it.
-- Test Connection reports a problem when the chosen model isn't on the server. With Foundry Local it lists the downloaded models and names the id to use when given an alias, and it finds Foundry Local 0.14's port (`foundry server status`).
-- On macOS, a stopped Colima VM or Docker Desktop, OrbStack or Rancher Desktop app behind the current Docker context shows **Start**, which runs `colima start` or opens the app and waits for its engine.
-- On macOS, the slow-bind check notes heavy folders (such as `node_modules`) bound from the Mac, since every engine there runs in a VM.
-- **Use the system title bar** in Settings > Appearance on Linux lets the desktop draw the title bar and window buttons.
-- Settings, the AI page and the Run dialog name the right tray area, credential store and example folder on macOS and Linux.
+### AI
 
-### Fixed
+- Test Connection reports a problem when the chosen model isn't on the server. With Foundry Local it lists the downloaded models and names the id to use when given an alias, and it finds Foundry Local 0.14's port (`foundry server status`). ([#18](https://github.com/IEvangelist/quayside/issues/18), [b791099](https://github.com/IEvangelist/quayside/commit/b791099))
+- **Diagnose** on a UDP trace tells the AI the trace was over UDP. ([#30](https://github.com/IEvangelist/quayside/issues/30), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
 
-- On Linux, Settings shows Podman's version as the engine's, since Podman without a machine reports no server, so update advice works there.
-- Connecting a container to a network on rootless Podman says why it can't (the container is on pasta or slirp4netns networking) and to recreate it on that network, instead of Podman's "invalid network mode".
-- Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.
-- A file named `container.dockerfile` is labeled Dockerfile in the file browser.
-- A tab with nothing to click in it shows a focus ring when it has keyboard focus.
-- Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes.
-- After Windows drops file events, watch's full re-sync deletes folders emptied meanwhile, not only the files that were in them.
-- An app's network checks count its `expose:` ports, so a service reached on an exposed port isn't flagged as listening elsewhere.
-- Long text files changed in several places diff line by line in Compare, instead of showing as removed and added whole.
-- Explore reads every page of a registry's referrers, shows a reproducible build's 1970 date as *Not recorded*, and says plainly that signatures aren't verified.
+### Disk space
+
+- An insight warns when the drive holding the engine's data or Quayside's is nearly full (under 5 GB, or under 5% of a big drive). A full drive stops the engine's disk from growing, which shows up only as read-only file system errors from inside its VM. ([#27](https://github.com/IEvangelist/quayside/issues/27), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
+- Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one. ([bb7cf3f](https://github.com/IEvangelist/quayside/commit/bb7cf3f))
+
+### Accessibility
+
+- Text size goes up to 150% and 200%. ([#31](https://github.com/IEvangelist/quayside/issues/31), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
+- Logs are a tree grid for screen readers: each line says whether its details are open, and <kbd>→</kbd> and <kbd>←</kbd> open and close them. ([#31](https://github.com/IEvangelist/quayside/issues/31), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
+- A tab with nothing to click in it shows a focus ring when it has keyboard focus. ([ccf84fe](https://github.com/IEvangelist/quayside/commit/ccf84fe))
+
+### Other fixes
+
+- Toasts sit above the selection bar on Containers and Images instead of covering it, and their timer pauses while you hover or focus them. ([#33](https://github.com/IEvangelist/quayside/pull/33))
+- Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes. ([6edb967](https://github.com/IEvangelist/quayside/commit/6edb967))
+- After Windows drops file events, watch's full re-sync deletes folders emptied meanwhile, not only the files that were in them. ([#30](https://github.com/IEvangelist/quayside/issues/30), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
+- An app's network checks count its `expose:` ports, so a service reached on an exposed port isn't flagged as listening elsewhere. ([#30](https://github.com/IEvangelist/quayside/issues/30), [537958c](https://github.com/IEvangelist/quayside/commit/537958c))
+- A file named `container.dockerfile` is labeled Dockerfile in the file browser. ([#34](https://github.com/IEvangelist/quayside/pull/34))
 
 ## [0.3.1] - 2026-12-20
 
