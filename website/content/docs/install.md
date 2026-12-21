@@ -24,7 +24,7 @@ Both installers update Quayside from then on, as [Updates](/docs/updates) descri
 
 ## macOS and Linux previews
 
-Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's tests, but neither has been checked end to end yet, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
+Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's live engine tests with Docker Engine and Podman, the macOS build hasn't run against a live engine yet, and neither has had install and upgrade checked, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
 
 | File | For | Install |
 |---|---|---|

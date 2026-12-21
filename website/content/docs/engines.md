@@ -36,7 +36,7 @@ Quayside sets machines up rootful because WSL gives a rootless machine no cgroup
 
 ### macOS and Linux (preview)
 
-The macOS and Linux builds are previews: the Linux build passes Quayside's tests, but neither has been checked end to end against each engine yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman.
+The macOS and Linux builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine and rootless Podman on Ubuntu 24.04; the macOS build hasn't run against a live engine yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman.
 
 | Engine | macOS | Linux |
 |---|---|---|

@@ -145,7 +145,7 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 
 Quayside can install and update each engine from Settings › Engines on Windows, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
-Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews: the Linux one builds and passes the unit tests on Linux, the macOS one is built and tested only in CI, and neither has been checked end to end against a live engine yet.
+Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine 28 and rootless Podman 6 on GitHub's Ubuntu runner; the macOS build is built and unit-tested in CI but hasn't run against a live engine.
 
 ## Install
 
