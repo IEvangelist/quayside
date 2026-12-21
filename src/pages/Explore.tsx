@@ -279,8 +279,16 @@ function TagDetail({ reference, field }: { reference: string; field: "size" | "c
   const [ref, near] = useNearView<HTMLSpanElement>();
   const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near, staleTime: 30 * 60_000, retry: false });
   const d = details.data;
-  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : null;
-  const title = details.error ? details.error.message : d ? (field === "size" ? `Layers of the ${d.platform ?? "default"} image, as downloaded` : (d.created ?? undefined)) : undefined;
+  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : d?.reproducible ? "Not recorded" : null;
+  const title = details.error
+    ? details.error.message
+    : d
+      ? field === "size"
+        ? `Layers of the ${d.platform ?? "default"} image, as downloaded`
+        : d.reproducible
+          ? "Not recorded: a reproducible build stamps 1970-01-01 on purpose, so the image doesn't change when nothing in it does"
+          : (d.created ?? undefined)
+      : undefined;
   return (
     <span ref={ref} className="muted num" title={title} aria-busy={details.isFetching || undefined}>
       {details.isFetching ? <span className="skeleton tag-detail-skeleton"><span className="visually-hidden">Loading</span></span> : (value ?? "—")}

@@ -40,6 +40,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Text size goes up to 150% and 200%.
 - Logs are a tree grid for screen readers: each line says whether its details are open, and <kbd>→</kbd> and <kbd>←</kbd> open and close them.
 - **Diagnose** on a UDP trace tells the AI the trace was over UDP.
+- Comparing a registry image shows its packages without pulling it, from the SBOM its registry holds, such as the one Docker's official images carry.
+- **Open in** on a changed file uses the diff tool you set for `git difftool`, or VS Code.
+- A build's Efficiency card warns when the image scores under 90%, where Dive's CI check fails.
 
 ### Fixed
 
@@ -49,6 +52,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes.
 - After Windows drops file events, watch's full re-sync deletes folders emptied meanwhile, not only the files that were in them.
 - An app's network checks count its `expose:` ports, so a service reached on an exposed port isn't flagged as listening elsewhere.
+- Long text files changed in several places diff line by line in Compare, instead of showing as removed and added whole.
+- Explore reads every page of a registry's referrers, shows a reproducible build's 1970 date as *Not recorded*, and says plainly that signatures aren't verified.
 
 ## [0.3.1] - 2026-12-20
 

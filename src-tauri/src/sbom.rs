@@ -281,6 +281,131 @@ pub fn parse_syft(json: &str) -> EngineResult<Parsed> {
     Ok(Parsed { os, layers: layers.len(), packages, syft_version: doc.descriptor.and_then(|d| non_empty(d.version)) })
 }
 
+// ───────────── SBOMs attached in a registry ─────────────
+
+/// Syft's package type for a purl type, so registry SBOMs read like Syft's own lists.
+fn purl_kind(purl: &str) -> Option<String> {
+    let kind = purl.strip_prefix("pkg:")?.split('/').next()?.to_ascii_lowercase();
+    Some(
+        match kind.as_str() {
+            "pypi" => "python",
+            "nuget" => "dotnet",
+            "golang" => "go-module",
+            "cargo" => "rust-crate",
+            "maven" => "java-archive",
+            "composer" => "php-composer",
+            "gem" => "gem",
+            "hex" => "hex",
+            "pub" => "dart-pub",
+            other => return Some(other.to_string()),
+        }
+        .to_string(),
+    )
+}
+
+fn os_from(name: &str, version: &str) -> OsRelease {
+    OsRelease { id: name.to_ascii_lowercase(), name: Some(name.to_string()).filter(|n| !n.is_empty()), version: Some(version.to_string()).filter(|v| !v.is_empty()), ..Default::default() }
+}
+
+fn finish(mut packages: Vec<Package>, os: Option<OsRelease>, tool: Option<String>) -> Parsed {
+    // SBOMs without an operating-system entry still name it in OS packages' purl qualifiers:
+    // `distro=debian-12` (Syft, Trivy) or `os_name=alpine&os_version=3.21` (Docker Scout).
+    let os = os.or_else(|| {
+        packages.iter().filter(|p| matches!(p.kind.as_str(), "apk" | "deb" | "rpm")).find_map(|p| {
+            let query = p.purl.as_deref()?.split_once('?')?.1;
+            let qualifier = |name: &str| query.split('&').find_map(|q| q.strip_prefix(name).and_then(|v| v.strip_prefix('='))).map(str::to_string);
+            if let Some(name) = qualifier("os_name") {
+                return Some(os_from(&name, &qualifier("os_version").unwrap_or_default()));
+            }
+            let distro = qualifier("distro")?;
+            let cut = distro.char_indices().find(|(i, c)| *c == '-' && distro[i + 1..].starts_with(|d: char| d.is_ascii_digit())).map(|(i, _)| i);
+            Some(match cut {
+                Some(i) => os_from(&distro[..i], &distro[i + 1..]),
+                None => os_from(&distro, ""),
+            })
+        })
+    });
+    packages.sort_by(|a, b| a.kind.cmp(&b.kind).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())).then_with(|| a.version.cmp(&b.version)));
+    packages.dedup_by(|a, b| a.kind == b.kind && a.name == b.name && a.version == b.version);
+    Parsed { os, layers: 0, packages, syft_version: tool }
+}
+
+fn parse_spdx(doc: &serde_json::Value) -> Parsed {
+    use serde_json::Value;
+    let mut os = None;
+    let packages = doc
+        .get("packages")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let name = p.get("name").and_then(Value::as_str)?.trim().to_string();
+            let version = p.get("versionInfo").and_then(Value::as_str).unwrap_or_default().to_string();
+            if p.get("primaryPackagePurpose").and_then(Value::as_str) == Some("OPERATING-SYSTEM") {
+                os = Some(os_from(&name, &version));
+                return None;
+            }
+            let purl = p.get("externalRefs").and_then(Value::as_array).into_iter().flatten().find(|r| r.get("referenceType").and_then(Value::as_str) == Some("purl")).and_then(|r| r.get("referenceLocator")).and_then(Value::as_str)?;
+            let license = ["licenseConcluded", "licenseDeclared"].iter().filter_map(|k| p.get(*k).and_then(Value::as_str)).find(|l| !matches!(*l, "NOASSERTION" | "NONE" | ""));
+            Some(Package { name, version, kind: purl_kind(purl)?, licenses: license.map(|l| vec![l.to_string()]).unwrap_or_default(), path: None, layer: None, purl: Some(purl.to_string()) })
+        })
+        .collect();
+    let tool = doc.pointer("/creationInfo/creators").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).find_map(|c| c.strip_prefix("Tool: ")).map(str::to_string);
+    finish(packages, os, tool)
+}
+
+fn parse_cyclonedx(doc: &serde_json::Value) -> Parsed {
+    use serde_json::Value;
+    let mut os = None;
+    let packages = doc
+        .get("components")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let name = c.get("name").and_then(Value::as_str)?.trim().to_string();
+            let version = c.get("version").and_then(Value::as_str).unwrap_or_default().to_string();
+            if c.get("type").and_then(Value::as_str) == Some("operating-system") {
+                os = Some(os_from(&name, &version));
+                return None;
+            }
+            let purl = c.get("purl").and_then(Value::as_str)?;
+            let licenses = c
+                .get("licenses")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|l| l.get("expression").or_else(|| l.pointer("/license/id")).or_else(|| l.pointer("/license/name")).and_then(Value::as_str).map(str::to_string))
+                .collect();
+            Some(Package { name, version, kind: purl_kind(purl)?, licenses, path: None, layer: None, purl: Some(purl.to_string()) })
+        })
+        .collect();
+    let tool = doc.pointer("/metadata/tools/components/0/name").or_else(|| doc.pointer("/metadata/tools/0/name")).and_then(Value::as_str).map(str::to_string);
+    finish(packages, os, tool)
+}
+
+/// Packages from an SBOM a registry holds for an image: SPDX or CycloneDX JSON, on its own or as
+/// an in-toto statement's predicate (BuildKit's and cosign's attestations).
+pub fn parse_document(bytes: &[u8]) -> EngineResult<Parsed> {
+    let unreadable = |detail: String| EngineError::Command { message: "The image's SBOM couldn't be read.".into(), detail: Some(detail) };
+    let mut doc: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| unreadable(e.to_string()))?;
+    // A DSSE envelope wraps the statement in base64.
+    if let Some(payload) = doc.get("payload").and_then(serde_json::Value::as_str) {
+        let decoded = crate::layers::remote::decode_base64(payload).ok_or_else(|| unreadable("Its envelope's payload isn't base64.".into()))?;
+        doc = serde_json::from_slice(&decoded).map_err(|e| unreadable(e.to_string()))?;
+    }
+    if let Some(predicate) = doc.get("predicate").filter(|_| doc.get("predicateType").is_some()) {
+        doc = predicate.clone();
+    }
+    if doc.get("spdxVersion").is_some() {
+        Ok(parse_spdx(&doc))
+    } else if doc.get("bomFormat").and_then(serde_json::Value::as_str) == Some("CycloneDX") {
+        Ok(parse_cyclonedx(&doc))
+    } else {
+        Err(unreadable("It's neither SPDX nor CycloneDX JSON.".into()))
+    }
+}
+
 // ───────────── Syft itself ─────────────
 
 pub async fn detect(data_dir: &Path) -> Option<Syft> {
@@ -476,6 +601,58 @@ pub async fn generate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_sboms_read_as_spdx_cyclonedx_or_in_toto_statements() {
+        let spdx = r#"{"spdxVersion":"SPDX-2.3","creationInfo":{"creators":["Organization: Anchore, Inc","Tool: syft-v1.38.0"]},"packages":[
+            {"name":"alpine","versionInfo":"3.21.3","primaryPackagePurpose":"OPERATING-SYSTEM"},
+            {"name":"sha256:abc","versionInfo":"","primaryPackagePurpose":"CONTAINER"},
+            {"name":"busybox","versionInfo":"1.37.0-r12","licenseConcluded":"NOASSERTION","licenseDeclared":"GPL-2.0-only",
+             "externalRefs":[{"referenceCategory":"PACKAGE-MANAGER","referenceType":"purl","referenceLocator":"pkg:apk/alpine/busybox@1.37.0-r12?arch=x86_64&distro=alpine-3.21.3"}]},
+            {"name":"requests","versionInfo":"2.32.3","externalRefs":[{"referenceType":"purl","referenceLocator":"pkg:pypi/requests@2.32.3"}]}]}"#;
+        let statement = format!(r#"{{"_type":"https://in-toto.io/Statement/v0.1","predicateType":"https://spdx.dev/Document","subject":[],"predicate":{spdx}}}"#);
+        let parsed = parse_document(statement.as_bytes()).unwrap();
+        assert_eq!(parsed.os.as_ref().map(|o| (o.id.as_str(), o.version.as_deref())), Some(("alpine", Some("3.21.3"))));
+        assert_eq!(parsed.packages.iter().map(|p| (p.kind.as_str(), p.name.as_str())).collect::<Vec<_>>(), [("apk", "busybox"), ("python", "requests")], "the image itself isn't a package");
+        assert_eq!(parsed.packages[0].licenses, ["GPL-2.0-only"]);
+        assert_eq!(parsed.syft_version.as_deref(), Some("syft-v1.38.0"));
+
+        let cdx = r#"{"bomFormat":"CycloneDX","specVersion":"1.6","metadata":{"tools":{"components":[{"name":"trivy"}]}},"components":[
+            {"type":"operating-system","name":"debian","version":"12.9"},
+            {"type":"library","name":"libc6","version":"2.36-9+deb12u9","purl":"pkg:deb/debian/libc6@2.36-9+deb12u9?distro=debian-12.9","licenses":[{"license":{"id":"LGPL-2.1"}}]},
+            {"type":"library","name":"left-pad","version":"1.3.0","purl":"pkg:npm/left-pad@1.3.0","licenses":[{"expression":"WTFPL"}]}]}"#;
+        let envelope = format!(r#"{{"payloadType":"application/vnd.in-toto+json","payload":"{}","signatures":[]}}"#, b64(&format!(r#"{{"predicateType":"https://cyclonedx.org/bom","predicate":{cdx}}}"#)));
+        let parsed = parse_document(envelope.as_bytes()).unwrap();
+        assert_eq!(parsed.os.map(|o| o.id), Some("debian".to_string()));
+        assert_eq!(parsed.packages.iter().map(|p| (p.kind.as_str(), p.licenses.join(","))).collect::<Vec<_>>(), [("deb", "LGPL-2.1".to_string()), ("npm", "WTFPL".to_string())]);
+        assert_eq!(parsed.syft_version.as_deref(), Some("trivy"));
+
+        assert!(parse_document(br#"{"predicateType":"https://slsa.dev/provenance/v0.2","predicate":{"builder":{}}}"#).is_err(), "provenance isn't an SBOM");
+    }
+
+    fn b64(text: &str) -> String {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let bytes = text.as_bytes();
+        let mut out = String::new();
+        for chunk in bytes.chunks(3) {
+            let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+            for i in 0..4 {
+                out.push(if i <= chunk.len() { T[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+            }
+        }
+        out
+    }
+
+    /// `cargo test --lib -- --ignored sbom::tests::live_registry_sbom`
+    #[tokio::test]
+    #[ignore = "reads alpine's SBOM attestation from Docker Hub"]
+    async fn live_registry_sbom() {
+        let found = crate::layers::oci::attached_sbom("alpine:3.21").await.unwrap().expect("Docker's official images carry an SBOM attestation");
+        let parsed = parse_document(&found.document).unwrap();
+        println!("{} packages, {:?}, {:?}", parsed.packages.len(), parsed.os, parsed.syft_version);
+        assert!(parsed.packages.iter().any(|p| p.kind == "apk" && p.name == "busybox"));
+        assert_eq!(parsed.os.map(|o| o.id), Some("alpine".into()));
+    }
 
     const SAMPLE: &str = r#"{
       "artifacts": [

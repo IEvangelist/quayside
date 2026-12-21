@@ -348,7 +348,8 @@ export const api = {
   },
   sbomUninstall: () => call<void>("sbom_uninstall"),
   imagePackages: (engine: EngineKind, imageId: string) => call<PackageReport | null>("image_packages", { engine, imageId }),
-  imagePackagesCompare: (engine: EngineKind, a: string | null, b: string | null) => call<PackageComparison>("image_packages_compare", { engine, a, b }),
+  imagePackagesCompare: (engine: EngineKind, a: string | null, b: string | null, remoteA: string | null, remoteB: string | null) =>
+    call<PackageComparison>("image_packages_compare", { engine, a, b, remoteA, remoteB }),
   imagePackagesGenerate: (engine: EngineKind, image: string, imageId: string, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -436,7 +437,8 @@ export const api = {
     return call<void>("layers_compare", { a, b, jobId, onEvent: channel });
   },
   layersCompareFile: (a: string, b: string, path: string) => call<TextDiff>("layers_compare_file", { a, b, path }),
-  layersDiffTool: () => call<boolean>("layers_diff_tool"),
+  /** The external diff tool a changed file opens in ("VS Code", "Beyond Compare"…), or null. */
+  layersDiffTool: () => call<string | null>("layers_diff_tool"),
   layersDiffOpen: (a: string, b: string, path: string, names: [string, string]) => call<void>("layers_diff_open", { a, b, path, names }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   layerFileHistory: (chain: string[], path: string) => call<FileHistory>("layer_file_history", { chain, path }),
@@ -680,10 +682,20 @@ export interface PackageChange {
   b: string | null;
 }
 
-/** Two images' saved package lists and, once both exist, how they differ. */
+/** One image's package list, as the Compare page sums it up. */
+export interface PackageListInfo {
+  packages: number;
+  generatedMs: number;
+  /** Read from the SBOM the image's registry holds, not listed by Syft here. */
+  fromRegistry: boolean;
+}
+
+/** Two images' package lists and, once both exist, how they differ. */
 export interface PackageComparison {
-  lists: [{ packages: number; generatedMs: number } | null, { packages: number; generatedMs: number } | null];
+  lists: [PackageListInfo | null, PackageListInfo | null];
   diff: { changes: PackageChange[]; unchanged: number } | null;
+  /** Why a registry image has no list. */
+  notes: [string | null, string | null];
 }
 
 /** What a registry says about a repository. */
@@ -1350,6 +1362,8 @@ export interface TagDetails {
   platformDigest: string;
   size: number | null;
   created: string | null;
+  /** The config's date is the Unix epoch on purpose: a reproducible build. */
+  reproducible: boolean;
   platforms: string[];
 }
 

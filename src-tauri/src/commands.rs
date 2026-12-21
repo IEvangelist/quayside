@@ -716,30 +716,74 @@ pub fn image_packages(state: State<'_, AppState>, engine: EngineKind, image_id: 
 pub struct PackageListInfo {
     pub packages: usize,
     pub generated_ms: u64,
+    /// Read from the SBOM the image's registry holds, rather than listed by Syft here.
+    pub from_registry: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageComparison {
-    /// Each image's saved list, or `None` where packages haven't been listed (or it isn't local).
+    /// Each image's list, or `None` where packages haven't been listed.
     pub lists: [Option<PackageListInfo>; 2],
     /// The differences, once both lists exist.
     pub diff: Option<crate::layers::PackageDiff>,
+    /// Why a registry image has no list: it has no SBOM there, or reading it failed.
+    pub notes: [Option<String>; 2],
 }
 
-/// Compares two local images' saved package lists, paired by type and name. A side without a
-/// local image ID, or without a saved list, has none.
+/// The packages in the SBOM a registry holds for `reference`, or why there are none.
+async fn registry_packages(reference: &str) -> Result<Vec<crate::sbom::Package>, String> {
+    match crate::layers::oci::attached_sbom(reference).await {
+        Ok(Some(found)) => crate::sbom::parse_document(&found.document).map(|p| p.packages).map_err(|e| e.to_string()),
+        Ok(None) => Err("Its registry holds no SBOM for it, so pull it to list its packages.".into()),
+        Err(e) => Err(format!("Quayside couldn't read its SBOM from the registry: {e}")),
+    }
+}
+
+/// Compares two images' package lists, paired by type and name: a local image's saved list, or
+/// the SBOM a registry image's registry holds for it.
 #[tauri::command]
-pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>) -> EngineResult<PackageComparison> {
+pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>, remote_a: Option<String>, remote_b: Option<String>) -> EngineResult<PackageComparison> {
     let data_dir = state.data_dir();
-    tauri::async_runtime::spawn_blocking(move || {
-        let [ra, rb] = [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id)));
-        let info = |r: &Option<crate::sbom::PackageReport>| r.as_ref().map(|r| PackageListInfo { packages: r.packages.len(), generated_ms: r.generated_ms });
-        let diff = ra.as_ref().zip(rb.as_ref()).map(|(x, y)| crate::layers::diff_packages(&x.packages, &y.packages));
-        PackageComparison { lists: [info(&ra), info(&rb)], diff }
-    })
-    .await
-    .map_err(|e| EngineError::Io(e.to_string()))
+    let local = tauri::async_runtime::spawn_blocking(move || [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id))))
+        .await
+        .map_err(|e| EngineError::Io(e.to_string()))?;
+    let (ra, rb) = tokio::join!(
+        async {
+            match &remote_a {
+                Some(r) => Some(registry_packages(r).await),
+                None => None,
+            }
+        },
+        async {
+            match &remote_b {
+                Some(r) => Some(registry_packages(r).await),
+                None => None,
+            }
+        }
+    );
+    let mut lists: [Option<PackageListInfo>; 2] = [None, None];
+    let mut notes: [Option<String>; 2] = [None, None];
+    let mut packages: [Option<Vec<crate::sbom::Package>>; 2] = [None, None];
+    for (i, (saved, remote)) in local.into_iter().zip([ra, rb]).enumerate() {
+        if let Some(r) = saved {
+            lists[i] = Some(PackageListInfo { packages: r.packages.len(), generated_ms: r.generated_ms, from_registry: false });
+            packages[i] = Some(r.packages);
+        } else if let Some(remote) = remote {
+            match remote {
+                Ok(list) => {
+                    lists[i] = Some(PackageListInfo { packages: list.len(), generated_ms: 0, from_registry: true });
+                    packages[i] = Some(list);
+                }
+                Err(note) => notes[i] = Some(note),
+            }
+        }
+    }
+    let diff = match &packages {
+        [Some(x), Some(y)] => Some(crate::layers::diff_packages(x, y)),
+        _ => None,
+    };
+    Ok(PackageComparison { lists, diff, notes })
 }
 
 /// Lists an image's packages with Syft and saves them with its SBOMs.

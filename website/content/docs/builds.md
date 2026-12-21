@@ -50,7 +50,7 @@ Open a build to see its status, duration and when it started, with the step it's
 
 ### Efficiency
 
-A build that succeeded shows an **Efficiency** card above the tabs: the image's efficiency score, wasted space, size and how many suggestions it has, read from its layers like the image's [Efficiency tab](/docs/image-details#efficiency), which **Details** opens. Below that, the card compares it with the previous successful build of the same tag: the score in points, and the change in wasted space and size. When there's no earlier build, or the earlier build's image has since been removed, the card says so instead.
+A build that succeeded shows an **Efficiency** card above the tabs: the image's efficiency score, wasted space, size and how many suggestions it has, read from its layers like the image's [Efficiency tab](/docs/image-details#efficiency), which **Details** opens. Under 90%, where Dive's CI check fails, the card warns and says how much space is wasted. Below that, the card compares it with the previous successful build of the same tag: the score in points, and the change in wasted space and size. When there's no earlier build, or the earlier build's image has since been removed, the card says so instead.
 
 ### Steps
 

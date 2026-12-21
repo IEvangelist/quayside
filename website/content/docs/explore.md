@@ -30,7 +30,7 @@ The **Overview** tab renders the repository's README. When the registry doesn't 
 
 ## Tags
 
-The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these. Other registries often list only the names, so Quayside reads the size and date of each tag you can see from the registry itself: the size of the layers for this PC's platform (or `linux/amd64`), and the date the image's config says it was built. It reads four tags at a time, only as rows scroll into view, and remembers each by digest. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files**, **View Manifest** and **Copy Reference**.
+The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these. Other registries often list only the names, so Quayside reads the size and date of each tag you can see from the registry itself: the size of the layers for this PC's platform (or `linux/amd64`), and the date the image's config says it was built. Reproducible builds stamp 1970-01-01 on purpose, which shows as *Not recorded*. It reads four tags at a time, only as rows scroll into view, and remembers each by digest. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files**, **View Manifest** and **Copy Reference**.
 
 ::shot explore-tags | The tags of nginx with their sizes and platforms
 
@@ -60,7 +60,7 @@ Private images use the sign-ins Docker already saved (with `docker login` or a c
 
 The **Platforms** tab (for an index or manifest list) resolves the tag to a digest for each platform, each with a copy button. A platform with BuildKit attestations (its SBOM and provenance) says how many. For a single manifest, the **Layers** tab lists the config and each layer with its digest, type and size; the config opens as JSON, and a layer opens in Browse Files.
 
-The **Referrers** tab lists the signatures, SBOMs and attestations that point at the document, with their artifact type and date. Quayside asks the registry's referrers API (OCI 1.1) and, when the registry has none, reads the `sha256-<digest>` tag the OCI spec uses instead. It also finds cosign's `.sig`, `.att` and `.sbom` tags and BuildKit's attestations in the image's index. Open one to read its manifest, then its payload: in-toto attestations and sigstore bundles also show their decoded statement.
+The **Referrers** tab lists the signatures, SBOMs and attestations that point at the document, with their artifact type and date. Quayside asks the registry's referrers API (OCI 1.1), following every page of its answer, and, when the registry has none, reads the `sha256-<digest>` tag the OCI spec uses instead. It also finds cosign's `.sig`, `.att` and `.sbom` tags and BuildKit's attestations in the image's index. Open one to read its manifest, then its payload: in-toto attestations and sigstore bundles also show their decoded statement. Quayside lists signatures but doesn't check them against a key or identity; `cosign verify` and `notation verify` do that.
 
 The **JSON** tab shows the document as the registry sent it, indented and highlighted. Every digest in it is a link: a platform's to its manifest, the config's to the config, and a layer's to its files.
 

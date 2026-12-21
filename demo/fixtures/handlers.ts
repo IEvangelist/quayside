@@ -843,7 +843,7 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 150, events.map((e) => () => send(e)), () => null);
   },
   layers_compare_file: (a) => compareFile(a.path),
-  layers_diff_tool: () => true,
+  layers_diff_tool: () => "VS Code",
   layers_diff_open: noop,
 
   layer_file_history: (a) => layerFileHistory(a.chain, a.path),

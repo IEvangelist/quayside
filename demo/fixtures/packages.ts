@@ -171,8 +171,8 @@ export function listPackages(engine: EngineKind, imageId: string): PackageReport
 /** The same pairing as layers/compare.rs: by type and name, differing when the set of versions does. */
 export function comparePackages(engine: EngineKind, a: string | null, b: string | null): PackageComparison {
   const [ra, rb] = [a, b].map((id) => (id ? packageReport(engine, id) : null));
-  const info = (r: PackageReport | null) => (r ? { packages: r.packages.length, generatedMs: r.generatedMs } : null);
-  if (!ra || !rb) return { lists: [info(ra), info(rb)], diff: null };
+  const info = (r: PackageReport | null) => (r ? { packages: r.packages.length, generatedMs: r.generatedMs, fromRegistry: false } : null);
+  if (!ra || !rb) return { lists: [info(ra), info(rb)], diff: null, notes: [null, null] };
   const versions = (r: PackageReport) => {
     const map = new Map<string, Set<string>>();
     for (const p of r.packages) {
@@ -193,5 +193,5 @@ export function comparePackages(engine: EngineKind, a: string | null, b: string 
       changes.push({ type, name, a: x, b: y });
     }
   }
-  return { lists: [info(ra), info(rb)], diff: { changes, unchanged } };
+  return { lists: [info(ra), info(rb)], diff: { changes, unchanged }, notes: [null, null] };
 }

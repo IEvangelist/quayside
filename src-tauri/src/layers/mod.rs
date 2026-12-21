@@ -769,22 +769,101 @@ pub async fn layers_compare_file(app: AppHandle, a: String, b: String, path: Str
 
 /// VS Code's command-line launcher, when it's on PATH.
 fn vscode() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) { &["code.cmd", "code.exe"] } else { &["code"] };
+    on_path(if cfg!(windows) { &["code.cmd", "code.exe"] } else { &["code"] })
+}
+
+fn on_path(names: &[&str]) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).flat_map(|dir| names.iter().map(move |n| dir.join(n))).find(|p| p.is_file())
 }
 
-/// Whether a changed file can open side by side in an external diff tool (VS Code).
+fn quiet(program: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    command
+}
+
+/// Where a changed file opens side by side: the diff tool set in git (`diff.tool`, the one
+/// `git difftool` runs), or VS Code.
+enum DiffTool {
+    Git { git: PathBuf, tool: String },
+    VsCode(PathBuf),
+}
+
+impl DiffTool {
+    fn find() -> Option<DiffTool> {
+        if let Some(git) = on_path(if cfg!(windows) { &["git.exe"] } else { &["git"] }) {
+            let output = quiet(&git).args(["config", "--get", "diff.tool"]).current_dir(std::env::temp_dir()).stdout(Stdio::piped()).output().ok();
+            if let Some(tool) = output.filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|t| !t.is_empty()) {
+                return Some(DiffTool::Git { git, tool });
+            }
+        }
+        vscode().map(DiffTool::VsCode)
+    }
+
+    fn label(&self) -> String {
+        match self {
+            DiffTool::VsCode(_) => "VS Code".into(),
+            DiffTool::Git { tool, .. } => tool_label(tool),
+        }
+    }
+
+    fn open(&self, left: &Path, right: &Path) -> std::io::Result<()> {
+        let mut command = match self {
+            DiffTool::VsCode(code) => {
+                let mut c = quiet(code);
+                c.arg("--diff").arg(left).arg(right);
+                c
+            }
+            DiffTool::Git { git, .. } => {
+                let mut c = quiet(git);
+                c.args(["difftool", "--no-prompt", "--no-index", "--"]).arg(left).arg(right).current_dir(left.parent().unwrap_or(Path::new(".")));
+                c
+            }
+        };
+        command.spawn().map(drop)
+    }
+}
+
+/// A `diff.tool` name as people know the program.
+pub fn tool_label(tool: &str) -> String {
+    match tool.to_ascii_lowercase().as_str() {
+        "bc" | "bc3" | "bc4" => "Beyond Compare".into(),
+        "vscode" | "code" => "VS Code".into(),
+        "meld" => "Meld".into(),
+        "kdiff3" => "KDiff3".into(),
+        "winmerge" => "WinMerge".into(),
+        "p4merge" => "P4Merge".into(),
+        "araxis" => "Araxis Merge".into(),
+        "tortoisemerge" | "tortoisegitmerge" => "TortoiseGit".into(),
+        "vimdiff" | "nvimdiff" | "gvimdiff" => "Vim".into(),
+        "opendiff" => "FileMerge".into(),
+        "smerge" => "Sublime Merge".into(),
+        "kompare" => "Kompare".into(),
+        _ => tool.to_string(),
+    }
+}
+
+/// The external diff tool a changed file can open in, by name, if there is one.
 #[tauri::command]
-pub async fn layers_diff_tool() -> bool {
-    tauri::async_runtime::spawn_blocking(|| vscode().is_some()).await.unwrap_or(false)
+pub async fn layers_diff_tool() -> Option<String> {
+    tauri::async_runtime::spawn_blocking(|| DiffTool::find().map(|t| t.label())).await.ok().flatten()
 }
 
 /// Copies both versions of a file to a temporary folder, each under its image's name, and opens
-/// them side by side in VS Code.
+/// them side by side in the diff tool set in git, or VS Code.
 #[tauri::command]
 pub async fn layers_diff_open(app: AppHandle, a: String, b: String, path: String, names: [String; 2]) -> EngineResult<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let code = vscode().ok_or_else(|| EngineError::Unsupported("Install Visual Studio Code and add it to PATH to compare files there.".into()))?;
+    let tool = tauri::async_runtime::spawn_blocking(DiffTool::find)
+        .await
+        .ok()
+        .flatten()
+        .ok_or_else(|| EngineError::Unsupported("Set a diff tool with `git config --global diff.tool <name>`, or install Visual Studio Code and add it to PATH, to compare files there.".into()))?;
     let cache = cache_of(&app)?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
     let dir = crate::commands::open_dir().join(format!("{stamp:x}-compare-{:x}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
@@ -802,16 +881,7 @@ pub async fn layers_diff_open(app: AppHandle, a: String, b: String, path: String
         })
         .await,
     );
-    let opened = copied.and_then(|()| {
-        let mut command = std::process::Command::new(&code);
-        command.arg("--diff").arg(&left).arg(&right).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000);
-        }
-        command.spawn().map(drop).map_err(|e| EngineError::Io(format!("Quayside couldn't open VS Code: {e}")))
-    });
+    let opened = copied.and_then(|()| tool.open(&left, &right).map_err(|e| EngineError::Io(format!("Quayside couldn't open {}: {e}", tool.label()))));
     if opened.is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     }

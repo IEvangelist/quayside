@@ -218,6 +218,69 @@ pub struct DiffLine {
     pub text: String,
 }
 
+/// One step of an edit script: what happened, at which line of the old and new versions.
+type Op = (DiffKind, Option<usize>, Option<usize>);
+
+/// Myers' diff of two line lists, in O((N+M)·D) time for D edits: the edit script as (kind, index
+/// in `a`, index in `b`). `None` when the lists differ in more than `max_d` lines, where a line diff
+/// says less than "everything changed".
+fn myers(a: &[&str], b: &[&str], max_d: usize) -> Option<Vec<Op>> {
+    let (n, m) = (a.len() as isize, b.len() as isize);
+    let limit = ((n + m) as usize).min(max_d) as isize;
+    let offset = limit + 1;
+    let mut v = vec![0isize; (2 * limit + 3) as usize];
+    // `trace[d]` is `v` for k in -d..=d as round d began: enough to walk back the path.
+    let mut trace: Vec<Vec<isize>> = Vec::new();
+    let mut found = false;
+    'rounds: for d in 0..=limit {
+        trace.push(v[(offset - d) as usize..=(offset + d) as usize].to_vec());
+        for k in (-d..=d).step_by(2) {
+            let i = (offset + k) as usize;
+            let mut x = if k == -d || (k != d && v[i - 1] < v[i + 1]) { v[i + 1] } else { v[i - 1] + 1 };
+            let mut y = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                x += 1;
+                y += 1;
+            }
+            v[i] = x;
+            if x >= n && y >= m {
+                found = true;
+                break 'rounds;
+            }
+        }
+    }
+    if !found {
+        return None;
+    }
+    let mut ops = Vec::new();
+    let (mut x, mut y) = (n, m);
+    for d in (0..trace.len() as isize).rev() {
+        let at = |k: isize| trace[d as usize][(k + d) as usize];
+        let k = x - y;
+        let prev_k = if k == -d || (k != d && at(k - 1) < at(k + 1)) { k + 1 } else { k - 1 };
+        let prev_x = if d == 0 { 0 } else { at(prev_k) };
+        let prev_y = prev_x - prev_k;
+        while x > prev_x && y > prev_y {
+            ops.push((DiffKind::Context, Some((x - 1) as usize), Some((y - 1) as usize)));
+            x -= 1;
+            y -= 1;
+        }
+        if d > 0 {
+            if x == prev_x {
+                ops.push((DiffKind::Add, None, Some(prev_y as usize)));
+            } else {
+                ops.push((DiffKind::Remove, Some(prev_x as usize), None));
+            }
+        }
+        (x, y) = (prev_x, prev_y);
+    }
+    ops.reverse();
+    Some(ops)
+}
+
+/// Lines that may differ between two versions before a line diff stops being worth reading.
+const MAX_DIFF_EDITS: usize = 4_000;
+
 /// A line diff of two versions of a file, with `context` unchanged lines around each change.
 pub fn diff(old: &str, new: &str, context: usize) -> Vec<DiffLine> {
     let a: Vec<&str> = old.lines().collect();
@@ -226,32 +289,12 @@ pub fn diff(old: &str, new: &str, context: usize) -> Vec<DiffLine> {
     let suffix = a[prefix..].iter().rev().zip(b[prefix..].iter().rev()).take_while(|(x, y)| x == y).count();
     let (am, bm) = (&a[prefix..a.len() - suffix], &b[prefix..b.len() - suffix]);
 
-    // Edits are small, so a plain LCS over the changed middle is plenty.
-    let mut ops: Vec<(DiffKind, Option<usize>, Option<usize>)> = (0..prefix).map(|i| (DiffKind::Context, Some(i), Some(i))).collect();
-    if am.len().saturating_mul(bm.len()) > 4_000_000 {
-        ops.extend((0..am.len()).map(|i| (DiffKind::Remove, Some(prefix + i), None)));
-        ops.extend((0..bm.len()).map(|j| (DiffKind::Add, None, Some(prefix + j))));
-    } else {
-        let (n, m) = (am.len(), bm.len());
-        let mut lcs = vec![0u32; (n + 1) * (m + 1)];
-        for i in (0..n).rev() {
-            for j in (0..m).rev() {
-                lcs[i * (m + 1) + j] = if am[i] == bm[j] { lcs[(i + 1) * (m + 1) + j + 1] + 1 } else { lcs[(i + 1) * (m + 1) + j].max(lcs[i * (m + 1) + j + 1]) };
-            }
-        }
-        let (mut i, mut j) = (0, 0);
-        while i < n || j < m {
-            if i < n && j < m && am[i] == bm[j] {
-                ops.push((DiffKind::Context, Some(prefix + i), Some(prefix + j)));
-                i += 1;
-                j += 1;
-            } else if i < n && (j == m || lcs[(i + 1) * (m + 1) + j] >= lcs[i * (m + 1) + j + 1]) {
-                ops.push((DiffKind::Remove, Some(prefix + i), None));
-                i += 1;
-            } else {
-                ops.push((DiffKind::Add, None, Some(prefix + j)));
-                j += 1;
-            }
+    let mut ops: Vec<Op> = (0..prefix).map(|i| (DiffKind::Context, Some(i), Some(i))).collect();
+    match myers(am, bm, MAX_DIFF_EDITS) {
+        Some(middle) => ops.extend(middle.into_iter().map(|(kind, i, j)| (kind, i.map(|i| prefix + i), j.map(|j| prefix + j)))),
+        None => {
+            ops.extend((0..am.len()).map(|i| (DiffKind::Remove, Some(prefix + i), None)));
+            ops.extend((0..bm.len()).map(|j| (DiffKind::Add, None, Some(prefix + j))));
         }
     }
     let shift = b.len() as isize - a.len() as isize;
@@ -370,6 +413,28 @@ mod tests {
         assert_eq!((d[1].old, d[1].new, d[2].old, d[2].new), (Some(3), None, None, Some(3)));
         assert_eq!(d.last().map(|l| (l.old, l.new)), Some((Some(19), Some(20))));
         assert!(diff("a\nb", "a\nb", 3).is_empty());
+    }
+
+    #[test]
+    fn long_files_changed_at_both_ends_still_diff_line_by_line() {
+        let old = (1..=6_000).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        let new = old.replacen("line 1\n", "header\nline 1\n", 1).replace("line 3000\n", "line 3000 changed\n").replace("line 6000", "line 6000\nfooter");
+        let started = std::time::Instant::now();
+        let d = diff(&old, &new, 0);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        let changes: Vec<(DiffKind, &str)> = d.iter().filter(|l| l.kind != DiffKind::Gap).map(|l| (l.kind.clone(), l.text.as_str())).collect();
+        assert_eq!(
+            changes,
+            [(DiffKind::Add, "header"), (DiffKind::Remove, "line 3000"), (DiffKind::Add, "line 3000 changed"), (DiffKind::Add, "footer")],
+            "only what changed, not the whole file removed and added"
+        );
+        let removed = d.iter().find(|l| l.kind == DiffKind::Remove).unwrap();
+        assert_eq!((removed.old, removed.new), (Some(3000), None));
+
+        // Two unrelated files are one removal and one addition each way.
+        let unrelated = diff("a\nb\nc", "x\ny", 1);
+        assert_eq!(unrelated.iter().filter(|l| l.kind == DiffKind::Remove).count(), 3);
+        assert_eq!(unrelated.iter().filter(|l| l.kind == DiffKind::Add).count(), 2);
     }
 
     #[test]

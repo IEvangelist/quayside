@@ -172,6 +172,7 @@ function generate(repository: string, tag: string): string {
     platformDigest: amd64.digest,
     size: images[0].layers.reduce((n, l) => n + l.size, 0),
     created,
+    reproducible: false,
     platforms,
   });
   return index;

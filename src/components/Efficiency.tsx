@@ -378,6 +378,12 @@ export function BuildEfficiencyCard({ record }: { record: BuildRecord }) {
             </div>
           )}
         </dl>
+        {e.score < 0.9 && (
+          <Banner tone="warn" icon={TriangleExclamationPoint} title={`Below 90%, where Dive's CI check fails`} quiet>
+            {`${formatBytes(e.wastedBytes)} is stored more than once or deleted by a later step.`}
+            {e.suggestions.length > 0 ? ` ${pluralize(e.suggestions.length, "suggestion")} on the Efficiency tab say what to change.` : " The Efficiency tab lists the files responsible."}
+          </Banner>
+        )}
         {comparison(e)}
       </>
     );

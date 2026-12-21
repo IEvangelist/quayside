@@ -399,9 +399,10 @@ function ListPackagesPrompt({ name, reference, imageId }: { name: string; refere
 function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string, string] }) {
   const engine = useActiveKind();
   const ids = sides.map((s) => (s.source?.kind === "local" ? s.source.imageId : null)) as [string | null, string | null];
+  const remotes = sides.map((s) => (s.source && s.source.kind !== "local" ? s.source.reference : null)) as [string | null, string | null];
   const result = useQuery({
-    queryKey: [engine, "packages", "compare", ids[0] ?? "", ids[1] ?? ""],
-    queryFn: () => api.imagePackagesCompare(engine, ids[0], ids[1]),
+    queryKey: [engine, "packages", "compare", ids[0] ?? "", ids[1] ?? "", remotes[0] ?? "", remotes[1] ?? ""],
+    queryFn: () => api.imagePackagesCompare(engine, ids[0], ids[1], remotes[0], remotes[1]),
     staleTime: 0,
   });
   const [filter, setFilter] = useState<PackageFilter>("all");
@@ -421,29 +422,27 @@ function PackagesSection({ sides, names }: { sides: [Side, Side]; names: [string
     if (!diff) {
       return (
         <>
-          <p className="eff-note subtle">{"Packages are compared from the lists Syft saves on each image's Packages tab, by type and name."}</p>
+          <p className="eff-note subtle">{"Packages are compared from the lists Syft saves on each image's Packages tab, or the SBOM a registry image's registry holds, by type and name."}</p>
           <ul className="cmp-package-prompts">
             {sides.map((side, i) =>
-              side.source?.kind === "local" ? (
-                result.data?.lists[i] ? (
-                  <li key={i} className="cmp-package-prompt">
-                    <span>
-                      <span className="mono" translate="no">
-                        {side.name}
-                      </span>
-                      {` has ${pluralize(result.data.lists[i]!.packages, "package")} listed.`}
+              result.data?.lists[i] ? (
+                <li key={i} className="cmp-package-prompt">
+                  <span>
+                    <span className="mono" translate="no">
+                      {side.name}
                     </span>
-                  </li>
-                ) : (
-                  <ListPackagesPrompt key={i} name={side.name} reference={side.source.reference} imageId={side.source.imageId} />
-                )
+                    {` has ${pluralize(result.data.lists[i]!.packages, "package")} ${result.data.lists[i]!.fromRegistry ? "in its registry's SBOM" : "listed"}.`}
+                  </span>
+                </li>
+              ) : side.source?.kind === "local" ? (
+                <ListPackagesPrompt key={i} name={side.name} reference={side.source.reference} imageId={side.source.imageId} />
               ) : (
                 <li key={i} className="cmp-package-prompt">
                   <span>
                     <span className="mono" translate="no">
                       {side.name}
                     </span>
-                    {" is read from its registry. Packages are listed from a local image, so pull it first to compare its packages."}
+                    {` is read from its registry. ${result.data?.notes[i] ?? "Pull it first to compare its packages."}`}
                   </span>
                 </li>
               ),
@@ -828,7 +827,7 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
   const openInTool = () =>
     void api
       .layersDiffOpen(diffA!, diffB!, path, [sides[0].name, sides[1].name])
-      .catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't open ${nameOf(path)} in VS Code`, description: e.message }, "failure"));
+      .catch((e: { message: string }) => notify({ tone: "danger", title: `Couldn't open ${nameOf(path)} in ${tool.data ?? "the diff tool"}`, description: e.message }, "failure"));
 
   const what = change === CHANGE.changed ? describeWhat(row[R.what]) : "";
   const facts: string[] = [];
@@ -894,7 +893,7 @@ function FileDetail({ row, sides, infos, onBack }: { row: CompareRow; sides: [Si
         <span className="toolbar-spacer" />
         {contentChanged && tool.data && (
           <Button size="sm" icon={ExternalLink} onPress={openInTool}>
-            Open in VS Code
+            Open in {tool.data}
           </Button>
         )}
         {bothFiles && (
