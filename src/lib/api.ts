@@ -371,6 +371,7 @@ export const api = {
   },
   updateInstall: () => call<void>("update_install"),  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
+  registryCatalog: (server: string) => call<string[]>("registry_catalog", { server }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
   engineRestart: (engine: EngineKind) => call<void>("engine_restart", { engine }),

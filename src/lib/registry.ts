@@ -13,5 +13,12 @@ export function registryOf(reference: string): string {
 
 /** Engine errors that mean "sign in first" rather than "this image doesn't exist". */
 export function isAuthError(message: string) {
-  return /unauthori[sz]ed|authentication required|denied|requested access to the resource is denied|401|403/i.test(message);
+  return /unauthori[sz]ed|authentication required|denied|requested access to the resource is denied|without a sign-in|401|403/i.test(message);
+}
+
+/** Explore's built-in tabs by host; any other registry gets a tab named after its host. */
+export const EXPLORE_TABS: Record<string, string> = { "docker.io": "hub", "quay.io": "quay", "mcr.microsoft.com": "mcr", "ghcr.io": "ghcr" };
+
+export function exploreHref(server: string) {
+  return `/explore?registry=${encodeURIComponent(EXPLORE_TABS[server] ?? server)}`;
 }

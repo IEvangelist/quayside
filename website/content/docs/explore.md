@@ -1,10 +1,10 @@
 ---
 title: Explore
-description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, read a repository's README and tags, and look at an image's files, manifests and signatures before pulling.
+description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, browse your own signed-in registries, read a repository's README and tags, and look at an image's files, manifests and signatures before pulling.
 share: Look inside an image before you pull it
 ---
 
-Explore searches public registries from inside Quayside, so you can read about a repository, compare its tags and look at its files before you pull anything. Open it from **Explore** in the sidebar or with **Explore Registries** in the command palette. For a quick pull when you already know the name, the Pull an Image dialog on the [Images](/docs/images) page is faster.
+Explore searches public registries, and the private ones you sign in to, from inside Quayside, so you can read about a repository, compare its tags and look at its files before you pull anything. Open it from **Explore** in the sidebar or with **Explore Registries** in the command palette. For a quick pull when you already know the name, the Pull an Image dialog on the [Images](/docs/images) page is faster.
 
 ::shot explore | Searching Docker Hub for redis, with the official image marked
 
@@ -19,6 +19,16 @@ Results are cards with the repository's name, its description, and its stars and
 ### GitHub packages
 
 GitHub's registry, `ghcr.io`, has no search, so the **GitHub** tab takes a user or organization name, or one of the examples like `dotnet`, and lists its container packages. Quayside borrows the GitHub CLI's token for this and doesn't store it. If the CLI isn't signed in, or its sign-in lacks the `read:packages` scope, the tab says so and gives the command to run, such as `gh auth login -s read:packages` or `gh auth refresh -s read:packages`.
+
+### Your own registries
+
+The **+** after the tabs adds a registry of your own, such as an Azure container registry, Amazon ECR, Google Artifact Registry, Harbor or a `registry:2` on `localhost:5000`. Pick the provider, type the host, and choose **Add and Sign In** (or **Add Registry** for **Other**, which may not need a sign-in). The new tab stays between runs. Every registry the engine is signed in to also gets a tab, so a sign-in made in Settings shows up here too.
+
+The right end of the tab bar shows the sign-in for the selected tab: **Signed in** with how, plus **Sign In Again** for cloud tokens and **Sign Out**, or **Sign In…** when there's none. Microsoft's registry is public and has no sign-in.
+
+A registry's own tab lists its repositories when it shares them (the `/v2/_catalog` list, which ACR, Artifact Registry, Harbor and `registry:2` have). Type to filter, or type a repository such as `team/app` and choose **Open**. ECR and some others don't share a list, so the tab says so and **Open** is the way in. When the registry wants a sign-in first, the tab says so with a **Sign In…** button. **Remove Tab** takes away a tab you added; tabs that come from a sign-in go away when you sign out.
+
+Reading tags, manifests and files from a registry uses the engine's saved sign-in from Docker's config or credential helper, then the provider's CLI (`gh`, `az`, `aws` or `gcloud`) for registries that have one. Quayside borrows the token for the request and doesn't store it.
 
 ## A repository
 

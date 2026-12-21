@@ -175,6 +175,7 @@ pub fn run() {
             hub::image_tags,
             hub::repository_info,
             hub::ghcr_browse,
+            hub::registry_catalog,
             layers::layers_cached,
             layers::layers_local,
             layers::layers_remote,

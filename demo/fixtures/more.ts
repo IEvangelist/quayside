@@ -297,6 +297,13 @@ export const registries = (engine: EngineKind): Registry[] => [
   { engine, server: "docker.io", username: "contosodev", source: "docker-config" },
 ];
 
+/** What a private registry lists at `/v2/_catalog`; registries without one say so. */
+export function registryCatalog(server: string): string[] {
+  if (server === "contosoregistry.azurecr.io") return ["contoso/api", "contoso/web", "contoso/worker", "contoso/migrations", "tools/dotnet-dump", "base/aspnet"];
+  if (server.includes(".dkr.ecr.")) throw { code: "unsupported", message: `${server} doesn't list its repositories. Open one by name instead.`, detail: null };
+  throw { code: "invalidInput", message: `${server} wouldn't share its repositories without a sign-in. Sign in to it from Explore or Settings, or with \`docker login\`.`, detail: null };
+}
+
 export function diskUsage(): DiskUsage {
   const imageBytes = images.reduce((n, i) => n + i.size, 0);
   const shared = Math.round(imageBytes * 0.36);

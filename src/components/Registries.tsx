@@ -1,12 +1,106 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ExternalLink, KeyRound, LogOut, RefreshCw, TriangleExclamationPoint } from "lucide-react";
+import { CircleCheck, ExternalLink, KeyRound, LogOut, RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useState } from "react";
-import { FieldError, Input, Label, Link, Text, TextField } from "react-aria-components";
-import { api, engineCli, engineNames, type EngineErrorPayload } from "../lib/api";
+import { FieldError, Input, Label, Link, Text, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { api, engineCli, engineNames, type EngineErrorPayload, type Registry } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
+import { requestSignIn } from "../lib/registry";
 import { Banner, Button, FormDialog } from "./ui";
+
+/** Registry families, for pickers. Fixed hosts fill the server in; the rest give an example to follow. */
+export const REGISTRY_PROVIDERS = [
+  { id: "hub", label: "Docker Hub", server: "docker.io", example: "" },
+  { id: "github", label: "GitHub", server: "ghcr.io", example: "" },
+  { id: "azure", label: "Azure", server: "", example: "myregistry.azurecr.io" },
+  { id: "aws", label: "AWS", server: "", example: "123456789012.dkr.ecr.us-east-1.amazonaws.com" },
+  { id: "google", label: "Google Cloud", server: "", example: "us-docker.pkg.dev" },
+  { id: "quay", label: "Quay", server: "quay.io", example: "" },
+  { id: "other", label: "Other", server: "", example: "registry.example.com or localhost:5000" },
+] as const;
+
+export type RegistryProviderId = (typeof REGISTRY_PROVIDERS)[number]["id"];
+
+/** A host as people type it (`https://ghcr.io/owner`), reduced to what engines sign in to. */
+export function registryHost(input: string): string {
+  return input.trim().replace(/^https?:\/\//, "").split("/")[0].toLowerCase();
+}
+
+export function providerOf(server: string): RegistryProviderId {
+  const host = registryHost(server);
+  if (!host || host === "docker.io" || host === "index.docker.io") return "hub";
+  if (host === "ghcr.io") return "github";
+  if (host === "quay.io") return "quay";
+  const cli = signInCli(host);
+  if (cli === SIGN_IN_CLIS.az) return "azure";
+  if (cli === SIGN_IN_CLIS.aws) return "aws";
+  if (cli === SIGN_IN_CLIS.gcloud) return "google";
+  return "other";
+}
+
+/** Buttons for each registry family; picking one fills in or suggests the server. */
+export function ProviderPicker({ value, onChange }: { value: RegistryProviderId; onChange: (provider: (typeof REGISTRY_PROVIDERS)[number]) => void }) {
+  return (
+    <ToggleButtonGroup
+      className="provider-picker"
+      aria-label="Registry provider"
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const picked = REGISTRY_PROVIDERS.find((p) => p.id === [...keys][0]);
+        if (picked) onChange(picked);
+      }}
+    >
+      {REGISTRY_PROVIDERS.map((p) => (
+        <ToggleButton key={p.id} id={p.id} className="provider-option">
+          {p.label}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+/** How a sign-in was made, in a few words: "as ana with the GitHub CLI". */
+export function describeSignIn(r: Registry): string {
+  if (r.source === "docker-config") return "with the docker CLI";
+  const cli = r.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[r.source as keyof typeof SIGN_IN_CLIS] : null;
+  if (cli) return `${r.source === "gh" && r.username ? `as ${r.username} ` : ""}with the ${cli.name}`;
+  return r.username ? `as ${r.username}` : "";
+}
+
+/** GitHub CLI tokens last until revoked; the cloud ones expire within hours. */
+export const signInExpires = (r: Registry) => r.source in SIGN_IN_CLIS && r.source !== "gh";
+
+/** Whether the active engine is signed in to `server`, with the actions to change that. */
+export function RegistryAccount({ server }: { server: string }) {
+  const { active } = useEngine();
+  const registries = useRegistries();
+  if (!active || registries.isPending) return null;
+  const entry = registries.data?.find((r) => r.server === server);
+  if (!entry) {
+    return (
+      <div className="registry-account">
+        <span className="subtle">Not signed in</span>
+        <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
+          Sign In…
+        </Button>
+      </div>
+    );
+  }
+  const how = describeSignIn(entry);
+  return (
+    <div className="registry-account">
+      <span className="registry-account-status" title={`${engineNames[active.kind]} is signed in to ${server}${how ? ` ${how}` : ""}.`}>
+        <CircleCheck size={14} aria-hidden="true" />
+        Signed in{how ? ` ${how}` : ""}
+      </span>
+      {signInExpires(entry) && <SignInAgainButton server={server} />}
+      <SignOutButton server={server} />
+    </div>
+  );
+}
 
 
 export function useRegistries() {
@@ -64,6 +158,7 @@ export function SignInAgainButton({ server }: { server: string }) {
     mutationFn: () => api.registryLoginWithCli(engine, server),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
+      void queryClient.invalidateQueries({ queryKey: ["explore"] });
       notify({ tone: "ok", title: `Signed in to ${server} again` }, "success");
     },
     onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't sign in to ${server}`, description: e.message }, "failure"),
@@ -86,6 +181,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const [server, setServer] = useState("");
+  const [provider, setProvider] = useState<RegistryProviderId>("hub");
   const [username, setUsername] = useState("");
   const [secret, setSecret] = useState("");
   const [manual, setManual] = useState(false);
@@ -96,6 +192,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
   useEffect(() => {
     if (!isOpen) return;
     setServer(initialServer);
+    setProvider(providerOf(initialServer));
     setUsername("");
     setSecret("");
     setManual(false);
@@ -103,7 +200,9 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
     setSubmitted(false);
   }, [isOpen, initialServer]);
 
-  const host = server.trim().replace(/^https?:\/\//, "").split("/")[0].toLowerCase() || "docker.io";
+  const example = REGISTRY_PROVIDERS.find((p) => p.id === provider)?.example;
+  const needsServer = provider !== "hub" && !registryHost(server);
+  const host = registryHost(server) || "docker.io";
   const cli = manual ? null : signInCli(host);
   const tokenPage = TOKEN_PAGES[host];
   const hint =
@@ -124,6 +223,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
       isPending={pending}
       onSubmit={async () => {
         setSubmitted(true);
+        if (needsServer) return false;
         if (!cli && (!username.trim() || !secret)) return false;
         setPending(true);
         setError(null);
@@ -131,6 +231,7 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           const signedIn = cli ? await api.registryLoginWithCli(engine, host) : await api.registryLogin(engine, host, username, secret);
           setSecret("");
           void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
+          void queryClient.invalidateQueries({ queryKey: ["explore"] });
           notify({ tone: "ok", title: `Signed in to ${signedIn}` }, "success");
           onClose();
           return true;
@@ -147,12 +248,24 @@ export function SignInDialog({ isOpen, initialServer, onClose }: { isOpen: boole
           {error.message}
         </Banner>
       )}
-      <TextField className="field" value={server} onChange={setServer} name="registry" autoFocus={!initialServer}>
+      <ProviderPicker
+        value={provider}
+        onChange={(p) => {
+          setProvider(p.id);
+          setManual(false);
+          // Keep a typed host that already belongs to this provider; otherwise start from its own.
+          if (p.server || providerOf(server) !== p.id) setServer(p.server);
+        }}
+      />
+      <TextField className="field" value={server} onChange={setServer} name="registry" autoFocus={!initialServer && provider !== "hub"} isInvalid={submitted && needsServer}>
         <Label className="field-label">Registry</Label>
-        <Input className="input mono" placeholder="docker.io, ghcr.io, myregistry.azurecr.io…" spellCheck={false} autoComplete="off" />
-        <Text slot="description" className="field-description">
-          Leave empty for Docker Hub.
-        </Text>
+        <Input className="input mono" placeholder={example || "docker.io"} spellCheck={false} autoComplete="off" />
+        {(provider === "hub" || example) && (
+          <Text slot="description" className="field-description">
+            {provider === "hub" ? "Leave empty for Docker Hub." : `Like ${example}.`}
+          </Text>
+        )}
+        <FieldError className="field-error">Enter the registry's host.</FieldError>
       </TextField>
       {cli ? (
         <>
