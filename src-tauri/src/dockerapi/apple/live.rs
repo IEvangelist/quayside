@@ -117,12 +117,39 @@ async fn live_apple_containers() {
     docker.ok(&["network", "create", "--label", "dev.quayside.live=1", "quayside-live-net"]).await;
     assert!(backend.networks().await.unwrap().iter().any(|n| n.name == "quayside-live-net"));
     assert!(backend.networks().await.unwrap().iter().any(|n| n.name == "bridge"), "Apple's default network reads as bridge");
+    let network = json(&docker.ok(&["network", "inspect", "quayside-live-net"]).await);
+    assert_eq!(network[0]["Labels"]["dev.quayside.live"], "1");
+    assert!(network[0]["IPAM"]["Config"][0]["Subnet"].as_str().is_some_and(|s| s.contains('/')));
     docker.ok(&["volume", "create", "quayside-live-vol"]).await;
     assert!(backend.volumes().await.unwrap().iter().any(|v| v.name == "quayside-live-vol"));
+    assert_eq!(json(&docker.ok(&["volume", "inspect", "quayside-live-vol"]).await)[0]["Name"], "quayside-live-vol");
+
+    // Quayside's screens refresh from the event stream; Apple's has none, so Quayside polls.
+    let mut events = tokio::process::Command::new(&docker.exe);
+    events
+        .args(["--host", docker.host.as_str(), "events", "--format", "{{json .}}", "--filter", "label=dev.quayside.live=1"])
+        .env("DOCKER_CONFIG", &docker.config)
+        .stdout(Stdio::piped())
+        .kill_on_drop(true);
+    let mut events = events.spawn().unwrap();
+    let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(events.stdout.take().unwrap()));
+    tokio::time::sleep(Duration::from_secs(2)).await;
 
     docker
         .ok(&["create", "--name", "quayside-live-web", "--network", "quayside-live-net", "-p", "127.0.0.1::80", "-v", "quayside-live-vol:/data", "--label", "dev.quayside.live=1", "-e", "A=1", "alpine:3.21", "sleep", "300"])
         .await;
+    let created = tokio::time::timeout(Duration::from_secs(15), async {
+        while let Ok(Some(line)) = lines.next_line().await {
+            let event = json(&line);
+            if event["Action"] == "create" && event["Actor"]["Attributes"]["name"] == "quayside-live-web" {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    assert!(matches!(created, Ok(true)), "docker events reports the create");
+    let _ = events.kill().await;
     let listed = backend.containers().await.unwrap();
     let web = listed.iter().find(|c| c.name == "quayside-live-web").expect("the created container is listed");
     assert_eq!(web.state, crate::engine::model::ContainerState::Created);
