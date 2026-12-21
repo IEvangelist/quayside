@@ -26,7 +26,7 @@ On Apple Containers, **Yes (CI)** means the **Apple containers** workflow (`.git
 | Live CPU, memory, network and PIDs | Yes (snapshot, ~1 s per call) | Yes | Yes (rootful machine) | Built | A rootless Podman machine on WSL has no cgroup controllers, so memory and PIDs read 0; see [Podman machines](#podman-machines) |
 | Memory and CPU limits | Yes | Yes | Yes (rootful machine) | Built (whole CPUs) | On a rootless machine any memory limit fails to start the container; Quayside reads the controllers from `podman info` and disables the limit fields with the reason |
 | Inspect containers, images, volumes and networks | Yes | Yes | Yes | Yes (CI) | `wslc inspect --type <t>`; `podman <t> inspect` |
-| Event stream (create, start, die, stop and so on) | Yes | Yes | Yes | Built (polled every second) | `events`; reconnects with backoff |
+| Event stream (create, start, die, stop and so on) | Yes | Yes | Yes | Yes (CI: polled every second) | `events`; reconnects with backoff |
 | Health transitions | Polled | Polled | Polled | No (no health checks) | Quayside polls every 2 s while anything is starting, and every 15 s otherwise |
 | Image pull with live per-layer bytes | Yes (through ConPTY) | Yes (through ConPTY) | Yes (through ConPTY) | Yes (CI: overall progress) | Piped output is block-buffered until exit, so pulls run in a pseudo-console |
 | Image list, remove, prune | Yes | Yes | Yes | Yes (CI: list, remove) |  |
