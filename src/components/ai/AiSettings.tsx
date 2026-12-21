@@ -63,7 +63,7 @@ const PRESET_ADDRESS: Record<LocalPreset, string> = {
 const SUGGESTED: Record<"openAi" | LocalPreset, string[]> = {
   openAi: ["gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4o-mini"],
   ollama: ["llama3.2", "qwen2.5-coder", "mistral", "phi4-mini"],
-  foundryLocal: ["phi-4-mini", "qwen2.5-coder-7b", "mistral-7b-v0.2"],
+  foundryLocal: ["Phi-4-mini-instruct-generic-cpu:5", "qwen2.5-coder-7b-instruct-generic-cpu:4", "qwen2.5-0.5b-instruct-generic-cpu:4"],
   other: [],
 };
 
@@ -505,7 +505,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     rows.push({
       id: "ai-local-model",
       label: "Model",
-      hint: preset === "ollama" ? "A model you've pulled with ollama pull." : preset === "foundryLocal" ? "A model you've downloaded with foundry model run." : "A model the server has loaded.",
+      hint: preset === "ollama" ? "A model you've pulled with ollama pull." : preset === "foundryLocal" ? "A downloaded model's id (not its alias), from foundry cache ls." : "A model the server has loaded.",
       keywords: "model llama phi qwen mistral",
       render: () => <ModelField label="Model" value={settings.localModel} suggestions={test?.models.length ? test.models : SUGGESTED[preset]} onCommit={(localModel) => save({ localModel })} />,
     });

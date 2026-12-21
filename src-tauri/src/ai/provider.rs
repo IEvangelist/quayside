@@ -187,7 +187,7 @@ fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-fn is_azure(host: &str) -> bool {
+pub(super) fn is_azure(host: &str) -> bool {
     [".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com"].iter().any(|s| host.to_ascii_lowercase().ends_with(s))
 }
 

@@ -308,6 +308,29 @@ async fn byok_sends_the_key_only_to_the_endpoint_and_lists_its_models() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn test_connection_fails_when_the_chosen_model_isnt_listed() {
+    let dir = temp("missing-model");
+    let (base, _) = mock(Vec::new()).await;
+    let ai = local_ai(&dir, &base);
+    assert!(connection_test(&ai.settings(), None).await.ok);
+    ai.0.settings.lock_safe().local_model = "qwen2.5:0.5b".into();
+    let test = connection_test(&ai.settings(), None).await;
+    assert!(!test.ok && test.message.ends_with("answered with 2 models, but not qwen2.5:0.5b."), "{}", test.message);
+    assert_eq!(test.models, ["mock-model", "other"]);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let foundry = AiSettings { local_preset: LocalPreset::FoundryLocal, local_model: "qwen2.5-0.5b".into(), ..ai.settings() };
+    let catalog = vec!["qwen2.5-0.5b-instruct-generic-cpu:4".to_string(), "Phi-4-mini-instruct-generic-cpu:5".into()];
+    let downloaded = vec![FoundryModel { alias: "qwen2.5-0.5b".into(), id: "qwen2.5-0.5b-instruct-generic-cpu:4".into() }];
+    let test = connection_result(&foundry, "http://127.0.0.1:5273/v1", catalog, Some(downloaded));
+    assert!(!test.ok && test.message.ends_with("takes a model's id rather than its alias: choose qwen2.5-0.5b-instruct-generic-cpu:4."), "{}", test.message);
+    assert_eq!(test.models, ["qwen2.5-0.5b-instruct-generic-cpu:4"], "only what's downloaded");
+
+    let azure = AiSettings { provider: ProviderKind::OpenAi, endpoint_model: "my-deployment".into(), ..AiSettings::default() };
+    assert!(connection_result(&azure, "https://shop.openai.azure.com/openai/v1", vec!["gpt-4.1".into()], None).ok, "Azure deployments aren't in its model list");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn cancelling_stops_before_anything_is_sent() {
     let dir = temp("cancel");
     let (base, seen) = mock(vec!["late".into()]).await;
@@ -537,16 +560,18 @@ async fn copilot_live() {
     let started = Instant::now();
     let first: Arc<StdMutex<Option<Duration>>> = Arc::default();
     let seen_first = first.clone();
-    let text = ask(&ai, &prepared, &CancellationToken::new(), Arc::new(move |e| {
+    let runner = agent::Runner::new(Arc::new(NoEngine));
+    let emit: agent::Emit = Arc::new(move |e| {
         let mut first = seen_first.lock().unwrap();
         if matches!(e, AssistEvent::Delta { .. }) && first.is_none() {
             *first = Some(started.elapsed());
         }
-    }))
-    .await
-    .unwrap();
+    });
+    let (session, text) = run_assist(&ai, &prepared, &runner, &CancellationToken::new(), &emit).await.unwrap();
+    let _ = session.disconnect().await;
+    let text = text.unwrap();
     let first = *first.lock().unwrap();
-    println!("first words after {first:?}, done after {:?}:\n{text}", started.elapsed());
+    println!("first words after {first:?}, done after {:?}, {:?}:\n{text}", started.elapsed(), runner.usage());
     assert!(!text.trim().is_empty());
     ai.stop().await;
     let _ = std::fs::remove_dir_all(&dir);

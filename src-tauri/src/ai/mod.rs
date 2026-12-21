@@ -512,19 +512,60 @@ async fn connection_test(settings: &AiSettings, key: Option<&str>) -> Connection
     };
     match endpoint_models(&base, key).await {
         Ok(models) => {
-            let chosen = if settings.provider == ProviderKind::Local { &settings.local_model } else { &settings.endpoint_model };
-            let message = match (models.len(), chosen.trim()) {
-                (0, _) => format!("{base} answered, but lists no models yet."),
-                (n, c) if !c.is_empty() && !models.iter().any(|m| m == c) => {
-                    let pull = if settings.provider == ProviderKind::Local && settings.local_preset == provider::LocalPreset::Ollama { format!(" Get it with `ollama pull {c}`.") } else { String::new() };
-                    format!("{base} answered with {n} {}, but not {c}.{pull}", if n == 1 { "model" } else { "models" })
-                }
-                (n, _) => format!("{base} answered with {n} {}.", if n == 1 { "model" } else { "models" }),
-            };
-            ConnectionTest { ok: !models.is_empty(), message, models }
+            let foundry = settings.provider == ProviderKind::Local && settings.local_preset == provider::LocalPreset::FoundryLocal;
+            let downloaded = if foundry && !models.is_empty() { foundry_downloaded().await } else { None };
+            connection_result(settings, &base, models, downloaded)
         }
         Err(message) => ConnectionTest { ok: false, message, models: Vec::new() },
     }
+}
+
+/// What Test Connection says about the endpoint's `models`, and for Foundry Local, the models
+/// downloaded on this PC.
+fn connection_result(settings: &AiSettings, base: &str, models: Vec<String>, downloaded: Option<Vec<FoundryModel>>) -> ConnectionTest {
+    let chosen = if settings.provider == ProviderKind::Local { &settings.local_model } else { &settings.endpoint_model }.trim();
+    // Azure lists its models, not the deployment names requests use.
+    let azure = reqwest::Url::parse(base).ok().and_then(|u| u.host_str().map(provider::is_azure)).unwrap_or(false);
+    let missing = !azure && !chosen.is_empty() && !models.iter().any(|m| m == chosen);
+    let n = models.len();
+    let count = format!("{n} {}", if n == 1 { "model" } else { "models" });
+    let alias_of = downloaded.as_deref().and_then(|d| d.iter().find(|m| m.alias.eq_ignore_ascii_case(chosen)));
+    let message = match (n, alias_of) {
+        (0, _) => format!("{base} answered, but lists no models yet."),
+        (_, Some(m)) if missing => format!("{base} answered, but Foundry Local takes a model's id rather than its alias: choose {}.", m.id),
+        _ if missing => {
+            let pull = if settings.provider == ProviderKind::Local && settings.local_preset == provider::LocalPreset::Ollama { format!(" Get it with `ollama pull {chosen}`.") } else { String::new() };
+            format!("{base} answered with {count}, but not {chosen}.{pull}")
+        }
+        _ => format!("{base} answered with {count}."),
+    };
+    // Foundry Local lists its whole catalog; the models it has downloaded are the useful choices.
+    let models = match downloaded.filter(|d| !d.is_empty()) {
+        Some(d) => {
+            let mut ids: Vec<String> = d.into_iter().map(|m| m.id).collect();
+            ids.sort();
+            ids
+        }
+        None => models,
+    };
+    ConnectionTest { ok: n > 0 && !missing, message, models }
+}
+
+#[derive(serde::Deserialize, Debug)]
+struct FoundryModel {
+    alias: String,
+    id: String,
+}
+
+/// The models in Foundry Local's cache, from `foundry cache ls -o json`.
+async fn foundry_downloaded() -> Option<Vec<FoundryModel>> {
+    #[derive(serde::Deserialize)]
+    struct Cache {
+        models: Vec<FoundryModel>,
+    }
+    let exe = crate::engine::cli::find_executable("foundry", &[])?;
+    let out = crate::engine::cli::run(&exe, &["cache".into(), "ls".into(), "-o".into(), "json".into()], Duration::from_secs(15)).await.ok()?;
+    serde_json::from_str::<Cache>(out.get(out.find('{')?..)?.trim()).ok().map(|c| c.models)
 }
 
 /// Foundry Local listens on a port it picks; its CLI says which.
@@ -534,9 +575,16 @@ pub async fn ai_local_detect(preset: provider::LocalPreset) -> Option<String> {
         return Some(preset.default_endpoint().to_string()).filter(|e| !e.is_empty());
     }
     let exe = crate::engine::cli::find_executable("foundry", &[])?;
-    let out = crate::engine::cli::run(&exe, &["service".into(), "status".into()], Duration::from_secs(8)).await.ok()?;
     let re = regex::Regex::new(r"https?://(?:localhost|127\.0\.0\.1|\[::1\]):\d+").ok()?;
-    re.find(&out).map(|m| format!("{}/v1", m.as_str()))
+    // `server status` from 0.14; `service status` before that.
+    for group in ["server", "service"] {
+        if let Ok(out) = crate::engine::cli::run(&exe, &[group.into(), "status".into()], Duration::from_secs(8)).await
+            && let Some(found) = re.find(&out)
+        {
+            return Some(format!("{}/v1", found.as_str()));
+        }
+    }
+    None
 }
 
 #[derive(Serialize, Debug)]
