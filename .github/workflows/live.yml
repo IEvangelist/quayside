@@ -54,8 +54,11 @@ jobs:
         if: inputs.engine == 'podman' && inputs.cluster == 'none'
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew install podman
+          brew install podman crun
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Ubuntu's crun is too old for the OCI spec Homebrew's Podman writes.
+          mkdir -p ~/.config/containers
+          printf '[engine]\nruntime = "crun"\n[engine.runtimes]\ncrun = ["%s/bin/crun"]\n' "$(brew --prefix)" > ~/.config/containers/containers.conf
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Engine versions
         run: |
