@@ -6,6 +6,7 @@ import { useSearchParams } from "react-router";
 import { DiffView } from "../components/ai/DiffView";
 import { CodeView } from "../components/FilePreview";
 import { KubeControls } from "../components/Kube";
+import { KubeSetup } from "../components/KubeCluster";
 import { PageHeading } from "../components/PageHeading";
 import { Lamp, type LampSpec } from "../components/status";
 import { Banner, Button, EmptyState, SearchFilter, SkeletonRows } from "../components/ui";
@@ -13,7 +14,7 @@ import type { DiffLine } from "../lib/ai";
 import type { HelmRelease, KubeObjectRow, KubeResourceKind } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { pluralize } from "../lib/format";
-import { kubeApi, since, useKubeStatus } from "../lib/kube";
+import { KUBE_STATUS_KEY, kubeApi, since, useKubeSelect, useKubeStatus } from "../lib/kube";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { matches, SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
@@ -442,6 +443,39 @@ function ObjectDetail({ context, kind, row, onBack }: { context: string; kind: K
   );
 }
 
+/** Before there's a context to browse: the set-up steps, or the contexts to pick from. */
+function NoCluster() {
+  const status = useKubeStatus();
+  const queryClient = useQueryClient();
+  const select = useKubeSelect();
+  const s = status.data;
+  if (!s) return <SkeletonRows rows={4} label="Checking Kubernetes" />;
+  if (s.problem) {
+    return (
+      <section className="kube-setup kube-setup-page" aria-labelledby="kube-setup-title">
+        <h2 id="kube-setup-title" className="kube-title">
+          Set up Kubernetes
+        </h2>
+        <KubeSetup status={s} checking={status.isFetching} onRecheck={() => void queryClient.invalidateQueries({ queryKey: KUBE_STATUS_KEY })} />
+      </section>
+    );
+  }
+  const shown = s.contexts.slice(0, 6);
+  return (
+    <EmptyState
+      title="Choose a cluster"
+      art={<ShipWheel size={40} aria-hidden="true" />}
+      actions={shown.map((c) => (
+        <Button key={c.name} size="sm" icon={ShipWheel} onPress={() => void select(c.name, c.namespace ?? "default")}>
+          <span translate="no">{c.name}</span>
+        </Button>
+      ))}
+    >
+      {s.contexts.length > shown.length ? "Pick one here, or any context with the Kubernetes button above." : "Pick the context to browse. The Kubernetes button above changes it later."}
+    </EmptyState>
+  );
+}
+
 export function KubeBrowserPage() {
   const status = useKubeStatus();
   const [params, setParams] = useSearchParams();
@@ -473,9 +507,7 @@ export function KubeBrowserPage() {
         </div>
       </header>
       {!context ? (
-        <EmptyState title="Choose a cluster" art={<ShipWheel size={40} aria-hidden="true" />}>
-          {status.data?.problem ?? "Pick a context with the Kubernetes button above, or set up Quayside's own cluster in Settings > Kubernetes."}
-        </EmptyState>
+        <NoCluster />
       ) : kinds.error ? (
         <Problem error={kinds.error} />
       ) : (

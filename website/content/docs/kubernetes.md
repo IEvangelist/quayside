@@ -36,7 +36,14 @@ kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows
 
 A cluster's node image takes 1 to 1.5 GB on the engine's disk. If that drive is nearly full, the engine's disk can't grow and its file system turns read-only, so move the engine's data to a roomier drive from [Storage](/docs/storage#move-data-to-another-drive) first.
 
-If kubectl isn't on your PATH, or it has no contexts, the button reads *Kubernetes isn't set up* and says what's missing. Once a context works in a terminal, select **Check Again**.
+Until kubectl and a context are both there, the **Kubernetes** button and the [cluster browser](#the-cluster-browser) show **Set up Kubernetes**, a checklist of what's missing with a button for each step Quayside can do:
+
+| Step | What Quayside offers |
+|---|---|
+| kubectl | **Get kubectl**, the same download as in Settings |
+| A cluster | On Windows, **Set Up Cluster** makes [Quayside's cluster](#quaysides-cluster) with its disk in Quayside's data folder, or **Choose Folder…** puts it elsewhere. A stopped one has **Start Cluster**. Elsewhere, the commands for a kind or minikube cluster, ready to copy |
+
+Once Quayside's cluster is running it's picked as the context, unless you'd picked one before. For a cluster you made yourself, select **Check Again** once it works in a terminal, then pick its context.
 
 > [!NOTE]
 > With **All namespaces**, Quayside leaves out the namespaces the cluster runs itself in, such as `kube-system`. Choose one of them as the namespace to see it.

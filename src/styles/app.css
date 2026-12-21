@@ -13204,6 +13204,68 @@ a.btn {
   font-size: var(--text-xs);
 }
 
+.kube-setup-page {
+  width: min(36rem, 100%);
+  margin: var(--s6) auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.kube-steps {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kube-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+  align-items: start;
+}
+
+.kube-step-icon {
+  margin-top: 2px;
+  color: var(--ink-3);
+}
+
+.kube-step[data-done] .kube-step-icon {
+  color: var(--ok);
+}
+
+.kube-step-body {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.kube-step-title {
+  font-weight: var(--weight-semibold);
+}
+
+.kube-step-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kube-commands {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kube-commands li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
 .kube-workloads,
 .kube-services {
   display: grid;

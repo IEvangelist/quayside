@@ -132,6 +132,8 @@ const ROUTES = [
   { id: "engine-switcher", route: "#/containers", steps: [{ click: { role: "button", name: /^Engine/ } }] },
   { id: "shortcuts", route: "#/containers", steps: [{ press: "?" }] },
   { id: "welcome", route: "?scenario=welcome#/" },
+  { id: "kube-setup", route: "?scenario=kube-setup#/kubernetes" },
+  { id: "kube-setup-popover", route: "?scenario=kube-setup#/apps", steps: [{ click: { role: "button", name: "Kubernetes", exact: true } }, { wait: 400 }] },
   { id: "update-dialog", route: "#/settings?section=updates", steps: [{ click: { role: "button", name: "Check Now" } }, { wait: 700 }, { click: { role: "button", name: /^Get / } }] },
 ];
 

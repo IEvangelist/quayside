@@ -303,7 +303,7 @@ pub async fn status(data_dir: &Path) -> KubeStatus {
     let mut status =
         KubeStatus { kubectl: None, version: None, contexts: Vec::new(), current: None, context: None, namespace: saved.namespace.clone(), problem: None };
     let Some(exe) = locate() else {
-        status.problem = Some("Quayside uses kubectl to work with Kubernetes, and it isn't on PATH. Get kubectl in Settings > Kubernetes, or install it yourself, then check again.".into());
+        status.problem = Some("Quayside works with Kubernetes through kubectl, and it isn't on PATH.".into());
         return status;
     };
     status.kubectl = Some(exe.display().to_string());
@@ -321,7 +321,7 @@ pub async fn status(data_dir: &Path) -> KubeStatus {
         Err(e) => status.problem = Some(format!("kubectl couldn't read its configuration: {e}")),
     }
     if status.problem.is_none() && status.contexts.is_empty() {
-        status.problem = Some("kubectl has no contexts yet. Set up Quayside's cluster in Settings > Kubernetes, create one with kind, k3d or minikube, or add one with kubectl config, then check again.".into());
+        status.problem = Some("kubectl has no contexts yet, so there's no cluster to show.".into());
     }
     status.context = saved.context.filter(|c| status.contexts.iter().any(|x| &x.name == c));
     status

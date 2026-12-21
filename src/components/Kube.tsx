@@ -1,30 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ChevronDown, FileUp, FolderUp, RefreshCw, ShieldAlert, ShipWheel, TriangleExclamationPoint } from "lucide-react";
+import { ChevronDown, FileUp, FolderUp, ShieldAlert, ShipWheel, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Label, ListBox, ListBoxItem, Popover, Select, SelectValue, type Key } from "react-aria-components";
 import type { KubeApps, KubeStatus } from "../lib/api";
 import { KUBE_STATUS_KEY, kubeApi, useKubeJob, useKubeSelect, useKubeStatus } from "../lib/kube";
 import { pluralize } from "../lib/format";
 import { Banner, Button } from "./ui";
+import { KubeSetup } from "./KubeCluster";
 
 const ALL = "*";
 const NONE = "";
 
-/** The setup sentence and how to fix it, when kubectl or a context is missing. */
+/** What's missing for Kubernetes, and a click to fix each where Quayside can. */
 function NotSetUp({ status, onRecheck, checking }: { status: KubeStatus; onRecheck: () => void; checking: boolean }) {
   return (
     <div className="kube-setup">
       <Heading slot="title" className="kube-title">
-        Kubernetes isn't set up
+        Set up Kubernetes
       </Heading>
-      <p className="muted">{status.problem}</p>
-      <p className="subtle">Quayside uses kubectl from PATH and never changes your kubeconfig. Once a context works in a terminal, it works here.</p>
-      <div className="kube-actions">
-        <Button size="sm" icon={RefreshCw} isPending={checking} onPress={onRecheck}>
-          Check Again
-        </Button>
-      </div>
+      <KubeSetup status={status} checking={checking} onRecheck={onRecheck} />
     </div>
   );
 }

@@ -4,15 +4,21 @@
  * and `payments`, whose worker runs out of memory, so Diagnose has something to explain.
  */
 import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, HelmRelease, KubeApps, KubeClusterStatus, KubeForward, KubeObjectList, KubeObjectRow, KubeResourceKind, KubeStatus, LogLine } from "../../src/lib/api";
+import { scenario } from "./world";
 
 const CONTEXT = "kind-quayside";
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
+// ?scenario=kube-setup shows a PC with no kubectl and no cluster yet, for the set-up checklist.
+const fresh = scenario === "kube-setup";
 
-let selected: { context: string | null; namespace: string | null } = { context: CONTEXT, namespace: null };
+let selected: { context: string | null; namespace: string | null } = { context: fresh ? null : CONTEXT, namespace: null };
 const forwards: KubeForward[] = [];
 
 export function kubeStatus(): KubeStatus {
+  if (fresh) {
+    return { kubectl: null, version: null, contexts: [], current: null, context: null, namespace: null, problem: "Quayside works with Kubernetes through kubectl, and it isn't on PATH." };
+  }
   return {
     kubectl: "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
     version: "v1.33.1",
@@ -32,16 +38,17 @@ export function kubeStatus(): KubeStatus {
 export function kubeClusterStatus(): KubeClusterStatus {
   return {
     support: "available",
-    state: "running",
+    state: fresh ? "notInstalled" : "running",
     version: "v1.37.4+k3s1",
     location: "D:\\Quayside\\kubernetes",
+    defaultLocation: "C:\\Users\\demo\\AppData\\Roaming\\dev.quayside.app\\k3s",
     diskBytes: 612 * 1024 * 1024,
     port: 6443,
     context: "quayside",
     inKubeconfig: true,
     addContext: true,
     startWithQuayside: false,
-    kubectl: "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
+    kubectl: fresh ? null : "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
     kubectlDownloaded: false,
     kubectlVersion: "v1.37.4",
     error: null,

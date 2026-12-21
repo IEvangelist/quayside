@@ -164,6 +164,8 @@ pub struct ClusterStatus {
     pub state: ClusterState,
     pub version: &'static str,
     pub location: Option<String>,
+    /// Where setting up puts the disk when no folder is chosen: `k3s` in Quayside's data folder.
+    pub default_location: String,
     pub disk_bytes: Option<u64>,
     pub port: u16,
     pub context: &'static str,
@@ -243,6 +245,7 @@ pub async fn status(data_dir: &Path) -> ClusterStatus {
         state: ClusterState::NotInstalled,
         version: K3S_VERSION,
         location: s.location.as_ref().map(|l| l.display().to_string()),
+        default_location: data_dir.join("k3s").display().to_string(),
         disk_bytes: s.location.as_deref().and_then(disk_of),
         port: s.port,
         context: CONTEXT,

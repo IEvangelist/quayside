@@ -975,6 +975,8 @@ export type KubeClusterStatus = ({ support: "available" } | { support: "unsuppor
   state: KubeClusterState;
   version: string;
   location: string | null;
+  /** Where setting up puts the disk when no folder is chosen. */
+  defaultLocation: string;
   diskBytes: number | null;
   port: number;
   context: string;
