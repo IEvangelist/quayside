@@ -1731,13 +1731,33 @@ html:has(.lightbox[open]) {
   border-top: var(--hairline) solid var(--line);
 }
 
-/* The name set huge and cut off at the bottom, fading into the footer. */
+/* The name set huge and cut off at the bottom, fading into the footer. Under a mouse, a glow in the
+   theme's colors follows the pointer through the letters (SiteFooter sets --x and --y). */
+@property --glow {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .site-footer-word {
+  --x: 50%;
+  --y: 40%;
   margin: 0;
   overflow: hidden;
   height: 0.62em;
-  color: color-mix(in oklab, var(--ink), transparent 90%);
-  mask-image: linear-gradient(to bottom, var(--mask-solid), transparent 85%);
+  color: transparent;
+  background:
+    radial-gradient(
+      circle 1.3em at var(--x) var(--y),
+      color-mix(in oklab, var(--accent) calc(var(--glow) * 100%), transparent),
+      color-mix(in oklab, var(--link) calc(var(--glow) * 90%), transparent) 40%,
+      transparent 75%
+    ),
+    linear-gradient(color-mix(in oklab, var(--ink), transparent 90%) 0 0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 calc(var(--glow) * 0.08em) color-mix(in oklab, var(--accent) calc(var(--glow) * 70%), transparent));
+  mask-image: linear-gradient(to bottom, var(--mask-solid) calc(var(--glow) * 30%), transparent calc(85% + var(--glow) * 15%));
   font-family: var(--font-display);
   font-size: var(--type-footer-word);
   font-weight: var(--weight-bold);
@@ -1745,6 +1765,16 @@ html:has(.lightbox[open]) {
   letter-spacing: -0.05em;
   text-align: center;
   user-select: none;
+}
+
+.site-footer-word[data-glow] {
+  --glow: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-footer-word {
+    transition: --glow var(--dur-3) var(--ease-out);
+  }
 }
 
 @media (max-width: 52rem) {

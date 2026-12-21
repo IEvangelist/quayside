@@ -306,7 +306,18 @@ export function SiteFooter() {
         <p>© 2026-Present David Pine. MIT licensed.</p>
         <p>Docker, Podman and WSL marks belong to their owners.</p>
       </div>
-      <p className="site-footer-word" aria-hidden="true">
+      <p
+        className="site-footer-word"
+        aria-hidden="true"
+        onPointerMove={(e) => {
+          if (e.pointerType === "touch") return;
+          const box = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.setProperty("--x", `${e.clientX - box.left}px`);
+          e.currentTarget.style.setProperty("--y", `${e.clientY - box.top}px`);
+          e.currentTarget.dataset.glow = "";
+        }}
+        onPointerLeave={(e) => delete e.currentTarget.dataset.glow}
+      >
         Quayside
       </p>
     </footer>
