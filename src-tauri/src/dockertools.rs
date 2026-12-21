@@ -174,6 +174,12 @@ pub fn installed_cli(data_dir: &Path) -> Option<(PathBuf, PathBuf)> {
     Tool::ALL.iter().all(|t| path_of(data_dir, *t).is_file()).then(|| (cli, plugins_dir(data_dir)))
 }
 
+/// The docker CLI and its plugin folder, when Quayside has them, with Compose. Extensions run
+/// their backends and commands with it.
+pub fn cli_with_compose(data_dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    [Tool::Cli, Tool::Compose].iter().all(|t| path_of(data_dir, *t).is_file()).then(|| (path_of(data_dir, Tool::Cli), plugins_dir(data_dir)))
+}
+
 fn path_of(data_dir: &Path, tool: Tool) -> PathBuf {
     match tool {
         Tool::Cli => bin_dir(data_dir).join(tool.file()),

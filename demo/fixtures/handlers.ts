@@ -56,6 +56,7 @@ import {
 } from "./more";
 import { openTerminal } from "./terminal";
 import { kubeApps, kubeCanI, kubeClusterStatus, kubeDescribe, kubeForwardStart, kubeForwardStop, kubeHelmReleases, kubeKinds, kubeLogLines, kubeNamespaces, kubeObjects, kubeObjectYaml, kubeRunning, kubeSelect, kubeStatus } from "./kube";
+import { catalog as extensionCatalog, frame as extensionFrame, icons as extensionIcons, installed as demoExtensions, prepared as preparedExtension } from "./extensions";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
@@ -143,6 +144,8 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 }
 
 let generation = 1;
+let installedExtensions = demoExtensions;
+const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
 let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
@@ -894,6 +897,46 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 300, lines(send, [`Copying ${a.image} into the cluster…`, `${a.image} is in the cluster`]), () => null);
   },
   kube_select: (a) => (kubeSelect(a.context ?? null, a.namespace ?? null), null),
+  extensions_list: () => installedExtensions,
+  extensions_catalog: () => extensionCatalog,
+  extension_prepare: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, [`Pulling ${a.image}…`, "Reading metadata.json…", "Copying its UI…"]), () => {
+      const p = preparedExtension(a.image);
+      stagedExtensions.set(p.extension.id, p.extension);
+      return p;
+    });
+  },
+  extension_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Starting its backend…"]), () => {
+      const ext = stagedExtensions.get(a.id)!;
+      installedExtensions = [...installedExtensions.filter((e) => e.id !== ext.id), ext].sort((x, y) => x.title.localeCompare(y.title));
+      return ext;
+    });
+  },
+  extension_discard: () => null,
+  extension_remove: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Removing its files…"]), () => {
+      installedExtensions = installedExtensions.filter((e) => e.id !== a.id);
+      return null;
+    });
+  },
+  extension_restart: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Container quayside-ext-portainer-portainer-1 Started"]), () => null);
+  },
+  extension_ui: (a) => {
+    const ext = installedExtensions.find((e) => e.id === a.id);
+    return ext?.ui ? (ext.ui.external ? ext.ui.src : extensionFrame()) : null;
+  },
+  extension_icon_url: (a) => extensionIcons[a.id] ?? null,
+  extension_window: () => null,
+  extension_exec: () => ({ stdout: "", stderr: "", code: 0 }),
+  extension_exec_stream: (a) => (sender<unknown>(a.onEvent)({ event: "close", data: 0 }), null),
+  extension_list: () => [],
+  extension_service: () => ({}),
   kube_namespaces: () => kubeNamespaces(),
   kube_apps: (a) => kubeApps(a.context, a.namespace ?? null),
   kube_can_i: (a) => kubeCanI(a.checks),
@@ -1047,6 +1090,7 @@ export const handlers: Record<string, Handler> = {
 
   // Window chrome and tray
   window_snap_layouts: noop,
+  window_color_scheme: noop,
   tray_set_close_to_tray: noop,
   tray_set_status: noop,
   launched_minimized: () => false,

@@ -198,6 +198,11 @@ fn docker_desktop_installed() -> bool {
 }
 
 impl DockerApi {
+    /// Whether Quayside's own pipe is listening, so Docker clients Quayside starts can use it.
+    pub fn listening(&self) -> bool {
+        self.inner.lock_safe().own.state == EndpointState::Listening
+    }
+
     fn status(&self) -> Status {
         let settings = *self.settings.lock_safe();
         let inner = self.inner.lock_safe();
@@ -543,4 +548,4 @@ pub fn docker_context_set(app: AppHandle, current: Option<bool>) -> EngineResult
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, windows))]
-mod live;
+pub(crate) mod live;

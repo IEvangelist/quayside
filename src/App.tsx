@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -40,6 +40,7 @@ const pages = {
   apps: () => import("./pages/Apps"),
   kubeApp: () => import("./pages/KubeApp"),
   explore: () => import("./pages/Explore"),
+  extensions: () => import("./pages/Extensions"),
   exploreFiles: () => import("./pages/ExploreFiles"),
   exploreManifest: () => import("./pages/ExploreManifest"),
   deploy: () => import("./pages/Deploy"),
@@ -70,6 +71,9 @@ const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
 const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
 const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeBrowserPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
+const ExtensionsPage = page(pages.extensions, (m) => m.ExtensionsPage);
+const ExtensionViewPage = page(pages.extensions, (m) => m.ExtensionViewPage);
+
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
 const ExploreManifestPage = page(pages.exploreManifest, (m) => m.ExploreManifestPage);
@@ -176,6 +180,8 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
+  [/^\/extensions\/.+/, "Extension"],
+  [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
   [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
@@ -249,6 +255,7 @@ function Sidebar() {
       <ul className="nav">
         <NavItem to="/explore" icon={Telescope} label="Explore" />
         <NavItem to="/deploy" icon={Rocket} label="Deploy" />
+        <NavItem to="/extensions" icon={Puzzle} label="Extensions" />
         <AiNavItem />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
@@ -393,6 +400,8 @@ function Workspace() {
             <Route path="/apps/k8s/:namespace/:name" element={<KubeAppPage />} />
               <Route path="/kubernetes" element={<KubeBrowserPage />} />
               <Route path="/deploy" element={<DeployPage />} />
+              <Route path="/extensions" element={<ExtensionsPage />} />
+              <Route path="/extensions/:id" element={<ExtensionViewPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />

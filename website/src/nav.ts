@@ -20,6 +20,7 @@ import {
   Network,
   PanelsTopLeft,
   Plug,
+  Puzzle,
   RefreshCw,
   Rocket,
   ScrollText,
@@ -80,6 +81,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
       { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "extensions", title: "Extensions", icon: Puzzle },
       { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
       { slug: "ai", title: "AI and agents", icon: Sparkles },
       { slug: "mcp-server", title: "MCP server", icon: Bot },

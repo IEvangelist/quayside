@@ -72,6 +72,9 @@ rmcp = { version = "3.16", default-features = false, features = ["server", "clie
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects"] }
+# WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [target.'cfg(unix)'.dependencies]
 # Unix system calls: the MCP socket's peer check, free disk space and total memory.

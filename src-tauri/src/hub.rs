@@ -660,8 +660,12 @@ pub async fn repository_info(repository: String) -> EngineResult<RepoInfo> {
 // ───────────── Commands ─────────────
 
 fn client() -> EngineResult<reqwest::Client> {
+    client_with(Duration::from_secs(8))
+}
+
+pub(crate) fn client_with(timeout: Duration) -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
+        .timeout(timeout)
         .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| EngineError::Io(e.to_string()))

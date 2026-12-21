@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -55,6 +55,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-deploy", label: "Deploy with Aspire", icon: Rocket, run: () => navigate("/deploy") },
       { id: "go-security", label: "Go to Security", icon: ShieldCheck, run: () => navigate("/security") },
       { id: "go-kubernetes", label: "Browse Kubernetes", icon: ShipWheel, run: () => navigate("/kubernetes") },
+      { id: "go-extensions", label: "Go to Extensions", icon: Puzzle, run: () => navigate("/extensions") },
       { id: "go-builds", label: "Go to Builds", icon: Hammer, run: () => navigate("/builds") },
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },

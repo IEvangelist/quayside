@@ -58,8 +58,8 @@ async fn http_get(port: u16, path: &str) -> Option<String> {
     None
 }
 
-async fn tools() -> (PathBuf, PathBuf) {
-    let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("live-docker-tools");
+pub(crate) async fn tools() -> (PathBuf, PathBuf) {
+    let data = tools_dir();
     if dockertools::installed_cli(&data).is_none() {
         dockertools::download(&data, &CancellationToken::new(), &mut |line| eprintln!("{line}")).await.expect("the docker CLI downloads");
     }
@@ -87,8 +87,8 @@ async fn live_serve() {
     let _ = tokio::time::timeout(Duration::from_secs(secs), serve).await;
 }
 
-/// Quayside's endpoint on a private pipe for WSL Containers, and a docker CLI pointed at it.
-async fn endpoint() -> Option<(Backend, Docker, PathBuf)> {
+/// Quayside's endpoint on a private pipe for WSL Containers, serving until the test ends.
+pub(crate) async fn private_endpoint() -> Option<(Backend, String)> {
     let detected = engine::detect(EngineKind::Wslc).await;
     let (Some(exe), EngineState::Ready { .. }) = (detected.exe.clone(), &detected.state) else {
         eprintln!("WSL Containers isn't ready here; skipped");
@@ -106,6 +106,17 @@ async fn endpoint() -> Option<(Backend, Docker, PathBuf)> {
             }
         }
     });
+    Some((backend, address))
+}
+
+/// The pinned docker CLI and Compose, downloaded into `target/live-docker-tools` once.
+pub(crate) fn tools_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target").join("live-docker-tools")
+}
+
+/// Quayside's endpoint on a private pipe for WSL Containers, and a docker CLI pointed at it.
+async fn endpoint() -> Option<(Backend, Docker, PathBuf)> {
+    let (backend, address) = private_endpoint().await?;
     let (cli, plugins) = tools().await;
     let work = std::env::temp_dir().join(format!("quayside-docker-live-{}-{}", std::process::id(), rand_suffix()));
     std::fs::create_dir_all(&work).unwrap();

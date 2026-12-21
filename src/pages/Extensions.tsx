@@ -1,0 +1,530 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { AppWindow, BadgeCheck, Download, ExternalLink, Package, Plug, Puzzle, RotateCw, Trash, TriangleExclamationPoint } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Breadcrumb, Breadcrumbs, Form, Input, Link, Tab, TabList, TabPanel, Tabs, TextField, type Key } from "react-aria-components";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { PageHeading } from "../components/PageHeading";
+import { Banner, Button, EmptyState, SearchFilter } from "../components/ui";
+import { api, type EngineErrorPayload } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import { DOCKER_API_KEY, useDockerApi } from "../lib/dockerApi";
+import { useActiveKind } from "../lib/engine";
+import {
+  dialogOptions,
+  EXTENSIONS_KEY,
+  extApi,
+  navigateTarget,
+  permissionLines,
+  useExtensionCatalog,
+  useExtensionIcon,
+  useExtensions,
+  type CatalogEntry,
+  type ExecCall,
+  type ExecTarget,
+  type Extension,
+} from "../lib/extensions";
+import { matches } from "../lib/list";
+import { useUi } from "../lib/ui";
+
+/** Extensions (docs/extensions.md): Docker Desktop extensions, installed from Docker Hub's catalog or any image, each shown in its own frame. */
+
+const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
+
+function ExtensionIcon({ ext, size = 20 }: { ext: Extension; size?: number }) {
+  const icon = useExtensionIcon(ext.id, !!ext.icon);
+  return icon.data ? <img src={icon.data} alt="" width={size} height={size} className="extension-icon" /> : <Puzzle size={size} className="extension-icon" aria-hidden="true" />;
+}
+
+/** The engine's Docker API, which extensions reach the engine through, with a way to turn it on. */
+function ApiBanner() {
+  const status = useDockerApi().data;
+  const client = useQueryClient();
+  const { notify } = useActivity();
+  if (!status || status.endpoints[0]?.state === "listening") return null;
+  const off = !status.enabled;
+  return (
+    <Banner
+      tone="warn"
+      icon={Plug}
+      title={off ? "Extensions need Quayside's Docker API" : "Quayside's Docker API isn't listening"}
+      actions={
+        off && (
+          <Button
+            size="sm"
+            variant="primary"
+            onPress={async () => {
+              try {
+                client.setQueryData(DOCKER_API_KEY, await api.dockerApiSet(true, status.claimDefault));
+              } catch (e) {
+                notify({ tone: "danger", title: "Couldn't turn on the Docker API", description: (e as EngineErrorPayload).message }, "failure");
+              }
+            }}
+          >
+            Turn On
+          </Button>
+        )
+      }
+    >
+      {off ? "Their backends and docker commands reach the engine through it, as they reach Docker Desktop's." : (status.endpoints[0]?.reason ?? "Check Settings > Docker API.")}
+    </Banner>
+  );
+}
+
+/** Install: pull and unpack, show what it gets, then keep it and start its backend. */
+function useInstall() {
+  const engine = useActiveKind();
+  const { runTask } = useActivity();
+  const { confirm } = useUi();
+  const client = useQueryClient();
+  return (image: string) => {
+    const kind = engine ?? "wslc";
+    runTask(
+      kind,
+      `Install ${image}`,
+      async (jobId, onOutput) => {
+        const prepared = await extApi.prepare(kind, image, jobId, onOutput);
+        const ext = prepared.extension;
+        const ok = await confirm({
+          title: `${prepared.replaces ? "Update" : "Install"} ${ext.title}?`,
+          body: (
+            <>
+              <p>
+                {ext.vendor ? `${ext.vendor}'s` : "This"} extension, from <span className="mono">{ext.image}</span>
+                {prepared.replaces ? `, replacing ${prepared.replaces}` : ""}.
+              </p>
+              <ul className="extension-permissions">
+                {permissionLines(prepared.permissions, ext).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
+          ),
+          confirmLabel: prepared.replaces ? "Update" : "Install",
+          tone: "primary",
+        });
+        if (!ok) {
+          await extApi.discard(ext.id);
+          throw { code: "cancelled", message: "Not installed", detail: null } satisfies EngineErrorPayload;
+        }
+        await extApi.install(ext.id, jobId, onOutput);
+        await client.invalidateQueries({ queryKey: EXTENSIONS_KEY });
+      },
+      { title: `Installed ${image}`, action: { label: "View Extensions", href: "/extensions" }, invalidate: ["images"] },
+    );
+  };
+}
+
+function useRemove() {
+  const engine = useActiveKind();
+  const { runTask } = useActivity();
+  const { confirm } = useUi();
+  const client = useQueryClient();
+  return async (ext: Extension) => {
+    const ok = await confirm({
+      title: `Remove ${ext.title}?`,
+      body: `Quayside ${ext.backend ? "stops its backend, deletes its volumes, " : ""}deletes its files and removes ${ext.image}.`,
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
+    runTask(
+      engine ?? "wslc",
+      `Remove ${ext.title}`,
+      (jobId, onOutput) => extApi.remove(engine ?? "wslc", ext.id, jobId, onOutput).finally(() => void client.invalidateQueries({ queryKey: EXTENSIONS_KEY })),
+      { title: `Removed ${ext.title}`, invalidate: ["images", "containers", "volumes"] },
+    );
+  };
+}
+
+function useRestart() {
+  const engine = useActiveKind();
+  const { runTask } = useActivity();
+  return (ext: Extension) => runTask(engine ?? "wslc", `Restart ${ext.title}'s backend`, (jobId, onOutput) => extApi.restart(ext.id, jobId, onOutput), { title: `${ext.title}'s backend is running`, invalidate: ["containers"] });
+}
+
+function InstalledCard({ ext }: { ext: Extension }) {
+  const navigate = useNavigate();
+  const remove = useRemove();
+  const restart = useRestart();
+  return (
+    <article className="repo-card extension-card" aria-label={ext.title}>
+      <span className="repo-card-head">
+        <ExtensionIcon ext={ext} />
+        <span className="repo-card-name">{ext.title}</span>
+      </span>
+      {ext.vendor && <span className="subtle extension-vendor">{ext.vendor}</span>}
+      <span className="repo-card-desc">{ext.description || <span className="subtle">No description</span>}</span>
+      <span className="mono subtle truncate extension-image" translate="no">
+        {ext.image}
+      </span>
+      <span className="extension-actions">
+        {ext.ui && (
+          <Button size="sm" variant="primary" onPress={() => navigate(`/extensions/${ext.id}`)}>
+            Open
+          </Button>
+        )}
+        {ext.backend && (
+          <Button size="sm" icon={RotateCw} onPress={() => restart(ext)}>
+            Restart
+          </Button>
+        )}
+        <Button size="sm" variant="quiet" icon={Trash} onPress={() => void remove(ext)}>
+          Remove
+        </Button>
+      </span>
+    </article>
+  );
+}
+
+function CatalogCard({ entry, installed, onInstall }: { entry: CatalogEntry; installed: Extension | undefined; onInstall: () => void }) {
+  const navigate = useNavigate();
+  return (
+    <article className="repo-card extension-card" aria-label={entry.title}>
+      <span className="repo-card-head">
+        {entry.logo ? <img src={entry.logo} alt="" width={20} height={20} className="extension-icon" loading="lazy" /> : <Puzzle size={20} className="extension-icon" aria-hidden="true" />}
+        <span className="repo-card-name">{entry.title}</span>
+        {entry.reviewed && <BadgeCheck size={14} className="repo-official" aria-label="Reviewed by Docker" />}
+      </span>
+      {entry.publisher && <span className="subtle extension-vendor">{entry.publisher}</span>}
+      <span className="repo-card-desc">{entry.description || <span className="subtle">No description</span>}</span>
+      <span className="extension-actions">
+        {installed ? (
+          <Button size="sm" onPress={() => navigate(installed.ui ? `/extensions/${installed.id}` : "/extensions")}>
+            {installed.ui ? "Open" : "Installed"}
+          </Button>
+        ) : (
+          <Button size="sm" icon={Download} onPress={onInstall}>
+            Install
+          </Button>
+        )}
+        {entry.pulls != null && (
+          <span className="repo-card-stats num">
+            <span>
+              <Download size={12} aria-hidden="true" /> {compact.format(entry.pulls)}
+              <span className="visually-hidden"> pulls</span>
+            </span>
+          </span>
+        )}
+      </span>
+    </article>
+  );
+}
+
+function InstallFromImage({ onInstall }: { onInstall: (image: string) => void }) {
+  const [image, setImage] = useState("");
+  return (
+    <Form
+      className="extension-from-image"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (image.trim()) onInstall(image.trim());
+        setImage("");
+      }}
+    >
+      <TextField className="field" aria-label="Extension image" value={image} onChange={setImage}>
+        <Input className="input mono" placeholder="Install from an image, like docker/disk-usage-extension:0.2.9" spellCheck={false} autoComplete="off" />
+      </TextField>
+      <Button type="submit" icon={Package} isDisabled={!image.trim()}>
+        Install
+      </Button>
+    </Form>
+  );
+}
+
+function Marketplace({ installed }: { installed: Extension[] }) {
+  const catalog = useExtensionCatalog();
+  const install = useInstall();
+  const [query, setQuery] = useState("");
+  const shown = (catalog.data ?? []).filter((e) => matches(query, e.title, e.image, e.publisher, e.description, ...e.categories));
+  const byRepo = useMemo(() => new Map(installed.map((x) => [x.image.replace(/:[^:/@]+$/, "").replace(/@.*$/, ""), x])), [installed]);
+  return (
+    <>
+      <div className="explore-search" role="search">
+        <SearchFilter label="Search the Marketplace" value={query} onChange={setQuery} placeholder="Search extensions…" />
+        <span className="subtle explore-status" aria-live="polite">
+          {catalog.data ? `${shown.length} ${shown.length === 1 ? "extension" : "extensions"}` : ""}
+        </span>
+      </div>
+      <InstallFromImage onInstall={install} />
+      {catalog.error ? (
+        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load the Marketplace">
+          {(catalog.error as unknown as EngineErrorPayload).message}
+        </Banner>
+      ) : !catalog.data ? (
+        <div className="repo-grid" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <span key={i} className="repo-card skeleton" />
+          ))}
+        </div>
+      ) : shown.length === 0 ? (
+        <EmptyState title="No extensions match">Try another word, or install one by its image above.</EmptyState>
+      ) : (
+        <div className="repo-grid">
+          {shown.map((entry) => (
+            <CatalogCard key={entry.image} entry={entry} installed={byRepo.get(entry.image)} onInstall={() => install(entry.image)} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function ExtensionsPage() {
+  const [params, setParams] = useSearchParams();
+  const extensions = useExtensions();
+  const installed = extensions.data ?? [];
+  const tab = params.get("tab") ?? (extensions.data && installed.length === 0 ? "marketplace" : "installed");
+  return (
+    <div className="page extensions-page">
+      <header className="page-header">
+        <div className="page-title">
+          <PageHeading>Extensions</PageHeading>
+          <span className="page-meta">Docker Desktop extensions, on every engine</span>
+        </div>
+      </header>
+      <ApiBanner />
+      <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams({ tab: String(k) }, { replace: true })}>
+        <div className="tabs-bar">
+          <TabList className="tab-list" aria-label="Extensions">
+            <Tab id="installed" className="tab">
+              Installed{installed.length ? ` (${installed.length})` : ""}
+            </Tab>
+            <Tab id="marketplace" className="tab">
+              Marketplace
+            </Tab>
+          </TabList>
+        </div>
+        <TabPanel id="installed" className="tab-panel explore-panel">
+          {installed.length === 0 ? (
+            <EmptyState
+              title="No extensions yet"
+              art={<Puzzle size={40} aria-hidden="true" />}
+              actions={
+                <Button variant="primary" onPress={() => setParams({ tab: "marketplace" }, { replace: true })}>
+                  Browse the Marketplace
+                </Button>
+              }
+            >
+              Extensions add tools to Quayside: disk usage, log explorers, security scanners, and more.
+            </EmptyState>
+          ) : (
+            <div className="repo-grid">
+              {installed.map((ext) => (
+                <InstalledCard key={ext.id} ext={ext} />
+              ))}
+            </div>
+          )}
+        </TabPanel>
+        <TabPanel id="marketplace" className="tab-panel explore-panel">
+          <Marketplace installed={installed} />
+        </TabPanel>
+      </Tabs>
+    </div>
+  );
+}
+
+// ───────────── One extension ─────────────
+
+type DdMessage = { quayside?: string; id: number; method: string; params?: Record<string, unknown> };
+
+function sdkError(e: unknown) {
+  const error = e as Partial<EngineErrorPayload> | null;
+  return { message: error?.message ?? String(e), detail: error?.detail ?? null };
+}
+
+/** Answers the extension's `ddClient` calls (src-tauri/src/extensions/ddclient.js), for this frame and origin only. */
+function useBridge(frame: RefObject<HTMLIFrameElement | null>, ext: Extension | undefined, src: string | null | undefined) {
+  const navigate = useNavigate();
+  const { notify } = useActivity();
+  useEffect(() => {
+    if (!ext || !src || ext.ui?.external) return;
+    const origin = new URL(src).origin;
+    const streams = new Map<number, string>();
+    const onMessage = (event: MessageEvent) => {
+      const win = frame.current?.contentWindow;
+      const m = event.data as DdMessage | null;
+      if (!win || event.source !== win || event.origin !== origin || m?.quayside !== "dd") return;
+      const post = (body: object) => win.postMessage({ quayside: "dd-reply", id: m.id, ...body }, origin);
+      const answer = (work: Promise<unknown>) => work.then((result) => post({ result: result ?? null }), (error) => post({ error: sdkError(error) }));
+      const p = m.params ?? {};
+      switch (m.method) {
+        case "exec": {
+          const request: ExecCall = { target: p.target as ExecTarget, cmd: String(p.cmd ?? ""), args: Array.isArray(p.args) ? p.args.map(String) : [] };
+          if (!p.stream) {
+            void answer(extApi.exec(ext.id, request));
+            break;
+          }
+          const jobId = crypto.randomUUID();
+          streams.set(m.id, jobId);
+          extApi
+            .execStream(ext.id, request, jobId, (e) => post({ stream: true, event: e.event, data: e.data }))
+            .catch((error) => {
+              post({ stream: true, event: "error", data: sdkError(error) });
+              post({ stream: true, event: "close", data: -1 });
+            })
+            .finally(() => streams.delete(m.id));
+          break;
+        }
+        case "close": {
+          const jobId = streams.get(m.id);
+          if (jobId) void api.cancelJob(jobId);
+          break;
+        }
+        case "list":
+          void answer(extApi.listObjects(ext.id, p.what === "images" ? "images" : "containers", p.options ?? {}));
+          break;
+        case "service":
+          void answer(extApi.service(ext.id, { method: String(p.method ?? "GET"), url: String(p.url ?? ""), data: p.data, headers: p.headers as Record<string, string> | undefined }));
+          break;
+        case "toast": {
+          const tone = p.tone === "danger" ? "danger" : p.tone === "warn" ? "warn" : "ok";
+          notify({ tone, title: String(p.message ?? ""), description: ext.title }, tone === "danger" ? "failure" : "info");
+          post({ result: null });
+          break;
+        }
+        case "navigate": {
+          const to = navigateTarget(String(p.route ?? ""), p as { id?: string; tag?: string; tab?: string });
+          if (to) navigate(to);
+          post(to ? { result: null } : { error: { message: `Quayside has no page for ${String(p.route)}.` } });
+          break;
+        }
+        case "openDialog":
+          void answer(
+            openDialog(dialogOptions(p as Parameters<typeof dialogOptions>[0])).then((picked) => {
+              const filePaths = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+              return { canceled: filePaths.length === 0, filePaths };
+            }),
+          );
+          break;
+        case "openExternal": {
+          const url = String(p.url ?? "");
+          if (/^https?:\/\//i.test(url)) void openUrl(url);
+          post({ result: null });
+          break;
+        }
+        default:
+          post({ error: { message: `Quayside doesn't support ${m.method} yet.` } });
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      for (const jobId of streams.values()) void api.cancelJob(jobId);
+    };
+  }, [ext, src, frame, navigate, notify]);
+}
+
+export function ExtensionViewPage() {
+  const { id = "" } = useParams();
+  const extensions = useExtensions();
+  const ext = extensions.data?.find((e) => e.id === id);
+  const [src, setSrc] = useState<string | null | undefined>(undefined);
+  const [failure, setFailure] = useState<string | null>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const restart = useRestart();
+  const { notify } = useActivity();
+  useBridge(frame, ext, src);
+  // Chromium doesn't match :focus on a frame whose page has focus, so the frame is marked here.
+  useEffect(() => {
+    const mark = () => window.setTimeout(() => frame.current?.toggleAttribute("data-focused", document.activeElement === frame.current), 0);
+    window.addEventListener("blur", mark);
+    window.addEventListener("focus", mark);
+    document.addEventListener("focusin", mark);
+    return () => {
+      window.removeEventListener("blur", mark);
+      window.removeEventListener("focus", mark);
+      document.removeEventListener("focusin", mark);
+    };
+  }, []);
+  const external = !!ext?.ui?.external;
+  const openWindow = () =>
+    ext &&
+    extApi.openWindow(ext.id).catch((e) => notify({ tone: "danger", title: `Couldn't open ${ext.title}`, description: (e as EngineErrorPayload).message }, "failure"));
+
+  useEffect(() => {
+    if (!ext) return;
+    let live = true;
+    extApi.ui(ext.id).then(
+      (url) => live && setSrc(url),
+      (e) => live && setFailure((e as EngineErrorPayload).message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [ext]);
+
+  // A UI served by the backend opens in its own window, as Docker Desktop shows it.
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ext || !external || opened.current === ext.id) return;
+    opened.current = ext.id;
+    void openWindow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ext, external]);
+
+  return (
+    <div className="page extension-view">
+      <div className="detail-crumbs">
+        <Breadcrumbs className="breadcrumbs">
+          <Breadcrumb>
+            <Link href="/extensions">Extensions</Link>
+          </Breadcrumb>
+          <Breadcrumb>
+            <Link aria-current="page">{ext?.title ?? id}</Link>
+          </Breadcrumb>
+        </Breadcrumbs>
+      </div>
+      <header className="page-header">
+        <div className="page-title">
+          {ext && <ExtensionIcon ext={ext} size={22} />}
+          <PageHeading>{ext?.title ?? "Extension"}</PageHeading>
+          {ext?.ui && ext.ui.title !== ext.title && <span className="page-meta">{ext.ui.title}</span>}
+        </div>
+        <div className="header-actions">
+          {ext?.backend && (
+            <Button size="sm" icon={RotateCw} onPress={() => restart(ext)}>
+              Restart Backend
+            </Button>
+          )}
+          {src && external && (
+            <Button size="sm" icon={ExternalLink} onPress={() => void openUrl(src)}>
+              Open in Browser
+            </Button>
+          )}
+        </div>
+      </header>
+      {extensions.data && !ext ? (
+        <EmptyState title="That extension isn't installed">Install it from the Marketplace.</EmptyState>
+      ) : failure ? (
+        <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't open the extension">
+          {failure}
+        </Banner>
+      ) : src === null ? (
+        <EmptyState title={`${ext?.title ?? "It"} has no UI`}>It runs in the background.</EmptyState>
+      ) : src && external ? (
+        <EmptyState
+          title={`${ext?.title} opens in its own window`}
+          art={ext && <ExtensionIcon ext={ext} size={40} />}
+          actions={
+            <Button variant="primary" icon={AppWindow} onPress={() => void openWindow()}>
+              Open Window
+            </Button>
+          }
+        >
+          Its UI is a web server in its backend, at <span className="mono">{src}</span>, which doesn't allow being shown inside another page.
+        </EmptyState>
+      ) : src ? (
+        <iframe
+          ref={frame}
+          className="extension-frame"
+          title={ext?.title ?? "Extension"}
+          src={src}
+          sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"
+          allow="clipboard-read; clipboard-write"
+          referrerPolicy="no-referrer"
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -13649,3 +13649,81 @@ tr[data-expanded] .compat-chevron {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+/* ───────────── Extensions ───────────── */
+
+.extension-card {
+  grid-template-rows: auto auto 1fr auto auto;
+}
+
+.extension-icon {
+  flex: none;
+  border-radius: var(--r1);
+  color: var(--ink-3);
+  object-fit: contain;
+}
+
+.extension-vendor,
+.extension-image {
+  margin-top: calc(-1 * var(--s1));
+  font-size: var(--text-xs);
+}
+
+.extension-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.extension-actions .repo-card-stats {
+  margin: 0 0 0 auto;
+}
+
+.extension-from-image {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+
+.extension-from-image .field {
+  width: min(36rem, 100%);
+}
+
+.extension-permissions {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+  padding-left: var(--s4);
+  color: var(--ink-2);
+}
+
+.extension-view {
+  height: 100%;
+}
+
+.extension-view .page-title {
+  align-items: center;
+}
+
+.extension-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 24rem;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+/* Focus inside the frame belongs to the extension's page, so the frame shows a ring whenever it has focus. */
+.extension-frame[data-focused] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+@media (forced-colors: active) {
+  .extension-frame[data-focused] {
+    outline-color: Highlight;
+  }
+}

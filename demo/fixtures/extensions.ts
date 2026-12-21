@@ -1,0 +1,149 @@
+/**
+ * Three installed extensions and a slice of Docker Hub's catalog. The extension's frame shows a
+ * still page standing in for Disk Usage's UI, from a blob: URL so it shares the demo's origin.
+ */
+import type { CatalogEntry, Extension, PreparedExtension } from "../../src/lib/extensions";
+
+const day = 86_400_000;
+const now = Date.now();
+
+function logo(letter: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="${color}"/><text x="20" y="27" font-family="Segoe UI,Arial" font-size="20" font-weight="700" text-anchor="middle" fill="#fff">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export const installed: Extension[] = [
+  {
+    id: "docker-disk-usage-extension",
+    image: "docker/disk-usage-extension:0.2.9",
+    title: "Disk Usage",
+    description: "Optimize disk space by removing what you don't need.",
+    vendor: "Docker Inc.",
+    publisherUrl: "https://www.docker.com",
+    apiVersion: ">= 0.2.3",
+    icon: "hard-drive.svg",
+    ui: { title: "Disk usage", src: "index.html", external: false },
+    backend: null,
+    hostBinaries: [],
+    installedMs: now - 3 * day,
+  },
+  {
+    id: "docker-logs-explorer-extension",
+    image: "docker/logs-explorer-extension:0.2.6",
+    title: "Logs Explorer",
+    description: "Search and filter the logs of every container in one place.",
+    vendor: "Docker Inc.",
+    publisherUrl: "https://www.docker.com",
+    apiVersion: ">= 0.2.3",
+    icon: "logs.svg",
+    ui: { title: "Logs", src: "index.html", external: false },
+    backend: null,
+    hostBinaries: [],
+    installedMs: now - 2 * day,
+  },
+  {
+    id: "portainer-portainer-docker-extension",
+    image: "portainer/portainer-docker-extension:2.45.6",
+    title: "Portainer",
+    description: "Manage containers, images, volumes and stacks with Portainer.",
+    vendor: "Portainer.io",
+    publisherUrl: "https://www.portainer.io",
+    apiVersion: ">= 0.2.2",
+    icon: "portainer.svg",
+    ui: { title: "Portainer", src: "http://localhost:49000", external: true },
+    backend: { compose: "vm/compose.yaml", services: ["portainer"], socket: null, bridgePort: null },
+    hostBinaries: [],
+    installedMs: now - day,
+  },
+];
+
+export const icons: Record<string, string> = {
+  "docker-disk-usage-extension": logo("D", "#1d63ed"),
+  "docker-logs-explorer-extension": logo("L", "#0b7a75"),
+  "portainer-portainer-docker-extension": logo("P", "#13bef9"),
+};
+
+const entry = (image: string, title: string, publisher: string, description: string, pulls: number, reviewed: boolean, color: string, categories: string[] = []): CatalogEntry => ({
+  image,
+  title,
+  publisher,
+  description,
+  logo: logo(title[0], color),
+  pulls,
+  reviewed,
+  categories,
+});
+
+export const catalog: CatalogEntry[] = [
+  entry("portainer/portainer-docker-extension", "Portainer", "Portainer.io", "Manage containers, images, volumes and stacks with Portainer.", 6_200_000, true, "#13bef9", ["Container orchestration"]),
+  entry("docker/disk-usage-extension", "Disk Usage", "Docker Inc.", "Optimize disk space by removing what you don't need.", 3_100_000, true, "#1d63ed", ["Utility tools"]),
+  entry("docker/logs-explorer-extension", "Logs Explorer", "Docker Inc.", "Search and filter the logs of every container in one place.", 2_400_000, true, "#0b7a75", ["Utility tools"]),
+  entry("aquasec/trivy-docker-extension", "Aqua Trivy", "Aqua Security", "Scan images for vulnerabilities, secrets and misconfigurations.", 1_900_000, true, "#1904da", ["Security"]),
+  entry("docker/resource-usage-extension", "Resource Usage", "Docker Inc.", "See which containers use the most CPU and memory.", 1_300_000, true, "#7d2eff", ["Utility tools"]),
+  entry("redis/redis-for-docker-extension", "Redis Insight", "Redis", "Browse keys, run commands and watch your Redis databases.", 640_000, true, "#d82c20", ["Databases"]),
+  entry("grafana/docker-desktop-extension", "Grafana", "Grafana Labs", "Collect metrics and logs from containers and chart them in Grafana.", 410_000, true, "#f46800", ["Monitoring"]),
+  entry("ngrok/ngrok-docker-extension", "ngrok", "ngrok", "Put a container's port on the internet with a public URL.", 380_000, true, "#1f1e37", ["Networking"]),
+  entry("anchore/docker-desktop-extension", "Anchore", "Anchore", "Generate SBOMs and find vulnerabilities with Syft and Grype.", 210_000, false, "#2f7bf6", ["Security"]),
+];
+
+export function prepared(image: string): PreparedExtension {
+  const repo = image.replace(/:[^:/]+$/, "");
+  const hit = catalog.find((c) => c.image === repo);
+  const id = repo.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+  return {
+    extension: {
+      id,
+      image: image.includes(":") ? image : `${image}:latest`,
+      title: hit?.title ?? repo,
+      description: hit?.description ?? null,
+      vendor: hit?.publisher ?? null,
+      publisherUrl: null,
+      apiVersion: ">= 0.2.3",
+      icon: null,
+      ui: { title: hit?.title ?? repo, src: "index.html", external: false },
+      backend: repo.includes("trivy") ? { compose: "vm/compose.yaml", services: ["trivy"], socket: "trivy.sock", bridgePort: 51234 } : null,
+      hostBinaries: [],
+      installedMs: Date.now(),
+    },
+    permissions: {
+      images: repo.includes("trivy") ? [image, "alpine/socat:1.8.1.3"] : [],
+      dockerSocket: repo.includes("trivy"),
+      privileged: false,
+      ports: [],
+      hostBinaries: [],
+      needsDockerCli: false,
+    },
+    replaces: null,
+  };
+}
+
+/** A still Disk Usage page for the frame. */
+export function frame(): string {
+  const rows = [
+    ["Images", "6.8 GB", "2.1 GB", 62],
+    ["Containers", "412 MB", "96 MB", 12],
+    ["Local volumes", "1.9 GB", "640 MB", 22],
+    ["Build cache", "940 MB", "940 MB", 4],
+  ] as const;
+  const bars = rows
+    .map(
+      ([name, size, free, pct]) =>
+        `<div class="row"><div class="name">${name}</div><div class="bar"><span style="width:${pct}%"></span></div><div class="size">${size}</div><div class="free">${free} reclaimable</div></div>`,
+    )
+    .join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    :root{color-scheme:light dark;font-family:"Segoe UI",system-ui,sans-serif}
+    body{margin:0;padding:24px 28px;background:light-dark(#fff,#1f2428);color:light-dark(#1b1f23,#e6e8ea)}
+    h1{font-size:20px;margin:0 0 4px}p{margin:0 0 20px;color:light-dark(#57606a,#9aa4ad)}
+    .total{display:flex;gap:28px;margin-bottom:24px}.total b{display:block;font-size:24px}.total span{color:light-dark(#57606a,#9aa4ad);font-size:13px}
+    .row{display:grid;grid-template-columns:140px 1fr 80px 150px;gap:16px;align-items:center;padding:10px 0;border-top:1px solid light-dark(#e1e4e8,#30363d)}
+    .bar{height:10px;border-radius:5px;background:light-dark(#eaeef2,#30363d);overflow:hidden}.bar span{display:block;height:100%;background:#1d63ed}
+    .size{text-align:right;font-variant-numeric:tabular-nums}.free{color:light-dark(#57606a,#9aa4ad);font-size:13px}
+    button{margin-top:20px;padding:8px 14px;border:0;border-radius:6px;background:#1d63ed;color:#fff;font:inherit}
+  </style></head><body><h1>Disk usage</h1><p>How much space the engine's images, containers, volumes and build cache take.</p>
+  <div class="total"><div><b>10.0 GB</b><span>Used</span></div><div><b>3.8 GB</b><span>Reclaimable</span></div></div>${bars}<button>Clean Up</button></body></html>`;
+  frameUrl ??= URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  return frameUrl;
+}
+
+let frameUrl: string | undefined;

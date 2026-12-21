@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
 import { isRecord, readJson, writeJson } from "./storage";
@@ -157,6 +158,16 @@ export function applyAppearance(p: Preferences) {
   // Cascadia sets heavy, so the default mono runs lighter; other fonts use their regular weight.
   font("--mono-weight", p.fontMono ? "400" : "");
   font("--font-prose", p.fontProse ? fontStack("prose", p.fontProse) : "");
+  syncWindowTheme(p.theme);
+}
+
+/**
+ * Tells the webview which scheme to prefer, so pages Quayside frames (extensions) see the theme
+ * chosen here through `prefers-color-scheme` rather than Windows' setting.
+ */
+function syncWindowTheme(theme: Preferences["theme"]) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  invoke("window_color_scheme", { scheme: theme }).catch(() => undefined);
 }
 
 function load(): Preferences {

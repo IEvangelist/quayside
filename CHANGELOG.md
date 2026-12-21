@@ -29,6 +29,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Agents can scale a Kubernetes Deployment or StatefulSet with the MCP server's new `scale_workload` tool, after you allow it.
 - **Kubernetes** in the sidebar browses everything on a cluster: every kind including custom resources, each object's YAML, describe output and events, and Helm releases. Edit an object's YAML, review what the cluster would change as a diff, then apply it, or delete it.
 
+### Docker Desktop extensions
+
+- **Extensions** in the sidebar installs Docker Desktop extensions from Docker Hub's Marketplace, or from any image, on every engine. Before keeping one, Quayside shows what it gets: its backend's images, the Docker socket, privileges, ports and programs it runs on your PC.
+- An extension's UI opens in Quayside, and its `ddClient` calls run docker commands, list containers and images, reach its backend and show notifications. Backends run with Docker Compose against Quayside's Docker API, so they can mount `/var/run/docker.sock` and publish ports on WSL Containers too.
+
 ### Fixed
 
 - Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.

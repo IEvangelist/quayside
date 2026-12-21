@@ -18,7 +18,7 @@ describe("docsUrl", () => {
   });
 
   it("only links to docs pages that exist", () => {
-    for (const path of ["/containers", "/containers/x", "/images", "/images/x", "/apps", "/apps/x", "/apps/k8s/n/x", "/kubernetes", "/move", "/deploy", "/ai", "/explore", "/builds", "/volumes", "/networks", "/storage", "/security", "/settings", "/diagnostics", "/compatibility"]) {
+    for (const path of ["/containers", "/containers/x", "/images", "/images/x", "/apps", "/apps/x", "/apps/k8s/n/x", "/kubernetes", "/extensions", "/extensions/x", "/move", "/deploy", "/ai", "/explore", "/builds", "/volumes", "/networks", "/storage", "/security", "/settings", "/diagnostics", "/compatibility"]) {
       const page = docsUrl(path).slice(DOCS_URL.length).split("#")[0];
       expect(docs.has(page), page).toBe(true);
     }

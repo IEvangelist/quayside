@@ -10,6 +10,7 @@ mod dockerapi;
 mod dockertools;
 pub mod engine;
 mod explorers;
+mod extensions;
 mod http;
 mod hub;
 mod insights;
@@ -155,6 +156,7 @@ pub fn run() {
             commands::logs_follow,
             commands::job_cancel,
             chrome::window_snap_layouts,
+            chrome::window_color_scheme,
             commands::image_history,
             commands::disk_usage,
             commands::engine_resources,
@@ -248,6 +250,20 @@ pub fn run() {
             kube::browse::kube_object_replace,
             kube::browse::kube_object_delete,
             kube::browse::kube_helm_releases,
+            extensions::extensions_list,
+            extensions::extensions_catalog,
+            extensions::extension_prepare,
+            extensions::extension_install,
+            extensions::extension_discard,
+            extensions::extension_remove,
+            extensions::extension_restart,
+            extensions::calls::extension_exec,
+            extensions::calls::extension_exec_stream,
+            extensions::calls::extension_list,
+            extensions::calls::extension_service,
+            extensions::calls::extension_ui,
+            extensions::calls::extension_icon_url,
+            extensions::calls::extension_window,
             commands::builds_list,
             commands::build_get,
             commands::build_log,

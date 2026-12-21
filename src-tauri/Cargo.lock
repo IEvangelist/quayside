@@ -3437,6 +3437,8 @@ dependencies = [
  "time",
  "tokio",
  "tokio-util",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.101.0",
  "xxhash-rust",
  "zip",

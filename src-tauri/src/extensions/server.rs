@@ -1,0 +1,199 @@
+//! Serves each extension's UI from an origin of its own, `http://<id>.localhost:<port>` on
+//! 127.0.0.1, so extensions keep their storage apart and can't reach Quayside's page. HTML gets
+//! `window.ddClient` (`ddclient.js`) injected before anything else loads.
+
+use std::{convert::Infallible, path::Path, sync::Arc};
+
+use bytes::Bytes;
+use http_body_util::Full;
+use hyper::{Request, Response, StatusCode, body::Incoming, server::conn::http1, service::service_fn};
+use hyper_util::rt::TokioIo;
+use tokio::sync::OnceCell;
+
+use crate::engine::error::{EngineError, EngineResult};
+
+const SHIM: &str = include_str!("ddclient.js");
+const SHIM_PATH: &str = "/__quayside/ddclient.js";
+
+static PORT: OnceCell<u16> = OnceCell::const_new();
+
+/// The port the server listens on, starting it the first time.
+pub async fn port(data_dir: &Path) -> EngineResult<u16> {
+    let data_dir = Arc::new(data_dir.to_path_buf());
+    PORT.get_or_try_init(|| async move {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        tauri::async_runtime::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let data_dir = data_dir.clone();
+                tokio::spawn(async move {
+                    let service = service_fn(move |req| {
+                        let data_dir = data_dir.clone();
+                        async move { Ok::<_, Infallible>(respond(&data_dir, &req)) }
+                    });
+                    let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service).await;
+                });
+            }
+        });
+        Ok::<u16, EngineError>(port)
+    })
+    .await
+    .copied()
+}
+
+/// Where an extension's UI page is.
+pub fn url(id: &str, port: u16, src: &str) -> String {
+    format!("http://{id}.localhost:{port}/{}", src.trim_start_matches('/'))
+}
+
+/// `docker-disk-usage-extension.localhost:51234` → the extension's id.
+pub fn id_from_host(host: &str) -> Option<&str> {
+    let name = host.rsplit_once(':').map_or(host, |(h, _)| h);
+    let id = name.strip_suffix(".localhost")?;
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(id)
+}
+
+/// A request path as a file under the UI folder, refusing anything that climbs out of it.
+pub fn file_for(path: &str) -> Option<String> {
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    let decoded = percent_decode(path)?;
+    let mut parts = Vec::new();
+    for part in decoded.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => return None,
+            p if p.contains('\\') || p.contains(':') => return None,
+            p => parts.push(p),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn percent_decode(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn content_type(file: &str) -> &'static str {
+    match file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "wasm" => "application/wasm",
+        "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The page with the shim's script first in `<head>`, so `window.ddClient` exists before the
+/// extension's own scripts run.
+pub fn inject(html: &str) -> String {
+    let tag = format!("<script src=\"{SHIM_PATH}\"></script>");
+    let lower = html.to_ascii_lowercase();
+    match lower.find("<head") .and_then(|at| lower[at..].find('>').map(|end| at + end + 1)) {
+        Some(at) => format!("{}{tag}{}", &html[..at], &html[at..]),
+        None => format!("{tag}{html}"),
+    }
+}
+
+fn reply(status: StatusCode, kind: &str, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
+    Response::builder()
+        .status(status)
+        .header("Content-Type", kind)
+        .header("Cache-Control", "no-store")
+        .header("X-Content-Type-Options", "nosniff")
+        // Only Quayside's own window can show an extension.
+        .header("Content-Security-Policy", "frame-ancestors http://tauri.localhost tauri://localhost http://localhost:1420")
+        .body(Full::new(body.into()))
+        .unwrap_or_default()
+}
+
+fn respond(data_dir: &Path, req: &Request<Incoming>) -> Response<Full<Bytes>> {
+    let host = req.headers().get("host").and_then(|h| h.to_str().ok()).unwrap_or_default();
+    let Some(ext) = id_from_host(host).and_then(|id| super::get(data_dir, id).ok()) else {
+        return reply(StatusCode::NOT_FOUND, "text/plain", "No such extension.");
+    };
+    if req.method() != hyper::Method::GET && req.method() != hyper::Method::HEAD {
+        return reply(StatusCode::METHOD_NOT_ALLOWED, "text/plain", "Extension files are read-only.");
+    }
+    let path = req.uri().path();
+    if path == SHIM_PATH {
+        let info = serde_json::json!({
+            "id": ext.id,
+            "image": ext.image,
+            "platform": if cfg!(windows) { "win32" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
+            "arch": if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" },
+            "hostname": "localhost",
+        });
+        return reply(StatusCode::OK, "text/javascript; charset=utf-8", format!("const EXTENSION = {info};\n{SHIM}"));
+    }
+    if path == "/__quayside/icon" {
+        return match ext.icon.as_deref().and_then(|i| std::fs::read(super::dir(data_dir, &ext.id).join(i)).ok()) {
+            Some(bytes) => reply(StatusCode::OK, content_type(ext.icon.as_deref().unwrap_or_default()), bytes),
+            None => reply(StatusCode::NOT_FOUND, "text/plain", "No icon."),
+        };
+    }
+    let Some(mut file) = file_for(path) else {
+        return reply(StatusCode::BAD_REQUEST, "text/plain", "Bad path.");
+    };
+    if file.is_empty() {
+        file = ext.ui.as_ref().map(|u| u.src.trim_start_matches('/').to_string()).unwrap_or_else(|| "index.html".into());
+    }
+    let full = super::dir(data_dir, &ext.id).join("ui").join(&file);
+    match std::fs::read(&full) {
+        Ok(bytes) if content_type(&file).starts_with("text/html") => reply(StatusCode::OK, content_type(&file), inject(&String::from_utf8_lossy(&bytes))),
+        Ok(bytes) => reply(StatusCode::OK, content_type(&file), bytes),
+        Err(_) => reply(StatusCode::NOT_FOUND, "text/plain", "Not found."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts_name_extensions() {
+        assert_eq!(id_from_host("docker-disk-usage-extension.localhost:51234"), Some("docker-disk-usage-extension"));
+        assert_eq!(id_from_host("localhost:51234"), None);
+        assert_eq!(id_from_host("evil.com.localhost:1"), None, "dots aren't in ids");
+        assert_eq!(url("x", 5, "/index.html"), "http://x.localhost:5/index.html");
+    }
+
+    #[test]
+    fn paths_stay_inside_the_ui_folder() {
+        assert_eq!(file_for("/assets/app%20one.js?v=1").as_deref(), Some("assets/app one.js"));
+        assert_eq!(file_for("/"), Some(String::new()));
+        assert_eq!(file_for("/../extension.json"), None);
+        assert_eq!(file_for("/%2e%2e/extension.json"), None);
+        assert_eq!(file_for("/C:/Windows/win.ini"), None);
+        assert_eq!(file_for("/a\\..\\b"), None);
+    }
+
+    #[test]
+    fn the_shim_loads_before_the_page() {
+        assert_eq!(inject("<html><HEAD><title>x</title>"), "<html><HEAD><script src=\"/__quayside/ddclient.js\"></script><title>x</title>");
+        assert_eq!(inject("<div>no head</div>"), "<script src=\"/__quayside/ddclient.js\"></script><div>no head</div>");
+    }
+}
