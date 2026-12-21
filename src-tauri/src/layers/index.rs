@@ -133,6 +133,28 @@ fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() { name.to_string() } else { format!("{dir}/{name}") }
 }
 
+/// Bounds on reading one layer, for blobs that come from somewhere else (a registry).
+pub struct Limits<'a> {
+    /// The most uncompressed bytes the tar may hold.
+    pub max_bytes: u64,
+    /// The most entries (files, folders, links, whiteouts) it may hold.
+    pub max_entries: usize,
+    /// Checked as the layer is read; reading stops once it says so.
+    pub cancelled: &'a dyn Fn() -> bool,
+}
+
+fn never() -> bool {
+    false
+}
+
+impl Limits<'static> {
+    pub const NONE: Limits<'static> = Limits { max_bytes: u64::MAX, max_entries: usize::MAX, cancelled: &never };
+}
+
+pub fn cancelled_error() -> io::Error {
+    io::Error::other("Cancelled.")
+}
+
 /// Passes bytes through while copying them to `out`, hashing them and counting them.
 struct Tee<'a, R, W, F> {
     inner: R,
@@ -140,11 +162,22 @@ struct Tee<'a, R, W, F> {
     hasher: Sha256,
     count: u64,
     on_bytes: F,
+    max_bytes: u64,
+    cancelled: &'a dyn Fn() -> bool,
 }
 
 impl<R: Read, W: Write, F: FnMut(u64)> Read for Tee<'_, R, W, F> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if (self.cancelled)() {
+            return Err(cancelled_error());
+        }
         let n = self.inner.read(buf)?;
+        if self.count.saturating_add(n as u64) > self.max_bytes {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("The layer unpacks to more than {} MiB, more than Quayside will read.", self.max_bytes >> 20),
+            ));
+        }
         if n > 0 {
             self.out.write_all(&buf[..n])?;
             self.hasher.update(&buf[..n]);
@@ -172,13 +205,19 @@ fn decoder<'a>(raw: impl Read + 'a, compression: Compression) -> io::Result<Box<
 /// Reads a layer blob once: decompresses it, writes the plain tar to `out`, and indexes every
 /// entry. `on_bytes` receives the uncompressed bytes read so far.
 pub fn index_layer(raw: impl Read, compression: Compression, out: &mut impl Write, on_bytes: impl FnMut(u64)) -> io::Result<Indexed> {
-    let tee = Tee { inner: decoder(raw, compression)?, out, hasher: Sha256::new(), count: 0, on_bytes };
+    index_layer_limited(raw, compression, out, on_bytes, &Limits::NONE)
+}
+
+/// `index_layer`, failing once the layer outgrows `limits` or is cancelled.
+pub fn index_layer_limited(raw: impl Read, compression: Compression, out: &mut impl Write, on_bytes: impl FnMut(u64), limits: &Limits<'_>) -> io::Result<Indexed> {
+    let tee = Tee { inner: decoder(raw, compression)?, out, hasher: Sha256::new(), count: 0, on_bytes, max_bytes: limits.max_bytes, cancelled: limits.cancelled };
     let mut archive = tar::Archive::new(tee);
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut whiteouts = Vec::new();
     let mut opaque = Vec::new();
     let mut buf = vec![0u8; 64 << 10];
+    let mut records = 0usize;
     for item in archive.entries()? {
         let mut item = item?;
         let header = item.header();
@@ -191,6 +230,13 @@ pub fn index_layer(raw: impl Read, compression: Compression, out: &mut impl Writ
             // Metadata records (PAX, GNU long names) are folded into the entries they describe.
             _ => continue,
         };
+        records += 1;
+        if records > limits.max_entries {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("The layer holds more than {} entries, more than Quayside will read.", limits.max_entries)));
+        }
+        if (limits.cancelled)() {
+            return Err(cancelled_error());
+        }
         let mode = header.mode().unwrap_or(0) & 0o7777;
         let uid = u32::try_from(header.uid().unwrap_or(0)).unwrap_or(u32::MAX);
         let gid = u32::try_from(header.gid().unwrap_or(0)).unwrap_or(u32::MAX);
@@ -477,6 +523,22 @@ pub mod tests {
         let index = index_of(&tar).index;
         assert_eq!(index.entries.len(), 1);
         assert_eq!(index.entries[0].size, 5);
+    }
+
+    #[test]
+    fn untrusted_layers_are_bounded() {
+        let tar = layer(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")]);
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&tar).unwrap();
+        let gz = gz.finish().unwrap();
+        let run = |limits: &Limits<'_>| index_layer_limited(&gz[..], Compression::Gzip, &mut io::sink(), |_| {}, limits);
+        assert!(run(&Limits { max_bytes: tar.len() as u64, max_entries: 3, cancelled: &never }).is_ok());
+        let big = run(&Limits { max_bytes: 1024, max_entries: 3, cancelled: &never }).err().unwrap();
+        assert!(big.to_string().contains("more than"), "{big}");
+        let many = run(&Limits { max_bytes: u64::MAX, max_entries: 2, cancelled: &never }).err().unwrap();
+        assert!(many.to_string().contains("entries"), "{many}");
+        let stop = || true;
+        assert_eq!(run(&Limits { max_bytes: u64::MAX, max_entries: 3, cancelled: &stop }).err().unwrap().to_string(), "Cancelled.");
     }
 
     #[test]

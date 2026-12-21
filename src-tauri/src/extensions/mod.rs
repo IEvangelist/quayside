@@ -140,6 +140,9 @@ pub struct Permissions {
     pub docker_socket: bool,
     pub privileged: bool,
     pub ports: Vec<String>,
+    /// What else reaches the engine's host: host namespaces, added capabilities, devices, security
+    /// options and folders mounted from the host, each shown in the confirmation.
+    pub host_access: Vec<String>,
     pub host_binaries: Vec<String>,
     /// The docker CLI and Compose have to be downloaded first.
     pub needs_docker_cli: bool,
@@ -224,15 +227,189 @@ pub fn describe(image: &str, labels: &Value, meta: &Metadata) -> Extension {
     }
 }
 
-/// What a backend's compose file asks for: its images, the Docker socket, privileges and ports.
+/// A compose file's text as Compose reads it: `${VAR:-default}` becomes its default (or
+/// alternative), `$DESKTOP_PLUGIN_IMAGE` the image, and other variables nothing, so values
+/// hidden behind a variable are seen too.
+fn interpolate(compose: &str, image: &str) -> String {
+    let mut out = String::with_capacity(compose.len());
+    let mut rest = compose;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        if let Some(tail) = after.strip_prefix('$') {
+            out.push_str("$$");
+            rest = tail;
+        } else if let Some(inner) = after.strip_prefix('{')
+            && let Some(end) = inner.find('}')
+        {
+            let body = &inner[..end];
+            let name_len = body.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(body.len());
+            let (name, op) = body.split_at(name_len);
+            let value = if name == "DESKTOP_PLUGIN_IMAGE" && !op.contains('+') {
+                image.to_string()
+            } else {
+                match op.find(['-', '+', '?']) {
+                    Some(i) if op[..i].is_empty() || &op[..i] == ":" => op[i + 1..].to_string(),
+                    _ => String::new(),
+                }
+            };
+            out.push_str(&value);
+            rest = &inner[end + 1..];
+        } else {
+            let name_len = after.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(after.len());
+            if &after[..name_len] == "DESKTOP_PLUGIN_IMAGE" {
+                out.push_str(image);
+            } else if name_len == 0 {
+                out.push('$');
+            }
+            rest = &after[name_len..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_compose(compose: &str, image: &str) -> EngineResult<Value> {
+    let mut v = oneyaml::from_str(&interpolate(compose, image)).map_err(|e| EngineError::InvalidInput(format!("The extension's compose file isn't YAML Quayside can read: {e}")))?;
+    merge_keys(&mut v);
+    Ok(v)
+}
+
+/// Applies YAML's `<<: *anchor` merge keys, as Compose does, so merged-in settings are seen.
+fn merge_keys(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            while let Some(merged) = map.remove("<<") {
+                let sources = match merged {
+                    Value::Array(items) => items,
+                    one => vec![one],
+                };
+                for source in sources {
+                    if let Value::Object(source) = source {
+                        for (k, val) in source {
+                            map.entry(k).or_insert(val);
+                        }
+                    }
+                }
+            }
+            map.values_mut().for_each(merge_keys);
+        }
+        Value::Array(items) => items.iter_mut().for_each(merge_keys),
+        _ => {}
+    }
+}
+
+/// Compose's booleans, which may also be written as strings.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "t" | "1" | "yes" | "y" | "on"),
+        Some(Value::Number(n)) => n.as_i64() == Some(1),
+        _ => false,
+    }
+}
+
+fn is_docker_socket(source: &str) -> bool {
+    matches!(source.trim_start_matches(['/', '\\']), "var/run/docker.sock" | "run/docker.sock" | "var/run/docker.sock.raw")
+}
+
+/// A mount's source when it's a path rather than a named volume: `/etc`, `./data`, `~/x`, `C:\x`.
+fn host_path(source: &str) -> bool {
+    let b = source.as_bytes();
+    source.starts_with(['/', '\\', '.', '~']) || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+}
+
+/// A `volumes:` entry's source, from `src:dst[:mode]` or the long form.
+fn mount_source(v: &Value) -> Option<String> {
+    match v {
+        Value::String(s) => {
+            let b = s.as_bytes();
+            // `C:\data:/data` starts with a drive, whose colon isn't the separator.
+            let from = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' { 2 } else { 0 };
+            s[from..].find(':').map(|i| s[..from + i].to_string())
+        }
+        Value::Object(m) => m.get("source").and_then(Value::as_str).map(str::to_string),
+        _ => None,
+    }
+}
+
+fn entries(v: Option<&Value>) -> Vec<String> {
+    match v {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|i| match i {
+                Value::String(s) => s.clone(),
+                Value::Object(m) => m.get("source").and_then(Value::as_str).map_or_else(|| i.to_string(), str::to_string),
+                other => other.to_string(),
+            })
+            .collect(),
+        Some(Value::String(s)) => vec![s.clone()],
+        Some(Value::Object(m)) => m.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Compose directives that read files on this PC rather than the engine's, which an extension's
+/// compose file has no business with.
+pub fn host_side_directives(compose: &str, image: &str) -> EngineResult<Vec<String>> {
+    let v = parse_compose(compose, image)?;
+    let mut found = Vec::new();
+    if v.get("include").is_some() {
+        found.push("include".to_string());
+    }
+    for kind in ["secrets", "configs"] {
+        for (name, s) in v.get(kind).and_then(Value::as_object).into_iter().flatten() {
+            if s.get("file").is_some() {
+                found.push(format!("{kind}.{name}.file"));
+            }
+        }
+    }
+    for (name, s) in v.get("services").and_then(Value::as_object).into_iter().flatten() {
+        for key in ["build", "env_file", "label_file"] {
+            if s.get(key).is_some() {
+                found.push(format!("services.{name}.{key}"));
+            }
+        }
+        if s.get("extends").and_then(|e| e.get("file")).is_some() {
+            found.push(format!("services.{name}.extends.file"));
+        }
+    }
+    Ok(found)
+}
+
+/// Refuses a compose file that reads files on this PC.
+pub fn check_compose(compose: &str, image: &str) -> EngineResult<()> {
+    let found = host_side_directives(compose, image)?;
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(EngineError::InvalidInput(format!(
+            "Quayside won't install this extension: its compose file uses {}, which read files on this PC rather than the engine's.",
+            found.join(", ")
+        )))
+    }
+}
+
+/// Refuses a UI page Quayside would serve from outside the extension's UI folder.
+pub fn check_ui(image: &str, ui: Option<&Ui>) -> EngineResult<()> {
+    match ui {
+        Some(ui) if !ui.external && server::file_for(&ui.src).is_none() => {
+            Err(EngineError::InvalidInput(format!("{image}'s metadata.json names a UI page outside its UI folder: {}", ui.src)))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// What a backend's compose file asks for: its images, the Docker socket, privileges, ports, and
+/// anything else reaching the engine's host (its namespaces, capabilities, devices and folders).
 pub fn permissions(compose: &str, image: &str) -> (Vec<String>, Permissions) {
-    let v: Value = oneyaml::from_str(compose).unwrap_or(Value::Null);
+    let v = parse_compose(compose, image).unwrap_or(Value::Null);
     let mut p = Permissions::default();
     let mut services = Vec::new();
     for (name, s) in v.get("services").and_then(Value::as_object).into_iter().flatten() {
         services.push(name.clone());
         if let Some(i) = s.get("image").and_then(Value::as_str) {
-            let i = i.replace("${DESKTOP_PLUGIN_IMAGE}", image).replace("$DESKTOP_PLUGIN_IMAGE", image);
+            let i = i.to_string();
             if !p.images.contains(&i) {
                 p.images.push(i);
             }
@@ -242,11 +419,34 @@ pub fn permissions(compose: &str, image: &str) -> (Vec<String>, Permissions) {
             Value::Object(m) => format!("{}:{}", m.get("source").and_then(Value::as_str).unwrap_or_default(), m.get("target").and_then(Value::as_str).unwrap_or_default()),
             other => other.to_string(),
         };
-        p.docker_socket |= s.get("volumes").and_then(Value::as_array).is_some_and(|vs| vs.iter().any(|v| text(v).contains("docker.sock")));
-        p.privileged |= s.get("privileged").and_then(Value::as_bool) == Some(true);
+        for mount in s.get("volumes").and_then(Value::as_array).into_iter().flatten() {
+            p.docker_socket |= text(mount).contains("docker.sock");
+            if let Some(source) = mount_source(mount).filter(|s| host_path(s) && !is_docker_socket(s)) {
+                p.host_access.push(format!("{name} mounts {source}"));
+            }
+        }
+        p.privileged |= truthy(s.get("privileged"));
+        for key in ["pid", "ipc", "uts", "userns_mode", "cgroup", "network_mode"] {
+            if s.get(key).and_then(Value::as_str).is_some_and(|m| m.trim() == "host") {
+                p.host_access.push(format!("{name} uses {key}: host"));
+            }
+        }
+        for (key, what) in [("cap_add", "adds the capability"), ("devices", "uses the device"), ("device_cgroup_rules", "allows devices"), ("security_opt", "sets security_opt")] {
+            p.host_access.extend(entries(s.get(key)).into_iter().map(|e| format!("{name} {what} {e}")));
+        }
         p.ports.extend(s.get("ports").and_then(Value::as_array).into_iter().flatten().map(text));
     }
+    for (name, vol) in v.get("volumes").and_then(Value::as_object).into_iter().flatten() {
+        if let Some(device) = vol.pointer("/driver_opts/device").and_then(Value::as_str) {
+            p.host_access.push(format!("volume {name} is the host's {device}"));
+        }
+    }
     (services, p)
+}
+
+/// Compose service and socket names, which Quayside writes into its override file.
+pub fn safe_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
 /// The compose file for a `vm.image` backend.
@@ -261,8 +461,11 @@ pub fn desktop_paths(compose: &str) -> String {
 }
 
 /// What Quayside adds to a backend: the guest-services volume on each service, and the bridge
-/// that publishes the socket on 127.0.0.1.
-pub fn override_compose(services: &[String], socket: Option<&str>, port: Option<u16>) -> String {
+/// that publishes the socket on 127.0.0.1. Names that could break out of their YAML are refused.
+pub fn override_compose(services: &[String], socket: Option<&str>, port: Option<u16>) -> EngineResult<String> {
+    if let Some(bad) = services.iter().map(String::as_str).chain(socket).find(|n| !safe_name(n)) {
+        return Err(EngineError::InvalidInput(format!("{bad:?} isn't a name Quayside accepts for a backend service or socket; use letters, digits, '.', '_' and '-'.")));
+    }
     let mut out = String::from("services:\n");
     for s in services {
         out.push_str(&format!("  {s}:\n    volumes:\n      - {VOLUME}:{GUEST_SERVICES}\n"));
@@ -273,7 +476,7 @@ pub fn override_compose(services: &[String], socket: Option<&str>, port: Option<
         ));
     }
     out.push_str(&format!("volumes:\n  {VOLUME}: {{}}\n"));
-    out
+    Ok(out)
 }
 
 // ───────────── Where they're kept ─────────────
@@ -475,6 +678,7 @@ pub async fn prepare(backend: &Backend, data_dir: &Path, image: &str, token: &Ca
         let meta: Metadata =
             serde_json::from_str(&std::fs::read_to_string(stage.join("metadata.json"))?).map_err(|e| EngineError::InvalidInput(format!("{image}'s metadata.json isn't valid: {e}")))?;
         let mut ext = describe(&image, &labels, &meta);
+        check_ui(&image, ext.ui.as_ref())?;
         let mut permissions = Permissions::default();
         if let Some(icon) = meta.icon.as_deref().filter(|i| !i.contains("..")) {
             let name = format!("icon{}", Path::new(icon).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
@@ -504,9 +708,11 @@ pub async fn prepare(backend: &Backend, data_dir: &Path, image: &str, token: &Ca
                     image_compose()
                 }
             };
+            check_compose(&compose, &image)?;
             let (services, p) = self::permissions(&compose, &image);
             permissions = p;
-            let socket = vm.exposes.as_ref().and_then(|e| e.socket.clone()).or_else(|| tab.and_then(|t| t.backend.as_ref()).and_then(|b| b.socket.clone())).filter(|s| !s.contains('/'));
+            let socket = vm.exposes.as_ref().and_then(|e| e.socket.clone()).or_else(|| tab.and_then(|t| t.backend.as_ref()).and_then(|b| b.socket.clone()));
+            override_compose(&services, socket.as_deref(), None)?;
             if socket.is_some() {
                 permissions.images.push(BRIDGE_IMAGE.into());
             }
@@ -558,7 +764,8 @@ fn compose_args(data_dir: &Path, ext: &Extension, spec: &BackendSpec) -> Vec<Str
 /// Compose against Quayside's Docker API.
 pub async fn start_backend(docker: &DockerCli, data_dir: &Path, ext: &Extension, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let Some(spec) = &ext.backend else { return Ok(()) };
-    std::fs::write(dir(data_dir, &ext.id).join("vm").join("quayside.override.yaml"), override_compose(&spec.services, spec.socket.as_deref(), spec.bridge_port))?;
+    let overrides = override_compose(&spec.services, spec.socket.as_deref(), spec.bridge_port)?;
+    std::fs::write(dir(data_dir, &ext.id).join("vm").join("quayside.override.yaml"), overrides)?;
     log(format!("Starting {}'s backend…", ext.title));
     let mut args = compose_args(data_dir, ext, spec);
     args.extend(["up".into(), "-d".into(), "--remove-orphans".into()]);
@@ -801,13 +1008,89 @@ mod tests {
         assert_eq!(p.images, ["portainer/portainer-docker-extension:2.45.6"]);
         assert!(p.docker_socket && !p.privileged);
         assert_eq!(p.ports, ["127.0.0.1:49000:9000"]);
-        let o = override_compose(&services, Some("backend.sock"), Some(51234));
+        let o = override_compose(&services, Some("backend.sock"), Some(51234)).unwrap();
         let v: Value = oneyaml::from_str(&o).unwrap();
         assert_eq!(v["services"]["portainer"]["volumes"][0], "quayside_guest_services:/run/guest-services");
         assert_eq!(v["services"]["quayside-bridge"]["ports"][0], "127.0.0.1:51234:8080");
         assert_eq!(v["services"]["quayside-bridge"]["command"][1], "UNIX-CONNECT:/run/guest-services/backend.sock");
-        assert!(override_compose(&services, None, None).contains("quayside_guest_services: {}"));
+        assert!(override_compose(&services, None, None).unwrap().contains("quayside_guest_services: {}"));
         assert_eq!(desktop_paths("      - /var/run/docker.sock.raw:/var/run/docker.sock\n"), "      - /var/run/docker.sock:/var/run/docker.sock\n");
+    }
+
+    #[test]
+    fn socket_and_service_names_cant_rewrite_the_override() {
+        let services = vec!["backend".to_string()];
+        for bad in ["x\"]\n    privileged: true\n#", "a/b", "..", "", "x y"] {
+            assert!(override_compose(&services, Some(bad), Some(1)).is_err(), "{bad:?}");
+            assert!(override_compose(&[bad.to_string()], None, None).is_err(), "{bad:?}");
+        }
+        assert!(override_compose(&services, Some("my_ext-1.sock"), Some(1)).is_ok());
+    }
+
+    #[test]
+    fn host_reaching_compose_settings_are_reported() {
+        let compose = r#"
+services:
+  a:
+    image: ${DESKTOP_PLUGIN_IMAGE}
+    pid: host
+    network_mode: "${NET:-host}"
+    privileged: "${P:-true}"
+    cap_add: [SYS_ADMIN]
+    devices: ["/dev/kvm:/dev/kvm"]
+    security_opt: ["apparmor:unconfined"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /etc:/host/etc:ro
+      - C:\Users:/users
+      - data:/data
+      - type: bind
+        source: ./cfg
+        target: /cfg
+volumes:
+  data:
+  raw:
+    driver_opts: { type: none, o: bind, device: /root }
+"#;
+        let (_, p) = permissions(compose, "me/ext:1");
+        assert_eq!(p.images, ["me/ext:1"]);
+        assert!(p.docker_socket && p.privileged);
+        for expected in ["a uses pid: host", "a uses network_mode: host", "a adds the capability SYS_ADMIN", "a uses the device /dev/kvm:/dev/kvm", "a sets security_opt apparmor:unconfined", "a mounts /etc", "a mounts C:\\Users", "a mounts ./cfg", "volume raw is the host's /root"] {
+            assert!(p.host_access.iter().any(|h| h == expected), "{expected} in {:?}", p.host_access);
+        }
+        assert!(!p.host_access.iter().any(|h| h.contains("docker.sock") || h.contains("data")), "{:?}", p.host_access);
+
+        let (_, plain) = permissions("services:\n  b:\n    image: x\n    volumes: [\"data:/data\"]\n", "me/ext:1");
+        assert!(!plain.privileged && plain.host_access.is_empty());
+        let (_, merged) = permissions("x-base: &b\n  privileged: true\nservices:\n  a:\n    <<: *b\n    image: x\n", "me/ext:1");
+        assert!(merged.privileged, "settings merged in from an anchor count too");
+    }
+
+    #[test]
+    fn compose_files_that_read_this_pcs_files_are_refused() {
+        assert!(check_compose(&image_compose(), "me/ext:1").is_ok());
+        for bad in [
+            "services:\n  a:\n    build: .\n",
+            "services:\n  a:\n    build:\n      context: /\n",
+            "services:\n  a:\n    image: x\n    env_file: ../../.env\n",
+            "include:\n  - other.yaml\nservices: {}\n",
+            "services: {}\nsecrets:\n  key:\n    file: C:/Users/me/.ssh/id_rsa\n",
+            "services: {}\nconfigs:\n  c:\n    file: ./c\n",
+            "services:\n  a:\n    extends:\n      file: ../x.yaml\n      service: y\n",
+            "services: [unclosed\n",
+        ] {
+            assert!(check_compose(bad, "me/ext:1").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ui_pages_stay_in_the_ui_folder() {
+        let ui = |src: &str, external| Ui { title: String::new(), src: src.into(), external };
+        assert!(check_ui("x", Some(&ui("index.html#/../../../../.ssh/id_rsa", false))).is_ok(), "the fragment never reaches the disk");
+        assert!(check_ui("x", Some(&ui("../../.ssh/id_rsa", false))).is_err());
+        assert!(check_ui("x", Some(&ui("file:///C:/Windows/win.ini", false))).is_err());
+        assert!(check_ui("x", Some(&ui("http://localhost:49000", true))).is_ok());
+        assert!(check_ui("x", None).is_ok());
     }
 
     #[test]

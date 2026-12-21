@@ -14,10 +14,12 @@ Quayside runs Docker Desktop extensions: the same images Docker Desktop installs
 
 - whether it has a backend, and the images that backend runs
 - whether the backend mounts the engine's Docker socket, which lets it control every container
-- privileged containers and published ports
+- privileged containers and published ports; host namespaces (`pid`, `ipc`, `network_mode: host`), added capabilities, devices, `security_opt` and folders mounted from the host count as privileged
 - programs it runs on this PC
 
 **Install** in that dialog keeps it and starts its backend; **Cancel** deletes what was copied. To install an extension that isn't in the catalog, such as one you built, type its image in **Install from an image**. Installing an extension that's already there updates it.
+
+Quayside refuses to install an extension whose Compose file reads files on this PC (`build`, `env_file`, `include`, `extends` from another file, or `secrets` and `configs` with a `file`), whose backend socket or service names aren't plain names, or whose UI page is outside its UI folder.
 
 Extensions reach the engine through [Quayside's Docker API](/docs/docker-api), so it has to be on. The page offers to turn it on when it's off. The first install also downloads the docker CLI and Compose, if Quayside doesn't have them yet.
 
@@ -31,7 +33,7 @@ The calls an extension makes through `ddClient` go to Quayside:
 
 | Call | In Quayside |
 |---|---|
-| `docker.cli.exec`, `listContainers`, `listImages` | Run against the engine selected in Quayside, through the Docker API |
+| `docker.cli.exec`, `listContainers`, `listImages` | Run against the engine selected in Quayside, through the Docker API. Commands that read or write files on this PC are refused: `cp` to or from a local path, builds, `save`/`export` with `--output`, `load --input`, `import` from a file, and `--config` |
 | `extension.vm.cli.exec` | Runs in the extension's backend container |
 | `extension.vm.service` | An HTTP request to the socket the backend listens on |
 | `extension.host.cli.exec` | Runs one of the programs the extension ships for Windows, and nothing else |

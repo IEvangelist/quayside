@@ -38,6 +38,8 @@ export interface ExtensionPermissions {
   dockerSocket: boolean;
   privileged: boolean;
   ports: string[];
+  /** Host namespaces, capabilities, devices and host folders the backend gets, one per line. */
+  hostAccess: string[];
   hostBinaries: string[];
   needsDockerCli: boolean;
 }
@@ -129,6 +131,7 @@ export function permissionLines(p: ExtensionPermissions, ext: Extension): string
   if (ext.backend) out.push(`Its backend runs ${ext.backend.services.length === 1 ? "a container" : `${ext.backend.services.length} containers`} with Docker Compose${p.images.length ? ` from ${p.images.join(", ")}` : ""}.`);
   if (p.dockerSocket) out.push("Its backend mounts the engine's Docker socket, so it can control every container.");
   if (p.privileged) out.push("Its backend runs privileged.");
+  for (const access of p.hostAccess) out.push(`Its backend reaches the host: ${access}.`);
   if (p.ports.length) out.push(`Its backend publishes ${p.ports.join(", ")}.`);
   if (p.hostBinaries.length) out.push(`It can run ${p.hostBinaries.join(", ")} on this PC, as you.`);
   return out;

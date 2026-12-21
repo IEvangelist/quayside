@@ -670,7 +670,9 @@ pub async fn generate(
     let stem = stem(backend.kind, image_id).ok_or_else(|| EngineError::InvalidInput("This image has no ID to save its packages under.".into()))?;
     let dir = sboms_dir(data_dir);
     fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
-    let work = std::env::temp_dir().join(format!("quayside-sbom-{}", now_ms()));
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let work = std::env::temp_dir().join(format!("quayside-sbom-{}-{}-{seq}", std::process::id(), now_ms()));
     fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
     let tar = work.join("image.tar");
     // Written beside where they end up, then renamed into place once all three are there.

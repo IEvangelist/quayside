@@ -110,6 +110,7 @@ export function prepared(image: string): PreparedExtension {
       dockerSocket: repo.includes("trivy"),
       privileged: false,
       ports: [],
+      hostAccess: [],
       hostBinaries: [],
       needsDockerCli: false,
     },

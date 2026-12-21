@@ -130,6 +130,17 @@ fn reply(status: StatusCode, kind: &str, body: impl Into<Bytes>) -> Response<Ful
         .unwrap_or_default()
 }
 
+/// The file a request asks for under the UI folder; `/` is the page metadata.json names, which
+/// goes through the same check as any request.
+pub fn page_file(path: &str, ui_src: Option<&str>) -> Option<String> {
+    let file = file_for(path)?;
+    if !file.is_empty() {
+        return Some(file);
+    }
+    let page = file_for(ui_src.unwrap_or("index.html"))?;
+    Some(if page.is_empty() { "index.html".into() } else { page })
+}
+
 fn respond(data_dir: &Path, req: &Request<Incoming>) -> Response<Full<Bytes>> {
     let host = req.headers().get("host").and_then(|h| h.to_str().ok()).unwrap_or_default();
     let Some(ext) = id_from_host(host).and_then(|id| super::get(data_dir, id).ok()) else {
@@ -155,13 +166,16 @@ fn respond(data_dir: &Path, req: &Request<Incoming>) -> Response<Full<Bytes>> {
             None => reply(StatusCode::NOT_FOUND, "text/plain", "No icon."),
         };
     }
-    let Some(mut file) = file_for(path) else {
+    let Some(file) = page_file(path, ext.ui.as_ref().map(|u| u.src.as_str())) else {
         return reply(StatusCode::BAD_REQUEST, "text/plain", "Bad path.");
     };
-    if file.is_empty() {
-        file = ext.ui.as_ref().map(|u| u.src.trim_start_matches('/').to_string()).unwrap_or_else(|| "index.html".into());
+    let ui = super::dir(data_dir, &ext.id).join("ui");
+    let full = ui.join(&file);
+    // A link inside the UI folder mustn't lead out of it.
+    let inside = matches!((ui.canonicalize(), full.canonicalize()), (Ok(root), Ok(f)) if f.starts_with(&root));
+    if !inside {
+        return reply(StatusCode::NOT_FOUND, "text/plain", "Not found.");
     }
-    let full = super::dir(data_dir, &ext.id).join("ui").join(&file);
     match std::fs::read(&full) {
         Ok(bytes) if content_type(&file).starts_with("text/html") => reply(StatusCode::OK, content_type(&file), inject(&String::from_utf8_lossy(&bytes))),
         Ok(bytes) => reply(StatusCode::OK, content_type(&file), bytes),
@@ -189,6 +203,16 @@ mod tests {
         assert_eq!(file_for("/%2e%2e/extension.json"), None);
         assert_eq!(file_for("/C:/Windows/win.ini"), None);
         assert_eq!(file_for("/a\\..\\b"), None);
+    }
+
+    #[test]
+    fn the_default_page_stays_inside_the_ui_folder() {
+        assert_eq!(page_file("/", Some("index.html#/home")).as_deref(), Some("index.html"));
+        assert_eq!(page_file("/", None).as_deref(), Some("index.html"));
+        assert_eq!(page_file("/", Some("index.html#/../../../../.ssh/id_rsa")).as_deref(), Some("index.html"));
+        assert_eq!(page_file("/", Some("../../.ssh/id_rsa")), None);
+        assert_eq!(page_file("/", Some("C:/Users/me/.ssh/id_rsa")), None);
+        assert_eq!(page_file("/app.js", Some("../x")).as_deref(), Some("app.js"));
     }
 
     #[test]

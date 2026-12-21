@@ -22,10 +22,11 @@ describe("extensions", () => {
 
   it("says what a backend gets before it's installed", () => {
     const ext = { ui: { title: "P", src: "http://localhost:49000", external: true }, backend: { compose: "vm/compose.yaml", services: ["portainer"], socket: null, bridgePort: null } } as Extension;
-    const lines = permissionLines({ images: ["portainer/portainer-docker-extension:2.45.6"], dockerSocket: true, privileged: false, ports: ["127.0.0.1:49000:9000"], hostBinaries: [], needsDockerCli: false }, ext);
+    const lines = permissionLines({ images: ["portainer/portainer-docker-extension:2.45.6"], dockerSocket: true, privileged: false, ports: ["127.0.0.1:49000:9000"], hostAccess: ["portainer adds the capability SYS_ADMIN"], hostBinaries: [], needsDockerCli: false }, ext);
     expect(lines).toContain("Its UI comes from http://localhost:49000.");
     expect(lines).toContain("Its backend mounts the engine's Docker socket, so it can control every container.");
     expect(lines).toContain("Its backend publishes 127.0.0.1:49000:9000.");
+    expect(lines).toContain("Its backend reaches the host: portainer adds the capability SYS_ADMIN.");
     expect(lines.some((l) => l.includes("privileged"))).toBe(false);
   });
 });
