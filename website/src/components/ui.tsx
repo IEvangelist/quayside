@@ -4,7 +4,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
-import { REPO_URL, release, shots, type EngineKind, type Support } from "../data";
+import { REPO_URL, shots, type EngineKind, type Release, type Support } from "../data";
+import { useRelease } from "../release";
 import { Search } from "./Search";
 
 export const BASE = import.meta.env.BASE_URL;
@@ -193,7 +194,7 @@ export function useOs(): Os {
 }
 
 /** The release file for each OS. */
-export function assetFor(os: Os) {
+export function assetFor(release: Release, os: Os) {
   const a = release.assets;
   return { windows: a.x64, "windows-arm": a.arm64 ?? a.x64, mac: a.mac, linux: a.appImage }[os] ?? null;
 }
@@ -218,7 +219,8 @@ export const PLATFORMS: { os: Os; label: string; note: string }[] = [
  */
 export function DownloadButton({ size = "md", menu = false, children }: { size?: "sm" | "md" | "lg"; menu?: boolean; children?: ReactNode }) {
   const os = useOs();
-  const asset = assetFor(os);
+  const release = useRelease();
+  const asset = assetFor(release, os);
   const main = (
     <a className="button button-primary download-main" data-size={size} href={asset?.url ?? release.url} data-os={os}>
       <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
@@ -236,7 +238,7 @@ export function DownloadButton({ size = "md", menu = false, children }: { size?:
         <Popover className="page-menu-popover" placement="bottom end" offset={6}>
           <AriaMenu className="page-menu" aria-label="Download for another platform">
             {PLATFORMS.map((p) => (
-              <MenuItem key={p.os} id={p.os} className="page-menu-item" href={assetFor(p.os)?.url ?? release.url} textValue={p.label}>
+              <MenuItem key={p.os} id={p.os} className="page-menu-item" href={assetFor(release, p.os)?.url ?? release.url} textValue={p.label}>
                 {p.os === os ? <Check size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
                 <span>
                   {p.label}
@@ -308,6 +310,7 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
+  const release = useRelease();
   const columns: [string, [string, string][]][] = [
     [
       "Product",

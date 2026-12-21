@@ -9,12 +9,12 @@ import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { previousVersion } from "../../scripts/release-notes.mjs";
 import { htmlText } from "./html-text.mjs";
+import { REPO, summarize } from "../src/release-summary.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const out = join(site, "src", "generated");
 const pub = join(site, "public");
-const REPO = "IEvangelist/quayside";
 
 mkdirSync(out, { recursive: true });
 const write = (name, data) => writeFileSync(join(out, name), typeof data === "string" ? data : `${JSON.stringify(data, null, 2)}\n`);
@@ -83,32 +83,6 @@ function token() {
   }
 }
 
-function pickAssets(assets) {
-  const find = (re) => {
-    const a = assets.find((x) => re.test(x.name));
-    return a ? { name: a.name, url: a.browser_download_url, size: a.size } : null;
-  };
-  return {
-    x64: find(/_x64-setup\.exe$/i),
-    arm64: find(/_arm64-setup\.exe$/i),
-    x64Msi: find(/_x64_.*\.msi$/i),
-    arm64Msi: find(/_arm64_.*\.msi$/i),
-    mac: find(/_universal\.dmg$/i),
-    appImage: find(/\.AppImage$/i),
-    deb: find(/_amd64\.deb$/i),
-    rpm: find(/\.x86_64\.rpm$/i),
-  };
-}
-
-function summarize(r) {
-  return {
-    version: r.tag_name.replace(/^v/, ""),
-    tag: r.tag_name,
-    url: r.html_url,
-    publishedAt: r.published_at,
-    assets: pickAssets(r.assets ?? []),
-  };
-}
 
 async function release() {
   const version = JSON.parse(read("src-tauri", "tauri.conf.json")).version;

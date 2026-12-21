@@ -9,3 +9,10 @@ declare module "*/lamps.mjs" {
   export const engines: { kind: "wslc" | "docker" | "podman" | "apple"; name: string; short: string; logo: string | null }[];
   export function lampSvg(status: string, size?: number): string;
 }
+
+declare module "*/release-summary.mjs" {
+  import type { Release } from "./data";
+  export const REPO: string;
+  export function summarize(r: unknown): Omit<Release, "source" | "preview">;
+  export function isNewer(a: string, b: string): boolean;
+}

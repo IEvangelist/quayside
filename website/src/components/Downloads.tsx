@@ -1,7 +1,8 @@
 import { Download } from "lucide-react";
 import { useEffect, useState, type Key } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
-import { formatSize, release, type Asset } from "../data";
+import { formatSize, type Asset, type Release } from "../data";
+import { useRelease } from "../release";
 import { useOs, type Os } from "./ui";
 
 type Family = "windows" | "mac" | "linux";
@@ -14,8 +15,7 @@ interface File {
   bestFor?: Os;
 }
 
-const a = release.assets;
-const FAMILIES: { id: Family; label: string; files: File[] }[] = [
+const families = (a: Release["assets"]): { id: Family; label: string; files: File[] }[] => [
   {
     id: "windows",
     label: "Windows",
@@ -47,6 +47,8 @@ const familyOf = (os: Os): Family => (os === "windows-arm" ? "windows" : os);
 /** Every installer in the latest release, grouped by OS, opening on the visitor's own. */
 export function DownloadPicker() {
   const os = useOs();
+  const release = useRelease();
+  const FAMILIES = families(release.assets);
   const [family, setFamily] = useState<Family>("windows");
   useEffect(() => setFamily(familyOf(os)), [os]);
   return (

@@ -4,7 +4,8 @@ import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-comp
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
 import { assetFor, BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink, useOs, type Os } from "../components/ui";
-import { compatibility, formatSize, release, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
+import { compatibility, formatSize, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
+import { useRelease } from "../release";
 import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
 
@@ -429,9 +430,10 @@ const INSTALL_NOTE: Record<Os, { summary: string; body: string }> = {
 };
 
 function Closer() {
+  const release = useRelease();
   const a = release.assets;
   const os = useOs();
-  const mine = assetFor(os);
+  const mine = assetFor(release, os);
   const note = INSTALL_NOTE[os];
   const ref = useLanded<HTMLElement>();
   return (
@@ -475,6 +477,7 @@ function Closer() {
   );
 }
 export function Landing() {
+  const release = useRelease();
   const [engine, setEngine] = useState<EngineKind>("wslc");
   const [pinned, setPinned] = useState(false);
   const board = useRef<HTMLElement>(null);
