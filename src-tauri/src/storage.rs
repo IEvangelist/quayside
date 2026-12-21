@@ -54,7 +54,7 @@ pub struct StorageOverview {
 
 /// Free and total bytes on the drive holding `path`.
 #[cfg(windows)]
-fn drive_space(path: &Path) -> Option<Drive> {
+pub(crate) fn drive_space(path: &Path) -> Option<Drive> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
     let root: String = path.to_string_lossy().trim_start_matches(r"\\?\").chars().take(3).collect();
@@ -72,7 +72,7 @@ fn drive_space(path: &Path) -> Option<Drive> {
 #[cfg(unix)]
 // The statvfs field types differ between Linux and macOS.
 #[allow(clippy::useless_conversion)]
-fn drive_space(path: &Path) -> Option<Drive> {
+pub(crate) fn drive_space(path: &Path) -> Option<Drive> {
     use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
     let path = path.ancestors().find(|p| p.exists())?;
     let device = std::fs::metadata(path).ok()?.dev();
@@ -89,7 +89,7 @@ fn drive_space(path: &Path) -> Option<Drive> {
 }
 
 #[cfg(not(any(windows, unix)))]
-fn drive_space(_path: &Path) -> Option<Drive> {
+pub(crate) fn drive_space(_path: &Path) -> Option<Drive> {
     None
 }
 

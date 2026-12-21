@@ -221,7 +221,7 @@ async fn lost_events_resync_everything_and_delete_what_went() {
     engine.clear();
     s.runner.on_fs(overflowed());
     s.settle().await;
-    assert_eq!(engine.removed(), [["/app/public/gone/deep.js", "/app/public/old.css"]], "what the watcher didn't report is deleted too");
+    assert_eq!(engine.removed(), [["/app/public/gone", "/app/public/old.css"]], "what the watcher didn't report is deleted too, emptied folders included");
     assert_eq!(engine.copied()[0].keys().collect::<Vec<_>>(), ["app/public/index.html", "app/public/new.js"]);
     assert!(matches!(&engine.calls()[..], [Call::Containers, Call::Run(_), Call::Archive { .. }]), "deletions go first");
     assert_eq!(s.host.messages().last().unwrap(), "Synced 2 files to web and removed 2");

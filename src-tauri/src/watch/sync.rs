@@ -167,20 +167,29 @@ pub struct Synced(BTreeSet<String>);
 
 impl Synced {
     /// What was synced before but a full walk of the rule (`walked`) no longer found. A path the
-    /// walk found something under stays: a folder that was empty and has files in it now.
-    pub fn vanished(&self, walked: &SyncPlan) -> Vec<String> {
+    /// walk found something under stays: a folder that was empty and has files in it now. Folders
+    /// below `target` that held only vanished paths are gone too, so they're deleted rather than
+    /// left behind empty; `target` itself never is.
+    pub fn vanished(&self, walked: &SyncPlan, target: &str) -> Vec<String> {
         let found: BTreeSet<&str> = walked.copies.iter().map(|(_, d)| d.as_str()).chain(walked.folders.iter().map(String::as_str)).collect();
-        self.0
-            .iter()
-            .filter(|p| {
-                if found.contains(p.as_str()) {
-                    return false;
+        let holds = |p: &str| {
+            let under = format!("{}/", p.trim_end_matches('/'));
+            found.contains(p) || found.range(under.as_str()..).next().is_some_and(|f| f.starts_with(&under))
+        };
+        let target = target.trim_end_matches('/');
+        let mut gone: BTreeSet<String> = BTreeSet::new();
+        for p in self.0.iter().filter(|p| !holds(p)) {
+            gone.insert(p.clone());
+            let mut folder = p.as_str();
+            while let Some((parent, _)) = folder.rsplit_once('/') {
+                if !inside(parent, target) || holds(parent) {
+                    break;
                 }
-                let under = format!("{}/", p.trim_end_matches('/'));
-                !found.range(under.as_str()..).next().is_some_and(|f| f.starts_with(&under))
-            })
-            .cloned()
-            .collect()
+                gone.insert(parent.to_string());
+                folder = parent;
+            }
+        }
+        gone.into_iter().collect()
     }
 
     /// Takes in a sync that landed: what it copied and created is there now, and what it deleted
@@ -404,7 +413,7 @@ mod tests {
 
         let mut synced = Synced::default();
         let first = walk();
-        assert!(synced.vanished(&first).is_empty(), "nothing synced yet, so nothing to compare with");
+        assert!(synced.vanished(&first, "/app").is_empty(), "nothing synced yet, so nothing to compare with");
         synced.record(&first);
 
         std::fs::remove_file(root.join("old.css")).unwrap();
@@ -413,18 +422,19 @@ mod tests {
         std::fs::write(root.join("new.js"), "n").unwrap();
         std::fs::write(root.join("scratch.tmp"), "t").unwrap();
         let mut second = walk();
-        let gone = synced.vanished(&second);
-        assert_eq!(gone, ["/app/gone/a.js", "/app/gone/deep/b.js", "/app/old.css"], "a folder that has files now isn't gone");
+        let gone = synced.vanished(&second, "/app");
+        assert_eq!(gone, ["/app/gone", "/app/gone/a.js", "/app/gone/deep", "/app/gone/deep/b.js", "/app/old.css"], "a folder that has files now isn't gone");
         second.deletes.extend(gone);
         tidy(&mut second.deletes);
+        assert_eq!(second.deletes, ["/app/gone", "/app/old.css"], "the emptied folder goes, with what was in it");
         synced.record(&second);
-        assert!(synced.vanished(&walk()).is_empty(), "what's deleted is forgotten");
+        assert!(synced.vanished(&walk(), "/app").is_empty(), "what's deleted is forgotten");
 
-        // A sync that deletes a folder forgets everything that was in it.
+        // A sync that deletes a folder forgets everything that was in it, and the target stays.
         let mut cleared = SyncPlan { deletes: vec!["/app/empty".into()], ..Default::default() };
         synced.record(&cleared);
         cleared.deletes.clear();
-        assert_eq!(synced.vanished(&cleared), ["/app/index.html", "/app/new.js"]);
+        assert_eq!(synced.vanished(&cleared, "/app/"), ["/app/index.html", "/app/new.js"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 

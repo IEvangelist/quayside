@@ -786,7 +786,7 @@ async fn update<H: Host>(env: &Env<H>, backend: &H::Engine, rules: &[Compiled], 
             if paths.get(&filter.root) == Some(&Change::Tree)
                 && let Some(before) = synced.lock_safe().get(&i)
             {
-                plan.deletes.extend(before.vanished(&plan));
+                plan.deletes.extend(before.vanished(&plan, &target));
                 sync::tidy(&mut plan.deletes);
             }
             if !plan.is_empty() {

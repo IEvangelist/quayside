@@ -202,6 +202,8 @@ pub struct ServiceExtras {
     /// in `watch_issues` (and the project's warnings).
     pub watch: Vec<WatchRule>,
     pub watch_issues: Vec<String>,
+    /// `expose:` ports, `(port, protocol)`: reachable from other containers, not published.
+    pub expose: Vec<(u16, String)>,
 }
 
 /// What a `develop.watch` rule does when a file under its path changes.
@@ -1409,9 +1411,23 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
             env_files: env_refs,
             watch,
             watch_issues,
+            expose: expose(get(map, "expose")),
         },
         options,
     })
+}
+
+/// `expose: ["3000", "53/udp", 8080]`. Ranges are left out: they only matter to the checks.
+fn expose(v: Option<&Yaml>) -> Vec<(u16, String)> {
+    let Some(Yaml::Sequence(items)) = v else { return Vec::new() };
+    items
+        .iter()
+        .filter_map(scalar)
+        .filter_map(|raw| {
+            let (port, protocol) = raw.split_once('/').map(|(p, proto)| (p.to_string(), proto.to_ascii_lowercase())).unwrap_or((raw.clone(), "tcp".into()));
+            Some((port.trim().parse().ok()?, protocol))
+        })
+        .collect()
 }
 
 /// Variables for interpolation: `.env` beside the compose file, overridden by the environment.

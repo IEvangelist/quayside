@@ -35,7 +35,7 @@ Status is always a lamp shape plus a word:
 
 ## Text size and density
 
-**Text size** offers **Small** (90%), **Default**, **Large** (110%) and **Larger** (120%). It scales text, spacing and controls together, so layouts keep their proportions. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.
+**Text size** goes from 90% to 200%, with 100% the default. It scales text, spacing and controls together, so layouts keep their proportions, and every page is checked at 200% without anything cut off or overlapping. **Density** switches between **Comfortable** and **Compact**, which fits more rows on screen and hides secondary details in each row. Your **Interface font**, **Code font** and **Reading font** can each be any font installed on your PC.
 
 ## Motion
 
@@ -62,7 +62,7 @@ See [Keyboard shortcuts](/docs/keyboard-shortcuts) for the full list.
 
 Narrator support is a design goal. Controls, icon-only buttons, tables and dialogs have accessible names, and each lamp's word is read out with it. The status bar's recent log, for example, is named "Recent log, 2 new failures" when two calls have failed since you last opened it. Progress bars describe their state in words, such as how many layers of a pull are done, and output that updates while you wait, like an Aspire publish on the Deploy page, is announced as it arrives.
 
-In a log, the arrow keys move line by line and each line is read as its level and message; <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> jump between errors and say which one you're on. New lines streaming in aren't read out. A network trace announces each step as it finishes, then the verdict. An image's file tree is a tree, read with each item's change and size; <kbd>H</kbd> opens a file's history. AI answers stream in silently and are read once they're complete, with "the answer is ready". When the assistant asks before changing something, its approval card takes focus and reads what will happen, with Deny first.
+A log is a tree grid: <kbd>↑</kbd> and <kbd>↓</kbd> move line by line, and each line is read as its level and message, with whether its details are open. <kbd>→</kbd> or <kbd>Enter</kbd> opens a line's details and <kbd>←</kbd> closes them; <kbd>F8</kbd> and <kbd>Shift</kbd> <kbd>F8</kbd> jump between errors and say which one you're on. New lines streaming in aren't read out. A network trace announces each step as it finishes, then the verdict. An image's file tree is a tree, read with each item's change and size; <kbd>H</kbd> opens a file's history. AI answers stream in silently and are read once they're complete, with "the answer is ready". When the assistant asks before changing something, its approval card takes focus and reads what will happen, with Deny first.
 
 ## Reporting an accessibility bug
 

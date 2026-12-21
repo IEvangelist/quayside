@@ -150,6 +150,8 @@ pub struct TraceFacts {
     pub target: String,
     pub host: String,
     pub port: Option<u16>,
+    /// `tcp` or `udp`.
+    pub protocol: String,
     pub url: Option<String>,
     pub target_container: Option<String>,
     pub steps: Vec<TraceStepFacts>,
@@ -545,6 +547,7 @@ pub fn trace(engine: EngineKind, t: &TraceFacts) -> Built {
     d.fact("To", &t.target);
     d.fact("Host", &t.host);
     d.fact("Port", &t.port.map(|p| p.to_string()).unwrap_or_default());
+    d.fact("Protocol", &t.protocol.to_ascii_uppercase());
     d.fact("URL", t.url.as_deref().unwrap_or_default());
     d.fact("Target container", t.target_container.as_deref().unwrap_or_default());
     if let Some(v) = &t.verdict {
@@ -1168,6 +1171,7 @@ mod tests {
             target: "api:5000".into(),
             host: "api".into(),
             port: Some(5000),
+            protocol: "tcp".into(),
             steps: vec![
                 TraceStepFacts { title: "Look up api".into(), status: "pass".into(), summary: "10.88.0.4".into(), ..Default::default() },
                 TraceStepFacts {
@@ -1182,7 +1186,7 @@ mod tests {
             ..Default::default()
         };
         let b = trace(EngineKind::Wslc, &t);
-        for expected in ["From container: web", "To: api:5000", "Port: 5000", "Verdict: fail — api isn't listening", "1. Look up api [pass]: 10.88.0.4", "2. Connect [fail]: Connection refused", "Explanation: Nothing listens", "Ran: nc -vz api 5000", "failed: Connection refused"] {
+        for expected in ["From container: web", "To: api:5000", "Port: 5000", "Protocol: TCP", "Verdict: fail — api isn't listening", "1. Look up api [pass]: 10.88.0.4", "2. Connect [fail]: Connection refused", "Explanation: Nothing listens", "Ran: nc -vz api 5000", "failed: Connection refused"] {
             assert!(b.prompt.contains(expected), "missing {expected:?} in\n{}", b.prompt);
         }
     }

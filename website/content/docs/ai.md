@@ -50,13 +50,14 @@ Insights come right after Ask Quayside on the AI page. They're patterns Quayside
 - A container stuck in a restart loop, crashing with an error, killed for running out of memory or failing its health check
 - Memory close to its limit or growing steadily, or CPU maxed out, from the usage Quayside samples while you have it open
 - Space you can get back: unnamed images, the build cache, stopped containers, unused volumes and images no container uses
+- A drive holding the engine's data or Quayside's with under 5 GB free (or under 5% of a big drive). An engine whose disk can't grow turns its file system read-only, and the errors from inside its VM don't say why
 - Images whose last scan found serious vulnerabilities that have fixes
 - Apps whose checks or network checks found problems
 - Containers running an image pulled by `latest`, which the next pull can change without warning
 - An app that can't publish a port because another container already holds it
 - A container on a Kubernetes cluster that keeps crashing, runs out of memory, can't pull its image or can't be scheduled, with the cluster's Warning events as evidence
 
-Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **View Events**, **Open Checks** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.
+Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **View Events**, **Open Checks**, **Open Storage** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.
 
 Not relevant right now? **Snooze** hides an insight for a day and **Dismiss** hides it for good; either way it comes back if it gets worse, and the hidden ones are listed below the section to show again. Problems and warnings also show as a count on **AI** in the sidebar and as a small mark on the container or app they're about, which opens the insight.
 

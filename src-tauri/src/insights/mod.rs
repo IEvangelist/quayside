@@ -67,6 +67,8 @@ pub enum InsightKind {
     ImagePull,
     /// Kubernetes: a pod no node can take.
     Unschedulable,
+    /// The drive holding an engine's data, or Quayside's, is almost full.
+    LowDisk,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -320,6 +322,20 @@ pub struct Gathered {
     pub inspected: HashMap<String, Inspected>,
     pub exits: Vec<ExitEvent>,
     pub reports: Vec<ReportFacts>,
+    /// The drives holding the engine's data and Quayside's, with what's on each.
+    pub drives: Vec<DriveUse>,
+}
+
+/// A drive and whose data is on it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DriveUse {
+    pub root: String,
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+    /// The engine whose data is here, if it is.
+    pub engine: Option<EngineKind>,
+    /// "WSL Containers' data in D:\WSLC", "Quayside's data in C:\Users\…".
+    pub holds: Vec<String>,
 }
 
 // ───────────── Exits from the event stream ─────────────
@@ -533,16 +549,59 @@ fn reports(data_dir: &std::path::Path, engine: EngineKind) -> Vec<ReportFacts> {
     out
 }
 
+// ───────────── Drives ─────────────
+
+/// How long an engine's data folder is remembered; it only changes when someone moves it.
+const LOCATION_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
+type Remembered = (std::time::Instant, Option<PathBuf>);
+
+static LOCATIONS: LazyLock<Mutex<HashMap<EngineKind, Remembered>>> = LazyLock::new(Default::default);
+
+async fn engine_folder(state: &AppState, engine: EngineKind) -> Option<PathBuf> {
+    if let Some((at, path)) = LOCATIONS.lock_safe().get(&engine)
+        && at.elapsed() < LOCATION_TTL
+    {
+        return path.clone();
+    }
+    let path = state.backend_for(engine).ok()?.data_location().await.path;
+    LOCATIONS.lock_safe().insert(engine, (std::time::Instant::now(), path.clone()));
+    path
+}
+
+/// The drives under the engine's data and Quayside's, each read now (free space is cheap to ask).
+async fn drives(state: &AppState, engine: EngineKind) -> Vec<DriveUse> {
+    let quayside = crate::places::folder().unwrap_or_else(|| state.data_dir());
+    let mut found = Vec::<(PathBuf, Option<EngineKind>, String)>::new();
+    if let Some(path) = engine_folder(state, engine).await {
+        found.push((path.clone(), Some(engine), format!("{}'s data in {}", engine.display_name(), path.display())));
+    }
+    found.push((quayside.clone(), None, format!("Quayside's data in {}", quayside.display())));
+    let mut out: Vec<DriveUse> = Vec::new();
+    for (path, kind, holds) in found {
+        let Some(d) = crate::storage::drive_space(&path) else { continue };
+        match out.iter_mut().find(|u| u.root == d.root) {
+            Some(u) => {
+                u.engine = u.engine.or(kind);
+                u.holds.push(holds);
+            }
+            None => out.push(DriveUse { root: d.root, free_bytes: d.free_bytes, total_bytes: d.total_bytes, engine: kind, holds: vec![holds] }),
+        }
+    }
+    out
+}
+
 // ───────────── The command ─────────────
 
 /// What Quayside notices right now, from what the UI already has. Inspects only containers already
-/// in trouble (cached until their state changes) and reads scan reports from disk.
+/// in trouble (cached until their state changes), reads scan reports from disk and asks how much
+/// room the drives under the engine's data and Quayside's have.
 #[tauri::command]
 pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
     let now = now_ms();
     let exits = recorded(engine);
     let inspected = inspect_candidates(&state, engine, &observed, &exits).await;
-    let gathered = Gathered { inspected, exits, reports: reports(&state.data_dir(), engine) };
+    let gathered = Gathered { inspected, exits, reports: reports(&state.data_dir(), engine), drives: drives(&state, engine).await };
     Ok(detect::detect(engine, &observed, &gathered, now))
 }
 

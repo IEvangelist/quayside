@@ -440,6 +440,29 @@ fn stopped_containers_show_port_conflicts_only_where_the_engine_lists_their_port
     assert!(run(EngineKind::Docker, &with(vec![running, stopped]), &Gathered::default()).is_empty());
 }
 
+fn drive(root: &str, free: u64, total: u64, engine: Option<EngineKind>) -> crate::insights::DriveUse {
+    crate::insights::DriveUse { root: root.into(), free_bytes: free, total_bytes: total, engine, holds: vec![format!("data on {root}")] }
+}
+
+#[test]
+fn a_nearly_full_drive_under_an_engines_data_is_a_warning_then_a_problem() {
+    let g = Gathered { drives: vec![drive("C:\\", 3 * GB, 500 * GB, Some(EngineKind::Podman)), drive("D:\\", 40 * GB, 500 * GB, None)], ..Default::default() };
+    let found = run(EngineKind::Podman, &Observed::default(), &g);
+    assert_eq!(kinds(&found), [InsightKind::LowDisk]);
+    assert_eq!((found[0].id.as_str(), found[0].severity, found[0].title.as_str()), ("lowDisk:C:\\", Severity::Warning, "C:\\ has 3.0 GB free"));
+    assert!(found[0].detail.contains("Podman's disk can't grow"), "{}", found[0].detail);
+    assert!(found[0].evidence.iter().any(|e| e == "data on C:\\"));
+
+    let full = Gathered { drives: vec![drive("C:\\", GB, 500 * GB, None)], ..Default::default() };
+    let found = run(EngineKind::Wslc, &Observed::default(), &full);
+    assert_eq!(found[0].severity, Severity::Problem);
+    assert!(found[0].detail.contains("builds, scans and downloads fail"));
+
+    // 5% of a big drive is low; of a huge one, not once there's plenty left.
+    let big = Gathered { drives: vec![drive("E:\\", 10 * GB, 256 * GB, None), drive("F:\\", 60 * GB, 4096 * GB, None)], ..Default::default() };
+    assert_eq!(run(EngineKind::Docker, &Observed::default(), &big).iter().map(|i| i.subject.id.as_str()).collect::<Vec<_>>(), ["E:\\"]);
+}
+
 // ───────────── Plumbing ─────────────
 
 #[test]

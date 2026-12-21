@@ -483,6 +483,50 @@ fn usage_row<'a>(o: &'a Observed, kind: &str) -> Option<&'a super::ObservedUsage
     o.disk.as_ref()?.iter().find(|u| u.kind == kind)
 }
 
+/// Below this, a drive is nearly out of room whatever its size.
+pub const DISK_LOW: u64 = 5 * GB;
+pub const DISK_CRITICAL: u64 = 2 * GB;
+/// A big drive under 5% free is low too, up to this much free.
+const DISK_LOW_PERCENT_CAP: u64 = 15 * GB;
+
+/// A drive holding the engine's data or Quayside's that's nearly full. Engines' VM disks can't grow
+/// on a full drive, and their file systems go read-only, which the engine reports only as write
+/// errors from inside the VM.
+fn low_disk(g: &Gathered, out: &mut Vec<Insight>) {
+    for d in &g.drives {
+        let percent = if d.total_bytes > 0 { d.free_bytes as f64 * 100.0 / d.total_bytes as f64 } else { 100.0 };
+        let low = d.free_bytes < DISK_LOW || (percent < 5.0 && d.free_bytes < DISK_LOW_PERCENT_CAP);
+        if !low {
+            continue;
+        }
+        let severity = if d.free_bytes < DISK_CRITICAL { Severity::Problem } else { Severity::Warning };
+        let consequence = match d.engine {
+            Some(engine) => format!(
+                "When it fills, {}'s disk can't grow: its file system turns read-only, and containers, pulls and builds fail with write errors until there's room again.",
+                engine.display_name()
+            ),
+            None => "When it fills, builds, scans and downloads fail.".to_string(),
+        };
+        let what = match d.engine {
+            Some(engine) => format!("{}'s data", engine.display_name()),
+            None => "Quayside's data".to_string(),
+        };
+        let mut i = insight(
+            InsightKind::LowDisk,
+            &d.root,
+            severity,
+            Subject { kind: SubjectKind::Engine, id: d.root.clone(), name: d.root.clone() },
+            format!("{} has {} free", d.root, bytes(d.free_bytes)),
+            format!("{} has {} free of {}. {consequence}", d.root, bytes(d.free_bytes), bytes(d.total_bytes)),
+            &format!("Free space on {} or move {what} to a drive with more room. Storage shows what takes the space and does both.", d.root),
+        );
+        i.evidence.push(format!("{}: {} free of {} ({percent:.1}%)", d.root, bytes(d.free_bytes), bytes(d.total_bytes)));
+        i.evidence.extend(d.holds.iter().cloned());
+        i.action = open("/storage".into(), "Open Storage");
+        out.push(i);
+    }
+}
+
 fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
     if let Some(images) = &o.images {
         let mut seen = HashSet::new();
@@ -888,11 +932,12 @@ fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 18] = [
+const ORDER: [InsightKind; 19] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
     InsightKind::Unschedulable,
+    InsightKind::LowDisk,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::MemoryNearLimit,
@@ -912,6 +957,7 @@ const ORDER: [InsightKind; 18] = [
 /// Everything worth saying now, most serious first.
 pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<Insight> {
     let mut out = Vec::new();
+    low_disk(g, &mut out);
     containers(o, g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);

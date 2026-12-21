@@ -113,6 +113,7 @@ export interface TraceFacts {
   target: string;
   host: string;
   port: number | null;
+  protocol: "tcp" | "udp";
   url: string | null;
   targetContainer: string | null;
   steps: { title: string; status: string; summary: string; explanation: string | null; evidence: { command: string; output: string }[] }[];
@@ -370,6 +371,7 @@ export function traceFacts(report: TraceReport): TraceFacts {
     target: report.target,
     host: report.host,
     port: report.port,
+    protocol: report.protocol,
     url: report.url,
     targetContainer: report.targetContainer,
     steps: report.steps.map((s) => ({ title: s.title, status: s.status, summary: s.summary, explanation: s.explanation, evidence: s.evidence })),

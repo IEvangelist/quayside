@@ -34,7 +34,7 @@ See [Updates](/docs/updates).
 | Palette | Galvanized (default), Harbor, Graphite, Linen, Sage, Dusk, Ink, Mondrian, Midnight or High Contrast, each previewed as a small Quayside window |
 | Accent color | The color of primary actions, selection and progress. Pink Ink is the default |
 | Accent reach | **Subtle** keeps the accent to controls. **Tinted** (default) washes the title bar, sidebar and status bar with it. **Vivid** also fills the status bar and the current page in the sidebar |
-| Text size | **Small**, **Default**, **Large** or **Larger**, scaling text, spacing and controls together |
+| Text size | 90% to 200% (100% by default), scaling text, spacing and controls together |
 | Interface font, Code font, Reading font | Any installed font for the interface, for logs, the terminal and files, and for READMEs |
 | Density | **Comfortable** (default) or **Compact**, which fits more rows and hides secondary row details |
 | Motion | **System** (default) follows your OS's reduce-motion setting (Animation effects on Windows). **Reduce** turns off transitions and spinners |

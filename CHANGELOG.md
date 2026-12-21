@@ -34,12 +34,21 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - **Extensions** in the sidebar installs Docker Desktop extensions from Docker Hub's Marketplace, or from any image, on every engine. Before keeping one, Quayside shows what it gets: its backend's images, the Docker socket, privileges, ports and programs it runs on your PC.
 - An extension's UI opens in Quayside, and its `ddClient` calls run docker commands, list containers and images, reach its backend and show notifications. Backends run with Docker Compose against Quayside's Docker API, so they can mount `/var/run/docker.sock` and publish ports on WSL Containers too.
 
+### Also new
+
+- An insight warns when the drive holding the engine's data or Quayside's is nearly full (under 5 GB, or under 5% of a big drive). A full drive stops the engine's disk from growing, which shows up only as read-only file system errors from inside its VM.
+- Text size goes up to 150% and 200%.
+- Logs are a tree grid for screen readers: each line says whether its details are open, and <kbd>→</kbd> and <kbd>←</kbd> open and close them.
+- **Diagnose** on a UDP trace tells the AI the trace was over UDP.
+
 ### Fixed
 
 - Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.
 - A file named `container.dockerfile` is labeled Dockerfile in the file browser.
 - A tab with nothing to click in it shows a focus ring when it has keyboard focus.
 - Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes.
+- After Windows drops file events, watch's full re-sync deletes folders emptied meanwhile, not only the files that were in them.
+- An app's network checks count its `expose:` ports, so a service reached on an exposed port isn't flagged as listening elsewhere.
 
 ## [0.3.1] - 2026-12-20
 

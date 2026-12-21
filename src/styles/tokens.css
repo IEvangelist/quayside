@@ -248,6 +248,14 @@
   font-size: 120%;
 }
 
+:root[data-scale="150"] {
+  font-size: 150%;
+}
+
+:root[data-scale="200"] {
+  font-size: 200%;
+}
+
 :root[data-accent="orange"] {
   --accent: light-dark(#bf3f0b, #f2793c);
   --accent-hover: light-dark(#a63609, #f78c55);

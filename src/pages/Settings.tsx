@@ -421,7 +421,7 @@ export function SettingsPage() {
         {
           id: "text-size",
           label: "Text size",
-          hint: "Scales text, spacing and controls together, so layouts keep their proportions.",
+          hint: "Scales text, spacing and controls together, so layouts keep their proportions. 100% is the default; 200% meets WCAG's resize-text level without Windows display scaling.",
           keywords: "font size zoom bigger smaller scale accessibility",
           render: () => (
             <Choice
@@ -429,10 +429,12 @@ export function SettingsPage() {
               value={String(preferences.textScale)}
               onChange={(v) => update({ textScale: Number(v) as Preferences["textScale"] })}
               options={[
-                { id: "90", label: "Small" },
-                { id: "100", label: "Default" },
-                { id: "110", label: "Large" },
-                { id: "120", label: "Larger" },
+                { id: "90", label: "90%" },
+                { id: "100", label: "100%" },
+                { id: "110", label: "110%" },
+                { id: "120", label: "120%" },
+                { id: "150", label: "150%" },
+                { id: "200", label: "200%" },
               ]}
             />
           ),

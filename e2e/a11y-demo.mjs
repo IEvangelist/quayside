@@ -451,7 +451,7 @@ function locate(page, target) {
  * Entrances and exits (rows fading in, popovers closing) would otherwise be measured mid-fade, and a
  * smooth scroll to a section mid-scroll.
  */
-async function settle(page) {
+async function settle(page, { quiet = false } = {}) {
   await page.waitForFunction(
     async () => {
       const offsets = () => [...document.querySelectorAll("main, main *")].reduce((n, e) => n + e.scrollTop, 0);
@@ -462,6 +462,30 @@ async function settle(page) {
     null,
     { timeout: 3000 },
   ).catch(() => {});
+  // Pages with live content (Diagnostics' call log, the keyboard list as it measures) keep
+  // changing for a moment after load; checking mid-update made results flaky. Wait for 300 ms
+  // without DOM changes, or 3 s at most for content that never stops.
+  if (quiet)
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const root = document.querySelector("main") ?? document.body;
+          let timer;
+          const observer = new MutationObserver(() => {
+            clearTimeout(timer);
+            timer = setTimeout(done, 300);
+          });
+          const deadline = setTimeout(done, 3000);
+          function done() {
+            observer.disconnect();
+            clearTimeout(timer);
+            clearTimeout(deadline);
+            resolve();
+          }
+          observer.observe(root, { subtree: true, childList: true, characterData: true });
+          timer = setTimeout(done, 300);
+        }),
+    );
   await page.evaluate(() => {
     for (const a of document.getAnimations()) {
       try {
@@ -542,7 +566,7 @@ for (const modeName of modes) {
       continue;
     }
 
-    if (!mode.reduced) await settle(page);
+    await settle(page, { quiet: true });
 
     if (mode.checks.includes("axe")) {
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

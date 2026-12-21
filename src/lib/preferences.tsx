@@ -10,7 +10,7 @@ export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "violet" 
 export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | "dusk" | "ink" | "mondrian" | "midnight" | "contrast";
 /** How far the accent reaches: controls only, a tint through the chrome, or a filled status bar too. */
 export type AccentReach = "subtle" | "tinted" | "vivid";
-export type TextScale = 90 | 100 | 110 | 120;
+export type TextScale = 90 | 100 | 110 | 120 | 150 | 200;
 /** The scanner to use when more than one is installed. */
 export type PreferredScanner = "trivy" | "grype";
 /** Automatic downloads in the background and asks for a restart; Notify only says one is out; Manual never checks on its own. */
@@ -115,7 +115,7 @@ const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
   accentReach: ["subtle", "tinted", "vivid"],
   density: ["comfortable", "compact"],
   motion: ["system", "reduced"],
-  textScale: [90, 100, 110, 120],
+  textScale: [90, 100, 110, 120, 150, 200],
   scanner: ["trivy", "grype"],
   updateMode: ["auto", "notify", "manual"],
   updateChannel: ["stable", "preview"],

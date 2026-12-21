@@ -41,7 +41,7 @@ const SUBJECT_WORD: Record<Insight["subject"]["kind"], string> = { container: "C
 
 /** What Quayside looks for, in the calm empty state. */
 export const LOOKS_FOR =
-  "restart loops, crashes, out-of-memory kills, failing health checks, memory and CPU running out, space you can reclaim, fixable vulnerabilities in scanned images, failing app checks, unpinned images, port conflicts, and failed builds, pulls and app actions";
+  "restart loops, crashes, out-of-memory kills, failing health checks, memory and CPU running out, drives running out of room, space you can reclaim, fixable vulnerabilities in scanned images, failing app checks, unpinned images, port conflicts, and failed builds, pulls and app actions";
 
 /** Fix with AI: hands the insight, its evidence and Quayside's recommendation to the assistant. */
 export function fixWithAi(engine: EngineKind, insight: Insight) {

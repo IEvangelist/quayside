@@ -2396,12 +2396,8 @@ input[type="search"]::-webkit-search-cancel-button {
   color: var(--ink-3);
 }
 
-.log-disclose:hover {
+.log-line[data-expandable]:hover .log-disclose {
   color: var(--ink);
-}
-
-.log-disclose:focus-visible {
-  outline: var(--ring) solid var(--focus);
 }
 
 .log-disclose svg {
