@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
+## [Unreleased]
+
+- The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
+
 ## [0.5.0] - 2026-12-21
 
 Quayside 0.5.0 runs containers with Apple's `container` on Macs with Apple silicon, so the docker CLI, Compose and Testcontainers work there too. Testcontainers now works on WSL Containers, and the Kubernetes page sets up kubectl and a cluster for you. It also fixes bugs found in a review of the whole app, including piped input through the Docker API.
