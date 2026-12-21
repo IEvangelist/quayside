@@ -862,9 +862,11 @@ html:has(.lightbox[open]) {
   font-size: var(--type-body-lg);
 }
 
+/* One row of four when there's room, a 2×2 block in between, one column on phones; never three and
+   an orphan. */
 .engine-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s4);
   margin-top: var(--s10);
 }
@@ -872,12 +874,15 @@ html:has(.lightbox[open]) {
 .engine-card {
   position: relative;
   display: grid;
+  grid-template-rows: auto 1fr auto;
   gap: var(--s2);
+  min-width: 0;
   padding: var(--s5) var(--s5) var(--s4);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
   background: var(--surface-2);
   box-shadow: var(--shadow-raised);
+  cursor: pointer;
   transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 
@@ -926,10 +931,13 @@ html:has(.lightbox[open]) {
 }
 
 .engine-card-name {
+  min-width: 0;
   font-family: var(--font-display);
   font-size: var(--type-h3);
   font-weight: var(--weight-display);
   letter-spacing: var(--tracking-tight);
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .engine-card-where {
@@ -989,6 +997,7 @@ html:has(.lightbox[open]) {
 .legend .lamp {
   display: grid;
   grid-template-columns: auto 1fr;
+  align-content: start;
   align-items: center;
   gap: 0 var(--s2);
   white-space: normal;
@@ -1005,9 +1014,54 @@ html:has(.lightbox[open]) {
   color: var(--ink-2);
   font-size: var(--type-xs);
 }
-@media (max-width: 52rem) {
+@media (max-width: 72rem) {
+  .engine-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phones: one column, each card a compact row so all four fit without a long scroll. */
+@media (max-width: 40rem) {
   .engine-picker {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+    margin-top: var(--s8);
+  }
+
+  .engine-card {
+    gap: var(--s1);
+    padding: var(--s4) var(--s4) var(--s3);
+  }
+
+  .engine-card::after {
+    top: var(--s3);
+    right: var(--s3);
+  }
+
+  .engine-card .lamp {
+    margin-top: var(--s1);
+    padding-top: var(--s2);
+  }
+
+  .tally {
+    margin-top: var(--s6);
+  }
+
+  /* Two even columns instead of a ragged wrap, whether an engine has three counts or four. */
+  .tally ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2) var(--s4);
+    width: 100%;
+  }
+
+  .tally li {
+    font-size: var(--type-body);
+  }
+
+  .legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: var(--s6);
   }
 }
 
