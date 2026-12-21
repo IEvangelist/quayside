@@ -27,7 +27,7 @@ With both scanners present, **Scan with** picks the one that scans, and its row 
 
 Below the scanners, **Packages and SBOMs** has a row for [Syft](https://github.com/anchore/syft), also from Anchore. Syft lists the packages installed in an image and writes its SBOM, on the Packages tab of the image's [details page](/docs/image-details#packages). **Get Syft** downloads a fixed Syft release and checks it against the checksum that release published; as with the scanners, the row shows the `winget install` command if you'd rather install it yourself, and a copy Quayside downloaded can be removed there.
 
-When an image's packages are listed, a Grype scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy always scans the image itself, because it finds fewer vulnerabilities in an SBOM from Syft than in the image.
+When an image's packages are listed, a scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy matches Debian and Alpine advisories by source package, which it only reads from its own fields, so it gets a copy of Syft's CycloneDX with them added: on `python:3.12-slim` that copy gives the same 217 findings as the image, where Syft's own gave 45. Red Hat-based images are still exported for Trivy, which needs data from the image that no SBOM records.
 
 ## Scan images
 

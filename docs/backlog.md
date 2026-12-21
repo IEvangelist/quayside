@@ -50,11 +50,11 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 - For any reference: the index (platforms), the manifest and the config as highlighted JSON whose digests are links, OCI and Docker v2 alike, each document verified against its digest. A tag resolves to its digest per platform.
 - Tags list sizes and dates on every registry, read from the manifest and config for visible rows when the registry's own API doesn't say.
 - Referrers from the OCI 1.1 API, the `sha256-<hex>` tag fallback, cosign's tags and BuildKit's attestations, each readable (DSSE statements decoded).
-- **Still to do:** following the referrers API's pagination (`Link` headers), verifying signatures (cosign, Notation) rather than only listing them, and a tag-to-tag compare (see Compare).
+- The referrers API's `Link` pagination is followed. **Still to do:** verifying signatures (cosign, Notation) rather than only listing them (the page says they aren't checked), and a tag-to-tag compare (see Compare).
 
 ### Packages and SBOM
-- **Shipped** as the Packages tab on image detail (`src-tauri/src/sbom.rs`): Syft, a pinned and checksum-verified download, lists the OS release, OS packages and language packages and writes CycloneDX and SPDX SBOMs, kept per image ID. Grype scans read the saved SBOM instead of the image, with the same findings. Trivy still reads the image: from Syft's CycloneDX it misses most Debian and Alpine findings.
-- Packages added, removed or changed between two images are on the Compare page (see Compare). Still to do: reading SBOMs attached to images in a registry, which would also let Compare show a registry image's packages without pulling it.
+- **Shipped** as the Packages tab on image detail (`src-tauri/src/sbom.rs`): Syft, a pinned and checksum-verified download, lists the OS release, OS packages and language packages and writes CycloneDX and SPDX SBOMs, kept per image ID. Grype scans read the saved SBOM instead of the image, with the same findings. Trivy reads a copy of Syft's CycloneDX with its own source-package fields added (`sbom::for_trivy`), which gives the same findings as the image on Debian and Alpine images; Red Hat-based images are still exported for Trivy.
+- Packages added, removed or changed between two images are on the Compare page (see Compare). A registry image's packages come from the SBOM its registry holds (BuildKit and Docker Scout attestations, SBOM referrers, cosign `.sbom` tags), read as SPDX or CycloneDX.
 
 ### How to build it
 - **Native first:** read layers and manifests in Rust, from the engine's image archive or the registry HTTP API (the registry client and auth already exist). The UI then stays fast, accessible and consistent with the rest of Quayside.

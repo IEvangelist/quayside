@@ -43,6 +43,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Comparing a registry image shows its packages without pulling it, from the SBOM its registry holds, such as the one Docker's official images carry.
 - **Open in** on a changed file uses the diff tool you set for `git difftool`, or VS Code.
 - A build's Efficiency card warns when the image scores under 90%, where Dive's CI check fails.
+- Trivy scans read the image's saved SBOM once its packages are listed, as Grype scans do, with the same findings as scanning the image on Debian, Ubuntu and Alpine images.
 
 ### Fixed
 

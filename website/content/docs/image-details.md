@@ -132,7 +132,7 @@ Packages are grouped by type, OS packages first. Each shows its name, version, l
 **Export SBOM** saves the image's software bill of materials as **CycloneDX JSON** or **SPDX JSON**, wherever you choose. Both come from the same Syft run as the list, so exporting is instant.
 
 > [!TIP]
-> Once an image's packages are listed, a Grype scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities.
+> Once an image's packages are listed, a scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy gets a copy with each OS package's source package added, which it matches Debian and Alpine advisories by; Red Hat-based images are still exported for Trivy.
 
 ## Containers
 
