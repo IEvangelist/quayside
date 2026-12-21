@@ -11,11 +11,13 @@ export const BASE = import.meta.env.BASE_URL;
 
 export { BrandMark, GitHubMark };
 
+const BRAND_FILE: Record<Exclude<EngineKind, "docker">, string> = { wslc: "wsl", podman: "podman", apple: "apple-container" };
+
 export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
-  if (kind === "docker" || kind === "apple") return <EngineGlyph kind={kind} size={size} />;
+  if (kind === "docker") return <EngineGlyph kind={kind} size={size} />;
   return (
     <span className="engine-logo" data-engine={kind} style={{ width: size, height: size }} aria-hidden="true">
-      <img src={`${BASE}brands/${kind === "wslc" ? "wsl" : "podman"}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
+      <img src={`${BASE}brands/${BRAND_FILE[kind]}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
     </span>
   );
 }

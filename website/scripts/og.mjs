@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { applePaths, lampSvg } from "../src/lamps.mjs";
+import { lampSvg } from "../src/lamps.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -45,8 +45,7 @@ function dockerSvg() {
 
 function engineLogo(kind) {
   if (kind === "docker") return `<span class="logo">${dockerSvg()}</span>`;
-  if (kind === "apple") return `<span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#fffdfa" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${applePaths}</svg></span>`;
-  const file = join(pub, "brands", kind === "wslc" ? "wsl.png" : "podman.png");
+  const file = join(pub, "brands", { wslc: "wsl.png", podman: "podman.png", apple: "apple-container.png" }[kind]);
   return `<span class="logo"><img src="${dataUrl(file)}" alt=""></span>`;
 }
 
