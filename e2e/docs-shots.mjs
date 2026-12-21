@@ -83,7 +83,17 @@ function inputsHash() {
 }
 const inputs = inputsHash();
 const fingerprint = (shot, theme) => createHash("sha256").update(inputs).update(JSON.stringify(shot)).update(theme).digest("hex");
-const recorded = existsSync(fingerprintsPath) ? JSON.parse(readFileSync(fingerprintsPath, "utf8")) : {};
+
+function readFingerprints() {
+  try {
+    return JSON.parse(readFileSync(fingerprintsPath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return {};
+  }
+}
+
+const recorded = readFingerprints();
 
 const themesOf = (s) => (!s.theme || s.theme === "both" ? ["light", "dark"] : [s.theme]);
 const jobs = shots.flatMap((shot) => themesOf(shot).map((theme) => ({ shot, theme, key: `${shot.id}-${theme}`, print: fingerprint(shot, theme) })));
