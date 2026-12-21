@@ -246,6 +246,34 @@ async fn the_folder_as_it_was_at_the_start_counts_too() {
 }
 
 #[tokio::test]
+async fn a_replaced_session_stops_and_cant_stop_its_replacement() {
+    let (old, new) = (setup("replaced-old", SYNC), setup("replaced-new", SYNC));
+    old.register();
+    let w = &old.host.0.watches;
+    w.replace(EngineKind::Docker, "shop", Session { shared: new.runner.env.shared.clone(), token: new.token.clone(), control: new.control_tx.clone() });
+    assert!(old.token.is_cancelled(), "the replaced session stops");
+    assert_eq!(old.runner.env.shared.lock_safe().stopped_reason, None, "quietly");
+    assert!(!w.stop_own(EngineKind::Docker, "shop", &old.runner.env.shared, Some("shop isn't running anymore".into())));
+    assert!(w.active(EngineKind::Docker, "shop") && !new.token.is_cancelled(), "its replacement keeps running");
+    assert!(w.stop_own(EngineKind::Docker, "shop", &new.runner.env.shared, Some("shop isn't running anymore".into())));
+    assert!(new.token.is_cancelled() && !w.active(EngineKind::Docker, "shop"));
+}
+
+#[tokio::test]
+async fn a_file_watched_alone_is_watched_again_after_a_rename_over_save() {
+    let mut s = setup("file-root", REBUILD);
+    let package = s.path("web/package.json");
+    std::fs::write(&package, r#"{"version":"1.0.1"}"#).unwrap();
+    s.runner.on_fs(event(FsKind::Remove(RemoveKind::File), &package));
+    assert!(s.runner.missing.is_empty(), "it's back already, so it's watched again at once");
+    assert!(s.runner.scheduler.deadline().is_some(), "and the change counts");
+
+    std::fs::remove_file(&package).unwrap();
+    s.runner.on_fs(event(FsKind::Remove(RemoveKind::File), &package));
+    assert!(s.runner.missing.contains_key(&package), "gone for now, so it's waited for");
+}
+
+#[tokio::test]
 async fn a_folder_that_goes_away_is_waited_for_and_resynced_when_back() {
     let mut s = setup("missing", SYNC);
     let root = s.path("web/public");
