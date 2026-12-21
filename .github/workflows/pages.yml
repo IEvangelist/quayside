@@ -1,7 +1,7 @@
 name: Website
 
-# Builds the docs site (website/) and deploys it to GitHub Pages. Screenshots are recaptured from
-# the demo build of the real app UI on every run, and the release, changelog and compatibility data
+# Builds the docs site (website/) and deploys it to GitHub Pages. Screenshots come from the demo
+# build of the real app UI and are recaptured whenever it changes, and the release, changelog and
 # are read fresh, so the site follows main without anyone updating it. See docs/website.md.
 on:
   push:
@@ -47,6 +47,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the demo app (mocked backend)
         run: pnpm demo:build
+      # Screenshots are skipped when their fingerprint (the demo build, the capture script and the
+      # shot's entry in website/shots.json) matches the last capture, so site-only changes reuse them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: website/public/shots
+          key: docs-shots-${{ github.run_id }}
+          restore-keys: docs-shots-
       - name: Capture screenshots of every panel
         run: pnpm site:shots
       # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.

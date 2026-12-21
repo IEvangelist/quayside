@@ -86,6 +86,7 @@ Screenshots come from the real UI running in a browser against a mocked backend 
 pnpm demo:build                          # the app with mocked IPC, in dist-demo
 pnpm site:shots                          # every shot in website/shots.json, light and dark
 pnpm site:shots --only containers        # just some
+pnpm site:shots --force                  # recapture shots whose inputs haven't changed
 ```
 
 `pnpm demo:dev` serves the demo on port 1430 while you work on its fixtures in `demo/fixtures/`. Add a mock for any new backend command in `src/lib/api.ts`: `src/test/demo.test.ts` fails when one is missing. `docs/website.md` in the repository covers the site in more detail.
