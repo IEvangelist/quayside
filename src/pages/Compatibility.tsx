@@ -154,7 +154,7 @@ export function CompatibilityPage() {
                   </tr>
                   {expanded && (
                     <tr className="compat-evidence-row">
-                      <td colSpan={4} id={id}>
+                      <td colSpan={ENGINE_ORDER.length + 1} id={id}>
                         <p className="compat-evidence">{inline(r.evidence)}</p>
                       </td>
                     </tr>
