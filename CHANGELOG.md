@@ -20,6 +20,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Extensions: an extension can't read files on this PC through its UI page or slip settings into its backend bridge. The install confirmation lists every way a backend reaches the host, compose files that read from this PC are refused, and the docker CLI an extension runs can't copy or build from local paths.
 - Browsing a remote image's files stops a layer that unpacks to far more than its download, and stops on cancel.
 - Apple containers: temp files from saves, loads, builds and copies go when a client disconnects partway.
+- Starting an app no longer force-removes another container that has the same name; it says which container holds the name.
+- Moving an app to another engine removes a volume whose copy failed and doesn't start what needs it. Moving engine or Quayside data checks for room first, removes what it copied when it fails or is cancelled, and starts the engine again. The docker CLI's `PATH` entry follows Quayside's data folder.
+- Updating Podman can no longer uninstall another program that happens to have the same version, and an engine installer is checked again right before it runs.
+- More passwords are hidden from AI providers and agents: `--requirepass`, `--password=`, `redis-cli -a`, MySQL's `-p<password>`, and settings ending in `PASS`, `PWD`, `SECRET`, `TOKEN` or `KEY`.
+- Agents ask before reading a manifest from a registry that isn't a well-known public one or one your images come from.
+- Clearing build history removes logs left without a record.
 
 ## [0.5.0] - 2026-12-21
 
