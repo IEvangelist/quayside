@@ -2287,7 +2287,7 @@ html:has(.lightbox[open]) {
   overflow-wrap: normal;
 }
 
-.prose .table-wrap td:first-child > code:only-child {
+.prose .table-wrap td:first-child > div > code:only-child {
   white-space: nowrap;
 }
 
@@ -2358,8 +2358,32 @@ html:has(.lightbox[open]) {
   color: var(--ink-3);
 }
 
+/* The matrix fits the column: evidence folds under each workflow, and the engine header stays in
+   view while the page scrolls (the wrap doesn't clip, so the header can stick to the page). */
+.compat-wrap {
+  overflow: visible;
+}
+
+.compat-wrap thead th {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 1;
+}
+
+.compat-wrap thead th:first-child {
+  border-top-left-radius: var(--r3);
+}
+
+.compat-wrap thead th:last-child {
+  border-top-right-radius: var(--r3);
+}
+
+.compat-table tbody th {
+  min-width: 11rem;
+}
+
 .compat-table td {
-  white-space: nowrap;
+  min-width: 8rem;
 }
 
 .compat-table .lamp {
@@ -2368,13 +2392,122 @@ html:has(.lightbox[open]) {
 
 .compat-table .lamp-note {
   display: block;
-  white-space: normal;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
 }
 
 .compat-table .evidence {
-  min-width: 22rem;
+  margin-top: var(--s1);
   color: var(--ink-2);
-  white-space: normal;
+  font-size: var(--type-xs);
+}
+
+.compat-table .evidence summary {
+  width: fit-content;
+  color: var(--ink-3);
+}
+
+.compat-table .evidence summary:hover {
+  color: var(--accent);
+}
+
+.compat-table .evidence > div {
+  margin-top: var(--s1);
+  overflow-wrap: anywhere;
+}
+
+/* Phones: rows stack into cards, each cell labelled with its column, so nothing scrolls sideways. */
+@media (max-width: 40rem) {
+  .table-wrap:has(> .stack-table) {
+    overflow: visible;
+  }
+
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table :is(th, td) {
+    display: block;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stack-table tr {
+    padding: var(--s3) var(--s4);
+    border-bottom: var(--hairline) solid var(--line);
+  }
+
+  .stack-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-wrap .stack-table :is(th, td) {
+    min-width: 0;
+    padding: var(--s1) 0;
+    border-bottom: 0;
+    text-align: left !important;
+  }
+
+  .stack-table tbody th {
+    font-weight: var(--weight-semibold);
+  }
+
+  .stack-table td[data-label]:not([data-label=""]) {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 35%) minmax(0, 1fr);
+    gap: var(--s3);
+  }
+
+  .stack-table td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-weight: var(--weight-semibold);
+  }
+
+  /* The first cell names the row, so it reads as the card's title rather than a labelled value. */
+  .prose .stack-table td:first-child {
+    display: block;
+    font-weight: var(--weight-semibold);
+  }
+
+  .prose .stack-table td:first-child::before {
+    content: none;
+  }
+
+  .prose .stack-table .nobr {
+    white-space: normal;
+  }
+
+  .prose .stack-table :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
+
+  /* The matrix keeps its three engines side by side in each card, so 62 workflows stay scannable. */
+  .compat-table.stack-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s1) var(--s3);
+  }
+
+  .compat-table.stack-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .compat-table.stack-table td[data-label]:not([data-label=""]) {
+    display: block;
+  }
+
+  .compat-table.stack-table td[data-label]:not([data-label=""])::before {
+    display: block;
+    margin-bottom: var(--s0-5);
+    font-size: var(--type-xs);
+  }
 }
 
 .shortcut-table td:last-child {

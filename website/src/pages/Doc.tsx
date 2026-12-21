@@ -46,8 +46,8 @@ function CompatibilityDoc() {
         <h2 id="legend">How to read it</h2>
         <div dangerouslySetInnerHTML={{ __html: compatibility.intro }} />
         <h2 id="matrix">Every workflow</h2>
-        <div className="table-wrap" role="region" aria-label="Engine compatibility" tabIndex={0}>
-          <table className="compat-table">
+        <div className="table-wrap compat-wrap" role="region" aria-label="Engine compatibility">
+          <table className="compat-table stack-table">
             <thead>
               <tr>
                 <th scope="col">Workflow</th>
@@ -59,19 +59,25 @@ function CompatibilityDoc() {
                     </span>
                   </th>
                 ))}
-                <th scope="col">How it was checked</th>
               </tr>
             </thead>
             <tbody>
               {compatibility.rows.map((row) => (
                 <tr key={row.key}>
-                  <th scope="row" dangerouslySetInnerHTML={{ __html: row.workflow }} />
+                  <th scope="row">
+                    <span dangerouslySetInnerHTML={{ __html: row.workflow }} />
+                    {row.evidence && (
+                      <details className="evidence">
+                        <summary>How it was checked</summary>
+                        <div dangerouslySetInnerHTML={{ __html: row.evidence }} />
+                      </details>
+                    )}
+                  </th>
                   {engines.map((e) => (
-                    <td key={e.kind}>
+                    <td key={e.kind} data-label={e.name}>
                       <SupportLamp support={row.engines[e.kind as EngineKind]} />
                     </td>
                   ))}
-                  <td className="evidence" dangerouslySetInnerHTML={{ __html: row.evidence }} />
                 </tr>
               ))}
             </tbody>
