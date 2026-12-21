@@ -69,7 +69,7 @@ function loadJson(name, fallback) {
 export function shotHtml(base, shots, id, caption) {
   const shot = shots[id];
   if (!shot) {
-    return `<figure class="shot shot-missing"><div class="shot-frame"><p>Screenshot <code>${escape(id)}</code> is captured from the demo build (<code>npm run site:shots</code>).</p></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
+    return `<figure class="shot shot-missing"><div class="shot-frame"><p>Screenshot <code>${escape(id)}</code> is captured from the demo build (<code>pnpm site:shots</code>).</p></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
   }
   const alt = escape(shot.alt || caption || id);
   const img = (theme) =>
@@ -151,9 +151,11 @@ export function markdown({ base }) {
           return `<a href="${escape(url)}"${title ? ` title="${escape(title)}"` : ""}${external ? ' class="ext"' : ""}>${text}</a>`;
         },
         table(token) {
-          const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</th>`).join("");
+          // Code in a cell wraps only between words, so a path or command never splits at a hyphen.
+          const cell = (c) => this.parser.parseInline(c.tokens).replace(/<code>([^<]*)<\/code>/g, (_, code) => `<code>${code.split(" ").map((w) => (w ? `<span class="nobr">${w}</span>` : w)).join(" ")}</code>`);
+          const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${cell(c)}</th>`).join("");
           const rows = token.rows
-            .map((r) => `<tr>${r.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`)
+            .map((r) => `<tr>${r.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${cell(c)}</td>`).join("")}</tr>`)
             .join("");
           return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
         },

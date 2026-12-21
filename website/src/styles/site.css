@@ -1547,6 +1547,21 @@ html:has(.lightbox[open]) {
   font-weight: var(--weight-regular);
 }
 
+/* Prose code may break anywhere, which lets a table squeeze a file name to a few letters a line.
+   In tables, code breaks only between its words (markdown.mjs wraps each in .nobr), and cells keep a
+   readable width; a table wider than the column scrolls instead. */
+.prose .table-wrap :not(pre) > code {
+  overflow-wrap: normal;
+}
+
+.prose .table-wrap .nobr {
+  white-space: nowrap;
+}
+
+.prose .table-wrap td {
+  min-width: 9rem;
+}
+
 .th-engine {
   display: inline-flex;
   align-items: center;
