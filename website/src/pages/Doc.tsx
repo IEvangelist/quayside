@@ -2,6 +2,7 @@ import { contextShortcuts, shortcutList, type ShortcutGroup } from "@app/lib/sho
 import { useEffect, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { DocsLayout } from "../components/DocsLayout";
+import { DownloadPicker } from "../components/Downloads";
 import { BASE, EngineLogo, Kbd, SupportLamp } from "../components/ui";
 import { docDescription, docTitle, hasDoc, reactDocs, useDoc, type Heading } from "../content";
 import { compatibility, type EngineKind } from "../data";
@@ -28,6 +29,7 @@ function MarkdownDoc({ slug }: { slug: string }) {
   const editPath = slug === "release-notes" ? "CHANGELOG.md" : `website/content/docs/${slug}.md`;
   return (
     <DocsLayout slug={slug} title={doc.meta.title ?? slug} description={doc.meta.description} headings={doc.headings} editPath={editPath}>
+      {slug === "install" && <DownloadPicker />}
       <div className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
     </DocsLayout>
   );

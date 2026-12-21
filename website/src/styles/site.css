@@ -2854,6 +2854,175 @@ html:has(.lightbox[open]) {
   background: var(--line);
 }
 
+/* ───────────── Downloads ───────────── */
+
+/* The visitor's build, with a chevron that lists every other platform. */
+a.page-menu-item,
+a.page-menu-item:hover {
+  text-decoration: none;
+}
+
+.download-split {
+  display: inline-flex;
+}
+
+.download-split .download-main {
+  flex: 1 1 auto;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.download-split .download-more {
+  flex: none;
+  width: 2.25rem;
+  padding: 0;
+  border-left: var(--hairline) solid color-mix(in oklab, var(--accent-ink), transparent 70%);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.download-split .download-more[data-size="lg"] {
+  width: 3rem;
+}
+
+.download-split .download-more[aria-expanded="true"] {
+  background: var(--accent-hover);
+}
+
+.download-split .download-more[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.hero-actions .download-split {
+  flex: 0 1 auto;
+}
+
+@media (max-width: 60rem) {
+  .hero-actions .download-split {
+    flex: 1 1 14rem;
+  }
+
+  .hero-actions .download-split .download-more {
+    flex: none;
+  }
+}
+
+.downloads {
+  margin-bottom: var(--s8);
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.downloads-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.downloads-tabs {
+  display: flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-0);
+}
+
+.downloads-tab {
+  padding: var(--s1-5) var(--s4);
+  border-radius: var(--r2);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.downloads-tab[data-hovered] {
+  color: var(--ink);
+}
+
+.downloads-tab[data-selected] {
+  background: var(--surface-2);
+  box-shadow: var(--shadow-segment);
+  color: var(--ink);
+}
+
+.downloads-tab[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.downloads-version {
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.downloads-panel {
+  margin-top: var(--s3);
+  outline: none;
+}
+
+.downloads-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.downloads-panel li {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3);
+  border-radius: var(--r2);
+}
+
+.downloads-panel li + li {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.downloads-panel li[data-best] {
+  background: var(--surface-2);
+}
+
+.downloads-file {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+.downloads-file strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+
+.downloads-file small {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.downloads-badge {
+  padding: var(--s0-5) var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--type-xs);
+}
+
+.downloads-panel .button {
+  flex: none;
+}
+
 @media (max-width: 40rem) {
   .doc-header {
     grid-template-columns: minmax(0, 1fr);

@@ -410,47 +410,65 @@ function useLanded<T extends HTMLElement>() {
   return ref;
 }
 
-const OTHER_DOWNLOADS: { os: Os; label: string }[] = [
-  { os: "windows", label: "Windows x64" },
-  { os: "windows-arm", label: "Windows on Arm" },
-  { os: "mac", label: "macOS preview" },
-  { os: "linux", label: "Linux preview" },
-];
+const WINDOWS_NOTE = {
+  summary: "Windows warns about the installer?",
+  body: "The installers aren't code-signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway. Updates are signed and checked by the app.",
+};
+const INSTALL_NOTE: Record<Os, { summary: string; body: string }> = {
+  windows: WINDOWS_NOTE,
+  "windows-arm": WINDOWS_NOTE,
+  mac: {
+    summary: "macOS won't open the app?",
+    body: "The preview isn't notarized yet. Control-click Quayside in Applications and choose Open, then Open again. macOS remembers your choice.",
+  },
+  linux: {
+    summary: "How do I run the AppImage?",
+    body: "Make it executable with chmod +x, then run it. Prefer a package? The .deb and .rpm install with apt or dnf.",
+  },
+};
 
 function Closer() {
   const a = release.assets;
   const os = useOs();
   const mine = assetFor(os);
+  const note = INSTALL_NOTE[os];
   const ref = useLanded<HTMLElement>();
   return (
     <section ref={ref} className="closer" aria-labelledby="closer-title">
       <BrandMark size={88} />
       <h2 id="closer-title">Download Quayside</h2>
-      <p>It's free and open source. On Windows the setup installs per user without an admin prompt, and Quayside keeps itself up to date after that.</p>
+      <p>It's free and open source for Windows, macOS and Linux. Quayside keeps itself up to date after you install it.</p>
       <div className="closer-actions">
-        <DownloadButton size="lg" />
-        {OTHER_DOWNLOADS.filter((d) => d.os !== os).map((d) => (
-          <a key={d.os} className="button" data-size="lg" href={assetFor(d.os)?.url ?? release.url}>
-            {d.label}
-          </a>
-        ))}
+        <DownloadButton size="lg" menu />
+        <Link className="button" data-size="lg" to="/docs/install">
+          All downloads
+        </Link>
       </div>
       <ul className="closer-meta">
         <li>Version {release.version}</li>
         {mine && <li>{formatSize(mine.size)}</li>}
-        <li>
-          <a href={a.x64Msi?.url ?? release.url}>.msi for managed installs</a>
-        </li>
-        <li>
-          <Link to="/docs/install#macos-and-linux-previews">.deb, .rpm and more</Link>
-        </li>
+        {os.startsWith("windows") && (
+          <li>
+            <a href={(os === "windows-arm" ? a.arm64Msi : a.x64Msi)?.url ?? release.url}>.msi for managed installs</a>
+          </li>
+        )}
+        {os === "linux" && (
+          <>
+            <li>
+              <a href={a.deb?.url ?? release.url}>.deb</a>
+            </li>
+            <li>
+              <a href={a.rpm?.url ?? release.url}>.rpm</a>
+            </li>
+          </>
+        )}
         <li>
           <Link to="/docs/release-notes">What's new</Link>
         </li>
       </ul>
       <details className="closer-note">
-        <summary>Windows warns about the installer?</summary>
-        <p>The installers aren't code-signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway. Updates are signed and checked by the app.</p>
+        <summary>{note.summary}</summary>
+        <p>{note.body}</p>
       </details>
     </section>
   );
@@ -495,13 +513,13 @@ export function Landing() {
               A native desktop app for running containers on WSL Containers, Docker Engine or Podman, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
             </p>
             <div className="hero-actions">
-              <DownloadButton size="lg" />
+              <DownloadButton size="lg" menu />
               <Link className="button" data-size="lg" to="/docs/introduction">
                 Read the docs
               </Link>
             </div>
             <p className="hero-meta">
-              Version {release.version} · x64 and Arm64 · <a href={REPO_URL} target="_blank" rel="noopener">MIT licensed on GitHub</a>
+              Version {release.version} · Windows, macOS and Linux · <a href={REPO_URL} target="_blank" rel="noopener">MIT licensed on GitHub</a>
             </p>
           </div>
         </div>

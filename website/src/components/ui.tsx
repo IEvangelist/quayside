@@ -1,6 +1,7 @@
 import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
-import { ArrowRight, Download, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Download, ListChecks, Menu, Monitor, Moon, Sun, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
 import { REPO_URL, release, shots, type EngineKind, type Support } from "../data";
@@ -202,14 +203,54 @@ export const DOWNLOAD_LABEL: Record<Os, string> = {
   linux: "Download for Linux (preview)",
 };
 
-export function DownloadButton({ size = "md", children }: { size?: "sm" | "md" | "lg"; children?: ReactNode }) {
+export const PLATFORMS: { os: Os; label: string; note: string }[] = [
+  { os: "windows", label: "Windows", note: "x64 setup" },
+  { os: "windows-arm", label: "Windows on Arm", note: "Arm64 setup" },
+  { os: "mac", label: "macOS", note: "Preview, Apple silicon and Intel" },
+  { os: "linux", label: "Linux", note: "Preview, x64 AppImage" },
+];
+
+/**
+ * Downloads the build for the visitor's OS. With `menu`, a chevron beside it lists the other
+ * platforms and the install page.
+ */
+export function DownloadButton({ size = "md", menu = false, children }: { size?: "sm" | "md" | "lg"; menu?: boolean; children?: ReactNode }) {
   const os = useOs();
   const asset = assetFor(os);
-  return (
-    <a className="button button-primary" data-size={size} href={asset?.url ?? release.url} data-os={os}>
+  const main = (
+    <a className="button button-primary download-main" data-size={size} href={asset?.url ?? release.url} data-os={os}>
       <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
       {children ?? DOWNLOAD_LABEL[os]}
     </a>
+  );
+  if (!menu) return main;
+  return (
+    <div className="download-split" data-size={size}>
+      {main}
+      <MenuTrigger>
+        <Button className="button button-primary download-more" data-size={size} aria-label="Other platforms">
+          <ChevronDown size={size === "lg" ? 18 : 16} aria-hidden="true" />
+        </Button>
+        <Popover className="page-menu-popover" placement="bottom end" offset={6}>
+          <AriaMenu className="page-menu" aria-label="Download for another platform">
+            {PLATFORMS.map((p) => (
+              <MenuItem key={p.os} id={p.os} className="page-menu-item" href={assetFor(p.os)?.url ?? release.url} textValue={p.label}>
+                {p.os === os ? <Check size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+                <span>
+                  {p.label}
+                  <small>{p.os === os ? `Detected · ${p.note}` : p.note}</small>
+                </span>
+              </MenuItem>
+            ))}
+            <Separator className="page-menu-sep" />
+            <MenuItem id="all" className="page-menu-item" href={`${BASE}docs/install`} textValue="All downloads and install steps">
+              <ListChecks size={16} aria-hidden="true" />
+              <span>All downloads and install steps</span>
+            </MenuItem>
+          </AriaMenu>
+        </Popover>
+      </MenuTrigger>
+    </div>
   );
 }
 export const headerLinks = [
@@ -269,7 +310,7 @@ export function SiteFooter() {
     [
       "Product",
       [
-        ["Download", release.url],
+        ["Download", "/docs/install"],
         ["Release notes", "/docs/release-notes"],
         ["Engine compatibility", "/docs/compatibility"],
       ],
