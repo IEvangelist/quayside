@@ -174,6 +174,18 @@ pub fn network_names(container: &Value) -> Vec<String> {
     arr(container, "/configuration/networks").iter().filter_map(|n| s(n, "/network")).map(str::to_string).collect()
 }
 
+/// The DNS names a container's attachments claim beyond its hostname.
+pub fn aliases(container: &Value) -> Vec<String> {
+    arr(container, "/configuration/networks")
+        .iter()
+        .flat_map(|n| match n.pointer("/options/aliases") {
+            Some(Value::Array(list)) => list.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase).collect(),
+            Some(Value::String(one)) => vec![one.to_ascii_lowercase()],
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
 fn networks_of(container: &Value) -> Map<String, Value> {
     let running = attachments(container);
     let id = s(container, "/id").unwrap_or_default();

@@ -213,6 +213,7 @@ Measured on WSL Containers 3.1.0, whose session runs Docker Engine 25.0.3 (API 1
 | `volume prune` removes every unused volume | Runs only when Docker's `all` filter asks for it, since Docker's default prunes anonymous volumes, and Apple's containers have none |
 | `container logs` has one stream and no timestamps | Logs come back as stdout, stamped when Quayside reads them |
 | No event stream | Events come from listing the containers every second while a client listens |
+| An alias needs at least two labels, and every exact name is unique across all containers, running or stopped (`AliasPolicy` in Apple's `DNSServer`). Compose's first `create` failed: `Alias "quayside-live-web-1" must be a fully qualified name` | An alias without a dot becomes `<alias>.<network>`, plus Apple's DNS domain when one is configured, with the network and domain as search domains so `web` resolves. The container's name is added as one, as Docker answers it. An alias another container holds is left off with a warning |
 
 ## WSL Containers SDK
 

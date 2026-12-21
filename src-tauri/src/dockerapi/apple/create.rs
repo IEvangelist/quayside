@@ -109,16 +109,30 @@ fn mib(bytes: u64) -> String {
     format!("{}M", bytes.div_ceil(1 << 20).max(1))
 }
 
-pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>) -> Result<Plan> {
+/// What Apple's DNS needs from the rest of the engine: its default domain, and the names other
+/// containers hold, since Apple keeps each exact name unique across every container.
+#[derive(Default)]
+pub struct Dns<'a> {
+    pub domain: Option<&'a str>,
+    pub taken: &'a [String],
+}
+
+/// A name as one DNS label: `shop_default` is `shop-default`.
+pub fn dns_label(name: &str) -> String {
+    let label: String = name.to_ascii_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
+    label.trim_matches('-').chars().take(63).collect()
+}
+
+pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, dns: &Dns) -> Result<Plan> {
     let empty = Map::new();
     let config = body.as_object().unwrap_or(&empty);
     let host = config.get("HostConfig").and_then(Value::as_object).unwrap_or(&empty);
     let mut p = Plan { flags: vec!["create".into()], ..Default::default() };
     let image = operand(text(config, "Image").ok_or("The request has no image.")?, "image")?;
     let flag = |p: &mut Plan, name: &str, value: String| p.flags.extend([name.to_string(), value]);
+    let name = name.map(|n| n.trim_start_matches('/')).filter(|n| !n.is_empty());
 
-    if let Some(name) = name.filter(|n| !n.is_empty()) {
-        let name = name.trim_start_matches('/');
+    if let Some(name) = name {
         let valid = name.len() <= 63 && name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) && name.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
         if !valid {
             return Err(format!("“{name}” isn't a name Apple containers accept: up to 63 letters, numbers, _ . and -, starting with a letter or number."));
@@ -349,23 +363,63 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>) -> Result<
             networks.push(name.clone());
         }
     }
-    for name in &networks {
-        let endpoint = endpoints.get(name).and_then(Value::as_object);
-        let mut spec = operand(apple_network(name), "network")?;
-        for alias in strings(endpoint.and_then(|e| e.get("Aliases"))) {
+    // Docker's aliases belong to one network, and Apple's names to every container, so an alias
+    // without a dot is qualified with its network, and with Apple's DNS domain when there is one.
+    // With a domain, the network is a search domain too, so `web` finds `web.<network>.<domain>`;
+    // without one Apple's containers can't find each other by name at all.
+    let domain = dns.domain.map(|d| d.trim_matches('.')).filter(|d| !d.is_empty());
+    let mut search: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    let mut unresolvable = false;
+    for network in &networks {
+        let endpoint = endpoints.get(network).and_then(Value::as_object);
+        let mut spec = operand(apple_network(network), "network")?;
+        let suffix = match domain {
+            Some(d) => format!("{}.{d}", dns_label(network)),
+            None => dns_label(network),
+        };
+        let mut aliases = strings(endpoint.and_then(|e| e.get("Aliases")));
+        // Docker also answers a container's own name on the networks it joins.
+        aliases.extend(name.map(str::to_string));
+        let mut added: Vec<String> = Vec::new();
+        for alias in aliases {
             if alias.contains(',') || alias.contains('=') {
                 return Err(format!("“{alias}” isn't a network alias."));
             }
-            spec.push_str(&format!(",alias={alias}"));
+            let qualified = if alias.contains('.') { alias.to_ascii_lowercase() } else { format!("{}.{suffix}", dns_label(&alias)) };
+            if qualified.starts_with('.') || added.contains(&qualified) || added.len() == 32 {
+                continue;
+            }
+            if dns.taken.contains(&qualified) {
+                skipped.push(alias);
+                continue;
+            }
+            spec.push_str(&format!(",alias={qualified}"));
+            added.push(qualified);
+        }
+        unresolvable |= !added.is_empty() && domain.is_none();
+        if domain.is_some() {
+            search.push(suffix);
         }
         if let Some(mac) = endpoint.and_then(|e| text(e, "MacAddress")) {
             spec.push_str(&format!(",mac={mac}"));
         }
         p.flags.extend(["--network".into(), spec]);
-        p.networks.push(apple_network(name).to_string());
+        p.networks.push(apple_network(network).to_string());
+    }
+    if let (Some(domain), false) = (domain, search.is_empty()) {
+        search.push(domain.to_string());
     }
     if p.networks.is_empty() {
         p.networks.push("default".into());
+    }
+    if unresolvable {
+        p.warnings.push(
+            "Apple containers find each other by name only under a DNS domain, so names like this container's aliases don't resolve yet. Set one up as Apple's networking guide describes (a [dns] domain in ~/.config/container/config.toml, then sudo container system dns create), and recreate the container.".into(),
+        );
+    }
+    if !skipped.is_empty() {
+        p.warnings.push(format!("Apple keeps each name unique across every container, and another container already has {}, so this one doesn't.", skipped.join(", ")));
     }
 
     // Resources.
@@ -391,7 +445,7 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>) -> Result<
     for dns in strings(host.get("Dns")) {
         flag(&mut p, "--dns", dns);
     }
-    for search in strings(host.get("DnsSearch")) {
+    for search in strings(host.get("DnsSearch")).into_iter().chain(search) {
         flag(&mut p, "--dns-search", search);
     }
     for option in strings(host.get("DnsOptions")) {

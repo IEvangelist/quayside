@@ -151,7 +151,7 @@ fn creates_become_container_create_options() {
         },
         "NetworkingConfig": {"EndpointsConfig": {"shop": {"Aliases": ["web"]}}},
     });
-    let plan = create::plan(&body, Some("shop-web-1"), None).unwrap();
+    let plan = create::plan(&body, Some("shop-web-1"), None, &create::Dns::default()).unwrap();
     let pairs = flag_pairs(&plan.flags);
     for (flag, value) in [
         ("--name", "shop-web-1"),
@@ -160,7 +160,7 @@ fn creates_become_container_create_options() {
         ("--publish", "8080:80/tcp"),
         ("--volume", "/Users/me/site:/usr/share/nginx/html:ro"),
         ("--volume", "data:/data"),
-        ("--network", "shop,alias=web"),
+        ("--network", "shop,alias=web.shop,alias=shop-web-1.shop"),
         ("--memory", "256M"),
         ("--cpus", "2"),
     ] {
@@ -171,6 +171,24 @@ fn creates_become_container_create_options() {
     assert_eq!(plan.networks, vec!["shop"]);
     assert_eq!(plan.tail, vec!["nginx:1.29-alpine"]);
     assert!(plan.warnings.iter().any(|w| w.contains("restart")));
+    assert!(plan.warnings.iter().any(|w| w.contains("DNS domain")), "without a domain, names don't resolve yet");
+}
+
+#[test]
+fn aliases_belong_to_their_network_and_apples_dns_domain() {
+    let body = json!({
+        "Image": "redis:8",
+        "HostConfig": {"NetworkMode": "shop_default", "DnsSearch": ["corp.example"]},
+        "NetworkingConfig": {"EndpointsConfig": {"shop_default": {"Aliases": ["cache", "redis.example.test"]}}},
+    });
+    let taken = vec!["cache.shop-default.test".to_string()];
+    let plan = create::plan(&body, Some("shop-cache-2"), None, &create::Dns { domain: Some("test"), taken: &taken }).unwrap();
+    let pairs = flag_pairs(&plan.flags);
+    assert!(pairs.contains(&("--network".into(), "shop_default,alias=redis.example.test,alias=shop-cache-2.shop-default.test".into())), "{:?}", plan.flags);
+    let search: Vec<&String> = pairs.iter().filter(|(f, _)| f == "--dns-search").map(|(_, v)| v).collect();
+    assert_eq!(search, ["corp.example", "shop-default.test", "test"], "the network comes first, so `cache` finds this network's");
+    assert!(plan.warnings.iter().any(|w| w.contains("already has cache")), "{:?}", plan.warnings);
+    assert!(!plan.warnings.iter().any(|w| w.contains("DNS domain")));
 }
 
 #[test]
@@ -179,14 +197,14 @@ fn ryuk_gets_the_docker_api_instead_of_privileges_and_the_socket() {
         "Image": "testcontainers/ryuk:0.11.0",
         "HostConfig": {"Privileged": true, "Binds": ["/var/run/docker.sock:/var/run/docker.sock:rw"], "PortBindings": {"8080/tcp": [{"HostPort": ""}]}},
     });
-    let plan = create::plan(&body, None, None).unwrap();
+    let plan = create::plan(&body, None, None, &create::Dns::default()).unwrap();
     assert!(plan.docker_socket);
     assert!(!plan.flags.iter().any(|f| f.contains("docker.sock")), "{:?}", plan.flags);
     assert!(plan.warnings.iter().any(|w| w.contains("privileged")));
     assert_eq!(plan.random_ports, vec![(None, 8080, "tcp".into())]);
     // With DOCKER_HOST at Quayside's socket, Testcontainers binds that path instead.
     let quayside = json!({"Image": "testcontainers/ryuk:0.11.0", "HostConfig": {"Binds": ["/var/folders/x/T/quayside-501/docker.sock:/var/run/docker.sock"]}});
-    let plan = create::plan(&quayside, None, None).unwrap();
+    let plan = create::plan(&quayside, None, None, &create::Dns::default()).unwrap();
     assert!(plan.docker_socket && !plan.flags.iter().any(|f| f.contains("docker.sock")), "{:?}", plan.flags);
 }
 
@@ -200,17 +218,17 @@ fn what_apple_cant_do_is_refused_with_the_reason() {
         (json!({"Image": "alpine"}), "isn't a name"),
     ] {
         let name = if why == "isn't a name" { Some("-bad") } else { None };
-        let error = create::plan(&body, name, None).unwrap_err();
+        let error = create::plan(&body, name, None, &create::Dns::default()).unwrap_err();
         assert!(error.contains(why), "{error}");
     }
 }
 
 #[test]
 fn entrypoints_become_one_executable_and_its_arguments() {
-    let plan = create::plan(&json!({"Image": "alpine", "Entrypoint": ["/bin/sh", "-c"], "Cmd": ["echo hi"]}), None, None).unwrap();
+    let plan = create::plan(&json!({"Image": "alpine", "Entrypoint": ["/bin/sh", "-c"], "Cmd": ["echo hi"]}), None, None, &create::Dns::default()).unwrap();
     assert!(flag_pairs(&plan.flags).contains(&("--entrypoint".into(), "/bin/sh".into())));
     assert_eq!(plan.tail, vec!["alpine", "-c", "echo hi"]);
-    let reset = create::plan(&json!({"Image": "alpine", "Entrypoint": [""], "Cmd": ["ls", "-l"]}), None, None).unwrap();
+    let reset = create::plan(&json!({"Image": "alpine", "Entrypoint": [""], "Cmd": ["ls", "-l"]}), None, None, &create::Dns::default()).unwrap();
     assert!(flag_pairs(&reset.flags).contains(&("--entrypoint".into(), "ls".into())));
     assert_eq!(reset.tail, vec!["alpine", "-l"]);
     // What was asked for comes back in inspect, rather than Apple's folded form.

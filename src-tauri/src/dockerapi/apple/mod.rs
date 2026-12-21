@@ -564,6 +564,13 @@ async fn ensure_volume(cli: &dyn Cli, name: &str) -> Result<(), Response<Body>> 
     cli.run(vec!["volume".into(), "create".into(), name.into()]).await.map(drop).map_err(cli_error)
 }
 
+/// Apple's default DNS domain (`[dns] domain` in its config), when one is set up.
+async fn dns_domain(cli: &dyn Cli) -> Option<String> {
+    let out = cli.run(strings(&["system", "property", "list", "--format", "json"])).await.ok()?;
+    let value: Value = serde_json::from_str(out.trim()).ok()?;
+    value.pointer("/dns/domain").and_then(Value::as_str).filter(|d| !d.is_empty()).map(str::to_string)
+}
+
 async fn network_gateway(cli: &dyn Cli, name: &str) -> Option<String> {
     let list = networks(cli).await.ok()?;
     let network = list.iter().find(|n| id_of(n) == name)?;
@@ -574,7 +581,10 @@ async fn create(target: &Arc<Target>, q: &Query, req: Request<Incoming>) -> Repl
     let body = proxy::read_json(req.into_body()).await?;
     let cli = &*target.cli;
     let name = q.get("name").map(String::as_str);
-    let mut plan = create::plan(&body, name, q.get("platform").map(String::as_str)).map_err(bad_request)?;
+    let (domain, all) = tokio::join!(dns_domain(cli), containers(cli));
+    let taken: Vec<String> = all?.iter().flat_map(convert::aliases).collect();
+    let dns = create::Dns { domain: domain.as_deref(), taken: &taken };
+    let mut plan = create::plan(&body, name, q.get("platform").map(String::as_str), &dns).map_err(bad_request)?;
     let reference = plan.tail[0].clone();
     let (image, _) = image(cli, &reference).await?;
     // Apple names images in full; one found by a short name or ID runs by that.

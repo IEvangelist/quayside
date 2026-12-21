@@ -66,6 +66,8 @@ Some differences from Docker stay visible:
 - Restart policies and health checks are ignored with a warning, and anonymous volumes become tmpfs mounts.
 - Privileged containers, devices, host networking, shared namespaces and kernel parameters are refused with the reason. So are pausing, renaming, updating a container in place, and joining or leaving a network after the container is created.
 - Image saves are OCI archives, and `docker import` isn't available.
+- Containers find each other by name only once Apple has a DNS domain, set up as [Apple's networking guide](https://github.com/apple/container/blob/main/docs/networking.md) describes: a `[dns] domain` in `~/.config/container/config.toml`, then `sudo container system dns create <domain>`. Network aliases, like Compose's service names, then answer on their own network. Without a domain, containers are still created, with a warning.
+- Apple keeps every name unique across all containers, so replicas can't share an alias. Compose recreates a changed service by renaming its new container, which Apple can't do, so run `docker compose down` before `up` after changing one.
 
 GitHub's macOS runners can't boot VMs, so the **Apple containers** workflow (`.github/workflows/apple-container.yml`) checks everything short of a running container on each change, with the real docker CLI and Compose: images, networks, volumes, creating containers and Compose projects. On a Mac that boots them, `cargo test --lib -- --ignored dockerapi::apple::live` runs the rest: starting, `exec`, copying, logs, stats and `docker run`.
 
