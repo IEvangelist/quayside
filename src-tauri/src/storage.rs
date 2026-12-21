@@ -14,10 +14,10 @@ use crate::{
     engine::{
         self, cli,
         error::{EngineError, EngineResult},
-        location::{copy_folder, dir_size},
+        location::{copy_folder, dir_size, ensure_room, vacant},
         model::{EngineKind, EngineState, Support},
     },
-    places,
+    dockertools, places,
     state::AppState,
 };
 
@@ -153,19 +153,45 @@ fn destination(to: &str) -> EngineResult<PathBuf> {
     Ok(path)
 }
 
+/// Folders a move copied, removed again if the move doesn't finish (failed or cancelled).
+struct Copies(Vec<PathBuf>);
+
+impl Drop for Copies {
+    fn drop(&mut self) {
+        let made = std::mem::take(&mut self.0);
+        if !made.is_empty() {
+            std::thread::spawn(move || made.iter().for_each(|p| drop(std::fs::remove_dir_all(p))));
+        }
+    }
+}
+
 async fn move_quayside(to: Option<PathBuf>, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
     let from = places::current(places::folder().as_deref());
     let next = places::current(to.as_deref());
-    for ((name, old), (_, new)) in from.iter().zip(next.iter()) {
-        if old == new || !old.exists() {
-            continue;
-        }
+    let moving: Vec<(&str, PathBuf, PathBuf)> = from.iter().zip(next.iter()).filter(|((_, old), (_, new))| old != new && old.exists()).map(|((name, old), (_, new))| (*name, old.clone(), new.clone())).collect();
+    if let Some((_, _, first)) = moving.first() {
+        let olds: Vec<PathBuf> = moving.iter().map(|(_, old, _)| old.clone()).collect();
+        let total = tokio::task::spawn_blocking(move || olds.iter().map(|f| dir_size(f)).sum::<u64>()).await.unwrap_or(0);
+        ensure_room(first, total)?;
+    }
+    let mut copies = Copies(Vec::new());
+    for (name, old, new) in &moving {
         log(format!("Copying {name}…"));
+        let fresh = vacant(new);
         copy_folder(old.clone(), new.clone(), log).await?;
+        if fresh {
+            copies.0.push(new.clone());
+        }
     }
     places::set(to).map_err(|e| EngineError::Io(e.to_string()))?;
-    for ((_, old), (_, new)) in from.iter().zip(next.iter()) {
-        if old != new && old.exists() && std::fs::remove_dir_all(old).is_err() {
+    copies.0.clear();
+    if let Some((_, old, new)) = moving.iter().find(|(name, ..)| *name == "tools")
+        && let Err(e) = dockertools::follow_move(old, new)
+    {
+        log(format!("Couldn't point Docker and your PATH at the tools' new folder: {e}. Turn the Docker CLI tools off and on again to fix it."));
+    }
+    for (_, old, _) in &moving {
+        if old.exists() && std::fs::remove_dir_all(old).is_err() {
             log(format!("Some files in {} are in use and stay there; remove them later.", old.display()));
         }
     }

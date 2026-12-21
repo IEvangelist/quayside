@@ -106,7 +106,7 @@ Pick the engine to move from and the one to move to, then tick what to bring. Th
 - starts each Compose app on the target from the compose file it was started with;
 - recreates each standalone container from its settings: ports, environment, mounts, command, restart policy, limits, labels, health check and networks.
 
-Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. The move runs in [Activity](/docs/activity) and you can cancel it.
+Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. A volume whose copy fails is removed from the target, so moving again copies it afresh, and the apps and containers that use it aren't started there; the move says which volumes held them back. The move runs in [Activity](/docs/activity) and you can cancel it.
 
 ## Engine data on disk
 
@@ -114,7 +114,9 @@ Nothing is deleted from the engine you moved from. What moved is stopped there, 
 
 - WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it runs from the new place. If it doesn't, the setting goes back and nothing is lost.
 - Docker Engine's WSL distro and Podman's machine move with `wsl --manage <distro> --move`. The engine stops first and starts again after.
-- Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back.
+- Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back. If you got the docker CLI from Quayside, its `PATH` entry and `cliPluginsExtraDirs` follow it to the new folder.
+
+Before copying, Quayside checks the drive has room for the data plus a margin, and refuses the move if it doesn't. A move that fails or is cancelled removes what it had copied to the new folder and starts the engine again where it was.
 
 WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops, so moving Docker Engine or Podman waits for that. If other WSL distros are running, the move stops and names them; stop them, or run `wsl --shutdown`, and move again. Docker Desktop keeps its own disk, so Quayside shows it without a **Move…** button.
 
