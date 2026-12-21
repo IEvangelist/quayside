@@ -86,6 +86,11 @@ pub fn kube_scope(context: &str) -> String {
     format!("k8s:{context}")
 }
 
+/// The grant scope for reading from one registry, so allowing one covers no other.
+pub fn registry_scope(registry: &str) -> String {
+    format!("registry:{}", registry.to_ascii_lowercase())
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum RespondError {
     /// Already answered, withdrawn, or never asked.
