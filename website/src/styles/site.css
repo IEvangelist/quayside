@@ -2223,6 +2223,16 @@ html:has(.lightbox[open]) {
   margin: var(--s5) 0;
 }
 
+/* File names and commands in a table stay whole; long commands break at their spaces, and the
+   table scrolls sideways when a column can't fit. */
+.prose .table-wrap :not(pre) > code {
+  overflow-wrap: normal;
+}
+
+.prose .table-wrap td:first-child > code:only-child {
+  white-space: nowrap;
+}
+
 .callout {
   margin: var(--s6) 0;
   padding: var(--s4) var(--s5);

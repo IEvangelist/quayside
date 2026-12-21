@@ -14,8 +14,15 @@ export function Toasts() {
         const content: Content = toast.content;
         const Icon = icons[content.tone];
         return (
-          <Toast toast={toast} className="toast" data-tone={content.tone} style={{ viewTransitionName: toast.key }}>
-            <Icon className="toast-icon" size={18} aria-hidden="true" />
+          <Toast
+            toast={toast}
+            className="toast"
+            data-tone={content.tone}
+            style={{ viewTransitionName: toast.key, "--toast-timeout": toast.timeout ? `${toast.timeout}ms` : undefined } as React.CSSProperties}
+          >
+            <span className="toast-well" aria-hidden="true">
+              <Icon className="toast-icon" size={16} />
+            </span>
             <ToastContent className="toast-content">
               <Text slot="title" className="toast-title">
                 {content.title}
@@ -44,6 +51,7 @@ export function Toasts() {
             <AriaButton slot="close" className="btn btn-icon btn-quiet btn-sm" aria-label="Dismiss notification">
               <X size={14} aria-hidden="true" />
             </AriaButton>
+            {toast.timeout ? <span className="toast-timer" aria-hidden="true" /> : null}
           </Toast>
         );
       }}

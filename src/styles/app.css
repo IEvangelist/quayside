@@ -2812,9 +2812,17 @@ input[type="search"]::-webkit-search-cancel-button {
   display: flex;
   flex-direction: column-reverse;
   gap: var(--s2);
-  width: min(28rem, calc(100vw - 2rem));
+  width: clamp(18rem, 34vw, 26rem);
+  max-width: calc(100vw - 2rem);
   outline: none;
-  transition: right var(--dur-2) var(--ease-out);
+  transition-property: right, translate;
+  transition-duration: var(--dur-2);
+  transition-timing-function: var(--ease-out);
+}
+
+/* A list's selection bar owns the bottom of the page while it shows; toasts stack above it. */
+:root:has(.selection-bar) .toast-region {
+  translate: 0 calc(-1 * (var(--selection-clearance, 2.75rem) + var(--s5)));
 }
 
 /* With the Activity panel open, toasts step aside rather than landing underneath it. */
@@ -2823,17 +2831,30 @@ input[type="search"]::-webkit-search-cancel-button {
   width: min(24rem, calc(100vw - min(var(--activity-w), 92vw) - 3rem));
 }
 
+/* A plate with a lamp edge: the tone reads at a glance before the words do. */
 .toast {
+  --toast-tone: var(--info);
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--s3);
-  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  padding: var(--s3) var(--s2) var(--s3) var(--s4);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   outline: none;
+  overflow: hidden;
   view-transition-class: toast;
+}
+
+.toast::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background: var(--toast-tone);
 }
 
 .toast[data-focus-visible] {
@@ -2841,25 +2862,27 @@ input[type="search"]::-webkit-search-cancel-button {
   outline-offset: var(--ring);
 }
 
-.toast-icon {
+.toast[data-tone="ok"] {
+  --toast-tone: var(--ok);
+}
+
+.toast[data-tone="danger"] {
+  --toast-tone: var(--danger);
+}
+
+.toast[data-tone="warn"] {
+  --toast-tone: var(--warn);
+}
+
+.toast-well {
+  display: grid;
   flex: none;
-  margin-top: var(--s0);
-}
-
-.toast[data-tone="ok"] .toast-icon {
-  color: var(--ok);
-}
-
-.toast[data-tone="danger"] .toast-icon {
-  color: var(--danger);
-}
-
-.toast[data-tone="info"] .toast-icon {
-  color: var(--info);
-}
-
-.toast[data-tone="warn"] .toast-icon {
-  color: var(--warn);
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r2);
+  background: color-mix(in oklab, var(--toast-tone) 14%, transparent);
+  color: var(--toast-tone);
 }
 
 .toast-content {
@@ -2867,10 +2890,12 @@ input[type="search"]::-webkit-search-cancel-button {
   flex: 1;
   gap: var(--s0);
   min-width: 0;
+  padding-top: var(--s0-5);
 }
 
 .toast-title {
   font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .toast-description {
@@ -2883,6 +2908,46 @@ input[type="search"]::-webkit-search-cancel-button {
   display: flex;
   gap: var(--s2);
   margin-top: var(--s2);
+}
+
+/* Time left before the toast leaves on its own; it holds still while you hover or focus the stack,
+   which is also when React Aria pauses the timers. Failures stay until dismissed, so they have none. */
+.toast-timer {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in oklab, var(--toast-tone) 60%, transparent);
+  transform-origin: left center;
+  animation: toast-timer var(--toast-timeout, 6s) linear forwards;
+}
+
+.toast-region:is(:hover, :focus-within) .toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes toast-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-timer {
+    display: none;
+  }
+}
+
+:root[data-motion="reduced"] .toast-timer {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .toast::before,
+  .toast-timer {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 
 ::view-transition-group(.toast) {
@@ -5285,7 +5350,6 @@ button.files-crumb[data-focus-visible] {
 
 :root[data-activity="open"] .toast-region {
   right: calc(var(--s4) + min(var(--popover-w), 92vw) + var(--s3));
-  transition: right var(--dur-2) var(--ease-out);
 }
 
 /* Too narrow to sit side by side; the panel's Notifications tab already shows them. */
