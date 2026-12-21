@@ -10402,7 +10402,7 @@ a.graph-node[data-hovered] {
   min-height: 1.625rem;
 }
 
-:root[data-density="compact"] .setting {
+:root[data-density="compact"] .setting:not(.setting-bare) {
   padding-block: var(--s2);
 }
 
