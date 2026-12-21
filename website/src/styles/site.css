@@ -2896,26 +2896,73 @@ html:has(.lightbox[open]) {
   display: none;
 }
 
-.search-results {
-  flex: 1;
-  margin: 0;
-  padding: var(--s1-5);
-  overflow-y: auto;
-  list-style: none;
-}
-
-.search-result {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s2-5) var(--s3);
+.search-clear {
+  flex: none;
+  padding: var(--s1) var(--s2);
+  border: 0;
   border-radius: var(--r2);
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--type-xs);
   cursor: pointer;
 }
 
-.search-result[aria-selected="true"] {
+.search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.search-clear:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.search-results {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s1-5) var(--s1-5) var(--s3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 2.25rem var(--s2);
+}
+
+.search-group + .search-group {
+  margin-top: var(--s2);
+}
+
+/* Sticks while its page's sections scroll under it, so a run of "Logs" rows never loses its page. */
+.search-group-label {
+  position: sticky;
+  top: calc(-1 * var(--s1-5));
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s1);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.search-group-page {
+  color: var(--ink-2);
+  font-weight: var(--weight-semibold);
+}
+
+.search-result-link {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.search-result[aria-selected="true"] .search-result-link {
   background: var(--accent-soft);
-  box-shadow: inset var(--ring) 0 0 var(--accent);
 }
 
 .search-result-icon {
@@ -2935,13 +2982,10 @@ html:has(.lightbox[open]) {
 }
 
 .search-result-title {
+  overflow: hidden;
   color: var(--ink);
   font-weight: var(--weight-semibold);
-}
-
-.search-result-where {
-  color: var(--ink-3);
-  font-size: var(--type-xs);
+  text-overflow: ellipsis;
 }
 
 .search-result-excerpt {
@@ -2949,6 +2993,7 @@ html:has(.lightbox[open]) {
   overflow: hidden;
   color: var(--ink-2);
   font-size: var(--type-small);
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
@@ -2970,37 +3015,43 @@ html:has(.lightbox[open]) {
   opacity: 1;
 }
 
-.search-empty {
-  padding: var(--s6) var(--s5);
+.search-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s1);
   color: var(--ink-2);
   font-size: var(--type-small);
 }
 
-.search-empty p {
-  margin: 0 0 var(--s3);
+.search-none {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s6) var(--s3) var(--s4);
+  text-wrap: pretty;
 }
 
-.search-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.search-suggestions button {
-  padding: var(--s1) var(--s3);
-  border: var(--hairline) solid var(--line-strong);
-  border-radius: var(--r-pill);
-  background: var(--surface-1);
+.search-none strong {
   color: var(--ink);
-  font: inherit;
-  font-size: var(--type-small);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
 }
 
-.search-suggestions button:hover {
-  border-color: var(--accent);
+.search-spin {
+  animation: search-spin 0.9s linear infinite;
+}
+
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-spin {
+    animation: none;
+  }
 }
 
 .search-foot {
@@ -3046,8 +3097,25 @@ html:has(.lightbox[open]) {
     display: none;
   }
 
+  /* A full-height sheet on phones: every result gets the screen, and the keyboard can't hide the field. */
   .search-overlay {
-    padding: var(--s2);
+    padding: 0;
+  }
+
+  .search-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .search-field input {
+    font-size: max(1rem, var(--type-body-lg));
+  }
+
+  .search-result-link {
+    padding-block: var(--s2-5);
   }
 }
 
