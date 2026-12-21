@@ -262,8 +262,9 @@ mod tests {
 
     fn hidden(text: &str, secret: &str) {
         let out = r(text);
-        assert!(!out.contains(secret), "{secret:?} leaked in {out:?}");
-        assert!(out.contains(MASK), "nothing masked in {out:?}");
+        // Messages stay generic so a failing run never prints the secret.
+        assert!(!out.contains(secret), "a secret leaked through redaction");
+        assert!(out.contains(MASK), "nothing was masked");
     }
 
     #[test]

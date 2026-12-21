@@ -83,7 +83,7 @@ const missing = [];
 const htmlFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlFiles(join(dir, e.name)) : e.name.endsWith(".html") && !dir.endsWith("og") ? [join(dir, e.name)] : []));
 for (const file of htmlFiles(dist)) {
   const html = readFileSync(file, "utf8");
-  const tag = (k) => new RegExp(`<meta (?:property|name)="${k.replace(/:/g, ":")}" content="([^"]+)"`).exec(html)?.[1];
+  const tag = (k) => new RegExp(`<meta (?:property|name)="${k}" content="([^"]+)"`).exec(html)?.[1];
   const lacks = required.filter((k) => !tag(k));
   const image = tag("og:image");
   if (image && !existsSync(join(dist, image.replace(/^https?:\/\/[^/]+\/quayside\//, "")))) lacks.push(`og:image file (${image})`);

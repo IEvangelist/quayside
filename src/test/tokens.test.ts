@@ -151,7 +151,7 @@ describe("design tokens", () => {
           const lit = v.replace(/var\([^()]*\)/g, "");
           return /\d(?:px|rem)\b/.test(lit) || /^\s*-?[1-9]\d*(?:\.\d+)?\s*$/.test(lit);
         });
-        if (raw || inlinePx) bad.push(`${path.replace("../", "src/")}:${i + 1}  ${line.trim().slice(0, 140)}`);
+        if (raw || inlinePx) bad.push(`${path.replace(/^\.\.\//, "src/")}:${i + 1}  ${line.trim().slice(0, 140)}`);
       });
     }
     expect(bad).toEqual([]);

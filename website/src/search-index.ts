@@ -19,8 +19,15 @@ interface SearchDoc {
 
 const docs = import.meta.glob<SearchDoc>(["../content/docs/*.md", "./generated/release-notes.md"], { query: "?search", import: "default", eager: true });
 const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
-const strip = (html: string) =>
-  html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+const strip = (html: string) => {
+  // Repeat until stable so nested fragments like `<scr<b>ipt>` can't reassemble into a tag.
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]+>/g, "");
+  }
+  return out.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+};
 const groupOf = (slug: string) => publishedNav.find((g) => g.items.some((i) => i.slug === slug))?.title ?? "Docs";
 const titleOf = (slug: string) => docOrder.find((d) => d.slug === slug)?.title ?? slug;
 

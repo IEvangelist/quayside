@@ -23,10 +23,18 @@ export function docExists(slug) {
   return generatedDocs.includes(slug) || existsSync(join(site, "content", "docs", `${slug}.md`));
 }
 
+/** Removes tags until none are left, so `<scr<b>ipt>` can't reassemble into a tag. */
+export function stripTags(html) {
+  let out = String(html);
+  for (let prev; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]+>/g, "");
+  }
+  return out;
+}
+
 export function slugify(text) {
-  return text
-    .toLowerCase()
-    .replace(/<[^>]+>/g, "")
+  return stripTags(text.toLowerCase())
     .replace(/&[a-z]+;/g, "")
     .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .trim()
@@ -39,12 +47,12 @@ const plain = (html) =>
     .replace(/<figure[\s\S]*?<\/figure>/g, " ")
     .replace(/<a class="anchor"[^>]*>#<\/a>/g, "")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&#39;|&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&[a-z#0-9]+;/g, " ")
+    .replace(/&(?!amp;)[a-z#0-9]+;/g, " ")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -124,7 +132,7 @@ export function markdown({ base }) {
         heading({ tokens, depth }) {
           const html = this.parser.parseInline(tokens);
           const id = slugify(html);
-          if (depth === 2 || depth === 3) headings.push({ depth, id, text: html.replace(/<[^>]+>/g, "") });
+          if (depth === 2 || depth === 3) headings.push({ depth, id, text: stripTags(html) });
           return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
         },
         code({ text, lang }) {

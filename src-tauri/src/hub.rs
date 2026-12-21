@@ -212,7 +212,7 @@ pub fn quay_tags(page: &str) -> Vec<HubTag> {
                 .map(|t| HubTag {
                     name: t.name,
                     // Quay dates are RFC 2822; the UI reads RFC 3339.
-                    updated: t.last_modified.and_then(|d| chrono::DateTime::parse_from_rfc2822(&d).ok()).map(|d| d.to_rfc3339()),
+                    updated: t.last_modified.and_then(|d| jiff::fmt::rfc2822::parse(&d).ok()).map(|z| z.timestamp().display_with_offset(z.offset()).to_string()),
                     size_bytes: t.size,
                     platforms: Vec::new(),
                 })

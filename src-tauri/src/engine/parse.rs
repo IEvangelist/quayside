@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDateTime};
+use jiff::{Timestamp, civil, fmt::strtime, tz::TimeZone};
 
 use super::model::{LayerPhase, LayerProgress, PortBinding, PullProgress};
 
@@ -44,19 +44,19 @@ pub fn parse_time(input: &str) -> Option<i64> {
     if s.is_empty() {
         return None;
     }
-    if let Ok(dt) = DateTime::parse_from_rfc3339(s) {
-        return Some(dt.timestamp());
+    if let Ok(t) = s.parse::<Timestamp>() {
+        return Some(t.as_second());
     }
     // `2026-12-16 13:53:24 -0600 CST` and `2026-12-16 19:52:05.267017214 +0000 UTC`
     let mut tokens = s.split_whitespace();
     let (date, time, offset) = (tokens.next()?, tokens.next()?, tokens.next());
     if let Some(offset) = offset.filter(|o| o.starts_with('+') || o.starts_with('-')) {
         let joined = format!("{date} {time} {offset}");
-        if let Ok(dt) = DateTime::parse_from_str(&joined, "%Y-%m-%d %H:%M:%S%.f %z") {
-            return Some(dt.timestamp());
+        if let Ok(t) = strtime::parse("%Y-%m-%d %H:%M:%S%.f %z", &joined).and_then(|p| p.to_timestamp()) {
+            return Some(t.as_second());
         }
     }
-    NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H:%M:%S%.f").ok().map(|dt| dt.and_utc().timestamp())
+    civil::DateTime::strptime("%Y-%m-%d %H:%M:%S%.f", format!("{date} {time}")).ok().and_then(|dt| TimeZone::UTC.to_timestamp(dt).ok()).map(|t| t.as_second())
 }
 
 fn split_port_proto(s: &str) -> (&str, String) {
@@ -212,7 +212,7 @@ pub fn strip_ansi(input: &str) -> String {
 
 /// Splits a leading RFC 3339 timestamp (as emitted by `logs --timestamps`) from a log line.
 pub fn split_log_timestamp(line: &str) -> (Option<String>, String) {
-    if let Some((first, rest)) = line.split_once(' ') && first.len() >= 20 && DateTime::parse_from_rfc3339(first).is_ok() {
+    if let Some((first, rest)) = line.split_once(' ') && first.len() >= 20 && first.parse::<Timestamp>().is_ok() {
         return (Some(first.to_string()), rest.to_string());
     }
     (None, line.to_string())

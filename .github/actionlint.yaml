@@ -1,0 +1,7 @@
+# gh aw compile generates *.lock.yml with Actions syntax newer than actionlint knows about.
+paths:
+  .github/workflows/*.lock.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+      - 'unexpected key "cache-mode" for "job" section'
+      - 'property "workflow_(ref|sha)" is not defined in object type'

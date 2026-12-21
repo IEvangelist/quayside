@@ -26,7 +26,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "net", "io-std"] }
 tokio-util = { version = "0.7.20", default-features = false }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
 thiserror = "2.0.21"
 tauri-plugin-notification = "2.8.1"
 portable-pty = "0.9.0"
@@ -49,6 +48,7 @@ copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runt
 # The SDK's tool handler trait is an async trait; Quayside's tools implement it for the assistant.
 async-trait = "0.1"
 regex = "1"
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

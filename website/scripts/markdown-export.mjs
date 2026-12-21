@@ -3,9 +3,10 @@
 // build.mjs; the page-actions menu on each doc links to and copies these files.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { docExists } from "./markdown.mjs";
+import { docExists, stripTags } from "./markdown.mjs";
 
-const strip = (html) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").trim();
+// &amp; decodes last so "&amp;lt;" stays "&lt;" instead of turning into "<".
+const strip = (html) => stripTags(html).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").trim();
 
 function frontmatter(raw) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
@@ -43,7 +44,7 @@ function portable(body, { site, shots, compat }) {
 function compatibilityMd(compat) {
   const names = ["WSL Containers", "Docker Engine", "Podman"];
   const cell = (v) => `${v.label}${v.note ? ` (${v.note})` : ""}`;
-  const rows = compat.rows.map((r) => `| ${strip(r.workflow)} | ${cell(r.engines.wslc)} | ${cell(r.engines.docker)} | ${cell(r.engines.podman)} | ${strip(r.evidence).replace(/\|/g, "\\|")} |`);
+  const rows = compat.rows.map((r) => `| ${strip(r.workflow)} | ${cell(r.engines.wslc)} | ${cell(r.engines.docker)} | ${cell(r.engines.podman)} | ${strip(r.evidence).replace(/[\\|]/g, "\\$&")} |`);
   return [strip(compat.intro).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|", ...rows].join("\n");
 }
 
