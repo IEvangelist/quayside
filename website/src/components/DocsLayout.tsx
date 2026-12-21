@@ -106,6 +106,12 @@ export function DocsLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setMenuOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   const active = useActiveHeading(headings);
   const index = docOrder.findIndex((d) => d.slug === slug);
   const prev = index > 0 ? docOrder[index - 1] : null;
@@ -118,13 +124,18 @@ export function DocsLayout({
   return (
     <div className="docs" data-menu={menuOpen || undefined}>
       <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation">
+        <button type="button" className="button docs-drawer-close" onClick={() => setMenuOpen(false)}>
+          <X size={16} aria-hidden="true" />
+          Close
+        </button>
         <DocsSidebar />
       </aside>
+      {menuOpen && <button type="button" className="docs-scrim" aria-label="Close docs navigation" tabIndex={-1} onClick={() => setMenuOpen(false)} />}
       <main id="main" className="docs-main" tabIndex={-1}>
         <div className="docs-mobile-bar">
           <button type="button" className="button" aria-expanded={menuOpen} aria-controls="docs-sidebar" onClick={() => setMenuOpen((o) => !o)}>
-            {menuOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
-            {menuOpen ? "Close" : "All docs"}
+            <Menu size={16} aria-hidden="true" />
+            All docs
           </button>
           {group && <span className="docs-mobile-group">{group.title}</span>}
         </div>

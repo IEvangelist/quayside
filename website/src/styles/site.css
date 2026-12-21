@@ -1853,7 +1853,9 @@ html:has(.lightbox[open]) {
   outline: none;
 }
 
-.docs-mobile-bar {
+.docs-mobile-bar,
+.docs-scrim,
+.docs-drawer-close {
   display: none;
 }
 
@@ -2003,8 +2005,11 @@ html:has(.lightbox[open]) {
     bottom: 0;
     left: 0;
     z-index: var(--z-drawer);
+    /* `start` from the desktop rule would size the drawer to its content, so it could never scroll. */
+    align-self: stretch;
     width: min(20rem, 85vw);
     max-height: none;
+    overscroll-behavior: contain;
     padding: var(--s5);
     border-right: var(--hairline) solid var(--line);
     background: var(--surface-1);
@@ -2020,12 +2025,20 @@ html:has(.lightbox[open]) {
     transition: transform var(--dur-3) var(--ease-out);
   }
 
-  .docs[data-menu]::after {
-    content: "";
+  .docs-scrim {
+    display: block;
     position: fixed;
     inset: var(--header-h) 0 0;
     z-index: var(--z-overlay);
+    padding: 0;
+    border: 0;
     background: var(--scrim);
+    cursor: pointer;
+  }
+
+  .docs-drawer-close {
+    display: inline-flex;
+    margin-bottom: var(--s4);
   }
 
   .docs-main {
