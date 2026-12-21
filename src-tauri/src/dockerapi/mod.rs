@@ -111,7 +111,8 @@ pub enum EndpointState {
     Listening,
     /// Another program serves it (Docker Desktop, Podman).
     Taken,
-    /// Left alone on purpose; the reason says why.
+    /// Left alone on purpose; the reason says why. Only Windows has a default pipe to leave alone.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Skipped,
     Failed,
 }
