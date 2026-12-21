@@ -502,6 +502,47 @@ pub fn set_on_path(data_dir: &Path, add: bool) -> EngineResult<()> {
     }
 }
 
+/// Docker's `config.json` with the plugin folder `old` swapped for `new`. `None` when it didn't
+/// list `old`, so Quayside never links plugins you hadn't.
+pub fn with_moved_plugin_dir(config: Option<Value>, old: &str, new: &str) -> Option<Value> {
+    let without = with_plugin_dir(config, old, false)?;
+    Some(with_plugin_dir(Some(without.clone()), new, true).unwrap_or(without))
+}
+
+/// A `PATH` value with `old` swapped for `new`. `None` when `old` wasn't on it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn with_moved_path_entry(path: &str, old: &str, new: &str, separator: char) -> Option<String> {
+    let without = with_path_entry(path, old, false, separator)?;
+    Some(with_path_entry(&without, new, true, separator).unwrap_or(without))
+}
+
+/// After Quayside's tools folder moves from `old_tools` to `new_tools`, points Docker's
+/// `cliPluginsExtraDirs` and the user's `PATH` at the new copy wherever they named the old one.
+pub fn follow_move(old_tools: &Path, new_tools: &Path) -> EngineResult<()> {
+    let (old, new) = (old_tools.join("docker"), new_tools.join("docker"));
+    if let Some(file) = docker_config_file() {
+        let (old_plugins, new_plugins) = (old.join("cli-plugins").display().to_string(), new.join("cli-plugins").display().to_string());
+        if let Some(next) = with_moved_plugin_dir(read_config(&file)?, &old_plugins, &new_plugins) {
+            persist::write_json(&file, &next).map_err(|e| EngineError::Io(format!("Couldn't update {}: {e}", file.display())))?;
+        }
+    }
+    #[cfg(windows)]
+    {
+        let (old, new) = (old.display().to_string(), new.display().to_string());
+        let current = user_path::read().map_err(|e| EngineError::Io(format!("Couldn't read your PATH: {e}")))?;
+        if let Some(next) = with_moved_path_entry(&current, &old, &new, ';') {
+            user_path::write(&next).map_err(|e| EngineError::Io(format!("Couldn't update your PATH: {e}")))?;
+        }
+        if let Some(process) = std::env::var_os("PATH").map(|p| p.to_string_lossy().into_owned())
+            && let Some(next) = with_moved_path_entry(&process, &old, &new, ';')
+        {
+            // SAFETY: Quayside's own threads read PATH only when starting processes.
+            unsafe { std::env::set_var("PATH", next) };
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn docker_tools_status(state: State<'_, AppState>) -> Status {
     status(&state.data_dir())
@@ -595,5 +636,14 @@ mod tests {
         assert_eq!(with_path_entry(&format!(r"C:\bin;{dir};D:\x"), dir, false, ';').unwrap(), r"C:\bin;D:\x");
         assert_eq!(with_path_entry("", dir, true, ';').unwrap(), dir);
         assert_eq!(with_path_entry("/usr/bin:/q/docker", "/q/docker", true, ':'), None);
+    }
+
+    #[test]
+    fn a_moved_tools_folder_takes_its_links_along() {
+        let config = json!({"auths": {}, "cliPluginsExtraDirs": ["/other", "/old/cli-plugins"]});
+        assert_eq!(with_moved_plugin_dir(Some(config), "/old/cli-plugins", "/new/cli-plugins").unwrap(), json!({"auths": {}, "cliPluginsExtraDirs": ["/other", "/new/cli-plugins"]}));
+        assert_eq!(with_moved_plugin_dir(Some(json!({"cliPluginsExtraDirs": ["/other"]})), "/old/cli-plugins", "/new/cli-plugins"), None, "plugins never linked stay unlinked");
+        assert_eq!(with_moved_path_entry(r"C:\bin;C:\old\docker", r"C:\old\docker", r"D:\new\docker", ';').unwrap(), r"C:\bin;D:\new\docker");
+        assert_eq!(with_moved_path_entry(r"C:\bin", r"C:\old\docker", r"D:\new\docker", ';'), None);
     }
 }

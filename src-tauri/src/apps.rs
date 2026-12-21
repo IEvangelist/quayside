@@ -84,6 +84,23 @@ fn project_containers<'a>(all: &'a [Container], name: &str) -> Vec<&'a Container
     all.iter().filter(|c| c.compose_project.as_deref() == Some(name)).collect()
 }
 
+/// This app's container called `name`, if it has one. A container of that name that belongs to
+/// something else (another app, or one made by hand) is never replaced; it's a conflict, as it is
+/// for `docker compose`.
+fn claimed<'a>(existing: &[&'a Container], all: &'a [Container], name: &str) -> EngineResult<Option<&'a Container>> {
+    if let Some(c) = existing.iter().find(|c| c.name == name) {
+        return Ok(Some(c));
+    }
+    match all.iter().find(|c| c.name == name) {
+        Some(other) => Err(EngineError::InvalidInput(format!(
+            "The container name {name} is already in use by container {} ({}). Remove or rename that container, or change this service's container_name.",
+            other.id.chars().take(12).collect::<String>(),
+            other.compose_project.as_deref().map(|p| format!("app {p}")).unwrap_or_else(|| "not part of an app".into())
+        ))),
+        None => Ok(None),
+    }
+}
+
 /// `512M`, `1g`, `1.5GB`, `1048576` → bytes.
 pub fn parse_bytes(raw: &str) -> Option<u64> {
     let s = raw.trim().to_ascii_lowercase();
@@ -481,7 +498,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
         for (n, name) in (1..=replicas).zip(&keep) {
             check(token)?;
             let label = if replicas > 1 { format!("{}-{n}", service.name) } else { service.name.clone() };
-            let current = existing.iter().find(|c| &c.name == name).copied().or_else(|| all.iter().find(|c| &c.name == name));
+            let current = claimed(&existing, &all, name)?;
             if let Some(c) = current {
                 let info = backend.inspect(ObjectType::Container, &c.id).await.ok();
                 let same = info.as_ref().and_then(|i| self::label(i, LABEL_CONFIG_HASH)).as_deref() == Some(hash.as_str());
@@ -825,5 +842,32 @@ mod tests {
             })
             .collect();
         assert_eq!(files, [("run/secrets/db".to_string(), 0o444, "s3cret".to_string()), ("etc/site.conf".to_string(), 0o444, "port=80".to_string())]);
+    }
+
+    #[test]
+    fn a_name_held_outside_the_app_is_a_conflict_not_a_recreate() {
+        let container = |id: &str, name: &str, project: Option<&str>| Container {
+            id: id.into(),
+            name: name.into(),
+            image: "postgres".into(),
+            command: None,
+            state: ContainerState::Running,
+            health: None,
+            status: String::new(),
+            created_at: None,
+            ports: Vec::new(),
+            compose_project: project.map(str::to_string),
+            compose_service: None,
+            compose_dir: None,
+            compose_file: None,
+            networks: Vec::new(),
+        };
+        let all = [container("aaa", "db", Some("blog")), container("bbb", "shop-db-1", None), container("ccc", "shop-api-1", Some("shop"))];
+        let existing = project_containers(&all, "shop");
+        assert_eq!(claimed(&existing, &all, "shop-api-1").unwrap().map(|c| c.id.as_str()), Some("ccc"));
+        assert!(claimed(&existing, &all, "shop-web-1").unwrap().is_none());
+        let err = claimed(&existing, &all, "db").unwrap_err().to_string();
+        assert!(err.contains("already in use by container aaa") && err.contains("app blog"), "{err}");
+        assert!(claimed(&existing, &all, "shop-db-1").unwrap_err().to_string().contains("not part of an app"));
     }
 }

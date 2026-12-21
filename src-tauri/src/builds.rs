@@ -276,16 +276,37 @@ async fn built_image(backend: &Backend, spec: &BuildSpec) -> Option<String> {
     images.into_iter().find(|i| names(i.repository.as_deref(), i.tag.as_deref(), tag)).map(|i| i.id)
 }
 
+/// Every record, newest first, each known by its file's name: an id inside the file is never
+/// trusted to name what gets deleted.
 fn read_all(data_dir: &Path) -> Vec<BuildRecord> {
     let Ok(entries) = fs::read_dir(dir(data_dir)) else { return Vec::new() };
     let mut records: Vec<BuildRecord> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
-        .filter_map(|p| persist::load_json(&p))
+        .filter_map(|p| {
+            let id = checked(p.file_stem()?.to_str()?).ok()?.to_string();
+            let record: BuildRecord = persist::load_json(&p)?;
+            Some(BuildRecord { id, ..record })
+        })
         .collect();
     records.sort_by_key(|r| std::cmp::Reverse(r.started_ms));
     records
+}
+
+/// Logs with no record beside them, left by a build whose record went. One written in the last
+/// minute may belong to a build that's just starting, so it stays.
+fn orphan_logs(data_dir: &Path) -> Vec<String> {
+    let folder = dir(data_dir);
+    let Ok(entries) = fs::read_dir(&folder) else { return Vec::new() };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "log"))
+        .filter(|p| p.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age >= Duration::from_secs(60))))
+        .filter_map(|p| checked(p.file_stem()?.to_str()?).ok().map(str::to_string))
+        .filter(|id| !folder.join(format!("{id}.json")).exists())
+        .collect()
 }
 
 /// Newest first. A record still marked running whose job is gone was cut short by Quayside exiting.
@@ -565,13 +586,20 @@ pub fn clear(data_dir: &Path, engine: Option<EngineKind>, is_live: impl Fn(&str)
             removed += 1;
         }
     }
+    for id in orphan_logs(data_dir).iter().filter(|id| !is_live(id)) {
+        remove_files(data_dir, id);
+    }
     removed
 }
 
-/// Keeps the newest `MAX_BUILDS` records.
+/// Keeps the newest `MAX_BUILDS` records, and drops logs whose record is gone.
 fn prune(data_dir: &Path) {
     for old in read_all(data_dir).into_iter().skip(MAX_BUILDS) {
         remove_files(data_dir, &old.id);
+    }
+    let live: Vec<String> = LIVE.lock_safe().keys().cloned().collect();
+    for id in orphan_logs(data_dir).iter().filter(|id| !live.contains(id)) {
+        remove_files(data_dir, id);
     }
 }
 
@@ -719,6 +747,27 @@ mod tests {
         assert_eq!(status("gone"), BuildStatus::Interrupted);
         assert_eq!(clear(&data, None, |id| id == "live"), 1);
         assert_eq!(list(&data, None, |id| id == "live").len(), 1);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn clearing_trusts_file_names_and_sweeps_stray_logs() {
+        let data = temp("names");
+        let folder = dir(&data);
+        let _ = fs::create_dir_all(&folder);
+        let decoy = data.join("settings.json");
+        fs::write(&decoy, "{}").unwrap();
+        BuildLog::start(&data, "real", EngineKind::Docker, &BuildSpec::default()).unwrap();
+        let text = fs::read_to_string(folder.join("real.json")).unwrap().replace("\"real\"", "\"../settings\"");
+        fs::write(folder.join("real.json"), text).unwrap();
+        assert_eq!(list(&data, None, |_| false).iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["real"]);
+        let stray = folder.join("stray.log");
+        fs::write(&stray, "old").unwrap();
+        fs::File::options().write(true).open(&stray).unwrap().set_modified(std::time::SystemTime::now() - Duration::from_secs(3600)).unwrap();
+        fs::write(folder.join("fresh.log"), "starting").unwrap();
+        assert_eq!(clear(&data, None, |_| false), 1);
+        assert!(decoy.exists() && !folder.join("real.json").exists() && !folder.join("real.log").exists());
+        assert!(!stray.exists() && folder.join("fresh.log").exists(), "an old stray log goes; one just written may be a build starting");
         let _ = fs::remove_dir_all(&data);
     }
 

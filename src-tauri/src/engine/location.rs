@@ -10,7 +10,13 @@
 
 use std::{
     collections::BTreeMap,
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -68,38 +74,143 @@ async fn size_of(path: &Path) -> u64 {
     tokio::task::spawn_blocking(move || dir_size(&path)).await.unwrap_or(0)
 }
 
-fn copy_dir(from: &Path, to: &Path, copied: &mut u64, log: &mut dyn FnMut(u64)) -> std::io::Result<()> {
+/// What copying `bytes` takes on the destination drive: the bytes, plus 5% and 512 MB to spare so
+/// the copy doesn't fill the drive to the last byte.
+fn room_needed(bytes: u64) -> u64 {
+    bytes.saturating_add(bytes / 20).saturating_add(512 << 20)
+}
+
+/// Refuses a copy of `bytes` into `to` that its drive can't hold. A drive whose free space can't
+/// be read is let through.
+pub fn ensure_room(to: &Path, bytes: u64) -> EngineResult<()> {
+    let Some(drive) = to.ancestors().find(|p| p.exists()).and_then(crate::storage::drive_space) else { return Ok(()) };
+    let needed = room_needed(bytes);
+    if drive.free_bytes < needed {
+        return Err(EngineError::InvalidInput(format!(
+            "{} has {:.1} GB free, and this needs about {:.1} GB. Free up space or choose another drive.",
+            drive.root,
+            drive.free_bytes as f64 / f64::from(1u32 << 30),
+            needed as f64 / f64::from(1u32 << 30)
+        )));
+    }
+    Ok(())
+}
+
+/// Missing, or an empty folder: something a failed copy into it can remove whole.
+pub fn vacant(path: &Path) -> bool {
+    std::fs::read_dir(path).map_or(!path.exists(), |mut d| d.next().is_none())
+}
+
+fn cancelled() -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled")
+}
+
+/// Copies one file a chunk at a time, stopping when `stop` is set.
+fn copy_file(from: &Path, to: &Path, stop: &AtomicBool, copied: &mut u64, log: &mut dyn FnMut(u64)) -> std::io::Result<()> {
+    use std::io::{Read, Write};
+    let mut source = std::fs::File::open(from)?;
+    let mut target = std::fs::File::create(to)?;
+    let mut buf = vec![0u8; 8 << 20];
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
+        let n = source.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        target.write_all(&buf[..n])?;
+        *copied += n as u64;
+        log(*copied);
+    }
+    target.flush()?;
+    if let Ok(meta) = source.metadata() {
+        let _ = target.set_permissions(meta.permissions());
+    }
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path, stop: &AtomicBool, copied: &mut u64, log: &mut dyn FnMut(u64)) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
+        if stop.load(Ordering::Relaxed) {
+            return Err(cancelled());
+        }
         let entry = entry?;
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            copy_dir(&entry.path(), &target, copied, log)?;
+            copy_dir(&entry.path(), &target, stop, copied, log)?;
         } else {
-            *copied += std::fs::copy(entry.path(), &target)?;
-            log(*copied);
+            copy_file(&entry.path(), &target, stop, copied, log)?;
         }
     }
     Ok(())
 }
 
-/// Copies a folder and everything in it, reporting progress every 256 MB.
+/// Sets its flag when dropped, so a copy thread stops when whatever awaited it is cancelled.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Copies a folder and everything in it, reporting progress every 256 MB. It checks the drive has
+/// room first. When the copy fails or is cancelled (this future dropped), it stops and removes
+/// what it wrote, as long as `to` was missing or empty before.
 pub async fn copy_folder(from: PathBuf, to: PathBuf, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let fresh = vacant(&to);
+    ensure_room(&to, size_of(&from).await)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let _stop = StopOnDrop(stop.clone());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<u64>();
     let work = tokio::task::spawn_blocking(move || {
         let (mut copied, mut last) = (0, 0);
-        copy_dir(&from, &to, &mut copied, &mut |n| {
+        let result = copy_dir(&from, &to, &stop, &mut copied, &mut |n| {
             if n - last >= 256 << 20 {
                 last = n;
                 let _ = tx.send(n);
             }
-        })
+        });
+        if result.is_err() && fresh {
+            let _ = std::fs::remove_dir_all(&to);
+        }
+        result
     });
     tokio::pin!(work);
     loop {
         tokio::select! {
             Some(n) = rx.recv() => log(format!("Copied {} MB", n >> 20)),
-            done = &mut work => return done.map_err(|e| EngineError::Io(e.to_string()))?.map_err(|e| EngineError::Io(e.to_string())),
+            done = &mut work => return match done.map_err(|e| EngineError::Io(e.to_string()))? {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Err(EngineError::Cancelled),
+                Err(e) => Err(EngineError::Io(e.to_string())),
+            },
+        }
+    }
+}
+
+/// Starts an engine again when a move ends early, failed or cancelled, so it isn't left stopped.
+struct Restart(Option<Pin<Box<dyn Future<Output = ()> + Send>>>);
+
+impl Restart {
+    fn new(start: impl Future<Output = ()> + Send + 'static) -> Self {
+        Self(Some(Box::pin(start)))
+    }
+
+    /// The move got far enough to start the engine itself.
+    fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Restart {
+    fn drop(&mut self) {
+        if let Some(start) = self.0.take()
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            runtime.spawn(start);
         }
     }
 }
@@ -240,16 +351,23 @@ impl Backend {
 
     /// Moves this engine's data into `to`. The engine stops while it moves and starts again after.
     pub async fn move_data(&self, to: &Path, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
-        if let Support::Unsupported { reason } = self.data_location().await.support {
+        let at = self.data_location().await;
+        if let Support::Unsupported { reason } = at.support {
             return Err(EngineError::Unsupported(reason));
         }
+        ensure_room(to, at.size_bytes.unwrap_or(0))?;
         match self.kind {
             EngineKind::Wslc => self.move_wslc(to, log).await,
             EngineKind::Docker => {
                 let distro = self.distro().await.unwrap_or_default();
                 let wsl = wsl_exe().await?;
                 wsl::release(&wsl, &distro).await;
+                let restart = {
+                    let (wsl, distro) = (wsl.clone(), distro.clone());
+                    Restart::new(async move { drop(cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await) })
+                };
                 move_distro(&distro, &to.join(&distro), log).await?;
+                restart.disarm();
                 log("Starting Docker Engine…".into());
                 cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await.map(drop)
             }
@@ -257,7 +375,12 @@ impl Backend {
                 let machine = self.distro().await.unwrap_or_default();
                 log(format!("Stopping the {machine} machine…"));
                 let _ = self.run(vec!["machine".into(), "stop".into(), machine.clone()], ACTION_TIMEOUT).await;
+                let restart = {
+                    let (backend, machine) = (self.clone(), machine.clone());
+                    Restart::new(async move { drop(backend.run(vec!["machine".into(), "start".into(), machine], ACTION_TIMEOUT).await) })
+                };
                 move_distro(&machine, &to.join(&machine), log).await?;
+                restart.disarm();
                 log(format!("Starting the {machine} machine…"));
                 self.run(vec!["machine".into(), "start".into(), machine], ACTION_TIMEOUT).await.map(drop)
             }
@@ -272,15 +395,26 @@ impl Backend {
         if old == new {
             return Ok(());
         }
+        let fresh = vacant(&new);
         log("Stopping WSL Containers…".into());
         let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
+        // Until it's running from the new folder, failing or cancelling starts it from the old one.
+        let restart = {
+            let backend = self.clone();
+            Restart::new(async move { drop(backend.containers().await) })
+        };
         if old.exists() {
             copy_folder(old.clone(), new.clone(), log).await?;
         }
-        if let Some(parent) = settings.parent() {
-            std::fs::create_dir_all(parent)?;
+        let pointed = settings.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
+            crate::persist::write_atomic(&settings, resources::write_wslc_storage_path(&existing, (to != local_app_data()).then(|| to.display().to_string()).as_deref()).as_bytes())
+        });
+        if let Err(e) = pointed {
+            if fresh {
+                let _ = std::fs::remove_dir_all(&new);
+            }
+            return Err(e.into());
         }
-        crate::persist::write_atomic(&settings, resources::write_wslc_storage_path(&existing, (to != local_app_data()).then(|| to.display().to_string()).as_deref()).as_bytes())?;
         // A session something started while the disks copied still uses the old folder.
         let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
         log("Starting WSL Containers from the new folder…".into());
@@ -292,6 +426,7 @@ impl Backend {
         };
         match started {
             Ok(()) => {
+                restart.disarm();
                 if old.exists() && std::fs::remove_dir_all(&old).is_err() {
                     log(format!("Some files in {} are in use and stay there; remove them later.", old.display()));
                 }
@@ -301,7 +436,9 @@ impl Backend {
                 // The old disks were never touched, so putting the setting back restores everything.
                 let _ = crate::persist::write_atomic(&settings, existing.as_bytes());
                 let _ = self.run(strings(&["system", "session", "terminate"]), ACTION_TIMEOUT).await;
-                let _ = std::fs::remove_dir_all(&new);
+                if fresh {
+                    let _ = std::fs::remove_dir_all(&new);
+                }
                 Err(EngineError::Command { message: "WSL Containers didn't start from the new folder, so Quayside left its data where it was.".into(), detail: Some(detail) })
             }
         }
@@ -358,9 +495,23 @@ mod tests {
         std::fs::write(dir.join("from/a/b/c.txt"), "hello").unwrap();
         std::fs::write(dir.join("from/top.txt"), "top").unwrap();
         let mut copied = 0;
-        copy_dir(&dir.join("from"), &dir.join("to"), &mut copied, &mut |_| {}).unwrap();
+        copy_dir(&dir.join("from"), &dir.join("to"), &AtomicBool::new(false), &mut copied, &mut |_| {}).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("to/a/b/c.txt")).unwrap(), "hello");
         assert_eq!((copied, dir_size(&dir.join("to"))), (8, 8));
+        let err = copy_dir(&dir.join("from"), &dir.join("stopped"), &AtomicBool::new(true), &mut 0, &mut |_| {}).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::Interrupted, "a cancelled copy stops before the next file");
+        assert!(!vacant(&dir.join("to")) && vacant(&dir.join("stopped")) && vacant(&dir.join("missing")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_nothing_behind() {
+        let dir = std::env::temp_dir().join(format!("quayside-location-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let result = runtime.block_on(copy_folder(dir.join("missing"), dir.join("to"), &mut |_| {}));
+        assert!(result.is_err());
+        assert!(!dir.join("to").exists(), "the folder the copy made is removed");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
