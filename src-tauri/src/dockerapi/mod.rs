@@ -74,12 +74,21 @@ pub trait Cli: Send + Sync {
     fn program(&self) -> Option<&Path> {
         None
     }
+
+    /// The WSL distro the engine runs in, for paths inside it (`\\wsl.localhost\<distro>\…`).
+    fn wsl_distro(&self) -> Option<&str> {
+        None
+    }
 }
 
 #[async_trait::async_trait]
 impl Cli for Backend {
     async fn run(&self, args: Vec<String>) -> EngineResult<String> {
         Backend::run(self, args, ACTION_TIMEOUT).await
+    }
+
+    fn wsl_distro(&self) -> Option<&str> {
+        crate::engine::wsl::distro_of(&self.prefix)
     }
 }
 

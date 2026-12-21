@@ -769,13 +769,33 @@ pub(crate) fn resolve(dir: &Path, raw: &str) -> PathBuf {
 }
 
 fn resolve_path(dir: &Path, raw: &str) -> String {
+    // `/var/run/docker.sock` names a path on the engine's Linux host; on Windows, cleaning it
+    // would turn it into `\var\run\docker.sock`, which the engine rejects.
+    if raw.starts_with('/') {
+        return clean_posix(raw);
+    }
     let path = if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
         std::env::home_dir().map(|h| h.join(rest)).unwrap_or_else(|| PathBuf::from(raw))
     } else {
         let p = PathBuf::from(raw);
-        if p.is_absolute() || raw.starts_with('/') { p } else { dir.join(p) }
+        if p.is_absolute() { p } else { dir.join(p) }
     };
     clean(&path)
+}
+
+/// `clean` for an absolute Linux path, keeping its forward slashes on every OS.
+fn clean_posix(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 /// Folds `.` and `..` without touching the disk, so missing folders still read well.
@@ -1810,6 +1830,13 @@ mod tests {
     fn parse_str(text: &str, vars: &[(&str, &str)]) -> EngineResult<Project> {
         let vars = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         parse(text, Path::new(&crate::engine::native(r"C:\src\shop\compose.yaml")), Path::new(&crate::engine::native(r"C:\src\shop")), &vars)
+    }
+
+    #[test]
+    fn linux_bind_sources_keep_their_slashes() {
+        let dir = Path::new(&crate::engine::native(r"C:\src\shop")).to_path_buf();
+        assert_eq!(resolve_path(&dir, "/var/run/docker.sock"), "/var/run/docker.sock");
+        assert_eq!(resolve_path(&dir, "/etc/./x/../localtime"), "/etc/localtime");
     }
 
     #[test]

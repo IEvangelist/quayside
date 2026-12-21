@@ -37,6 +37,8 @@ use self::{
 
 pub const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
 pub const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
+/// A pull Quayside waits on (rather than streams as a job); large images take a while.
+pub const PULL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// A detected, runnable engine. Engine-specific knowledge lives in the `wslc`, `docker` and
 /// `podman` modules; this type only routes to them.
@@ -241,6 +243,23 @@ pub(crate) fn wsl_path(path: &str) -> String {
     }
 }
 
+/// `wsl_path` for an engine in `distro`, which also understands that distro's own files as
+/// Windows shows them (`\\wsl.localhost\<distro>\home\me` → `/home/me`). Other network paths
+/// can't be reached from inside the distro, so they're refused rather than passed on broken.
+pub(crate) fn wsl_path_in(path: &str, distro: &str) -> EngineResult<String> {
+    let path = path.strip_prefix(r"\\?\UNC\").map(|rest| format!(r"\\{rest}")).or_else(|| path.strip_prefix(r"\\?\").map(str::to_string)).unwrap_or_else(|| path.to_string());
+    let Some(unc) = path.strip_prefix(r"\\").or_else(|| path.strip_prefix("//")) else { return Ok(wsl_path(&path)) };
+    let mut parts = unc.splitn(3, ['\\', '/']);
+    let (host, name, rest) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    if !(host.eq_ignore_ascii_case("wsl.localhost") || host.eq_ignore_ascii_case("wsl$")) {
+        return Err(EngineError::InvalidInput(format!("Docker Engine in WSL can't reach network paths like “{path}”. Choose a folder on this PC's drives or in {distro}.")));
+    }
+    if !name.eq_ignore_ascii_case(distro) {
+        return Err(EngineError::InvalidInput(format!("“{path}” is in the {name} WSL distro, but Docker Engine runs in {distro}. Choose a folder on this PC's drives or in {distro}.")));
+    }
+    Ok(format!("/{}", rest.replace('\\', "/").trim_end_matches('/')))
+}
+
 /// The reverse of `wsl_path`: `/mnt/c/data/app` → `C:\data\app`. Paths inside the distro stay as
 /// they are.
 pub(crate) fn windows_path(path: &str) -> String {
@@ -381,6 +400,14 @@ impl Backend {
     /// can also just pick a Docker context or host.
     pub fn in_wsl(&self) -> bool {
         wsl::distro_of(&self.prefix).is_some()
+    }
+
+    /// A path on this PC as the engine reaches it: translated when the engine runs in a WSL distro.
+    pub(crate) fn engine_path(&self, path: String) -> EngineResult<String> {
+        match wsl::distro_of(&self.prefix) {
+            Some(distro) => wsl_path_in(&path, distro),
+            None => Ok(path),
+        }
     }
 
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
@@ -549,8 +576,7 @@ impl Backend {
                 args.extend(["--volume".into(), target.to_string()]);
                 continue;
             }
-            let source = operand(&volume.source, "volume or folder")?;
-            let source = if !self.in_wsl() { source } else { wsl_path(&source) };
+            let source = self.engine_path(operand(&volume.source, "volume or folder")?)?;
             let mode = if volume.read_only { ":ro" } else { "" };
             args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
         }
@@ -638,6 +664,15 @@ impl Backend {
 
     pub async fn run_container(&self, spec: &RunSpec) -> EngineResult<String> {
         let args = self.args_run(spec)?;
+        // `run` pulls a missing image within its own timeout, too short for large images, so a
+        // missing one is pulled first with as long as a pull takes.
+        let image = operand(&spec.image, "image")?;
+        if self.inspect(ObjectType::Image, &image).await.is_err() {
+            let mut pull = vec!["pull".to_string()];
+            pull.extend(self.plain_http_flag(&image));
+            pull.push(image);
+            self.run(pull, PULL_TIMEOUT).await?;
+        }
         let id = self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
         hosts::write_soon(self, &id);
         Ok(id)
@@ -976,6 +1011,22 @@ mod tests {
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
         assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn wsl_network_paths_reach_their_own_distro_only() {
+        assert_eq!(wsl_path_in(r"\\wsl.localhost\Ubuntu\home\me\app", "Ubuntu").unwrap(), "/home/me/app");
+        assert_eq!(wsl_path_in(r"\\wsl$\ubuntu\srv\", "Ubuntu").unwrap(), "/srv");
+        assert_eq!(wsl_path_in(r"\\wsl.localhost\Ubuntu", "Ubuntu").unwrap(), "/");
+        assert_eq!(wsl_path_in(r"\\?\C:\data", "Ubuntu").unwrap(), "/mnt/c/data");
+        assert_eq!(wsl_path_in(r"C:\data", "Ubuntu").unwrap(), "/mnt/c/data");
+        assert_eq!(wsl_path_in("/var/run/docker.sock", "Ubuntu").unwrap(), "/var/run/docker.sock");
+        assert!(wsl_path_in(r"\\wsl.localhost\Debian\home", "Ubuntu").is_err());
+        assert!(wsl_path_in(r"\\server\share\x", "Ubuntu").is_err());
+        assert!(wsl_path_in(r"\\?\UNC\server\share\x", "Ubuntu").is_err());
+        let backend = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        let spec = RunSpec { image: "redis:8".into(), volumes: vec![VolumeSpec { source: r"\\wsl.localhost\Ubuntu\srv".into(), target: "/srv".into(), read_only: false }], ..Default::default() };
+        assert!(backend.args_run(&spec).unwrap().contains(&"/srv:/srv".to_string()));
     }
 
     #[test]

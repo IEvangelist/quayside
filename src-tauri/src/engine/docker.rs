@@ -300,10 +300,34 @@ pub fn start_args(distro: &str) -> Vec<String> {
 }
 
 async fn list_distros(wsl: &Path) -> Vec<(String, bool)> {
-    match cli::capture(wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await {
-        Ok(out) => parse_wsl_list(&out.stdout),
-        Err(_) => Vec::new(),
-    }
+    // Names only: `--verbose` has a STATE column that Windows translates, so "Running" can't be
+    // matched on a non-English PC.
+    let (quiet, running) = (strings(&["--list", "--quiet"]), strings(&["--list", "--running", "--quiet"]));
+    let timeout = Duration::from_secs(15);
+    let (all, running) = tokio::join!(cli::capture(wsl, &quiet, timeout), cli::capture(wsl, &running, timeout));
+    let Some(all) = all.ok().filter(|a| a.success) else { return Vec::new() };
+    // With nothing running, wsl.exe prints a sentence (and fails) instead of names.
+    let running = running.ok().filter(|r| r.success).map(|r| parse_wsl_names(&r.stdout)).unwrap_or_default();
+    parse_wsl_names(&all.stdout)
+        .into_iter()
+        .map(|name| {
+            let up = running.iter().any(|r| r.eq_ignore_ascii_case(&name));
+            (name, up)
+        })
+        .collect()
+}
+
+/// Parses `wsl --list --quiet`: one distro name per line, written as UTF-16 (seen here with
+/// interleaved NULs). Distro names have no spaces, so a message in their place reads as no names.
+pub fn parse_wsl_names(text: &str) -> Vec<String> {
+    text.replace('\0', "")
+        .lines()
+        .map(|line| line.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}' || c == '\u{fffd}'))
+        .filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))
+        // Docker Desktop's own utility distros aren't a standalone Docker Engine.
+        .filter(|name| !name.starts_with("docker-desktop"))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Parses `wsl --list --verbose`, which Windows writes as UTF-16 (seen here with interleaved NULs).
@@ -412,6 +436,14 @@ mod tests {
         let raw = "  NAME                   STATE           VERSION\r\n* Ubuntu                 Running         2\r\n  Debian                 Stopped         2\r\n  docker-desktop         Running         2\r\n";
         let utf16_like: String = raw.chars().flat_map(|c| [c, '\0']).collect();
         assert_eq!(parse_wsl_list(&utf16_like), vec![("Ubuntu".to_string(), true), ("Debian".to_string(), false)]);
+    }
+
+    #[test]
+    fn reads_quiet_distro_names() {
+        let utf16_like: String = "\u{feff}Ubuntu-24.04\r\nDebian\r\ndocker-desktop\r\n\r\n".chars().flat_map(|c| [c, '\0']).collect();
+        assert_eq!(parse_wsl_names(&utf16_like), ["Ubuntu-24.04", "Debian"]);
+        assert_eq!(parse_wsl_names("Ubuntu\n"), ["Ubuntu"], "WSL_UTF8 output");
+        assert!(parse_wsl_names("There are no running distributions.\r\n").is_empty());
     }
 
     #[test]

@@ -9,7 +9,7 @@ use super::{
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
     parse::{is_loopback_registry, registry_host},
-    strings, wsl_path,
+    strings,
 };
 
 /// Long-running image file operations, run as cancellable jobs that stream their output.
@@ -89,8 +89,7 @@ pub fn parse_history(out: &str) -> Vec<HistoryEntry> {
 
 impl Backend {
     fn host_path(&self, path: &str) -> EngineResult<String> {
-        let path = operand(path, "file")?;
-        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
+        self.engine_path(operand(path, "file")?)
     }
 
     pub fn args_push(&self, reference: &str) -> EngineResult<Vec<String>> {

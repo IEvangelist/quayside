@@ -10,7 +10,6 @@ use super::{
     error::{EngineError, EngineResult},
     files::{FileEntry, LIST_SCRIPT, container_path, parse_listing},
     parse::image_key,
-    wsl_path,
 };
 
 const HELPER_CANDIDATES: [&str; 4] = ["busybox:1.37", "busybox:latest", "alpine:3.20", "alpine:latest"];
@@ -115,9 +114,21 @@ fn split_host_file(path: &str) -> EngineResult<(String, String)> {
     Ok((if dir.ends_with(':') { format!("{dir}\\") } else { dir }, file))
 }
 
+/// A volume's name, refusing anything the engine would read as a folder on the host instead
+/// (`C:\Users\me`, `/etc`, `./data`), which would let a helper delete or copy host files.
+fn volume_name(name: &str) -> EngineResult<String> {
+    let name = operand(name, "volume")?;
+    let mut chars = name.chars();
+    let ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric()) && chars.all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    if !ok {
+        return Err(EngineError::InvalidInput(format!("“{name}” isn't a volume name. Volume names use letters, numbers, _ . and -.")));
+    }
+    Ok(name)
+}
+
 impl Backend {
-    fn host_dir(&self, dir: &str) -> String {
-        if !self.in_wsl() { dir.to_string() } else { wsl_path(dir) }
+    fn host_dir(&self, dir: &str) -> EngineResult<String> {
+        self.engine_path(dir.to_string())
     }
 
     /// A small image to run helpers from, pulling one only when none is present.
@@ -151,7 +162,7 @@ impl Backend {
     }
 
     pub async fn volume_files(&self, volume: &str, path: &str) -> EngineResult<Vec<FileEntry>> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let inner = container_path(path)?;
         let image = self.helper_image().await?;
         let target = format!("/volume{}", if inner == "/" { String::new() } else { inner.clone() });
@@ -167,7 +178,7 @@ impl Backend {
 
     /// Reads at most `limit` bytes from a file in a volume, through a read-only helper.
     pub async fn volume_read_file(&self, volume: &str, path: &str, limit: u64) -> EngineResult<Vec<u8>> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let inner = container_path(path)?;
         let image = self.helper_image().await?;
         let target = format!("/volume{inner}");
@@ -193,13 +204,13 @@ impl Backend {
     }
 
     pub async fn volume_copy_from(&self, volume: &str, path: &str, destination: &str, is_dir: bool) -> EngineResult<()> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let inner = container_path(path)?;
         self.with_helper(&volume, true, |helper| async move { self.copy_from(&helper, &format!("/volume{inner}"), destination, is_dir).await }).await
     }
 
     pub async fn volume_copy_to(&self, volume: &str, source: &str, directory: &str) -> EngineResult<()> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let inner = container_path(directory)?;
         self.with_helper(
             &volume,
@@ -210,7 +221,7 @@ impl Backend {
     }
 
     pub async fn volume_delete_file(&self, volume: &str, path: &str) -> EngineResult<()> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let inner = container_path(path)?;
         if inner == "/" {
             return Err(EngineError::InvalidInput("Quayside won't delete everything in a volume this way. Remove the volume instead.".into()));
@@ -222,14 +233,14 @@ impl Backend {
 
     /// The bytes a volume holds, counted with `du` through a read-only helper.
     pub async fn volume_size(&self, volume: &str) -> EngineResult<u64> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         let image = self.helper_image().await?;
         let out = self.run(self.helper_run(&[format!("{volume}:/volume:ro")], &image, &["du", "-sk", "/volume"]), ACTION_TIMEOUT).await?;
         parse_du(&out).ok_or_else(|| EngineError::Command { message: "Quayside couldn't read the volume's size.".into(), detail: Some(out) })
     }
 
     pub async fn volume_users(&self, volume: &str) -> EngineResult<Vec<VolumeUser>> {
-        let volume = operand(volume, "volume")?;
+        let volume = volume_name(volume)?;
         Ok(self.inspect_all_containers().await?.map(|out| users_of(&out, &volume)).unwrap_or_default())
     }
 
@@ -255,31 +266,40 @@ impl Backend {
 
     /// Full argument list for an export, import or clone job. Clone expects the target to exist.
     pub async fn args_volume_op(&self, op: &VolumeOp) -> EngineResult<Vec<String>> {
+        match op {
+            VolumeOp::Export { volume, .. } | VolumeOp::Import { volume, .. } => {
+                volume_name(volume)?;
+            }
+            VolumeOp::Clone { volume, target } => {
+                volume_name(volume)?;
+                volume_name(target)?;
+            }
+        }
         let image = self.helper_image().await?;
         let args = match op {
             VolumeOp::Export { volume, path } => {
-                let volume = operand(volume, "volume")?;
+                let volume = volume_name(volume)?;
                 let (dir, file) = split_host_file(path)?;
                 let archive = format!("/backup/{file}");
                 self.helper_run(
-                    &[format!("{volume}:/volume:ro"), format!("{}:/backup", self.host_dir(&dir))],
+                    &[format!("{volume}:/volume:ro"), format!("{}:/backup", self.host_dir(&dir)?)],
                     &image,
                     &["tar", "-cvf", &archive, "-C", "/volume", "."],
                 )
             }
             VolumeOp::Import { volume, path } => {
-                let volume = operand(volume, "volume")?;
+                let volume = volume_name(volume)?;
                 let (dir, file) = split_host_file(path)?;
                 let archive = format!("/backup/{file}");
                 self.helper_run(
-                    &[format!("{volume}:/volume"), format!("{}:/backup:ro", self.host_dir(&dir))],
+                    &[format!("{volume}:/volume"), format!("{}:/backup:ro", self.host_dir(&dir)?)],
                     &image,
                     &["tar", "-xvf", &archive, "-C", "/volume"],
                 )
             }
             VolumeOp::Clone { volume, target } => {
-                let volume = operand(volume, "volume")?;
-                let target = operand(target, "new volume")?;
+                let volume = volume_name(volume)?;
+                let target = volume_name(target)?;
                 self.helper_run(&[format!("{volume}:/from:ro"), format!("{target}:/to")], &image, &["cp", "-av", "/from/.", "/to/"])
             }
         };
@@ -322,5 +342,21 @@ mod tests {
         assert_eq!(split_host_file(r"D:\data.tar").unwrap(), (r"D:\".to_string(), "data.tar".to_string()));
         assert!(split_host_file(r"C:\x\a$b.tar").is_err());
         assert!(split_host_file("data.tar").is_err());
+    }
+
+    #[test]
+    fn host_folders_are_not_volume_names() {
+        assert_eq!(volume_name("shop_data-1.v2").unwrap(), "shop_data-1.v2");
+        for bad in [r"C:\Users\me", "/etc", "./x", "../x", ".hidden", "_x", "a/b", "a:b"] {
+            assert!(volume_name(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn volume_tools_refuse_host_folders() {
+        let docker = Backend { kind: super::super::model::EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+        assert!(matches!(docker.volume_delete_file("/etc", "/passwd").await, Err(EngineError::InvalidInput(_))));
+        let clone = VolumeOp::Clone { volume: "data".into(), target: r"C:\Users\me".into() };
+        assert!(matches!(docker.args_volume_op(&clone).await, Err(EngineError::InvalidInput(_))));
     }
 }
