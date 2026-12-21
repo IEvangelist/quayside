@@ -1036,7 +1036,9 @@ async fn network_tools(b: Backend) {
     let _ = b.remove(ObjectType::Network, network, true).await;
     ensure_image(&b, ALPINE).await;
     b.create_network(network, false).await.unwrap();
-    b.run_container(&spec(name, ALPINE, "sleep 300")).await.unwrap();
+    // Rootless Podman's default (pasta) can't join a network later; its bridge network can.
+    let first = (b.kind == EngineKind::Podman).then(|| "podman".to_string());
+    b.run_container(&RunSpec { network: first, ..spec(name, ALPINE, "sleep 300") }).await.unwrap();
     b.network_connect(network, name, Some("friendly")).await.unwrap();
     let members = b.network_members(network).await.unwrap();
     let member = members.iter().find(|m| m.name == name).unwrap_or_else(|| panic!("{members:?}"));

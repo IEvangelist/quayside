@@ -97,6 +97,18 @@ jobs:
         if: inputs.cluster != 'none'
         shell: bash
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored kube::tests::live kube::browse::tests::live_browse --test-threads=1 2>&1 | tee live.log
+      # Containers a failed test left behind, with why they stopped.
+      - name: Containers left behind
+        if: failure() && inputs.cluster == 'none'
+        env:
+          ENGINE: ${{ inputs.engine }}
+        shell: bash
+        run: |
+          "$ENGINE" ps -a
+          for c in $("$ENGINE" ps -aq --filter name=quayside-live); do
+            "$ENGINE" inspect --format '{{.Name}} exit={{.State.ExitCode}} error={{.State.Error}}' "$c" || true
+            "$ENGINE" logs --tail 20 "$c" 2>&1 || true
+          done
       - name: Summary
         if: always()
         shell: bash

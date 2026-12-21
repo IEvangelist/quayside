@@ -89,8 +89,16 @@ impl Backend {
             let flag = if self.kind == EngineKind::Wslc { "--network-alias" } else { "--alias" };
             args.extend([flag.into(), operand(alias, "alias")?]);
         }
-        args.extend([network, operand(container, "container")?]);
-        self.run(args, ACTION_TIMEOUT).await.map(drop)
+        let container = operand(container, "container")?;
+        args.extend([network.clone(), container.clone()]);
+        self.run(args, ACTION_TIMEOUT).await.map(drop).map_err(|e| match &e {
+            // Rootless Podman starts containers on pasta or slirp4netns unless given a network.
+            EngineError::Command { message, .. } if message.contains("invalid network mode") => {
+                let mode = message.split('"').nth(1).unwrap_or("its own networking");
+                EngineError::InvalidInput(format!("{container} uses rootless Podman's {mode} networking, so it can only join {network} when it's created. Recreate it on {network}."))
+            }
+            _ => e,
+        })
     }
 
     pub async fn network_disconnect(&self, network: &str, container: &str) -> EngineResult<()> {

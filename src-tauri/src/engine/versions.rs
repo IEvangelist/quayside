@@ -240,13 +240,20 @@ pub async fn installed(detection: &Detection) -> (Option<String>, Option<String>
         EngineKind::Podman => "json",
     };
     match cli::capture(&backend.exe, &backend.argv(strings(&["version", "--format", format])), Duration::from_secs(20)).await {
-        Ok(out) => {
-            let json = out.stdout.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).unwrap_or_default();
-            let read = |p: &str| json.pointer(p).and_then(Value::as_str).and_then(parse_version);
-            (read("/Client/Version").or(state_version), read("/Server/Version"))
-        }
+        Ok(out) => read_installed(backend.kind, &out.stdout, state_version),
         Err(_) => (state_version, None),
     }
+}
+
+/// The CLI and server versions in `version --format json` output.
+fn read_installed(kind: EngineKind, stdout: &str, state_version: Option<String>) -> (Option<String>, Option<String>) {
+    let json = stdout.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).unwrap_or_default();
+    let read = |p: &str| json.pointer(p).and_then(Value::as_str).and_then(parse_version);
+    let client = read("/Client/Version").or(state_version);
+    // Podman without a machine (Linux) runs containers itself, so it reports no server.
+    let local = kind == EngineKind::Podman && json.get("Server").is_none() && json.get("Client").is_some();
+    let server = read("/Server/Version").or_else(|| if local { client.clone() } else { None });
+    (client, server)
 }
 
 /// What Quayside can do for this engine on this PC.
@@ -283,6 +290,16 @@ mod tests {
 
     fn release(v: &str) -> Release {
         Release { version: v.into(), url: String::new(), published_at: None, assets: Vec::new() }
+    }
+
+    #[test]
+    fn a_podman_without_a_machine_is_its_own_server() {
+        let machine = r#"{"Client":{"Version":"5.8.11"},"Server":{"Version":"5.8.10"}}"#;
+        assert_eq!(read_installed(EngineKind::Podman, machine, None), (Some("5.8.11".into()), Some("5.8.10".into())));
+        let local = r#"{"Client":{"APIVersion":"6.2.1","Version":"6.2.1","OsArch":"linux/amd64"}}"#;
+        assert_eq!(read_installed(EngineKind::Podman, local, None), (Some("6.2.1".into()), Some("6.2.1".into())));
+        let docker_down = r#"{"Client":{"Version":"29.1.0"},"Server":null}"#;
+        assert_eq!(read_installed(EngineKind::Docker, docker_down, None), (Some("29.1.0".into()), None), "a Docker daemon that didn't answer has no version");
     }
 
     #[test]
