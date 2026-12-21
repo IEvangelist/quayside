@@ -53,18 +53,31 @@ export interface Share {
   card: Card;
 }
 
-/** The first sentence of each of a release's changelog entries, at most three. */
+/**
+ * What a release's share card lists, at most four: its theme headings, or for a release without
+ * them, the first sentence of each entry.
+ */
 function releaseHighlights(version: string): string[] {
   const start = changelog.indexOf(`## [${version}]`);
   if (start < 0) return [];
   const rest = changelog.slice(start).split(/\r?\n/).slice(1);
   const end = rest.findIndex((l) => l.startsWith("## "));
-  return rest
-    .slice(0, end < 0 ? undefined : end)
+  const lines = rest.slice(0, end < 0 ? undefined : end);
+  const themes = lines
+    .filter((l) => l.startsWith("### "))
+    .map((l) => l.slice(4).trim())
+    .filter((t) => !/^(added|changed|fixed|other fixes|behind the release)$/i.test(t));
+  if (themes.length) return themes.slice(0, 4);
+  return lines
     .filter((l) => l.startsWith("- "))
     .slice(0, 4)
     .map((l) => {
-      const text = l.slice(2).replace(/`/g, "").replace(/\*\*/g, "");
+      const text = l
+        .slice(2)
+        .replace(/\s*\((?:\[[^\]]+\]\([^)]+\)(?:,\s*)?)+\)/g, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/`/g, "")
+        .replace(/\*\*/g, "");
       // Entries that open with a short title ("Watch and rebuild: …") show just the title.
       const label = /^([^:]{6,60}):\s/.exec(text)?.[1];
       if (label) return label;

@@ -4,7 +4,7 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
 
 ## Cut a release
 
-1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes and the "What's new" text in the update dialog, so write it for people using the app.
+1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes, the "What's new" text in the update dialog and a section of the website's release notes, so write it for people using the app, in the shape below. Preview what the release will get with `node scripts/release-notes.mjs x.y.z` once the tag exists locally.
 2. Set the version everywhere it's written:
    ```powershell
    node scripts/version.mjs 0.2.0
@@ -17,6 +17,18 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    ```
 
 The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release. For a Stable release it then submits the new version to WinGet.
+
+## Write the release notes
+
+Each release's section reads as a short story of the release:
+
+1. A lead paragraph of two or three sentences: what the release is about and who it's for. Skip it only for a one-line fix release.
+2. Themes as `###` headings, in sentence case, biggest first (like "Kubernetes apps beside your Compose apps" or "Accessibility"). Each theme opens with a sentence when it needs one, then bullets for the specifics. End with "Other fixes" for what doesn't fit a theme. The website's share card shows the first four theme headings, so make them read well on their own.
+3. Links to the work. End a theme's opening sentence or a bullet with its issue and commits, as full links so they work in the app and on the website too (a bare `#12` only links on GitHub): `([#9](https://github.com/IEvangelist/quayside/issues/9), [982064e](https://github.com/IEvangelist/quayside/commit/982064e))`. Link a pull request instead of the commits when the change came in through one. `git log --format="%h %s%n%b" v0.2.1..HEAD` lists the commits with their `Fixes #` lines.
+
+Write plain sentences with straight ASCII punctuation; bold only the names of buttons and commands, never the start of every bullet. The website's prose rules in [`.github/skills/writing-whip/SKILL.md`](../.github/skills/writing-whip/SKILL.md) apply.
+
+Don't write a compare link, a contributor list or the pull requests: [`scripts/release-notes.mjs`](../scripts/release-notes.mjs), run by the workflow's `check` job, appends them below the section. It compares a Stable release with the previous Stable one (so the link covers every preview in between) and a preview with the tag before it, takes the contributors from GitHub's compare API (bots left out) and the pull requests from commit subjects ending in `(#n)`. The website adds its own compare link next to each release.
 
 ## Smoke test
 

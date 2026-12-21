@@ -19,10 +19,13 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every tag, so the release notes can find the previous release to compare with.
+          fetch-depth: 0
       - id: version
         name: Tag matches the app version
         shell: bash
@@ -36,6 +39,22 @@ jobs:
           grep -qF "## [$tag]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$tag] section."; exit 1; }
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+      # The changelog section plus a compare link, the contributors and the merged pull requests.
+      - id: notes
+        name: Release notes from CHANGELOG.md
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "$VERSION" > release-notes.md
+          cat release-notes.md
+          {
+            echo "notes<<__END__"
+            cat release-notes.md
+            echo "__END__"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -80,21 +99,6 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: npm ci
       - run: npm test
-      - name: Release notes from CHANGELOG.md
-        shell: bash
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          awk -v v="## [$VERSION]" '
-            index($0, v) == 1 { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > release-notes.md
-          {
-            echo "NOTES<<__END__"
-            cat release-notes.md
-            echo "__END__"
-          } >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,7 +110,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Quayside ${{ needs.check.outputs.version }}
-          releaseBody: ${{ env.NOTES }}
+          releaseBody: ${{ needs.check.outputs.notes }}
           releaseDraft: true
           prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
           args: --target ${{ matrix.target }}
