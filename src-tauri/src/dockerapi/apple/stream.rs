@@ -44,6 +44,7 @@ use crate::{
     },
     engine::{cli, strings},
     locks::LockExt,
+    streams::LossyLines,
 };
 
 const RAW: &str = "application/vnd.docker.raw-stream";
@@ -275,7 +276,7 @@ async fn progress(exe: &Path, args: &[String], output: &mpsc::Sender<Bytes>, lin
     let mut child = cli::command(exe, args).spawn().map_err(|e| e.to_string())?;
     cli::contain(&child);
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else { return Err("The command's output couldn't be read.".into()) };
-    let (mut out, mut err) = (BufReader::new(stdout).lines(), BufReader::new(stderr).lines());
+    let (mut out, mut err) = (LossyLines::new(BufReader::new(stdout)), LossyLines::new(BufReader::new(stderr)));
     let (mut out_done, mut err_done) = (false, false);
     let mut errors: Vec<String> = Vec::new();
     while !(out_done && err_done) {
