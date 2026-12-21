@@ -343,7 +343,15 @@ mod unix {
         /// The next client, or `None` when one connected but was turned away.
         pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
             loop {
-                let Ok((stream, _)) = self.inner.accept().await else { return Ok(None) };
+                let (stream, _) = match self.inner.accept().await {
+                    Ok(accepted) => accepted,
+                    Err(_) => {
+                        // Out of file descriptors fails every accept at once; pausing keeps that
+                        // from spinning a core until some close.
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        return Ok(None);
+                    }
+                };
                 // The folder and the socket's mode already keep other users out; this turns away
                 // anything that's positively someone else, such as root's processes.
                 match stream.peer_cred() {

@@ -11,7 +11,10 @@ use std::{
     path::PathBuf,
     pin::Pin,
     process::Stdio,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     task::{Context, Poll},
     time::{Duration, Instant},
 };
@@ -172,11 +175,15 @@ impl AsyncWrite for ProcessIo {
         }
     }
 
+    /// Ends input by closing the child's stdin. Tokio's `ChildStdin::poll_shutdown` doesn't close
+    /// the pipe on Windows, so a client's end of input (`echo hi | docker exec -i c cat`) would never
+    /// reach the container; dropping the handle does.
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.stdin.as_mut() {
-            Some(stdin) => Pin::new(stdin).poll_shutdown(cx),
-            None => Poll::Ready(Ok(())),
+        if let Some(stdin) = self.stdin.as_mut() {
+            std::task::ready!(Pin::new(stdin).poll_flush(cx))?;
         }
+        self.stdin = None;
+        Poll::Ready(Ok(()))
     }
 }
 
@@ -203,15 +210,21 @@ async fn open_socket(path: &str) -> io::Result<Stream> {
 pub struct Pool {
     route: Route,
     idle: Mutex<Vec<ProcessIo>>,
+    /// Set once the engine is no longer the target: a client still holding the old target gets an
+    /// error and reconnects, instead of starting the old engine's processes again.
+    closed: AtomicBool,
 }
 
 impl Pool {
     pub fn new(route: Route) -> Arc<Self> {
-        Arc::new(Self { route, idle: Mutex::new(Vec::new()) })
+        Arc::new(Self { route, idle: Mutex::new(Vec::new()), closed: AtomicBool::new(false) })
     }
 
     /// A connection to the daemon: a ready one when there is one, else a new one.
     pub async fn take(&self) -> io::Result<Stream> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "Quayside switched engines. Connect again to reach the engine now in use."));
+        }
         match &self.route {
             Route::Socket(path) => open_socket(path).await,
             Route::Process { exe, args } => {
@@ -240,6 +253,9 @@ impl Pool {
     pub fn refill(&self) {
         let Route::Process { exe, args } = &self.route else { return };
         let mut idle = self.idle.lock_safe();
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         idle.retain_mut(ProcessIo::usable);
         while idle.len() < POOL_SIZE {
             match ProcessIo::spawn(exe, args) {
@@ -252,9 +268,11 @@ impl Pool {
         }
     }
 
-    /// Ends the ready connections (their processes are killed when dropped).
+    /// Ends the ready connections (their processes exit when dropped) and refuses new ones.
     pub fn drain(&self) {
-        self.idle.lock_safe().clear();
+        let mut idle = self.idle.lock_safe();
+        self.closed.store(true, Ordering::Release);
+        idle.clear();
     }
 }
 
@@ -269,6 +287,29 @@ mod tests {
         assert_eq!(podman_socket("/run/podman/podman.sock").as_deref(), Some("/run/podman/podman.sock"));
         assert_eq!(podman_socket("<no value>"), None);
         assert_eq!(podman_socket(""), None);
+    }
+
+    #[tokio::test]
+    async fn shutting_down_ends_the_processs_input() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        // sort prints only once its input ends, so it answers only if shutdown closes stdin.
+        let sort = if cfg!(windows) { PathBuf::from(r"C:\Windows\System32\sort.exe") } else { PathBuf::from("sort") };
+        let mut io = ProcessIo::spawn(&sort, &[]).unwrap();
+        io.write_all(b"bravo\r\nalpha\r\n").await.unwrap();
+        io.shutdown().await.unwrap();
+        let mut out = String::new();
+        tokio::time::timeout(Duration::from_secs(10), io.read_to_string(&mut out)).await.expect("the process never saw the end of its input").unwrap();
+        assert_eq!(out.lines().collect::<Vec<_>>(), ["alpha", "bravo"]);
+    }
+
+    #[tokio::test]
+    async fn a_drained_pool_refuses_new_connections() {
+        let pool = Pool::new(Route::Process { exe: "quayside-no-such-program".into(), args: Vec::new() });
+        pool.drain();
+        let Err(e) = pool.take().await else { panic!("a drained pool connected") };
+        assert_eq!(e.kind(), io::ErrorKind::ConnectionAborted, "refused before trying to start anything: {e}");
+        pool.refill();
+        assert!(pool.idle.lock_safe().is_empty());
     }
 
     #[tokio::test]

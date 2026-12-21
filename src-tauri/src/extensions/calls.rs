@@ -8,7 +8,6 @@ use std::{path::Path, time::Duration};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, State, ipc::Channel};
-use tokio::io::AsyncBufReadExt;
 
 use super::{DockerCli, Extension, get, project};
 use crate::{
@@ -126,7 +125,7 @@ pub async fn exec_stream(docker: impl FnOnce() -> EngineResult<DockerCli>, data_
     if let Some(out) = child.stdout.take() {
         let emit = emit.clone();
         readers.push(tokio::spawn(async move {
-            let mut lines = tokio::io::BufReader::new(out).lines();
+            let mut lines = crate::streams::LossyLines::new(tokio::io::BufReader::new(out));
             while let Ok(Some(line)) = lines.next_line().await {
                 emit(StreamEvent::Stdout(line));
             }
@@ -135,7 +134,7 @@ pub async fn exec_stream(docker: impl FnOnce() -> EngineResult<DockerCli>, data_
     if let Some(err) = child.stderr.take() {
         let emit = emit.clone();
         readers.push(tokio::spawn(async move {
-            let mut lines = tokio::io::BufReader::new(err).lines();
+            let mut lines = crate::streams::LossyLines::new(tokio::io::BufReader::new(err));
             while let Ok(Some(line)) = lines.next_line().await {
                 emit(StreamEvent::Stderr(line));
             }

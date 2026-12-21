@@ -39,6 +39,9 @@ struct Settings {
 pub struct AppState {
     active: RwLock<Option<(Backend, u64)>>,
     generation: AtomicU64,
+    /// Held for all of `activate`, so two switches at once can't leave the newest generation on one
+    /// engine and the event watcher or Docker API on another.
+    switching: Mutex<()>,
     jobs: Mutex<HashMap<String, CancellationToken>>,
     events: Mutex<Option<CancellationToken>>,
     settings_path: PathBuf,
@@ -59,6 +62,7 @@ impl AppState {
         Self {
             active: RwLock::new(None),
             generation: AtomicU64::new(0),
+            switching: Mutex::new(()),
             jobs: Mutex::new(HashMap::new()),
             events: Mutex::new(None),
             settings_path,
@@ -93,6 +97,7 @@ impl AppState {
     }
 
     pub fn activate(&self, app: &AppHandle, backend: Backend) -> ActiveEngine {
+        let _switching = self.switching.lock_safe();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let kind = backend.kind;
         // Watching follows one engine's containers, so switching ends it (each app's choice is kept).

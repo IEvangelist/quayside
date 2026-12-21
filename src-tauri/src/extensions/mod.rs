@@ -23,7 +23,6 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{Manager, State, ipc::Channel};
-use tokio::io::AsyncBufReadExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
@@ -355,7 +354,7 @@ impl DockerCli {
         if let Some(out) = child.stdout.take() {
             let tx = tx.clone();
             tokio::spawn(async move {
-                let mut lines = tokio::io::BufReader::new(out).lines();
+                let mut lines = crate::streams::LossyLines::new(tokio::io::BufReader::new(out));
                 while let Ok(Some(line)) = lines.next_line().await {
                     let _ = tx.send((false, line));
                 }
@@ -364,7 +363,7 @@ impl DockerCli {
         if let Some(err) = child.stderr.take() {
             let tx = tx.clone();
             tokio::spawn(async move {
-                let mut lines = tokio::io::BufReader::new(err).lines();
+                let mut lines = crate::streams::LossyLines::new(tokio::io::BufReader::new(err));
                 while let Ok(Some(line)) = lines.next_line().await {
                     let _ = tx.send((true, line));
                 }
