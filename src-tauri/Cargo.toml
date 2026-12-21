@@ -1,6 +1,6 @@
 [package]
 name = "quayside"
-version = "0.3.0"
+version = "0.3.1"
 description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
 authors = ["David Pine"]
 license = "MIT"

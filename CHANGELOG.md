@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
+Quayside 0.3.1 signs you in to cloud registries with the CLI you already use, and adds a page that shows what works on each engine.
+
 ### Registry sign-in
 
 - Sign in to GitHub, Azure, AWS and Google registries without typing a password. **Sign In with GitHub CLI** (or the Azure, AWS or Google Cloud CLI) gets a token from the account that CLI is signed in to and hands it to the engine. Settings shows which CLI each sign-in came from, and Azure, AWS and Google sign-ins have **Sign In Again** for when their token expires. Other registries still take a user name and token, and for Docker Hub and GitHub the dialog links to the page that creates one. ([6111a7f](https://github.com/IEvangelist/quayside/commit/6111a7f))
@@ -16,6 +20,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Changed
 
 - On macOS and Linux, Settings and the command palette name your OS instead of Windows: **macOS notifications** or **Linux notifications**, and **Match macOS Theme** or **Match Linux Theme**.
+- In compact density, the accent wash at the top of Settings > About reaches the card's top edge and corners again.
 
 ## [0.3.0] - 2026-12-20
 
