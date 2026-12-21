@@ -145,7 +145,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "list_apps",
         "List Apps",
-        "Compose apps on the active engine (running ones, and compose files opened in Quayside) and Kubernetes apps in the context and namespace picked on Quayside's Apps page, with each app's state. Kubernetes apps have ids like k8s/<namespace>/<name>; get_app, get_logs, restart_app, restart_service and remove_app take them.",
+        "Compose apps on the active engine (running ones, and compose files opened in Quayside) and Kubernetes apps in the context and namespace picked on Quayside's Apps page, with each app's state. Kubernetes apps have ids like k8s/<namespace>/<name>; get_app, get_logs, restart_app, restart_service, scale_workload and remove_app take them.",
     ),
     reader(
         "get_app",
@@ -251,6 +251,12 @@ pub const SPECS: &[Spec] = &[
         "restart_service",
         "Restart Service",
         "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Quayside asks the user to allow this first.",
+        false,
+    ),
+    changer(
+        "scale_workload",
+        "Scale Workload",
+        "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale). 0 stops its pods and keeps the workload. Quayside asks the user to allow this first.",
         false,
     ),
     changer(
@@ -388,6 +394,14 @@ fn schema(name: &str) -> Value {
             &["path", "edits"],
         ),
         "restart_service" | "rebuild_service" => object(json!({ "app": app(), "service": service() }), &["app", "service"]),
+        "scale_workload" => object(
+            json!({
+                "app": { "type": "string", "description": "A Kubernetes app's id (k8s/<namespace>/<name>), as list_apps shows it." },
+                "workload": { "type": "string", "description": "A Deployment's or StatefulSet's name in the app, as get_app shows it." },
+                "replicas": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "How many pods it should run." }
+            }),
+            &["app", "workload", "replicas"],
+        ),
         "list_containers" => object(
             json!({ "app": { "type": "string", "description": "Only this app's containers." }, "running": { "type": "boolean", "description": "Only running containers." } }),
             &[],
@@ -850,6 +864,13 @@ struct ServiceArgs {
     service: String,
 }
 
+#[derive(Deserialize)]
+struct ScaleArgs {
+    app: String,
+    workload: String,
+    replicas: u32,
+}
+
 async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let Some(spec) = spec(name) else {
         return Err(Stop::Invalid(format!("Quayside has no tool named {name}.")));
@@ -933,9 +954,16 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "restart_service" => {
             let a: ServiceArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), false, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), None, false, consent)).await;
             }
             restart_service(ctx, spec, a, consent).await
+        }
+        "scale_workload" => {
+            let a: ScaleArgs = parse(args)?;
+            if !is_kube(&a.app) {
+                return Err(Stop::Invalid("scale_workload works on Kubernetes apps (ids like k8s/<namespace>/<name>). For a Compose app, set replicas in its compose file and use apply_app_changes.".into()));
+            }
+            Box::pin(kube_action(ctx, spec, &a.app, Some(&a.workload), Some(a.replicas), false, consent)).await
         }
         "rebuild_service" => rebuild_service(ctx, spec, parse(args)?, consent).await,
         "start_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await,
@@ -946,14 +974,14 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => {
             let a: AppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, false, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, None, None, false, consent)).await;
             }
             app_action(ctx, spec, &a.app, false, consent).await
         }
         "remove_app" => {
             let a: RemoveAppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, a.remove_volumes, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, None, None, a.remove_volumes, consent)).await;
             }
             app_action(ctx, spec, &a.app, a.remove_volumes, consent).await
         }
@@ -1072,7 +1100,7 @@ async fn list_apps(ctx: &Ctx) -> Result<Value, Stop> {
 
 // ───────────── Kubernetes apps ─────────────
 
-const KUBE_TOOLS: &str = "That's a Kubernetes app: get_app, get_logs, restart_app, restart_service and remove_app work on it; the other app tools are for Compose apps.";
+const KUBE_TOOLS: &str = "That's a Kubernetes app: get_app, get_logs, restart_app, restart_service, scale_workload and remove_app work on it; the other app tools are for Compose apps.";
 
 fn is_kube(app: &str) -> bool {
     app.trim().starts_with("k8s/")
@@ -1116,8 +1144,8 @@ async fn kube_logs(ctx: &Ctx, id: &str, tail: u32) -> Result<Value, Stop> {
     Ok(json!({ "context": k.context, "app": id, "lines": lines }))
 }
 
-/// restart_app, restart_service and remove_app on a Kubernetes app, as kubectl does them.
-async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, remove_volumes: bool, consent: &mut Option<Consent>) -> Result<String, Stop> {
+/// restart_app, restart_service, scale_workload and remove_app on a Kubernetes app, as kubectl does them.
+async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, replicas: Option<u32>, remove_volumes: bool, consent: &mut Option<Consent>) -> Result<String, Stop> {
     use crate::kube::actions::{KubeOp, Target};
     let (k, model) = kube_app(ctx, id).await?;
     let info = model.kube.clone().ok_or_else(|| Stop::Invalid(KUBE_TOOLS.into()))?;
@@ -1125,6 +1153,20 @@ async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, re
     let target = |w: &crate::appmodel::Workload| Target { kind: w.kind.clone().unwrap_or_default(), name: crate::kube::object_name(&w.name).to_string() };
     let restartable = |w: &&crate::appmodel::Workload| w.kind.as_deref().and_then(crate::kube::objects::Kind::parse).is_some_and(|k| k.restartable());
     let (op, title, detail, verb, done) = match (spec.name, service) {
+        ("scale_workload", Some(s)) => {
+            let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+            let w = model.workloads.iter().find(|w| w.name == s).ok_or_else(|| Stop::Invalid(format!("{name} has no workload named {s}. get_app lists them.")))?;
+            let kind = w.kind.as_deref().unwrap_or("Pod");
+            if !matches!(kind, "Deployment" | "StatefulSet") {
+                return Err(Stop::Invalid(format!("{s} is a {kind}; only Deployments and StatefulSets scale.")));
+            }
+            let replicas = replicas.unwrap_or(1);
+            let detail = match replicas {
+                0 => format!("Stops every pod of {kind} {s} in {on}, from {} now. The workload stays, so scaling it up again brings them back.", plural(w.replicas as usize, "pod", "pods")),
+                n => format!("Sets {kind} {s} in {on} to {} (it has {} now).", plural(n as usize, "pod", "pods"), w.replicas),
+            };
+            (KubeOp::Scale { namespace: ns, workload: target(w), replicas }, format!("Scale {s} in {name} to {replicas}?"), detail, format!("Scale {s} in"), format!("Scaled {s} in"))
+        }
         ("restart_service", Some(s)) => {
             let w = model.workloads.iter().find(|w| w.name == s).ok_or_else(|| Stop::Invalid(format!("{name} has no workload named {s}. get_app lists them.")))?;
             if !restartable(&w) {
@@ -2517,7 +2559,7 @@ mod tests {
         let names: std::collections::HashSet<&str> = SPECS.iter().map(|s| s.name).collect();
         assert_eq!(names.len(), SPECS.len(), "names are unique");
         // Kubernetes apps go through the same app tools, by id.
-        for kube in ["list_apps", "get_app", "get_logs", "restart_app", "restart_service", "remove_app"] {
+        for kube in ["list_apps", "get_app", "get_logs", "restart_app", "restart_service", "scale_workload", "remove_app"] {
             assert!(spec(kube).unwrap().description.contains("Kubernetes"), "{kube} says it takes Kubernetes apps");
         }
         assert!(input_schema("get_app").to_string().contains("k8s/<namespace>/<name>"));

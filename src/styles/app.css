@@ -2194,6 +2194,12 @@ a.port:hover {
   outline: none;
 }
 
+/* A panel with nothing focusable in it takes focus itself. */
+.tab-panel[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+}
+
 /* ───────────── Logs ───────────── */
 
 .logs {

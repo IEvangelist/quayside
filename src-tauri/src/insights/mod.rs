@@ -63,6 +63,10 @@ pub enum InsightKind {
     AppChecks,
     UnpinnedImage,
     PortConflict,
+    /// Kubernetes: an image the cluster can't pull.
+    ImagePull,
+    /// Kubernetes: a pod no node can take.
+    Unschedulable,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,6 +225,39 @@ pub struct ObservedApp {
     pub checks: Vec<ObservedFinding>,
     /// The latest network findings Quayside already has, if any.
     pub network: Vec<ObservedFinding>,
+    /// A Kubernetes app's containers and Warning events, as the Apps page has them.
+    pub kube: Option<ObservedKube>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKube {
+    /// `k8s/<namespace>/<name>`.
+    pub id: String,
+    pub context: String,
+    pub containers: Vec<ObservedKubeContainer>,
+    pub events: Vec<ObservedKubeEvent>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKubeContainer {
+    pub workload: String,
+    pub name: String,
+    /// Why it's waiting or how it ended: CrashLoopBackOff, ImagePullBackOff, OOMKilled, Unschedulable…
+    pub reason: Option<String>,
+    pub restarts: Option<u32>,
+    pub exit_code: Option<i64>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKubeEvent {
+    pub object_kind: String,
+    pub object_name: String,
+    pub reason: String,
+    pub message: String,
+    pub count: u32,
 }
 
 /// Everything the UI already has. Missing lists mean "not known", never "empty".

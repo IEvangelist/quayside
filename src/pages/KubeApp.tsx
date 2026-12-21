@@ -108,6 +108,40 @@ function ScaleDialog({ workload, onClose, onScale }: { workload: AppWorkload | n
   );
 }
 
+/** Starts a port-forward to a Service or a pod and says how it went. */
+function useForward(app: AppModel) {
+  const kube = app.kube!;
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const { notify } = useActivity();
+  const [starting, setStarting] = useState<string | null>(null);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: [engine, "kubeApps"] });
+  const forward = async (target: string, port: number) => {
+    const key = `${target}:${port}`;
+    const shown = `${target.split("/")[1]}:${port}`;
+    setStarting(key);
+    try {
+      const f = await kubeApi.forwardStart(kube.context, kube.namespace, target, port, null);
+      notify({ tone: "ok", title: `Forwarding 127.0.0.1:${f.localPort} to ${shown}`, action: f.localPort ? { label: "Open in Browser", run: () => openPort(`http://127.0.0.1:${f.localPort}`) } : undefined }, "success");
+      refresh();
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't forward to ${shown}`, description: (e as { message: string }).message }, "failure");
+    } finally {
+      setStarting(null);
+    }
+  };
+  const stop = async (id: string) => {
+    await kubeApi.forwardStop(id);
+    refresh();
+  };
+  return { forward, stop, starting };
+}
+
+/** The TCP ports a workload's containers declare, which a pod can be forwarded on. */
+function podPorts(w: AppWorkload): number[] {
+  return [...new Set(w.containers.flatMap((c) => c.ports.filter((p) => p.hostPort == null && p.protocol === "tcp").map((p) => p.containerPort)))].sort((a, b) => a - b);
+}
+
 function WorkloadsPanel({
   app,
   allowed,
@@ -128,10 +162,13 @@ function WorkloadsPanel({
   onShell: (target: PodContainer) => void;
 }) {
   const headingId = useId();
+  const { forward, starting } = useForward(app);
+  const forwardWhy = allowed("forward");
   return (
     <div className="kube-workloads">
       {app.workloads.map((w, i) => {
         const lamp = workloadLamp(w);
+        const ports = podPorts(w);
         const restartWhy = allowed("restart", w.kind);
         const scaleWhy = allowed("scale", w.kind);
         const deleteWhy = allowed("delete", w.kind);
@@ -201,6 +238,29 @@ function WorkloadsPanel({
                         {p.node}
                       </span>
                     )}
+                    {p.phase === "Running" &&
+                      ports.map((port) => {
+                        const target = `pod/${p.name}`;
+                        const active = app.kube!.forwards.find((f) => f.target === target && f.remotePort === port);
+                        return active?.localPort ? (
+                          <Button key={port} size="sm" variant="quiet" icon={ExternalLink} onPress={() => openPort(`http://127.0.0.1:${active.localPort}`)}>
+                            127.0.0.1:{active.localPort}
+                          </Button>
+                        ) : (
+                          <Button
+                            key={port}
+                            size="sm"
+                            variant="quiet"
+                            icon={Plug}
+                            aria-label={`Forward ${port} of ${p.name} to this PC`}
+                            isPending={starting === `${target}:${port}`}
+                            isDisabled={!!forwardWhy}
+                            onPress={() => void forward(target, port)}
+                          >
+                            Forward {port}
+                          </Button>
+                        );
+                      })}
                   </li>
                 ))}
               </ul>
@@ -214,29 +274,9 @@ function WorkloadsPanel({
 
 function ServicesPanel({ app, allowed }: { app: AppModel; allowed: Permission }) {
   const kube = app.kube!;
-  const engine = useActiveKind();
-  const queryClient = useQueryClient();
-  const { notify } = useActivity();
-  const [starting, setStarting] = useState<string | null>(null);
+  const { forward: start, stop, starting } = useForward(app);
   const forwardWhy = allowed("forward");
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: [engine, "kubeApps"] });
-  const forward = async (service: string, port: number) => {
-    const key = `${service}:${port}`;
-    setStarting(key);
-    try {
-      const f = await kubeApi.forwardStart(kube.context, kube.namespace, `service/${service}`, port, null);
-      notify({ tone: "ok", title: `Forwarding 127.0.0.1:${f.localPort} to ${service}:${port}`, action: f.localPort ? { label: "Open in Browser", run: () => openPort(`http://127.0.0.1:${f.localPort}`) } : undefined }, "success");
-      refresh();
-    } catch (e) {
-      notify({ tone: "danger", title: `Couldn't forward to ${service}:${port}`, description: (e as { message: string }).message }, "failure");
-    } finally {
-      setStarting(null);
-    }
-  };
-  const stop = async (id: string) => {
-    await kubeApi.forwardStop(id);
-    refresh();
-  };
+  const forward = (service: string, port: number) => start(`service/${service}`, port);
   if (kube.services.length === 0 && kube.forwards.length === 0) {
     return <EmptyState title="No Services">Nothing in {kube.namespace} selects this app's pods, so other pods reach them only by pod address.</EmptyState>;
   }

@@ -464,6 +464,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "restart_app" => verb("Restarting", "Restarted", &app),
         "remove_app" => verb("Removing", "Removed", &app),
         "restart_service" => verb("Restarting", "Restarted", &format!("{service} in {app}")),
+        "scale_workload" => {
+            let workload = arg("workload").unwrap_or_else(|| "a workload".into());
+            let replicas = args.get("replicas").and_then(Value::as_u64).map(|r| format!(" to {r}")).unwrap_or_default();
+            verb("Scaling", "Scaled", &format!("{workload} in {app}{replicas}"))
+        }
         "rebuild_service" => verb("Rebuilding", "Rebuilt", &format!("{service} in {app}")),
         "run_network_trace" => {
             let (from, to) = (arg("from").unwrap_or_else(|| "a container".into()), arg("to").unwrap_or_else(|| "its target".into()));

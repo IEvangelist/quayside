@@ -77,6 +77,7 @@ const ROUTES = [
   { id: "container-logs-f8", route: "#/containers/shop-api-1?tab=logs", steps: [{ wait: 900 }, { focus: ".logs-scroller" }, { press: "F8" }, { wait: 200 }], probe: ".logs" },
   { id: "apps", route: "#/apps" },
   ...["graph", "services", "logs", "watch", "network", "storage", "checks", "file"].map((tab) => ({ id: `app-${tab}`, route: `#/apps/shop?tab=${tab}` })),
+  ...["workloads", "services", "events"].map((tab) => ({ id: `kube-app-${tab}`, route: `#/apps/k8s/shop/shop?tab=${tab}` })),
   { id: "images", route: "#/images" },
   ...["layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),
   { id: "image-layer-files", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), probe: "[role=tree]" },

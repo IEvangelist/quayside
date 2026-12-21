@@ -70,7 +70,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_container`, `stop_container`, `restart_container` | `remove_container` |
 | `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`) |
-| `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
+| `restart_service`, `rebuild_service`, `scale_workload` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `run_network_trace`, `rebuild_image` | |
 
 **Allow for This Session** lets that agent do the same thing again without asking until it disconnects. Removing anything or editing a file never offers it.

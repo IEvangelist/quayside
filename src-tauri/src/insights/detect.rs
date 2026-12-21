@@ -818,9 +818,81 @@ fn port_conflicts(o: &Observed, out: &mut Vec<Insight>) {
 
 // ───────────── All of them ─────────────
 
-const ORDER: [InsightKind; 16] = [
+/// A Kubernetes app's page, on a tab.
+fn kube_href(id: &str, tab: &str) -> String {
+    let path = id.split('/').map(encode).collect::<Vec<_>>().join("/");
+    format!("/apps/{path}?tab={tab}")
+}
+
+/// Containers on a Kubernetes cluster that keep crashing, run out of memory, can't pull their
+/// image or can't be scheduled, from the reasons the Apps page already read and the Warning
+/// events the cluster reported.
+fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
+    let Some(apps) = &o.apps else { return };
+    for app in apps {
+        let Some(k) = &app.kube else { continue };
+        let mut seen = HashSet::new();
+        for c in &k.containers {
+            let Some(reason) = c.reason.as_deref() else { continue };
+            let (kind, severity) = match reason {
+                "CrashLoopBackOff" => (InsightKind::RestartLoop, Severity::Problem),
+                "OOMKilled" => (InsightKind::OomKilled, Severity::Problem),
+                "ImagePullBackOff" | "ErrImagePull" | "ErrImageNeverPull" | "InvalidImageName" => (InsightKind::ImagePull, Severity::Problem),
+                "Unschedulable" => (InsightKind::Unschedulable, Severity::Problem),
+                _ => continue,
+            };
+            if !seen.insert((kind, c.workload.clone())) {
+                continue;
+            }
+            let who = if c.name == c.workload { c.workload.clone() } else { format!("{} in {}", c.name, c.workload) };
+            let restarts = c.restarts.filter(|r| *r > 0).map(|r| format!(" It has restarted {}.", plural(r as usize, "time", "times"))).unwrap_or_default();
+            let (title, detail, recommendation, reasons): (String, String, &str, &[&str]) = match kind {
+                InsightKind::RestartLoop => (
+                    format!("{who} keeps crashing"),
+                    format!(
+                        "Kubernetes reports CrashLoopBackOff: the container exits{} and the kubelet waits longer before each restart.{restarts}",
+                        c.exit_code.map(|e| format!(" with code {e} ({})", exit_meaning(e))).unwrap_or_default()
+                    ),
+                    "Read its logs from before the last restart (kubectl logs --previous) to see why it exits, then fix the command, configuration or what it depends on.",
+                    &["BackOff", "Failed"],
+                ),
+                InsightKind::OomKilled => (
+                    format!("{who} ran out of memory"),
+                    format!("Kubernetes killed it at its memory limit (OOMKilled).{restarts}"),
+                    "Raise resources.limits.memory, or find what in the app uses more memory than expected.",
+                    &["OOMKilling", "BackOff"],
+                ),
+                InsightKind::ImagePull => (
+                    format!("{who} can't pull its image"),
+                    format!("Kubernetes reports {reason}, so the container never starts."),
+                    "Check the image name and tag, sign the cluster in to a private registry with an imagePullSecret, or load a local image into the cluster.",
+                    &["Failed", "BackOff", "ErrImageNeverPull", "InspectFailed"],
+                ),
+                _ => (
+                    format!("{who} can't be scheduled"),
+                    "No node can take its pod, so it stays Pending.".to_string(),
+                    "Read the scheduler's reason: lower the pod's resource requests, remove a nodeSelector or affinity no node meets, add a toleration, or add capacity.",
+                    &["FailedScheduling"],
+                ),
+            };
+            let mut i = insight(kind, &format!("{}:{}", k.id, c.workload), severity, Subject { kind: SubjectKind::App, id: k.id.clone(), name: app.name.clone() }, title, detail, recommendation);
+            i.evidence.push(format!("{} reported {reason} for {who} on context {}", k.id, k.context));
+            let prefix = format!("{}-", c.workload);
+            for e in k.events.iter().filter(|e| reasons.contains(&e.reason.as_str()) && (e.object_name == c.workload || e.object_name.starts_with(&prefix))).take(3) {
+                let times = if e.count > 1 { format!(" ({}x)", e.count) } else { String::new() };
+                i.evidence.push(clip(&format!("{} {} {}{times}: {}", e.object_kind, e.object_name, e.reason, e.message), 400));
+            }
+            i.action = open(kube_href(&k.id, "events"), "View Events");
+            out.push(i);
+        }
+    }
+}
+
+const ORDER: [InsightKind; 18] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
+    InsightKind::ImagePull,
+    InsightKind::Unschedulable,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::MemoryNearLimit,
@@ -843,6 +915,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     containers(o, g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);
+    kubernetes(o, &mut out);
     port_conflicts(o, &mut out);
     vulnerabilities(o, g, now, &mut out);
     reclaimable(engine, o, &mut out);

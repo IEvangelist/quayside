@@ -91,7 +91,7 @@ Readiness and liveness probe failures show as the container's health, with the p
 | Services | Each Service's ports and the workloads it selects, with **Forward to This PC** |
 | Storage | Its PersistentVolumeClaims: status, size, storage class and who mounts them |
 
-**Diagnose** appears while the app isn't fully running and sends the workloads, pods, events and the last lines of the containers in trouble to the [AI assistant](/docs/ai).
+**Diagnose** appears while the app isn't fully running and sends the workloads, pods, events and the last lines of the containers in trouble to the [AI assistant](/docs/ai). A container that keeps crashing, runs out of memory, can't pull its image or can't be scheduled also shows up in [Insights](/docs/insights), with the cluster's events as evidence and **View Events** to open the app's Events tab.
 
 ## Actions
 
@@ -104,10 +104,10 @@ Every action runs as a job in [Activity](/docs/activity), where you can follow k
 | **Delete** | Removes a workload, or the whole app's workloads and Services. Claims and their data stay |
 | **Apply Manifest…**, **Apply Folder…** | Under the **Kubernetes** button: `kubectl apply` on a file or a folder, in the chosen namespace |
 | **Logs**, **Open Shell** | On a container: its logs, or a shell (`kubectl exec`) in a new Shell tab |
-| **Forward to This PC** | On a Service port: forwards a free port on 127.0.0.1 to it. The graph shows the port, **Open in Browser** opens it, and the forward runs until you stop it or quit Quayside |
+| **Forward to This PC** | On a Service port, or **Forward** and the port on a running pod in the Workloads tab: forwards a free port on 127.0.0.1 to it. The graph shows the port, **Open in Browser** opens it, and the forward runs until you stop it or quit Quayside |
 
 Quayside asks the cluster (`kubectl auth can-i`) which of these your account may do when you open an app, and turns off the rest with the reason. Anything the account can't list is reported on the Apps page as the API server said it.
 
 ## Agents
 
-The [MCP server](/docs/mcp-server) lists Kubernetes apps in `list_apps` with ids like `k8s/shop/web`, and `get_app`, `get_logs`, `restart_app`, `restart_service` and `remove_app` take them. They use the context and namespace chosen on the Apps page.
+The [MCP server](/docs/mcp-server) lists Kubernetes apps in `list_apps` with ids like `k8s/shop/web`, and `get_app`, `get_logs`, `restart_app`, `restart_service` and `remove_app` take them. `scale_workload` sets a Deployment's or StatefulSet's replicas, after asking you. They use the context and namespace chosen on the Apps page.
