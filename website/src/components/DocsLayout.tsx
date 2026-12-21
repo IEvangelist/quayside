@@ -106,10 +106,38 @@ export function DocsLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
   const railRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const closeMenu = () => {
+    setMenuOpen(false);
+    toggleRef.current?.focus();
+  };
   useEffect(() => setMenuOpen(false), [location.pathname]);
+  // The open drawer is modal: focus starts on Close, Tab cycles inside it and Escape closes it.
   useEffect(() => {
     if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu();
+        return;
+      }
+      if (e.key !== "Tab" || !sidebarRef.current) return;
+      const focusables = [...sidebarRef.current.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")].filter((el) => el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const inside = sidebarRef.current.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (!inside || document.activeElement === last)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
@@ -150,18 +178,18 @@ export function DocsLayout({
   return (
     <div className="docs" data-menu={menuOpen || undefined}>
       <div className="docs-rail" ref={railRef}>
-        <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation">
-          <button type="button" className="button docs-drawer-close" onClick={() => setMenuOpen(false)}>
+        <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation" ref={sidebarRef}>
+          <button type="button" className="button docs-drawer-close" ref={closeRef} onClick={closeMenu}>
             <X size={16} aria-hidden="true" />
             Close
           </button>
           <DocsSidebar />
         </aside>
       </div>
-      {menuOpen && <button type="button" className="docs-scrim" aria-label="Close docs navigation" tabIndex={-1} onClick={() => setMenuOpen(false)} />}
+      {menuOpen && <button type="button" className="docs-scrim" aria-label="Close docs navigation" tabIndex={-1} onClick={closeMenu} />}
       <main id="main" className="docs-main" tabIndex={-1}>
         <div className="docs-mobile-bar">
-          <button type="button" className="button" aria-expanded={menuOpen} aria-controls="docs-sidebar" onClick={() => setMenuOpen((o) => !o)}>
+          <button type="button" className="button" ref={toggleRef} aria-expanded={menuOpen} aria-controls="docs-sidebar" onClick={() => setMenuOpen((o) => !o)}>
             <Menu size={16} aria-hidden="true" />
             All docs
           </button>

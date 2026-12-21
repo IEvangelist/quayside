@@ -248,7 +248,10 @@ export async function renderCards(shares, outDir, browser) {
   const queue = [];
   for (const s of shares) {
     const html = cardHtml(s);
-    writeFileSync(join(dir, s.image.replace(/\.png$/, ".html")), html);
+    // Kept beside the cache for debugging a card; only the PNGs ship.
+    const source = join(cache, s.image.replace(/\.png$/, ".html"));
+    writeFileSync(source, html);
+    used.add(source);
     const cached = join(cache, `${createHash("sha256").update(html).digest("hex").slice(0, 32)}.png`);
     used.add(cached);
     if (existsSync(cached)) copyFileSync(cached, join(dir, s.image));

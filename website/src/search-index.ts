@@ -1,7 +1,8 @@
-import { contextShortcuts, shortcutList } from "@app/lib/shortcuts";
+import { shortcutList } from "@app/lib/shortcuts";
 import { docOrder, publishedNav } from "./content";
 import { compatibility } from "./data";
 import { features } from "./features";
+import { allContextGroups, shortcutAnchor } from "./shortcut-groups";
 
 export interface Entry {
   /** Route path plus anchor, e.g. /docs/container-details#logs. */
@@ -36,11 +37,10 @@ function build(): Entry[] {
     const cells = (["wslc", "docker", "podman", "apple"] as const).map((k) => `${engineName[k]}: ${row.engines[k].label}`);
     out.push({ to: "/docs/compatibility#matrix", page: "Engine compatibility", group: "Reference", heading: row.workflowText, text: `${cells.join(". ")}. ${row.evidenceText}` });
   }
-  const groups = [{ title: "Everywhere", items: shortcutList }, ...contextShortcuts("/containers/x", "?tab=logs"), ...contextShortcuts("/containers/x", "?tab=files")];
+  const groups = [{ title: "Everywhere", items: shortcutList }, ...allContextGroups()];
   for (const g of groups)
     for (const s of g.items) {
-      const anchor = g.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      out.push({ to: `/docs/keyboard-shortcuts#${anchor}`, page: "Keyboard shortcuts", group: "Everywhere in the app", heading: s.label, text: s.keys.join(" + ") });
+      out.push({ to: `/docs/keyboard-shortcuts#${shortcutAnchor(g.title)}`, page: "Keyboard shortcuts", group: "Everywhere in the app", heading: s.label, text: s.keys.join(" + ") });
     }
   for (const f of features) out.push({ to: `/#${f.id}`, page: "Home", group: "Features", heading: f.title, text: f.body });
   return out;

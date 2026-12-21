@@ -6,6 +6,9 @@ import { loadDoc } from "./content";
 import "./styles/site.css";
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
+// GitHub Pages answers /docs/install/ with 404.html, which wouldn't hydrate; drop the slash first.
+const trailing = location.pathname.length > basename.length + 1 && location.pathname.endsWith("/");
+if (trailing) location.replace(`${location.pathname.replace(/\/+$/, "")}${location.search}${location.hash}`);
 const root = document.getElementById("root")!;
 const tree = (
   <StrictMode>
@@ -18,7 +21,8 @@ const tree = (
 // Prerendered pages hydrate once their Markdown is loaded, so the first render matches the HTML.
 const match = /\/docs(?:\/([^/?#]+))?\/?$/.exec(location.pathname.slice(basename.length));
 const slug = match ? (match[1] ?? "introduction") : null;
-await (slug ? loadDoc(slug) : null);
-
-if (root.firstElementChild) hydrateRoot(root, tree);
-else createRoot(root).render(tree);
+if (!trailing) {
+  await (slug ? loadDoc(slug) : null);
+  if (root.firstElementChild) hydrateRoot(root, tree);
+  else createRoot(root).render(tree);
+}
