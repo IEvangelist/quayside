@@ -91,8 +91,8 @@ pub async fn handle(conn: &Conn, target: &Target, req: Request<Incoming>) -> Res
             Some(id) => remove(target, id, &query).await,
             None => proxy::error(StatusCode::NOT_FOUND, format!("No such container: {id}")),
         },
-        (Method::GET, ["containers", "json"]) => proxy::forward_rewritten(conn, req, rewrite_list).await,
-        (Method::GET, ["containers", _, "json"]) => proxy::forward_rewritten(conn, req, rewrite_inspect).await,
+        (Method::GET, ["containers", "json"]) => rewritten(conn, target, req, rewrite_list).await,
+        (Method::GET, ["containers", _, "json"]) => rewritten(conn, target, req, rewrite_inspect).await,
         (Method::POST, ["networks", network, verb @ ("connect" | "disconnect")]) => network_member(target, network, verb, req).await,
         (Method::POST, ["networks", "create"]) => create_object(conn, target, req, Kind::Network).await,
         (Method::POST, ["volumes", "create"]) => create_object(conn, target, req, Kind::Volume).await,
@@ -452,7 +452,57 @@ struct Meta {
     folders: Vec<(String, String)>,
 }
 
-fn meta(labels: Option<&Value>) -> Option<Meta> {
+/// Host ports `wslc` picked for ports published without one, by container ID: (container port,
+/// protocol, port on this PC). Its label keeps the 0 that was asked for.
+type Assigned = HashMap<String, Vec<(u64, String, u64)>>;
+
+/// Forwards a container list or inspect and shows ports and folders as this PC sees them.
+async fn rewritten(conn: &Conn, target: &Target, req: Request<Incoming>, rewrite: fn(&mut Value, &Assigned)) -> Response<Body> {
+    let (parts, mut value) = match proxy::forward_json(conn, req).await {
+        Ok(answer) => answer,
+        Err(response) => return response,
+    };
+    let mut assigned = Assigned::new();
+    for id in unassigned(&value) {
+        if let Ok(out) = target.cli.run(vec!["inspect".into(), id.clone()]).await {
+            assigned.insert(id, assigned_ports(&out));
+        }
+    }
+    rewrite(&mut value, &assigned);
+    proxy::json_parts(parts, &value)
+}
+
+/// Containers in a list or inspect answer published on a port `wslc` chose.
+fn unassigned(value: &Value) -> Vec<String> {
+    let items: Vec<&Value> = match value.as_array() {
+        Some(list) => list.iter().collect(),
+        None => vec![value],
+    };
+    items
+        .into_iter()
+        .filter(|item| meta(item.get("Labels").or_else(|| item.pointer("/Config/Labels")), None).is_some_and(|m| m.ports.iter().any(|p| p.3 == 0)))
+        .filter_map(|item| item.get("Id").and_then(Value::as_str).filter(|id| container_ref(id).is_some()).map(str::to_string))
+        .collect()
+}
+
+/// The ports `wslc inspect` reports: `[{"Ports": {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "57012"}]}}]`.
+fn assigned_ports(out: &str) -> Vec<(u64, String, u64)> {
+    let value: Value = serde_json::from_str(out).unwrap_or_default();
+    let info = value.as_array().and_then(|a| a.first()).unwrap_or(&value);
+    let mut found = Vec::new();
+    for (key, bindings) in info.get("Ports").and_then(Value::as_object).into_iter().flatten() {
+        let (port, proto) = key.split_once('/').unwrap_or((key, "tcp"));
+        let Ok(port) = port.parse::<u64>() else { continue };
+        for binding in bindings.as_array().into_iter().flatten() {
+            if let Some(host) = binding.get("HostPort").and_then(Value::as_str).and_then(|p| p.parse::<u64>().ok()).filter(|p| *p != 0) {
+                found.push((port, proto.to_string(), host));
+            }
+        }
+    }
+    found
+}
+
+fn meta(labels: Option<&Value>, assigned: Option<&Vec<(u64, String, u64)>>) -> Option<Meta> {
     let raw = labels?.get(META_LABEL)?.as_str()?;
     let value: Value = serde_json::from_str(raw).ok()?;
     let v1 = value.get("V1")?;
@@ -466,6 +516,10 @@ fn meta(labels: Option<&Value>) -> Option<Meta> {
             continue;
         };
         let address = port.get("BindingAddress").and_then(Value::as_str).unwrap_or("0.0.0.0").to_string();
+        let host = match (host, assigned) {
+            (0, Some(assigned)) => assigned.iter().find(|a| a.0 == container && a.1 == proto).map_or(0, |a| a.2),
+            _ => host,
+        };
         meta.ports.push((container, proto, address, host, vm));
     }
     for volume in v1.get("Volumes").and_then(Value::as_array).into_iter().flatten() {
@@ -499,9 +553,10 @@ fn rewrite_port_map(map: Option<&mut Value>, meta: &Meta) {
 }
 
 /// `GET /containers/json`: ports and mounts as this PC sees them.
-pub fn rewrite_list(value: &mut Value) {
+pub fn rewrite_list(value: &mut Value, assigned: &Assigned) {
     for item in value.as_array_mut().into_iter().flatten() {
-        let Some(meta) = meta(item.get("Labels")) else { continue };
+        let found = item.get("Id").and_then(Value::as_str).and_then(|id| assigned.get(id));
+        let Some(meta) = meta(item.get("Labels"), found) else { continue };
         if let Some(ports) = item.get_mut("Ports").and_then(Value::as_array_mut) {
             let mut out: Vec<Value> = Vec::new();
             for port in ports.iter() {
@@ -527,8 +582,9 @@ pub fn rewrite_list(value: &mut Value) {
 }
 
 /// `GET /containers/{id}/json`: ports and mounts as this PC sees them.
-pub fn rewrite_inspect(value: &mut Value) {
-    let Some(meta) = meta(value.pointer("/Config/Labels")) else { return };
+pub fn rewrite_inspect(value: &mut Value, assigned: &Assigned) {
+    let found = value.get("Id").and_then(Value::as_str).and_then(|id| assigned.get(id));
+    let Some(meta) = meta(value.pointer("/Config/Labels"), found) else { return };
     rewrite_port_map(value.pointer_mut("/NetworkSettings/Ports"), &meta);
     rewrite_port_map(value.pointer_mut("/HostConfig/PortBindings"), &meta);
     rewrite_mounts(value.get_mut("Mounts"), &meta);
@@ -547,7 +603,7 @@ mod tests {
             "Ports": [{"IP": "0.0.0.0", "PrivatePort": 80, "PublicPort": 20002, "Type": "tcp"}, {"IP": "::", "PrivatePort": 80, "PublicPort": 20002, "Type": "tcp"}],
             "Mounts": [{"Type": "bind", "Source": "/mnt/{cf0bbc81-f8be-40e1-a333-0cd798025c0a}", "Destination": "/winx"}]
         }, {"Id": "raw", "Labels": {}, "Ports": [{"IP": "0.0.0.0", "PrivatePort": 1, "PublicPort": 2, "Type": "tcp"}]}]);
-        rewrite_list(&mut list);
+        rewrite_list(&mut list, &Assigned::new());
         assert_eq!(list[0]["Ports"], json!([{"IP": "127.0.0.1", "PrivatePort": 80, "PublicPort": 18999, "Type": "tcp"}]));
         assert_eq!(list[0]["Mounts"][0]["Source"], r"C:\Users\me\src");
         assert_eq!(list[1]["Ports"][0]["PublicPort"], 2, "containers wslc didn't make are left alone");
@@ -561,12 +617,38 @@ mod tests {
             "NetworkSettings": { "Ports": { "80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "20002"}, {"HostIp": "::", "HostPort": "20002"}], "443/tcp": null } },
             "Mounts": [{"Type": "bind", "Source": "/mnt/{cf0bbc81-f8be-40e1-a333-0cd798025c0a}", "Destination": "/winx"}]
         });
-        rewrite_inspect(&mut info);
+        rewrite_inspect(&mut info, &Assigned::new());
         let expected = json!([{"HostIp": "127.0.0.1", "HostPort": "18999"}]);
         assert_eq!(info["NetworkSettings"]["Ports"]["80/tcp"], expected);
         assert_eq!(info["HostConfig"]["PortBindings"]["80/tcp"], expected);
         assert_eq!(info["NetworkSettings"]["Ports"]["443/tcp"], Value::Null);
         assert_eq!(info["Mounts"][0]["Source"], r"C:\Users\me\src");
+    }
+
+    /// `-p 8080` (Testcontainers publishes every port this way): the label keeps HostPort 0, and
+    /// `wslc inspect` has the port it chose.
+    #[test]
+    fn ports_published_without_a_host_port_show_the_one_wslc_chose() {
+        let label = r#"{"V1":{"Ports":[{"BindingAddress":"127.0.0.1","ContainerPort":8080,"Family":2,"HostPort":0,"Protocol":6,"VmPort":20003}],"Volumes":[]}}"#;
+        let inspect = json!({
+            "Id": "69ae539dfcc2",
+            "Config": { "Labels": { META_LABEL: label } },
+            "HostConfig": { "PortBindings": { "8080/tcp": [{"HostIp": "", "HostPort": ""}] } },
+            "NetworkSettings": { "Ports": { "8080/tcp": [{"HostIp": "0.0.0.0", "HostPort": "20003"}] } }
+        });
+        assert_eq!(unassigned(&inspect), ["69ae539dfcc2"]);
+        let ports = assigned_ports(r#"[{"Id":"69ae539dfcc2","Ports":{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"57833"}]}}]"#);
+        assert_eq!(ports, [(8080, "tcp".to_string(), 57833)]);
+        let assigned = Assigned::from([("69ae539dfcc2".to_string(), ports)]);
+
+        let mut info = inspect.clone();
+        rewrite_inspect(&mut info, &assigned);
+        assert_eq!(info["NetworkSettings"]["Ports"]["8080/tcp"], json!([{"HostIp": "127.0.0.1", "HostPort": "57833"}]));
+
+        let mut list = json!([{"Id": "69ae539dfcc2", "Labels": { META_LABEL: label }, "Ports": [{"IP": "0.0.0.0", "PrivatePort": 8080, "PublicPort": 20003, "Type": "tcp"}]}]);
+        assert_eq!(unassigned(&list), ["69ae539dfcc2"]);
+        rewrite_list(&mut list, &assigned);
+        assert_eq!(list[0]["Ports"], json!([{"IP": "127.0.0.1", "PrivatePort": 8080, "PublicPort": 57833, "Type": "tcp"}]));
     }
 
     #[test]

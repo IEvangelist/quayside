@@ -46,6 +46,16 @@ export function endpointState(endpoint: DockerEndpoint): string {
   }
 }
 
+/**
+ * A pipe's `DOCKER_HOST` as .NET's Docker client (Docker.DotNet, so Testcontainers for .NET) reads
+ * it: `npipe://./pipe/name`, where the docker CLI takes `npipe:////./pipe/name`. Null for sockets,
+ * which both read the same way.
+ */
+export function dotnetDockerHost(dockerHost: string): string | null {
+  const pipe = /^npipe:\/\/\/\/\.\/pipe\/(.+)$/.exec(dockerHost);
+  return pipe ? `npipe://./pipe/${pipe[1]}` : null;
+}
+
 /** Every tool is there and Docker can find the plugins. */
 export function toolsReady(tools: DockerToolsStatus | undefined): boolean {
   return !!tools && tools.tools.every((t) => t.installed) && tools.pluginsLinked;

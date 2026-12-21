@@ -37,3 +37,5 @@ website/public/logo.svg
 website/public/social-preview.png
 .impeccable/hook.cache.json
 .impeccable/critique
+samples/testcontainers/bin/
+samples/testcontainers/obj/

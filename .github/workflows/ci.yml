@@ -223,6 +223,22 @@ jobs:
         id: tests
         shell: bash
         run: cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
+      # Setup errors only show when the app opens: 0.3 and 0.4.0 quit at once on macOS, because a
+      # platform config made a window Quayside makes itself.
+      - name: Open the app for 20 seconds
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml
+          RUST_BACKTRACE=1 ./src-tauri/target/debug/quayside > launch.log 2>&1 &
+          pid=$!
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat launch.log
+            echo "::error::Quayside quit while starting"
+            exit 1
+          fi
+          kill "$pid"
       # The lockfile is the same on every OS, so one audit covers them all.
       - name: Audit Rust dependencies
         id: audit

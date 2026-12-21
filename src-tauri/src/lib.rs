@@ -350,3 +350,20 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// Tauri merges a platform's config over tauri.conf.json as a JSON merge patch, which replaces
+    /// arrays whole. A platform's `windows` has to keep `"create": false`, or Tauri makes `main`
+    /// before `main_window` does and setup panics: "a webview with label `main` already exists".
+    #[test]
+    fn every_platform_leaves_the_main_window_to_setup() {
+        for file in ["tauri.conf.json", "tauri.macos.conf.json", "tauri.linux.conf.json", "tauri.windows.conf.json"] {
+            let Ok(text) = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file)) else { continue };
+            let config: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for window in config.pointer("/app/windows").and_then(|w| w.as_array()).into_iter().flatten() {
+                assert_eq!(window.get("create"), Some(&serde_json::Value::Bool(false)), "{file}: {window}");
+            }
+        }
+    }
+}

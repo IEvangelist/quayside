@@ -292,6 +292,16 @@ pub fn volume(body: &Value) -> Result<(String, Vec<String>)> {
     Ok((name, b.flags))
 }
 
+/// Testcontainers' resource reaper, from Docker Hub or a mirror (`TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX`).
+fn is_ryuk(image: &str) -> bool {
+    let image = image.split('@').next().unwrap_or_default();
+    let repo = match image.rsplit_once(':') {
+        Some((repo, tag)) if !tag.contains('/') => repo,
+        _ => image,
+    };
+    repo == "testcontainers/ryuk" || repo.ends_with("/testcontainers/ryuk")
+}
+
 /// Plans `wslc create` for a Docker create request. `arch` is the VM's (`amd64`, `arm64`).
 pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, arch: &str) -> Result<Plan> {
     let empty = Map::new();
@@ -310,7 +320,12 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, arch: &str
     // What WSL Containers can't do, and that changes what the container can do.
     let refuse = |what: &str| Err::<Plan, String>(format!("WSL Containers can't {what}, so Quayside didn't create this container."));
     if truthy(host, "Privileged") {
-        return refuse("run privileged containers");
+        // Testcontainers starts Ryuk privileged only so it can reach the Docker socket on SELinux
+        // hosts; Quayside hands it the socket, so it runs without.
+        if !config.get("Image").and_then(Value::as_str).is_some_and(is_ryuk) {
+            return refuse("run privileged containers");
+        }
+        b.warn("WSL Containers can't run privileged containers; Ryuk runs without, since it only needs the Docker socket.");
     }
     if not_empty(host.get("Devices")) {
         return refuse("pass devices into containers");
@@ -731,6 +746,18 @@ mod tests {
         assert!(plan(&json!({"Image": "x"}), Some("-bad"), None, "amd64").is_err());
         assert!(plan(&json!({"Image": "--privileged"}), None, None, "amd64").is_err());
         assert!(plan(&json!({}), None, None, "amd64").is_err());
+    }
+
+    #[test]
+    fn testcontainers_ryuk_runs_without_privileged_mode() {
+        for image in ["testcontainers/ryuk:0.11.0", "docker.io/testcontainers/ryuk:0.14.0", "mirror.example:5000/testcontainers/ryuk@sha256:abc"] {
+            let p = plan(&json!({"Image": image, "HostConfig": {"Privileged": true}}), None, None, "amd64").unwrap();
+            assert!(!args(&p).iter().any(|a| a.contains("privileged")), "{:?}", args(&p));
+            assert!(p.warnings.iter().any(|w| w.contains("Ryuk")), "{:?}", p.warnings);
+        }
+        for image in ["testcontainers/ryuk-evil", "rancher/k3s:v1.30.0-k3s1", "docker:dind"] {
+            assert!(plan(&json!({"Image": image, "HostConfig": {"Privileged": true}}), None, None, "amd64").is_err(), "{image}");
+        }
     }
 
     #[test]

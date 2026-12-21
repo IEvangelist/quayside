@@ -250,3 +250,25 @@ async fn live_compose_interop_on_wslc() {
     assert!(!b.volumes().await.unwrap().iter().any(|v| v.name.starts_with(&name)), "and its volume");
     let _ = std::fs::remove_dir_all(&work);
 }
+
+/// Testcontainers for .NET (`samples/testcontainers`) against Quayside's endpoint on WSL
+/// Containers: the Redis and PostgreSQL modules, random host ports, wait strategies, exec, copy,
+/// logs, networks with aliases, bind mounts, a Dockerfile build, host ports and Ryuk's clean-up.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs WSL Containers and the .NET SDK"]
+async fn live_testcontainers_dotnet() {
+    let Some(dotnet) = cli::find_executable("dotnet", &[]) else {
+        eprintln!("skipped: the .NET SDK isn't installed");
+        return;
+    };
+    let Some((_backend, address)) = private_endpoint().await else { return };
+    let project = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("samples").join("testcontainers");
+    // Docker.DotNet takes `npipe://./pipe/name`, not the docker CLI's `npipe:////./pipe/name`.
+    let host = if cfg!(windows) { format!("npipe://./pipe/{}", address.rsplit('\\').next().unwrap_or_default()) } else { docker_host(&address) };
+    let mut cmd = cli::command(&dotnet, &["run".to_string(), "--project".into(), project.display().to_string()]);
+    cmd.env("DOCKER_HOST", host).env("DOTNET_CLI_TELEMETRY_OPTOUT", "1");
+    let out = tokio::time::timeout(Duration::from_secs(900), cmd.output()).await.expect("Testcontainers finished in 15 minutes").expect("dotnet ran");
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    eprintln!("{text}");
+    assert!(out.status.success() && text.contains("7 of 7 passed"), "Testcontainers failed against Quayside's endpoint");
+}

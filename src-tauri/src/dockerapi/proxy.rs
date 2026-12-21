@@ -175,27 +175,29 @@ pub async fn read_json(body: Incoming) -> Result<Value, Response<Body>> {
 }
 
 /// Forwards a request and hands its JSON answer to `rewrite` before passing it back.
-pub async fn forward_rewritten(conn: &Conn, req: Request<Incoming>, rewrite: impl FnOnce(&mut Value)) -> Response<Body> {
+/// Forwards a request and reads a successful JSON answer; anything else comes back unchanged.
+pub async fn forward_json(conn: &Conn, req: Request<Incoming>) -> Result<(http::response::Parts, Value), Response<Body>> {
     let response = conn.forward(req).await;
     let is_json = response.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/json"));
     if !response.status().is_success() || !is_json {
-        return response;
+        return Err(response);
     }
-    let (mut parts, body) = response.into_parts();
+    let (parts, body) = response.into_parts();
     let bytes = match read_limited(body).await {
         Ok(bytes) => bytes,
-        Err(e) => return error(StatusCode::BAD_GATEWAY, format!("The engine's answer couldn't be read: {e}")),
+        Err(e) => return Err(error(StatusCode::BAD_GATEWAY, format!("The engine's answer couldn't be read: {e}"))),
     };
-    let out = match serde_json::from_slice::<Value>(&bytes) {
-        Ok(mut value) => {
-            rewrite(&mut value);
-            Bytes::from(serde_json::to_vec(&value).unwrap_or_default())
-        }
-        Err(_) => bytes,
-    };
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(value) => Ok((parts, value)),
+        Err(_) => Err(Response::from_parts(parts, full(bytes))),
+    }
+}
+
+/// A JSON answer with the engine's status and headers, and a new body.
+pub fn json_parts(mut parts: http::response::Parts, value: &Value) -> Response<Body> {
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::TRANSFER_ENCODING);
-    Response::from_parts(parts, full(out))
+    Response::from_parts(parts, full(serde_json::to_vec(value).unwrap_or_default()))
 }
 
 /// The path without its API version: `/v1.44/containers/json` → `/containers/json`.

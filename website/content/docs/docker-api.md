@@ -15,7 +15,7 @@ Quayside serves the Docker Engine API on a named pipe, so Docker clients work wi
 | `npipe:////./pipe/docker_engine` | Windows' default Docker pipe. Clients use it with no setup at all. Quayside serves it only while nothing else does, and never where Docker Desktop is installed |
 | `npipe:////./pipe/quayside-docker` | Quayside's own pipe, always there while the setting is on. Set `DOCKER_HOST` to it, or use the `quayside` context |
 
-Settings shows both, with whether each is listening and a button to copy its `DOCKER_HOST` value. **Create Context** in the same section adds a `quayside` context to the docker CLI, and **Use It** makes it the current one, so `docker context use default` brings back what you had. On macOS and Linux the endpoint is a socket in a folder only you can open, and Settings shows its `unix://` address.
+Settings shows both, with whether each is listening and a button to copy its `DOCKER_HOST` value. .NET's Docker client, which Testcontainers for .NET uses, writes a pipe with two slashes (`npipe://./pipe/quayside-docker`) and rejects the docker CLI's four, so each pipe also has a **.NET** button that copies that form. **Create Context** in the same section adds a `quayside` context to the docker CLI, and **Use It** makes it the current one, so `docker context use default` brings back what you had. On macOS and Linux the endpoint is a socket in a folder only you can open, and Settings shows its `unix://` address.
 
 Only your Windows account can open either pipe. Anything that can connect can run containers as you, which is true of every Docker endpoint; turn the setting off if you don't use Docker clients.
 
@@ -24,6 +24,14 @@ Only your Windows account can open either pipe. Anything that can connect can ru
 Quayside doesn't need the `docker` CLI. To use one with it, **Settings** > **Docker API** > **Get the docker CLI** downloads the docker CLI 29.10.2, Docker Compose 5.8.1 and Buildx 0.39.1 into Quayside's own folder and checks each against a pinned checksum. It then points Docker at the plugins with `cliPluginsExtraDirs` in `~/.docker/config.json`, so `docker compose` and `docker buildx` work. **Add to PATH** puts the folder on your user `PATH` for new terminals. **Remove** deletes Quayside's copies and undoes both changes.
 
 A docker CLI you installed another way works the same with Quayside's pipe.
+
+## Testcontainers
+
+Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Clients that follow the docker CLI, such as Testcontainers for Java and Go, take its four-slash form.
+
+On WSL Containers, Testcontainers for .NET 4.17 runs its modules (PostgreSQL and Redis were checked), random host ports with wait strategies, `ExecAsync`, copying and reading files, logs, networks with aliases, bind mounts from this PC, images built from a Dockerfile, and `ExposeHostPortsAsync`. Ryuk, its clean-up container, removes everything when the session ends. Testcontainers starts Ryuk as privileged, which WSL Containers can't do; Ryuk only needs the Docker socket, so Quayside starts it without privileges and says so in the response's warnings. Modules that do need a privileged container, like k3s or Docker-in-Docker, are refused.
+
+`samples/testcontainers` in the repository is the program that checks this, and `cargo test --lib -- --ignored dockerapi::live::live_testcontainers_dotnet` runs it against a private Quayside endpoint.
 
 ## On WSL Containers
 

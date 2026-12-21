@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Testcontainers on WSL Containers
+
+- Testcontainers works with WSL Containers through Quayside's Docker API. It failed every test before: Ryuk, its clean-up container, asks to run privileged, which WSL Containers can't do, so Quayside now starts Ryuk without privileges, since it only needs the Docker socket. Testcontainers for .NET's modules, random ports, exec, file copies, networks, bind mounts, Dockerfile builds and host ports all pass.
+- Ports published without a host port (`-p 8080`) show the port WSL Containers chose, instead of 0, to the docker CLI, Compose and Testcontainers.
+- Settings > Docker API has a **.NET** button beside each pipe that copies the `npipe://./pipe/...` form .NET's Docker client and Testcontainers for .NET need, since they reject the docker CLI's `npipe:////./pipe/...`.
+
+### Fixed
+
+- Quayside opens on macOS. Every macOS build so far quit at once, because the macOS settings made the main window before Quayside's setup did.
+
 ## [0.4.0] - 2026-12-21
 
 Quayside 0.4.0 lets the tools built for Docker work on every engine, WSL Containers included: the docker CLI, Docker Compose, Testcontainers and Docker Desktop's extensions. It also runs a Kubernetes cluster for you, and adds a page to browse and edit everything on any cluster.
