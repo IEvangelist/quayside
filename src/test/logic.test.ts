@@ -639,3 +639,10 @@ describe("moving to another engine", () => {
     expect(s.bytes).toBe(105);
   });
 });
+describe("engineList", () => {
+  it("names the engines this computer can run, Apple's included on a Mac", async () => {
+    const { engineList } = await import("../pages/Welcome");
+    expect(engineList(["wslc", "docker", "podman"])).toBe("WSL Containers, Docker Engine or Podman");
+    expect(engineList(["docker", "podman", "apple"])).toBe("Docker Engine, Podman or Apple's containers");
+  });
+});

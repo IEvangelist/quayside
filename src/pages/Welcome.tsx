@@ -6,6 +6,7 @@ import { Banner, Button } from "../components/ui";
 import { useEngine } from "../lib/engine";
 import { EngineGlyph } from "../components/art";
 import { platform } from "../lib/platform";
+import { engineNames, type EngineKind } from "../lib/api";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
@@ -21,6 +22,12 @@ const about: Record<string, string> = {
   apple: "Apple's open-source container runtime. Runs each Linux container in its own lightweight VM on Apple silicon.",
 };
 
+/** "WSL Containers, Docker Engine or Podman": the engines this computer can run, as the backend lists them. */
+export function engineList(kinds: EngineKind[]) {
+  const names = kinds.map((k) => (k === "apple" ? "Apple's containers" : engineNames[k]));
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
 export function WelcomePage() {
   const { engines, phase, bootError, retryBoot, refresh } = useEngine();
   const [checking, setChecking] = useState(false);
@@ -32,7 +39,7 @@ export function WelcomePage() {
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">
-            Quayside runs Linux containers on {platform === "windows" ? "WSL Containers, Docker Engine or Podman" : "Docker Engine or Podman"}. You can switch any time; each engine keeps its own containers, images and volumes.
+            Quayside runs Linux containers on {engineList(engines.length ? engines.map((e) => e.kind) : platform === "windows" ? ["wslc", "docker", "podman"] : ["docker", "podman"])}. You can switch any time; each engine keeps its own containers, images and volumes.
           </p>
         </div>
 
