@@ -261,6 +261,17 @@ Claude Desktop (`claude_desktop_config.json`):
 ```json
 { "mcpServers": { "quayside": { "command": "C:\\Users\\you\\AppData\\Local\\Quayside\\quayside.exe", "args": ["mcp"] } } }
 ```
+
+### Adding a tool
+
+Everything lives in `src-tauri/src/mcp/tools.rs`:
+
+1. Add a `Spec` to `SPECS`: `reader(...)` for reads, `changer(...)` for changes, or a `Spec` with `Effect::Destroy` for deletes. The effect sets the MCP hints and whether Quayside asks first.
+2. Give it an input schema in `schema()`, built with `object(...)` so it rejects unknown arguments. `every_tool_has_a_strict_schema_and_honest_hints` fails for a tool without one.
+3. Handle it in `dispatch()`. Call the same backend function the Tauri command uses, so engine scoping and capability checks match the UI. A change calls `ask()` before it acts; a long one reports through `JobEvent` so it shows in Activity.
+4. Return bounded output: `capped()` for lists, `render()` for values, with secrets masked.
+5. Add a row to the tool tables in `website/content/docs/mcp-server.md`.
+
 ## Order of work
 
 1. Settings › AI with Off as the default, the provider picker, request preview and redaction (shared with the Diagnostics call log masking).

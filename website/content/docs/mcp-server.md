@@ -11,7 +11,7 @@ Quayside is an MCP server. Turn it on and the agent you already use, GitHub Copi
 
 ## Turn it on
 
-Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server** in the Agents section. Nothing listens on the network: agents start Quayside with `mcp` as its argument, and that process reaches the running app through a named pipe only your Windows account can open. Quayside has to be running with the server on.
+Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server** in the Agents section. Nothing listens on the network: agents start Quayside with `mcp` as its argument, and that process reaches the running app through a channel only your account can open: a named pipe on Windows, or a Unix socket in a private folder on macOS and Linux. Quayside has to be running with the server on.
 
 ## Add Quayside to your agent
 
@@ -32,7 +32,7 @@ The Agents section shows the configuration for each agent with the real path to 
 | Agent | Where the configuration goes |
 |---|---|
 | VS Code | `.vscode/mcp.json` in a workspace, or **MCP: Open User Configuration** for every workspace |
-| GitHub Copilot CLI | `%USERPROFILE%\.copilot\mcp-config.json`, or `/mcp add` in the CLI |
+| GitHub Copilot CLI | `~/.copilot/mcp-config.json` (`%USERPROFILE%\.copilot\mcp-config.json` on Windows), or `/mcp add` in the CLI |
 | Claude Desktop | `claude_desktop_config.json` (**Settings** > **Developer** > **Edit Config**), then restart Claude |
 
 ## Reading answers right away

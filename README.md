@@ -158,7 +158,7 @@ Previews for macOS (`Quayside_x.y.z_universal.dmg`, not signed or notarized yet)
 
 ## Build from source
 
-You'll need Node 24+, pnpm (`corepack enable` gets the pinned version), a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+You'll need Node 24+, pnpm 11 (`npm install -g pnpm`, or `corepack enable` on Node 24; later Node releases don't ship corepack), a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```powershell
 pnpm install
@@ -180,13 +180,20 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 
 | Path | What |
 |---|---|
-| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `docker.rs`, `podman.rs`), parsers, models, hidden process runner |
-| `src-tauri/src/pty.rs` | ConPTY streaming for commands that buffer output when piped |
-| `src-tauri/src/streams.rs` | Cancellable streaming and the reconnecting event watcher |
+| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `docker.rs`, `podman.rs`), parsers, models, hidden process runner. A new engine is an `EngineKind` in `model.rs` and a `Backend` branch in `mod.rs`; the live suite in `live.rs` runs against every engine |
+| `src-tauri/src/dockerapi/` | The Docker Engine API endpoint Docker clients connect to, relayed to the active engine |
+| `src-tauri/src/mcp/` | The MCP server: the `quayside mcp` relay, the per-user pipe, the tool catalog and confirmations ([docs/ai.md](docs/ai.md#the-mcp-server)) |
+| `src-tauri/src/ai/`, `insights/` | AI assists and the deterministic insights behind them |
+| `src-tauri/src/kube/` | Kubernetes apps through kubectl, the cluster browser, and Quayside's own k3s cluster (`cluster.rs`) |
+| `src-tauri/src/layers/`, `sbom.rs`, `security.rs` | Image layer browsing, packages (Syft) and vulnerability scans |
+| `src-tauri/src/netdiag/`, `watch/`, `extensions/` | Network traces, Compose watch, Docker Desktop extensions |
+| `src-tauri/src/pty.rs`, `streams.rs` | ConPTY streaming, cancellable streaming and the reconnecting event watcher |
 | `src-tauri/src/state.rs`, `commands.rs` | Engine selection, request scoping and typed Tauri commands |
 | `src/lib/` | API bindings, engine context, queries, activity and notifications, preferences, shortcuts |
 | `src/pages/`, `src/components/` | Screens and UI built on React Aria Components |
 | `src/styles/` | Design tokens and styles |
+| `demo/` | The browser demo: the real UI on fixtures, used for docs screenshots and the accessibility audit |
+| `website/` | The docs site; pages are Markdown in `website/content/` |
 
 </details>
 
