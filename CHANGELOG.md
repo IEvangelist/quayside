@@ -26,6 +26,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - More passwords are hidden from AI providers and agents: `--requirepass`, `--password=`, `redis-cli -a`, MySQL's `-p<password>`, and settings ending in `PASS`, `PWD`, `SECRET`, `TOKEN` or `KEY`.
 - Agents ask before reading a manifest from a registry that isn't a well-known public one or one your images come from.
 - Clearing build history removes logs left without a record.
+- Compose apps that mount `/var/run/docker.sock` or another absolute Linux path start on Windows. Before, the path got backslashes and the engine refused it.
+- Running an image from Explore that isn't pulled yet pulls it first, so large images no longer time out.
+- Folders inside Docker Engine's own WSL distro (`\\wsl.localhost\Ubuntu\...`) work for bind mounts, copies and builds.
+- Docker Engine in WSL is found on Windows in languages other than English, and checking engine versions no longer starts a stopped distro.
+- Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals.
+- Diagnostics masks every environment variable and build argument value in the call log, plus passwords in URLs and connection strings.
+- Viewing an app never opens files on a network share named in its compose file or labels.
 
 ## [0.5.0] - 2026-12-21
 
