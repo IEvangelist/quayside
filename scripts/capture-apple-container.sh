@@ -5,12 +5,12 @@ set -u
 out="${1:-capture}"
 mkdir -p "$out/help" "$out/json" "$out/text"
 
-# swift-argument-parser lists subcommands under "SUBCOMMANDS:"; walk them all.
+# swift-argument-parser lists subcommands under "SUBCOMMANDS:" headings (one per group); walk them all.
 walk() {
   local name="$*"
   local file="$out/help/$(echo "$name" | tr ' ' '_').txt"
   container ${name#container} --help > "$file" 2>&1 || true
-  awk '/^SUBCOMMANDS:/{on=1;next} on&&/^[A-Z ]+:$/{on=0} on&&/^  [a-z]/{print $1}' "$file" | while read -r sub; do
+  awk '/SUBCOMMANDS:$/{on=1;next} /^$/{on=0} on&&/^  [a-z]/{sub(",","",$1); print $1}' "$file" | while read -r sub; do
     [ "$sub" = "help" ] && continue
     walk "$name $sub"
   done
