@@ -58,21 +58,32 @@ pub fn effective(decision: Decision, destructive: bool) -> Decision {
     }
 }
 
-/// What one agent connection has been allowed to do without asking again.
+/// What one agent connection has been allowed to do without asking again: a tool, on one target
+/// (an engine, or `k8s:<context>`), so allowing it for a local app covers no cluster or other engine.
 #[derive(Debug, Default)]
-pub struct Grants(HashSet<String>);
+pub struct Grants(HashSet<(String, String)>);
 
 impl Grants {
-    pub fn covers(&self, tool: &str, destructive: bool) -> bool {
-        !destructive && self.0.contains(tool)
+    pub fn covers(&self, tool: &str, scope: &str, destructive: bool) -> bool {
+        !destructive && self.0.contains(&(tool.to_string(), scope.to_string()))
     }
 
     /// Remembers an answer; only a session-wide allow of a non-destructive tool sticks.
-    pub fn record(&mut self, tool: &str, decision: Decision, destructive: bool) {
+    pub fn record(&mut self, tool: &str, scope: &str, decision: Decision, destructive: bool) {
         if effective(decision, destructive) == Decision::AllowSession {
-            self.0.insert(tool.to_string());
+            self.0.insert((tool.to_string(), scope.to_string()));
         }
     }
+}
+
+/// The grant scope for an action on a container engine.
+pub fn engine_scope(engine: EngineKind) -> String {
+    format!("engine:{engine:?}")
+}
+
+/// The grant scope for an action on a Kubernetes context.
+pub fn kube_scope(context: &str) -> String {
+    format!("k8s:{context}")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -202,15 +213,29 @@ mod tests {
         assert_eq!(effective(Decision::AllowSession, true), Decision::Allow);
         assert_eq!(effective(Decision::AllowSession, false), Decision::AllowSession);
 
+        let wslc = engine_scope(EngineKind::Wslc);
         let mut grants = Grants::default();
-        grants.record("remove_container", Decision::AllowSession, true);
-        assert!(!grants.covers("remove_container", true));
+        grants.record("remove_container", &wslc, Decision::AllowSession, true);
+        assert!(!grants.covers("remove_container", &wslc, true));
 
-        grants.record("restart_container", Decision::Allow, false);
-        assert!(!grants.covers("restart_container", false), "allow once doesn't stick");
-        grants.record("restart_container", Decision::AllowSession, false);
-        assert!(grants.covers("restart_container", false));
-        assert!(!grants.covers("stop_container", false), "grants are per tool");
-        assert!(!Grants::default().covers("restart_container", false), "and per connection");
+        grants.record("restart_container", &wslc, Decision::Allow, false);
+        assert!(!grants.covers("restart_container", &wslc, false), "allow once doesn't stick");
+        grants.record("restart_container", &wslc, Decision::AllowSession, false);
+        assert!(grants.covers("restart_container", &wslc, false));
+        assert!(!grants.covers("stop_container", &wslc, false), "grants are per tool");
+        assert!(!Grants::default().covers("restart_container", &wslc, false), "and per connection");
+    }
+
+    #[test]
+    fn grants_are_per_engine_and_cluster() {
+        let local = engine_scope(EngineKind::Wslc);
+        let mut grants = Grants::default();
+        grants.record("restart_app", &local, Decision::AllowSession, false);
+        assert!(grants.covers("restart_app", &local, false));
+        assert!(!grants.covers("restart_app", &kube_scope("prod"), false), "a local grant covers no cluster");
+        assert!(!grants.covers("restart_app", &engine_scope(EngineKind::Docker), false), "nor another engine");
+        grants.record("restart_app", &kube_scope("dev"), Decision::AllowSession, false);
+        assert!(grants.covers("restart_app", &kube_scope("dev"), false));
+        assert!(!grants.covers("restart_app", &kube_scope("prod"), false), "one cluster doesn't cover another");
     }
 }

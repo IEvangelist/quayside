@@ -10,7 +10,7 @@ pub const MASK: &str = "••••";
 
 /// A JSON key whose string value is a secret. Plain `key` (a network or volume key in the app
 /// model) and image authors aren't.
-fn secret_key(key: &str) -> bool {
+pub(crate) fn secret_key(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
     secretish(&k) && k != "key" && k != "keys" && !k.ends_with("author") && !k.ends_with("authors")
 }
@@ -39,7 +39,79 @@ fn mask_word(word: &str) -> String {
     if let Some(masked) = mask_colon_pair(word) {
         return masked;
     }
+    // `addr=nas,username=bob,password=x` (mount options and the like): each assignment on its own.
+    if word.contains([',', ';', '\n']) {
+        let mut out = String::with_capacity(word.len());
+        let mut rest = word;
+        while let Some(at) = rest.find([',', ';', '\n']) {
+            out.push_str(&redact_assignment(&rest[..at]));
+            out.push_str(&rest[at..at + 1]);
+            rest = &rest[at + 1..];
+        }
+        out.push_str(&redact_assignment(rest));
+        return out;
+    }
     redact_assignment(word)
+}
+
+/// A build step as image history records it, with every build argument and environment value
+/// hidden: `RUN |2 A=x B=y sh -c …` and `ENV A=x B=y` (or `ENV A x`) and `ARG A=x`.
+pub fn build_step(step: &str) -> String {
+    let words: Vec<&str> = step.split(' ').collect();
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    // Assignments still to mask after `|N`, or every one to the end after ENV/ARG.
+    let mut args_left = 0usize;
+    let mut instruction: Option<&str> = None;
+    let mut quote: Option<char> = None;
+    let mut first = true;
+    for word in words {
+        if let Some(q) = quote {
+            if word.ends_with(q) {
+                quote = None;
+            }
+            continue;
+        }
+        if word.is_empty() {
+            out.push(String::new());
+            continue;
+        }
+        let begins = first || out.iter().rev().find(|w| !w.is_empty()).is_some_and(|w| w == "#(nop)");
+        first = false;
+        if begins && (word == "ENV" || word == "ARG") {
+            instruction = Some(word);
+            out.push(word.to_string());
+            continue;
+        }
+        if let Some(n) = word.strip_prefix('|').and_then(|n| n.parse::<usize>().ok()) {
+            args_left = n;
+            out.push(word.to_string());
+            continue;
+        }
+        let masking = args_left > 0 || instruction.is_some();
+        match word.split_once('=') {
+            Some((name, value)) if masking => {
+                args_left = args_left.saturating_sub(1);
+                if let Some(q) = value.chars().next().filter(|c| *c == '"' || *c == '\'')
+                    && (value.len() == 1 || !value.ends_with(q))
+                {
+                    quote = Some(q);
+                }
+                out.push(format!("{name}={MASK}"));
+            }
+            // Legacy `ENV NAME value with spaces`: everything after the name is the value.
+            None if instruction == Some("ENV") => {
+                out.push(word.to_string());
+                out.push(MASK.to_string());
+                return out.join(" ");
+            }
+            _ => {
+                args_left = 0;
+                instruction = None;
+                out.push(word.to_string());
+            }
+        }
+    }
+    out.join(" ")
 }
 
 /// One line of text, such as a log line: `API_KEY=x`, `--password x`, `Authorization: Bearer x`,
@@ -213,6 +285,28 @@ mod tests {
         assert_eq!(value["Auth"]["Password"], "••••");
         assert_eq!(value["Note"], "••••");
         assert!(!value.to_string().contains("s3cr3t") && !value.to_string().contains("t0k3n"));
+    }
+
+    #[test]
+    fn option_lists_mask_each_assignment() {
+        let mut value = json!({ "Options": { "type": "cifs", "o": "addr=nas,username=bob,password=hunter2;token=t0k\nsecret=s" } });
+        json(&mut value);
+        assert_eq!(value["Options"]["o"], "addr=nas,username=bob,password=••••;token=••••\nsecret=••••");
+        assert_eq!(line(r#"{"token":"abc123","user":"ana"}"#), r#"{"token":••••"#, "JSON pairs still mask as before");
+    }
+
+    #[test]
+    fn build_steps_hide_build_arguments_and_environment_values() {
+        assert_eq!(build_step("RUN |2 DB_PW=x API=y /bin/sh -c make a=b"), "RUN |2 DB_PW=•••• API=•••• /bin/sh -c make a=b");
+        assert_eq!(build_step("|1 DB_PW=x /bin/sh -c echo"), "|1 DB_PW=•••• /bin/sh -c echo");
+        assert_eq!(build_step("ENV SMTP_PW=x PORT=80"), "ENV SMTP_PW=•••• PORT=••••");
+        assert_eq!(build_step(r#"ENV GREETING="hello world" MODE=prod"#), "ENV GREETING=•••• MODE=••••");
+        assert_eq!(build_step("/bin/sh -c #(nop)  ENV SMTP_PW=x"), "/bin/sh -c #(nop)  ENV SMTP_PW=••••");
+        assert_eq!(build_step("ENV SMTP_PW hunter2 and more"), "ENV SMTP_PW ••••");
+        assert_eq!(build_step("ARG VERSION=1.2"), "ARG VERSION=••••");
+        assert_eq!(build_step("ARG VERSION"), "ARG VERSION");
+        assert_eq!(build_step("RUN echo ENV=x"), "RUN echo ENV=x", "only instructions and build arguments are masked");
+        assert_eq!(build_step("COPY . /app"), "COPY . /app");
     }
 
     #[test]
