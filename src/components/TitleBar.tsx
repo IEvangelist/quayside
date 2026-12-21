@@ -139,10 +139,11 @@ function CaptionGlyph({ name }: { name: keyof typeof glyphs }) {
 
 /**
  * Minimize, maximize (with the Snap Layouts flyout on hover on Windows) and close. macOS has its
- * own traffic lights over the title bar instead.
+ * own traffic lights over the title bar instead, and Linux the desktop's when 
+ative is set.
  */
-function CaptionButtons() {
-  if (isMac) return null;
+function CaptionButtons({ native = false }: { native?: boolean }) {
+  if (isMac || native) return null;
   return <CaptionButtonRow />;
 }
 
@@ -250,8 +251,13 @@ export function TitleBar() {
   const appWindow = useMemo(getCurrentWindow, []);
   const { setPaletteOpen } = useUi();
   const [focused, setFocused] = useState(true);
+  const { preferences } = usePreferences();
+  const native = platform === "linux" && preferences.nativeTitleBar;
 
   useEffect(() => bindListener(appWindow.onFocusChanged(({ payload }) => setFocused(payload)), "window focus"), [appWindow]);
+  useEffect(() => {
+    if (platform === "linux") void appWindow.setDecorations(native).catch(() => undefined);
+  }, [appWindow, native]);
 
   return (
     <header className="titlebar" data-tauri-drag-region data-inactive={!focused || undefined}>
@@ -286,7 +292,7 @@ export function TitleBar() {
           </TooltipTrigger>
           <ThemeToggle />
         </div>
-        <CaptionButtons />
+        <CaptionButtons native={native} />
       </div>
     </header>
   );

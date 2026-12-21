@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    Detection, cli,
+    Detection, EngineError, EngineResult, cli,
     model::*,
     parse::{parse_version, version_at_least},
     strings,
@@ -134,6 +134,14 @@ async fn detect_contexts() -> Detection {
             return Detection { kind, exe: Some(exe), prefix, state: located(state, label(&name)), notes: Vec::new() };
         }
     }
+    // A Colima VM or a desktop app that isn't running: offer to start it rather than only saying so.
+    if cfg!(target_os = "macos")
+        && first.as_ref().is_some_and(|d| matches!(d.state, EngineState::Unreachable { .. }))
+        && let Some(starter) = current.as_deref().and_then(Starter::of_context).filter(Starter::installed)
+    {
+        let version = version_json(&json).and_then(|v| v.pointer("/Client/Version").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        return Detection { kind, exe: Some(exe), prefix: Vec::new(), state: EngineState::Stopped { version, machine: starter.label() }, notes: Vec::new() };
+    }
     first.unwrap_or(Detection {
         kind,
         exe: Some(exe),
@@ -149,6 +157,75 @@ pub struct Context {
     pub name: String,
     pub current: bool,
     pub endpoint: String,
+}
+
+/// What starts a stopped Docker engine on macOS, known from the current context's name: Colima
+/// names its contexts `colima` and `colima-<profile>`; Docker Desktop, OrbStack and Rancher Desktop
+/// use `desktop-linux`, `orbstack` and `rancher-desktop`. Its label is the stopped state's
+/// `machine`, which the Start action reads back.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Starter {
+    Colima { profile: String },
+    App { app: &'static str, label: &'static str },
+}
+
+const APPS: &[(&str, &str, &str)] = &[("desktop-linux", "Docker", "Docker Desktop"), ("orbstack", "OrbStack", "OrbStack"), ("rancher-desktop", "Rancher Desktop", "Rancher Desktop")];
+
+impl Starter {
+    pub fn of_context(context: &str) -> Option<Starter> {
+        if let Some(&(_, app, label)) = APPS.iter().find(|(name, ..)| *name == context) {
+            return Some(Starter::App { app, label });
+        }
+        match context {
+            "colima" => Some(Starter::Colima { profile: "default".into() }),
+            _ => context.strip_prefix("colima-").filter(|p| !p.is_empty()).map(|p| Starter::Colima { profile: p.into() }),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Starter::Colima { profile } if profile == "default" => "Colima".into(),
+            Starter::Colima { profile } => format!("Colima ({profile})"),
+            Starter::App { label, .. } => label.to_string(),
+        }
+    }
+
+    pub fn from_label(label: &str) -> Option<Starter> {
+        if let Some(&(_, app, label)) = APPS.iter().find(|(.., l)| *l == label) {
+            return Some(Starter::App { app, label });
+        }
+        match label {
+            "Colima" => Some(Starter::Colima { profile: "default".into() }),
+            _ => label.strip_prefix("Colima (").and_then(|p| p.strip_suffix(')')).filter(|p| !p.is_empty()).map(|p| Starter::Colima { profile: p.into() }),
+        }
+    }
+
+    fn installed(&self) -> bool {
+        match self {
+            Starter::Colima { .. } => cli::find_executable("colima", &[]).is_some(),
+            Starter::App { app, .. } => {
+                let bundle = format!("{app}.app");
+                let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"));
+                [Some(PathBuf::from("/Applications")), home].into_iter().flatten().any(|dir| dir.join(&bundle).is_dir())
+            }
+        }
+    }
+
+    /// The program and arguments that start it.
+    pub fn command(&self) -> EngineResult<(PathBuf, Vec<String>)> {
+        match self {
+            Starter::Colima { profile } => {
+                let colima = cli::find_executable("colima", &[]).ok_or_else(|| EngineError::NotReady { engine: "Colima".into(), detail: "The colima command isn't on this Mac anymore.".into() })?;
+                Ok((colima, strings(&["start", "--profile", profile])))
+            }
+            Starter::App { app, .. } => Ok((PathBuf::from("/usr/bin/open"), strings(&["-a", app]))),
+        }
+    }
+
+    /// `colima start` returns once the engine answers; opening an app returns at once.
+    pub fn returns_when_ready(&self) -> bool {
+        matches!(self, Starter::Colima { .. })
+    }
 }
 
 async fn list_contexts(exe: &Path) -> Vec<Context> {
@@ -301,6 +378,33 @@ mod tests {
     fn the_distro_remembered_by_0_2_0_still_loads() {
         let r: Remembered = crate::persist::fixtures::load("v0.2.0/docker-wsl.json");
         assert_eq!(r, Remembered { distro: "Ubuntu-24.04".into(), version: "29.1.0".into() });
+    }
+
+    #[test]
+    fn macos_contexts_name_what_starts_them() {
+        let cases = [
+            ("colima", Some("Colima"), Some(strings(&["start", "--profile", "default"]))),
+            ("colima-dev", Some("Colima (dev)"), Some(strings(&["start", "--profile", "dev"]))),
+            ("desktop-linux", Some("Docker Desktop"), Some(strings(&["-a", "Docker"]))),
+            ("orbstack", Some("OrbStack"), Some(strings(&["-a", "OrbStack"]))),
+            ("rancher-desktop", Some("Rancher Desktop"), Some(strings(&["-a", "Rancher Desktop"]))),
+            ("default", None, None),
+            ("colima-", None, None),
+        ];
+        for (context, label, args) in cases {
+            let starter = Starter::of_context(context);
+            assert_eq!(starter.as_ref().map(Starter::label).as_deref(), label, "{context}");
+            if let Some(starter) = starter {
+                assert_eq!(Starter::from_label(&starter.label()), Some(starter.clone()), "the label leads back to it");
+                if let Starter::App { .. } = starter {
+                    assert_eq!(starter.command().unwrap().1, args.unwrap());
+                    assert!(!starter.returns_when_ready());
+                } else {
+                    assert!(starter.returns_when_ready());
+                }
+            }
+        }
+        assert_eq!(Starter::from_label("Ubuntu-24.04"), None, "a WSL distro isn't one");
     }
 
     #[test]

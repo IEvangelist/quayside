@@ -17,6 +17,7 @@ import {
   type Key,
 } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
+import { credentialStore } from "../../lib/platform";
 import { aiApi, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useEngine } from "../../lib/engine";
@@ -294,7 +295,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     rows.push({
       id: "ai-github",
       label: "GitHub sign-in",
-      hint: "Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in Windows Credential Manager.",
+      hint: `Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in ${credentialStore}.`,
       keywords: "github sign in login token copilot cli gh auth account",
       preview: () => (
         <span className="setting-hint ai-status" data-tone={status?.signedIn ? "ok" : copilot.error || status ? "warn" : undefined} aria-live="polite">
@@ -346,7 +347,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
               <Label className="field-label">Token</Label>
               <Input className="input mono" spellCheck={false} autoComplete="off" />
               <span className="field-description" id={`${tokenId}-hint`}>
-                A GitHub token for an account with Copilot. Quayside keeps it in Windows Credential Manager and uses it only to sign in to Copilot.
+                A GitHub token for an account with Copilot. Quayside keeps it in {credentialStore} and uses it only to sign in to Copilot.
               </span>
             </TextField>
           </FormDialog>
@@ -413,7 +414,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
       label: "API key",
       tag: view.hasProviderKey ? "Saved" : undefined,
       hint: view.credentialStore
-        ? "Kept in Windows Credential Manager, never in Quayside's settings or logs, and sent only to the endpoint above."
+        ? `Kept in ${credentialStore}, never in Quayside's settings or logs, and sent only to the endpoint above.`
         : "Quayside can't keep keys on this system yet.",
       keywords: "api key secret credential token azure openai",
       render: () =>

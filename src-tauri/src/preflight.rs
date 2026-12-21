@@ -142,6 +142,15 @@ pub fn is_windows_path(path: &str) -> bool {
     (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')) || path.starts_with(r"\\")
 }
 
+/// The OS whose folders a bind crosses into the engine's Linux VM from: Windows with WSL-based
+/// engines, and macOS, where every engine runs in a VM. Linux engines read the host's folders directly.
+const HOST_OS: &str = if cfg!(target_os = "macos") { "macOS" } else { "Windows" };
+
+/// Whether a bind source sits on the host outside the engine's VM.
+fn crosses_into_vm(src: &str) -> bool {
+    if cfg!(target_os = "macos") { src.starts_with('/') } else { is_windows_path(src) }
+}
+
 /// Folders that see heavy I/O: dependency trees, build output and database files.
 const HEAVY: &[&str] = &["node_modules", ".venv", "venv", "vendor", ".gradle", ".m2", ".next", "/var/lib/postgresql/data", "/var/lib/mysql", "/data/db"];
 
@@ -318,7 +327,7 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
                     Some(if cfg!(windows) { format!("Remove-Item \"{src}\"\nNew-Item -ItemType File -Path \"{src}\"") } else { format!("rmdir \"{src}\"\ntouch \"{src}\"") }),
                 ));
             }
-            if is_windows_path(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
+            if crosses_into_vm(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
                 crossing.push(m);
             }
         }
@@ -331,16 +340,16 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
             Some(m) => {
                 let segment = m.target.trim_end_matches('/').rsplit('/').next().unwrap_or("data").trim_start_matches('.');
                 let volume: String = format!("{name}-{segment}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-                finding("slow-bind", name, Severity::Note, &[name], format!("{} on a Windows folder will be slow", m.target)).explain(
+                finding("slow-bind", name, Severity::Note, &[name], format!("{} on a {HOST_OS} folder will be slow", m.target)).explain(
                     format!(
-                        "{name} mounts {listed} from Windows. Each file access crosses from {engine}'s Linux VM into Windows, which is slow for folders with many small files or constant writes."
+                        "{name} mounts {listed} from {HOST_OS}. Each file access crosses from {engine}'s Linux VM into {HOST_OS}, which is slow for folders with many small files or constant writes."
                     ),
                     format!("Keep {} in a named volume inside the engine, and bind only the code you edit.", m.target),
                     Some(format!("services:\n  {name}:\n    volumes:\n      - {volume}:{}\nvolumes:\n  {volume}: {{}}", m.target)),
                 )
             }
             None => finding("windows-bind", name, Severity::Note, &[name], format!("{name}'s folders cross into the engine's VM")).explain(
-                format!("{name} mounts {listed} from Windows. That's fine for code and config you edit, but heavy I/O (dependencies, databases, build output) is much slower than in a named volume."),
+                format!("{name} mounts {listed} from {HOST_OS}. That's fine for code and config you edit, but heavy I/O (dependencies, databases, build output) is much slower than in a named volume."),
                 "If one of these folders fills up with installed packages or data, move it to a named volume.".into(),
                 None,
             ),
@@ -744,17 +753,18 @@ mod tests {
             &[],
             &facts,
         );
-        // Only Windows folders cross into the engine's VM; Linux binds are local.
-        let crossing: &[&str] = if cfg!(windows) { &["windows-bind"] } else { &[] };
+        // Windows and macOS folders cross into the engine's VM; Linux binds are local.
+        let crossing: &[&str] = if cfg!(any(windows, target_os = "macos")) { &["windows-bind"] } else { &[] };
         assert_eq!(kinds(&f), [&["missing-file-source", "folder-instead-of-file", "missing-folder-source"], crossing].concat());
         assert!(f[0].detail.contains("creates an empty folder"));
         assert_eq!(f[2].severity, Severity::Warning);
 
-        // node_modules on a Windows folder is called out as slow, with a named volume to copy.
+        // node_modules on a host folder outside the VM is called out as slow, with a named volume to copy.
         facts.paths.insert(native(r"C:\shop\src\node_modules"), PathFacts { exists: true, is_dir: true, empty: false });
         let f = run_checks("services:\n  web:\n    image: node\n    volumes: [\"./src:/app\", \"./src/node_modules:/app/node_modules\"]\n", &[], &facts);
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             assert_eq!(kinds(&f), ["slow-bind"]);
+            assert!(f[0].title.contains(&format!("on a {HOST_OS} folder")), "{}", f[0].title);
             assert!(f[0].snippet.as_deref().unwrap().contains("web-node_modules:/app/node_modules"));
         } else {
             assert!(f.is_empty());

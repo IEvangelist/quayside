@@ -46,6 +46,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Trivy scans read the image's saved SBOM once its packages are listed, as Grype scans do, with the same findings as scanning the image on Debian, Ubuntu and Alpine images.
 - Reading a Podman image's layers uses `podman save --uncompressed`, so Podman no longer gzips each layer only for Quayside to unzip it.
 - Test Connection reports a problem when the chosen model isn't on the server. With Foundry Local it lists the downloaded models and names the id to use when given an alias, and it finds Foundry Local 0.14's port (`foundry server status`).
+- On macOS, a stopped Colima VM or Docker Desktop, OrbStack or Rancher Desktop app behind the current Docker context shows **Start**, which runs `colima start` or opens the app and waits for its engine.
+- On macOS, the slow-bind check notes heavy folders (such as `node_modules`) bound from the Mac, since every engine there runs in a VM.
+- **Use the system title bar** in Settings > Appearance on Linux lets the desktop draw the title bar and window buttons.
+- Settings, the AI page and the Run dialog name the right tray area, credential store and example folder on macOS and Linux.
 
 ### Fixed
 

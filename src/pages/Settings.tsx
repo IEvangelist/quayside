@@ -6,7 +6,7 @@ import { EngineAction, engineSentence } from "../components/EngineSwitcher";
 import { SIGN_IN_CLIS, SignInAgainButton, SignOutButton, useRegistries } from "../components/Registries";
 import { engineLamp, Lamp } from "../components/status";
 import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
-import { osName } from "../lib/platform";
+import { osName, platform, trayArea } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
@@ -364,12 +364,12 @@ export function SettingsPage() {
     {
       id: "appearance",
       title: "Appearance",
-      resetKeys: ["theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion"],
+      resetKeys: ["theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion", "nativeTitleBar"],
       rows: [
         {
           id: "theme",
           label: "Theme",
-          hint: "System follows your Windows light or dark setting, including high contrast.",
+          hint: `System follows your ${osName} light or dark setting${platform === "windows" ? ", including high contrast" : ""}.`,
           keywords: "dark light mode color scheme",
           render: () => (
             <Choice
@@ -421,7 +421,7 @@ export function SettingsPage() {
         {
           id: "text-size",
           label: "Text size",
-          hint: "Scales text, spacing and controls together, so layouts keep their proportions. 100% is the default; 200% meets WCAG's resize-text level without Windows display scaling.",
+          hint: `Scales text, spacing and controls together, so layouts keep their proportions. 100% is the default; 200% meets WCAG's resize-text level without ${osName} display scaling.`,
           keywords: "font size zoom bigger smaller scale accessibility",
           render: () => (
             <Choice
@@ -483,7 +483,7 @@ export function SettingsPage() {
         {
           id: "motion",
           label: "Motion",
-          hint: "Reduce turns off transitions and spinners. System follows the Windows animation effects setting.",
+          hint: `Reduce turns off transitions and spinners. System follows ${osName}'s ${platform === "windows" ? "animation effects" : "reduce motion"} setting.`,
           keywords: "animation reduce accessibility",
           render: () => (
             <Choice
@@ -497,6 +497,9 @@ export function SettingsPage() {
             />
           ),
         },
+        ...(platform === "linux"
+          ? [switchRow("nativeTitleBar", "Use the system title bar", "Your desktop draws the title bar and window buttons. Quayside's search and tools stay in a bar below it.")]
+          : []),
       ],
     },
     {
@@ -625,7 +628,7 @@ export function SettingsPage() {
               {
                 id: "docker-api-endpoints",
                 label: "Where clients connect",
-                hint: "Set DOCKER_HOST to one of these, or use the quayside context. Windows' default pipe works with no setup at all, when Docker Desktop and Podman aren't using it.",
+                hint: `Set DOCKER_HOST to one of these, or use the quayside context.${platform === "windows" ? " Windows' default pipe works with no setup at all, when Docker Desktop and Podman aren't using it." : ""}`,
                 keywords: "docker_host npipe pipe socket address endpoint default docker_engine",
                 wide: true,
                 render: () => <DockerEndpoints />,
@@ -695,11 +698,11 @@ export function SettingsPage() {
         {
           id: "start-at-login",
           label: "Start Quayside when you sign in",
-          hint: "Quayside opens in the notification area, so your engine and containers are ready without a window in the way.",
+          hint: `Quayside opens in ${trayArea}, so your engine and containers are ready without a window in the way.`,
           keywords: "startup login sign in autostart boot launch windows",
           render: () => <StartAtLogin />,
         },
-        switchRow("closeToTray", "Keep running when the window closes", "Closing the window leaves Quayside in the notification area, watching your containers. Quit from its menu there."),
+        switchRow("closeToTray", "Keep running when the window closes", `Closing the window leaves Quayside in ${trayArea}, watching your containers. Quit from its menu there.`),
       ],
     },
     {

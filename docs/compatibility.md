@@ -107,7 +107,7 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 | MCP server | Built | Yes | A `0600` Unix socket in a `0700` folder that must belong to the user (`$XDG_RUNTIME_DIR` or `$TMPDIR`), with the peer's user ID checked on both ends; `mcp::pipe` and `mcp::tests` pass on Linux |
 | AI keys and tokens | Built (Keychain) | Built (Secret Service) | The `keyring` crate; the round-trip test is ignored because it writes to the real store |
 | Opening copied-out files | Built (TextEdit for anything that could run) | Built (renamed to `.txt`) | Copies lose their execute permission first |
-| Window chrome | Built (overlay title bar, native traffic lights) | Built (Quayside's title bar) | `tauri.macos.conf.json`; Linux keeps `decorations: false` with drawn caption buttons |
+| Window chrome | Built (overlay title bar, native traffic lights) | Built (Quayside's title bar, or the desktop's with **Use the system title bar**) | `tauri.macos.conf.json`; Linux starts with `decorations: false` and drawn caption buttons, and the setting calls `setDecorations(true)` |
 | Shortcuts | Built (⌘ glyphs; Command or Control both work) | Same as Windows | `src/lib/platform.ts` |
 | Tray, start at sign-in, notifications | Built | Built | Tauri's tray (a template icon in the macOS menu bar, whose menu opens on click), autostart (launch agent, XDG autostart) and notification plugins |
 | Packaging and updates | Built (universal DMG, unsigned) | Built (AppImage, deb, rpm) | `release.yml` builds each on its own runner; tauri-action adds each platform to `latest.json` |

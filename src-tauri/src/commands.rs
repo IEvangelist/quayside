@@ -127,10 +127,16 @@ pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: Eng
 pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id: String, on_output: Channel<String>) -> EngineResult<EngineInfo> {
     let detection = engine::detect(kind).await;
     let backend = detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })?;
-    let args = match &detection.state {
-        EngineState::Stopped { machine, .. } => backend.args_start(machine)?,
-        EngineState::SetupRequired { .. } => backend.args_setup()?,
-        EngineState::Ready { .. } => return Ok(detection.info()),
+    // Colima or a desktop app behind a Docker context on macOS, started with its own command.
+    let starter = match &detection.state {
+        EngineState::Stopped { machine, .. } if cfg!(target_os = "macos") && kind == EngineKind::Docker => engine::docker::Starter::from_label(machine),
+        _ => None,
+    };
+    let (exe, args) = match (&detection.state, &starter) {
+        (EngineState::Stopped { .. }, Some(starter)) => starter.command()?,
+        (EngineState::Stopped { machine, .. }, None) => (backend.exe.clone(), backend.args_start(machine)?),
+        (EngineState::SetupRequired { .. }, _) => (backend.exe.clone(), backend.args_setup()?),
+        (EngineState::Ready { .. }, _) => return Ok(detection.info()),
         _ => {
             return Err(EngineError::Unsupported(format!("{} can't be prepared from here.", kind.display_name())));
         }
@@ -138,7 +144,7 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
     let token = state.start_job(&job_id)?;
     // A started WSL distro stops again seconds after this command exits unless something holds it.
     backend.keep_alive();
-    let result = stream_lines(&backend.exe, &args, token, |signal| {
+    let mut result = stream_lines(&exe, &args, token.clone(), |signal| {
         if let Signal::Line { text, .. } = signal {
             let line = strip_ansi(&text);
             if !line.trim().is_empty() {
@@ -147,9 +153,30 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
         }
     })
     .await;
+    if result.is_ok()
+        && let Some(starter) = starter.filter(|s| !s.returns_when_ready())
+    {
+        let _ = on_output.send(format!("Waiting for {} to start its engine…", starter.label()));
+        result = wait_until_ready(kind, &token).await;
+    }
     state.finish_job(&job_id);
     result?;
     Ok(engine::detect(kind).await.info())
+}
+
+/// Polls until an engine a desktop app is starting answers, for up to three minutes.
+async fn wait_until_ready(kind: EngineKind, token: &tokio_util::sync::CancellationToken) -> EngineResult<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    while std::time::Instant::now() < deadline {
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        if engine::detect(kind).await.state.is_ready() {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    Err(EngineError::NotReady { engine: kind.display_name().into(), detail: "It didn't answer within three minutes. Check the app, then try again.".into() })
 }
 
 /// Installed and released versions of every engine, with Quayside's advice. Releases are cached

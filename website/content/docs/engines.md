@@ -45,6 +45,7 @@ The macOS and Linux builds are previews: the Linux build passes Quayside's tests
 
 - Quayside doesn't install, update or move engines there, or change their CPUs and memory. Use your package manager and the engine's own settings.
 - When `docker` is Podman's stand-in (`podman-docker`), Docker Engine shows as not installed, and Podman is listed as itself.
+- On macOS, when the current context belongs to Colima, Docker Desktop, OrbStack or Rancher Desktop and it isn't running, Docker Engine reads as stopped. **Start** runs `colima start` for Colima, or opens the app and waits up to three minutes for its engine to answer.
 - On Linux, a socket you may not open (`permission denied`) comes with the fix: join the `docker` group or use rootless Docker.
 - Rootless Podman on Linux needs memory and CPU cgroup controllers delegated to it for container limits. Without them, the Run dialog turns the limit fields off and says why.
 - Apps opened from the Dock or a desktop launcher get a short `PATH`, so Quayside also looks where Homebrew, Podman's installer, OrbStack and Rancher Desktop put their commands.
@@ -56,7 +57,7 @@ Quayside asks each engine for its version and whether it answers: `wslc version`
 | Lamp | Meaning | Button |
 |---|---|---|
 | Ready | The engine answered | **Use** and the engine's name |
-| Stopped | The Podman machine, or Docker Engine's WSL distro, is stopped | **Start** |
+| Stopped | The Podman machine, Docker Engine's WSL distro, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
 | Setup needed | Podman has no machine | **Set Up** |
 | Update needed | The installed version is older than Quayside needs | **Update** |
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |

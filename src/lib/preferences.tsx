@@ -37,6 +37,8 @@ export interface Preferences {
   sidebarCollapsed: boolean;
   /** Closing the window keeps Quayside running in the notification area. */
   closeToTray: boolean;
+  /** Linux: the desktop's own title bar and window buttons instead of Quayside's. */
+  nativeTitleBar: boolean;
   /** Container logs keep this many of the newest lines; older ones are trimmed as new ones arrive. */
   logMaxLines: number;
   /** Days of Quayside's own call logs to keep on disk. */
@@ -70,6 +72,7 @@ export const defaultPreferences: Preferences = {
   logWrap: true,
   sidebarCollapsed: false,
   closeToTray: true,
+  nativeTitleBar: false,
   logMaxLines: 50_000,
   diagnosticsDays: 7,
   diagnosticsMaxMb: 100,

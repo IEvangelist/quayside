@@ -38,6 +38,7 @@ See [Updates](/docs/updates).
 | Interface font, Code font, Reading font | Any installed font for the interface, for logs, the terminal and files, and for READMEs |
 | Density | **Comfortable** (default) or **Compact**, which fits more rows and hides secondary row details |
 | Motion | **System** (default) follows your OS's reduce-motion setting (Animation effects on Windows). **Reduce** turns off transitions and spinners |
+| Use the system title bar | Linux only. Your desktop draws the title bar and window buttons, and Quayside's search and tools sit in a bar below it. Off by default |
 
 ## Engines
 
