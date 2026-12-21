@@ -35,6 +35,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals.
 - Diagnostics masks every environment variable and build argument value in the call log, plus passwords in URLs and connection strings.
 - Viewing an app never opens files on a network share named in its compose file or labels.
+- An extension's backend is no longer reachable on a port on this PC. Calls from its UI reach it through the engine instead, so other programs and web pages can't call it. Extensions installed earlier switch over the first time their UI calls the backend.
 
 ## [0.5.0] - 2026-12-21
 

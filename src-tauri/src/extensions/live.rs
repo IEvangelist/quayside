@@ -88,12 +88,12 @@ async fn live_backend_extension() {
     let ext = install(&backend, &data, &address, "docker/volumes-backup-extension:1.1.10").await;
     let spec = ext.backend.clone().expect("a backend");
     assert_eq!(spec.socket.as_deref(), Some("ext.sock"));
-    assert!(spec.bridge_port.is_some());
+    assert!(spec.bridge_port.is_none(), "nothing is published on this PC");
 
     // The backend answers through the bridge once it's listening.
     let mut answer = Err(crate::engine::error::EngineError::Timeout(0));
     for _ in 0..60 {
-        answer = calls::service(&ext, &ServiceRequest { method: "GET".into(), url: "/volumes".into(), data: None, headers: None }).await;
+        answer = calls::service(&DockerCli::at(&data, &address).unwrap(), &ext, &ServiceRequest { method: "GET".into(), url: "/volumes".into(), data: None, headers: None }).await;
         if answer.is_ok() {
             break;
         }
