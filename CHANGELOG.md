@@ -6,6 +6,21 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
 
+### Fixed
+
+- Starting or stopping a container while its Files tab is open no longer crashes the page.
+- An image with two tags lists both, and selecting or removing one leaves the other.
+- Code views no longer show another file's text when two files are the same length, such as two builds' Dockerfiles.
+- Build, Kubernetes app and cluster-browser pages start fresh when they show another item, so logs don't mix between builds and a shell doesn't stay on the previous app's pod.
+- A kubeconfig Quayside can't read (UTF-16, or locked by another program) is left alone instead of replaced, every kubeconfig write is atomic and keeps a symlinked file a link, and with several `KUBECONFIG` files the current context changes only when none sets one.
+- Setting up Quayside's cluster can't delete an existing one when WSL is slow to answer, and starting or quitting can't leave a second k3s running.
+- Secrets in the cluster browser hide kubectl's `last-applied-configuration` annotation, which held their values.
+- Watch keeps watching a file that git or an editor replaced, and doesn't copy files from outside the app through symlinked folders.
+- The MCP server hides multi-line `.env` values, mount options, build arguments and `ENV` values in image history, and secret-looking label values. **Allow for This Session** covers one engine or Kubernetes context, and scaling a workload always asks. Files outside the app's folder are read-only to agents.
+- Extensions: an extension can't read files on this PC through its UI page or slip settings into its backend bridge. The install confirmation lists every way a backend reaches the host, compose files that read from this PC are refused, and the docker CLI an extension runs can't copy or build from local paths.
+- Browsing a remote image's files stops a layer that unpacks to far more than its download, and stops on cancel.
+- Apple containers: temp files from saves, loads, builds and copies go when a client disconnects partway.
+
 ## [0.5.0] - 2026-12-21
 
 Quayside 0.5.0 runs containers with Apple's `container` on Macs with Apple silicon, so the docker CLI, Compose and Testcontainers work there too. Testcontainers now works on WSL Containers, and the Kubernetes page sets up kubectl and a cluster for you. It also fixes bugs found in a review of the whole app, including piped input through the Docker API.
