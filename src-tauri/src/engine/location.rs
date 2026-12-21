@@ -197,7 +197,7 @@ impl Backend {
         match self.kind {
             EngineKind::Docker => wsl::distro_of(&self.prefix).map(str::to_string),
             EngineKind::Podman => self.podman_machine().await,
-            EngineKind::Wslc => None,
+            EngineKind::Wslc | EngineKind::Apple => None,
         }
     }
 
@@ -261,6 +261,7 @@ impl Backend {
                 log(format!("Starting the {machine} machine…"));
                 self.run(vec!["machine".into(), "start".into(), machine], ACTION_TIMEOUT).await.map(drop)
             }
+            EngineKind::Apple => Err(EngineError::Unsupported("Apple keeps its containers' data in its own folder, which Quayside doesn't move.".into())),
         }
     }
 

@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { lampSvg } from "../src/lamps.mjs";
+import { applePaths, lampSvg } from "../src/lamps.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -45,6 +45,7 @@ function dockerSvg() {
 
 function engineLogo(kind) {
   if (kind === "docker") return `<span class="logo">${dockerSvg()}</span>`;
+  if (kind === "apple") return `<span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="#fffdfa" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${applePaths}</svg></span>`;
   const file = join(pub, "brands", kind === "wslc" ? "wsl.png" : "podman.png");
   return `<span class="logo"><img src="${dataUrl(file)}" alt=""></span>`;
 }
@@ -96,8 +97,8 @@ const css = `
   .card-landing .url { position: absolute; left: 72px; bottom: 56px; }
 
   /* Compatibility: one row per engine with its verified count and the mix of statuses. */
-  .engines { position: absolute; left: 676px; right: 64px; top: 120px; display: grid; gap: 18px; }
-  .engine { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 6px 18px; padding: 18px 22px;
+  .engines { position: absolute; left: 676px; right: 64px; top: 104px; display: grid; gap: 12px; }
+  .engine { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 6px 18px; padding: 14px 22px;
     border: 1px solid rgb(255 255 255 / 0.12); border-radius: 14px; background: rgb(255 255 255 / 0.04); }
   .logo { width: 52px; height: 52px; display: grid; place-items: center; grid-row: span 2; }
   .logo img, .logo svg { width: 100%; height: auto; max-height: 100%; }
@@ -126,7 +127,7 @@ const css = `
   .list kbd { min-width: 40px; height: 38px; padding: 0 10px; font-size: 16px; border-radius: 8px; border-bottom-width: 3px; }
   .list .k { display: flex; gap: 6px; min-width: 180px; }
 
-  /* Introduction: the mark in the middle, wired to the three engines it runs on. */
+  /* Introduction: the mark in the middle, wired to the engines it runs on. */
   .hub { position: absolute; left: 640px; top: 0; width: 560px; height: 630px; }
   .hub svg.wires { position: absolute; inset: 0; }
   .hub .core { position: absolute; left: 196px; top: 218px; width: 190px; height: 190px; border-radius: 44px;
@@ -174,7 +175,8 @@ function cardHtml(share) {
     const spots = [
       { x: -16, y: 92, cx: 120, cy: 125 },
       { x: 282, y: 92, cx: 400, cy: 125 },
-      { x: 150, y: 470, cx: 280, cy: 503 },
+      { x: -16, y: 470, cx: 120, cy: 503 },
+      { x: 282, y: 470, cx: 400, cy: 503 },
     ];
     const core = { x: 291, y: 313 };
     const wires = spots

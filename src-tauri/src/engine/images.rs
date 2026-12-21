@@ -35,7 +35,7 @@ pub fn history_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers doesn't report image history, so Quayside shows the image's layer digests instead.".into() }
         }
-        EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => Support::Available,
     }
 }
 

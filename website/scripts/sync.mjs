@@ -57,14 +57,14 @@ function compatibility() {
   for (const line of lines.slice(start + 2)) {
     if (!line.startsWith("|")) break;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
-    const [workflow, wslc, docker, podman, evidence = ""] = cells;
+    const [workflow, wslc, docker, podman, apple, evidence = ""] = cells;
     const workflowHtml = marked.parseInline(workflow);
     const evidenceHtml = marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#"));
     rows.push({
       workflow: workflowHtml,
       workflowText: htmlText(workflowHtml),
       key: workflow.replace(/`/g, ""),
-      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman) },
+      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple) },
       evidence: evidenceHtml,
       evidenceText: htmlText(evidenceHtml),
     });

@@ -229,6 +229,18 @@ pub fn query(req_query: Option<&str>) -> HashMap<String, String> {
         .collect()
 }
 
+/// Every value of a key that may repeat, like a build's `t=a&t=b`.
+pub fn query_all(req_query: Option<&str>, key: &str) -> Vec<String> {
+    req_query
+        .unwrap_or_default()
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(k, _)| decode(k) == key)
+        .map(|(_, v)| decode(v))
+        .filter(|v| !v.is_empty())
+        .collect()
+}
+
 fn decode(raw: &str) -> String {
     fn hex(b: u8) -> Option<u8> {
         (b as char).to_digit(16).map(|d| d as u8)
@@ -295,6 +307,7 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
         Ok(target) => match target.handler {
             super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
             super::Handler::DockerInWsl => super::wsl::handle(&conn, req).await,
+            super::Handler::Apple => super::apple::handle(&target, req).await,
             super::Handler::Pass => conn.forward(req).await,
         },
     };

@@ -4,7 +4,7 @@ import { classify, compatibility } from "../lib/compatibility";
 describe("compatibility matrix", () => {
   it("reads every row of docs/compatibility.md with a cell per engine", () => {
     expect(compatibility.length).toBeGreaterThan(30);
-    for (const row of compatibility) expect(Object.keys(row.cells)).toEqual(["wslc", "docker", "podman"]);
+    for (const row of compatibility) expect(Object.keys(row.cells)).toEqual(["wslc", "docker", "podman", "apple"]);
   });
 
   it("reads cells the way the website does", () => {

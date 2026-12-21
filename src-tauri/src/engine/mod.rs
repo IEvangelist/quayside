@@ -1,3 +1,4 @@
+pub mod apple;
 pub mod build;
 pub mod cli;
 pub mod compose;
@@ -297,13 +298,18 @@ pub async fn detect(kind: EngineKind) -> Detection {
         EngineKind::Wslc => wslc::detect().await,
         EngineKind::Docker => docker::detect().await,
         EngineKind::Podman => podman::detect().await,
+        EngineKind::Apple => apple::detect().await,
     }
 }
 
-/// Detects every engine this OS can run, at once.
+/// Detects every engine this OS can run, at once. Apple's is looked for only on Macs with Apple
+/// silicon: elsewhere a `container` program is something else.
 pub async fn detect_here() -> Vec<Detection> {
-    let (wslc, docker, podman) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman));
-    [wslc, docker, podman].into_iter().filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
+    let apple = async {
+        if EngineKind::HERE.contains(&EngineKind::Apple) { Some(detect(EngineKind::Apple).await) } else { None }
+    };
+    let (wslc, docker, podman, apple) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman), apple);
+    [wslc, docker, podman].into_iter().chain(apple).filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
 }
 
 /// The oldest version of each engine Quayside supports.
@@ -312,6 +318,7 @@ pub fn minimum_version(kind: EngineKind) -> &'static str {
         EngineKind::Wslc => wslc::MINIMUM_VERSION,
         EngineKind::Docker => docker::MINIMUM_VERSION,
         EngineKind::Podman => podman::MINIMUM_VERSION,
+        EngineKind::Apple => apple::MINIMUM_VERSION,
     }
 }
 
@@ -320,6 +327,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Docker Engine or Podman.".into() }
         }
+        EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't pause. Stop the container instead.".into() },
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
     vec![
@@ -340,12 +348,14 @@ pub fn update_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't change a container in place, so Quayside recreates it with the new settings.".into() }
         }
+        EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't change a container in place, so Quayside recreates it with the new settings.".into() },
     }
 }
 
-/// WSL Containers and Docker Engine share Docker's CLI shape and Go-template JSON output.
+/// WSL Containers, Docker Engine and Apple's containers (through Quayside's `docker` CLI) share
+/// Docker's CLI shape and Go-template JSON output.
 fn docker_style(kind: EngineKind) -> bool {
-    matches!(kind, EngineKind::Wslc | EngineKind::Docker)
+    matches!(kind, EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple)
 }
 
 /// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
@@ -423,7 +433,7 @@ impl Backend {
     pub async fn stats(&self) -> EngineResult<Vec<ContainerStats>> {
         let args = match self.kind {
             EngineKind::Wslc => strings(&["stats", "--no-trunc", "--format", "json"]),
-            EngineKind::Docker => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
+            EngineKind::Docker | EngineKind::Apple => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         let out = self.run(args, QUERY_TIMEOUT).await?;
@@ -828,7 +838,7 @@ impl Backend {
     }
 
     pub fn args_events(&self) -> Vec<String> {
-        let format = if self.kind == EngineKind::Docker { "{{json .}}" } else { "json" };
+        let format = if matches!(self.kind, EngineKind::Docker | EngineKind::Apple) { "{{json .}}" } else { "json" };
         self.argv(strings(&["events", "--format", format]))
     }
 
@@ -847,6 +857,7 @@ impl Backend {
                 Some(distro) => Ok(docker::start_args(distro)),
                 None => Err(EngineError::Unsupported(docker::START_HINT.into())),
             },
+            EngineKind::Apple => Err(EngineError::Unsupported("Apple's services start with `container system start`.".into())),
         }
     }
 
@@ -864,6 +875,7 @@ impl Backend {
             EngineKind::Podman => Ok(self.argv(strings(&["machine", "init", "--now", "--rootful"]))),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers doesn't need a machine.".into())),
             EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
+            EngineKind::Apple => Err(EngineError::Unsupported("Quayside downloads its docker CLI to set up Apple's containers.".into())),
         }
     }
 
@@ -873,10 +885,10 @@ impl Backend {
             (EngineKind::Wslc, ObjectType::Image) => &["images", "--no-trunc", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Volume) => &["volume", "list", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Network) => &["network", "list", "--format", "json"],
-            (EngineKind::Docker, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
             (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--format", "json"],
             (EngineKind::Podman, ObjectType::Image) => &["images", "--format", "json"],
             (EngineKind::Podman, ObjectType::Volume) => &["volume", "ls", "--format", "json"],

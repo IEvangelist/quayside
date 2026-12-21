@@ -1,10 +1,10 @@
 ---
 title: Docker API and CLI
-description: Use the docker CLI, Docker Compose, Testcontainers and VS Code with the engine selected in Quayside, WSL Containers included.
+description: Use the docker CLI, Docker Compose, Testcontainers and VS Code with the engine selected in Quayside, WSL Containers and Apple's containers included.
 share: The Docker API on every engine Quayside runs, WSL Containers included
 ---
 
-Quayside serves the Docker Engine API on a named pipe, so Docker clients work with whichever engine is selected in Quayside. That includes the `docker` CLI, Docker Compose, Buildx, Testcontainers, the Docker SDKs and VS Code's container tools. On WSL Containers, which has no Docker API of its own, this is how those tools reach it. The setting is in **Settings** > **Docker API**, and it's on by default.
+Quayside serves the Docker Engine API on a named pipe, so Docker clients work with whichever engine is selected in Quayside. That includes the `docker` CLI, Docker Compose, Buildx, Testcontainers, the Docker SDKs and VS Code's container tools. On WSL Containers and Apple's containers, which have no Docker API of their own, this is how those tools reach them. The setting is in **Settings** > **Docker API**, and it's on by default.
 
 ## Connect a client
 
@@ -27,7 +27,7 @@ A docker CLI you installed another way works the same with Quayside's pipe.
 
 ## Testcontainers
 
-Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Clients that follow the docker CLI, such as Testcontainers for Java and Go, take its four-slash form.
+Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Clients that follow the docker CLI, such as Testcontainers for Java and Go, take its four-slash form. On a Mac, set `DOCKER_HOST` to the `unix://` address Settings shows, or use the `quayside` context.
 
 On WSL Containers, Testcontainers for .NET 4.17 runs its modules (PostgreSQL and Redis were checked), random host ports with wait strategies, `ExecAsync`, copying and reading files, logs, networks with aliases, bind mounts from this PC, images built from a Dockerfile, and `ExposeHostPortsAsync`. Ryuk, its clean-up container, removes everything when the session ends. Testcontainers starts Ryuk as privileged, which WSL Containers can't do; Ryuk only needs the Docker socket, so Quayside starts it without privileges and says so in the response's warnings. Modules that do need a privileged container, like k3s or Docker-in-Docker, are refused.
 
@@ -48,6 +48,26 @@ What WSL Containers can't do is refused with the reason rather than ignored: pri
 ## On the other engines
 
 Requests go straight to the engine's own API: Docker Engine's through `docker system dial-stdio`, and Podman's through its machine's pipe. When Docker Engine runs in a WSL distro, folders from this PC in a create request become the distro's `/mnt/<drive>` paths.
+
+## On Apple containers
+
+Apple's `container` has no Docker API, so on a Mac with Apple silicon Quayside answers Docker's API for it. Each request becomes `container` commands, and their output comes back in Docker's shapes. Quayside's own screens go through the same translation with its copy of the docker CLI, so a container made with `docker run` or Compose shows up in Quayside, and one made in Quayside shows up in `docker ps`.
+
+- Creates map Docker's options onto `container create`: ports, environment, labels, folders from this Mac, named volumes (made when missing), tmpfs, networks with aliases, CPUs, memory, capabilities, DNS, ulimits, `--init` and read-only root filesystems. A port published without a host port gets a free one on this Mac.
+- Logs, attach, `exec` with or without a terminal, copying files in and out, stats, events, waits, pulls, pushes, tags, saves, loads, commits and builds work. Builds run on Apple's builder; the docker CLI uses its classic builder for them, because BuildKit's session protocol isn't there.
+- Containers reach this Mac as `host.docker.internal`, and `extra_hosts` entries are written to their hosts file after each start.
+- A container that mounts the Docker socket, like Testcontainers' Ryuk, gets `DOCKER_HOST` pointing at a Docker API Quayside opens on TCP for Apple's container networks, because a VM can't share a socket from this Mac. Quayside answers only addresses on those networks. Ryuk runs without the privileges it asks for, as on WSL Containers.
+- Files copied into a container before it starts, which Testcontainers does, go in as it starts.
+
+Some differences from Docker stay visible:
+
+- Apple doesn't keep exit codes, so `docker wait` and `docker run` report 0. An `exec`'s exit code is real.
+- Logs have one stream, so stderr arrives as stdout, and timestamps are the time Quayside read the line.
+- Restart policies and health checks are ignored with a warning, and anonymous volumes become tmpfs mounts.
+- Privileged containers, devices, host networking, shared namespaces and kernel parameters are refused with the reason. So are pausing, renaming, updating a container in place, and joining or leaving a network after the container is created.
+- Image saves are OCI archives, and `docker import` isn't available.
+
+GitHub's macOS runners can't boot VMs, so the **Apple containers** workflow (`.github/workflows/apple-container.yml`) checks everything short of a running container on each change, with the real docker CLI and Compose: images, networks, volumes, creating containers and Compose projects. On a Mac that boots them, `cargo test --lib -- --ignored dockerapi::apple::live` runs the rest: starting, `exec`, copying, logs, stats and `docker run`.
 
 ## Diagnostics
 

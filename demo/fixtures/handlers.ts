@@ -497,12 +497,12 @@ export const handlers: Record<string, Handler> = {
     engines.map((e) => {
       const installed = "version" in e.state && e.state.version ? e.state.version : null;
       const release = (version: string) => ({ version, url: `https://github.com/releases/${version}`, publishedAt: "2026-12-01T00:00:00Z" });
-      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2" }[e.kind];
+      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2", apple: "1.8.0" }[e.kind];
       return {
         kind: e.kind,
         client: installed,
         server: installed,
-        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0" }[e.kind],
+        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0", apple: "1.8.0" }[e.kind],
         latest: release(latest),
         latestInMajor: release(e.kind === "docker" ? "28.5.2" : latest),
         advice: e.kind === "docker" && installed ? [{ kind: "updateAvailable", from: installed, to: "28.5.2" }, { kind: "majorAvailable", from: installed, to: latest }] : [],

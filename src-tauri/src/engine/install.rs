@@ -112,6 +112,7 @@ pub async fn run(data_dir: &Path, detection: &Detection, action: InstallAction, 
         }
         EngineKind::Podman => podman(data_dir, detection, action, version, token, log).await,
         EngineKind::Docker => docker_in_wsl(detection, action, token, log).await,
+        EngineKind::Apple => Err(EngineError::Unsupported(format!("Install Apple's container from {}.", super::apple::INSTALL_URL))),
     }
 }
 

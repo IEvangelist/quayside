@@ -105,6 +105,7 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
+            engine::apple::set_data_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
             engine::compose::init_profiles(&app.path().app_config_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");

@@ -18,6 +18,7 @@ const about: Record<string, string> = {
     platform === "linux"
       ? "The open-source, daemonless engine. Runs containers right on this computer, rootless."
       : "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
+  apple: "Apple's open-source container runtime. Runs each Linux container in its own lightweight VM on Apple silicon.",
 };
 
 export function WelcomePage() {

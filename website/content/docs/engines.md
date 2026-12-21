@@ -1,10 +1,10 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine and Podman, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
-share: One app over WSL Containers, Docker Engine and Podman
+description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
+share: One app over WSL Containers, Docker Engine, Podman and Apple's containers
 ---
 
-Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
+Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
 
 ::shot welcome | The welcome screen, with a card for each engine and whether it's ready
 
@@ -36,7 +36,7 @@ Quayside sets machines up rootful because WSL gives a rootless machine no cgroup
 
 ### macOS and Linux (preview)
 
-The macOS and Linux builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine and rootless Podman on Ubuntu 24.04; the macOS build hasn't run against a live engine yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman.
+The macOS and Linux builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine and rootless Podman on Ubuntu 24.04; the macOS build hasn't run against a live Docker Engine or Podman yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman, and Macs with Apple silicon also offer Apple's containers.
 
 | Engine | macOS | Linux |
 |---|---|---|
@@ -50,15 +50,29 @@ The macOS and Linux builds are previews. On Linux, Quayside's live engine tests 
 - Rootless Podman on Linux needs memory and CPU cgroup controllers delegated to it for container limits. Without them, the Run dialog turns the limit fields off and says why.
 - Apps opened from the Dock or a desktop launcher get a short `PATH`, so Quayside also looks where Homebrew, Podman's installer, OrbStack and Rancher Desktop put their commands.
 
+### Apple containers
+
+On a Mac with Apple silicon, Quayside also runs containers with Apple's [`container`](https://github.com/apple/container), which boots each Linux container in its own lightweight VM. It needs `container` 1.8.0 or later; **Get Apple Containers** opens Apple's releases, which have its signed installer.
+
+Apple's containers have no Docker daemon, so Quayside answers Docker's API for them and turns each request into `container` commands; [Docker API and CLI](/docs/docker-api#on-apple-containers) has the details. Quayside's screens reach them through its own copy of the docker CLI, and **Set Up** downloads that copy (about 40 MB) the first time. When Apple's services are stopped, **Start** runs `container system start --enable-kernel-install`, which also downloads the Linux kernel the VMs boot, once.
+
+What Apple's containers can't do is turned off with the reason:
+
+- Pausing, and changing a container in place: Quayside recreates it with the new settings instead.
+- Restart policies and health checks, which Apple doesn't keep. They're dropped with a warning.
+- Privileged containers, devices and host networking, which kind, k3d and minikube need.
+- Joining or leaving a network after a container is created.
+- Moving Apple's data, or giving the whole engine CPUs and memory: each container gets its own when it's created.
+
 ## Detection and readiness
 
-Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, or `podman --version`, `podman machine list` and `podman info`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
+Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
 
 | Lamp | Meaning | Button |
 |---|---|---|
 | Ready | The engine answered | **Use** and the engine's name |
-| Stopped | The Podman machine, Docker Engine's WSL distro, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
-| Setup needed | Podman has no machine | **Set Up** |
+| Stopped | The Podman machine, Docker Engine's WSL distro, Apple's container services, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
+| Setup needed | Podman has no machine, or Quayside doesn't have its docker CLI for Apple's containers yet | **Set Up** |
 | Update needed | The installed version is older than Quayside needs | **Update** |
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |
 | Not responding | The engine was found but didn't answer; the card shows why | **Check Again** |

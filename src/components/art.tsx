@@ -1,3 +1,4 @@
+import { Apple } from "lucide-react";
 import { useId } from "react";
 
 /** Hairline elevation of an intermodal container: corrugated side, door end with locking bars. */
@@ -65,11 +66,18 @@ export function GitHubMark({ size = 16, ...props }: React.SVGProps<SVGSVGElement
  * Each engine's official mark, so people recognize it at a glance. Docker's is its 2025 symbol in
  * an approved colorway (Ether on light surfaces, Zero on dark); Podman's is the circular mark from
  * containers/common (Apache-2.0); WSL's is the icon from microsoft/WSL (MIT). Marks are never
- * recolored or distorted; see public/brands/NOTICE.md.
+ * recolored or distorted; see public/brands/NOTICE.md. Apple's `container` has no mark of its own,
+ * and Apple's logo isn't for others' apps, so it gets Lucide's apple.
  */
-export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman"; size?: number }) {
+export function EngineGlyph({ kind, size = 16 }: { kind: "wslc" | "docker" | "podman" | "apple"; size?: number }) {
   const box = { width: size, height: size };
   switch (kind) {
+    case "apple":
+      return (
+        <span className="engine-logo" data-engine="apple" style={box} aria-hidden="true">
+          <Apple size={size} strokeWidth={1.75} />
+        </span>
+      );
     case "docker":
       return (
         <span className="engine-logo" data-engine="docker" style={box} aria-hidden="true">

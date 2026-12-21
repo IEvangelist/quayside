@@ -12,7 +12,7 @@ export const BASE = import.meta.env.BASE_URL;
 export { BrandMark, GitHubMark };
 
 export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
-  if (kind === "docker") return <EngineGlyph kind="docker" size={size} />;
+  if (kind === "docker" || kind === "apple") return <EngineGlyph kind={kind} size={size} />;
   return (
     <span className="engine-logo" data-engine={kind} style={{ width: size, height: size }} aria-hidden="true">
       <img src={`${BASE}brands/${kind === "wslc" ? "wsl" : "podman"}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -342,7 +342,7 @@ export function SiteFooter() {
             <BrandMark size={32} />
             <span>Quayside</span>
           </Link>
-          <p>A native desktop app for containers on WSL Containers, Docker Engine or Podman, for Windows, macOS and Linux.</p>
+          <p>A native desktop app for containers on WSL Containers, Docker Engine, Podman or Apple's containers, for Windows, macOS and Linux.</p>
           <div className="site-footer-actions">
             <DownloadButton size="sm">Download {release.version}</DownloadButton>
             <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">

@@ -12,6 +12,7 @@ const where: Record<EngineKind, string> = {
   wslc: "Built into WSL, on Windows",
   docker: "The docker CLI and its context, or docker in a WSL distro",
   podman: "A Podman machine, or Podman itself on Linux",
+  apple: "Apple's container, on a Mac with Apple silicon",
 };
 
 const statusOrder: SupportStatus[] = ["yes", "built", "unverified", "no", "planned"];
@@ -510,7 +511,7 @@ export function Landing() {
           <h1 id="hero-title">Where your containers come ashore.</h1>
           <div className="hero-side">
             <p className="lede">
-              A native desktop app for running containers on WSL Containers, Docker Engine or Podman, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              A native desktop app for running containers on WSL Containers, Docker Engine, Podman or Apple's containers, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
             </p>
             <div className="hero-actions">
               <DownloadButton size="lg" menu />

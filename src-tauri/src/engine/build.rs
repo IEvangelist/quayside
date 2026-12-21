@@ -51,13 +51,14 @@ pub fn secrets_support(kind: EngineKind) -> Support {
         EngineKind::Podman => Support::Unsupported {
             reason: "Podman on Windows can't pass build secrets yet; its client fails on any --secret (podman-container-tools/podman#29223). Use Docker Engine or WSL Containers for builds that need one.".into(),
         },
+        EngineKind::Apple => Support::Unsupported { reason: "Docker's build API has no secrets, so Quayside can't pass them to Apple's builder yet.".into() },
     }
 }
 
 /// Whether builds can target another platform on this engine.
 pub fn platforms_support(kind: EngineKind) -> Support {
     match kind {
-        EngineKind::Docker | EngineKind::Podman => Support::Available,
+        EngineKind::Docker | EngineKind::Podman | EngineKind::Apple => Support::Available,
         EngineKind::Wslc => Support::Unsupported { reason: "WSL Containers builds for this PC's platform only; its build has no --platform.".into() },
     }
 }

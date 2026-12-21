@@ -18,7 +18,7 @@ export interface CompatRow {
   evidence: string;
 }
 
-export const ENGINE_ORDER: EngineKind[] = ["wslc", "docker", "podman"];
+export const ENGINE_ORDER: EngineKind[] = ["wslc", "docker", "podman", "apple"];
 
 export const COMPAT_DOC_URL = "https://ievangelist.github.io/quayside/docs/compatibility";
 const SOURCE_URL = "https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md";
@@ -51,13 +51,13 @@ export function parseMatrix(md: string): CompatRow[] {
   const rows: CompatRow[] = [];
   for (const line of lines.slice(start + 2)) {
     if (!line.startsWith("|")) break;
-    const [workflow, wslc, docker, podman, evidence = ""] = line
+    const [workflow, wslc, docker, podman, apple, evidence = ""] = line
       .split(/(?<!\\)\|/)
       .slice(1, -1)
       .map((c) => c.trim());
     rows.push({
       workflow: workflow.replace(/`/g, ""),
-      cells: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman) },
+      cells: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple) },
       evidence: evidence.replace(/\]\(#/g, `](${SOURCE_URL}#`),
     });
   }

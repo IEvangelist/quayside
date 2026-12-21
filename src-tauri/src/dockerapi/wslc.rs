@@ -50,7 +50,7 @@ fn session(args: &[&str]) -> Vec<String> {
     hosts::session(args)
 }
 
-fn cli_error(e: EngineError) -> Response<Body> {
+pub(crate) fn cli_error(e: EngineError) -> Response<Body> {
     let message = e.to_string();
     let lower = message.to_ascii_lowercase();
     let status = if lower.contains("no such") || lower.contains("not found") {

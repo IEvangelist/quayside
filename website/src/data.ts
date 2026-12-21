@@ -2,7 +2,7 @@ import compatibilityJson from "./generated/compatibility.json";
 import releaseJson from "./generated/release.json";
 import shotsJson from "./generated/shots.json";
 
-export type EngineKind = "wslc" | "docker" | "podman";
+export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 export type SupportStatus = "yes" | "built" | "unverified" | "no" | "planned";
 
 export interface Support {

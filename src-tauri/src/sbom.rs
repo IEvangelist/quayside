@@ -434,6 +434,7 @@ fn engine_name(engine: EngineKind) -> &'static str {
         EngineKind::Wslc => "wslc",
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
+        EngineKind::Apple => "apple",
     }
 }
 

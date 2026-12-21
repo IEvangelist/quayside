@@ -174,6 +174,11 @@ pub fn installed_cli(data_dir: &Path) -> Option<(PathBuf, PathBuf)> {
     Tool::ALL.iter().all(|t| path_of(data_dir, *t).is_file()).then(|| (cli, plugins_dir(data_dir)))
 }
 
+/// The docker CLI, when Quayside has it. Apple's containers are driven with it.
+pub fn cli_path(data_dir: &Path) -> Option<PathBuf> {
+    Some(path_of(data_dir, Tool::Cli)).filter(|p| p.is_file())
+}
+
 /// The docker CLI and its plugin folder, when Quayside has them, with Compose. Extensions run
 /// their backends and commands with it.
 pub fn cli_with_compose(data_dir: &Path) -> Option<(PathBuf, PathBuf)> {
@@ -424,7 +429,16 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
 
 /// Downloads the CLI and both plugins into Quayside's tools folder, each verified.
 pub async fn download(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
-    for tool in Tool::ALL {
+    download_tools(data_dir, &Tool::ALL, token, log).await
+}
+
+/// Downloads only the CLI, which is all Apple's containers need.
+pub async fn download_cli(data_dir: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    download_tools(data_dir, &[Tool::Cli], token, log).await
+}
+
+async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    for &tool in tools {
         let name = tool.name();
         let Some(pin) = this_pc(tool) else {
             return Err(EngineError::Unsupported(format!("Quayside has no download of {name} for this PC. Install Docker's CLI with your package manager.")));

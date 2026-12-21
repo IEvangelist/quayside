@@ -2,12 +2,12 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
-export type EngineKind = "wslc" | "docker" | "podman";
+export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
-export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman" };
+export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
 
-/** The engine's own CLI, for hints like `"docker run`". */
-export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman" };
+/** The engine's own CLI, for hints like `"docker run`". Apple's containers answer the docker CLI through Quayside. */
+export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman", apple: "docker" };
 
 export type EngineState =
   | { kind: "missing"; installUrl: string }

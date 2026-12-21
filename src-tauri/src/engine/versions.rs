@@ -35,6 +35,7 @@ pub fn source(kind: EngineKind) -> Source {
         // Docker Engine (docker-ce) versions follow moby's `docker-v*` release tags.
         EngineKind::Docker => Source { repo: "moby/moby", tag_prefix: "docker-v", notes_url: "https://docs.docker.com/engine/release-notes/" },
         EngineKind::Podman => Source { repo: "podman-container-tools/podman", tag_prefix: "v", notes_url: "https://github.com/podman-container-tools/podman/releases" },
+        EngineKind::Apple => Source { repo: "apple/container", tag_prefix: "", notes_url: "https://github.com/apple/container/releases" },
     }
 }
 
@@ -235,7 +236,8 @@ pub async fn installed(detection: &Detection) -> (Option<String>, Option<String>
     };
     let Some(backend) = detection.backend() else { return (None, None) };
     let format = match backend.kind {
-        EngineKind::Wslc => return (state_version, None),
+        // Quayside's docker CLI would report its own version; Apple's comes from detection.
+        EngineKind::Wslc | EngineKind::Apple => return (state_version, None),
         EngineKind::Docker => "{{json .}}",
         EngineKind::Podman => "json",
     };
@@ -269,6 +271,8 @@ pub fn actions(detection: &Detection) -> Vec<InstallAction> {
         EngineKind::Docker if missing => vec![InstallAction::Install],
         EngineKind::Docker if !detection.prefix.is_empty() => vec![InstallAction::Update],
         EngineKind::Docker => Vec::new(),
+        // Apple's installer is a signed macOS package; Quayside links to it.
+        EngineKind::Apple => Vec::new(),
     }
 }
 

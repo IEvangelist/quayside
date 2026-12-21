@@ -7,7 +7,7 @@
 **/ˈkiː.saɪd/ &nbsp;·&nbsp; "key-side"**
 
 Where your containers come ashore. A fast, good-looking desktop app for running containers on<br>
-**WSL Containers**, **Docker Engine** or **Podman**, with no Docker Desktop required.
+**WSL Containers**, **Docker Engine**, **Podman** or **Apple's containers**, with no Docker Desktop required.
 
 [![Latest release](https://img.shields.io/github/v/release/IEvangelist/quayside?style=flat-square&color=ff4fa3&label=release)](https://github.com/IEvangelist/quayside/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/IEvangelist/quayside/total?style=flat-square&color=55e6e6&label=downloads)](https://github.com/IEvangelist/quayside/releases)
@@ -142,10 +142,11 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 | WSL Containers | ✅ Verified (3.1.0) | n/a | n/a |
 | Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Preview: Docker contexts (Colima, OrbStack, Lima, remote) | Preview: dockerd, rootful or rootless |
 | Podman | ✅ Verified (5.8.11, rootful machine) | Preview: Podman machine | Preview: rootless Podman, no machine |
+| Apple Containers | n/a | Preview: Apple's `container` 1.8 on Apple silicon, through Quayside's Docker API | n/a |
 
 Quayside can install and update each engine from Settings › Engines on Windows, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
-Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine 28 and rootless Podman 6 on GitHub's Ubuntu runner; the macOS build is built and unit-tested in CI but hasn't run against a live engine.
+Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine 28 and rootless Podman 6 on GitHub's Ubuntu runner. On macOS, CI drives Apple's `container` through Quayside's Docker API with the real docker CLI and Compose, up to starting a container, which GitHub's macOS runners can't boot.
 
 ## Install
 

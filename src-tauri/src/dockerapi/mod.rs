@@ -7,6 +7,7 @@
 //! WSL Containers needs changed on the way. Both pipes are open only to the signed-in user, and
 //! the setting to turn the endpoint off is in Settings > Docker API.
 
+pub(crate) mod apple;
 pub(crate) mod proxy;
 pub(crate) mod translate;
 pub(crate) mod upstream;
@@ -15,7 +16,7 @@ pub(crate) mod wslc;
 
 use std::{
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -23,6 +24,7 @@ use std::{
     time::Instant,
 };
 
+use bytes::Bytes;
 use http::{Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -62,6 +64,16 @@ impl Default for Settings {
 #[async_trait::async_trait]
 pub trait Cli: Send + Sync {
     async fn run(&self, args: Vec<String>) -> EngineResult<String>;
+
+    /// Runs a command with `input` on its stdin.
+    async fn run_input(&self, _args: Vec<String>, _input: Bytes) -> EngineResult<String> {
+        Err(EngineError::Unsupported("This engine's commands take no input here.".into()))
+    }
+
+    /// The program, for commands whose output streams; none in tests.
+    fn program(&self) -> Option<&Path> {
+        None
+    }
 }
 
 #[async_trait::async_trait]
@@ -89,6 +101,8 @@ impl Connect for upstream::Pool {
 pub enum Handler {
     Wslc,
     DockerInWsl,
+    /// No daemon: Quayside answers with Apple's `container` CLI (`apple`).
+    Apple,
     Pass,
 }
 
@@ -229,8 +243,30 @@ pub fn setup(app: &AppHandle, config_dir: PathBuf) {
     let settings = persist::load_json::<Settings>(&settings_path).unwrap_or_default();
     let own = Endpoint { address: own_address(), docker_host: docker_host(&own_address()), ..Default::default() };
     app.manage(DockerApi { settings_path, settings: Mutex::new(settings), inner: Mutex::new(Inner { own, ..Default::default() }), connections: AtomicU64::new(0) });
+    if EngineKind::HERE.contains(&EngineKind::Apple) {
+        tauri::async_runtime::spawn(serve_apple());
+    }
     if settings.enabled {
         start(app);
+    }
+}
+
+/// Quayside's own socket for Apple's containers, which the Apple engine's `docker` CLI talks to
+/// (`engine::apple`). It answers for Apple whichever engine Docker clients reach, and whether or
+/// not the endpoint is on.
+async fn serve_apple() {
+    let address = crate::engine::apple::socket_path().display().to_string();
+    let mut listener = match pipe::Listener::bind_named(&address).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            crate::telemetry::warn("Docker API · Apple", &address, &e.to_string());
+            return;
+        }
+    };
+    while let Ok(accepted) = listener.accept().await {
+        let Some(stream) = accepted else { continue };
+        let target = crate::engine::apple::cli().map(|exe| Target::apple(exe, 0)).ok_or_else(|| "Apple's container CLI isn't installed.".to_string());
+        tauri::async_runtime::spawn(proxy::serve(stream, proxy::Conn::new(target)));
     }
 }
 
@@ -261,10 +297,12 @@ async fn target(app: &AppHandle) -> Result<Arc<Target>, String> {
     let mut inner = api.inner.lock_safe();
     // Another connection may have made it meanwhile; keep the newest generation.
     if let Some(existing) = inner.target.clone().filter(|t| t.generation >= active.generation) {
-        pool.drain();
+        if let Some(pool) = pool {
+            pool.drain();
+        }
         return Ok(existing);
     }
-    if let Some(old) = inner.pool.replace(pool) {
+    if let Some(old) = std::mem::replace(&mut inner.pool, pool) {
         old.drain();
     }
     inner.target = Some(target.clone());
@@ -272,8 +310,13 @@ async fn target(app: &AppHandle) -> Result<Arc<Target>, String> {
 }
 
 impl Target {
-    /// The target for an engine, with its connections opened ahead of the first client.
-    pub async fn new(backend: Backend, generation: u64) -> Result<(Arc<Target>, Arc<upstream::Pool>), String> {
+    /// The target for an engine, with its connections opened ahead of the first client. Apple's
+    /// containers have no daemon to connect to.
+    pub async fn new(backend: Backend, generation: u64) -> Result<(Arc<Target>, Option<Arc<upstream::Pool>>), String> {
+        if backend.kind == EngineKind::Apple {
+            let exe = crate::engine::apple::cli().ok_or("Apple's container CLI isn't installed. Get it from https://github.com/apple/container/releases.")?;
+            return Ok((Target::apple(exe, generation), None));
+        }
         let route = upstream::route_for(&backend).await.map_err(|e| format!("Quayside can't reach {}'s API: {e}", backend.kind.display_name()))?;
         let pool = upstream::Pool::new(route.clone());
         pool.refill();
@@ -291,7 +334,7 @@ impl Target {
             session: wslc::Session::default(),
             route: route.describe(),
         });
-        Ok((target, pool))
+        Ok((target, Some(pool)))
     }
 }
 

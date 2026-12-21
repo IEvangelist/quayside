@@ -1,6 +1,6 @@
 ---
 title: Extensions
-description: Install Docker Desktop extensions from Docker Hub's Marketplace or any image, and run them on WSL Containers, Docker Engine or Podman.
+description: Install Docker Desktop extensions from Docker Hub's Marketplace or any image, and run them on WSL Containers, Docker Engine, Podman or Apple's containers.
 share: Docker Desktop extensions on every engine Quayside runs
 ---
 

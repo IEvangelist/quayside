@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Apple containers
+
+- On a Mac with Apple silicon, Quayside runs containers with Apple's `container` 1.8.0 or later, which boots each one in its own lightweight VM. It's listed beside Docker Engine and Podman: **Start** starts Apple's services, and **Set Up** downloads the docker CLI Quayside drives them with.
+- Quayside answers Docker's API for Apple's containers, so the docker CLI, Docker Compose and Testcontainers work with them, and so does every screen in Quayside: containers, logs, terminals, files, images, builds, volumes, networks and apps.
+- Ports published without a host port get a free one on your Mac, containers reach your Mac as `host.docker.internal`, and Testcontainers' Ryuk reaches Quayside's Docker API from inside its VM.
+- What Apple's containers can't do is turned off with the reason: pausing, restart policies, health checks, privileged containers, and joining a network after a container is made. Apple doesn't keep exit codes, so `docker run` reports 0.
+
 ### Testcontainers on WSL Containers
 
 - Testcontainers works with WSL Containers through Quayside's Docker API. It failed every test before: Ryuk, its clean-up container, asks to run privileged, which WSL Containers can't do, so Quayside now starts Ryuk without privileges, since it only needs the Docker socket. Testcontainers for .NET's modules, random ports, exec, file copies, networks, bind mounts, Dockerfile builds and host ports all pass.

@@ -133,6 +133,18 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
         _ => None,
     };
     let (exe, args) = match (&detection.state, &starter) {
+        (EngineState::Stopped { .. }, _) if kind == EngineKind::Apple => engine::apple::start_command()?,
+        (EngineState::SetupRequired { .. }, _) if kind == EngineKind::Apple => {
+            // Apple's containers need only Quayside's docker CLI, which drives them.
+            let token = state.start_job(&job_id)?;
+            let result = crate::dockertools::download_cli(&state.data_dir(), &token, &mut |line| {
+                let _ = on_output.send(line);
+            })
+            .await;
+            state.finish_job(&job_id);
+            result?;
+            return Ok(engine::detect(kind).await.info());
+        }
         (EngineState::Stopped { .. }, Some(starter)) => starter.command()?,
         (EngineState::Stopped { machine, .. }, None) => (backend.exe.clone(), backend.args_start(machine)?),
         (EngineState::SetupRequired { .. }, _) => (backend.exe.clone(), backend.args_setup()?),

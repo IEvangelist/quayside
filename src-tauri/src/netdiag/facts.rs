@@ -115,7 +115,7 @@ pub struct NetworkFacts {
 pub fn is_default_network(kind: EngineKind, name: &str) -> bool {
     match kind {
         EngineKind::Podman => name == "podman",
-        EngineKind::Wslc | EngineKind::Docker => name == "bridge",
+        EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple => name == "bridge",
     }
 }
 

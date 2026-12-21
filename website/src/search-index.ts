@@ -31,8 +31,9 @@ function build(): Entry[] {
       out.push({ to: `/docs/${slug}${s.id ? `#${s.id}` : ""}`, page, group: groupOf(slug), heading: s.heading, text: s.id ? s.text : `${doc.meta.description ?? ""} ${s.text}` });
     }
   }
+  const engineName = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" } as const;
   for (const row of compatibility.rows) {
-    const cells = (["wslc", "docker", "podman"] as const).map((k) => `${k === "wslc" ? "WSL Containers" : k === "docker" ? "Docker Engine" : "Podman"}: ${row.engines[k].label}`);
+    const cells = (["wslc", "docker", "podman", "apple"] as const).map((k) => `${engineName[k]}: ${row.engines[k].label}`);
     out.push({ to: "/docs/compatibility#matrix", page: "Engine compatibility", group: "Reference", heading: row.workflowText, text: `${cells.join(". ")}. ${row.evidenceText}` });
   }
   const groups = [{ title: "Everywhere", items: shortcutList }, ...contextShortcuts("/containers/x", "?tab=logs"), ...contextShortcuts("/containers/x", "?tab=files")];

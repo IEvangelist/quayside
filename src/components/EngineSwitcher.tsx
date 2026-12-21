@@ -16,6 +16,7 @@ const updateUrls: Record<EngineInfo["kind"], string> = {
   wslc: "https://learn.microsoft.com/windows/wsl/install",
   docker: "https://docs.docker.com/engine/install/",
   podman: `https://podman.io/docs/installation#${platform === "linux" ? "installing-on-linux" : platform}`,
+  apple: "https://github.com/apple/container/releases",
 };
 
 export function engineSentence(info: EngineInfo): string {
@@ -24,6 +25,7 @@ export function engineSentence(info: EngineInfo): string {
     case "ready":
       return `Version ${s.version}.`;
     case "stopped":
+      if (info.kind === "apple") return `Version ${s.version}. Apple's container services are stopped.`;
       return info.kind === "docker"
         ? `Version ${s.version}. Its WSL distro, ${s.machine}, is stopped.`
         : `Version ${s.version}. The ${s.machine} machine is stopped.`;

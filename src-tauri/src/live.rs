@@ -173,6 +173,7 @@ fn port(b: &Backend, base: u16) -> u16 {
         EngineKind::Wslc => 0,
         EngineKind::Docker => 100,
         EngineKind::Podman => 200,
+        EngineKind::Apple => 300,
     }
 }
 

@@ -219,7 +219,7 @@ pub fn wslc_settings_file() -> Option<PathBuf> {
     wslc_settings_path()
 }
 
-fn host_memory() -> Option<u64> {
+pub(crate) fn host_memory() -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -306,6 +306,10 @@ impl Backend {
                 }),
                 ..base
             }),
+            EngineKind::Apple => Ok(EngineResources {
+                reason: Some("Each Apple container runs in its own VM, sized when the container is created. Give it CPUs and memory there.".into()),
+                ..base
+            }),
         }
     }
 
@@ -353,6 +357,7 @@ impl Backend {
                 result
             }
             EngineKind::Docker => Err(EngineError::Unsupported("Docker Engine's resources are set where it's hosted.".into())),
+            EngineKind::Apple => Err(EngineError::Unsupported("Each Apple container gets its CPUs and memory when it's created.".into())),
         }
     }
 
@@ -400,6 +405,7 @@ impl Backend {
                 super::cli::run(&self.exe, &args, ACTION_TIMEOUT).await.map(drop)
             }
             EngineKind::Docker => Err(EngineError::Unsupported("This Docker Engine runs elsewhere; restart it where it's hosted.".into())),
+            EngineKind::Apple => super::apple::restart().await,
         }
     }
 }

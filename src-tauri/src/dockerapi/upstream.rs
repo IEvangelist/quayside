@@ -77,6 +77,8 @@ pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
                 EngineError::Unsupported("Podman isn't serving its Docker-compatible API. Start the machine, or on Linux run `systemctl --user enable --now podman.socket`.".into())
             })
         }
+        // Quayside answers for Apple itself, on its own socket.
+        EngineKind::Apple => Ok(Route::Socket(crate::engine::apple::socket_path().display().to_string())),
     }
 }
 

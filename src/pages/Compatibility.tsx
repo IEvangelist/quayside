@@ -77,7 +77,7 @@ export function CompatibilityPage() {
       <header className="page-header">
         <div className="page-title">
           <PageHeading>Compatibility</PageHeading>
-          <span className="page-meta">{compatibility.length} workflows on 3 engines</span>
+          <span className="page-meta">{compatibility.length} workflows on {ENGINE_ORDER.length} engines</span>
         </div>
         <div className="header-actions">
           <Button variant="quiet" icon={ExternalLink} onPress={() => void openUrl(COMPAT_DOC_URL)}>
