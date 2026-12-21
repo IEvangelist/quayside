@@ -23,7 +23,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir dmg
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_aarch64.dmg' --pattern '*_universal.dmg' --dir dmg
       - name: Install
         run: |
           sw_vers

@@ -33,7 +33,7 @@ export interface Release {
   tag: string;
   url: string;
   publishedAt: string | null;
-  assets: { x64: Asset | null; arm64: Asset | null; x64Msi: Asset | null; arm64Msi: Asset | null; mac?: Asset | null; appImage?: Asset | null; deb?: Asset | null; rpm?: Asset | null };
+  assets: { x64: Asset | null; arm64: Asset | null; x64Msi: Asset | null; arm64Msi: Asset | null; mac?: Asset | null; macIntel?: Asset | null; appImage?: Asset | null; deb?: Asset | null; rpm?: Asset | null };
   preview: Omit<Release, "source" | "preview"> | null;
 }
 

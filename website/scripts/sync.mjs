@@ -92,7 +92,7 @@ async function release() {
     tag: `v${version}`,
     url: `https://github.com/${REPO}/releases/latest`,
     publishedAt: null,
-    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null, mac: null, appImage: null, deb: null, rpm: null },
+    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null, mac: null, macIntel: null, appImage: null, deb: null, rpm: null },
     preview: null,
   };
   try {

@@ -117,7 +117,7 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 | Window chrome | Built (overlay title bar, native traffic lights) | Built (Quayside's title bar, or the desktop's with **Use the system title bar**) | `tauri.macos.conf.json`; Linux starts with `decorations: false` and drawn caption buttons, and the setting calls `setDecorations(true)` |
 | Shortcuts | Built (⌘ glyphs; Command or Control both work) | Same as Windows | `src/lib/platform.ts` |
 | Tray, start at sign-in, notifications | Built | Built | Tauri's tray (a template icon in the macOS menu bar, whose menu opens on click), autostart (launch agent, XDG autostart) and notification plugins |
-| Packaging and updates | Built (universal DMG, unsigned) | Built (AppImage, deb, rpm) | `release.yml` builds each on its own runner; tauri-action adds each platform to `latest.json` |
+| Packaging and updates | Built (Apple silicon and Intel DMGs, unsigned) | Built (AppImage, deb, rpm) | `release.yml` builds each on its own runner; tauri-action adds each platform to `latest.json` |
 
 ## Docker Engine in WSL
 
