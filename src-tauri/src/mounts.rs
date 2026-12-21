@@ -219,8 +219,28 @@ pub fn declared(project: &compose::Project, created: &[String]) -> Vec<Mounted> 
     out
 }
 
+/// Whether Quayside may open `path` on this PC. A network path (`\\host\share`, `//host/share`,
+/// `\\?\UNC\…`) is never touched just because a compose file or container label names it: opening
+/// one makes Windows sign in to that host, handing it the user's credentials. WSL's own shares and
+/// `\\?\C:\`-style local paths are fine.
+pub(crate) fn may_touch(path: &str) -> bool {
+    let sep = |c: u8| c == b'\\' || c == b'/';
+    let bytes = path.as_bytes();
+    if !(bytes.len() >= 2 && sep(bytes[0]) && sep(bytes[1])) {
+        return true;
+    }
+    let rest = path[2..].to_ascii_lowercase();
+    let under = |root: &str| rest.strip_prefix(root).is_some_and(|r| r.as_bytes().first().is_some_and(|&c| sep(c)));
+    if under("wsl$") || under("wsl.localhost") {
+        return true;
+    }
+    // `\\?\C:\…` and `\\.\C:\…`: a drive letter right after the prefix.
+    let local = rest.as_bytes();
+    local.len() >= 5 && (local[0] == b'?' || local[0] == b'.') && sep(local[1]) && local[2].is_ascii_alphabetic() && local[3] == b':' && sep(local[4])
+}
+
 fn host_facts(path: &str) -> Option<PathFacts> {
-    if !Path::new(path).is_absolute() {
+    if !Path::new(path).is_absolute() || !may_touch(path) {
         return None;
     }
     Some(match std::fs::metadata(path) {
@@ -245,7 +265,7 @@ pub async fn view(backend: &Backend, scope: &MountScope) -> EngineResult<MountsV
     let sources = match scope {
         MountScope::Container { id } => aggregate(&all, |u| u.container_id.as_deref().is_some_and(|c| c == id || c.starts_with(id.as_str())), host_facts),
         MountScope::App { name, file } => {
-            if let Some(project) = file.as_deref().and_then(|f| compose::load(Path::new(f)).ok()) {
+            if let Some(project) = file.as_deref().filter(|f| may_touch(f)).and_then(|f| compose::load(Path::new(f)).ok()) {
                 let created: Vec<String> = containers.iter().filter(|c| c.compose_project.as_deref() == Some(name)).filter_map(|c| c.compose_service.clone()).collect();
                 all.extend(declared(&project, &created));
             }
@@ -272,6 +292,16 @@ pub async fn volume_size(state: State<'_, AppState>, engine: EngineKind, name: S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_paths_are_never_touched() {
+        for path in [r"\\attacker\share\x.yml", "//attacker/share", r"\\?\UNC\attacker\share", r"\\.\UNC\host\s", r"\/host\s", r"\\wsl$evil\x"] {
+            assert!(!may_touch(path), "{path}");
+        }
+        for path in [r"C:\shop\compose.yml", "/home/me/app", r"\\wsl$\Ubuntu\home", r"\\WSL.localhost\Ubuntu\x", r"\\?\C:\long\path", "relative/x"] {
+            assert!(may_touch(path), "{path}");
+        }
+    }
 
     const INSPECT: &str = r#"[
       {"Id":"aaa","Name":"/shop-db-1","State":{"Running":true},"Config":{"Labels":{"com.docker.compose.project":"shop","com.docker.compose.service":"db"}},
