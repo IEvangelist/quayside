@@ -271,9 +271,19 @@ Everything lives in `src-tauri/src/mcp/tools.rs`:
 
 1. Add a `Spec` to `SPECS`: `reader(...)` for reads, `changer(...)` for changes, or a `Spec` with `Effect::Destroy` for deletes. The effect sets the MCP hints and whether Quayside asks first.
 2. Give it an input schema in `schema()`, built with `object(...)` so it rejects unknown arguments. `every_tool_has_a_strict_schema_and_honest_hints` fails for a tool without one.
-3. Handle it in `dispatch()`. Call the same backend function the Tauri command uses, so engine scoping and capability checks match the UI. A change calls `ask()` before it acts; a long one reports through `JobEvent` so it shows in Activity.
+3. Handle it in `dispatch()`. Call the same backend function the Tauri command uses, so engine scoping and capability checks match the UI. A change calls `ask()` before it acts; a long one reports through `JobEvent` so it shows in Activity. Box a large future (`Box::pin`); debug builds overflow a runtime thread's stack otherwise.
 4. Return bounded output: `capped()` for lists, `render()` for values, with secrets masked.
-5. Add a row to the tool tables in `website/content/docs/mcp-server.md`.
+5. Give it step wording in `ai/agent.rs` (`describe`) for the assistant's timeline.
+6. Add a row to the tool tables in `website/content/docs/mcp-server.md`.
+
+`the_catalog_stays_within_its_budget` (`mcp/tests.rs`) fails when `tools/list` and `prompts/list` together pass 32,000 bytes (about 7,600 tokens in December 2026), since every agent and Quayside's own assistant pay for them on each turn. Trim descriptions before raising it.
+
+### Prompts, insights and completions
+
+- **Prompts** (`mcp/prompts.rs`) are the assists for outside agents: `triage`, `diagnose_container`, `diagnose_app`, `fix_insight`, `harden_app`, `free_space`, `why_slow` and `optimize_dockerfile`. Each gathers the same facts through the helpers in `ai/mod.rs` (`container_built`, `app_built` and the rest, which `ai_assist_prepare` uses too) and sends one user message: `context::agent_instructions` (the assist's own instructions after `AGENT_COMMON`, worded for a chat outside Quayside) and the redacted facts. A prompt call is logged as `MCP · prompt <name>`.
+- **`get_insights`** runs the detectors in the backend (`insights::current`): containers, images and disk use are read from the engine at the call, and stats, CPUs and apps with their cached checks come from the UI's last `insights_detect`, so it answers with the window closed. Dismissals live in the window's local storage, so agents see dismissed insights too. `quayside://insights` reads it as a resource.
+- **Completions** answer `completion/complete` for the prompts' arguments and the resource templates' placeholders (`container`, `app`, `image`, `build`, `insight`) from the engine, prefix matches first, at most 100.
+- **Adding to an agent** (`mcp/agents.rs`): VS Code through its `vscode:mcp/install` link; the Copilot CLI's `mcp-config.json` and Claude Desktop's `claude_desktop_config.json` by changing only the `quayside` entry, atomically, with a one-time `.quayside.bak`, and never a file that isn't valid JSON.
 
 ## Order of work
 

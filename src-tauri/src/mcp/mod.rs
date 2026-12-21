@@ -3,9 +3,11 @@
 //! backend functions as its own commands. It's off until the user turns it on on the AI page, and
 //! every action waits for the user to allow it in a Quayside dialog.
 
+pub(crate) mod agents;
 pub(crate) mod confirm;
 pub(crate) mod files;
 pub(crate) mod pipe;
+mod prompts;
 pub(crate) mod redact;
 mod relay;
 mod server;

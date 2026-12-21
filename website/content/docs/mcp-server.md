@@ -15,7 +15,9 @@ Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server**
 
 ## Add Quayside to your agent
 
-The Agents section shows the configuration for each agent with the real path to Quayside on your PC and a copy button. It looks like this for VS Code, in `.vscode/mcp.json` or your user configuration (run **MCP: Open User Configuration**):
+The Agents section has **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop**. VS Code opens the server for you to review and install. For the Copilot CLI and Claude Desktop, Quayside writes its own entry into the agent's configuration file and leaves every other server in it alone; start a new Copilot CLI session or restart Claude afterwards. When an agent runs Quayside from an older location, the button reads **Update**.
+
+To do it by hand, the Agents section also shows each agent's configuration with the real path to Quayside on your PC and a copy button. It looks like this for VS Code, in `.vscode/mcp.json` or your user configuration (run **MCP: Open User Configuration**):
 
 ```json
 {
@@ -42,6 +44,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | Tool | What it returns |
 |---|---|
 | `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active |
+| `get_insights` | What Quayside's own checks noticed, most serious first, the same list as Insights on the AI page: restart loops, crashes, out-of-memory kills, failing health checks, fixable vulnerabilities, port conflicts, space to reclaim and more, each with its evidence and a recommendation. Memory and CPU insights need the stats Quayside samples while its window shows |
 | `list_containers` | Containers with their state, health, image, ports and Compose app |
 | `list_images`, `list_volumes`, `list_networks` | Images with tags, sizes and usage; volumes; networks |
 | `list_apps`, `get_app` | Compose apps and [Kubernetes apps](/docs/kubernetes) (by ids like `k8s/shop/web`), and one app's services, roles, ports, mounts, networks and dependency graph |
@@ -59,9 +62,26 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
 | `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values, build argument values and secret-looking label values stay hidden. Reads the images' layers the first time |
 
+## Prompts
+
+Quayside's assists come to your agent as prompts, which VS Code and the Copilot CLI list as slash commands. Each one gathers the facts Quayside's own assist starts from, such as a container's state, health checks and last log lines, and hands them to the agent with that assist's instructions.
+
+| Prompt | What it does |
+|---|---|
+| `triage` | Goes through what Quayside's checks noticed, most serious first, and fixes what it can |
+| `diagnose_container` | Finds out why a container stopped, keeps restarting or fails its health check |
+| `diagnose_app` | Finds out why a Compose or Kubernetes app isn't fully running |
+| `fix_insight` | Confirms one insight still holds, finds the cause and fixes it |
+| `harden_app` | Adds health checks, restart policies, limits, pinned images and read-only mounts to a Compose app |
+| `free_space` | Finds what's safe to delete, with the evidence, and removes what you allow |
+| `why_slow` | Compares a container's CPU and memory with its limits and changes what's wrong |
+| `optimize_dockerfile` | Makes an image Quayside built smaller and faster to rebuild, then builds it again |
+
+Arguments complete as you type: container, app and image names, build ids and insight ids come from your engine. The same changes ask you first as when the agent calls a tool on its own.
+
 ## Changes ask you first
 
-When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes.
+When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes. If Quayside isn't the window you're in and desktop notifications are on, a notification says which agent is asking and what for; you answer in Quayside.
 
 ::shot mcp-confirm | Visual Studio Code asking to restart shop-api-1, with Deny, Allow for This Session and Allow
 

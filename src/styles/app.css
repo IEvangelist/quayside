@@ -11808,6 +11808,20 @@ a.btn {
   justify-self: start;
 }
 
+.mcp-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.mcp-add .setting-hint {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .setting-hint[data-tone="ok"] {
   color: var(--ok);
 }

@@ -29,15 +29,16 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::{
-        ObjectType, compose,
+        Backend, ObjectType, compose,
         error::{EngineError, EngineResult},
+        model::EngineKind,
     },
     locks::LockExt,
     persist,
     state::AppState,
     telemetry::{self, Call, CallKind, Outcome},
 };
-use context::{AssistInput, AssistKind, Built, FailedCommand, JobFacts};
+use context::{AssistInput, AssistKind, Built, ContainerTrouble, FailedCommand, JobFacts};
 use provider::{AiSettings, Credential, Plan, ProviderKind};
 use runtime::RuntimeStatus;
 use secrets::Secret;
@@ -640,64 +641,15 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             fix_source = Some(FixSource { file: path, source, finding: finding.id.clone() });
             built
         }
-        AssistInput::Container { id, trouble, .. } => {
-            let backend = state.backend_for(engine)?;
-            let raw = backend.inspect(ObjectType::Container, id).await?;
-            let logs = recent_logs(&backend, id, 40).await;
-            context::container(engine, *trouble, &context::container_facts(&raw), &logs)
-        }
-        AssistInput::App { name, .. } => {
-            let backend = state.backend_for(engine)?;
-            let containers = crate::apps::containers(&backend).await?;
-            let model = crate::apps::summarize(&containers, &state.data_dir(), engine)
-                .into_iter()
-                .find(|a| &a.name == name)
-                .ok_or_else(|| EngineError::InvalidInput(format!("Quayside can't find the app {name} any more.")))?;
-            let mut logs = Vec::new();
-            for c in model.workloads.iter().flat_map(|w| &w.containers).filter(|c| struggling(c)).take(3) {
-                if let Some(id) = &c.container_id {
-                    logs.push((c.name.clone(), recent_logs(&backend, id, 20).await));
-                }
-            }
-            let findings = match &model.file {
-                Some(file) => crate::preflight::run(&backend, Path::new(file)).await.findings,
-                None => Vec::new(),
-            };
-            context::app(engine, &model, &logs, &findings)
-        }
-        AssistInput::KubeApp { id, .. } => {
-            let (k, model) = crate::kube::find_app(&state.data_dir(), id, &[]).await?;
-            let ns = model.kube.as_ref().map(|i| i.namespace.clone()).unwrap_or_default();
-            let mut logs = Vec::new();
-            let troubled = model.workloads.iter().flat_map(|w| &w.containers).filter(|c| c.reason.is_some() || struggling(c) || c.health == Some(crate::engine::model::Health::Starting));
-            for c in troubled.take(3) {
-                // A finished Job or a scaled-down workload stands in for its pod; there are no logs to read then.
-                if let (Some(pod), Some(container)) = (c.container_id.as_deref().filter(|p| !p.contains('/')), &c.container_name)
-                    && let Ok(lines) = crate::kube::actions::recent_logs(&k, &ns, pod, container, 20).await
-                {
-                    logs.push((format!("{} in {pod}", c.name), lines.into_iter().map(|(_, l)| l).collect()));
-                }
-            }
-            context::kube_app(&model, &logs)
-        }
+        AssistInput::Container { id, trouble, .. } => container_built(engine, &state.backend_for(engine)?, id, Some(*trouble)).await?,
+        AssistInput::App { name, .. } => app_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
+        AssistInput::KubeApp { id, .. } => kube_app_built(&state.data_dir(), id).await?,
         AssistInput::Vulnerability { image, vulnerability, .. } => {
             let backend = state.backend_for(engine)?;
             let ctx = image_context(&state, &backend, engine, image).await;
             context::vulnerability(engine, image, vulnerability, &ctx)
         }
-        AssistInput::Insight { insight, .. } => {
-            // A container insight goes with the container's state and last lines; it may be gone by now.
-            let mut facts = None;
-            let mut logs = Vec::new();
-            if insight.subject.kind == "container"
-                && let Ok(backend) = state.backend_for(engine)
-                && let Ok(raw) = backend.inspect(ObjectType::Container, &insight.subject.id).await
-            {
-                facts = Some(context::container_facts(&raw));
-                logs = recent_logs(&backend, &insight.subject.id, 30).await;
-            }
-            context::insight(engine, insight, facts.as_ref(), &logs)
-        }
+        AssistInput::Insight { insight, .. } => insight_built(engine, state.backend_for(engine).ok().as_ref(), insight).await,
         AssistInput::Ask { question, context: page, .. } => {
             let question: String = question.trim().chars().take(MAX_QUESTION).collect();
             if question.is_empty() {
@@ -707,39 +659,12 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             context::ask(engine, &question, page, &facts)
         }
         AssistInput::Dockerfile { build, .. } => {
-            let backend = state.backend_for(engine)?;
-            context::dockerfile(engine, &dockerfile_facts(&state, &backend, build).await?)
+            let running = |job: &str| state.job_running(job);
+            dockerfile_built(engine, &state.backend_for(engine)?, &state.data_dir(), &running, build).await?
         }
-        AssistInput::Harden { name, .. } => {
-            let backend = state.backend_for(engine)?;
-            let containers = crate::apps::containers(&backend).await?;
-            let model = crate::apps::summarize(&containers, &state.data_dir(), engine)
-                .into_iter()
-                .find(|a| &a.name == name)
-                .ok_or_else(|| EngineError::InvalidInput(format!("Quayside can't find the app {name} any more.")))?;
-            let file = model
-                .file
-                .clone()
-                .filter(|_| !model.missing)
-                .ok_or_else(|| EngineError::InvalidInput(format!("Quayside doesn't know where {name}'s compose file is. Open it from the Apps page first.")))?;
-            let path = compose::find_file(Path::new(&file))?;
-            let source = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display())))?;
-            let findings = crate::preflight::run(&backend, &path).await.findings;
-            let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "compose.yaml".into());
-            context::harden(engine, &model, &file_name, &source, &findings)
-        }
-        AssistInput::Space { .. } => {
-            let backend = state.backend_for(engine)?;
-            context::space(engine, &backend.disk_overview().await?)
-        }
-        AssistInput::Performance { id, .. } => {
-            let backend = state.backend_for(engine)?;
-            let raw = backend.inspect(ObjectType::Container, id).await?;
-            let facts = context::container_facts(&raw);
-            let stats = backend.stats().await.ok().and_then(|list| list.into_iter().find(|s| s.name == facts.name || (!s.id.is_empty() && (id.starts_with(&s.id) || s.id.starts_with(id.as_str())))));
-            let logs = recent_logs(&backend, id, 40).await;
-            context::performance(engine, &facts, stats.as_ref(), &logs)
-        }
+        AssistInput::Harden { name, .. } => harden_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
+        AssistInput::Space { .. } => space_built(engine, &state.backend_for(engine)?).await?,
+        AssistInput::Performance { id, .. } => performance_built(engine, &state.backend_for(engine)?, id).await?,
     };
     let id = format!("{:016x}", rand_id());
     let preview = Preview {
@@ -759,6 +684,109 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
         prepared.pop_front();
     }
     Ok(preview)
+}
+
+// ───────────── Facts for assists, shared with the MCP server's prompts ─────────────
+
+/// Why a container needs a look: its health check failing, or anything else (an exit, a restart loop).
+pub(crate) fn trouble_of(c: &context::ContainerFacts) -> ContainerTrouble {
+    if c.health_status.as_deref() == Some("unhealthy") { ContainerTrouble::Unhealthy } else { ContainerTrouble::Stopped }
+}
+
+/// A container's state and last lines. Without `trouble`, what the container is doing now decides it.
+pub(crate) async fn container_built(engine: EngineKind, backend: &Backend, id: &str, trouble: Option<ContainerTrouble>) -> EngineResult<Built> {
+    let raw = backend.inspect(ObjectType::Container, id).await?;
+    let facts = context::container_facts(&raw);
+    let logs = recent_logs(backend, id, 40).await;
+    Ok(context::container(engine, trouble.unwrap_or_else(|| trouble_of(&facts)), &facts, &logs))
+}
+
+async fn compose_app(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str) -> EngineResult<crate::appmodel::AppModel> {
+    let containers = crate::apps::containers(backend).await?;
+    crate::apps::summarize(&containers, data_dir, engine)
+        .into_iter()
+        .find(|a| a.name == name)
+        .ok_or_else(|| EngineError::InvalidInput(format!("Quayside can't find the app {name} any more.")))
+}
+
+/// A Compose app's model, the last lines of up to three struggling containers, and its checks.
+pub(crate) async fn app_built(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str) -> EngineResult<Built> {
+    let model = compose_app(engine, backend, data_dir, name).await?;
+    let mut logs = Vec::new();
+    for c in model.workloads.iter().flat_map(|w| &w.containers).filter(|c| struggling(c)).take(3) {
+        if let Some(id) = &c.container_id {
+            logs.push((c.name.clone(), recent_logs(backend, id, 20).await));
+        }
+    }
+    let findings = match &model.file {
+        Some(file) => crate::preflight::run(backend, Path::new(file)).await.findings,
+        None => Vec::new(),
+    };
+    Ok(context::app(engine, &model, &logs, &findings))
+}
+
+/// A Kubernetes app's model and the last lines of up to three troubled containers.
+pub(crate) async fn kube_app_built(data_dir: &Path, id: &str) -> EngineResult<Built> {
+    let (k, model) = crate::kube::find_app(data_dir, id, &[]).await?;
+    let ns = model.kube.as_ref().map(|i| i.namespace.clone()).unwrap_or_default();
+    let mut logs = Vec::new();
+    let troubled = model.workloads.iter().flat_map(|w| &w.containers).filter(|c| c.reason.is_some() || struggling(c) || c.health == Some(crate::engine::model::Health::Starting));
+    for c in troubled.take(3) {
+        // A finished Job or a scaled-down workload stands in for its pod; there are no logs to read then.
+        if let (Some(pod), Some(container)) = (c.container_id.as_deref().filter(|p| !p.contains('/')), &c.container_name)
+            && let Ok(lines) = crate::kube::actions::recent_logs(&k, &ns, pod, container, 20).await
+        {
+            logs.push((format!("{} in {pod}", c.name), lines.into_iter().map(|(_, l)| l).collect()));
+        }
+    }
+    Ok(context::kube_app(&model, &logs))
+}
+
+/// An insight, with the container's state and last lines when it's about one that's still there.
+pub(crate) async fn insight_built(engine: EngineKind, backend: Option<&Backend>, insight: &context::InsightFacts) -> Built {
+    let mut facts = None;
+    let mut logs = Vec::new();
+    if insight.subject.kind == "container"
+        && let Some(backend) = backend
+        && let Ok(raw) = backend.inspect(ObjectType::Container, &insight.subject.id).await
+    {
+        facts = Some(context::container_facts(&raw));
+        logs = recent_logs(backend, &insight.subject.id, 30).await;
+    }
+    context::insight(engine, insight, facts.as_ref(), &logs)
+}
+
+/// A build's Dockerfile, .dockerignore and where its image's size comes from.
+pub(crate) async fn dockerfile_built(engine: EngineKind, backend: &Backend, data_dir: &Path, job_running: &(dyn Fn(&str) -> bool + Sync), build: &str) -> EngineResult<Built> {
+    Ok(context::dockerfile(engine, &dockerfile_facts(data_dir, job_running, backend, build).await?))
+}
+
+/// An app's compose file, model and checks, for hardening.
+pub(crate) async fn harden_built(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str) -> EngineResult<Built> {
+    let model = compose_app(engine, backend, data_dir, name).await?;
+    let file = model
+        .file
+        .clone()
+        .filter(|_| !model.missing)
+        .ok_or_else(|| EngineError::InvalidInput(format!("Quayside doesn't know where {name}'s compose file is. Open it from the Apps page first.")))?;
+    let path = compose::find_file(Path::new(&file))?;
+    let source = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display())))?;
+    let findings = crate::preflight::run(backend, &path).await.findings;
+    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "compose.yaml".into());
+    Ok(context::harden(engine, &model, &file_name, &source, &findings))
+}
+
+pub(crate) async fn space_built(engine: EngineKind, backend: &Backend) -> EngineResult<Built> {
+    Ok(context::space(engine, &backend.disk_overview().await?))
+}
+
+/// A container's limits, a stats sample and its last lines.
+pub(crate) async fn performance_built(engine: EngineKind, backend: &Backend, id: &str) -> EngineResult<Built> {
+    let raw = backend.inspect(ObjectType::Container, id).await?;
+    let facts = context::container_facts(&raw);
+    let stats = backend.stats().await.ok().and_then(|list| list.into_iter().find(|s| s.name == facts.name || (!s.id.is_empty() && (id.starts_with(&s.id) || s.id.starts_with(id)))));
+    let logs = recent_logs(backend, id, 40).await;
+    Ok(context::performance(engine, &facts, stats.as_ref(), &logs))
 }
 
 /// A container that explains why its app isn't up: stopped with an error, restarting or unhealthy.
@@ -901,9 +929,9 @@ async fn ask_facts(state: &AppState, engine: crate::engine::model::EngineKind, p
 }
 
 /// A build's Dockerfile and .dockerignore, and where its image's size comes from.
-async fn dockerfile_facts(state: &AppState, backend: &crate::engine::Backend, id: &str) -> EngineResult<context::DockerfileFacts> {
+async fn dockerfile_facts(data_dir: &Path, job_running: &(dyn Fn(&str) -> bool + Sync), backend: &crate::engine::Backend, id: &str) -> EngineResult<context::DockerfileFacts> {
     use crate::engine::build::StepStatus;
-    let record = crate::builds::get(&state.data_dir(), id.trim(), |job| state.job_running(job))?;
+    let record = crate::builds::get(data_dir, id.trim(), job_running)?;
     let file = crate::builds::dockerfile(&record)?;
     let files = crate::mcp::files::AppFiles::for_build(&record.spec.context, record.spec.dockerfile.as_deref());
     let shown = std::fs::canonicalize(&file.path).map(|p| files.shown(&p)).unwrap_or_else(|_| file.path.clone());

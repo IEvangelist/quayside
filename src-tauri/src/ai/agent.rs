@@ -400,6 +400,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
     let verb = |ing: &str, ed: &str, what: &str| pair(format!("{ing} {what}"), format!("{ed} {what}"));
     match name {
         "get_engines" => verb("Checking", "Checked", "the engines"),
+        "get_insights" => verb("Reading", "Read", "what Quayside noticed"),
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),

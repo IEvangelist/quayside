@@ -471,6 +471,8 @@ export const api = {
   mcpSetEnabled: (enabled: boolean) => call<McpStatus>("mcp_set_enabled", { enabled }),
   mcpPrompts: () => call<McpPrompt[]>("mcp_prompts"),
   mcpRespond: (id: number, decision: McpDecision) => call<void>("mcp_respond", { id, decision }),
+  mcpAgentSetups: () => call<McpAgentSetup[]>("mcp_agent_setups"),
+  mcpAddToAgent: (agent: "cli" | "claude") => call<McpAgentSetup>("mcp_add_to_agent", { agent }),
   dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
   dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
   dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
@@ -1610,6 +1612,18 @@ export interface McpStatus {
 }
 
 export type McpDecision = "allow" | "allowSession" | "deny";
+
+/** Whether an agent looks installed and whether Quayside is in its configuration. */
+export interface McpAgentSetup {
+  agent: "vscode" | "cli" | "claude";
+  /** Its settings folder exists. Nothing is run to check. */
+  installed: boolean;
+  /** For VS Code: VS Code Insiders' settings folder exists too. */
+  insiders: boolean;
+  path: string | null;
+  /** yes runs this copy of Quayside; outdated runs another path; unreadable isn't valid JSON. */
+  added: "no" | "yes" | "outdated" | "unreadable";
+}
 
 /** An agent's request waiting for the user's OK. */
 export interface McpPrompt {

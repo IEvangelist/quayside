@@ -247,6 +247,7 @@ function buildProgress(args: Args) {
 const noop = () => null;
 
 let mcpEnabled = true;
+const mcpAgentsAdded = new Set<string>();
 
 // Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
 let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
@@ -466,6 +467,16 @@ function assistPreview(input: AssistInput) {
     redactions: 1,
     confirm: aiSettings.preview,
   };
+}
+function mcpAgentSetups() {
+  const paths = { vscode: "C:\\Users\\dev\\AppData\\Roaming\\Code\\User\\mcp.json", cli: "C:\\Users\\dev\\.copilot\\mcp-config.json", claude: "C:\\Users\\dev\\AppData\\Roaming\\Claude\\claude_desktop_config.json" };
+  return (["vscode", "cli", "claude"] as const).map((agent) => ({
+    agent,
+    installed: agent !== "claude",
+    insiders: false,
+    path: paths[agent],
+    added: agent === "vscode" || mcpAgentsAdded.has(agent) ? "yes" : "no",
+  }));
 }
 function mcpStatus() {
   const tool = (name: string, title: string, effect: "read" | "change" | "destroy") => ({ name, title, effect });
@@ -739,6 +750,11 @@ export const handlers: Record<string, Handler> = {
       ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
       : [],
   mcp_respond: noop,
+  mcp_agent_setups: () => mcpAgentSetups(),
+  mcp_add_to_agent: (a) => {
+    mcpAgentsAdded.add(String(a.agent));
+    return mcpAgentSetups().find((s) => s.agent === a.agent);
+  },
 
   ai_settings: () => aiView(),
   ai_settings_save: (a) => {

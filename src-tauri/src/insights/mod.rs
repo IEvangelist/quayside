@@ -15,7 +15,7 @@ pub mod detect;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     time::SystemTime,
 };
@@ -25,7 +25,7 @@ use tauri::State;
 
 use crate::{
     engine::{
-        ObjectType,
+        Backend, ObjectType,
         error::EngineResult,
         model::{EngineEvent, EngineKind},
     },
@@ -453,7 +453,7 @@ pub fn inspected(v: &serde_json::Value) -> Inspected {
     }
 }
 
-async fn inspect_candidates(state: &AppState, engine: EngineKind, observed: &Observed, exits: &[ExitEvent]) -> HashMap<String, Inspected> {
+async fn inspect_candidates(backend: Option<&Backend>, engine: EngineKind, observed: &Observed, exits: &[ExitEvent]) -> HashMap<String, Inspected> {
     let mut found = HashMap::new();
     let wanted: Vec<(&ObservedContainer, String)> = observed
         .containers
@@ -477,7 +477,7 @@ async fn inspect_candidates(state: &AppState, engine: EngineKind, observed: &Obs
             }
         }
     }
-    let Ok(backend) = state.backend_for(engine) else { return found };
+    let Some(backend) = backend else { return found };
     let mut set = tokio::task::JoinSet::new();
     for (id, signature) in stale.into_iter().take(MAX_INSPECTS) {
         let backend = backend.clone();
@@ -558,22 +558,22 @@ type Remembered = (std::time::Instant, Option<PathBuf>);
 
 static LOCATIONS: LazyLock<Mutex<HashMap<EngineKind, Remembered>>> = LazyLock::new(Default::default);
 
-async fn engine_folder(state: &AppState, engine: EngineKind) -> Option<PathBuf> {
+async fn engine_folder(backend: Option<&Backend>, engine: EngineKind) -> Option<PathBuf> {
     if let Some((at, path)) = LOCATIONS.lock_safe().get(&engine)
         && at.elapsed() < LOCATION_TTL
     {
         return path.clone();
     }
-    let path = state.backend_for(engine).ok()?.data_location().await.path;
+    let path = backend?.data_location().await.path;
     LOCATIONS.lock_safe().insert(engine, (std::time::Instant::now(), path.clone()));
     path
 }
 
 /// The drives under the engine's data and Quayside's, each read now (free space is cheap to ask).
-async fn drives(state: &AppState, engine: EngineKind) -> Vec<DriveUse> {
-    let quayside = crate::places::folder().unwrap_or_else(|| state.data_dir());
+async fn drives(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path) -> Vec<DriveUse> {
+    let quayside = crate::places::folder().unwrap_or_else(|| data_dir.to_path_buf());
     let mut found = Vec::<(PathBuf, Option<EngineKind>, String)>::new();
-    if let Some(path) = engine_folder(state, engine).await {
+    if let Some(path) = engine_folder(backend, engine).await {
         found.push((path.clone(), Some(engine), format!("{}'s data in {}", engine.display_name(), path.display())));
     }
     found.push((quayside.clone(), None, format!("Quayside's data in {}", quayside.display())));
@@ -591,18 +591,50 @@ async fn drives(state: &AppState, engine: EngineKind) -> Vec<DriveUse> {
     out
 }
 
-// ───────────── The command ─────────────
+// ───────────── The command, and the MCP server's way in ─────────────
+
+/// What the UI last sent, by engine: stats it sampled and apps with their cached checks are only
+/// known there, so an agent's read borrows them.
+static FROM_UI: LazyLock<Mutex<HashMap<EngineKind, Observed>>> = LazyLock::new(Default::default);
+
+async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, observed: &Observed) -> Vec<Insight> {
+    let now = now_ms();
+    let exits = recorded(engine);
+    let inspected = inspect_candidates(backend, engine, observed, &exits).await;
+    let gathered = Gathered { inspected, exits, reports: reports(data_dir, engine), drives: drives(backend, engine, data_dir).await };
+    detect::detect(engine, observed, &gathered, now)
+}
 
 /// What Quayside notices right now, from what the UI already has. Inspects only containers already
 /// in trouble (cached until their state changes), reads scan reports from disk and asks how much
 /// room the drives under the engine's data and Quayside's have.
 #[tauri::command]
 pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
-    let now = now_ms();
-    let exits = recorded(engine);
-    let inspected = inspect_candidates(&state, engine, &observed, &exits).await;
-    let gathered = Gathered { inspected, exits, reports: reports(&state.data_dir(), engine), drives: drives(&state, engine).await };
-    Ok(detect::detect(engine, &observed, &gathered, now))
+    FROM_UI.lock_safe().insert(engine, observed.clone());
+    let backend = state.backend_for(engine).ok();
+    Ok(run(backend.as_ref(), engine, &state.data_dir(), &observed).await)
+}
+
+/// The same list the AI page shows, for an agent: the engine's containers, images and disk use read
+/// now, with the stats and app checks the window last had. Works with the window closed; stats-based
+/// insights then wait until it has sampled some.
+pub async fn current(backend: &Backend, data_dir: &Path) -> EngineResult<Vec<Insight>> {
+    let (containers, images, disk) = tokio::join!(backend.containers(), backend.images(), backend.disk_usage());
+    let ui = FROM_UI.lock_safe().get(&backend.kind).cloned().unwrap_or_default();
+    let observed = Observed {
+        containers: observe(&containers?),
+        images: images.ok().map(|i| observe(&i)),
+        disk: disk.ok().map(|d| observe(&d.categories)),
+        stats: ui.stats,
+        cpus: ui.cpus,
+        apps: ui.apps,
+    };
+    Ok(run(Some(backend), backend.kind, data_dir, &observed).await)
+}
+
+/// The engine's own lists in the shape the UI sends; their field names match.
+fn observe<T: Serialize, U: serde::de::DeserializeOwned>(items: &[T]) -> Vec<U> {
+    items.iter().filter_map(|i| serde_json::to_value(i).ok().and_then(|v| serde_json::from_value(v).ok())).collect()
 }
 
 #[cfg(test)]

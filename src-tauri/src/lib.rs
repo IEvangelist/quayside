@@ -349,6 +349,8 @@ pub fn run() {
             mcp::mcp_set_enabled,
             mcp::mcp_prompts,
             mcp::mcp_respond,
+            mcp::agents::mcp_agent_setups,
+            mcp::agents::mcp_add_to_agent,
             dockerapi::docker_api_status,
             dockerapi::docker_api_set,
             dockerapi::docker_context_set,

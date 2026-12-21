@@ -9,6 +9,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Volumes has checkboxes like Images and Containers, with **Delete…** for every selected volume. ([#58](https://github.com/IEvangelist/quayside/issues/58))
 - Shift+click a checkbox in any list to select or clear every row between it and the last one you clicked. ([#58](https://github.com/IEvangelist/quayside/issues/58))
 - Confirmation dialogs wrap long names, such as an anonymous volume's 64-character ID, so **Delete Volume** and **Cancel** stay in view. ([#58](https://github.com/IEvangelist/quayside/issues/58))
+- Agents get Quayside's assists as prompts, slash commands in VS Code and the Copilot CLI: what needs attention, diagnose a container or an app, fix an insight, harden an app, free up space, why a container is slow, and optimize a Dockerfile. Container, app and image names, build ids and insight ids complete as you type.
+- Agents can read the same insights as the AI page with `get_insights`, even with Quayside's window closed.
+- **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop** on the AI page put Quayside in the agent's configuration without copying JSON, and **Update** fixes an entry that points at an old copy.
+- When an agent asks to change something while you're in another window, the notification names the agent and what it wants to do.
 
 ## [0.6.0] - 2026-12-21
 

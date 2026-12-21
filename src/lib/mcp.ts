@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, type McpStatus } from "./api";
+import { api, type McpPrompt, type McpStatus } from "./api";
 import { pluralize } from "./format";
 import { bindListener } from "./listen";
 
@@ -42,4 +42,24 @@ export function mcpSnippet(agent: McpAgent, command: string): string {
         ? { mcpServers: { quayside: { type: "local", ...server, tools: ["*"] } } }
         : { mcpServers: { quayside: server } };
   return JSON.stringify(config, null, 2);
+}
+
+/** VS Code's install link: it opens the server in VS Code for the user to review and install. */
+export function vscodeInstallLink(command: string, insiders = false): string {
+  const server = { name: "quayside", type: "stdio", command, args: ["mcp"] };
+  return `${insiders ? "vscode-insiders" : "vscode"}:mcp/install?${encodeURIComponent(JSON.stringify(server))}`;
+}
+
+export const MCP_AGENT_SETUPS_KEY = ["mcp-agent-setups"];
+
+/** Whether each agent has Quayside in its configuration, checked again when the window regains focus. */
+export function useMcpAgentSetups() {
+  return useQuery({ queryKey: MCP_AGENT_SETUPS_KEY, queryFn: api.mcpAgentSetups, refetchOnWindowFocus: true });
+}
+
+/** The desktop notification for a request waiting in Quayside: who wants to do what. The decision stays in the window. */
+export function mcpPromptNotice(prompt: Pick<McpPrompt, "client" | "title">): { title: string; body: string } {
+  const action = prompt.title.replace(/\?\s*$/, "").trim();
+  const what = action.length > 80 ? `${action.slice(0, 79).trimEnd()}…` : action;
+  return { title: `${prompt.client} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`, body: "Open Quayside to allow or deny it." };
 }

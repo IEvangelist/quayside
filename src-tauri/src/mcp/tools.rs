@@ -128,6 +128,11 @@ pub const SPECS: &[Spec] = &[
         "Get Engines",
         "The container engines Quayside found on this PC (WSL Containers, Docker Engine, Podman), whether each is ready, what each can do, and which one is active. Every other tool works on the active engine, which only the user can change.",
     ),
+    reader(
+        "get_insights",
+        "Get Insights",
+        "What Quayside's own checks notice on the active engine, most serious first: restart loops, crashes, out-of-memory kills, failing health checks, memory or CPU near limits, fixable vulnerabilities, failing app checks, port conflicts, unpinned images and space to reclaim. Each has an id, what Quayside saw, the evidence and a recommendation; no AI is involved in finding them. A good first call when asked what's wrong.",
+    ),
     reader("list_containers", "List Containers", "Containers on the active engine with their state, health, image, ports and Compose app. Filter to one app or to running containers."),
     reader("list_images", "List Images", "Images on the active engine with their tags, sizes and how many containers use them."),
     reader("list_volumes", "List Volumes", "Volumes on the active engine."),
@@ -198,12 +203,12 @@ pub const SPECS: &[Spec] = &[
     reader(
         "image_efficiency",
         "Get Image Efficiency",
-        "How efficiently an image on the active engine is built, scored as Dive scores it: the efficiency score, the wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions tied to what's there (package caches left behind, build tools in the final image, build-context files that belong in .dockerignore), each naming its files and the layer and step that added them. Reads the image's layers the first time, which takes a while for a large image.",
+        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files that belong in .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, which takes a while for a large image.",
     ),
     Spec {
         name: "get_registry_manifest",
         title: "Get Registry Manifest",
-        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and their sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it. Every document is checked against its digest. Works for public images and registries the user signed in to. Reading from a registry other than Docker Hub, mcr.microsoft.com, ghcr.io, quay.io or one the engine's images already come from asks the user first.",
+        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it, each checked against its digest. Reading from a registry other than Docker Hub, mcr.microsoft.com, ghcr.io, quay.io or one the engine's images come from asks the user first.",
         effect: Effect::Read,
         open_world: true,
     },
@@ -215,7 +220,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "compare_images",
         "Compare Images",
-        "Compares two images on the active engine, such as two builds of the same Dockerfile or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, exposed ports and volumes that differ; packages added, removed or at another version, when both images' packages were listed in Quayside; which layers they share and which changed, were added or removed, with the step that made each; and the files added, removed and changed between their filesystems, largest first and by folder. Reads each image's layers the first time, which takes a while for a large image.",
+        "Compares two images on the active engine, such as two builds or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, ports and volumes that differ; packages added, removed or at another version (when both images' packages were listed in Quayside); shared, changed, added and removed layers with their steps; and files added, removed and changed, largest first. Reads each image's layers the first time, which takes a while for a large image.",
     ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
@@ -340,6 +345,10 @@ fn schema(name: &str) -> Value {
     let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     match name {
+        "get_insights" => object(
+            json!({ "severity": { "type": "string", "enum": ["problem", "warning", "info"], "description": "Only insights this serious or more. Default info (all)." } }),
+            &[],
+        ),
         "get_container_stats" => object(json!({ "container": container(), "app": app() }), &[]),
         "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
         "get_build" => object(json!({ "id": build() }), &["id"]),
@@ -473,6 +482,7 @@ pub fn catalog() -> Vec<Tool> {
 
 const RESOURCES: &[(&str, &str, &str, &str)] = &[
     ("quayside://engines", "engines", "Engines", "get_engines"),
+    ("quayside://insights", "insights", "Insights", "get_insights"),
     ("quayside://containers", "containers", "Containers", "list_containers"),
     ("quayside://images", "images", "Images", "list_images"),
     ("quayside://volumes", "volumes", "Volumes", "list_volumes"),
@@ -673,10 +683,15 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T, Stop> {
 /// A name or ID passed to the engine: never a flag, never a control character, never a character
 /// that reorders or hides text in the prompt the user reads.
 fn operand(value: &str, what: &str) -> Result<String, Stop> {
+    Ok(checked_operand(value, what)?)
+}
+
+/// `operand` for callers outside this module.
+pub(crate) fn checked_operand(value: &str, what: &str) -> EngineResult<String> {
     if value.chars().any(spoofs) {
-        return Err(Stop::Engine(EngineError::InvalidInput(format!("That {what} has invisible or text-reordering characters."))));
+        return Err(EngineError::InvalidInput(format!("That {what} has invisible or text-reordering characters.")));
     }
-    Ok(cli::operand(value, what)?)
+    cli::operand(value, what)
 }
 
 /// Bidirectional overrides and isolates, and zero-width characters: they can make a prompt read
@@ -716,6 +731,12 @@ pub fn image_reference(value: &str) -> Result<String, String> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NoArgs {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InsightsArgs {
+    severity: Option<crate::insights::Severity>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -917,6 +938,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             parse::<NoArgs>(args)?;
             engines(ctx).await.map(render)
         }
+        "get_insights" => Box::pin(insights(ctx, parse(args)?)).await.map(render),
         "list_containers" => list_containers(ctx, parse(args)?).await.map(render),
         "list_images" => {
             parse::<NoArgs>(args)?;
@@ -1053,6 +1075,30 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
     Ok(json!({ "active": ctx.host.active(), "engines": engines }))
+}
+
+/// The AI page's insights, without the app's one-click steps (they're buttons in Quayside).
+async fn insights(ctx: &Ctx, a: InsightsArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let least = a.severity.unwrap_or(crate::insights::Severity::Info);
+    let mut list = crate::insights::current(&backend, &ctx.host.data_dir()).await?;
+    list.retain(|i| i.severity >= least);
+    list.sort_by_key(|i| std::cmp::Reverse(i.severity));
+    let list: Vec<Value> = list
+        .into_iter()
+        .map(|i| {
+            let mut v = json!(i);
+            if let Some(o) = v.as_object_mut() {
+                o.remove("action");
+            }
+            v
+        })
+        .collect();
+    let mut out = json!({ "engine": backend.kind, "insights": capped(list, MAX_ITEMS) });
+    if out["insights"].as_array().is_some_and(Vec::is_empty) {
+        out["note"] = json!("Nothing needs attention. Memory and CPU insights also need stats Quayside samples while its window shows.");
+    }
+    Ok(out)
 }
 
 async fn list_containers(ctx: &Ctx, a: ListContainersArgs) -> Result<Value, Stop> {
