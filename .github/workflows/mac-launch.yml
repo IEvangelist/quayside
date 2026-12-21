@@ -35,7 +35,8 @@ jobs:
       - name: Run for 60 seconds
         run: |
           export RUST_BACKTRACE=1
-          /Applications/Quayside.app/Contents/MacOS/* > run.log 2>&1 &
+          app=$(find /Applications/Quayside.app/Contents/MacOS -type f -perm -u+x | head -n 1)
+          "$app" > run.log 2>&1 &
           pid=$!
           for i in $(seq 1 60); do
             if ! kill -0 "$pid" 2>/dev/null; then
