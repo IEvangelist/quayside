@@ -48,6 +48,9 @@ export function classify(text) {
   return { word, label, note, status };
 }
 
+// The site page shows only the matrix, so in-page links point at the full document on GitHub.
+const toGitHub = (md) => md.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#");
+
 function compatibility() {
   const md = read("docs", "compatibility.md");
   const lines = md.split(/\r?\n/);
@@ -59,7 +62,7 @@ function compatibility() {
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
     const [workflow, wslc, docker, podman, apple, evidence = ""] = cells;
     const workflowHtml = marked.parseInline(workflow);
-    const evidenceHtml = marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#"));
+    const evidenceHtml = marked.parseInline(toGitHub(evidence));
     rows.push({
       workflow: workflowHtml,
       workflowText: htmlText(workflowHtml),
@@ -70,7 +73,7 @@ function compatibility() {
     });
   }
   const intro = lines.slice(1, start).join("\n").trim();
-  return { intro: marked.parse(intro), rows };
+  return { intro: marked.parse(toGitHub(intro)), rows };
 }
 
 // --- Latest release (GitHub API, falls back to the version in tauri.conf.json) ----------------

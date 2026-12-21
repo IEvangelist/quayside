@@ -19,29 +19,41 @@ function adopt(latest: Omit<Release, "source" | "preview">) {
   listeners.forEach((l) => l());
 }
 
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Caches the answer, or the lack of one, so every tab waits out CACHE_MS before asking GitHub again. */
+function remember(release: Omit<Release, "source" | "preview"> | null) {
+  try {
+    storage()?.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), release }));
+  } catch {
+    // Not caching only means the next page asks again.
+  }
+}
+
 function check() {
   if (checked) return;
   checked = true;
   try {
-    const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? "null");
-    if (cached && Date.now() - cached.at < CACHE_MS) return adopt(cached.release);
+    const cached = JSON.parse(storage()?.getItem(CACHE_KEY) ?? "null");
+    if (cached && Date.now() - cached.at < CACHE_MS) return cached.release ? adopt(cached.release) : undefined;
   } catch {
-    // Storage can be unavailable; just ask GitHub.
+    // Unreadable cache; just ask GitHub.
   }
   fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { accept: "application/vnd.github+json" } })
     .then((res) => (res.ok ? res.json() : null))
     .then((json) => {
-      if (!json || json.draft || json.prerelease) return;
-      const latest = summarize(json);
-      try {
-        sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), release: latest }));
-      } catch {
-        // Not caching only means the next page asks again.
-      }
-      adopt(latest);
+      const latest = json && !json.draft && !json.prerelease ? summarize(json) : null;
+      remember(latest);
+      if (latest) adopt(latest);
     })
     // Offline or rate-limited: the release the site was built with still works.
-    .catch(() => undefined);
+    .catch(() => remember(null));
 }
 
 function subscribe(listener: () => void) {

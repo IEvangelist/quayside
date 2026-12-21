@@ -1,7 +1,11 @@
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { ContainerArt } from "@app/components/art";
 
 export function NotFound() {
+  useEffect(() => {
+    document.title = "Page not found · Quayside";
+  }, []);
   return (
     <main id="main" className="not-found">
       <div className="not-found-art" aria-hidden="true">

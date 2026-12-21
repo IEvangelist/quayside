@@ -1,7 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { StaticRouter } from "react-router";
 import { App, LANDING_TITLE } from "./App";
-import { contextShortcuts, shortcutList, type ShortcutGroup } from "@app/lib/shortcuts";
+import { shortcutList } from "@app/lib/shortcuts";
+import { allContextGroups } from "./shortcut-groups";
 import { docCardShot, docDescription, docOrder, docShare, docShots, docTitle, hasDoc, loadDoc, publishedNav } from "./content";
 import { compatibility, release, REPO_URL, shots, type EngineKind } from "./data";
 import { engines } from "./lamps.mjs";
@@ -257,13 +258,10 @@ export async function render(path: string) {
 
 /** What the Markdown export needs: every page in nav order, plus the generated pages' data. */
 export function markdownInput() {
-  const seen = new Map<string, ShortcutGroup>();
-  for (const [path, search] of [["/containers", ""], ["/containers/x", "?tab=inspect"], ["/containers/x", "?tab=logs"], ["/containers/x", "?tab=terminal"], ["/containers/x", "?tab=files"], ["/settings", ""]])
-    for (const g of contextShortcuts(path, search)) if (!seen.has(g.title)) seen.set(g.title, g);
   return {
     pages: docOrder.map(({ slug }) => ({ slug, title: docTitle(slug), description: docDescription(slug), group: section(slug) })),
     shortcutList,
-    shortcutGroups: [...seen.values()],
+    shortcutGroups: allContextGroups(),
     release,
   };
 }

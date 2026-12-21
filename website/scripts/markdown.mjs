@@ -104,12 +104,17 @@ export function markdown({ base }) {
       .join("\n");
 
     const headings = [];
+    // Repeated headings get -1, -2 suffixes, as on GitHub, so every anchor is unique on the page.
+    const slugCount = new Map();
     const md = new Marked({ gfm: true });
     md.use({
       renderer: {
         heading({ tokens, depth }) {
           const html = this.parser.parseInline(tokens);
-          const id = slugify(html);
+          const base = slugify(html);
+          const n = slugCount.get(base) ?? 0;
+          slugCount.set(base, n + 1);
+          const id = n ? `${base}-${n}` : base;
           if (depth === 2 || depth === 3) headings.push({ depth, id, text: htmlText(html) });
           return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
         },
