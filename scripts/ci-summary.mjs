@@ -116,7 +116,7 @@ if (section === "web") {
     ["Unit tests", env.TESTS],
     ["Type check and build", env.BUILD],
     ["Startup bundle budget", env.BUNDLE],
-    ["npm audit (production)", env.AUDIT],
+    ["pnpm audit (production)", env.AUDIT],
   ]);
   vitest("vitest-report.json");
   bundle("bundle.json", ".bundle-baseline/bundle.json");

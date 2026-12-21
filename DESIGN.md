@@ -172,7 +172,7 @@ Every value in `app.css` comes from `tokens.css`: colors, type (size, weight, le
 - **Palettes live in tokens.css:** the eight service colors (`[data-color]`), severities (`[data-sev]`) and accent swatches (`[data-swatch]`).
 - **Components too:** inline styles and SVG fills in TS/TSX use `var(--…)`. Code that needs numbers, like xterm's font size, reads them from the tokens at runtime. The brand mark draws from `--brand-*`.
 - **What stays literal:** component geometry (a popover's width, an icon's box, a drawing's coordinates), percentages, and `em`, `ch`, `vw` and `vh`, which track text or the window. A rare exception carries a `token-exempt: <reason>` comment on its line. Treat each one as a smell to remove, not a pattern to copy.
-- **Enforced:** `src/test/tokens.test.ts` runs with `npm test` and fails on any raw color, type value, radius, shadow, line width, opacity, layer, timing or off-scale spacing in `app.css`, and on raw colors or lengths in component styles.
+- **Enforced:** `src/test/tokens.test.ts` runs with `pnpm test` and fails on any raw color, type value, radius, shadow, line width, opacity, layer, timing or off-scale spacing in `app.css`, and on raw colors or lengths in component styles.
 ## Typography
 
 **UI:** Segoe UI Variable (Text for body, Display for titles), falling back to Segoe UI and system-ui.
@@ -403,7 +403,7 @@ Pulls and pushes stack one thin bar per layer (short ID, bar, then bytes moved, 
 
 ### Quality bar (every change)
 A change isn't done until all of these hold:
-1. **Tokens only.** No raw design values; `npm test` (which runs `tokens.test.ts`) passes.
+1. **Tokens only.** No raw design values; `pnpm test` (which runs `tokens.test.ts`) passes.
 2. **Verified live.** Checked in the running app in light and dark, at the default and compact densities, and for any state it touches (empty, loading, error, long text).
 3. **No layout surprises.** Nothing shifts, clips or scrolls out of place: structural boxes use `overflow: clip`, search stays pinned, and a window at the minimum size still works.
 4. **Accessible.** Keyboard reachable with a visible focus ring, labeled for screen readers, 4.5:1 text contrast, honors reduced motion and forced colors (axe clean).

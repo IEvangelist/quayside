@@ -36,7 +36,7 @@ jobs:
           filters: |
             shared: &shared
               - "package.json"
-              - "package-lock.json"
+              - "pnpm-lock.yaml"
               - "tsconfig*.json"
               - ".github/workflows/ci.yml"
             web:
@@ -75,20 +75,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - name: Lockfile uses the public npm registry
+          cache: pnpm
+      - name: Lockfile has no private registry URLs
         id: lockfile
         run: node scripts/lockfile-registry.mjs
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
       - name: Unit tests
         id: tests
-        run: npm test -- --reporter=default --reporter=json --outputFile.json=vitest-report.json
+        run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
       - name: Type check and build
         id: build
-        run: npm run build
+        run: pnpm build
       # The size main had, from its last CI run, so the summary can show what this change adds.
       - name: Startup bundle size on main
         if: github.event_name == 'pull_request'
@@ -102,7 +103,7 @@ jobs:
         run: node scripts/check-bundle.mjs
       - name: Audit production dependencies
         id: audit
-        run: npm audit --omit=dev --audit-level=high
+        run: pnpm audit --prod --audit-level high
       - name: Keep this size as main's baseline
         if: github.event_name == 'push'
         run: mkdir -p .bundle-baseline && cp bundle.json .bundle-baseline/
@@ -129,13 +130,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
-      # Restored after npm ci, which clears node_modules.
+      # Restored after the install, so it lands in the fresh node_modules.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/quayside-og
@@ -144,11 +146,11 @@ jobs:
       # Screenshots are captured on deploy (pages.yml); here the site builds with stand-ins.
       # site:build runs site:sync first, which writes the generated data the type check needs.
       - name: Build the demo app and the docs site
-        run: npm run demo:build && npm run site:build
+        run: pnpm demo:build && pnpm site:build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Type check the docs site
-        run: npx tsc -p website/tsconfig.json --noEmit
+        run: pnpm exec tsc -p website/tsconfig.json --noEmit
       # Zipped under quayside/, the base path the site is built for, so it serves as is.
       - name: Stage the site preview
         run: mkdir -p site-preview && cp -r website/dist site-preview/quayside
@@ -187,10 +189,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -209,9 +212,9 @@ jobs:
         with:
           tool: cargo-audit
       # Tauri embeds the built frontend at compile time, so it has to exist first.
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
       - name: Clippy
         id: clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -248,10 +251,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -259,13 +263,13 @@ jobs:
         with:
           workspaces: src-tauri
           key: installer
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
       # Pull requests from forks get no secrets, so skip the updater signature that needs one.
       - name: Build the installer
         shell: bash
         env:
           COPILOT_SKIP_CLI_DOWNLOAD: "1"
-        run: npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

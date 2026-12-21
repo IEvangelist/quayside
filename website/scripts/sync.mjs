@@ -1,7 +1,7 @@
 // Pulls everything the site shows that lives elsewhere in the repo (or on GitHub) into
 // website/src/generated, so the site is rebuilt from the source of truth on every deploy:
 // the engine compatibility matrix, the latest release and its downloads, the changelog and the
-// screenshot manifest. Run by `npm run site:dev` and `npm run site:build`.
+// screenshot manifest. Run by `pnpm site:dev` and `pnpm site:build`.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

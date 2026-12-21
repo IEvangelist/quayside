@@ -1,5 +1,5 @@
 // Visual and accessibility review of the running Quayside app over WebView2's DevTools protocol.
-// Usage: start `npm run tauri dev` with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333,
+// Usage: start `pnpm tauri dev` with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333,
 // then: node e2e/review.mjs <outDir> [round]
 import { AxeBuilder } from "@axe-core/playwright";
 import { mkdirSync, writeFileSync } from "node:fs";

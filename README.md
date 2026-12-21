@@ -140,20 +140,20 @@ Previews for macOS (`Quayside_x.y.z_universal.dmg`, not signed or notarized yet)
 
 ## Build from source
 
-You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+You'll need Node 24+, pnpm (`corepack enable` gets the pinned version), a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```powershell
-npm install
-npm run tauri dev          # the app, with hot reload
-npm test                   # frontend unit tests
-npm run test:engine        # Rust tests, plus the live suite on every installed engine
+pnpm install
+pnpm tauri dev             # the app, with hot reload
+pnpm test                  # frontend unit tests
+pnpm test:engine           # Rust tests, plus the live suite on every installed engine
 ```
 
-To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `npm run tauri dev`, then:
+To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `pnpm tauri dev`, then:
 
 ```powershell
-npm run a11y                              # axe across every route and theme
-npm run a11y:demo                         # the same on the demo (npm run demo:dev first), no engine needed
+pnpm a11y                                 # axe across every route and theme
+pnpm a11y:demo                            # the same on the demo (pnpm demo:dev first), no engine needed
 node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, high contrast
 ```
 

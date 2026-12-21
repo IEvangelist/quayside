@@ -55,4 +55,4 @@ ux:
 
 dependencies:
   - changed-files:
-      - any-glob-to-any-file: ["package-lock.json", "src-tauri/Cargo.lock"]
+      - any-glob-to-any-file: ["pnpm-lock.yaml", "src-tauri/Cargo.lock"]

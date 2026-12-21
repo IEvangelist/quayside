@@ -5,7 +5,7 @@ How Quayside performs, measured on a real build, and the budgets it's held to. R
 ## Measuring
 
 ```powershell
-npm run tauri build -- --no-bundle
+pnpm tauri build -- --no-bundle
 node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --out perf.json
 ```
 
@@ -67,7 +67,7 @@ What changed:
 
 ## Responsiveness: overlays and the command palette
 
-Measured on the production demo build (`npm run demo:build`, mocked IPC) in Edge with the CPU throttled 6×, so slow machines and a busy CPU show up. Each number is the time from a key press to the next paint.
+Measured on the production demo build (`pnpm demo:build`, mocked IPC) in Edge with the CPU throttled 6×, so slow machines and a busy CPU show up. Each number is the time from a key press to the next paint.
 
 | Interaction | Before | After |
 |---|---|---|

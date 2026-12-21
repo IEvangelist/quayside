@@ -1,5 +1,5 @@
 // Captures every panel of the demo build (dist-demo/) for the docs website, in light and dark.
-// Usage: npm run demo:build && npm run site:shots [-- --only containers,images] [-- --readme]
+// Usage: pnpm demo:build && pnpm site:shots [-- --only containers,images] [-- --readme]
 // Reads website/shots.json; writes website/public/shots/<id>-<theme>.webp and index.json.
 // CHROME_PATH overrides the browser; otherwise the installed Chrome (or Edge) is used.
 import { createServer } from "node:http";
@@ -41,7 +41,7 @@ const README_IMAGES = {
 };
 
 if (!existsSync(join(dist, "index.html"))) {
-  console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first.`);
+  console.error(`No demo build at ${dist}. Run \`pnpm demo:build\` first.`);
   process.exit(1);
 }
 

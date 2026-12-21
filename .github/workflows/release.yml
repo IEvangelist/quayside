@@ -83,7 +83,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No npm or Rust caches here: a poisoned cache would end up inside signed installers.
+      # No pnpm or Rust caches here: a poisoned cache would end up inside signed installers.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -97,8 +98,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - run: npm ci
-      - run: npm test
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -177,7 +178,7 @@ jobs:
           foreach ($file in $installers) {
             $signature = Get-AuthenticodeSignature $file.FullName
             if ($signature.Status -ne 'Valid') { throw "$($file.Name) isn't signed: $($signature.StatusMessage)" }
-            npx tauri signer sign --app-version $env:VERSION $file.FullName
+            pnpm tauri signer sign --app-version $env:VERSION $file.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Hand the signed installers to publish
@@ -201,6 +202,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -216,8 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p sbom
-          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --package-lock-only --flatten-components \
-            --short-PURLs --spec-version 1.6 --output-file sbom/web.json
+          pnpm sbom --sbom-format cyclonedx --sbom-spec-version 1.6 --prod --lockfile-only --out sbom/web.json
           for arch in x64 arm64; do
             case "$arch" in
               x64) target=x86_64-pc-windows-msvc ;;

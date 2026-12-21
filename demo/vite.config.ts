@@ -1,4 +1,4 @@
-// The demo build: the real UI over mocked IPC, for docs screenshots. `npm run demo:dev` / `demo:build`.
+// The demo build: the real UI over mocked IPC, for docs screenshots. `pnpm demo:dev` / `demo:build`.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";

@@ -83,7 +83,7 @@ Legend: **Yes**: verified on a real engine. **Built**: implemented and covered b
 cd src-tauri
 cargo test --lib -- --ignored ::docker --test-threads=1   # one engine
 cargo test --lib -- --ignored ::podman --test-threads=1
-npm run test:engine                                       # everything, every installed engine
+pnpm test:engine                                          # everything, every installed engine
 ```
 
 An engine that isn't installed is skipped; set `QUAYSIDE_LIVE_STRICT=1` to fail instead. A stopped engine is started, and a Podman without a machine is set up, the same way the app's buttons do it. Each engine publishes its test ports in its own range, so a container left behind by a failed run on one engine can't block another. The engine update jobs (`docker_update_job`, `podman_update_job`) change what's installed, so they run only with `QUAYSIDE_LIVE_UPDATES=1`.

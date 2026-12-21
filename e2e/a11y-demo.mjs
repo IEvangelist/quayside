@@ -2,7 +2,7 @@
 // and Quayside's own rules, in light, dark, forced colors, reduced motion, 200% text and the minimum
 // window (960x640, compact density). See docs/accessibility.md.
 //
-// Usage: npm run demo:build && npm run a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
+// Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
 //        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Exits 1 when anything fails; --report-only always exits 0.
@@ -37,7 +37,7 @@ let server = null;
 if (!base) {
   const dist = join(repo, "dist-demo");
   if (!existsSync(join(dist, "index.html"))) {
-    console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first, or pass --url.`);
+    console.error(`No demo build at ${dist}. Run \`pnpm demo:build\` first, or pass --url.`);
     process.exit(1);
   }
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".wasm": "application/wasm" };

@@ -1,5 +1,5 @@
 // Fails when the JavaScript that loads before first paint grows past its budget (docs/performance.md).
-// Run after `npm run build`. Also writes bundle.json, which CI's job summary reads.
+// Run after `pnpm build`. Also writes bundle.json, which CI's job summary reads.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 

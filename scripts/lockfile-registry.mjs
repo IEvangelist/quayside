@@ -1,26 +1,25 @@
-// Keeps package-lock.json pointing at the public npm registry. A machine whose npm uses a private
-// mirror writes the mirror's URLs into the lockfile, and Dependabot can't sign in to those.
-// npm swaps registry.npmjs.org for whatever registry is configured, so these URLs work everywhere.
-// Run with --fix to rewrite them.
+// Keeps pnpm-lock.yaml free of private mirror URLs. A machine whose registry is a mirror can get
+// tarball URLs from it written into the lockfile, and Dependabot and CI can't sign in to those.
+// Without them pnpm fetches each package from whatever registry is configured and checks it
+// against the integrity hash, so the lockfile works everywhere. Run with --fix to remove them.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const file = new URL("../package-lock.json", import.meta.url);
+const file = new URL("../pnpm-lock.yaml", import.meta.url);
 const text = readFileSync(file, "utf8");
-const registry = "https://registry.npmjs.org/";
-const tarball = /"resolved": "(https?:\/\/[^"]+?\/)((?:@[^/"]+\/)?[^/"]+\/-\/[^/"]+\.tgz)"/g;
+// Only registry-shaped tarballs (<name>/-/<file>.tgz); git and file dependencies keep theirs.
+const tarball = /, tarball: (https?:\/\/[^\s}]+?\/)(?:@[^/\s]+\/)?[^/\s]+\/-\/[^/\s}]+\.tgz(?=\})/g;
 
 const foreign = new Set();
-const fixed = text.replace(tarball, (match, host, path) => {
-  if (host === registry) return match;
-  foreign.add(host);
-  return `"resolved": "${registry}${path}"`;
+const fixed = text.replace(tarball, (_, host) => {
+  foreign.add(new URL(host).origin);
+  return "";
 });
 
 if (foreign.size === 0) process.exit(0);
 if (process.argv.includes("--fix")) {
   writeFileSync(file, fixed);
-  console.log(`package-lock.json now resolves from ${registry} (was ${[...foreign].join(", ")}).`);
+  console.log(`pnpm-lock.yaml no longer pins tarballs to ${[...foreign].join(", ")}.`);
 } else {
-  console.error(`package-lock.json resolves packages from ${[...foreign].join(", ")}. Run npm run lockfile:fix.`);
+  console.error(`pnpm-lock.yaml pins tarballs to ${[...foreign].join(", ")}. Run pnpm lockfile:fix.`);
   process.exit(1);
 }

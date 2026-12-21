@@ -38,8 +38,8 @@ To run it locally, build with an identifier of its own. The single-instance plug
 
 ```powershell
 '{"identifier":"dev.quayside.smoke"}' | Set-Content smoke.json
-npx tauri build --no-bundle --config smoke.json
-npm run smoke -- --exe src-tauri/target/release/quayside.exe --identifier dev.quayside.smoke
+pnpm tauri build --no-bundle --config smoke.json
+pnpm smoke --exe src-tauri/target/release/quayside.exe --identifier dev.quayside.smoke
 ```
 
 The script refuses to start when another copy with that identifier is running, uses a fresh WebView2 profile next to the exe, and closes the app when it's done. Settings for that identifier stay in `%APPDATA%\dev.quayside.smoke`. Pass `--stub-engine` to stand in an engine even when one is ready; it picks one that isn't when it can, so engine calls fail the way they do on the runner. Pass `--port` if 9556 is taken.
@@ -136,7 +136,7 @@ The release is a draft until that last step, so the unsigned files are never pub
 
 ## SBOM
 
-Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `@cyclonedx/cyclonedx-npm --omit dev`, reading `package-lock.json`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job.
+Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
 
 To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
 
@@ -167,7 +167,7 @@ Point a release build at a local manifest with `QUAYSIDE_UPDATE_ENDPOINT`. Plain
 ```powershell
 '{"plugins":{"updater":{"dangerousInsecureTransportProtocol":true}}}' | Set-Content insecure.json
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw $env:USERPROFILE\.quayside\updater.key
-npx tauri build --bundles nsis --config insecure.json
+pnpm tauri build --bundles nsis --config insecure.json
 ```
 
 Build and install the old version, then build the new one and write a `latest.json` next to its setup file:

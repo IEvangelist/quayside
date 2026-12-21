@@ -8,13 +8,13 @@ Two scripts run axe (WCAG 2.0, 2.1 and 2.2, levels A and AA) plus Quayside's own
 
 ```powershell
 # Against the web demo: the real UI over mocked IPC (demo/fixtures). No app needed.
-npm run demo:build
-npm run a11y:demo                                   # serves dist-demo itself
-npm run a11y:demo -- --url http://127.0.0.1:4600/   # or check a running `vite preview --config demo/vite.config.ts`
-npm run a11y:demo -- --only compare,ai --modes light,forced --shots D:\shots
+pnpm demo:build
+pnpm a11y:demo                                      # serves dist-demo itself
+pnpm a11y:demo --url http://127.0.0.1:4600/         # or check a running `vite preview --config demo/vite.config.ts`
+pnpm a11y:demo --only compare,ai --modes light,forced --shots D:\shots
 
 # Against the running app, over WebView2's debugging port (see build-from-source.md)
-npm run a11y
+pnpm a11y
 ```
 
 `e2e/a11y-demo.mjs` drives headless Edge (or Chrome; `CHROME_PATH` overrides). It loads every route and tab fresh, including the steps that open things: row and **More** menus, Run, Pull and Compare With dialogs, the command palette (with **Start Watching**), the engine switcher, the shortcuts sheet, an image's file history popover (H on a tree row) and Dive/Dredge menu, a network trace and its Activity job, the AI page's request preview, a streamed answer and an approval card with a diff (the demo's `?scenario=approval`), the MCP confirmation, and Ask Quayside (Ctrl+J) before and after a question. Each route runs in six modes:

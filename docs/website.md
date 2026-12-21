@@ -5,9 +5,9 @@ The site at https://ievangelist.github.io/quayside/ lives in `website/`. It's a 
 ## Run it locally
 
 ```powershell
-npm run site:dev        # http://localhost:4321/quayside/
-npm run site:build      # static build in website/dist
-npm run site:preview    # serve the build on http://localhost:4322/quayside/
+pnpm site:dev           # http://localhost:4321/quayside/
+pnpm site:build         # static build in website/dist
+pnpm site:preview       # serve the build on http://localhost:4322/quayside/
 ```
 
 `site:dev` and `site:build` start with `site:sync`, which writes `website/src/generated/` from the source of truth:
@@ -24,14 +24,14 @@ npm run site:preview    # serve the build on http://localhost:4322/quayside/
 Screenshots come from the real app UI running in a browser against a mocked backend (`demo/`), so they never go stale:
 
 ```powershell
-npm run demo:build                       # the app with mocked IPC, in dist-demo
-npm run site:shots                       # every shot in website/shots.json, light and dark
-npm run site:shots -- --only containers  # just some
-npm run site:shots -- --readme          # also the README's pairs in docs/images
+pnpm demo:build                          # the app with mocked IPC, in dist-demo
+pnpm site:shots                          # every shot in website/shots.json, light and dark
+pnpm site:shots --only containers        # just some
+pnpm site:shots --readme                # also the README's pairs in docs/images
 node e2e/social-preview.mjs              # docs/images/social-preview.png from the README's dark app graph
 ```
 
-Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. `--readme` captures only the shots the README uses and writes them to `docs/images/` at 1800x1125 (the map is `README_IMAGES` in `e2e/docs-shots.mjs`); those are committed. GitHub has no API for the social preview, so upload `social-preview.png` in the repository's Settings › Social preview after redrawing it. Without them the site falls back to the images in `docs/images/` where one exists. `npm run demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
+Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. `--readme` captures only the shots the README uses and writes them to `docs/images/` at 1800x1125 (the map is `README_IMAGES` in `e2e/docs-shots.mjs`); those are committed. GitHub has no API for the social preview, so upload `social-preview.png` in the repository's Settings › Social preview after redrawing it. Without them the site falls back to the images in `docs/images/` where one exists. `pnpm demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
 
 ## Sharing and Markdown
 
@@ -41,7 +41,7 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 - OpenGraph, Twitter and JSON-LD metadata (`website/src/entry-server.tsx`).
 - A Markdown copy at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
 
-To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `npm run site:preview`, and open a page in an OpenGraph previewer.
+To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `pnpm site:preview`, and open a page in an OpenGraph previewer.
 
 ## Search
 
