@@ -17,9 +17,20 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Ports published without a host port (`-p 8080`) show the port WSL Containers chose, instead of 0, to the docker CLI, Compose and Testcontainers.
 - Settings > Docker API has a **.NET** button beside each pipe that copies the `npipe://./pipe/...` form .NET's Docker client and Testcontainers for .NET need, since they reject the docker CLI's `npipe:////./pipe/...`.
 
+### Kubernetes set-up in a click
+
+Until kubectl and a cluster are there, the Kubernetes button and page show a checklist with a button for each step: **Get kubectl**, then **Set Up Cluster** for Quayside's own k3s cluster (its disk goes in Quayside's data folder unless you choose one), or **Start Cluster** when it's stopped. On macOS and Linux it lists the kind and minikube commands to copy. Once Quayside's cluster runs, it's the context shown. With contexts but none picked, the Kubernetes page lists them to choose from.
+
 ### Fixed
 
 - Quayside opens on macOS. Every macOS build so far quit at once, because the macOS settings made the main window before Quayside's setup did.
+- Piped input reaches containers through Quayside's Docker API on WSL Containers and Docker Engine in WSL. `echo hi | docker exec -i web cat` and `docker run -i ... < file` waited forever, because the end of the input never arrived.
+- After switching engines, a Docker client still connected to the old one reconnects to the new one, instead of starting the old engine again.
+- Removing one container while stopping another shows both as busy, and **Start All** and **Stop All** on a Compose group show on each row and can't be pressed twice.
+- Reopening the engine list while an engine starts, sets up or installs keeps its button busy, so it can't run twice.
+- An app's menu on the Apps page waits while the app has a job running, and an app with the same name on another engine no longer looks busy.
+- Logs, builds and pulls keep streaming when a container prints bytes that aren't UTF-8. Before, the output stopped and the command stalled.
+- Diagnostics no longer lists a call twice when the backend is slow to answer.
 
 ## [0.4.0] - 2026-12-21
 
