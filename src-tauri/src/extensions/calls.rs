@@ -63,16 +63,73 @@ fn backend_container(ext: &Extension) -> EngineResult<String> {
     Ok(format!("{}-{service}-1", project(&ext.id)))
 }
 
+/// Docker's global options that take a value, so the subcommand can be found after them.
+const GLOBAL_WITH_VALUE: &[&str] = &["-c", "--context", "-H", "--host", "-l", "--log-level", "--tlscacert", "--tlscert", "--tlskey"];
+
+fn refused(what: &str) -> EngineError {
+    EngineError::InvalidInput(format!("Extensions can't run docker {what}: it reads or writes files on this PC rather than the engine's."))
+}
+
+/// `cp`'s `container:path`, or `-` for a tar on stdin or stdout; anything else is a path here.
+fn container_side(arg: &str) -> bool {
+    arg == "-" || arg.split_once(':').is_some_and(|(name, _)| name.len() >= 2 && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')))
+}
+
+fn has_flag(args: &[String], short: &str, long: &str) -> bool {
+    args.iter().any(|a| a == short || a == long || a.starts_with(&format!("{long}=")) || (a.starts_with(short) && !a.starts_with("--") && a.len() > short.len()))
+}
+
+/// Refuses `ddClient.docker.cli.exec` calls that would make the docker CLI, which runs on this
+/// PC as the user, read or write files here: `cp` to or from a local path, builds (their
+/// context, secrets and outputs are local), and `save`/`export`/`load`/`import` with a file.
+pub fn check_docker_args(args: &[String]) -> EngineResult<()> {
+    let mut i = 0;
+    while let Some(a) = args.get(i).filter(|a| a.starts_with('-')) {
+        if a == "--config" || a.starts_with("--config=") {
+            return Err(refused("--config"));
+        }
+        i += if GLOBAL_WITH_VALUE.contains(&a.as_str()) { 2 } else { 1 };
+    }
+    let rest = args.get(i..).unwrap_or_default();
+    let words: Vec<&str> = rest.iter().take(2).map(String::as_str).collect();
+    let (cmd, tail) = match words.as_slice() {
+        ["container" | "image" | "buildx" | "builder", sub, ..] => (format!("{} {sub}", words[0]), &rest[2..]),
+        [one, ..] => (one.to_string(), &rest[1..]),
+        [] => return Ok(()),
+    };
+    match cmd.as_str() {
+        "cp" | "container cp" => {
+            let operands: Vec<&String> = tail.iter().filter(|a| a.as_str() == "-" || !a.starts_with('-')).collect();
+            if operands.iter().any(|a| !container_side(a)) {
+                return Err(refused("cp with a path on this PC"));
+            }
+        }
+        "build" | "image build" | "buildx build" | "buildx b" | "buildx bake" | "builder build" => return Err(refused(&cmd)),
+        "save" | "image save" | "export" | "container export" if has_flag(tail, "-o", "--output") => return Err(refused(&format!("{cmd} --output"))),
+        "load" | "image load" if has_flag(tail, "-i", "--input") => return Err(refused(&format!("{cmd} --input"))),
+        "import" | "image import" => {
+            let source = tail.iter().find(|a| !a.starts_with('-') || a.as_str() == "-");
+            if source.is_some_and(|s| s != "-" && !s.starts_with("http://") && !s.starts_with("https://")) {
+                return Err(refused(&format!("{cmd} from a file")));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// What to run for a call, and with which environment.
 fn plan(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &Path, ext: &Extension, call: &Call) -> EngineResult<(tokio::process::Command, String)> {
     let (cmd, args) = (call.cmd.as_str(), call.args.as_slice());
     match call.target {
         Target::Docker | Target::Vm => {
-            let docker = docker()?;
             let mut all = argv(cmd, args)?;
             if call.target == Target::Vm {
                 all.splice(0..0, ["exec".to_string(), backend_container(ext)?]);
+            } else {
+                check_docker_args(&all)?;
             }
+            let docker = docker()?;
             let shown = format!("docker {}", all.join(" "));
             Ok((docker.command(&all), shown))
         }
@@ -375,6 +432,33 @@ mod tests {
         assert_eq!(argv("ps", &["--all".into(), "--format".into(), "\"{{json .}}\"".into()]).unwrap(), ["ps", "--all", "--format", "{{json .}}"]);
         assert_eq!(argv("system", &["df -v".into()]).unwrap(), ["system", "df", "-v"]);
         assert!(argv("ps", &["\"unclosed".into()]).is_err());
+    }
+
+    #[test]
+    fn docker_calls_cant_touch_files_on_this_pc() {
+        let check = |line: &str| check_docker_args(&split_command(line).unwrap());
+        for ok in ["ps --all", "cp mycontainer:/etc/hosts -", "container cp - web:/tmp", "image ls", "save alpine", "load", "import https://example.com/x.tar", "-H tcp://x ps", "volume ls", "run --rm -v /:/host alpine ls"] {
+            assert!(check(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "cp web:/etc/passwd C:\\Users\\me\\x",
+            "cp ./secret web:/tmp",
+            "container cp -a c:/x web:/x",
+            "cp web:/a /tmp/b",
+            "build -t x .",
+            "image build https://github.com/x/y.git",
+            "buildx build --output type=local,dest=out .",
+            "-D buildx bake",
+            "save -o out.tar alpine",
+            "save --output=out.tar alpine",
+            "export -oout.tar web",
+            "image load -i in.tar",
+            "import C:\\in.tar",
+            "--config C:\\evil ps",
+        ] {
+            let err = check(bad).err().unwrap_or_else(|| panic!("{bad} should be refused"));
+            assert!(err.to_string().contains("files on this PC"), "{err}");
+        }
     }
 
     #[test]

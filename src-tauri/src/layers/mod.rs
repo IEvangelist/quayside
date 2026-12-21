@@ -381,16 +381,31 @@ pub async fn layers_fetch(
     result
 }
 
+/// The most entries a downloaded layer may hold.
+const MAX_LAYER_ENTRIES: usize = 2_000_000;
+/// Downloaded layers may unpack to this many times their compressed size (but at least
+/// `MIN_LAYER_UNPACKED`, and never more than the cache holds), so a small blob can't fill the disk.
+const MAX_LAYER_RATIO: u64 = 64;
+const MIN_LAYER_UNPACKED: u64 = 1 << 30;
+
+fn unpacked_cap(compressed: u64) -> u64 {
+    compressed.saturating_mul(MAX_LAYER_RATIO).clamp(MIN_LAYER_UNPACKED, CACHE_CAP)
+}
+
 /// Decompresses and indexes a downloaded blob into the cache, checking it is the layer the
 /// config names.
-fn index_download(cache: &Cache, blob: &Path, expected: &str) -> io::Result<()> {
-    let mut raw = BufReader::with_capacity(1 << 20, File::open(blob)?);
+fn index_download(cache: &Cache, blob: &Path, expected: &str, token: &CancellationToken) -> io::Result<()> {
+    let file = File::open(blob)?;
+    let compressed = file.metadata()?.len();
+    let mut raw = BufReader::with_capacity(1 << 20, file);
     let prefix = index::peek(&mut raw, index::SNIFF_BYTES)?;
     let compression = index::sniff(&prefix).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "The registry's layer isn't a tar archive Quayside can read."))?;
     let (tar, out) = cache.temp_file()?;
     let result = (|| {
         let mut out = BufWriter::with_capacity(1 << 20, out);
-        let indexed = index::index_layer(io::Cursor::new(prefix).chain(raw), compression, &mut out, |_| {})?;
+        let cancelled = || token.is_cancelled();
+        let limits = index::Limits { max_bytes: unpacked_cap(compressed), max_entries: MAX_LAYER_ENTRIES, cancelled: &cancelled };
+        let indexed = index::index_layer_limited(io::Cursor::new(prefix).chain(raw), compression, &mut out, |_| {}, &limits)?;
         out.flush()?;
         drop(out);
         if indexed.diff_id != expected {
@@ -439,9 +454,12 @@ async fn fetch(cache: Cache, reference: &str, layers: &[FetchLayer], token: &Can
             return Err(e);
         }
         reporter.start(Phase::Reading, Some(layer.size));
-        let (worker, path, expected) = (cache.clone(), blob.clone(), layer.diff_id.clone());
-        let indexed = tauri::async_runtime::spawn_blocking(move || index_download(&worker, &path, &expected)).await;
+        let (worker, path, expected, cancel) = (cache.clone(), blob.clone(), layer.diff_id.clone(), token.clone());
+        let indexed = tauri::async_runtime::spawn_blocking(move || index_download(&worker, &path, &expected, &cancel)).await;
         let _ = std::fs::remove_file(&blob);
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
         indexed.map_err(|e| EngineError::Io(e.to_string()))?.map_err(io_error)?;
         let _ = cache.remember_blob(&layer.blob, &layer.diff_id);
         reporter.ready(&layer.diff_id);
