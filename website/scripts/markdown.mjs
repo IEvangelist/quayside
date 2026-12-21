@@ -140,10 +140,12 @@ export function markdown({ base }) {
           // Code in a cell wraps only between words, so a path or command never splits at a hyphen.
           const cell = (c) => this.parser.parseInline(c.tokens).replace(/<code>([^<]*)<\/code>/g, (_, code) => `<code>${code.split(" ").map((w) => (w ? `<span class="nobr">${w}</span>` : w)).join(" ")}</code>`);
           const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${cell(c)}</th>`).join("");
+          // Each cell carries its column's header, which phones show beside it when rows stack.
+          const labels = token.header.map((c) => escape(plain(this.parser.parseInline(c.tokens))));
           const rows = token.rows
-            .map((r) => `<tr>${r.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${cell(c)}</td>`).join("")}</tr>`)
+            .map((r) => `<tr>${r.map((c, i) => `<td data-label="${labels[i] ?? ""}"${c.align ? ` style="text-align:${c.align}"` : ""}><div>${cell(c)}</div></td>`).join("")}</tr>`)
             .join("");
-          return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
+          return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table class="stack-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
         },
       },
     });
