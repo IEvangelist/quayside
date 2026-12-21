@@ -98,6 +98,32 @@ fn temp_path(what: &str) -> PathBuf {
     std::env::temp_dir().join(format!("quayside-apple-{what}-{}", &random_id()[..16]))
 }
 
+/// Deletes a temp file or folder when dropped, so a client leaving mid-request (which drops the
+/// handler's future) doesn't leave it behind. `keep` hands the path on to whatever cleans it up.
+struct Temp(Option<PathBuf>);
+
+impl Temp {
+    fn new(path: PathBuf) -> Self {
+        Self(Some(path))
+    }
+
+    fn path(&self) -> &Path {
+        self.0.as_deref().unwrap_or(Path::new(""))
+    }
+
+    fn keep(mut self) -> PathBuf {
+        self.0.take().unwrap_or_default()
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        }
+    }
+}
+
 fn program(target: &Target) -> Result<PathBuf, Response<Body>> {
     target.cli.program().map(Path::to_path_buf).ok_or_else(|| unsupported("This needs Apple's container CLI."))
 }
@@ -1053,26 +1079,19 @@ pub(super) async fn save(target: &Arc<Target>, names: Vec<String>) -> Reply {
         references.push(convert::image_reference(found).to_string());
     }
     let exe = program(target)?;
-    let file = temp_path("save").with_extension("tar");
-    let mut args = vec!["image".into(), "save".into(), "--platform".into(), platform(), "--output".into(), file.display().to_string()];
+    let file = Temp::new(temp_path("save").with_extension("tar"));
+    let mut args = vec!["image".into(), "save".into(), "--platform".into(), platform(), "--output".into(), file.path().display().to_string()];
     args.extend(references);
-    if let Err(e) = cli::run(&exe, &args, LONG).await {
-        let _ = std::fs::remove_file(&file);
-        return Err(cli_error(e));
-    }
-    Ok(send_file(file, "application/x-tar"))
+    cli::run(&exe, &args, LONG).await.map_err(cli_error)?;
+    Ok(send_file(file.keep(), "application/x-tar"))
 }
 
 pub(super) async fn load(target: &Arc<Target>, req: Request<Incoming>) -> Reply {
     let exe = program(target)?;
-    let file = temp_path("load").with_extension("tar");
-    let written = write_body(req.into_body(), &file).await;
-    let result = match written {
-        Ok(()) => cli::run(&exe, &["image".into(), "load".into(), "--input".into(), file.display().to_string()], LONG).await.map_err(cli_error),
-        Err(response) => Err(response),
-    };
-    let _ = tokio::fs::remove_file(&file).await;
-    let out = result?;
+    let file = Temp::new(temp_path("load").with_extension("tar"));
+    write_body(req.into_body(), file.path()).await?;
+    let out = cli::run(&exe, &["image".into(), "load".into(), "--input".into(), file.path().display().to_string()], LONG).await.map_err(cli_error)?;
+    drop(file);
     let lines: Vec<u8> = out.lines().filter(|l| !l.trim().is_empty()).flat_map(|l| json_line(&json!({"stream": format!("{}\n", l.trim())}))).collect();
     let mut response = Response::new(proxy::full(lines));
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
@@ -1142,38 +1161,23 @@ pub(super) async fn build(target: &Arc<Target>, req: Request<Incoming>) -> Reply
     let dockerfile = relative(dockerfile).ok_or_else(|| bad_request(format!("“{dockerfile}” isn't a path inside the build context.")))?.to_string();
     let tags = proxy::query_all(raw_query.as_deref(), "t");
     let exe = program(target)?;
-    let dir = temp_path("build");
-    let tar = dir.with_extension("tar");
-    std::fs::create_dir_all(&dir).map_err(io_error)?;
-    let cleanup = |dir: &Path, tar: &Path| {
-        let _ = std::fs::remove_dir_all(dir);
-        let _ = std::fs::remove_file(tar);
-    };
-    if let Err(response) = write_body(req.into_body(), &tar).await {
-        cleanup(&dir, &tar);
-        return Err(response);
-    }
-    let (from, to) = (tar.clone(), dir.clone());
+    let dir = Temp::new(temp_path("build"));
+    let tar = Temp::new(dir.path().with_extension("tar"));
+    std::fs::create_dir_all(dir.path()).map_err(io_error)?;
+    write_body(req.into_body(), tar.path()).await?;
+    let (from, to) = (tar.path().to_path_buf(), dir.path().to_path_buf());
     let unpacked = tokio::task::spawn_blocking(move || unpack(&from, &to)).await;
-    let _ = std::fs::remove_file(&tar);
+    drop(tar);
     if !matches!(unpacked, Ok(Ok(()))) {
-        cleanup(&dir, &tar);
         return Err(bad_request("Quayside couldn't unpack the build context."));
     }
     // The name is checked as text; a Dockerfile that's a link out of the context (to a file in
     // your home folder) would have Apple's builder read it.
-    let inside = dir.canonicalize().ok().zip(dir.join(&dockerfile).canonicalize().ok()).is_some_and(|(root, file)| file.starts_with(root));
+    let inside = dir.path().canonicalize().ok().zip(dir.path().join(&dockerfile).canonicalize().ok()).is_some_and(|(root, file)| file.starts_with(root));
     if !inside {
-        cleanup(&dir, &tar);
         return Err(bad_request(format!("“{dockerfile}” isn't a file inside the build context.")));
     }
-    let args = match build_args(&q, &tags, &dir.join(&dockerfile), &dir) {
-        Ok(args) => args,
-        Err(message) => {
-            cleanup(&dir, &tar);
-            return Err(bad_request(message));
-        }
-    };
+    let args = build_args(&q, &tags, &dir.path().join(&dockerfile), dir.path()).map_err(bad_request)?;
     let cli = target.cli.clone();
     let (tx, body) = channel();
     tokio::spawn(async move {
@@ -1196,7 +1200,8 @@ pub(super) async fn build(target: &Arc<Target>, req: Request<Incoming>) -> Reply
                 let _ = tx.send(json_line(&json!({"errorDetail": {"message": message}, "error": message}))).await;
             }
         }
-        let _ = tokio::fs::remove_dir_all(&dir).await;
+        // Dropping the guard deletes the context, here or if the task is cancelled.
+        drop(dir);
     });
     Ok(streaming("application/json", body))
 }
@@ -1254,9 +1259,9 @@ pub(super) async fn put_archive(target: &Arc<Target>, reference: &str, q: &Query
     if convert::state(&c) == "running" {
         extract(&exe, &id, &path, Source::Body(req.into_body())).await.map_err(archive_error)?;
     } else {
-        let file = temp_path("copy").with_extension("tar");
-        write_body(req.into_body(), &file).await?;
-        shared().pending.lock_safe().entry(id).or_default().push((path, file));
+        let file = Temp::new(temp_path("copy").with_extension("tar"));
+        write_body(req.into_body(), file.path()).await?;
+        shared().pending.lock_safe().entry(id).or_default().push((path, file.keep()));
     }
     Ok(proxy::status(StatusCode::OK))
 }
