@@ -48,12 +48,14 @@ jobs:
       # Tauri embeds the built frontend at compile time, so it has to exist first.
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      # Ubuntu 24.04 has Podman 4.9; Quayside needs 5.0 or later, which Homebrew has.
+      # Ubuntu 24.04 has Podman 4.9; Quayside needs 5.0 or later, which Homebrew has. Ubuntu's AppArmor
+      # only lets its own /usr/bin/podman make the user namespaces rootless Podman needs.
       - name: Podman 5
         if: inputs.engine == 'podman' && inputs.cluster == 'none'
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew install podman
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
       - name: Engine versions
         run: |
