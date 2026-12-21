@@ -64,11 +64,21 @@ function useObjectUrl(bytes: Uint8Array | undefined, mime: string | undefined) {
   return url;
 }
 
+/** FNV-1a over the whole string, so highlight cache keys differ whenever the text does. */
+export function textHash(text: string) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
 /** Highlighted, line-numbered code. `mark` (1-based) tints one line, such as the one a build failed on. */
 export function CodeView({ text, lang, mark }: { text: string; lang: string | undefined; mark?: number | null }) {
   const highlightable = canHighlight(lang) && text.length <= HIGHLIGHT_LIMIT;
   const html = useQuery({
-    queryKey: ["highlight", lang, text.length, text.slice(0, 64), text.slice(-64)],
+    queryKey: ["highlight", lang, text.length, textHash(text)],
     queryFn: () => highlight(text, lang!),
     enabled: highlightable,
     staleTime: Infinity,

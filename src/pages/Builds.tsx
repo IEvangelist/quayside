@@ -216,9 +216,14 @@ export function BuildsPage() {
       confirmLabel: "Clear History",
     });
     if (!ok) return;
-    const removed = await api.buildsClear(engine);
-    void queryClient.invalidateQueries({ queryKey: ["builds"] });
-    notify({ tone: "ok", title: `Cleared ${pluralize(removed, "build")}` }, "info");
+    try {
+      const removed = await api.buildsClear(engine);
+      notify({ tone: "ok", title: `Cleared ${pluralize(removed, "build")}` }, "info");
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't clear the build history", description: (e as { message: string }).message }, "failure");
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: ["builds"] });
+    }
   };
 
   const layout = useColumnLayout("builds", BUILD_COLUMNS, visible);
@@ -557,10 +562,12 @@ function useBuildLog(id: string, running: boolean) {
   }, [id, running]);
   const query = useQuery({
     queryKey: ["builds", "log", id],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       // A long log arrives in a few chunks; read until caught up.
       for (let i = 0; i < 16; i++) {
         const chunk = await api.buildLog(id, next.current);
+        // Another build was opened while this read was in flight; its log is no longer ours to write.
+        if (signal.aborted) break;
         const done = chunk.next === next.current || chunk.text === "";
         if (chunk.next !== next.current || chunk.text) setLog((current) => appendLog(current, chunk));
         next.current = chunk.next;
@@ -654,8 +661,13 @@ function BuildFailedBanner({ record }: { record: BuildRecord }) {
   );
 }
 
+/** Keyed by id so a different build starts with a fresh log, open steps and so on. */
 export function BuildDetailPage() {
   const { id = "" } = useParams();
+  return <BuildDetail key={id} id={id} />;
+}
+
+function BuildDetail({ id }: { id: string }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const actions = useBuildActions();
