@@ -244,6 +244,11 @@ function Bleed({ feature, engine, side }: { feature: Feature; engine: EngineKind
   );
 }
 
+type Spring = { x: number; y: number; vx: number; vy: number; tx: number; ty: number; last: number; frame: number };
+const springs = new WeakMap<HTMLElement, Spring>();
+// Critically damped: eases in and out with no overshoot, settling in roughly 0.7s.
+const OMEGA = 9;
+
 /** Tilts a bleed's screenshot a few degrees toward a mouse pointer; the CSS ignores it for touch and reduced motion. */
 function tilt(e: PointerEvent<HTMLDivElement>) {
   if (e.pointerType !== "mouse") return;
@@ -251,13 +256,41 @@ function tilt(e: PointerEvent<HTMLDivElement>) {
   const r = el.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width - 0.5;
   const y = (e.clientY - r.top) / r.height - 0.5;
-  el.style.setProperty("--tilt-x", `${(-y * 6).toFixed(2)}deg`);
-  el.style.setProperty("--tilt-y", `${(x * 8).toFixed(2)}deg`);
+  aim(el, -y * 6, x * 8);
 }
 
 function untilt(e: PointerEvent<HTMLDivElement>) {
-  e.currentTarget.style.removeProperty("--tilt-x");
-  e.currentTarget.style.removeProperty("--tilt-y");
+  aim(e.currentTarget, 0, 0);
+}
+
+function aim(el: HTMLElement, tx: number, ty: number) {
+  let s = springs.get(el);
+  if (!s) {
+    s = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, last: 0, frame: 0 };
+    springs.set(el, s);
+  }
+  s.tx = tx;
+  s.ty = ty;
+  if (s.frame) return;
+  s.last = performance.now();
+  const step = (now: number) => {
+    const dt = Math.min((now - s.last) / 1000, 1 / 30);
+    s.last = now;
+    s.vx += (OMEGA * OMEGA * (s.tx - s.x) - 2 * OMEGA * s.vx) * dt;
+    s.vy += (OMEGA * OMEGA * (s.ty - s.y) - 2 * OMEGA * s.vy) * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    const settled = Math.abs(s.tx - s.x) + Math.abs(s.ty - s.y) + Math.abs(s.vx) + Math.abs(s.vy) < 0.01;
+    if (settled) {
+      s.x = s.tx;
+      s.y = s.ty;
+      s.vx = s.vy = 0;
+    }
+    el.style.setProperty("--tilt-x", `${s.x.toFixed(3)}deg`);
+    el.style.setProperty("--tilt-y", `${s.y.toFixed(3)}deg`);
+    s.frame = settled ? 0 : requestAnimationFrame(step);
+  };
+  s.frame = requestAnimationFrame(step);
 }
 
 function Tiles({ items }: { items: Feature[] }) {
