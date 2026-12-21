@@ -187,6 +187,12 @@ impl Builder {
     /// A bind mount, from this PC, from the VM, or a named volume.
     fn bind(&mut self, source: &str, target: &str, read_only: bool) -> Result<()> {
         if source.starts_with(r"\\.\pipe\") || source.starts_with("//./pipe/") {
+            // Clients that mount the pipe in DOCKER_HOST (Testcontainers for Go and Java's Ryuk) want
+            // the Docker API inside the container, which the VM's socket is.
+            if target.ends_with("/docker.sock") {
+                self.vm_binds.push(VmBind { source: "/var/run/docker.sock".into(), target: target.to_string(), read_only });
+                return Ok(());
+            }
             return Err("WSL Containers can't mount Windows named pipes into Linux containers.".into());
         }
         if !target.starts_with('/') {
@@ -431,7 +437,12 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, arch: &str
         }
     }
     if let Some(volumes) = config.get("Volumes").and_then(Value::as_object) {
-        let mut paths: Vec<_> = volumes.keys().collect();
+        // A path a bind or mount covers isn't an anonymous volume too (docker-py declares both).
+        let mut covered: Vec<String> = list(host.get("Binds")).iter().filter_map(|bind| split_bind(bind).map(|(_, target, _)| target)).collect();
+        if let Some(Value::Array(mounts)) = host.get("Mounts") {
+            covered.extend(mounts.iter().filter_map(|m| m.get("Target").and_then(Value::as_str)).map(str::to_string));
+        }
+        let mut paths: Vec<_> = volumes.keys().filter(|path| !covered.iter().any(|c| c.trim_end_matches('/') == path.trim_end_matches('/'))).collect();
         paths.sort();
         for path in paths {
             b.flag("--volume", operand(path, "volume path")?);
@@ -493,7 +504,8 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, arch: &str
             }
             for target in targets.as_array().into_iter().flatten().filter_map(Value::as_object) {
                 let ip = text(target, "HostIp").filter(|ip| !ip.is_empty());
-                let host_port = text(target, "HostPort").unwrap_or_default();
+                // Docker reads HostPort 0 as "any free port", as it does an empty one.
+                let host_port = text(target, "HostPort").filter(|p| *p != "0").unwrap_or_default();
                 if !host_port.chars().all(|c| c.is_ascii_digit() || c == '-') {
                     return Err(format!("“{host_port}” isn't a valid host port."));
                 }
@@ -784,10 +796,33 @@ mod tests {
     }
 
     #[test]
+    fn the_docker_host_pipe_mounts_as_the_vms_socket() {
+        // Testcontainers for Go and Java bind DOCKER_HOST's pipe into Ryuk.
+        let p = plan(&json!({"Image": "testcontainers/ryuk", "HostConfig": {"Binds": ["//./pipe/quayside-docker:/var/run/docker.sock:rw"]}}), None, None, "amd64").unwrap();
+        assert_eq!(p.vm_binds, vec![VmBind { source: "/var/run/docker.sock".into(), target: "/var/run/docker.sock".into(), read_only: false }]);
+        assert!(plan(&json!({"Image": "x", "HostConfig": {"Binds": [r"\\.\pipe\quayside-docker:/pipe"]}}), None, None, "amd64").is_err());
+    }
+
+    #[test]
+    fn volumes_a_bind_covers_arent_anonymous_volumes_too() {
+        // docker-py (Testcontainers for Python) declares each bind's target in Config.Volumes.
+        let p = plan(
+            &json!({"Image": "testcontainers/ryuk", "Volumes": {"/var/run/docker.sock": {}, "/cache": {}}, "HostConfig": {"Binds": ["/var/run/docker.sock:/var/run/docker.sock:rw"]}}),
+            None,
+            None,
+            "amd64",
+        )
+        .unwrap();
+        let volumes: Vec<_> = p.flags.windows(2).filter(|w| w[0] == "--volume").map(|w| w[1].as_str()).collect();
+        assert_eq!(volumes, ["/cache"]);
+    }
+
+    #[test]
     fn ports_cover_random_ranges_and_ipv6() {
         let p = plan(
             &json!({"Image": "x", "HostConfig": {"PublishAllPorts": true, "PortBindings": {
                 "53/udp": [{"HostIp": "", "HostPort": ""}],
+                "6379/tcp": [{"HostIp": "", "HostPort": "0"}],
                 "80/tcp": [{"HostIp": "::1", "HostPort": "8080"}, {"HostIp": "", "HostPort": "8081"}],
                 "9000-9001/tcp": [{"HostIp": "0.0.0.0", "HostPort": "9000-9001"}]
             }}}),
@@ -797,7 +832,7 @@ mod tests {
         )
         .unwrap();
         let published: Vec<_> = p.flags.windows(2).filter(|w| w[0] == "--publish").map(|w| w[1].as_str()).collect();
-        assert_eq!(published, ["53/udp", "[::1]:8080:80/tcp", "8081:80/tcp", "0.0.0.0:9000-9001:9000-9001/tcp"]);
+        assert_eq!(published, ["53/udp", "6379/tcp", "[::1]:8080:80/tcp", "8081:80/tcp", "0.0.0.0:9000-9001:9000-9001/tcp"]);
         assert!(p.flags.contains(&"--publish-all".to_string()));
     }
 

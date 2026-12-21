@@ -48,6 +48,26 @@ jobs:
       # Tauri embeds the built frontend at compile time, so it has to exist first.
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Testcontainers' clients, which the live suite runs through Quayside's endpoint
+      # (src-tauri/src/dockerapi/testcontainers.rs). Node.js is set up above.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: inputs.cluster == 'none'
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: inputs.cluster == 'none'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.cluster == 'none'
+        with:
+          go-version-file: samples/testcontainers/go/go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: inputs.cluster == 'none'
+        with:
+          enable-cache: false
       # Ubuntu 24.04 has Podman 4.9; Quayside needs 5.0 or later, which Homebrew has. Ubuntu's AppArmor
       # only lets its own /usr/bin/podman make the user namespaces rootless Podman needs.
       - name: Podman 5

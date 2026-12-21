@@ -11,6 +11,7 @@ on:
       - src-tauri/src/dockerapi/**
       - src-tauri/src/engine/apple.rs
       - src-tauri/tests/fixtures/apple-container/**
+      - samples/testcontainers/**
       - .github/workflows/apple-container.yml
   workflow_dispatch:
     inputs:
@@ -20,6 +21,10 @@ on:
         type: string
       capture:
         description: Also record the CLI's help and JSON
+        type: boolean
+        default: false
+      testcontainers:
+        description: Also run Testcontainers on the self-hosted Mac
         type: boolean
         default: false
 
@@ -83,6 +88,70 @@ jobs:
             echo
             echo '```'
             grep -E '^docker .* -> FAILED|^test .*(FAILED|ok)$|^test result|panicked|boot Apple' live.log | tail -n 100 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Testcontainers for .NET, Node.js, Java, Go and Python through Quayside's endpoint for Apple
+  # (src-tauri/src/dockerapi/testcontainers.rs). Containers have to boot, so this needs a Mac with
+  # Apple silicon registered as a self-hosted runner, with Apple's container installed. It never
+  # runs for pull requests, so code from forks can't reach that Mac. Set the APPLE_SELF_HOSTED
+  # repository variable to `true` to also run it on pushes to main.
+  testcontainers:
+    name: Testcontainers on Apple's containers
+    if: (github.event_name == 'workflow_dispatch' && inputs.testcontainers) || (github.event_name == 'push' && vars.APPLE_SELF_HOSTED == 'true')
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: samples/testcontainers/go/go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Apple's container
+        run: |
+          sysctl kern.hv_support
+          container --version
+          container system start 2>&1 | tail -n 20
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Testcontainers
+        shell: bash
+        env:
+          QUAYSIDE_LIVE_STRICT: "1"
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored dockerapi::testcontainers --skip ::wslc --skip ::docker --skip ::podman --test-threads=1 --nocapture 2>&1 | tee testcontainers.log
+      - name: Apple's containers left behind
+        if: failure()
+        run: |
+          container list --all || true
+          container system logs --last 5m 2>&1 | tail -n 100 || true
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Testcontainers on Apple's containers"
+            echo
+            echo '```'
+            grep -E '^(PASS|FAIL) |of [0-9]+ passed|^test .*(FAILED|ok)$|^test result|panicked|skipped' testcontainers.log | tail -n 100 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

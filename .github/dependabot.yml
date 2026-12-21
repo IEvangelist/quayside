@@ -29,3 +29,54 @@ updates:
     groups:
       cargo-minor:
         update-types: [minor, patch]
+
+  # Testcontainers samples (samples/testcontainers), one ecosystem per client.
+  - package-ecosystem: nuget
+    directory: /samples/testcontainers/dotnet
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testcontainers-dotnet:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /samples/testcontainers/node
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testcontainers-node:
+        patterns: ["*"]
+
+  - package-ecosystem: maven
+    directory: /samples/testcontainers/java
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testcontainers-java:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /samples/testcontainers/go
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testcontainers-go:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /samples/testcontainers/python
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      testcontainers-python:
+        patterns: ["*"]

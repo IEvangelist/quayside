@@ -602,3 +602,5 @@ pub fn docker_context_set(app: AppHandle, current: Option<bool>) -> EngineResult
 mod tests;
 #[cfg(all(test, windows))]
 pub(crate) mod live;
+#[cfg(test)]
+mod testcontainers;

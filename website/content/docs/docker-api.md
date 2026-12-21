@@ -27,11 +27,13 @@ A docker CLI you installed another way works the same with Quayside's pipe.
 
 ## Testcontainers
 
-Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Clients that follow the docker CLI, such as Testcontainers for Java and Go, take its four-slash form. On a Mac, set `DOCKER_HOST` to the `unix://` address Settings shows, or use the `quayside` context.
+Testcontainers finds Windows' default pipe by itself, so with Quayside serving it there's nothing to set. On Quayside's own pipe, set `DOCKER_HOST` to `npipe://./pipe/quayside-docker` for Testcontainers for .NET. Testcontainers for Java, Go and Python take the docker CLI's four-slash form. Testcontainers for Node.js can't read a pipe from `DOCKER_HOST` (its URL parsing drops the `.` in `//./pipe/`), so on Windows it needs Quayside serving the default pipe. On a Mac, set `DOCKER_HOST` to the `unix://` address Settings shows, or use the `quayside` context.
 
-On WSL Containers, Testcontainers for .NET 4.17 runs its modules (PostgreSQL and Redis were checked), random host ports with wait strategies, `ExecAsync`, copying and reading files, logs, networks with aliases, bind mounts from this PC, images built from a Dockerfile, and `ExposeHostPortsAsync`. Ryuk, its clean-up container, removes everything when the session ends. Testcontainers starts Ryuk as privileged, which WSL Containers can't do; Ryuk only needs the Docker socket, so Quayside starts it without privileges and says so in the response's warnings. Modules that do need a privileged container, like k3s or Docker-in-Docker, are refused.
+`samples/testcontainers` in the repository has the same program for .NET, Node.js, Java, Go and Python. Each one runs the PostgreSQL and Redis modules, random host ports with wait strategies, exec, copying and reading files, logs, networks with aliases, bind mounts, an image built from a Dockerfile, and a container reaching a port on the host. Ryuk, Testcontainers' clean-up container, removes everything when the session ends. On WSL Containers the .NET, Java, Go and Python programs pass all of these.
 
-`samples/testcontainers` in the repository is the program that checks this, and `cargo test --lib -- --ignored dockerapi::live::live_testcontainers_dotnet` runs it against a private Quayside endpoint.
+Testcontainers starts Ryuk as privileged, which WSL Containers and Apple's containers can't do. Ryuk only needs the Docker socket, so Quayside starts it without privileges and says so in the response's warnings. Modules that do need a privileged container, like k3s or Docker-in-Docker, are refused.
+
+`cargo test --lib -- --ignored dockerapi::testcontainers` runs every program against a private Quayside endpoint on each engine installed, and `dockerapi::testcontainers::go::podman` runs one. Apple's containers need a Mac that boots VMs, which GitHub's hosted runners aren't, so the **Apple containers** workflow runs them on a self-hosted Mac when started with **testcontainers** checked.
 
 ## On WSL Containers
 

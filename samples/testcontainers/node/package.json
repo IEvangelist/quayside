@@ -1,0 +1,19 @@
+{
+  "name": "quayside-testcontainers-node",
+  "private": true,
+  "description": "Testcontainers for Node.js against Quayside's Docker API; see ../README.md.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node index.ts"
+  },
+  "dependencies": {
+    "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/redis": "12.2.2",
+    "pg": "8.23.1",
+    "redis": "6.4.0",
+    "testcontainers": "12.2.2"
+  }
+}

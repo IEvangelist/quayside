@@ -96,7 +96,7 @@ await Check("network with aliases", async () =>
     return "client reached web by alias";
 });
 
-await Check("bind mount from this PC", async () =>
+await Check("bind mount from the host", async () =>
 {
     var dir = Path.Combine(Path.GetTempPath(), "tc-bind-" + Guid.NewGuid().ToString("n")[..8]);
     Directory.CreateDirectory(dir);
@@ -108,7 +108,7 @@ await Check("bind mount from this PC", async () =>
     await c.StartAsync();
     var r = await c.ExecAsync(["cat", "/data/hello.txt"]);
     if (r.Stdout.Trim() != "from-host") throw new Exception($"read '{r.Stdout}' {r.Stderr}");
-    return "read the PC's file";
+    return "read the host's file";
 });
 
 await Check("image from Dockerfile", async () =>
@@ -125,7 +125,7 @@ await Check("image from Dockerfile", async () =>
     return image.FullName;
 });
 
-await Check("container reaches a port on this PC", async () =>
+await Check("container reaches a port on the host", async () =>
 {
     var port = 18997;
     var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
