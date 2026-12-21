@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -235,10 +236,27 @@ describe("builds", () => {
   });
 
   it("recognizes Dockerfile variants", () => {
-    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" }).lang;
-    expect(f("Dockerfile.dev")).toBe("docker");
-    expect(f("api.dockerfile")).toBe("docker");
-    expect(f("Containerfile")).toBe("docker");
+    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" });
+    expect(f("Dockerfile.dev").lang).toBe("docker");
+    expect(f("api.dockerfile").lang).toBe("docker");
+    expect(f("Containerfile").lang).toBe("docker");
+    expect(f("container.dockerfile").label).toBe("Dockerfile");
+    expect(f("Containerfile.prod").label).toBe("Containerfile");
+    expect(f("api.dockerfile.txt").lang).not.toBe("docker");
+  });
+
+  it("uses the anchored build filename rather than another part of the name", () => {
+    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" });
+    fc.assert(fc.property(
+      fc.stringMatching(/^[a-z]{1,12}$/),
+      fc.constantFrom(".", "_", "-"),
+      (variant, separator) => {
+        expect(f(`Dockerfile${separator}container-${variant}`).label).toBe("Dockerfile");
+        expect(f(`container-${variant}.dockerfile`).label).toBe("Dockerfile");
+        expect(f(`${variant}.containerfile`).label).toBe("Containerfile");
+        expect(f(`${variant}.containerfile.txt`).lang).not.toBe("docker");
+      },
+    ));
   });
 });
 

@@ -10,8 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use oneyaml::{Mapping, Value as Yaml};
 use serde::Serialize;
-use serde_yaml_ng::{Mapping, Value as Yaml};
 
 use super::{
     EnvVar,
@@ -535,7 +535,7 @@ fn scalar(v: &Yaml) -> Option<String> {
 }
 
 fn get<'a>(map: &'a Mapping, key: &str) -> Option<&'a Yaml> {
-    map.get(Yaml::String(key.into())).filter(|v| !v.is_null())
+    map.get(&Yaml::String(key.into())).filter(|v| !v.is_null())
 }
 
 fn text(map: &Mapping, key: &str) -> Option<String> {
@@ -1024,7 +1024,7 @@ pub fn parse_lenient(source: &str, file: &Path, dir: &Path, vars: &HashMap<Strin
 
 fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, String>, lenient: bool) -> EngineResult<(Project, Vec<Issue>)> {
     let mut issues = Issues { lenient, list: Vec::new() };
-    let mut root: Yaml = serde_yaml_ng::from_str(source).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", file.file_name().unwrap_or_default().to_string_lossy())))?;
+    let mut root: Yaml = oneyaml::from_str_with(source, &oneyaml::Compat::serde_yaml()).map_err(|e| invalid(format!("{} isn't valid YAML: {e}", file.file_name().unwrap_or_default().to_string_lossy())))?;
     interpolate_root(&mut root, &mut Interp { vars, service: None, issues: &mut issues })?;
     let Yaml::Mapping(root) = root else { return Err(invalid("A compose file starts with a services: section.")) };
     let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));

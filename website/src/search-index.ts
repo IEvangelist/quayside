@@ -19,8 +19,6 @@ interface SearchDoc {
 
 const docs = import.meta.glob<SearchDoc>(["../content/docs/*.md", "./generated/release-notes.md"], { query: "?search", import: "default", eager: true });
 const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
-const strip = (html: string) =>
-  html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 const groupOf = (slug: string) => publishedNav.find((g) => g.items.some((i) => i.slug === slug))?.title ?? "Docs";
 const titleOf = (slug: string) => docOrder.find((d) => d.slug === slug)?.title ?? slug;
 
@@ -35,7 +33,7 @@ function build(): Entry[] {
   }
   for (const row of compatibility.rows) {
     const cells = (["wslc", "docker", "podman"] as const).map((k) => `${k === "wslc" ? "WSL Containers" : k === "docker" ? "Docker Engine" : "Podman"}: ${row.engines[k].label}`);
-    out.push({ to: "/docs/compatibility#matrix", page: "Engine compatibility", group: "Reference", heading: strip(row.workflow), text: `${cells.join(". ")}. ${strip(row.evidence)}` });
+    out.push({ to: "/docs/compatibility#matrix", page: "Engine compatibility", group: "Reference", heading: row.workflowText, text: `${cells.join(". ")}. ${row.evidenceText}` });
   }
   const groups = [{ title: "Everywhere", items: shortcutList }, ...contextShortcuts("/containers/x", "?tab=logs"), ...contextShortcuts("/containers/x", "?tab=files")];
   for (const g of groups)

@@ -119,7 +119,10 @@ pub fn log_dir() -> Option<&'static PathBuf> {
 }
 
 fn day_of(ms: u64) -> String {
-    chrono::DateTime::from_timestamp_millis(ms as i64).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_else(|| "unknown".into())
+    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .ok()
+        .and_then(|d| d.format(time::macros::format_description!("[year]-[month]-[day]")).ok())
+        .unwrap_or_else(|| "unknown".into())
 }
 
 /// Removes the oldest daily files beyond the days kept, then oldest-first until the total fits.

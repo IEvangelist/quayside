@@ -8,8 +8,10 @@
 
 use std::{borrow::Cow, fmt};
 
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize, Serializer, de};
+use time::OffsetDateTime;
+
+use super::parse::parse_rfc3339;
 
 // ───────────── Payload ─────────────
 
@@ -150,7 +152,7 @@ pub struct LogStream {
     mode: Mode,
     has_prev: bool,
     last_level: Option<Level>,
-    prev_time: Option<DateTime<FixedOffset>>,
+    prev_time: Option<OffsetDateTime>,
 }
 
 impl LogStream {
@@ -161,7 +163,7 @@ impl LogStream {
         let timestamp = stamp.map(|(s, _)| s.to_string());
         let (text, styles) = decode_ansi(rest);
         let recent = match (self.prev_time, time) {
-            (Some(a), Some(b)) => (b - a).num_milliseconds() <= RECENT_MS,
+            (Some(a), Some(b)) => (b - a).whole_milliseconds() <= i128::from(RECENT_MS),
             _ => true,
         };
         if time.is_some() {
@@ -315,11 +317,11 @@ fn starts_indented(text: &str) -> bool {
 }
 
 /// Splits the engine's RFC 3339 timestamp (from `logs --timestamps`) off a raw line.
-fn split_timestamp(line: &str) -> (Option<(&str, DateTime<FixedOffset>)>, &str) {
+fn split_timestamp(line: &str) -> (Option<(&str, OffsetDateTime)>, &str) {
     let (first, rest) = line.split_once(' ').unwrap_or((line, ""));
     if first.len() >= 20
         && first.as_bytes()[0].is_ascii_digit()
-        && let Ok(t) = DateTime::parse_from_rfc3339(first)
+        && let Some(t) = parse_rfc3339(first)
     {
         return (Some((first, t)), rest);
     }
@@ -1081,7 +1083,7 @@ fn rfc5424(after: &str, facility: &str) -> Option<Parsed> {
     let mut parts = after.splitn(6, ' ');
     let (time, host, app, procid, msgid) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?, parts.next()?);
     let mut rest = parts.next().unwrap_or("");
-    if time != "-" && DateTime::parse_from_rfc3339(time).is_err() {
+    if time != "-" && parse_rfc3339(time).is_none() {
         return None;
     }
     let mut fields = Fields::default();

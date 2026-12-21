@@ -45,6 +45,7 @@ jobs:
               - "public/**"
               - "index.html"
               - "vite.config.ts"
+              - "website/scripts/html-text*.mjs"
               - "scripts/check-bundle.mjs"
               - "scripts/ci-summary.mjs"
               - "scripts/lockfile-registry.mjs"

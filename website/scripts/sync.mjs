@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { previousVersion } from "../../scripts/release-notes.mjs";
+import { htmlText } from "./html-text.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -57,11 +58,15 @@ function compatibility() {
     if (!line.startsWith("|")) break;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
     const [workflow, wslc, docker, podman, evidence = ""] = cells;
+    const workflowHtml = marked.parseInline(workflow);
+    const evidenceHtml = marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#"));
     rows.push({
-      workflow: marked.parseInline(workflow),
+      workflow: workflowHtml,
+      workflowText: htmlText(workflowHtml),
       key: workflow.replace(/`/g, ""),
       engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman) },
-      evidence: marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#")),
+      evidence: evidenceHtml,
+      evidenceText: htmlText(evidenceHtml),
     });
   }
   const intro = lines.slice(1, start).join("\n").trim();
