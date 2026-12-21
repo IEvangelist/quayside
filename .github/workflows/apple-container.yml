@@ -1,0 +1,48 @@
+name: Apple containers probe
+
+# Whether GitHub's macOS runner can run Apple's `container`: install it, start its services, run
+# a container and publish a port. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: apple/container release
+        default: "1.8.0"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: container ${{ inputs.version }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Machine
+        run: |
+          sw_vers
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+          sysctl kern.hv_support || true
+          sysctl kern.hv_vmm_present || true
+      - name: Install
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release download "$VERSION" --repo apple/container --pattern 'container-*-installer-signed.pkg' --dir pkg
+          sudo installer -pkg pkg/*.pkg -target /
+          container --version
+      - name: Start the services
+        run: container system start --enable-kernel-install 2>&1 | tail -n 40
+      - name: Run a container
+        run: |
+          container run --rm docker.io/library/alpine:3.21 uname -a
+          container run -d --name web -p 127.0.0.1:18080:80 docker.io/library/nginx:1.29-alpine
+          sleep 5
+          curl -sf http://127.0.0.1:18080/ | head -n 4
+          container ls --all --format json | head -c 2000
+      - name: Logs
+        if: failure()
+        run: container system logs --last 5m 2>&1 | tail -n 80 || true
