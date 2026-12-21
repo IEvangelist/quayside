@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
@@ -237,11 +237,27 @@ function Bleed({ feature, engine, side }: { feature: Feature; engine: EngineKind
         <SupportList rows={feature.rows} engine={engine} />
         <TextLink to={feature.doc}>Read about {feature.docLabel}</TextLink>
       </div>
-      <div className="feature-bleed">
+      <div className="feature-bleed" onPointerMove={tilt} onPointerLeave={untilt}>
         <Shot id={feature.shot} />
       </div>
     </section>
   );
+}
+
+/** Tilts a bleed's screenshot a few degrees toward a mouse pointer; the CSS ignores it for touch and reduced motion. */
+function tilt(e: PointerEvent<HTMLDivElement>) {
+  if (e.pointerType !== "mouse") return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  el.style.setProperty("--tilt-x", `${(-y * 6).toFixed(2)}deg`);
+  el.style.setProperty("--tilt-y", `${(x * 8).toFixed(2)}deg`);
+}
+
+function untilt(e: PointerEvent<HTMLDivElement>) {
+  e.currentTarget.style.removeProperty("--tilt-x");
+  e.currentTarget.style.removeProperty("--tilt-y");
 }
 
 function Tiles({ items }: { items: Feature[] }) {
@@ -452,7 +468,7 @@ export function Landing() {
               </Link>
             </div>
             <p className="hero-meta">
-              Version {release.version} · x64 and Arm64 · <a href={REPO_URL}>MIT licensed on GitHub</a>
+              Version {release.version} · x64 and Arm64 · <a href={REPO_URL} target="_blank" rel="noopener">MIT licensed on GitHub</a>
             </p>
           </div>
         </div>

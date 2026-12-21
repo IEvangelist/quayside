@@ -155,7 +155,7 @@ export function DocsLayout({
           {children}
           <footer className="doc-footer">
             {editPath && (
-              <a className="text-link" href={`${REPO_URL}/edit/main/${editPath}`}>
+              <a className="text-link" href={`${REPO_URL}/edit/main/${editPath}`} target="_blank" rel="noopener">
                 <PencilLine size={15} aria-hidden="true" />
                 Edit this page on GitHub
               </a>

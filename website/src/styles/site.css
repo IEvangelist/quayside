@@ -1231,8 +1231,45 @@ html:has(.lightbox[open]) {
 }
 
 .feature-bleed {
-  width: 150%;
-  mask-image: linear-gradient(to right, var(--mask-solid) 38%, transparent 68%);
+  /* The mask hides anything outside this box, so padding (cancelled by the margin) leaves room for
+     the screenshot to slide and tilt without its edges being cut off. */
+  --room: var(--s10);
+  width: calc(150% + 2 * var(--room));
+  margin: calc(-1 * var(--room));
+  padding: var(--room);
+  mask-image: linear-gradient(to right, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
+  perspective: 1600px;
+  transition: --reveal 1100ms var(--ease-out);
+}
+
+/* Hovering a bleed pulls its fade back so more of the screenshot slides into frame, and tilts the
+   screenshot toward the pointer (Bleed in Landing.tsx sets --tilt-x and --tilt-y). Touch screens get
+   the same reveal and tilt from scrolling instead (see "Screenshots come ashore"). */
+@property --reveal {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .feature-bleed:hover {
+    --reveal: 28%;
+  }
+
+  .feature-bleed .shot-frame {
+    transform: translateX(var(--pull, 0%)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform 700ms var(--ease-out);
+    will-change: transform;
+  }
+
+  .feature-bleed:hover .shot-frame {
+    --pull: -3%;
+    transition-duration: 250ms;
+  }
+
+  .feature[data-side="left"] .feature-bleed:hover .shot-frame {
+    --pull: 3%;
+  }
 }
 
 .feature[data-side="left"] .feature-copy {
@@ -1244,7 +1281,7 @@ html:has(.lightbox[open]) {
 
 .feature[data-side="left"] .feature-bleed {
   justify-self: end;
-  mask-image: linear-gradient(to left, var(--mask-solid) 38%, transparent 68%);
+  mask-image: linear-gradient(to left, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
 }
 
 .feature-bleed .shot-frame,
@@ -1428,14 +1465,14 @@ html:has(.lightbox[open]) {
   }
 
   .feature-bleed {
-    width: 130%;
-    margin-top: var(--s8);
-    padding-left: var(--gutter);
+    width: calc(130% + 2 * var(--room));
+    margin: calc(var(--s8) - var(--room)) calc(-1 * var(--room)) calc(-1 * var(--room));
+    padding-left: calc(var(--gutter) + var(--room));
   }
 
   .feature[data-side="left"] .feature-bleed {
     justify-self: start;
-    mask-image: linear-gradient(to right, var(--mask-solid) 38%, transparent 68%);
+    mask-image: linear-gradient(to right, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
   }
 
   .feature-wide {
@@ -2427,6 +2464,21 @@ html:has(.lightbox[open]) {
       animation-name: ashore-left;
     }
 
+    /* No hover on touch screens: the screenshot comes in tilted and settles flat as it reaches the
+       middle of the screen, while its fade pulls back. */
+    @media (hover: none) {
+      .feature-bleed {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 50%;
+      }
+
+      .feature-bleed .shot-frame {
+        animation-name: ashore-tilt;
+        animation-range: entry 0% cover 50%;
+      }
+    }
+
     .feature-wide .shot-frame {
       animation: rise linear both;
       animation-timeline: view();
@@ -2446,6 +2498,19 @@ html:has(.lightbox[open]) {
   from {
     opacity: var(--opacity-faint);
     transform: translateX(-6%);
+  }
+}
+
+@keyframes ashore-tilt {
+  from {
+    opacity: var(--opacity-faint);
+    transform: translateX(6%) rotateX(8deg) rotateY(-14deg);
+  }
+}
+
+@keyframes reveal {
+  to {
+    --reveal: 28%;
   }
 }
 

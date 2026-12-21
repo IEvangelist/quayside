@@ -250,7 +250,7 @@ export function SiteHeader() {
         </nav>
         <div className="site-tools">
           <Search />
-          <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+          <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">
             <GitHubMark size={18} />
           </a>
           <ThemeSwitch />
@@ -304,7 +304,7 @@ export function SiteFooter() {
           <p>A native desktop app for containers on WSL Containers, Docker Engine or Podman, for Windows, macOS and Linux.</p>
           <div className="site-footer-actions">
             <DownloadButton size="sm">Download {release.version}</DownloadButton>
-            <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+            <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">
               <GitHubMark size={18} />
             </a>
           </div>
@@ -314,7 +314,7 @@ export function SiteFooter() {
             <h2>{title}</h2>
             <ul>
               {links.map(([label, href]) => (
-                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href}>{label}</a>}</li>
+                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href} {...(href.startsWith("https://github.com/") ? { target: "_blank", rel: "noopener" } : {})}>{label}</a>}</li>
               ))}
             </ul>
           </nav>
