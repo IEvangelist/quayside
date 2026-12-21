@@ -6,10 +6,10 @@ import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
-import { engineLamp, Lamp } from "./status";
+import { elsewhereLamp, engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
 const updateUrls: Record<EngineInfo["kind"], string> = {
@@ -244,6 +244,18 @@ export function EngineSwitcher() {
           <ul className="engine-cards-list">
             {engines.map((info) => (
               <EngineCard key={info.kind} info={info} isCurrent={active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
+            ))}
+            {enginesElsewhere(engines).map((e) => (
+              <li key={e.kind} className="engine-card2" data-elsewhere="" aria-disabled="true">
+                <EngineGlyph kind={e.kind} size={40} />
+                <span className="engine-card2-text">
+                  <span className="engine-card2-name">{e.displayName}</span>
+                  <span className="engine-card2-state">
+                    <Lamp spec={elsewhereLamp} size={10} />
+                  </span>
+                  <span className="engine-card2-detail">{e.reason}</span>
+                </span>
+              </li>
             ))}
           </ul>
           <div className="engine-list-foot">

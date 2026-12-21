@@ -777,6 +777,21 @@ button.engine-card2[data-focus-visible] {
   opacity: 1;
 }
 
+/* Engines this computer can't run: listed so you know they exist, never interactive. */
+.engine-card2[data-elsewhere],
+.engine-card[data-elsewhere] {
+  cursor: default;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.engine-card[data-elsewhere] .engine-logo {
+  filter: grayscale(1);
+  opacity: var(--opacity-half);
+}
+
 .engine-card2-text {
   display: grid;
   grid-template-columns: auto 1fr;

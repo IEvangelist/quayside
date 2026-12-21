@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
+import { api, engineNames, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
 import { bindListener } from "./listen";
 
 type Phase = "loading" | "ready" | "error";
@@ -211,6 +211,29 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   );
 
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;
+}
+
+export interface EngineElsewhere {
+  kind: EngineKind;
+  displayName: string;
+  reason: string;
+}
+
+const elsewhereReasons: Record<EngineKind, string> = {
+  wslc: "Runs only on Windows.",
+  docker: "Isn't available on this computer.",
+  podman: "Isn't available on this computer.",
+  apple: "Needs a Mac with Apple silicon.",
+};
+
+/** The engines Quayside supports that this computer can't run, from the ones the backend found
+ * here. Empty until the backend has listed them. */
+export function enginesElsewhere(here: EngineInfo[]): EngineElsewhere[] {
+  if (!here.length) return [];
+  const found = new Set(here.map((e) => e.kind));
+  return (Object.keys(engineNames) as EngineKind[])
+    .filter((kind) => !found.has(kind))
+    .map((kind) => ({ kind, displayName: engineNames[kind], reason: elsewhereReasons[kind] }));
 }
 
 export function useEngine() {
