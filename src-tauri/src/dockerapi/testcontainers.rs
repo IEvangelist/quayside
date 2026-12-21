@@ -53,8 +53,9 @@ impl Lang {
             Lang::Node => vec![(find("npm")?, vec!["ci", "--no-audit", "--no-fund"]), (find("node")?, vec!["index.ts"])],
             Lang::Java => {
                 find("java")?;
-                let wrapper = self.dir().join(if cfg!(windows) { "mvnw.cmd" } else { "mvnw" });
-                vec![(wrapper, vec!["-B", "-q", "compile", "exec:java"])]
+                // An installed Maven saves the wrapper's download.
+                let maven = program("mvn").unwrap_or_else(|| self.dir().join(if cfg!(windows) { "mvnw.cmd" } else { "mvnw" }));
+                vec![(maven, vec!["-B", "-q", "compile", "exec:java"])]
             }
             Lang::Go => vec![(find("go")?, vec!["run", "."])],
             Lang::Python => vec![(find("uv")?, vec!["run", "main.py"])],
