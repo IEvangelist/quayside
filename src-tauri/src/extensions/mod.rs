@@ -5,7 +5,9 @@
 //!   and shows what the extension gets before anything is kept.
 //! - The backend runs with the docker CLI and Compose against Quayside's own Docker API, so
 //!   `/var/run/docker.sock` mounts and published ports work as they do on Docker Desktop, WSL
-//!   Containers included. A socat bridge publishes its `/run/guest-services` socket on 127.0.0.1.
+//!   Containers included. A bridge container shares its `/run/guest-services` volume, and
+//!   `ddClient.extension.vm.service` calls reach the socket by `docker exec` into it, so nothing
+//!   listens on this PC.
 //! - The UI is served from `http://<id>.localhost:<port>`, one origin per extension, with a
 //!   `window.ddClient` that only talks to Quayside through `postMessage` (see `server`).
 
@@ -108,7 +110,8 @@ pub struct BackendSpec {
     pub services: Vec<String>,
     /// The socket under `/run/guest-services` the UI calls through `ddClient.extension.vm.service`.
     pub socket: Option<String>,
-    /// The port on 127.0.0.1 the socket bridge listens on.
+    /// The port on 127.0.0.1 an older bridge published. Kept so extension files from before 0.6
+    /// still read; the first backend call restarts such a backend without it.
     pub bridge_port: Option<u16>,
 }
 
@@ -460,9 +463,10 @@ pub fn desktop_paths(compose: &str) -> String {
     compose.replace("/var/run/docker.sock.raw", "/var/run/docker.sock")
 }
 
-/// What Quayside adds to a backend: the guest-services volume on each service, and the bridge
-/// that publishes the socket on 127.0.0.1. Names that could break out of their YAML are refused.
-pub fn override_compose(services: &[String], socket: Option<&str>, port: Option<u16>) -> EngineResult<String> {
+/// What Quayside adds to a backend: the guest-services volume on each service, and a bridge
+/// container holding that volume, which Quayside execs into to reach the socket. Nothing is
+/// published on this PC. Names that could break out of their YAML are refused.
+pub fn override_compose(services: &[String], socket: Option<&str>) -> EngineResult<String> {
     if let Some(bad) = services.iter().map(String::as_str).chain(socket).find(|n| !safe_name(n)) {
         return Err(EngineError::InvalidInput(format!("{bad:?} isn't a name Quayside accepts for a backend service or socket; use letters, digits, '.', '_' and '-'.")));
     }
@@ -470,9 +474,9 @@ pub fn override_compose(services: &[String], socket: Option<&str>, port: Option<
     for s in services {
         out.push_str(&format!("  {s}:\n    volumes:\n      - {VOLUME}:{GUEST_SERVICES}\n"));
     }
-    if let (Some(socket), Some(port)) = (socket, port) {
+    if socket.is_some() {
         out.push_str(&format!(
-            "  quayside-bridge:\n    image: {BRIDGE_IMAGE}\n    restart: unless-stopped\n    command: [\"TCP-LISTEN:8080,fork,reuseaddr\", \"UNIX-CONNECT:{GUEST_SERVICES}/{socket}\"]\n    volumes:\n      - {VOLUME}:{GUEST_SERVICES}\n    ports:\n      - \"127.0.0.1:{port}:8080\"\n"
+            "  quayside-bridge:\n    image: {BRIDGE_IMAGE}\n    restart: unless-stopped\n    entrypoint: [\"tail\", \"-f\", \"/dev/null\"]\n    network_mode: none\n    volumes:\n      - {VOLUME}:{GUEST_SERVICES}\n"
         ));
     }
     out.push_str(&format!("volumes:\n  {VOLUME}: {{}}\n"));
@@ -712,7 +716,7 @@ pub async fn prepare(backend: &Backend, data_dir: &Path, image: &str, token: &Ca
             let (services, p) = self::permissions(&compose, &image);
             permissions = p;
             let socket = vm.exposes.as_ref().and_then(|e| e.socket.clone()).or_else(|| tab.and_then(|t| t.backend.as_ref()).and_then(|b| b.socket.clone()));
-            override_compose(&services, socket.as_deref(), None)?;
+            override_compose(&services, socket.as_deref())?;
             if socket.is_some() {
                 permissions.images.push(BRIDGE_IMAGE.into());
             }
@@ -745,11 +749,6 @@ pub async fn prepare(backend: &Backend, data_dir: &Path, image: &str, token: &Ca
     Ok(Prepared { extension: ext, permissions, replaces })
 }
 
-/// A free port on 127.0.0.1 for a socket bridge.
-fn free_port() -> EngineResult<u16> {
-    Ok(std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
-}
-
 fn compose_args(data_dir: &Path, ext: &Extension, spec: &BackendSpec) -> Vec<String> {
     let folder = dir(data_dir, &ext.id);
     let mut args = vec!["compose".into(), "-p".into(), project(&ext.id), "-f".into(), folder.join(&spec.compose).display().to_string()];
@@ -764,7 +763,7 @@ fn compose_args(data_dir: &Path, ext: &Extension, spec: &BackendSpec) -> Vec<Str
 /// Compose against Quayside's Docker API.
 pub async fn start_backend(docker: &DockerCli, data_dir: &Path, ext: &Extension, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let Some(spec) = &ext.backend else { return Ok(()) };
-    let overrides = override_compose(&spec.services, spec.socket.as_deref(), spec.bridge_port)?;
+    let overrides = override_compose(&spec.services, spec.socket.as_deref())?;
     std::fs::write(dir(data_dir, &ext.id).join("vm").join("quayside.override.yaml"), overrides)?;
     log(format!("Starting {}'s backend…", ext.title));
     let mut args = compose_args(data_dir, ext, spec);
@@ -795,15 +794,9 @@ pub async fn commit(docker: EngineResult<DockerCli>, data_dir: &Path, id: &str, 
         if let Some(docker) = &docker {
             let _ = stop_backend(docker, data_dir, &old, false, log).await;
         }
-        if let (Some(port), Some(b)) = (old.backend.as_ref().and_then(|b| b.bridge_port), ext.backend.as_mut()) {
-            b.bridge_port.get_or_insert(port);
-        }
     }
-    if let Some(b) = ext.backend.as_mut()
-        && b.socket.is_some()
-        && b.bridge_port.is_none()
-    {
-        b.bridge_port = Some(free_port()?);
+    if let Some(b) = ext.backend.as_mut() {
+        b.bridge_port = None;
     }
     let target = dir(data_dir, &id);
     let _ = std::fs::remove_dir_all(&target);
@@ -1008,12 +1001,14 @@ mod tests {
         assert_eq!(p.images, ["portainer/portainer-docker-extension:2.45.6"]);
         assert!(p.docker_socket && !p.privileged);
         assert_eq!(p.ports, ["127.0.0.1:49000:9000"]);
-        let o = override_compose(&services, Some("backend.sock"), Some(51234)).unwrap();
+        let o = override_compose(&services, Some("backend.sock")).unwrap();
         let v: Value = oneyaml::from_str(&o).unwrap();
         assert_eq!(v["services"]["portainer"]["volumes"][0], "quayside_guest_services:/run/guest-services");
-        assert_eq!(v["services"]["quayside-bridge"]["ports"][0], "127.0.0.1:51234:8080");
-        assert_eq!(v["services"]["quayside-bridge"]["command"][1], "UNIX-CONNECT:/run/guest-services/backend.sock");
-        assert!(override_compose(&services, None, None).unwrap().contains("quayside_guest_services: {}"));
+        let bridge = &v["services"]["quayside-bridge"];
+        assert!(bridge.get("ports").is_none(), "nothing is published on this PC");
+        assert_eq!(bridge["network_mode"], "none");
+        assert_eq!(bridge["volumes"][0], "quayside_guest_services:/run/guest-services");
+        assert!(override_compose(&services, None).unwrap().contains("quayside_guest_services: {}"));
         assert_eq!(desktop_paths("      - /var/run/docker.sock.raw:/var/run/docker.sock\n"), "      - /var/run/docker.sock:/var/run/docker.sock\n");
     }
 
@@ -1021,10 +1016,10 @@ mod tests {
     fn socket_and_service_names_cant_rewrite_the_override() {
         let services = vec!["backend".to_string()];
         for bad in ["x\"]\n    privileged: true\n#", "a/b", "..", "", "x y"] {
-            assert!(override_compose(&services, Some(bad), Some(1)).is_err(), "{bad:?}");
-            assert!(override_compose(&[bad.to_string()], None, None).is_err(), "{bad:?}");
+            assert!(override_compose(&services, Some(bad)).is_err(), "{bad:?}");
+            assert!(override_compose(&[bad.to_string()], None).is_err(), "{bad:?}");
         }
-        assert!(override_compose(&services, Some("my_ext-1.sock"), Some(1)).is_ok());
+        assert!(override_compose(&services, Some("my_ext-1.sock")).is_ok());
     }
 
     #[test]

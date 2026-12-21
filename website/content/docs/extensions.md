@@ -46,7 +46,7 @@ The calls an extension makes through `ddClient` go to Quayside:
 
 ## Backends
 
-A backend is the Compose file in the extension's image, run with Docker Compose against Quayside's Docker API. Mounts of `/var/run/docker.sock` get the engine's socket, as on Docker Desktop, and published ports reach Windows on every engine. Quayside adds a volume at `/run/guest-services` for the socket the backend listens on, and a small `alpine/socat` container that publishes that socket on `127.0.0.1`, which is how `vm.service` calls reach it. The backend is a Compose project named `quayside-ext-` and the extension's name, so it also shows on the [Apps](/docs/apps) page.
+A backend is the Compose file in the extension's image, run with Docker Compose against Quayside's Docker API. Mounts of `/var/run/docker.sock` get the engine's socket, as on Docker Desktop, and published ports reach Windows on every engine. Quayside adds a volume at `/run/guest-services` for the socket the backend listens on, and a small `alpine/socat` container that shares it. `vm.service` calls run `socat` in that container through the Docker API to reach the socket, so nothing listens on this PC for other programs or web pages to call. The backend is a Compose project named `quayside-ext-` and the extension's name, so it also shows on the [Apps](/docs/apps) page.
 
 Each extension's UI comes from its own address, `http://<name>.localhost` on a port Quayside picks, so one extension can't read another's storage. Its frame can't open new windows or reach Quayside's own commands; everything goes through the calls above, and Quayside checks each against the extension that made it.
 

@@ -108,8 +108,13 @@ pub struct ProcessIo {
 
 impl ProcessIo {
     fn spawn(exe: &std::path::Path, args: &[String]) -> io::Result<Self> {
-        let mut cmd = command(exe, args);
-        cmd.stdin(Stdio::piped()).stderr(Stdio::null());
+        Self::from_command(command(exe, args))
+    }
+
+    /// A connection over a prepared command's stdin and stdout, such as `docker exec -i … socat
+    /// STDIO UNIX-CONNECT:…` into a container's socket.
+    pub fn from_command(mut cmd: tokio::process::Command) -> io::Result<Self> {
+        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = cmd.spawn()?;
         contain(&child);
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
