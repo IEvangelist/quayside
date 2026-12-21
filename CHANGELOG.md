@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 
 ## [Unreleased]
 
+### Added
+
+- **Sign in to registries without typing a password.** For GitHub, Azure, AWS and Google registries, **Sign In with GitHub CLI** (or the Azure, AWS or Google Cloud CLI) gets a token from the account that CLI is signed in to and hands it to the engine. Settings shows which CLI each sign-in came from, and Azure, AWS and Google sign-ins have **Sign In Again** for when their token expires. Other registries still take a user name and token, and for Docker Hub and GitHub the dialog links to the page that creates one.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
