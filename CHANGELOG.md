@@ -44,6 +44,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - **Open in** on a changed file uses the diff tool you set for `git difftool`, or VS Code.
 - A build's Efficiency card warns when the image scores under 90%, where Dive's CI check fails.
 - Trivy scans read the image's saved SBOM once its packages are listed, as Grype scans do, with the same findings as scanning the image on Debian, Ubuntu and Alpine images.
+- Reading a Podman image's layers uses `podman save --uncompressed`, so Podman no longer gzips each layer only for Quayside to unzip it.
 
 ### Fixed
 

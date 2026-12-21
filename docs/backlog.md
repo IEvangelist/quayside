@@ -29,7 +29,7 @@ A first-class way to look inside any image, local or remote, without running it.
 - **Works on images, not just containers:** for local images via the engine's `save`; for remote images straight from the registry API, so nothing is pulled (like Dredge and Registry Explorer).
 - **Where it lives:** the Layers tab on image detail, plus Browse Files on Explore's tags.
 - **File history:** every layer that added, changed, stored again or removed a path, and how it was removed (`src-tauri/src/layers/history.rs`), from the path's row in the tree.
-- **Still to do:** verifying sizes and file sets against Dredge. Efficiency (below) is checked against Dive.
+- File sets are checked against Dredge (`dredge image ls --recursive --long`) on `nginx:1.27-alpine` and `python:3.12-slim`: the same paths, kinds, sizes and link targets, and the same total bytes. Quayside names the layer that last changed a path where Dredge names the layer that added it. Efficiency (below) is checked against Dive. Podman saves with `--uncompressed`, so its layers aren't gzipped for Quayside to unzip; not yet run against a live Podman.
 
 ### Efficiency and waste: done (stretch open)
 Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an efficiency card on a finished build's page, and the `image_efficiency` agent tool, all from the layer index (`src-tauri/src/layers/efficiency.rs`).

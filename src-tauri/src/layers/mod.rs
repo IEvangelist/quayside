@@ -208,7 +208,8 @@ pub async fn layers_local(
 pub fn save_args(backend: &Backend, reference: &str) -> EngineResult<Vec<String>> {
     let mut args = vec!["save".to_string()];
     if backend.kind == EngineKind::Podman {
-        args.extend(["--format".into(), "oci-archive".into()]);
+        // Without `--uncompressed`, Podman gzips every layer only for Quayside to unzip it.
+        args.extend(["--format".into(), "oci-archive".into(), "--uncompressed".into()]);
     }
     args.push(operand(reference, "image")?);
     Ok(backend.argv(args))
@@ -1028,7 +1029,7 @@ mod tests {
         let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
         assert_eq!(save_args(&wslc, "node:22-alpine").unwrap(), ["save", "node:22-alpine"]);
         let podman = Backend { kind: EngineKind::Podman, exe: "podman.exe".into(), prefix: Vec::new() };
-        assert_eq!(save_args(&podman, "alpine").unwrap(), ["save", "--format", "oci-archive", "alpine"]);
+        assert_eq!(save_args(&podman, "alpine").unwrap(), ["save", "--format", "oci-archive", "--uncompressed", "alpine"]);
         assert!(save_args(&wslc, "--output=x").is_err());
     }
 
