@@ -134,7 +134,7 @@ export function useAppActions() {
   /** The action running on an app right now, if any; its last line says what it's doing. */
   const busy = (name: string) => {
     if (checking === name) return { title: `Checking ${name}`, step: null };
-    const job = jobs.find((j) => j.kind === "task" && j.status === "running" && Object.values(VERBS).some(([verb]) => j.title === `${verb} ${name}`));
+    const job = jobs.find((j) => j.kind === "task" && j.status === "running" && j.engine === engine && Object.values(VERBS).some(([verb]) => j.title === `${verb} ${name}`));
     if (!job) return null;
     const last = job.output.at(-1);
     return { title: job.title, step: last?.replace(" | ", ": ") ?? null };
@@ -166,8 +166,12 @@ export function useAppActions() {
   };
 
   const forget = async (app: AppModel) => {
-    await api.appForget(engine, app.name);
-    void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
+    try {
+      await api.appForget(engine, app.name);
+      void queryClient.invalidateQueries({ queryKey: [engine, "apps"] });
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't forget ${app.name}`, description: (e as { message: string }).message }, "failure");
+    }
   };
 
   return { run, openFile, remove, forget, busy };
@@ -450,12 +454,12 @@ export function AppsPage() {
                                     label={`Actions for ${app.name}`}
                                     actions={[
                                       ...(web ? [{ id: "browse", label: "Open in Browser", icon: ExternalLink }] : []),
-                                      { id: "restart", label: "Restart", icon: RotateCw, disabled: !created },
-                                      { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file },
+                                      { id: "restart", label: "Restart", icon: RotateCw, disabled: !created || !!working },
+                                      { id: "pull", label: "Pull Images", icon: Download, disabled: !app.file || !!working },
                                       ...(app.dir ? [{ id: "folder", label: "Show in Folder", icon: FolderOpen }] : []),
                                       ...(created
-                                        ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true }]
-                                        : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true }]),
+                                        ? [{ id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true, disabled: !!working }]
+                                        : [{ id: "forget", label: "Forget", icon: Trash, separatorBefore: true, disabled: !!working }]),
                                     ]}
                                     onAction={(id) => {
                                       if (id === "browse" && web) openPort(web);

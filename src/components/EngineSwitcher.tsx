@@ -54,17 +54,24 @@ export interface EngineNextStep {
 /** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
-  const { prepare, notify, installEngine, runTask } = useActivity();
+  const { prepare, notify, installEngine, runTask, jobs } = useActivity();
   const { confirm } = useUi();
   const versions = useEngineVersions();
-  const [pending, setPending] = useState(false);
+  const [running, setPending] = useState(false);
+  // An engine job outlives this hook (the popover unmounts when it closes), so a start, set-up
+  // or install still running keeps the button pending when it opens again.
+  const pending = running || jobs.some((j) => j.kind === "prepare" && j.engine === info.kind && j.status === "running");
   const step = updateStep(versionsOf(versions.data, info.kind), info);
 
   const run = (work: () => Promise<unknown>) => async () => {
+    if (pending) return;
     setPending(true);
     try {
       await work();
       onDone?.();
+    } catch (e) {
+      const error = e as EngineErrorPayload;
+      if (error.code !== "cancelled") notify({ tone: "danger", title: `Couldn't check ${info.displayName}`, description: error.detail ?? error.message }, "failure");
     } finally {
       setPending(false);
     }
@@ -203,6 +210,7 @@ export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; ton
 
 export function EngineSwitcher() {
   const { engines, active, activeInfo, connected, refresh } = useEngine();
+  const { notify } = useActivity();
   useEngineUpdateNotices(engines);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
@@ -249,6 +257,8 @@ export function EngineSwitcher() {
                 setChecking(true);
                 try {
                   await refresh();
+                } catch (e) {
+                  notify({ tone: "danger", title: "Couldn't check the engines", description: (e as EngineErrorPayload).message }, "failure");
                 } finally {
                   setChecking(false);
                 }
