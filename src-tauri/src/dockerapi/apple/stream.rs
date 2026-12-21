@@ -247,11 +247,16 @@ async fn run_piped(exe: &Path, args: &[String], output: &mpsc::Sender<Bytes>, in
         })),
         _ => None,
     };
-    let (out, err) = tokio::join!(pump(child.stdout.take(), 1, output, raw), pump(child.stderr.take(), 2, output, raw));
+    let pumps = async { tokio::join!(pump(child.stdout.take(), 1, output, raw), pump(child.stderr.take(), 2, output, raw)) };
+    // The client leaving ends it, even when the process is quiet and no send has failed yet.
+    let left = tokio::select! {
+        (out, err) = pumps => !(out && err),
+        () = output.closed() => true,
+    };
     if let Some(feed) = feed {
         feed.abort();
     }
-    if !(out && err) {
+    if left {
         let _ = child.kill().await;
         return None;
     }
@@ -428,6 +433,8 @@ async fn send_logs(exe: &Path, cli: &dyn Cli, id: &str, options: &LogOptions, ou
                     _ => {}
                 }
             }
+            // A quiet container sends nothing that would fail, so notice the client leaving.
+            () = output.closed() => break,
         }
     }
     if !line.is_empty() {
@@ -506,7 +513,18 @@ pub(super) async fn wait(target: &Arc<Target>, reference: &str, q: &Query) -> Re
     let (tx, body) = channel();
     tokio::spawn(async move {
         loop {
-            let now = container(&*cli, &id).await.ok();
+            // Only a container that's gone ends the wait; a CLI hiccup is tried again.
+            let now = match container(&*cli, &id).await {
+                Ok(c) => Some(c),
+                Err(e) if e.status() == StatusCode::NOT_FOUND => None,
+                Err(_) => {
+                    if tx.is_closed() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    continue;
+                }
+            };
             let done = match (condition.as_str(), &now) {
                 (_, None) => true,
                 ("removed", Some(_)) => false,
@@ -785,6 +803,11 @@ pub(super) async fn stats(target: &Arc<Target>, reference: &str, q: &Query) -> R
                 break;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
+            // Docker ends the stream once the container is gone.
+            if container(&*cli, &id).await.is_err_and(|e| e.status() == StatusCode::NOT_FOUND) {
+                forget(&id);
+                break;
+            }
         }
     });
     Ok(streaming("application/json", body))
@@ -1137,6 +1160,13 @@ pub(super) async fn build(target: &Arc<Target>, req: Request<Incoming>) -> Reply
         cleanup(&dir, &tar);
         return Err(bad_request("Quayside couldn't unpack the build context."));
     }
+    // The name is checked as text; a Dockerfile that's a link out of the context (to a file in
+    // your home folder) would have Apple's builder read it.
+    let inside = dir.canonicalize().ok().zip(dir.join(&dockerfile).canonicalize().ok()).is_some_and(|(root, file)| file.starts_with(root));
+    if !inside {
+        cleanup(&dir, &tar);
+        return Err(bad_request(format!("“{dockerfile}” isn't a file inside the build context.")));
+    }
     let args = match build_args(&q, &tags, &dir.join(&dockerfile), &dir) {
         Ok(args) => args,
         Err(message) => {
@@ -1308,7 +1338,8 @@ pub(super) async fn get_archive(target: &Arc<Target>, reference: &str, q: &Query
         Some((parent, name)) => (parent.to_string(), name.to_string()),
         None => (".".to_string(), trimmed.to_string()),
     };
-    let args = strings(&["exec", &id, "tar", "-c", "-f", "-", "-C", &parent, &name]);
+    // `--` so a name starting with `-` isn't read as an option.
+    let args = strings(&["exec", &id, "tar", "-c", "-f", "-", "-C", &parent, "--", &name]);
     let (tx, body) = channel();
     tokio::spawn(async move { send_stdout(&exe, &args, &tx).await });
     let mut response = streaming("application/x-tar", body);
@@ -1337,14 +1368,20 @@ pub(super) fn in_subnet(ip: IpAddr, cidr: &str) -> bool {
     u32::from(ip) & mask == u32::from(network) & mask
 }
 
+/// Whether a connection comes from a running container that asked for the Docker socket. Other
+/// containers on Apple's networks are turned away: the API can mount any folder on this Mac.
 async fn from_containers(cli: &dyn Cli, ip: IpAddr) -> bool {
     let Ok(list) = super::networks(cli).await else { return false };
-    list.iter().filter_map(|n| n.pointer("/status/ipv4Subnet").and_then(Value::as_str)).any(|subnet| in_subnet(ip, subnet))
+    if !list.iter().filter_map(|n| n.pointer("/status/ipv4Subnet").and_then(Value::as_str)).any(|subnet| in_subnet(ip, subnet)) {
+        return false;
+    }
+    let ip = ip.to_canonical().to_string();
+    super::containers(cli).await.is_ok_and(|all| all.iter().any(|c| convert::may_use_docker_api(c, &ip)))
 }
 
 /// The port of a Docker API for containers that asked for the Docker socket (Testcontainers'
 /// Ryuk, extensions). Apple's VMs can't share a socket from this Mac, so Quayside listens on TCP
-/// and answers only addresses on Apple's container networks.
+/// and answers only those containers, by their address.
 pub(super) async fn bridge(target: &Arc<Target>) -> Result<u16, Response<Body>> {
     let mut port = shared().bridge.lock().await;
     if let Some(port) = *port {
@@ -1376,7 +1413,7 @@ pub(super) async fn bridge(target: &Arc<Target>) -> Result<u16, Response<Body>> 
 fn serve_container(stream: tokio::net::TcpStream, peer: IpAddr, target: Arc<Target>) -> Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
     Box::pin(async move {
         if !from_containers(&*target.cli, peer).await {
-            crate::telemetry::warn("Docker API · containers", peer, "Turned away a connection from outside Apple's container networks.");
+            crate::telemetry::warn("Docker API · containers", peer, "Turned away a connection that isn't from a container given the Docker socket.");
             return;
         }
         proxy::serve(stream, proxy::Conn::new(Ok(target))).await;

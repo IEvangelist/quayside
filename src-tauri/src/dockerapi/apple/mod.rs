@@ -24,7 +24,7 @@ use std::{
 use bytes::Bytes;
 use http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use hyper::body::Incoming;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::{
     Cli, Connect, Handler, Target,
@@ -135,7 +135,7 @@ pub async fn handle(target: &Arc<Target>, req: Request<Incoming>) -> Response<Bo
 
         (&Method::GET, ["containers", "json"]) => list_containers(cli, &q).await,
         (&Method::POST, ["containers", "create"]) => create(target, &q, req).await,
-        (&Method::POST, ["containers", "prune"]) => prune_containers(cli).await,
+        (&Method::POST, ["containers", "prune"]) => prune_containers(cli, &q).await,
         (&Method::GET, ["containers", id, "json"]) => container(cli, id).await.map(|c| proxy::json(StatusCode::OK, &convert::container_inspect(&c))),
         (&Method::POST, ["containers", id, "start"]) => start(target, id).await,
         (&Method::POST, ["containers", id, "stop"]) => stop(cli, id, &q).await,
@@ -179,7 +179,7 @@ pub async fn handle(target: &Arc<Target>, req: Request<Incoming>) -> Response<Bo
 
         (&Method::GET, ["networks"]) => list_networks(cli, &q).await,
         (&Method::POST, ["networks", "create"]) => create_network(cli, req).await,
-        (&Method::POST, ["networks", "prune"]) => prune_networks(cli).await,
+        (&Method::POST, ["networks", "prune"]) => prune_networks(cli, &q).await,
         (&Method::GET, ["networks", id]) => inspect_network(cli, id).await,
         (&Method::DELETE, ["networks", id]) => remove_network(cli, id).await,
         (&Method::POST, ["networks", id, verb @ ("connect" | "disconnect")]) => network_member(cli, id, verb, req).await,
@@ -273,6 +273,57 @@ pub(super) fn labels_match(labels: &Value, wanted: &[String]) -> bool {
         Some((k, v)) => labels.get(k).and_then(Value::as_str) == Some(v),
         None => labels.get(w).is_some(),
     })
+}
+
+/// Docker's prune filters: `label`, `label!` and `until`. Apple's prune commands take none of
+/// them, so a filtered prune lists, filters and deletes one by one. Testcontainers' Ryuk prunes by
+/// its session's label; ignoring the filter would delete everything unused.
+#[derive(Default, Debug)]
+pub(super) struct PruneFilter {
+    labels: Vec<String>,
+    not_labels: Vec<String>,
+    until: Option<i64>,
+}
+
+impl PruneFilter {
+    /// None when nothing narrows the prune. `extra` are the endpoint's own filters (`dangling`,
+    /// `all`), read elsewhere; any other key is refused, as Docker does.
+    pub(super) fn parse(q: &Query, extra: &[&str], now: i64) -> Result<Option<Self>, Response<Body>> {
+        let mut f = Self::default();
+        for (key, values) in filters(q) {
+            match key.as_str() {
+                _ if values.is_empty() => {}
+                "label" => f.labels = values,
+                "label!" => f.not_labels = values,
+                "until" => f.until = Some(until(&values[0], now).ok_or_else(|| bad_request(format!("Cannot parse until filter: {}", values[0])))?),
+                k if extra.contains(&k) => {}
+                k => return Err(bad_request(format!("invalid filter '{k}'"))),
+            }
+        }
+        Ok((!f.labels.is_empty() || !f.not_labels.is_empty() || f.until.is_some()).then_some(f))
+    }
+
+    pub(super) fn matches(&self, labels: &Value, created: i64) -> bool {
+        labels_match(labels, &self.labels) && !self.not_labels.iter().any(|w| labels_match(labels, std::slice::from_ref(w))) && self.until.is_none_or(|u| created < u)
+    }
+}
+
+/// Docker's `until`: Unix seconds, an RFC 3339 time, or a duration back from now like `24h`.
+fn until(value: &str, now: i64) -> Option<i64> {
+    if let Ok(seconds) = value.parse::<f64>() {
+        return Some(seconds as i64);
+    }
+    if let Ok(t) = time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339) {
+        return Some(t.unix_timestamp());
+    }
+    let unit = match value.chars().last()? {
+        's' => 1,
+        'm' => 60,
+        'h' => 3600,
+        _ => return None,
+    };
+    let amount: i64 = value[..value.len() - 1].parse().ok()?;
+    Some(now - amount * unit)
 }
 
 /// Docker matches names as regular expressions, with or without the leading `/`.
@@ -617,7 +668,7 @@ async fn create(target: &Arc<Target>, q: &Query, req: Request<Incoming>) -> Repl
         let network = plan.networks.first().cloned().unwrap_or_else(|| "default".into());
         let gateway = network_gateway(cli, &network).await.ok_or_else(|| proxy::error(StatusCode::INTERNAL_SERVER_ERROR, format!("Quayside couldn't find the gateway of the {network} network.")))?;
         let port = stream::bridge(target).await?;
-        plan.flags.extend(["--env".into(), format!("DOCKER_HOST=tcp://{gateway}:{port}")]);
+        plan.flags.extend(["--env".into(), format!("DOCKER_HOST=tcp://{gateway}:{port}"), "--label".into(), format!("{}=1", convert::LABEL_DOCKER_API)]);
         plan.warnings.push("Apple containers can't share this Mac's Docker socket; the container reaches Quayside's Docker API at DOCKER_HOST instead.".into());
     }
     let mut args = plan.flags;
@@ -719,7 +770,20 @@ async fn remove(cli: &dyn Cli, reference: &str, q: &Query) -> Reply {
     Ok(proxy::status(StatusCode::NO_CONTENT))
 }
 
-async fn prune_containers(cli: &dyn Cli) -> Reply {
+async fn prune_containers(cli: &dyn Cli, q: &Query) -> Reply {
+    let at = now();
+    if let Some(f) = PruneFilter::parse(q, &[], at)? {
+        let mut deleted = Vec::new();
+        for c in containers(cli).await?.iter().filter(|c| convert::state(c) != "running") {
+            let summary = convert::container_summary(c, at);
+            let id = id_of(c).to_string();
+            if f.matches(&summary["Labels"], summary["Created"].as_i64().unwrap_or(0)) && cli.run(vec!["delete".into(), id.clone()]).await.is_ok() {
+                stream::forget(&id);
+                deleted.push(id);
+            }
+        }
+        return Ok(proxy::json(StatusCode::OK, &json!({"ContainersDeleted": deleted, "SpaceReclaimed": 0})));
+    }
     let before: Vec<String> = containers(cli).await?.iter().filter(|c| convert::state(c) != "running").map(|c| id_of(c).to_string()).collect();
     cli.run(strings(&["prune"])).await.map_err(cli_error)?;
     let after = containers(cli).await?;
@@ -850,6 +914,36 @@ async fn remove_image(cli: &dyn Cli, reference: &str, q: &Query) -> Reply {
 
 async fn prune_images(cli: &dyn Cli, q: &Query) -> Reply {
     let all = filters(q).get("dangling").is_some_and(|d| d.iter().any(|v| v == "false" || v == "0"));
+    if let Some(f) = PruneFilter::parse(q, &["dangling"], now())? {
+        let (raw, in_use) = (images(cli).await?, containers(cli).await?);
+        let used = |image: &Value| {
+            let digest = image.pointer("/configuration/descriptor/digest").and_then(Value::as_str);
+            in_use.iter().any(|c| {
+                c.pointer("/configuration/image/reference").and_then(Value::as_str) == Some(convert::image_reference(image))
+                    || (digest.is_some() && c.pointer("/configuration/image/descriptor/digest").and_then(Value::as_str) == digest)
+            })
+        };
+        let mut deleted = Vec::new();
+        for summary in convert::image_summaries(&raw, arch()) {
+            let tagged = summary["RepoTags"].as_array().is_some_and(|t| !t.is_empty());
+            if (tagged && !all) || !f.matches(&summary["Labels"], summary["Created"].as_i64().unwrap_or(0)) {
+                continue;
+            }
+            let id = summary["Id"].as_str().unwrap_or_default();
+            let references: Vec<&Value> = raw.iter().filter(|i| convert::image_id(i) == id).collect();
+            if references.iter().any(|i| used(i)) {
+                continue;
+            }
+            for image in references {
+                let reference = convert::image_reference(image);
+                if cli.run(vec!["image".into(), "delete".into(), reference.into()]).await.is_ok() {
+                    deleted.push(json!({"Untagged": convert::short_reference(reference)}));
+                }
+            }
+            stream::emit("image", "delete", id, &[]);
+        }
+        return Ok(proxy::json(StatusCode::OK, &json!({"ImagesDeleted": deleted, "SpaceReclaimed": 0})));
+    }
     let before = images(cli).await?;
     let mut args = strings(&["image", "prune"]);
     if all {
@@ -938,7 +1032,24 @@ async fn remove_network(cli: &dyn Cli, reference: &str) -> Reply {
     Ok(proxy::status(StatusCode::NO_CONTENT))
 }
 
-async fn prune_networks(cli: &dyn Cli) -> Reply {
+async fn prune_networks(cli: &dyn Cli, q: &Query) -> Reply {
+    if let Some(f) = PruneFilter::parse(q, &[], now())? {
+        let (list, members) = (networks(cli).await?, containers(cli).await?);
+        let mut deleted = Vec::new();
+        for network in &list {
+            let name = id_of(network).to_string();
+            let n = convert::network_inspect(network, &members);
+            let empty = n["Containers"].as_object().is_none_or(Map::is_empty);
+            if name == "default" || !empty || !f.matches(&n["Labels"], convert::epoch(n["Created"].as_str())) {
+                continue;
+            }
+            if cli.run(vec!["network".into(), "delete".into(), name.clone()]).await.is_ok() {
+                stream::emit("network", "destroy", &name, &[("name", &name)]);
+                deleted.push(name);
+            }
+        }
+        return Ok(proxy::json(StatusCode::OK, &json!({"NetworksDeleted": deleted})));
+    }
     let before: Vec<String> = networks(cli).await?.iter().map(|n| id_of(n).to_string()).collect();
     cli.run(strings(&["network", "prune"])).await.map_err(cli_error)?;
     let after = networks(cli).await?;
@@ -1035,8 +1146,25 @@ async fn remove_volume(cli: &dyn Cli, name: &str) -> Reply {
 /// Apple's own prune takes every unused volume, so it runs only when all were asked for.
 async fn prune_volumes(cli: &dyn Cli, q: &Query) -> Reply {
     let all = filters(q).get("all").is_some_and(|v| v.iter().any(|a| a == "true" || a == "1"));
+    let filter = PruneFilter::parse(q, &["all"], now())?;
     if !all {
         return Ok(proxy::json(StatusCode::OK, &json!({"VolumesDeleted": [], "SpaceReclaimed": 0})));
+    }
+    if let Some(f) = filter {
+        let (list, in_use) = (volumes(cli).await?, containers(cli).await?);
+        let mut deleted = Vec::new();
+        for volume in &list {
+            let v = convert::volume_inspect(volume);
+            let name = v["Name"].as_str().unwrap_or_default().to_string();
+            if name.is_empty() || in_use.iter().any(|c| mounts_volume(c, &name)) || !f.matches(&v["Labels"], convert::epoch(v["CreatedAt"].as_str())) {
+                continue;
+            }
+            if cli.run(vec!["volume".into(), "delete".into(), name.clone()]).await.is_ok() {
+                stream::emit("volume", "destroy", &name, &[]);
+                deleted.push(name);
+            }
+        }
+        return Ok(proxy::json(StatusCode::OK, &json!({"VolumesDeleted": deleted, "SpaceReclaimed": 0})));
     }
     let before: Vec<String> = volumes(cli).await?.iter().map(|v| id_of(v).to_string()).collect();
     cli.run(strings(&["volume", "prune"])).await.map_err(cli_error)?;

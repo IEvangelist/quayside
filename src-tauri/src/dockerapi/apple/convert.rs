@@ -14,6 +14,9 @@ pub const LABEL_HOSTS: &str = "dev.quayside.extra-hosts";
 /// `Entrypoint` and `Cmd` (Apple folds them into one executable and its arguments), `Tty` and
 /// `AutoRemove`.
 pub const LABEL_DOCKER: &str = "dev.quayside.docker";
+/// Marks a container that asked for the Docker socket: only these may use the Docker API Quayside
+/// opens for Apple's containers.
+pub const LABEL_DOCKER_API: &str = "dev.quayside.docker-api";
 
 /// Docker's name for Apple's default network.
 pub const DEFAULT_NETWORK: &str = "bridge";
@@ -117,7 +120,13 @@ pub fn visible_labels(container: &Value) -> Map<String, Value> {
     let mut l = labels(container);
     l.remove(LABEL_DOCKER);
     l.remove(LABEL_HOSTS);
+    l.remove(LABEL_DOCKER_API);
     l
+}
+
+/// Whether a running container that asked for the Docker socket has this address.
+pub fn may_use_docker_api(container: &Value, ip: &str) -> bool {
+    state(container) == "running" && labels(container).contains_key(LABEL_DOCKER_API) && attachments(container).iter().any(|a| a.ip == ip)
 }
 
 /// The `ExtraHosts` the create asked for, as `name:address`.

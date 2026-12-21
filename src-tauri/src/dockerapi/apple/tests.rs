@@ -48,6 +48,18 @@ fn running() -> Value {
 }
 
 #[test]
+fn only_containers_given_the_docker_socket_reach_the_docker_api() {
+    let mut c = running();
+    assert!(!convert::may_use_docker_api(&c, "192.168.65.2"), "an ordinary container on the network is turned away");
+    c["configuration"]["labels"][convert::LABEL_DOCKER_API] = json!("1");
+    assert!(convert::may_use_docker_api(&c, "192.168.65.2"));
+    assert!(!convert::may_use_docker_api(&c, "192.168.65.3"), "only from its own address");
+    assert!(convert::container_summary(&c, 0)["Labels"].get(convert::LABEL_DOCKER_API).is_none(), "the marker stays out of what clients see");
+    c["status"]["state"] = json!("stopped");
+    assert!(!convert::may_use_docker_api(&c, "192.168.65.2"));
+}
+
+#[test]
 fn a_container_that_never_ran_inspects_as_created() {
     let c = first(fixture!("inspect.json"));
     let inspect = convert::container_inspect(&c);
@@ -456,6 +468,50 @@ async fn volume_prunes_keep_named_volumes_unless_all_are_asked_for() {
     assert!(cli.called(&["volume", "prune"]).is_empty());
     send(&t, Method::POST, "/v1.44/volumes/prune?filters=%7B%22all%22%3A%5B%22true%22%5D%7D", None).await;
     assert_eq!(cli.called(&["volume", "prune"]).len(), 1);
+}
+
+fn with_filters(path: &str, filters: Value) -> String {
+    let encoded: String = filters.to_string().bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    format!("{path}?filters={encoded}")
+}
+
+/// Testcontainers' Ryuk prunes by its session's label when the session ends. Apple's prune
+/// commands take no filters, so running them would delete everything unused.
+#[tokio::test]
+async fn filtered_prunes_delete_only_what_matches() {
+    let cli = Arc::new(Fake::default());
+    let t = target(cli.clone());
+    let session = json!(["org.testcontainers.sessionId=abc"]);
+    for (path, filters) in [
+        ("/v1.44/containers/prune", json!({"label": session})),
+        ("/v1.44/networks/prune", json!({"label": session})),
+        ("/v1.44/volumes/prune", json!({"label": session, "all": ["true"]})),
+        ("/v1.44/images/prune", json!({"label": session, "dangling": ["false"]})),
+    ] {
+        let (status, _, body) = send(&t, Method::POST, &with_filters(path, filters), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {}", String::from_utf8_lossy(&body));
+    }
+    let calls = cli.calls.lock().unwrap().clone();
+    assert!(!calls.iter().any(|c| c.iter().any(|a| a == "prune") || c.iter().any(|a| a == "delete")), "nothing matched, so nothing went: {calls:?}");
+
+    let (_, _, body) = send(&t, Method::POST, &with_filters("/v1.44/containers/prune", json!({"label": ["dev.quayside.test=1"]})), None).await;
+    assert_eq!(json_of(&body)["ContainersDeleted"], json!(["quayside-capture"]));
+    assert_eq!(cli.called(&["delete"]), [vec!["delete".to_string(), "quayside-capture".into()]]);
+    let (_, _, body) = send(&t, Method::POST, &with_filters("/v1.44/containers/prune", json!({"label!": ["dev.quayside.test"]})), None).await;
+    assert_eq!(json_of(&body)["ContainersDeleted"], json!([]));
+
+    assert_eq!(send(&t, Method::POST, &with_filters("/v1.44/networks/prune", json!({"colour": ["red"]})), None).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn until_reads_times_and_durations() {
+    let q = |f: Value| proxy::query(Some(&with_filters("", f)[1..]));
+    let now = 1_000_000;
+    let f = super::PruneFilter::parse(&q(json!({"until": ["10m"]})), &[], now).unwrap().unwrap();
+    assert!(f.matches(&json!({}), now - 601) && !f.matches(&json!({}), now - 599));
+    let f = super::PruneFilter::parse(&q(json!({"until": ["2026-01-01T00:00:00Z"]})), &[], now).unwrap().unwrap();
+    assert!(f.matches(&json!({}), 1_767_225_599) && !f.matches(&json!({}), 1_767_225_600));
+    assert!(super::PruneFilter::parse(&q(json!({"dangling": ["true"]})), &["dangling"], now).unwrap().is_none());
 }
 
 #[tokio::test]
