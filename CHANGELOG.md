@@ -2,35 +2,41 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-21
+
+Quayside 0.5.0 runs containers with Apple's `container` on Macs with Apple silicon, so the docker CLI, Compose and Testcontainers work there too. Testcontainers now works on WSL Containers, and the Kubernetes page sets up kubectl and a cluster for you. It also fixes bugs found in a review of the whole app, including piped input through the Docker API.
 
 ### Apple containers
 
-- On a Mac with Apple silicon, Quayside runs containers with Apple's `container` 1.8.0 or later, which boots each one in its own lightweight VM. It's listed beside Docker Engine and Podman: **Start** starts Apple's services, and **Set Up** downloads the docker CLI Quayside drives them with.
+On a Mac with Apple silicon, Quayside runs containers with Apple's `container` 1.8.0 or later, which boots each one in its own lightweight VM. ([fa14468](https://github.com/IEvangelist/quayside/commit/fa14468), [0b9ff0c](https://github.com/IEvangelist/quayside/commit/0b9ff0c))
+
+- It's listed beside Docker Engine and Podman: **Start** starts Apple's services, and **Set Up** downloads the docker CLI Quayside drives them with.
 - Quayside answers Docker's API for Apple's containers, so the docker CLI, Docker Compose and Testcontainers work with them, and so does every screen in Quayside: containers, logs, terminals, files, images, builds, volumes, networks and apps.
 - Ports published without a host port get a free one on your Mac, containers reach your Mac as `host.docker.internal`, and Testcontainers' Ryuk reaches Quayside's Docker API from inside its VM.
 - What Apple's containers can't do is turned off with the reason: pausing, restart policies, health checks, privileged containers, and joining a network after a container is made. Apple doesn't keep exit codes, so `docker run` reports 0.
 
 ### Testcontainers on WSL Containers
 
-- Testcontainers works with WSL Containers through Quayside's Docker API. It failed every test before: Ryuk, its clean-up container, asks to run privileged, which WSL Containers can't do, so Quayside now starts Ryuk without privileges, since it only needs the Docker socket. Testcontainers for .NET's modules, random ports, exec, file copies, networks, bind mounts, Dockerfile builds and host ports all pass.
+Testcontainers works with WSL Containers through Quayside's Docker API. ([2d25451](https://github.com/IEvangelist/quayside/commit/2d25451))
+
+- It failed every test before: Ryuk, its clean-up container, asks to run privileged, which WSL Containers can't do, so Quayside now starts Ryuk without privileges, since it only needs the Docker socket. Testcontainers for .NET's modules, random ports, exec, file copies, networks, bind mounts, Dockerfile builds and host ports all pass.
 - Ports published without a host port (`-p 8080`) show the port WSL Containers chose, instead of 0, to the docker CLI, Compose and Testcontainers.
 - Settings > Docker API has a **.NET** button beside each pipe that copies the `npipe://./pipe/...` form .NET's Docker client and Testcontainers for .NET need, since they reject the docker CLI's `npipe:////./pipe/...`.
 
 ### Kubernetes set-up in a click
 
-Until kubectl and a cluster are there, the Kubernetes button and page show a checklist with a button for each step: **Get kubectl**, then **Set Up Cluster** for Quayside's own k3s cluster (its disk goes in Quayside's data folder unless you choose one), or **Start Cluster** when it's stopped. On macOS and Linux it lists the kind and minikube commands to copy. Once Quayside's cluster runs, it's the context shown. With contexts but none picked, the Kubernetes page lists them to choose from.
+Until kubectl and a cluster are there, the Kubernetes button and page show a checklist with a button for each step: **Get kubectl**, then **Set Up Cluster** for Quayside's own k3s cluster (its disk goes in Quayside's data folder unless you choose one), or **Start Cluster** when it's stopped. On macOS and Linux it lists the kind and minikube commands to copy. Once Quayside's cluster runs, it's the context shown. With contexts but none picked, the Kubernetes page lists them to choose from. ([d5febdb](https://github.com/IEvangelist/quayside/commit/d5febdb))
 
-### Fixed
+### Other fixes
 
-- Quayside opens on macOS. Every macOS build so far quit at once, because the macOS settings made the main window before Quayside's setup did.
-- Piped input reaches containers through Quayside's Docker API on WSL Containers and Docker Engine in WSL. `echo hi | docker exec -i web cat` and `docker run -i ... < file` waited forever, because the end of the input never arrived.
-- After switching engines, a Docker client still connected to the old one reconnects to the new one, instead of starting the old engine again.
-- Removing one container while stopping another shows both as busy, and **Start All** and **Stop All** on a Compose group show on each row and can't be pressed twice.
-- Reopening the engine list while an engine starts, sets up or installs keeps its button busy, so it can't run twice.
-- An app's menu on the Apps page waits while the app has a job running, and an app with the same name on another engine no longer looks busy.
-- Logs, builds and pulls keep streaming when a container prints bytes that aren't UTF-8. Before, the output stopped and the command stalled.
-- Diagnostics no longer lists a call twice when the backend is slow to answer.
+- Quayside opens on macOS. Every macOS build so far quit at once, because the macOS settings made the main window before Quayside's setup did. ([2d25451](https://github.com/IEvangelist/quayside/commit/2d25451))
+- Piped input reaches containers through Quayside's Docker API on WSL Containers and Docker Engine in WSL. `echo hi | docker exec -i web cat` and `docker run -i ... < file` waited forever, because the end of the input never arrived. ([36d8591](https://github.com/IEvangelist/quayside/commit/36d8591))
+- After switching engines, a Docker client still connected to the old one reconnects to the new one, instead of starting the old engine again. ([36d8591](https://github.com/IEvangelist/quayside/commit/36d8591))
+- Removing one container while stopping another shows both as busy, and **Start All** and **Stop All** on a Compose group show on each row and can't be pressed twice. ([1a7664b](https://github.com/IEvangelist/quayside/commit/1a7664b))
+- Reopening the engine list while an engine starts, sets up or installs keeps its button busy, so it can't run twice. ([1a7664b](https://github.com/IEvangelist/quayside/commit/1a7664b))
+- An app's menu on the Apps page waits while the app has a job running, and an app with the same name on another engine no longer looks busy. ([1a7664b](https://github.com/IEvangelist/quayside/commit/1a7664b))
+- Logs, builds and pulls keep streaming when a container prints bytes that aren't UTF-8. Before, the output stopped and the command stalled. ([36d8591](https://github.com/IEvangelist/quayside/commit/36d8591))
+- Diagnostics no longer lists a call twice when the backend is slow to answer. ([93e95a4](https://github.com/IEvangelist/quayside/commit/93e95a4))
 
 ## [0.4.0] - 2026-12-21
 
