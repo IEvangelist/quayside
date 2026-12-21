@@ -1861,12 +1861,21 @@ html:has(.lightbox[open]) {
   padding: 0 var(--gutter);
 }
 
+.docs-rail {
+  /* The article determines the rail's height, even when the sidebar is taller than a short doc. */
+  contain: size;
+}
+
 .docs-sidebar {
   position: sticky;
   top: var(--header-h);
-  align-self: start;
-  max-height: calc(100dvh - var(--header-h));
+  max-height: max(0px, calc(min(100dvh, var(--docs-rail-bottom, 100dvh)) - var(--header-h) - var(--s5)));
   overflow-y: auto;
+  scroll-padding-block: var(--s4);
+  mask-image: linear-gradient(var(--mask-solid) calc(100% - var(--s4)), transparent);
+}
+
+.docs-nav {
   padding: var(--s8) var(--s2) var(--s10) 0;
 }
 
@@ -2087,17 +2096,21 @@ html:has(.lightbox[open]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .docs-rail {
+    display: contents;
+  }
+
   .docs-sidebar {
     position: fixed;
     top: var(--header-h);
     bottom: 0;
     left: 0;
     z-index: var(--z-drawer);
-    /* `start` from the desktop rule would size the drawer to its content, so it could never scroll. */
-    align-self: stretch;
     width: min(20rem, 85vw);
     max-height: none;
     overscroll-behavior: contain;
+    scroll-padding-block: 0;
+    mask-image: none;
     padding: var(--s5);
     border-right: var(--hairline) solid var(--line);
     background: var(--surface-1);
@@ -2105,6 +2118,10 @@ html:has(.lightbox[open]) {
     visibility: hidden;
     transform: translateX(-100%);
     transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
+  }
+
+  .docs-nav {
+    padding: 0;
   }
 
   .docs[data-menu] .docs-sidebar {
@@ -2147,6 +2164,12 @@ html:has(.lightbox[open]) {
 
   .doc-pager {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .docs-sidebar {
+    mask-image: none;
   }
 }
 

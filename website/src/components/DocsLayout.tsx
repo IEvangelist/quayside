@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, Home, Menu, PencilLine, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { docOrder, publishedNav, type Heading } from "../content";
 import { REPO_URL } from "../data";
@@ -105,6 +105,7 @@ export function DocsLayout({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const railRef = useRef<HTMLDivElement>(null);
   useEffect(() => setMenuOpen(false), [location.pathname]);
   useEffect(() => {
     if (!menuOpen) return;
@@ -112,6 +113,31 @@ export function DocsLayout({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    let frame = 0;
+    let lastBottom: number | undefined;
+    const update = () => {
+      frame = 0;
+      const bottom = Math.floor(Math.min(rail.getBoundingClientRect().bottom, window.innerHeight));
+      if (bottom === lastBottom) return;
+      lastBottom = bottom;
+      rail.style.setProperty("--docs-rail-bottom", `${bottom}px`);
+    };
+    const schedule = () => (frame ||= requestAnimationFrame(update));
+    const observer = new ResizeObserver(schedule);
+    observer.observe(rail);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    update();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
   const active = useActiveHeading(headings);
   const index = docOrder.findIndex((d) => d.slug === slug);
   const prev = index > 0 ? docOrder[index - 1] : null;
@@ -123,13 +149,15 @@ export function DocsLayout({
 
   return (
     <div className="docs" data-menu={menuOpen || undefined}>
-      <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation">
-        <button type="button" className="button docs-drawer-close" onClick={() => setMenuOpen(false)}>
-          <X size={16} aria-hidden="true" />
-          Close
-        </button>
-        <DocsSidebar />
-      </aside>
+      <div className="docs-rail" ref={railRef}>
+        <aside className="docs-sidebar" id="docs-sidebar" aria-label="Docs navigation">
+          <button type="button" className="button docs-drawer-close" onClick={() => setMenuOpen(false)}>
+            <X size={16} aria-hidden="true" />
+            Close
+          </button>
+          <DocsSidebar />
+        </aside>
+      </div>
       {menuOpen && <button type="button" className="docs-scrim" aria-label="Close docs navigation" tabIndex={-1} onClick={() => setMenuOpen(false)} />}
       <main id="main" className="docs-main" tabIndex={-1}>
         <div className="docs-mobile-bar">
