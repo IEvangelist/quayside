@@ -11,13 +11,18 @@ on:
         type: choice
         options: [docker, podman]
         default: docker
+      cluster:
+        description: Kubernetes cluster to make on that engine for the Kubernetes live tests
+        type: choice
+        options: [none, kind, minikube]
+        default: none
 
 permissions:
   contents: read
 
 jobs:
   linux:
-    name: ${{ inputs.engine }} on Ubuntu
+    name: ${{ inputs.engine }}${{ inputs.cluster != 'none' && format(' with {0}', inputs.cluster) || '' }} on Ubuntu
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -49,11 +54,37 @@ jobs:
           docker compose version
           podman version
       - name: Live suite
+        if: inputs.cluster == 'none'
         env:
           ENGINE: ${{ inputs.engine }}
           QUAYSIDE_LIVE_STRICT: "1"
         shell: bash
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::$ENGINE" --test-threads=1 2>&1 | tee live.log
+      # kind and minikube come with the runner image.
+      - name: Make the cluster
+        if: inputs.cluster != 'none'
+        env:
+          ENGINE: ${{ inputs.engine }}
+          CLUSTER: ${{ inputs.cluster }}
+        shell: bash
+        run: |
+          kind version || true
+          minikube version || true
+          if [ "$CLUSTER" = kind ]; then
+            if [ "$ENGINE" = podman ]; then export KIND_EXPERIMENTAL_PROVIDER=podman; fi
+            kind create cluster --name quayside-live --wait 180s
+            echo "QUAYSIDE_TEST_CONTEXT=kind-quayside-live" >> "$GITHUB_ENV"
+          else
+            minikube start --driver="$ENGINE" --wait=all
+            echo "QUAYSIDE_TEST_CONTEXT=minikube" >> "$GITHUB_ENV"
+          fi
+          echo "QUAYSIDE_TEST_KUBECTL=$(command -v kubectl)" >> "$GITHUB_ENV"
+          echo "QUAYSIDE_TEST_KUBECONFIG=$HOME/.kube/config" >> "$GITHUB_ENV"
+          kubectl get nodes -o wide
+      - name: Kubernetes live tests
+        if: inputs.cluster != 'none'
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored kube::tests::live kube::browse::tests::live_browse --test-threads=1 2>&1 | tee live.log
       - name: Summary
         if: always()
         shell: bash
