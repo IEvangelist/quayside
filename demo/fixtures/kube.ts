@@ -3,7 +3,7 @@
  * init container, a native sidecar and an exporter, a StatefulSet with its claim, and a seed Job)
  * and `payments`, whose worker runs out of memory, so Diagnose has something to explain.
  */
-import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, KubeApps, KubeForward, KubeStatus, LogLine } from "../../src/lib/api";
+import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, KubeApps, KubeClusterStatus, KubeForward, KubeStatus, LogLine } from "../../src/lib/api";
 
 const CONTEXT = "kind-quayside";
 const now = Date.now();
@@ -19,11 +19,32 @@ export function kubeStatus(): KubeStatus {
     contexts: [
       { name: CONTEXT, cluster: CONTEXT, server: "https://127.0.0.1:43521", namespace: null },
       { name: "prod-admin", cluster: "prod", server: "https://prod.k8s.example.com", namespace: "payments" },
+      { name: "quayside", cluster: "quayside", server: "https://127.0.0.1:6443", namespace: null },
     ],
     current: CONTEXT,
     context: selected.context,
     namespace: selected.namespace,
     problem: null,
+  };
+}
+
+/** Quayside's own cluster, running on D:. */
+export function kubeClusterStatus(): KubeClusterStatus {
+  return {
+    support: "available",
+    state: "running",
+    version: "v1.37.4+k3s1",
+    location: "D:\\Quayside\\kubernetes",
+    diskBytes: 612 * 1024 * 1024,
+    port: 6443,
+    context: "quayside",
+    inKubeconfig: true,
+    addContext: true,
+    startWithQuayside: false,
+    kubectl: "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
+    kubectlDownloaded: false,
+    kubectlVersion: "v1.37.4",
+    error: null,
   };
 }
 

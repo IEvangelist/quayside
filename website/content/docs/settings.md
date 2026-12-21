@@ -86,6 +86,10 @@ Other registries, and anyone who prefers to paste a token, use **Use a password 
 
 **Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).
 
+## Kubernetes
+
+Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses whether its `quayside` context goes into your kubeconfig and whether it starts with Quayside, and downloads kubectl when it isn't on your PATH. See [Kubernetes apps](/docs/kubernetes#quaysides-cluster).
+
 ## Startup
 
 **Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.

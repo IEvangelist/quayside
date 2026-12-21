@@ -8,15 +8,31 @@ Apps running on a Kubernetes cluster (kind, k3d, minikube, Docker Desktop's or R
 
 ## Setting it up
 
-Quayside works with Kubernetes through `kubectl`, the one on your PATH, and never installs or bundles it. It reads your kubeconfig as kubectl does (including `KUBECONFIG`) and never changes it.
+Quayside works with Kubernetes through `kubectl`: the one on your PATH, or a copy **Get kubectl** in Settings > Kubernetes downloads (a pinned release, checked against its checksum). It reads your kubeconfig as kubectl does (including `KUBECONFIG`), and changes it only to add or remove the `quayside` context of its own cluster.
 
 On the Apps page, select **Kubernetes** in the header and choose a **Context** and a **Namespace** (or **All namespaces**). Quayside remembers the choice. The button then shows the context and namespace, and **Don't show Kubernetes apps** under Context turns them off again.
 
 ::shot kube-context | Choosing the context and namespace
 
-### Local clusters
+### Quayside's cluster
 
-kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine.
+Settings > Kubernetes runs a single-node k3s cluster for you. **Set Up…** asks for a folder for its disk, downloads Alpine Linux and k3s (about 85 MB, each checked against a pinned checksum), and creates a WSL distro named `quayside-k3s` there. It starts in a few seconds and listens on `https://127.0.0.1:6443`, or the next free port from 16443 when something else has 6443. It works with every engine, WSL Containers included.
+
+::shot settings-kubernetes | Quayside's cluster, running with its disk on D:
+
+| Setting or action | What it does |
+|---|---|
+| Add the quayside context to your kubeconfig | On by default. Each start puts a `quayside` cluster, user and context in your kubeconfig, so kubectl, Helm and your editor reach the cluster. kubectl's current context changes only when there isn't one. The first change keeps a copy of the file beside it as `config.quayside-backup` |
+| Start the cluster with Quayside | Starts it in the background when Quayside opens. It stops when Quayside quits either way |
+| **Stop** | Terminates the distro, with everything running in the cluster |
+| **Reset…** | Deletes the cluster's workloads, volumes and loaded images, and starts it empty |
+| **Remove…** | Unregisters the distro, which deletes its disk, and takes the context out of your kubeconfig |
+
+To run an image you built without pushing it anywhere, choose **Load into Quayside's Cluster** from the image's actions. Pods find it when their `imagePullPolicy` is `IfNotPresent` or `Never`.
+
+### Other local clusters
+
+kind and k3d run on Docker Engine in WSL, and Quayside reaches them from Windows through WSL's localhost forwarding. Create the cluster inside the distro, then give Windows kubectl its kubeconfig: `kind get kubeconfig --name <cluster>` or `k3d kubeconfig get <cluster>`, saved into a file kubectl reads. k3d writes its server as `https://0.0.0.0:<port>`, which Windows can't connect to, so change it to `127.0.0.1`. The cluster runs only while its distro does; Quayside keeps the distro running while Docker Engine is your engine. kind, k3d and minikube's Docker driver need privileged containers, which WSL Containers can't run, so use Quayside's cluster there.
 
 A cluster's node image takes 1 to 1.5 GB on the engine's disk. If that drive is nearly full, the engine's disk can't grow and its file system turns read-only, so move the engine's data to a roomier drive from [Storage](/docs/storage#move-data-to-another-drive) first.
 

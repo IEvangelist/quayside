@@ -62,7 +62,7 @@ if (!base.endsWith("/")) base += "/";
 const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
 const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
 const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
-const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "startup", "notifications", "logs", "keyboard", "backup"];
+const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "kubernetes", "startup", "notifications", "logs", "keyboard", "backup"];
 
 /**
  * Each entry: `id`, the `route` (hash, optionally with a ?scenario= search before it) and `steps` that
@@ -466,12 +466,19 @@ async function settle(page) {
   });
 }
 
-/** Whether a target is partly behind a sticky header (scrolled content, not a small target). */
+/** Whether a target is partly behind a sticky header, or partly scrolled out of its scroll area
+ * (scrolled content, not a small target). */
 function underStickyHeader(page, selector) {
   return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (!el) return false;
     const r = el.getBoundingClientRect();
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+      const c = p.getBoundingClientRect();
+      if (r.top < c.top || r.bottom > c.bottom) return true;
+      break;
+    }
     return [...document.querySelectorAll("main *")].some((s) => {
       if (getComputedStyle(s).position !== "sticky" || s.contains(el)) return false;
       const h = s.getBoundingClientRect();

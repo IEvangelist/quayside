@@ -57,6 +57,7 @@ fn shut_down(app: &AppHandle) {
         ai.force_stop();
     }
     dockerapi::shut_down(app);
+    kube::cluster::shut_down();
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
@@ -118,6 +119,7 @@ pub fn run() {
             app.manage(ai);
             mcp::setup(app.handle(), app.path().app_config_dir()?);
             dockerapi::setup(app.handle(), app.path().app_config_dir()?);
+            kube::cluster::setup(app.path().app_config_dir()?);
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
@@ -228,6 +230,15 @@ pub fn run() {
             kube::actions::kube_terminal_open,
             kube::actions::kube_forward_start,
             kube::actions::kube_forward_stop,
+            kube::cluster::kube_cluster_status,
+            kube::cluster::kube_cluster_install,
+            kube::cluster::kube_cluster_start,
+            kube::cluster::kube_cluster_stop,
+            kube::cluster::kube_cluster_reset,
+            kube::cluster::kube_cluster_remove,
+            kube::cluster::kube_cluster_set,
+            kube::cluster::kube_cluster_load_image,
+            kube::cluster::kubectl_install,
             commands::builds_list,
             commands::build_get,
             commands::build_log,

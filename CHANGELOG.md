@@ -19,6 +19,12 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Secrets and configs are readable inside containers, `scale` and `deploy.replicas` start that many containers, and `pull_policy`, `post_start` and `pre_stop` hooks, `extra_hosts`, `dns`, `cap_add`, `ulimits`, `stop_grace_period`, `shm_size`, `gpus` and `platform` all apply. A dependency with `restart: true` recreates the services that depend on it.
 - An app's checks point out settings the engine can't apply, such as `privileged` on WSL Containers, and replicas that would share a host port.
 
+### Quayside's own Kubernetes cluster
+
+- Settings > Kubernetes sets up a single-node k3s cluster in its own WSL distro, in a folder you choose. It starts in seconds, works with every engine (WSL Containers included), adds a `quayside` context to your kubeconfig if you want it, and stops when Quayside quits. Reset empties it and Remove deletes its disk.
+- **Load into Quayside's Cluster** on an image copies it from your engine into the cluster, so pods run it without a registry.
+- **Get kubectl** downloads kubectl when it isn't on your PATH.
+
 ### Fixed
 
 - Moving WSL Containers' data to another folder works. Quayside wrote the folder in a form WSL Containers couldn't read, so it kept using the old folder, and Quayside now checks that it started from the new one.

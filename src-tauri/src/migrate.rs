@@ -289,7 +289,7 @@ async fn read_all(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> String {
 }
 
 /// Runs `from` with its stdout fed into `to`'s stdin, as `from | to` would.
-async fn pipe(from: &Backend, from_args: Vec<String>, to: &Backend, to_args: Vec<String>, token: &CancellationToken) -> EngineResult<()> {
+pub(crate) async fn pipe(from: &Backend, from_args: Vec<String>, to: &Backend, to_args: Vec<String>, token: &CancellationToken) -> EngineResult<()> {
     let from_argv = from.argv(from_args);
     let to_argv = to.argv(to_args);
     let started = crate::telemetry::start();

@@ -385,7 +385,7 @@ fn unpack(tool: Tool, pin: &Pinned, bytes: Vec<u8>) -> EngineResult<Vec<u8>> {
     }
 }
 
-fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_executable(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }

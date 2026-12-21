@@ -55,7 +55,7 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
-import { kubeApps, kubeCanI, kubeForwardStart, kubeForwardStop, kubeLogLines, kubeNamespaces, kubeRunning, kubeSelect, kubeStatus } from "./kube";
+import { kubeApps, kubeCanI, kubeClusterStatus, kubeForwardStart, kubeForwardStop, kubeLogLines, kubeNamespaces, kubeRunning, kubeSelect, kubeStatus } from "./kube";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
@@ -858,6 +858,27 @@ export const handlers: Record<string, Handler> = {
 
   // Kubernetes (Apps page): kind with two apps, one of them crash-looping.
   kube_status: () => kubeStatus(),
+  kube_cluster_status: () => kubeClusterStatus(),
+  kube_cluster_start: () => kubeClusterStatus(),
+  kube_cluster_stop: () => ({ ...kubeClusterStatus(), state: "stopped" }),
+  kube_cluster_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Downloading Alpine Linux 3.25.1…", "Downloading k3s v1.37.4+k3s1…", `Creating the quayside-k3s WSL distro in ${a.location}…`, "The cluster is ready on https://127.0.0.1:6443"]), () => ({ ...kubeClusterStatus(), location: a.location }));
+  },
+  kube_cluster_reset: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Deleting the cluster's workloads and data…", "The cluster is ready on https://127.0.0.1:6443"]), () => kubeClusterStatus());
+  },
+  kube_cluster_remove: () => ({ ...kubeClusterStatus(), state: "notInstalled", location: null, diskBytes: null, inKubeconfig: false }),
+  kubectl_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Downloading kubectl v1.37.4…", "kubectl v1.37.4 verified and installed"]), () => kubeClusterStatus());
+  },
+  kube_cluster_set: (a) => ({ ...kubeClusterStatus(), ...(a.addContext === undefined ? {} : { addContext: a.addContext }), ...(a.startWithQuayside === undefined ? {} : { startWithQuayside: a.startWithQuayside }) }),
+  kube_cluster_load_image: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, [`Copying ${a.image} into the cluster…`, `${a.image} is in the cluster`]), () => null);
+  },
   kube_select: (a) => (kubeSelect(a.context ?? null, a.namespace ?? null), null),
   kube_namespaces: () => kubeNamespaces(),
   kube_apps: (a) => kubeApps(a.context, a.namespace ?? null),

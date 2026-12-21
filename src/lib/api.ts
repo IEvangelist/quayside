@@ -918,6 +918,25 @@ export interface KubeStatus {
   problem: string | null;
 }
 
+export type KubeClusterState = "notInstalled" | "stopped" | "starting" | "running" | "failed";
+
+/** Quayside's own cluster: k3s in its own WSL distro. */
+export type KubeClusterStatus = ({ support: "available" } | { support: "unsupported"; reason: string }) & {
+  state: KubeClusterState;
+  version: string;
+  location: string | null;
+  diskBytes: number | null;
+  port: number;
+  context: string;
+  inKubeconfig: boolean;
+  addContext: boolean;
+  startWithQuayside: boolean;
+  kubectl: string | null;
+  kubectlDownloaded: boolean;
+  kubectlVersion: string;
+  error: string | null;
+};
+
 export interface KubeApps {
   context: string;
   namespace: string | null;
