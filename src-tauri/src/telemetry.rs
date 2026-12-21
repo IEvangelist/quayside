@@ -100,16 +100,25 @@ pub fn init(dir: PathBuf) {
         .name("quayside-log".into())
         .spawn(move || {
             let mut open: Option<(String, std::fs::File)> = None;
+            let mut since_prune: u64 = 0;
             while let Ok(line) = rx.recv() {
                 let day = day_of(now_ms());
                 let path = dir.join(format!("quayside-{day}.jsonl"));
+                let new_day = open.as_ref().is_some_and(|(d, _)| *d != day);
+                // Keep the folder within its limits as it grows, not only at startup.
+                if new_day || since_prune > MAX_BYTES.load(Ordering::Relaxed) / 10 {
+                    prune(&dir);
+                    since_prune = 0;
+                }
                 // Reopen on a new day, or when the file was deleted (Clear Logs) while open; Windows
                 // lets an open file be deleted, and writes would otherwise vanish with it.
-                if open.as_ref().is_none_or(|(d, _)| *d != day) || !path.exists() {
+                if open.is_none() || new_day || !path.exists() {
                     open = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok().map(|f| (day, f));
                 }
-                if let Some((_, file)) = open.as_mut() {
-                    let _ = writeln!(file, "{line}");
+                if let Some((_, file)) = open.as_mut()
+                    && writeln!(file, "{line}").is_ok()
+                {
+                    since_prune += line.len() as u64 + 1;
                 }
             }
         })
@@ -173,11 +182,12 @@ pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
 }
 
 pub fn record(mut call: Call) {
+    // The id is taken under the lock so the buffer stays sorted for `since`'s binary search.
+    let mut calls = CALLS.lock_safe();
     call.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     if let (Some(tx), Ok(line)) = (WRITER.get(), serde_json::to_string(&call)) {
         let _ = tx.send(line);
     }
-    let mut calls = CALLS.lock_safe();
     if calls.len() == CAPACITY {
         calls.pop_front();
     }
@@ -245,10 +255,51 @@ pub(crate) fn redact_assignment(arg: &str) -> String {
     }
 }
 
-/// The command line with secret values masked: `--password x`, `-e API_KEY=x`, `--env=TOKEN=x`, raw tokens.
+/// Flags whose value is a `KEY=value` the command hands to a container or build: every value is masked.
+const ENV_FLAGS: [&str; 3] = ["-e", "--env", "--build-arg"];
+
+/// `KEY=value` → `KEY=••••`; a bare `KEY` (passed through from the environment) is kept.
+fn mask_env_value(arg: &str) -> String {
+    match arg.split_once('=') {
+        Some((key, _)) => format!("{key}=••••"),
+        None => arg.to_string(),
+    }
+}
+
+/// Masks credentials embedded anywhere in an argument: `scheme://user:password@host` and
+/// connection-string segments such as `AccountKey=…;`, `Password=…;` and `SharedAccessSignature=…`.
+fn mask_embedded(arg: &str) -> String {
+    let mut out = arg.to_string();
+    let mut from = 0;
+    while let Some(found) = out[from..].find("://") {
+        let start = from + found + 3;
+        let end = out[start..].find(|c: char| c == '/' || c == '?' || c == '#' || c.is_whitespace()).map_or(out.len(), |i| start + i);
+        from = end;
+        let Some(at) = out[start..end].rfind('@') else { continue };
+        let Some(colon) = out[start..start + at].find(':') else { continue };
+        out.replace_range(start + colon + 1..start + at, "••••");
+        from = start + colon + 1 + "••••".len();
+    }
+    for key in ["accountkey=", "password=", "pwd=", "sharedaccesssignature=", "sharedaccesskey="] {
+        let mut from = 0;
+        while let Some(found) = out[from..].to_ascii_lowercase().find(key) {
+            let start = from + found + key.len();
+            let end = out[start..].find([';', ' ', '"', '\'']).map_or(out.len(), |i| start + i);
+            if end > start {
+                out.replace_range(start..end, "••••");
+            }
+            from = start + if end > start { "••••".len() } else { 0 };
+        }
+    }
+    out
+}
+
+/// The command line with secret values masked: `--password x`, every `-e`/`--env`/`--build-arg`
+/// value, secret-looking assignments, raw tokens, URL passwords and connection-string keys.
 pub fn redact_command(exe: &Path, args: &[String]) -> String {
     let mut out = vec![exe.file_name().and_then(|s| s.to_str()).unwrap_or("process").to_string()];
     let mut mask_next = false;
+    let mut env_next = false;
     for arg in args {
         if mask_next {
             out.push("••••".into());
@@ -260,10 +311,21 @@ pub fn redact_command(exe: &Path, args: &[String]) -> String {
             out.push(arg.clone());
             continue;
         }
-        let shown = match arg.split_once('=') {
-            Some((flag, value)) if flag.starts_with("--") && value.contains('=') => format!("{flag}={}", redact_assignment(value)),
-            Some((flag, _)) if SECRET_FLAGS.contains(&flag) => format!("{flag}=••••"),
-            _ => redact_assignment(arg),
+        if ENV_FLAGS.contains(&arg.as_str()) {
+            env_next = true;
+            out.push(arg.clone());
+            continue;
+        }
+        let shown = if std::mem::take(&mut env_next) {
+            mask_env_value(arg)
+        } else {
+            let arg = mask_embedded(arg);
+            match arg.split_once('=') {
+                Some((flag, value)) if ENV_FLAGS.contains(&flag) => format!("{flag}={}", mask_env_value(value)),
+                Some((flag, value)) if flag.starts_with("--") && value.contains('=') => format!("{flag}={}", redact_assignment(value)),
+                Some((flag, _)) if SECRET_FLAGS.contains(&flag) => format!("{flag}=••••"),
+                _ => redact_assignment(&arg),
+            }
         };
         out.push(if shown.contains(' ') { format!("\"{shown}\"") } else { shown });
     }
@@ -570,8 +632,9 @@ summary.json   Quayside and OS versions, every engine Quayside can find, and the
 calls.json     Recent engine commands, streams and registry requests, with timings.
 logs/          Quayside's daily call logs (the last week).
 
-Passwords, tokens and secret-looking environment values and URL parameters are masked
-before they're recorded. Nothing was uploaded: share this file only with people you trust.
+Passwords, tokens, environment and build-argument values, credentials in URLs and connection
+strings, and secret-looking URL parameters are masked before they're recorded. Nothing was
+uploaded: share this file only with people you trust.
 ";
 
 /// Writes a zip with everything needed to understand a problem, secrets already masked.
@@ -712,7 +775,34 @@ mod tests {
                 "alpine",
             ]),
         );
-        assert_eq!(line, "wslc.exe run -e API_KEY=•••• -e MODE=prod --env=DB_PASSWORD=•••• --password •••• -e X=•••• --label \"a b=c\" alpine");
+        assert_eq!(line, "wslc.exe run -e API_KEY=•••• -e MODE=•••• --env=DB_PASSWORD=•••• --password •••• -e X=•••• --label \"a b=c\" alpine");
+    }
+
+    #[test]
+    fn environment_values_and_embedded_credentials_are_masked() {
+        let line = redact_command(
+            Path::new("docker"),
+            &s(&[
+                "run",
+                "--env",
+                "AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=a;AccountKey=xyz==;EndpointSuffix=core.windows.net",
+                "-e",
+                "DATABASE_URL=postgres://u:pw@h/db",
+                "--build-arg=NPM=abc",
+                "-e",
+                "HOME",
+                "--label",
+                "src=https://bob:s3cret@git.example/x",
+                "--label",
+                "c=Server=h;Password=hunter2;SharedAccessSignature=sv=1&sig=zz",
+                "img",
+            ]),
+        );
+        for leaked in ["xyz", "pw@", "abc", "s3cret", "hunter2", "sig=zz"] {
+            assert!(!line.contains(leaked), "{leaked} leaked: {line}");
+        }
+        assert!(line.contains("AZURE_STORAGE_CONNECTION_STRING=••••") && line.contains("-e HOME"));
+        assert!(line.contains("https://bob:••••@git.example/x") && line.contains("Server=h;Password=••••;"));
     }
 
     #[test]

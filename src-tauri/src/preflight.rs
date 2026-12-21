@@ -616,7 +616,7 @@ fn image_facts(json: &str) -> HashMap<String, ImageFacts> {
 pub async fn gather(backend: &Backend, project: &Project) -> Facts {
     let mut facts = Facts::new(backend.kind);
     for m in project.services.iter().flat_map(|s| &s.mounts).filter(|m| m.kind == MountKind::Bind) {
-        if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute()) {
+        if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute() && crate::mounts::may_touch(s)) {
             facts.paths.insert(src.to_string(), path_facts(src));
         }
     }
@@ -667,6 +667,9 @@ pub async fn gather(backend: &Backend, project: &Project) -> Facts {
 
 /// Loads the file leniently, gathers facts and runs every check.
 pub async fn run(backend: &Backend, file: &Path) -> Preflight {
+    if !crate::mounts::may_touch(&file.to_string_lossy()) {
+        return Preflight { findings: vec![unreadable("Quayside doesn't open compose files on network shares.")], checked_ms: crate::engine::build::now_ms() };
+    }
     let findings = match compose::load_lenient(file) {
         Ok((project, issues)) => {
             let facts = gather(backend, &project).await;

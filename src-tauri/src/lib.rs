@@ -70,7 +70,15 @@ fn shut_down(app: &AppHandle) {
 /// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` once an app passes arguments of its own.
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(config) = app.config().app.windows.first().cloned() else { return Ok(()) };
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        // A reload or a crashed page never closes its terminals, so end them as the new page starts.
+        .on_page_load(|window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started
+                && let Some(terminals) = window.try_state::<terminal::Terminals>()
+            {
+                terminals.kill_all();
+            }
+        });
     #[cfg(windows)]
     let builder = match std::env::var("QUAYSIDE_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
         // Wry's own defaults, plus the port.

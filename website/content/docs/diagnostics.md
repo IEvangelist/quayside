@@ -59,7 +59,7 @@ Narrow the list with the toolbar:
 
 **Pause** stops the list from moving while you read, and **Resume** catches it up. The page shows the latest 250 calls that match. For older ones, narrow the filters or open the log folder.
 
-Quayside masks passwords, tokens, secret-looking environment values and URL parameters before it records a call, so commands keep their shape without the secrets.
+Quayside masks passwords, tokens, the value of every environment variable and build argument, passwords in URLs and connection strings, and URL parameters before it records a call, so commands keep their shape without the secrets.
 
 ::engines Diagnostics: call log
 

@@ -119,7 +119,7 @@ pub fn check_docker_args(args: &[String]) -> EngineResult<()> {
 }
 
 /// What to run for a call, and with which environment.
-fn plan(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &Path, ext: &Extension, call: &Call) -> EngineResult<(tokio::process::Command, String)> {
+fn plan(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &Path, ext: &Extension, call: &Call) -> EngineResult<(tokio::process::Command, Vec<String>)> {
     let (cmd, args) = (call.cmd.as_str(), call.args.as_slice());
     match call.target {
         Target::Docker | Target::Vm => {
@@ -130,8 +130,9 @@ fn plan(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &Path, ext: 
                 check_docker_args(&all)?;
             }
             let docker = docker()?;
-            let shown = format!("docker {}", all.join(" "));
-            Ok((docker.command(&all), shown))
+            let command = docker.command(&all);
+            all.insert(0, "docker".into());
+            Ok((command, all))
         }
         Target::Host => {
             let name = cmd.trim();
@@ -150,7 +151,7 @@ fn plan(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &Path, ext: 
                     command.env("PATH", joined);
                 }
             }
-            Ok((command, format!("{found} {}", all.join(" "))))
+            Ok((command, std::iter::once(found.clone()).chain(all).collect()))
         }
     }
 }
@@ -161,7 +162,7 @@ pub async fn exec(docker: impl FnOnce() -> EngineResult<DockerCli>, data_dir: &P
     let child = command.spawn()?;
     cli::contain(&child);
     let output = tokio::time::timeout(EXEC_TIMEOUT, child.wait_with_output()).await.map_err(|_| EngineError::Timeout(EXEC_TIMEOUT.as_secs()))??;
-    crate::telemetry::process(crate::telemetry::CallKind::Command, Path::new(&format!("extension {}", ext.id)), &[shown], started, Ok(output.status.code()));
+    crate::telemetry::process(crate::telemetry::CallKind::Command, Path::new(&format!("extension {}", ext.id)), &shown, started, Ok(output.status.code()));
     Ok(ExecResult { stdout: String::from_utf8_lossy(&output.stdout).into_owned(), stderr: String::from_utf8_lossy(&output.stderr).into_owned(), code: output.status.code().unwrap_or(-1) })
 }
 
