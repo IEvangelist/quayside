@@ -28,7 +28,8 @@ Each release also has builds for macOS and Linux. They're previews: the Linux bu
 
 | File | For | Install |
 |---|---|---|
-| `Quayside_x.y.z_universal.dmg` | macOS 11 or later, Apple silicon and Intel | Open it and drag Quayside to Applications |
+| `Quayside_x.y.z_aarch64.dmg` | macOS 11 or later on Apple silicon | Open it and drag Quayside to Applications |
+| `Quayside_x.y.z_x64.dmg` | macOS 11 or later on Intel | Open it and drag Quayside to Applications |
 | `Quayside_x.y.z_amd64.AppImage` | Any x64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
 | `Quayside_x.y.z_amd64.deb` | Ubuntu, Debian and their relatives | `sudo apt install ./Quayside_x.y.z_amd64.deb` |
 | `Quayside-x.y.z-1.x86_64.rpm` | Fedora, openSUSE and their relatives | `sudo dnf install ./Quayside-x.y.z-1.x86_64.rpm` |

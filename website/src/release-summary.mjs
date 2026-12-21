@@ -13,7 +13,9 @@ function pickAssets(assets) {
     arm64: find(/_arm64-setup\.exe$/i),
     x64Msi: find(/_x64_.*\.msi$/i),
     arm64Msi: find(/_arm64_.*\.msi$/i),
-    mac: find(/_universal\.dmg$/i),
+    // Releases up to 0.4.0 shipped one universal DMG for both.
+    mac: find(/_aarch64\.dmg$/i) ?? find(/_universal\.dmg$/i),
+    macIntel: find(/_x64\.dmg$/i) ?? find(/_universal\.dmg$/i),
     appImage: find(/\.AppImage$/i),
     deb: find(/_amd64\.deb$/i),
     rpm: find(/\.x86_64\.rpm$/i),

@@ -29,7 +29,10 @@ const families = (a: Release["assets"]): { id: Family; label: string; files: Fil
   {
     id: "mac",
     label: "macOS",
-    files: [{ asset: a.mac, label: "Disk image", note: "Preview. macOS 11 or later, Apple silicon and Intel", bestFor: "mac" }],
+    files: [
+      { asset: a.mac, label: "Disk image for Apple silicon", note: "Preview. macOS 11 or later on M-series Macs", bestFor: "mac" },
+      { asset: a.macIntel, label: "Disk image for Intel", note: "Preview. macOS 11 or later on Intel Macs" },
+    ],
   },
   {
     id: "linux",

@@ -209,7 +209,7 @@ export const DOWNLOAD_LABEL: Record<Os, string> = {
 export const PLATFORMS: { os: Os; label: string; note: string }[] = [
   { os: "windows", label: "Windows", note: "x64 setup" },
   { os: "windows-arm", label: "Windows on Arm", note: "Arm64 setup" },
-  { os: "mac", label: "macOS", note: "Preview, Apple silicon and Intel" },
+  { os: "mac", label: "macOS", note: "Preview, Apple silicon" },
   { os: "linux", label: "Linux", note: "Preview, x64 AppImage" },
 ];
 
