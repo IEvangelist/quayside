@@ -8,6 +8,7 @@
 //! the setting to turn the endpoint off is in Settings > Docker API.
 
 pub(crate) mod apple;
+mod podman;
 pub(crate) mod proxy;
 pub(crate) mod translate;
 pub(crate) mod upstream;

@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop** on the AI page put Quayside in the agent's configuration without copying JSON, and **Update** fixes an entry that points at an old copy.
 - When an agent asks to change something while you're in another window, the notification names the agent and what it wants to do.
 - Testcontainers for Go, Java and Python work on WSL Containers, as Testcontainers for .NET already did. Random ports asked for as port 0 (Go and Node.js), Ryuk mounting the pipe in `DOCKER_HOST` (Go and Java), and the extra volume Python's Docker client asks for with each bind no longer fail container creation.
+- Testcontainers' Ryuk starts through Quayside's Docker API on Docker Engine, where it runs as root and Quayside's socket turned it away, and Testcontainers for Go starts containers on Podman, which only knows its default network as `podman`.
 
 ## [0.6.0] - 2026-12-21
 

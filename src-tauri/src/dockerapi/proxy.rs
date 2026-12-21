@@ -306,8 +306,10 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
         Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
         Ok(target) => match target.handler {
             super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
-            super::Handler::DockerInWsl => super::wsl::handle(&conn, req).await,
+            super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
             super::Handler::Apple => super::apple::handle(&target, req).await,
+            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
+            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
             super::Handler::Pass => conn.forward(req).await,
         },
     };

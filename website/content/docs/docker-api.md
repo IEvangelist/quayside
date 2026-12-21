@@ -49,7 +49,7 @@ What WSL Containers can't do is refused with the reason rather than ignored: pri
 
 ## On the other engines
 
-Requests go straight to the engine's own API: Docker Engine's through `docker system dial-stdio`, and Podman's through its machine's pipe. When Docker Engine runs in a WSL distro, folders from this PC in a create request become the distro's `/mnt/<drive>` paths.
+Requests go straight to the engine's own API: Docker Engine's through `docker system dial-stdio`, and Podman's through its machine's pipe. When Docker Engine runs in a WSL distro, folders from this PC in a create request become the distro's `/mnt/<drive>` paths. A container that mounts the socket or pipe a client reached Quayside on, as Testcontainers' Ryuk does, gets Docker Engine's `/var/run/docker.sock` instead, because Quayside's socket answers only you and Ryuk runs as root. Podman's API lists its default network as `bridge` but only creates containers on it by its own name, so a create that names `bridge` gets `podman`.
 
 ## On Apple containers
 
