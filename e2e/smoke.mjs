@@ -1,13 +1,14 @@
 // Smoke-tests a built Quayside before it ships: starts the exe, waits for first paint, visits every
 // route in src/App.tsx and fails on a "hit a problem" screen, an uncaught error or any console error
 // (CSP violations in particular). No container engine is needed.
-// Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine]
+// Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine] [--shots dir]
 // The exe must be a production build (tauri build, release or --debug); a plain cargo build loads the dev server.
 // With no engine ready, only the Welcome page shows, so the script checks it, then stands in an engine
 // for the UI (--stub-engine forces that) and visits every route; the backend still answers every other call.
+// --shots saves a screenshot of each page it checks. On CI, the results also go to the job summary.
 import { chromium } from "playwright-core";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +22,7 @@ const port = Number(arg("port", "9556"));
 // The single-instance plugin keys on the bundle identifier; debug builds use their own.
 const identifier = arg("identifier", /[\\/]debug[\\/]/i.test(exe) ? "dev.quayside.debug" : "dev.quayside.app");
 const forceStub = process.argv.includes("--stub-engine");
+const shots = arg("shots") && resolve(arg("shots"));
 const STUB_FLAG = "quayside-smoke-stub";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,6 +80,9 @@ function initScript(flag) {
 
 const problems = [];
 const fail = (message) => problems.push(message);
+/** Each page checked, for the job summary. */
+const visited = [];
+let paint = null;
 /** Stops before launching anything. */
 const bail = (message) => {
   console.error(`smoke: ${message}`);
@@ -154,6 +159,11 @@ try {
     const details = await page.locator(".crash-details pre").allInnerTexts();
     fail(`[${where}] shows the "${await screen.first().innerText()}" screen${details.length ? `: ${details.join("; ")}` : ""}`);
   };
+  const snap = async (name) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: join(shots, `${name.replace(/^\//, "").replace(/[^\w-]+/g, "-") || "home"}.png`) }).catch((e) => log(`no screenshot of ${name}: ${e.message}`));
+  };
 
   // The page loaded before the debugger attached, so reload to watch it from the first byte. Wait for
   // the app's own document first: right after launch the page can still be on about:blank.
@@ -172,7 +182,7 @@ try {
     await page.waitForFunction(() => document.querySelector(".shell") || (document.querySelector(".welcome h1") && !/Looking for/.test(document.querySelector(".welcome h1").textContent)), null, { timeout: 60000 });
   };
   await load();
-  const paint = await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime));
+  paint = await page.evaluate(() => Math.round(performance.getEntriesByName("first-contentful-paint")[0].startTime));
   log(`first paint ${paint} ms after reload`);
   await sleep(1000);
   await crashed();
@@ -180,6 +190,9 @@ try {
 
   if (!(await page.locator(".shell").count())) {
     log("no engine is ready: checked the Welcome page; standing in an engine to render every route");
+    const before = problems.length;
+    await snap("welcome");
+    visited.push({ path: "Welcome", ok: problems.length === before });
     where = "stub engine";
     await page.evaluate((f) => sessionStorage.setItem(f, "1"), STUB_FLAG);
     await load();
@@ -190,6 +203,7 @@ try {
 
   for (const path of routes()) {
     where = path;
+    const before = problems.length;
     // Marks what's on screen, so only the new page's own content counts as rendered.
     await page.evaluate((p) => {
       if (location.hash === `#${p}`) return;
@@ -206,6 +220,8 @@ try {
     if (!rendered) fail(`[${path}] didn't render`);
     else if (!ok) fail(`[${path}] redirected to ${at}`);
     await crashed();
+    await snap(path);
+    visited.push({ path, ok: ok && problems.length === before });
     log(`${ok ? "ok" : "FAILED"} ${path}`);
   }
   if (exited !== null) throw new Error(`Quayside exited (code ${exited}) during the test`);
@@ -239,4 +255,20 @@ if (problems.length) {
   process.exitCode = 1;
 } else {
   log(`passed in ${Math.round((Date.now() - started) / 1000)} s`);
+}
+
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const unique = [...new Set(problems)];
+  const md = [
+    `## Smoke test ${unique.length ? "❌ failed" : "✅ passed"}`,
+    "",
+    `${visited.length} pages checked in ${Math.round((Date.now() - started) / 1000)} s` + (paint === null ? "" : `, first paint ${paint} ms`) + (shots ? ". Screenshots are in the run's artifacts." : "."),
+    "",
+    ...(unique.length ? ["**Problems**", "", ...unique.map((p) => `- ${p.replaceAll("\n", " ")}`), ""] : []),
+    "| Page | Result |",
+    "|---|---|",
+    ...visited.map((v) => `| \`${v.path}\` | ${v.ok ? "✅" : "❌"} |`),
+    "",
+  ];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join("\n")}\n`);
 }
