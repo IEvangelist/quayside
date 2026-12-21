@@ -82,6 +82,10 @@ Other registries, and anyone who prefers to paste a token, use **Use a password 
 
 ::engines Registry sign-in
 
+## Docker API
+
+**Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).
+
 ## Startup
 
 **Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.

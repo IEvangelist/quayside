@@ -467,6 +467,17 @@ export const api = {
   mcpSetEnabled: (enabled: boolean) => call<McpStatus>("mcp_set_enabled", { enabled }),
   mcpPrompts: () => call<McpPrompt[]>("mcp_prompts"),
   mcpRespond: (id: number, decision: McpDecision) => call<void>("mcp_respond", { id, decision }),
+  dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
+  dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
+  dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
+  dockerToolsStatus: () => call<DockerToolsStatus>("docker_tools_status"),
+  dockerToolsInstall: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<DockerToolsStatus>("docker_tools_install", { jobId, onOutput: channel });
+  },
+  dockerToolsUninstall: () => call<DockerToolsStatus>("docker_tools_uninstall"),
+  dockerToolsPath: (add: boolean) => call<DockerToolsStatus>("docker_tools_path", { add }),
 };
 
 export type SearchSource = "hub" | "quay" | "mcr";
@@ -1467,6 +1478,45 @@ export interface UpdateInfo {
 }
 
 /** Quayside's MCP server, as Settings shows it. */
+export type DockerEndpointState = "off" | "listening" | "taken" | "skipped" | "failed";
+
+/** One pipe or socket Docker clients can use. */
+export interface DockerEndpoint {
+  address: string;
+  /** The `DOCKER_HOST` value for it. */
+  dockerHost: string;
+  state: DockerEndpointState;
+  reason: string | null;
+}
+
+/** Quayside's Docker Engine API endpoint (Settings › Docker API). */
+export interface DockerApiStatus {
+  enabled: boolean;
+  /** Serve Windows' default `docker_engine` pipe when nothing else does. */
+  claimDefault: boolean;
+  /** Quayside's own pipe first, then the default pipe on Windows. */
+  endpoints: DockerEndpoint[];
+  engine: EngineKind | null;
+  /** How connections reach the engine's daemon. */
+  route: string | null;
+  connections: number;
+  requests: number;
+  context: { name: string; exists: boolean; current: boolean; configDir: string | null };
+}
+
+export type DockerTool = "cli" | "compose" | "buildx";
+
+/** The docker CLI, Compose and Buildx Quayside can install. */
+export interface DockerToolsStatus {
+  tools: { tool: DockerTool; installed: boolean; pinned: string | null }[];
+  dir: string;
+  pluginsLinked: boolean;
+  onPath: boolean;
+  canEditPath: boolean;
+  /** A docker CLI that isn't Quayside's, already on PATH. */
+  otherDocker: string | null;
+}
+
 export interface McpStatus {
   enabled: boolean;
   listening: boolean;

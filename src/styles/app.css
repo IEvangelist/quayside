@@ -11617,6 +11617,52 @@ a.btn {
   justify-self: start;
 }
 
+.setting-hint[data-tone="ok"] {
+  color: var(--ok);
+}
+
+.setting-hint[data-tone="danger"] {
+  color: var(--danger);
+}
+
+.docker-endpoints {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.docker-endpoint-list {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.docker-endpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.docker-endpoint-address {
+  overflow-wrap: anywhere;
+}
+
+.docker-endpoint-reason {
+  flex-basis: 100%;
+}
+
+.switch.switch-labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+  justify-self: start;
+  cursor: pointer;
+}
+
 .mcp-tools-group {
   display: grid;
   gap: var(--s0);

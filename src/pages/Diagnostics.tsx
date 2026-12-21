@@ -55,7 +55,7 @@ type KindFilter = "all" | CallKind;
 type Show = "all" | "failed" | "slow";
 
 /** Links such as /diagnostics?calls=mcp (from the AI page) open the call log filtered to that kind. */
-const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp"];
+const KINDS: KindFilter[] = ["all", "command", "stream", "http", "ipc", "mcp", "dockerApi"];
 
 const time = callTime;
 
@@ -325,6 +325,7 @@ function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Ca
             { id: "http", label: "Network" },
             { id: "ipc", label: "App" },
             { id: "mcp", label: "Agents" },
+            { id: "dockerApi", label: "Docker clients" },
           ]}
         />
         <Segmented<Show>
@@ -428,7 +429,7 @@ function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call;
         <tr className="diag-detail-row">
           <td colSpan={4} id={detailId}>
             <dl className="diag-detail">
-              <dt>{c.kind === "http" || c.kind === "mcp" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
+              <dt>{c.kind === "http" || c.kind === "mcp" || c.kind === "dockerApi" ? "Request" : c.kind === "ipc" ? "Command" : "Command line"}</dt>
               <dd className="diag-detail-code">
                 <code className="mono">{c.detail}</code>
                 <CopyButton value={c.detail} label="Copy" />

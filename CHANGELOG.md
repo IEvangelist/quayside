@@ -4,7 +4,18 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Docker clients on every engine
+
+- Quayside serves the Docker Engine API, so the docker CLI, Docker Compose, Buildx, Testcontainers and VS Code's container tools work with the engine selected in Quayside. That includes WSL Containers, which has no Docker API of its own: Quayside passes requests to the daemon inside its session, so BuildKit builds, `exec`, attaching and copying files behave as they do on Docker Engine, and published ports and folders from your PC work as they do in Quayside. Clients find it on Windows' default `docker_engine` pipe when nothing else uses it, or on `\\.\pipe\quayside-docker`. Settings > Docker API shows both, creates a `quayside` Docker context, and turns it off.
+- On WSL Containers, containers reach your PC as `host.docker.internal`, `extra_hosts` with `host-gateway` works, and containers can mount `/var/run/docker.sock`, as Testcontainers' Ryuk does. What WSL Containers can't do, like privileged containers, is refused with the reason.
+- **Get the docker CLI** in Settings > Docker API downloads the docker CLI, Docker Compose and Buildx into Quayside's own folder, checked against pinned checksums, and can add them to your PATH.
+- Apps started with `docker compose` on WSL Containers show up in Quayside's app list, and the Compose CLI manages apps Quayside starts.
+- Requests from Docker clients are in Diagnostics under **Docker clients**.
+
+### Fixed
+
 - A file named `container.dockerfile` is labeled Dockerfile in the file browser.
+- Event streams and other long-running engine commands no longer keep running after Quayside quits or crashes.
 
 ## [0.3.1] - 2026-12-20
 

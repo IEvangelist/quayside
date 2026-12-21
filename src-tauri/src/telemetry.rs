@@ -45,6 +45,8 @@ pub enum CallKind {
     Ipc,
     /// A request from an agent through Quayside's MCP server.
     Mcp,
+    /// A request from a Docker client through Quayside's Docker API endpoint.
+    DockerApi,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]

@@ -243,6 +243,41 @@ const noop = () => null;
 
 let mcpEnabled = true;
 
+// Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
+let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
+let dockerTools = { installed: false, onPath: false };
+
+function dockerApiStatus() {
+  const endpoint = (address: string, state: string, reason: string | null) => ({ address, dockerHost: `npipe://${address.replace(/\\/g, "/")}`, state, reason });
+  return {
+    enabled: dockerApi.enabled,
+    claimDefault: dockerApi.claimDefault,
+    endpoints: dockerApi.enabled
+      ? [
+          endpoint("\\\\.\\pipe\\quayside-docker", "listening", null),
+          dockerApi.claimDefault ? endpoint("\\\\.\\pipe\\docker_engine", "listening", null) : endpoint("\\\\.\\pipe\\docker_engine", "skipped", "Turned off in Settings."),
+        ]
+      : [],
+    engine: dockerApi.enabled ? "wslc" : null,
+    route: dockerApi.enabled ? "wslc.exe system session run docker system dial-stdio" : null,
+    connections: dockerApi.enabled ? 2 : 0,
+    requests: 318,
+    context: { name: "quayside", exists: dockerApi.contextExists, current: dockerApi.contextCurrent, configDir: "C:\\Users\\dev\\.docker" },
+  };
+}
+
+function dockerToolsStatus() {
+  const tool = (name: string, pinned: string) => ({ tool: name, installed: dockerTools.installed, pinned });
+  return {
+    tools: [tool("cli", "29.10.2"), tool("compose", "5.8.1"), tool("buildx", "0.39.1")],
+    dir: "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside\\tools\\docker",
+    pluginsLinked: dockerTools.installed,
+    onPath: dockerTools.onPath,
+    canEditPath: true,
+    otherDocker: null,
+  };
+}
+
 // AI assists (Settings > AI): GitHub Copilot, signed in, with the runtime installed.
 let aiSettings = {
   version: 1,
@@ -652,6 +687,36 @@ export const handlers: Record<string, Handler> = {
 
   // MCP server (Settings > AI): on, with one agent connected and nothing waiting for approval.
   mcp_status: () => mcpStatus(),
+  docker_api_status: () => dockerApiStatus(),
+  docker_api_set: (a) => {
+    dockerApi = { ...dockerApi, enabled: Boolean(a.enabled), claimDefault: Boolean(a.claimDefault) };
+    return dockerApiStatus();
+  },
+  docker_context_set: (a) => {
+    dockerApi = { ...dockerApi, contextExists: true, contextCurrent: a.current === null ? dockerApi.contextCurrent : Boolean(a.current) };
+    return dockerApiStatus();
+  },
+  docker_tools_status: () => dockerToolsStatus(),
+  docker_tools_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(
+      a.jobId,
+      300,
+      lines(send, ["Downloading the docker CLI 29.10.2…", "the docker CLI 29.10.2 verified and installed", "Downloading Docker Compose 5.8.1…", "Docker Compose 5.8.1 verified and installed", "Downloading Docker Buildx 0.39.1…", "Docker Buildx 0.39.1 verified and installed"]),
+      () => {
+        dockerTools = { ...dockerTools, installed: true };
+        return dockerToolsStatus();
+      },
+    );
+  },
+  docker_tools_uninstall: () => {
+    dockerTools = { installed: false, onPath: false };
+    return dockerToolsStatus();
+  },
+  docker_tools_path: (a) => {
+    dockerTools = { ...dockerTools, onPath: Boolean(a.add) };
+    return dockerToolsStatus();
+  },
   mcp_set_enabled: (a) => {
     mcpEnabled = Boolean(a.enabled);
     return mcpStatus();

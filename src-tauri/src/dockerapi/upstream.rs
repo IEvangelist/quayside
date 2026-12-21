@@ -1,0 +1,270 @@
+//! How the Docker API endpoint reaches the selected engine's own daemon.
+//!
+//! Every engine Quayside supports runs a Docker-compatible daemon somewhere: WSL Containers runs
+//! `dockerd` inside its session VM, Docker Engine runs in a WSL distro or behind a context, and
+//! Podman serves its compatible API on the machine's pipe. Quayside connects to it with the
+//! engine's own `docker system dial-stdio` (a process whose stdin and stdout carry the
+//! connection) or straight to Podman's pipe, so clients get the real API, BuildKit included.
+
+use std::{
+    io,
+    path::PathBuf,
+    pin::Pin,
+    process::Stdio,
+    sync::{Arc, Mutex},
+    task::{Context, Poll},
+    time::{Duration, Instant},
+};
+
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    process::{Child, ChildStdin, ChildStdout},
+};
+
+use crate::{
+    engine::{
+        Backend, QUERY_TIMEOUT,
+        cli::{command, contain},
+        error::{EngineError, EngineResult},
+        model::EngineKind,
+        strings,
+    },
+    locks::LockExt,
+};
+
+pub trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+pub type Stream = Box<dyn Io>;
+
+/// Connections kept ready, so a client doesn't wait for a process to start and reach the daemon
+/// (a quarter of a second to two seconds through WSL Containers' session).
+const POOL_SIZE: usize = 2;
+/// `dockerd` drops a connection that hasn't sent a request in five minutes; ready ones are
+/// replaced before then.
+const MAX_IDLE: Duration = Duration::from_secs(240);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// A process whose stdin and stdout carry the connection.
+    Process { exe: PathBuf, args: Vec<String> },
+    /// A named pipe (Windows) or Unix socket the engine serves itself.
+    Socket(String),
+}
+
+impl Route {
+    /// How the route reads in Settings and diagnostics.
+    pub fn describe(&self) -> String {
+        match self {
+            Route::Process { exe, args } => {
+                let name = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                format!("{name} {}", args.join(" "))
+            }
+            Route::Socket(path) => path.clone(),
+        }
+    }
+}
+
+/// The daemon behind an engine, and how to reach it.
+pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
+    match backend.kind {
+        EngineKind::Wslc => Ok(Route::Process { exe: backend.exe.clone(), args: strings(&["system", "session", "run", "docker", "system", "dial-stdio"]) }),
+        // Through `wsl.exe -d <distro> --exec docker` when the CLI lives in a distro, or the
+        // CLI's current context otherwise.
+        EngineKind::Docker => Ok(Route::Process { exe: backend.exe.clone(), args: backend.argv(strings(&["system", "dial-stdio"])) }),
+        EngineKind::Podman => {
+            let out = backend.run(strings(&["info", "--format", "{{.Host.RemoteSocket.Path}}"]), QUERY_TIMEOUT).await?;
+            podman_socket(&out).map(Route::Socket).ok_or_else(|| {
+                EngineError::Unsupported("Podman isn't serving its Docker-compatible API. Start the machine, or on Linux run `systemctl --user enable --now podman.socket`.".into())
+            })
+        }
+    }
+}
+
+/// Podman's API address from `podman info`: `npipe:////./pipe/podman-machine-default` on
+/// Windows, `unix:///run/user/1000/podman/podman.sock` or a bare path elsewhere.
+pub fn podman_socket(info: &str) -> Option<String> {
+    let raw = info.trim();
+    if raw.is_empty() || raw == "<no value>" {
+        return None;
+    }
+    if let Some(pipe) = raw.strip_prefix("npipe://") {
+        return Some(pipe.replace('/', "\\"));
+    }
+    Some(raw.strip_prefix("unix://").unwrap_or(raw).to_string())
+}
+
+/// A connection carried by a child process's stdin and stdout.
+pub struct ProcessIo {
+    child: Option<Child>,
+    stdin: Option<ChildStdin>,
+    stdout: ChildStdout,
+    started: Instant,
+}
+
+impl ProcessIo {
+    fn spawn(exe: &std::path::Path, args: &[String]) -> io::Result<Self> {
+        let mut cmd = command(exe, args);
+        cmd.stdin(Stdio::piped()).stderr(Stdio::null());
+        let mut child = cmd.spawn()?;
+        contain(&child);
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            return Err(io::Error::other("The engine's connection process has no pipes."));
+        };
+        Ok(Self { child: Some(child), stdin: Some(stdin), stdout, started: Instant::now() })
+    }
+
+    fn usable(&mut self) -> bool {
+        self.started.elapsed() < MAX_IDLE && self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+}
+
+/// Ends the connection the way a client would: closing stdin lets `dial-stdio` close its end and
+/// exit. Killing it outright can leave its half inside WSL Containers' VM running.
+impl Drop for ProcessIo {
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        if let Some(mut child) = self.child.take() {
+            std::thread::spawn(move || {
+                for _ in 0..30 {
+                    if !matches!(child.try_wait(), Ok(None)) {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = child.start_kill();
+            });
+        }
+    }
+}
+
+impl AsyncRead for ProcessIo {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stdout).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for ProcessIo {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        match self.stdin.as_mut() {
+            Some(stdin) => Pin::new(stdin).poll_write(cx, buf),
+            None => Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
+        }
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.stdin.as_mut() {
+            Some(stdin) => Pin::new(stdin).poll_flush(cx),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.stdin.as_mut() {
+            Some(stdin) => Pin::new(stdin).poll_shutdown(cx),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+}
+
+#[cfg(windows)]
+async fn open_socket(path: &str) -> io::Result<Stream> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    const ERROR_PIPE_BUSY: i32 = 231;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match ClientOptions::new().open(path) {
+            Ok(pipe) => return Ok(Box::new(pipe)),
+            Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY) && Instant::now() < deadline => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+#[cfg(unix)]
+async fn open_socket(path: &str) -> io::Result<Stream> {
+    Ok(Box::new(tokio::net::UnixStream::connect(path).await?))
+}
+
+/// Connections to one engine's daemon, a few kept ready when each costs a process.
+pub struct Pool {
+    route: Route,
+    idle: Mutex<Vec<ProcessIo>>,
+}
+
+impl Pool {
+    pub fn new(route: Route) -> Arc<Self> {
+        Arc::new(Self { route, idle: Mutex::new(Vec::new()) })
+    }
+
+    /// A connection to the daemon: a ready one when there is one, else a new one.
+    pub async fn take(&self) -> io::Result<Stream> {
+        match &self.route {
+            Route::Socket(path) => open_socket(path).await,
+            Route::Process { exe, args } => {
+                let ready = {
+                    let mut idle = self.idle.lock_safe();
+                    let mut found = None;
+                    while let Some(mut io) = idle.pop() {
+                        if io.usable() {
+                            found = Some(io);
+                            break;
+                        }
+                    }
+                    found
+                };
+                let io = match ready {
+                    Some(io) => io,
+                    None => ProcessIo::spawn(exe, args)?,
+                };
+                self.refill();
+                Ok(Box::new(io))
+            }
+        }
+    }
+
+    /// Tops the ready connections back up, replacing ones that are about to be dropped.
+    pub fn refill(&self) {
+        let Route::Process { exe, args } = &self.route else { return };
+        let mut idle = self.idle.lock_safe();
+        idle.retain_mut(ProcessIo::usable);
+        while idle.len() < POOL_SIZE {
+            match ProcessIo::spawn(exe, args) {
+                Ok(io) => idle.push(io),
+                Err(e) => {
+                    crate::telemetry::warn("Docker API · connect", self.route.describe(), &e.to_string());
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Ends the ready connections (their processes are killed when dropped).
+    pub fn drain(&self) {
+        self.idle.lock_safe().clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn podman_addresses_read_as_pipe_or_socket() {
+        assert_eq!(podman_socket("npipe:////./pipe/podman-machine-default\n").as_deref(), Some(r"\\.\pipe\podman-machine-default"));
+        assert_eq!(podman_socket("unix:///run/user/1000/podman/podman.sock").as_deref(), Some("/run/user/1000/podman/podman.sock"));
+        assert_eq!(podman_socket("/run/podman/podman.sock").as_deref(), Some("/run/podman/podman.sock"));
+        assert_eq!(podman_socket("<no value>"), None);
+        assert_eq!(podman_socket(""), None);
+    }
+
+    #[tokio::test]
+    async fn routes_follow_the_engine() {
+        let wslc = Backend { kind: EngineKind::Wslc, exe: "wslc.exe".into(), prefix: Vec::new() };
+        assert_eq!(
+            route_for(&wslc).await.unwrap(),
+            Route::Process { exe: "wslc.exe".into(), args: strings(&["system", "session", "run", "docker", "system", "dial-stdio"]) }
+        );
+        let docker = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        assert_eq!(route_for(&docker).await.unwrap(), Route::Process { exe: "wsl.exe".into(), args: strings(&["-d", "Ubuntu", "--exec", "docker", "system", "dial-stdio"]) });
+    }
+}

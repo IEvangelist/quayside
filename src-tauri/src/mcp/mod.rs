@@ -5,7 +5,7 @@
 
 pub(crate) mod confirm;
 pub(crate) mod files;
-mod pipe;
+pub(crate) mod pipe;
 pub(crate) mod redact;
 mod relay;
 mod server;

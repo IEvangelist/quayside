@@ -128,6 +128,33 @@ pub fn stats(out: &str) -> Vec<ContainerStats> {
         .collect()
 }
 
+/// Containers renamed through Quayside's Docker API, by the name or ID the request used. `wslc
+/// list` keeps showing a container's first name after a rename on the daemon.
+static RENAMED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn note_renamed(reference: &str) {
+    let mut renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner());
+    if !renamed.iter().any(|r| r == reference) {
+        renamed.push(reference.to_string());
+    }
+}
+
+/// IDs whose listed name may be out of date: renamed through the API, or still carrying the
+/// temporary name Compose creates a replacement under (`<12 hex digits>_<name>`) before renaming it.
+pub fn stale_names(list: &[Container]) -> Vec<String> {
+    let renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let compose_temp = |name: &str| name.split_once('_').is_some_and(|(prefix, rest)| prefix.len() == 12 && prefix.bytes().all(|b| b.is_ascii_hexdigit()) && !rest.is_empty());
+    list.iter()
+        .filter(|c| compose_temp(&c.name) || renamed.iter().any(|r| *r == c.name || (r.len() >= 12 && c.id.starts_with(r.as_str()))))
+        .map(|c| c.id.clone())
+        .collect()
+}
+
+/// `(ID, name)` from `wslc inspect --type container`, which reads the daemon's current name.
+pub fn inspected_names(out: &str) -> Vec<(String, String)> {
+    json_records(out).into_iter().filter_map(|r| Some((field(&r, "Id")?, field(&r, "Name")?.trim_start_matches('/').to_string()))).collect()
+}
+
 /// Parses a Docker-format event line; shared by WSL Containers and Docker Engine.
 pub fn event(engine: EngineKind, line: &str, generation: u64) -> Option<EngineEvent> {
     let r = json_records(line).into_iter().next()?;
@@ -151,6 +178,20 @@ mod tests {
 
     const CONTAINERS: &str = r#"{"Command":"\"sh -c 'echo hi'\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"healthy","ID":"5fff471dbb7e","Image":"alpine:3.21","Labels":"com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0}},com.docker.compose.project=shop,com.docker.compose.service=web","LocalVolumes":"0","Mounts":"","Names":"quayside-spike-1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"127.0.0.1:18080->80/tcp","RunningFor":"8 hours ago","Size":"0B","State":"running","Status":"Up 8 hours"}
 {"Command":"\"dotnet app.dll\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"","ID":"9a0b537bbd25","Image":"redis","Labels":"","Names":"cache","Ports":"","State":"exited","Status":"Exited (0) 2 minutes ago"}"#;
+
+    #[test]
+    fn renamed_containers_get_their_current_names() {
+        let list = containers(
+            r#"{"ID":"fa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8","Names":"6e47575e70a9_shop-web-1","State":"created","Labels":""}
+{"ID":"aa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8","Names":"shop_db","State":"running","Labels":""}
+{"ID":"bb07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8","Names":"old-name","State":"running","Labels":""}"#,
+        );
+        assert_eq!(stale_names(&list), ["fa07580d0ad4595a86e8e7f92f3819292c5d10626ed6c84b286f34c05448d3c8"], "Compose's temporary name, not an ordinary underscore");
+        note_renamed("old-name");
+        assert_eq!(stale_names(&list).len(), 2);
+        let out = r#"[{"Id": "fa07580d0ad4", "Name": "/shop-web-1"}, {"Id": "bb07580d0ad4", "Name": "/new-name"}]"#;
+        assert_eq!(inspected_names(out), [("fa07580d0ad4".to_string(), "shop-web-1".to_string()), ("bb07580d0ad4".to_string(), "new-name".to_string())]);
+    }
 
     #[test]
     fn parses_real_container_rows() {

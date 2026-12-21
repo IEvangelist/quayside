@@ -119,6 +119,7 @@ impl AppState {
 
         let active = ActiveEngine { kind, generation };
         let _ = app.emit(EVENT_ACTIVE, active);
+        crate::dockerapi::engine_changed(app);
         active
     }
 

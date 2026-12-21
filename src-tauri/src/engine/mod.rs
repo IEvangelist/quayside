@@ -20,6 +20,8 @@ pub mod volumes;
 pub mod wsl;
 mod wslc;
 
+pub(crate) use wslc::note_renamed;
+
 use std::{path::PathBuf, time::Duration};
 
 use serde_json::Value;
@@ -330,6 +332,20 @@ impl Backend {
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
         let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
+        if self.kind == EngineKind::Wslc {
+            let stale = wslc::stale_names(&list);
+            if !stale.is_empty() {
+                let mut args = strings(&["inspect", "--type", "container", "--format", "json"]);
+                args.extend(stale);
+                if let Ok(out) = self.run(args, QUERY_TIMEOUT).await {
+                    for (id, name) in wslc::inspected_names(&out) {
+                        if let Some(c) = list.iter_mut().find(|c| c.id.starts_with(&id) || id.starts_with(&c.id)) {
+                            c.name = name;
+                        }
+                    }
+                }
+            }
+        }
         if self.in_wsl() {
             // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
             for c in &mut list {

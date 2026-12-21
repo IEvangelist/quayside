@@ -62,7 +62,7 @@ if (!base.endsWith("/")) base += "/";
 const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
 const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
 const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
-const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "startup", "notifications", "logs", "keyboard", "backup"];
+const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "startup", "notifications", "logs", "keyboard", "backup"];
 
 /**
  * Each entry: `id`, the `route` (hash, optionally with a ?scenario= search before it) and `steps` that

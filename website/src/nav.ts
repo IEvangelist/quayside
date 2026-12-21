@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Network,
   PanelsTopLeft,
+  Plug,
   RefreshCw,
   Rocket,
   ScrollText,
@@ -79,6 +80,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
       { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
       { slug: "ai", title: "AI and agents", icon: Sparkles },
       { slug: "mcp-server", title: "MCP server", icon: Bot },
       { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },

@@ -6,6 +6,8 @@ mod builds;
 mod security;
 mod commands;
 mod crash;
+mod dockerapi;
+mod dockertools;
 pub mod engine;
 mod explorers;
 mod http;
@@ -54,6 +56,7 @@ fn shut_down(app: &AppHandle) {
     if let Some(ai) = app.try_state::<ai::Ai>() {
         ai.force_stop();
     }
+    dockerapi::shut_down(app);
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
@@ -113,6 +116,7 @@ pub fn run() {
             std::thread::spawn(move || pruner.prune_runtimes());
             app.manage(ai);
             mcp::setup(app.handle(), app.path().app_config_dir()?);
+            dockerapi::setup(app.handle(), app.path().app_config_dir()?);
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
@@ -292,6 +296,13 @@ pub fn run() {
             mcp::mcp_set_enabled,
             mcp::mcp_prompts,
             mcp::mcp_respond,
+            dockerapi::docker_api_status,
+            dockerapi::docker_api_set,
+            dockerapi::docker_context_set,
+            dockertools::docker_tools_status,
+            dockertools::docker_tools_install,
+            dockertools::docker_tools_uninstall,
+            dockertools::docker_tools_path,
         ])
         .build(context)
         .expect("error while running Quayside")

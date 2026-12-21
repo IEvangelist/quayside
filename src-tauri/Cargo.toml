@@ -49,6 +49,12 @@ copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runt
 # The SDK's tool handler trait is an async trait; Quayside's tools implement it for the assistant.
 async-trait = "0.1"
 regex = "1"
+# The Docker Engine API endpoint (src/dockerapi): HTTP/1.1 with upgrades, proxied to the engine.
+hyper = { version = "1.13", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+http-body-util = "0.1.5"
+http = "1"
+bytes = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -65,7 +71,7 @@ http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects"] }
 
 [target.'cfg(unix)'.dependencies]
 # Unix system calls: the MCP socket's peer check, free disk space and total memory.

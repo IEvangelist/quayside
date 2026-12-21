@@ -1,0 +1,302 @@
+//! The endpoint end to end, in memory: a Docker client on one side, a stand-in daemon and a
+//! recording engine CLI on the other.
+
+use std::{
+    convert::Infallible,
+    io,
+    sync::{Arc, Mutex},
+};
+
+use bytes::Bytes;
+use http::{Method, Request, Response, StatusCode, header};
+use http_body_util::{BodyExt, Full};
+use hyper::{body::Incoming, service::service_fn};
+use hyper_util::rt::TokioIo;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+use super::{
+    Cli, Connect, Handler, Target,
+    proxy::{self, Conn},
+    upstream::Stream,
+    wslc,
+};
+use crate::engine::{error::EngineResult, model::EngineKind};
+
+const META: &str = r#"{"V1":{"Ports":[{"BindingAddress":"127.0.0.1","ContainerPort":80,"HostPort":18080,"Protocol":6,"VmPort":20002}],"Volumes":[]}}"#;
+
+/// Answers like `dockerd`, and remembers what it was asked.
+#[derive(Default)]
+struct Daemon {
+    seen: Mutex<Vec<String>>,
+}
+
+async fn daemon(state: Arc<Daemon>, mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+    let path = proxy::api_path(req.uri().path()).to_string();
+    state.seen.lock().unwrap().push(format!("{} {path}", req.method()));
+    let ok = |status: StatusCode, body: Value| {
+        let mut r = Response::new(Full::new(Bytes::from(body.to_string())));
+        *r.status_mut() = status;
+        r.headers_mut().insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+        Ok(r)
+    };
+    match (req.method().clone(), path.as_str()) {
+        (Method::GET, "/_ping") => {
+            let mut r = Response::new(Full::new(Bytes::from_static(b"OK")));
+            r.headers_mut().insert("Api-Version", "1.44".parse().unwrap());
+            Ok(r)
+        }
+        (Method::GET, "/containers/json") => ok(
+            StatusCode::OK,
+            json!([{"Id": "abc", "Labels": {"com.microsoft.wsl.container.metadata": META}, "Ports": [{"IP": "0.0.0.0", "PrivatePort": 80, "PublicPort": 20002, "Type": "tcp"}]}]),
+        ),
+        (Method::GET, p) if p.starts_with("/containers/") && p.ends_with("/json") => ok(
+            StatusCode::OK,
+            json!({
+                "Id": "abc",
+                "HostsPath": "/var/lib/docker/containers/abc/hosts",
+                "Config": {"Labels": {"dev.quayside.extra-hosts": r#"[["api.local","10.0.0.5"],["me","host-gateway"]]"#}}
+            }),
+        ),
+        (Method::POST, "/volumes/create") => ok(StatusCode::CREATED, json!({"Name": "v"})),
+        (Method::PUT, p) if p.ends_with("/archive") => ok(StatusCode::OK, json!({})),
+        (Method::POST, p) if p.ends_with("/attach") => {
+            let upgrade = hyper::upgrade::on(&mut req);
+            tokio::spawn(async move {
+                if let Ok(io) = upgrade.await {
+                    let mut io = TokioIo::new(io);
+                    let mut buf = [0u8; 5];
+                    if io.read_exact(&mut buf).await.is_ok() {
+                        let _ = io.write_all(&buf).await;
+                    }
+                }
+            });
+            let mut r = Response::new(Full::new(Bytes::new()));
+            *r.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+            r.headers_mut().insert(header::CONNECTION, "Upgrade".parse().unwrap());
+            r.headers_mut().insert(header::UPGRADE, "tcp".parse().unwrap());
+            Ok(r)
+        }
+        _ => ok(StatusCode::NOT_FOUND, json!({"message": "page not found"})),
+    }
+}
+
+#[async_trait::async_trait]
+impl Connect for Arc<Daemon> {
+    async fn take(&self) -> io::Result<Stream> {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let state = self.clone();
+        tokio::spawn(async move {
+            let service = service_fn(move |req| daemon(state.clone(), req));
+            let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(theirs), service).with_upgrades().await;
+        });
+        Ok(Box::new(ours))
+    }
+}
+
+/// Records engine commands and answers them.
+#[derive(Default)]
+struct Recorder {
+    calls: Mutex<Vec<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl Cli for Recorder {
+    async fn run(&self, args: Vec<String>) -> EngineResult<String> {
+        self.calls.lock().unwrap().push(args.clone());
+        Ok(match args.first().map(String::as_str) {
+            Some("create") => "Status: ok\nabc123\n".into(),
+            Some("system") if args.iter().any(|a| a.contains("loopback0")) => "3: loopback0    inet 169.254.73.250/28 brd 169.254.73.255 scope global loopback0\n".into(),
+            _ => String::new(),
+        })
+    }
+}
+
+fn target(handler: Handler, daemon: Arc<Daemon>, cli: Arc<Recorder>) -> Arc<Target> {
+    Arc::new(Target {
+        kind: EngineKind::Wslc,
+        generation: 1,
+        handler,
+        cli,
+        connect: Arc::new(daemon),
+        session: wslc::Session::default(),
+        route: "test".into(),
+    })
+}
+
+/// A client connection to the endpoint.
+async fn client(target: Result<Arc<Target>, String>) -> hyper::client::conn::http1::SendRequest<Full<Bytes>> {
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(proxy::serve(theirs, Conn::new(target)));
+    let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(ours)).await.unwrap();
+    tokio::spawn(async move {
+        let _ = connection.with_upgrades().await;
+    });
+    sender
+}
+
+fn request(method: Method, path: &str, body: Option<Value>) -> Request<Full<Bytes>> {
+    Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, "docker")
+        .body(Full::new(body.map(|b| Bytes::from(b.to_string())).unwrap_or_default()))
+        .unwrap()
+}
+
+async fn json_of(response: Response<Incoming>) -> Value {
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+}
+
+#[tokio::test]
+async fn requests_pass_through_to_the_daemon() {
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon.clone(), Arc::default()))).await;
+    let response = client.send_request(request(Method::GET, "/v1.44/_ping", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["Api-Version"], "1.44");
+    assert_eq!(response.into_body().collect().await.unwrap().to_bytes(), "OK");
+    // The same client connection keeps working.
+    client.ready().await.unwrap();
+    let response = client.send_request(request(Method::GET, "/v1.44/networks", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["GET /_ping", "GET /networks"]);
+}
+
+#[tokio::test]
+async fn attach_upgrades_join_client_and_daemon() {
+    let daemon = Arc::new(Daemon::default());
+    let mut client = client(Ok(target(Handler::Pass, daemon, Arc::default()))).await;
+    let mut req = request(Method::POST, "/v1.44/containers/abc/attach?stream=1&stdin=1", None);
+    req.headers_mut().insert(header::CONNECTION, "Upgrade".parse().unwrap());
+    req.headers_mut().insert(header::UPGRADE, "tcp".parse().unwrap());
+    let response = client.send_request(req).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SWITCHING_PROTOCOLS);
+    let mut io = TokioIo::new(hyper::upgrade::on(response).await.unwrap());
+    io.write_all(b"hello").await.unwrap();
+    let mut echoed = [0u8; 5];
+    io.read_exact(&mut echoed).await.unwrap();
+    assert_eq!(&echoed, b"hello");
+}
+
+#[tokio::test]
+async fn without_an_engine_every_request_says_why() {
+    let mut client = client(Err("Quayside has no container engine selected.".into())).await;
+    let response = client.send_request(request(Method::GET, "/_ping", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json_of(response).await["message"], "Quayside has no container engine selected.");
+}
+
+#[tokio::test]
+async fn wslc_creates_through_wslc_and_joins_extra_networks() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client(Ok(target(Handler::Wslc, daemon.clone(), cli.clone()))).await;
+    let body = json!({
+        "Image": "nginx:1.29", "Cmd": null,
+        "HostConfig": {"NetworkMode": "shop_front", "LogConfig": {"Type": "syslog"}},
+        "NetworkingConfig": {"EndpointsConfig": {"shop_front": {"Aliases": ["web"]}, "shop_back": {"Aliases": ["web"]}}}
+    });
+    let response = client.send_request(request(Method::POST, "/v1.44/containers/create?name=shop-web-1", Some(body))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let created = json_of(response).await;
+    assert_eq!(created["Id"], "abc123");
+    assert_eq!(created["Warnings"].as_array().map(Vec::len), Some(1));
+    let calls = cli.calls.lock().unwrap().clone();
+    assert_eq!(calls[0][..5], ["create", "--pull", "never", "--name", "shop-web-1"]);
+    assert!(calls[0].windows(2).any(|w| w == ["--network", "shop_front"]));
+    assert_eq!(calls[1], ["network", "connect", "--network-alias", "web", "shop_back", "abc123"]);
+    assert!(daemon.seen.lock().unwrap().is_empty(), "nothing reached the daemon");
+}
+
+#[tokio::test]
+async fn wslc_refusals_are_400s_with_the_reason() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client(Ok(target(Handler::Wslc, daemon, cli.clone()))).await;
+    let response = client.send_request(request(Method::POST, "/containers/create", Some(json!({"Image": "x", "HostConfig": {"Privileged": true}})))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(json_of(response).await["message"].as_str().unwrap().contains("privileged"));
+    assert!(cli.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn wslc_starts_through_wslc_then_writes_hosts() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client(Ok(target(Handler::Wslc, daemon.clone(), cli.clone()))).await;
+    let response = client.send_request(request(Method::POST, "/v1.44/containers/abc/start", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let calls = cli.calls.lock().unwrap().clone();
+    assert_eq!(calls[0], ["start", "abc"]);
+    let hosts = calls.last().unwrap();
+    assert_eq!(hosts[..3], ["system", "session", "run"]);
+    let tail: Vec<&str> = hosts.iter().rev().take(4).rev().map(String::as_str).collect();
+    assert_eq!(tail, ["/var/lib/docker/containers/abc/hosts", "169.254.73.254\thost.docker.internal", "10.0.0.5\tapi.local", "169.254.73.254\tme"]);
+    assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["GET /containers/abc/json"]);
+}
+
+#[tokio::test]
+async fn wslc_stop_kill_and_remove_carry_their_options() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client(Ok(target(Handler::Wslc, daemon, cli.clone()))).await;
+    for (method, path) in [(Method::POST, "/containers/abc/stop?t=3"), (Method::POST, "/containers/abc/kill?signal=SIGINT"), (Method::DELETE, "/containers/abc?force=1&v=1")] {
+        client.ready().await.unwrap();
+        let response = client.send_request(request(method, path, None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
+    client.ready().await.unwrap();
+    let response = client.send_request(request(Method::POST, "/containers/abc/pause", None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+    let calls = cli.calls.lock().unwrap().clone();
+    assert_eq!(calls, [vec!["stop", "--time", "3", "abc"], vec!["kill", "--signal", "SIGINT", "abc"], vec!["remove", "--force", "--volumes", "abc"]]);
+}
+
+#[tokio::test]
+async fn wslc_lists_show_ports_on_this_pc() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client(Ok(target(Handler::Wslc, daemon, cli))).await;
+    let response = client.send_request(request(Method::GET, "/v1.44/containers/json?all=1", None)).await.unwrap();
+    assert_eq!(json_of(response).await[0]["Ports"], json!([{"IP": "127.0.0.1", "PrivatePort": 80, "PublicPort": 18080, "Type": "tcp"}]));
+}
+
+#[tokio::test]
+async fn vm_sockets_mount_through_a_volume_and_a_symlink() {
+    struct VmCli(Recorder);
+    #[async_trait::async_trait]
+    impl Cli for VmCli {
+        async fn run(&self, args: Vec<String>) -> EngineResult<String> {
+            if args.iter().any(|a| a.contains("echo dir")) {
+                self.0.calls.lock().unwrap().push(args);
+                return Ok("socket\n".into());
+            }
+            self.0.run(args).await
+        }
+    }
+    let daemon = Arc::new(Daemon::default());
+    let cli = Arc::new(VmCli(Recorder::default()));
+    let target = Arc::new(Target { kind: EngineKind::Wslc, generation: 1, handler: Handler::Wslc, cli: cli.clone(), connect: Arc::new(daemon.clone()), session: wslc::Session::default(), route: "test".into() });
+    let mut client = client(Ok(target)).await;
+    let body = json!({"Image": "testcontainers/ryuk:0.11.0", "HostConfig": {"Binds": ["//var/run/docker.sock:/var/run/docker.sock:rw"]}});
+    let response = client.send_request(request(Method::POST, "/containers/create", Some(body))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(json_of(response).await["Warnings"], json!([]), "a socket stays writable, so nothing to warn about");
+    let bind = super::translate::VmBind { source: "/var/run/docker.sock".into(), target: "/var/run/docker.sock".into(), read_only: false };
+    let calls = cli.0.calls.lock().unwrap().clone();
+    assert!(calls.iter().any(|c| c[..2] == ["volume", "create"] && c.last() == Some(&bind.volume())), "the volume is WSL Containers' own");
+    let create = calls.iter().find(|c| c.first().map(String::as_str) == Some("create")).unwrap();
+    assert!(create.windows(2).any(|w| w[0] == "--volume" && w[1] == format!("{}:/run/quayside-vm/{}", bind.volume(), bind.hash())));
+    assert!(create.windows(2).any(|w| w[0] == "--label" && w[1].starts_with("dev.quayside.vm-binds=")));
+    assert!(calls.iter().any(|c| c.iter().any(|a| a.contains("mount --bind"))), "the socket is bind-mounted in the VM");
+    assert_eq!(daemon.seen.lock().unwrap().as_slice(), ["PUT /containers/abc123/archive"]);
+}
+
+#[test]
+fn contexts_live_where_docker_looks_for_them() {
+    let path = super::context_meta_path(std::path::Path::new("/home/me/.docker"), "quayside");
+    let digest = path.parent().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(digest.len(), 64);
+    assert_eq!(super::context_meta("quayside", "npipe:////./pipe/quayside-docker")["Endpoints"]["docker"]["Host"], "npipe:////./pipe/quayside-docker");
+    let config = super::with_current_context(Some(json!({"auths": {"ghcr.io": {}}, "currentContext": "default"})), Some("quayside"));
+    assert_eq!(config, json!({"auths": {"ghcr.io": {}}, "currentContext": "quayside"}));
+    assert_eq!(super::with_current_context(Some(config), None), json!({"auths": {"ghcr.io": {}}}));
+    assert_eq!(super::docker_host(r"\\.\pipe\quayside-docker"), if cfg!(windows) { "npipe:////./pipe/quayside-docker" } else { r"unix://\\.\pipe\quayside-docker" });
+}

@@ -69,6 +69,7 @@ where
     F: FnMut(Signal),
 {
     let mut child = cli::command(exe, args).spawn()?;
+    cli::contain(&child);
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill().await;
         return Err(EngineError::Io("Quayside couldn't read the command's output.".into()));
