@@ -43,6 +43,8 @@ const README_IMAGES = {
   "image-layers": "layers",
   security: "security",
   ai: "ai",
+  "kube-browser": "kubernetes",
+  "extensions-view": "extensions",
   "settings-appearance": "appearance",
 };
 

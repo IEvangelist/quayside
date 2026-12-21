@@ -98,6 +98,24 @@ Quayside notices problems on its own: restart loops, memory that keeps growing, 
   <img src="docs/images/ai-light.png" alt="The AI page, ready with GitHub Copilot: Ask Quayside with suggested questions, then Insights listing what needs attention, each with Explain or Fix with AI">
 </picture>
 
+## Docker clients, Kubernetes and extensions
+
+Quayside serves the Docker API, so the `docker` CLI, Compose, Testcontainers and VS Code's container tools work with whichever engine you've chosen, WSL Containers included.
+
+Kubernetes apps sit beside your Compose apps with the same graph and merged logs. On Windows, Settings › Kubernetes runs a single-node k3s cluster for you, and the Kubernetes page browses every kind and Helm release on any context, with YAML you can edit, Describe and events.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kubernetes-dark.png">
+  <img src="docs/images/kubernetes-light.png" alt="The Kubernetes page: kinds grouped as Workloads, Network, Config, Storage, Access, Cluster and Custom resources beside a table of Deployments with their status and ready replicas">
+</picture>
+
+Docker Desktop extensions install from Docker Hub's catalog and run inside Quayside, on every engine.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/extensions-dark.png">
+  <img src="docs/images/extensions-light.png" alt="The Disk Usage extension open in Quayside, showing the space images, containers, volumes and the build cache use">
+</picture>
+
 ## Make it yours
 
 Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside meets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and works entirely from the keyboard. `Ctrl+K` opens a command palette that reaches every action and every container.
