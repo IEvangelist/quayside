@@ -107,8 +107,8 @@ impl AppState {
             crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
         }
         let replaced = self.active.write_safe().replace((backend.clone(), generation)).map(|(b, _)| b);
-        // A WSL distro held up for Docker Engine may go idle once another engine is in use.
-        if let Some(old) = replaced.filter(|b| b.kind != kind)
+        // A WSL distro held up for Docker Engine may go idle once another engine or distro is in use.
+        if let Some(old) = replaced.filter(|b| b.kind != kind || crate::engine::wsl::distro_of(&b.prefix) != crate::engine::wsl::distro_of(&backend.prefix))
             && let Some(distro) = crate::engine::wsl::distro_of(&old.prefix).map(str::to_string)
         {
             tauri::async_runtime::spawn(async move { crate::engine::wsl::release(&old.exe, &distro).await });

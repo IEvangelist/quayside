@@ -8,7 +8,6 @@ use super::{
     cli::operand,
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
-    wsl_path,
 };
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -330,8 +329,7 @@ impl BuildProgress {
 
 impl Backend {
     fn context_path(&self, path: &str) -> EngineResult<String> {
-        let path = operand(path, "folder")?;
-        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
+        self.engine_path(operand(path, "folder")?)
     }
 
     pub fn args_build(&self, spec: &BuildSpec) -> EngineResult<Vec<String>> {

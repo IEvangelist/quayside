@@ -2,7 +2,7 @@
 //! writes them into a container's hosts file inside WSL Containers' VM after each start. The
 //! Docker API endpoint and Quayside's own starts both use this.
 
-use tokio::sync::OnceCell;
+use std::time::{Duration, Instant};
 
 use super::{Backend, QUERY_TIMEOUT, model::EngineKind, strings};
 
@@ -60,7 +60,20 @@ pub fn session(args: &[&str]) -> Vec<String> {
     all
 }
 
-static GATEWAY: OnceCell<Option<String>> = OnceCell::const_new();
+/// The probed gateway and when. Only an answer is kept, and only briefly: WSL's NAT gateway
+/// changes when WSL restarts, and a failed probe shouldn't stick.
+static GATEWAY: std::sync::Mutex<Option<(String, Instant)>> = std::sync::Mutex::new(None);
+const GATEWAY_TTL: Duration = Duration::from_secs(60);
+
+async fn gateway(backend: &Backend) -> Option<String> {
+    let cached = GATEWAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+    if let Some((gw, _)) = cached.filter(|(_, at)| at.elapsed() < GATEWAY_TTL) {
+        return Some(gw);
+    }
+    let gw = backend.run(session(&["sh", "-c", PROBE]), QUERY_TIMEOUT).await.ok().and_then(|out| host_gateway(&out))?;
+    *GATEWAY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((gw.clone(), Instant::now()));
+    Some(gw)
+}
 
 /// Writes a container's hosts lines, for one Quayside started on WSL Containers.
 pub async fn write(backend: &Backend, id: &str) {
@@ -70,7 +83,7 @@ pub async fn write(backend: &Backend, id: &str) {
     let Ok(info) = backend.inspect(super::ObjectType::Container, id).await else { return };
     let Some(full_id) = info.get("Id").and_then(|v| v.as_str()).filter(|i| i.len() == 64 && i.bytes().all(|b| b.is_ascii_hexdigit())) else { return };
     let extra = from_label(info.pointer("/Config/Labels").and_then(|l| l.get(LABEL_HOSTS)).and_then(|v| v.as_str()));
-    let gateway = GATEWAY.get_or_init(|| async { backend.run(session(&["sh", "-c", PROBE]), QUERY_TIMEOUT).await.ok().and_then(|out| host_gateway(&out)) }).await;
+    let gateway = gateway(backend).await;
     let lines = lines(gateway.as_deref(), &extra);
     if lines.is_empty() {
         return;

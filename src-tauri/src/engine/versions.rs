@@ -194,7 +194,7 @@ fn cache_path(data_dir: &Path) -> PathBuf {
 /// Releases for `kind`, from the cache when it's fresh, otherwise from GitHub.
 pub async fn releases(data_dir: &Path, kind: EngineKind, refresh: bool) -> EngineResult<(Vec<Release>, i64)> {
     let src = source(kind);
-    let mut cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
+    let cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
     if !refresh && let Some(e) = cache.entries.iter().find(|e| e.repo == src.repo && now() - e.fetched_at < CACHE_SECONDS) {
         return Ok((e.releases.clone(), e.fetched_at));
     }
@@ -211,6 +211,10 @@ pub async fn releases(data_dir: &Path, kind: EngineKind, refresh: bool) -> Engin
         .map_err(|e| EngineError::Command { message: "Couldn't check for engine updates.".into(), detail: Some(e.to_string()) })?;
     let releases = parse_releases(&text, src.tag_prefix);
     let fetched_at = now();
+    // Engines are checked at once; re-reading under the lock keeps the others' fresh entries.
+    static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
     cache.entries.retain(|e| e.repo != src.repo);
     cache.entries.push(CacheEntry { repo: src.repo.into(), fetched_at, releases: releases.clone() });
     let _ = crate::persist::write_json(&cache_path(data_dir), &cache);
@@ -235,6 +239,10 @@ pub async fn installed(detection: &Detection) -> (Option<String>, Option<String>
         EngineState::Missing { .. } => None,
     };
     let Some(backend) = detection.backend() else { return (None, None) };
+    // Any command in a stopped WSL distro starts it, and dockerd with it.
+    if matches!(detection.state, EngineState::Stopped { .. }) && backend.in_wsl() {
+        return (state_version, None);
+    }
     let format = match backend.kind {
         // Quayside's docker CLI would report its own version; Apple's comes from detection.
         EngineKind::Wslc | EngineKind::Apple => return (state_version, None),
