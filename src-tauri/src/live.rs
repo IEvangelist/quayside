@@ -596,7 +596,8 @@ async fn volumes_and_networks(b: Backend) {
     let _ = b.remove(ObjectType::Network, network, true).await;
     b.create_volume(volume).await.unwrap();
     let v = b.volumes().await.unwrap().into_iter().find(|v| v.name == volume).expect("volume listed");
-    assert_eq!(v.driver, "local");
+    // WSL Containers names its volume driver `guest`.
+    assert_eq!(v.driver, if b.kind == EngineKind::Wslc { "guest" } else { "local" });
     assert!(b.inspect(ObjectType::Volume, volume).await.is_ok());
     b.create_network(network, true).await.unwrap();
     let n = b.networks().await.unwrap().into_iter().find(|n| n.name == network).expect("network listed");

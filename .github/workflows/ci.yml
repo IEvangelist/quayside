@@ -48,6 +48,8 @@ jobs:
               - "scripts/check-bundle.mjs"
               - "scripts/ci-summary.mjs"
               - "scripts/lockfile-registry.mjs"
+              # The app's Compatibility page reads the matrix.
+              - "docs/compatibility.md"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:

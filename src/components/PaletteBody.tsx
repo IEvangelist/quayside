@@ -1,5 +1,5 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -60,6 +60,7 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
+      { id: "go-compatibility", label: "Open Engine Compatibility", icon: ListChecks, run: () => navigate("/compatibility") },
       { id: "go-settings", label: "Open Settings", icon: Settings, hint: "Ctrl+,", run: () => navigate("/settings") },
       { id: "move", label: "Move to Another Engine…", icon: Truck, run: () => navigate("/move") },
       { id: "about", label: "About Quayside", icon: Info, run: () => navigate("/settings?section=about") },

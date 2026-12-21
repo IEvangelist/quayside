@@ -35,7 +35,7 @@ export function classify(text) {
       ? "yes"
       : w.startsWith("built")
         ? "built"
-        : w.startsWith("unverified")
+        : w.startsWith("unverified") || w.startsWith("not run")
           ? "unverified"
           : w.startsWith("not yet")
             ? "planned"

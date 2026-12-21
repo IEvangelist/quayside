@@ -7,6 +7,11 @@ Each release's section becomes its GitHub release notes and the "What's new" tex
 ### Added
 
 - **Sign in to registries without typing a password.** For GitHub, Azure, AWS and Google registries, **Sign In with GitHub CLI** (or the Azure, AWS or Google Cloud CLI) gets a token from the account that CLI is signed in to and hands it to the engine. Settings shows which CLI each sign-in came from, and Azure, AWS and Google sign-ins have **Sign In Again** for when their token expires. Other registries still take a user name and token, and for Docker Hub and GitHub the dialog links to the page that creates one.
+- An Engine compatibility page in the app shows what works on WSL Containers, Docker Engine and Podman, with the engine you're using highlighted and how each workflow was checked. Open it from Diagnostics, the command palette or Settings > About.
+
+### Changed
+
+- WSL Containers passed the full live test suite, so the compatibility matrix now lists it as verified for build targets and secrets, version checks and changes made with its own CLI.
 
 ## [0.3.0] - 2026-12-20
 

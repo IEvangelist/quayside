@@ -8,7 +8,13 @@ The Diagnostics page shows every engine command, registry request and app call Q
 
 ::shot diagnostics | Health checks for the engine, four registries, the data folder, disk space and logs, with one registry slow
 
-The header counts the calls recorded so far and how many failed. **Open Log Folder** opens the folder of log files, and **Run Checks** runs the health checks again.
+The header counts the calls recorded so far and how many failed. **Engine Compatibility** opens the compatibility page, **Open Log Folder** opens the folder of log files, and **Run Checks** runs the health checks again.
+
+## Engine compatibility
+
+The compatibility page lists every workflow in the [engine compatibility](/docs/compatibility) matrix with its status on WSL Containers, Docker Engine and Podman, read from the same matrix as this site. Each engine has a card with how many workflows passed on a real engine, its status, and **In use** for the engine Quayside is using, whose column is highlighted. Selecting a workflow shows how it was checked. **Differences** shows workflows the engines don't agree on, and **Not Verified Everywhere** shows the ones with a gap on any engine. Open it from **Engine Compatibility** here, **Open Engine Compatibility** in the command palette, or **Engine compatibility** in Settings > About.
+
+::shot compatibility | WSL Containers, Docker Engine and Podman with their verified counts, and the workflow table
 
 ## Health
 

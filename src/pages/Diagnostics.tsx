@@ -9,6 +9,7 @@ import {
   CircleX,
   FolderOpen,
   Info,
+  ListChecks,
   PackageOpen,
   Pause,
   Play,
@@ -18,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "react-aria-components";
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
@@ -69,6 +70,7 @@ export function DiagnosticsPage() {
   });
   const failures = useMemo(() => calls.filter(failed).length, [calls]);
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const wanted = params.get("calls") as KindFilter | null;
   const initialKind = wanted && KINDS.includes(wanted) ? wanted : "all";
   useEffect(() => {
@@ -92,6 +94,9 @@ export function DiagnosticsPage() {
           </span>
         </div>
         <div className="header-actions">
+          <Button variant="quiet" icon={ListChecks} onPress={() => navigate("/compatibility")}>
+            Engine Compatibility
+          </Button>
           <Button variant="quiet" icon={FolderOpen} onPress={() => void api.diagnosticsOpenLogs()}>
             Open Log Folder
           </Button>

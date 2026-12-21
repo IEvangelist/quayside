@@ -1,6 +1,6 @@
 import { getTauriVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bug, ChevronRight, Copy, ScrollText, Stethoscope, type LucideIcon } from "lucide-react";
+import { Bug, ChevronRight, Copy, ListChecks, ScrollText, Stethoscope, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button as AriaButton, Link } from "react-aria-components";
@@ -131,6 +131,7 @@ export function AboutPanel() {
           </div>
           <HelpLink icon={Bug} title="Report a bug" body="Opens a GitHub issue with these system details filled in." onPress={reportBug} />
           <HelpLink icon={Stethoscope} title="Diagnostics" body="Health checks, Quayside's call log and a support bundle." onPress={() => navigate("/diagnostics")} />
+          <HelpLink icon={ListChecks} title="Engine compatibility" body="What works on WSL Containers, Docker Engine and Podman, and how it was checked." onPress={() => navigate("/compatibility")} />
         </section>
       </div>
       {updates.history.length > 0 && (

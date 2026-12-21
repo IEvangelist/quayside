@@ -47,6 +47,7 @@ const pages = {
   security: () => import("./pages/Security"),
   resources: () => import("./pages/Resources"),
   diagnostics: () => import("./pages/Diagnostics"),
+  compatibility: () => import("./pages/Compatibility"),
   settings: () => import("./pages/Settings"),
   storage: () => import("./pages/Storage"),
   move: () => import("./pages/Move"),
@@ -77,6 +78,7 @@ const SecurityPage = page(pages.security, (m) => m.SecurityPage);
 const NetworksPage = page(pages.resources, (m) => m.NetworksPage);
 const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
 const DiagnosticsPage = page(pages.diagnostics, (m) => m.DiagnosticsPage);
+const CompatibilityPage = page(pages.compatibility, (m) => m.CompatibilityPage);
 const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
 const StoragePage = page(pages.storage, (m) => m.StoragePage);
 const MovePage = page(pages.move, (m) => m.MovePage);
@@ -404,6 +406,7 @@ function Workspace() {
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/diagnostics" element={<DiagnosticsPage />} />
+              <Route path="/compatibility" element={<CompatibilityPage />} />
               <Route path="*" element={<Navigate to="/containers" replace />} />
             </Routes>
           </Suspense>
