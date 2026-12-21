@@ -126,17 +126,24 @@ impl SyncPlan {
 /// (its children changed) needs nothing of its own.
 pub fn plan(filter: &Filter, target: &str, changes: &BTreeMap<PathBuf, Change>) -> EngineResult<SyncPlan> {
     let mut plan = SyncPlan::default();
+    let canonical_root = std::fs::canonicalize(&filter.root).ok();
+    // Links could point anywhere on this PC, so they're not followed, nor is a path reached through
+    // a linked folder under the root (inotify reports those).
+    let stays_in = |path: &Path| match (&canonical_root, std::fs::canonicalize(path)) {
+        (Some(root), Ok(real)) => relative(root, &real).is_some(),
+        (Some(_), Err(_)) => false,
+        (None, _) => true,
+    };
     for (path, change) in changes {
         let Some(dest) = target_path(&filter.root, target, path) else { continue };
         match std::fs::symlink_metadata(path) {
+            Ok(meta) if !(meta.is_dir() || meta.is_file()) || !stays_in(path) => {}
             Ok(meta) if meta.is_dir() => {
                 if *change == Change::Tree {
                     walk(filter, path, &dest, &mut plan)?;
                 }
             }
-            Ok(meta) if meta.is_file() => add_file(&mut plan, path, dest, meta.len())?,
-            // Links could point anywhere on this PC, so they're not followed.
-            Ok(_) => {}
+            Ok(meta) => add_file(&mut plan, path, dest, meta.len())?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => plan.deletes.push(dest),
             Err(e) => return Err(EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display()))),
         }
@@ -377,6 +384,30 @@ mod tests {
         assert!(seen.contains_key("app/public/new/empty/") || seen.contains_key("app/public/new/empty"));
         assert!(!seen.keys().any(|k| k == "app/public/" || k == "app/public"), "the container's own folders are left alone");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn files_reached_through_a_linked_folder_stay_put() {
+        let base = temp("linked");
+        let (root, outside) = (base.join("root"), base.join("outside"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "s").unwrap();
+        std::fs::write(root.join("mine.txt"), "m").unwrap();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&outside, root.join("link"));
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, root.join("link"));
+        if linked.is_err() {
+            eprintln!("skipped: this account can't make symlinks");
+            let _ = std::fs::remove_dir_all(&base);
+            return;
+        }
+        let filter = Filter { root: root.clone(), ..Default::default() };
+        let changes: BTreeMap<PathBuf, Change> = [(root.join("link").join("secret.txt"), Change::Path), (root.join("mine.txt"), Change::Path)].into();
+        let plan = plan(&filter, "/app", &changes).unwrap();
+        assert_eq!(plan.copies.iter().map(|(_, d)| d.as_str()).collect::<Vec<_>>(), ["/app/mine.txt"]);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

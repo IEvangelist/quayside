@@ -262,8 +262,18 @@ fn tidy(v: &mut Value) {
     }
 }
 
-/// A Secret's values, replaced by how long each is, unless `reveal`.
+/// What `kubectl apply` last applied, kept on the object.
+const LAST_APPLIED: &str = "kubectl.kubernetes.io/last-applied-configuration";
+
+/// A Secret's values, replaced by how long each is, unless `reveal`. `kubectl apply` keeps the
+/// whole Secret, values and all, in an annotation; that goes too.
 fn mask_secret(v: &mut Value) {
+    if let Some(annotations) = v.pointer_mut("/metadata/annotations").and_then(Value::as_object_mut)
+        && let Some(applied) = annotations.get_mut(LAST_APPLIED)
+    {
+        let len = applied.as_str().map_or(0, str::len);
+        *applied = Value::String(format!("<hidden, {len} bytes>"));
+    }
     for key in ["data", "stringData"] {
         if let Some(map) = v.get_mut(key).and_then(Value::as_object_mut) {
             for value in map.values_mut() {
@@ -543,6 +553,14 @@ helmcharts                                     helm.cattle.io/v1                
         assert_eq!(s["data"]["password"], "<hidden, 7 bytes>");
         assert!(s["metadata"].get("managedFields").is_none());
         assert!(check_edit(&to_yaml(&s).unwrap()).is_err());
+
+        let applied = r#"{"apiVersion":"v1","data":{"password":"aHVudGVyMg=="},"kind":"Secret"}"#;
+        let mut s = json!({ "kind": "Secret", "metadata": { "annotations": { (LAST_APPLIED): applied, "team": "shop" } } });
+        mask_secret(&mut s);
+        let shown = to_yaml(&s).unwrap();
+        assert!(!shown.contains("aHVudGVyMg"), "{shown}");
+        assert_eq!(s["metadata"]["annotations"]["team"], "shop");
+        assert!(check_edit(&shown).is_err());
     }
 
     #[test]

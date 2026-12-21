@@ -9,7 +9,10 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -216,11 +219,11 @@ fn in_distro(args: &[&str]) -> Vec<String> {
     all
 }
 
-async fn registered(wsl: &Path) -> bool {
-    match cli::capture(wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await {
-        Ok(out) => docker::parse_wsl_list(&out.stdout).iter().any(|(name, _)| name == DISTRO),
-        Err(_) => false,
-    }
+/// Whether WSL has the distro. An error means WSL couldn't be listed (it can take a while to wake),
+/// which says nothing either way.
+async fn registered(wsl: &Path) -> EngineResult<bool> {
+    let out = cli::capture(wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await?;
+    Ok(docker::parse_wsl_list(&out.stdout).iter().any(|(name, _)| name == DISTRO))
 }
 
 fn port_open(port: u16) -> bool {
@@ -249,7 +252,7 @@ pub async fn status(data_dir: &Path) -> ClusterStatus {
         disk_bytes: s.location.as_deref().and_then(disk_of),
         port: s.port,
         context: CONTEXT,
-        in_kubeconfig: kubeconfig_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| has_context(&t)),
+        in_kubeconfig: kubeconfig_path().and_then(|p| read_kubeconfig(&p).ok()).is_some_and(|t| has_context(&t)),
         add_context: s.add_context,
         start_with_quayside: s.start_with_quayside,
         kubectl,
@@ -258,8 +261,13 @@ pub async fn status(data_dir: &Path) -> ClusterStatus {
         error: None,
     };
     let Some(wsl) = wsl_exe().filter(|_| status.support == Support::Available) else { return status };
-    if !registered(&wsl).await {
-        return status;
+    match registered(&wsl).await {
+        Ok(true) => {}
+        Ok(false) => return status,
+        Err(e) => {
+            status.error = Some(format!("Couldn't list WSL's distros: {e}"));
+            return status;
+        }
     }
     let rt = runtime();
     status.error = rt.error.clone();
@@ -288,12 +296,40 @@ fn free_port() -> u16 {
     std::iter::once(6443).chain(16443..16543).find(|p| std::net::TcpListener::bind(("127.0.0.1", *p)).is_ok()).unwrap_or(16443)
 }
 
+/// Held while a setup runs, so a second can't race it for the distro's name.
+struct InstallGuard;
+
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+impl InstallGuard {
+    fn acquire() -> Option<Self> {
+        INSTALLING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok().then_some(InstallGuard)
+    }
+}
+
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        INSTALLING.store(false, Ordering::Release);
+    }
+}
+
+/// A staging folder no other setup uses, even in this process.
+fn staging_dir() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    std::env::temp_dir().join(format!("quayside-k3s-{}-{nanos:x}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)))
+}
+
 pub async fn install(data_dir: &Path, location: &Path, add_context: bool, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     if let Support::Unsupported { reason } = support() {
         return Err(EngineError::Unsupported(reason));
     }
+    let Some(_guard) = InstallGuard::acquire() else {
+        return Err(EngineError::InvalidInput("Quayside is already setting up the cluster.".into()));
+    };
     let wsl = wsl()?;
-    if registered(&wsl).await {
+    let listed = registered(&wsl).await.map_err(|e| EngineError::Command { message: "Couldn't list WSL's distros, so Quayside didn't set up the cluster. Try again in a moment.".into(), detail: Some(e.to_string()) })?;
+    if listed {
         return Err(EngineError::InvalidInput(format!("WSL already has a distro named {DISTRO}. Remove the cluster first, or start it.")));
     }
     if location.join("ext4.vhdx").exists() {
@@ -304,9 +340,11 @@ pub async fn install(data_dir: &Path, location: &Path, add_context: bool, token:
     };
     let rootfs = fetch(&format!("Alpine Linux {ALPINE_VERSION}"), &rootfs_pin, token, log).await?;
     let binary = fetch(&format!("k3s {K3S_VERSION}"), &k3s_pin, token, log).await?;
-    let staging = std::env::temp_dir().join(format!("quayside-k3s-{}", std::process::id()));
+    let staging = staging_dir();
     std::fs::create_dir_all(&staging)?;
     std::fs::create_dir_all(location)?;
+    // Only a distro this call imported is unregistered when setup fails.
+    let mut imported = false;
     let result = async {
         let (rootfs_file, k3s_file) = (staging.join("rootfs.tar.gz"), staging.join("k3s"));
         std::fs::write(&rootfs_file, &rootfs)?;
@@ -315,6 +353,7 @@ pub async fn install(data_dir: &Path, location: &Path, add_context: bool, token:
         log(format!("Creating the {DISTRO} WSL distro in {}…", location.display()));
         let import = ["--import".to_string(), DISTRO.into(), location.display().to_string(), rootfs_file.display().to_string(), "--version".into(), "2".into()];
         cli::run(&wsl, &import, Duration::from_secs(600)).await?;
+        imported = true;
         let port = free_port();
         let setup = format!(
             "install -m 0755 \"$(wslpath -u \"$0\")\" {K3S} && mkdir -p /etc/rancher/k3s && printf '%s' \"$1\" > /etc/rancher/k3s/config.yaml && printf '[interop]\\nappendWindowsPath = false\\n' > /etc/wsl.conf"
@@ -328,7 +367,9 @@ pub async fn install(data_dir: &Path, location: &Path, add_context: bool, token:
     .await;
     let _ = std::fs::remove_dir_all(&staging);
     if let Err(e) = result {
-        let _ = cli::run(&wsl, &strings(&["--unregister", DISTRO]), ACTION_TIMEOUT).await;
+        if imported {
+            let _ = cli::run(&wsl, &strings(&["--unregister", DISTRO]), ACTION_TIMEOUT).await;
+        }
         return Err(e);
     }
     start(data_dir, token, log).await
@@ -355,11 +396,11 @@ async fn last_lines(wsl: &Path) -> String {
 
 pub async fn start(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let wsl = wsl()?;
-    if !registered(&wsl).await {
+    if !registered(&wsl).await? {
         return Err(EngineError::InvalidInput("Set up Quayside's cluster first.".into()));
     }
     let s = saved(data_dir);
-    {
+    let had_child = {
         let mut rt = runtime();
         if rt.starting {
             return Err(EngineError::InvalidInput("The cluster is already starting.".into()));
@@ -372,7 +413,11 @@ pub async fn start(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> 
         }
         rt.starting = true;
         rt.error = None;
-        rt.child = None;
+        rt.child.take().is_some()
+    };
+    // Dropping the old child only ends wsl.exe; its k3s may still run in the distro.
+    if had_child {
+        let _ = cli::run(&wsl, &strings(&["--terminate", DISTRO]), ACTION_TIMEOUT).await;
     }
     let result = start_k3s(&wsl, &s, token, log).await;
     let result = {
@@ -444,11 +489,14 @@ pub async fn stop() -> EngineResult<()> {
     result
 }
 
-/// Stops the cluster when Quayside quits, if Quayside started it.
+/// Stops the cluster when Quayside quits, if Quayside started it (or is starting it).
 pub fn shut_down() {
-    if runtime().child.take().is_some()
-        && let Some(wsl) = wsl_exe()
-    {
+    let ours = {
+        let mut rt = runtime();
+        let had_child = rt.child.take().is_some();
+        had_child || rt.starting
+    };
+    if ours && let Some(wsl) = wsl_exe() {
         let mut cmd = std::process::Command::new(wsl);
         cmd.args(["--terminate", DISTRO]);
         #[cfg(windows)]
@@ -472,14 +520,14 @@ pub async fn reset(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> 
 pub async fn remove(data_dir: &Path) -> EngineResult<()> {
     let wsl = wsl()?;
     let _ = stop().await;
-    if registered(&wsl).await {
+    if registered(&wsl).await? {
         cli::run(&wsl, &strings(&["--unregister", DISTRO]), ACTION_TIMEOUT).await?;
     }
     if let Some(path) = kubeconfig_path()
-        && let Ok(text) = std::fs::read_to_string(&path)
+        && let Ok(text) = read_kubeconfig(&path)
         && has_context(&text)
     {
-        std::fs::write(&path, without_context(&text)?)?;
+        crate::persist::write_atomic(&write_target(&path), without_context(&text)?.as_bytes())?;
     }
     let s = saved(data_dir);
     if let Some(dir) = &s.location {
@@ -492,13 +540,68 @@ pub async fn remove(data_dir: &Path) -> EngineResult<()> {
 
 // ───────────── kubeconfig ─────────────
 
+/// Every file kubectl merges: those in `KUBECONFIG`, or `~/.kube/config`.
+fn kubeconfig_paths() -> Vec<PathBuf> {
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    let listed: Vec<PathBuf> = std::env::var("KUBECONFIG").map(|v| v.split(separator).filter(|p| !p.trim().is_empty()).map(PathBuf::from).collect()).unwrap_or_default();
+    if !listed.is_empty() {
+        return listed;
+    }
+    dirs_home().map(|h| h.join(".kube").join("config")).into_iter().collect()
+}
+
 /// The file kubectl writes to: the first in `KUBECONFIG`, or `~/.kube/config`.
 pub fn kubeconfig_path() -> Option<PathBuf> {
-    let separator = if cfg!(windows) { ';' } else { ':' };
-    if let Some(first) = std::env::var("KUBECONFIG").ok().and_then(|v| v.split(separator).find(|p| !p.trim().is_empty()).map(PathBuf::from)) {
-        return Some(first);
+    kubeconfig_paths().into_iter().next()
+}
+
+/// A kubeconfig's bytes, or `None` when there's no file yet. Any other error (a lock, no access)
+/// is an error, so Quayside never replaces a file it couldn't read.
+fn read_raw(path: &Path) -> EngineResult<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(EngineError::Io(format!("Couldn't read {}, so Quayside left it alone: {e}", path.display()))),
     }
-    dirs_home().map(|h| h.join(".kube").join("config"))
+}
+
+/// Text from UTF-8 (with or without a BOM) or UTF-16 with a BOM, as PowerShell 5.1's `>` writes.
+fn decode(bytes: &[u8], path: &Path) -> EngineResult<String> {
+    let bad = || EngineError::InvalidInput(format!("{} isn't UTF-8 or UTF-16 text, so Quayside left it alone.", path.display()));
+    let utf16 = |rest: &[u8], le: bool| {
+        if !rest.len().is_multiple_of(2) {
+            return Err(bad());
+        }
+        let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|c| if le { u16::from_le_bytes(*c) } else { u16::from_be_bytes(*c) }).collect();
+        String::from_utf16(&units).map_err(|_| bad())
+    };
+    match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => String::from_utf8(rest.to_vec()).map_err(|_| bad()),
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, true),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, false),
+        _ => String::from_utf8(bytes.to_vec()).map_err(|_| bad()),
+    }
+}
+
+/// A kubeconfig's text: empty when there's no file yet.
+fn read_kubeconfig(path: &Path) -> EngineResult<String> {
+    read_raw(path)?.map_or_else(|| Ok(String::new()), |bytes| decode(&bytes, path))
+}
+
+/// Where writing `path` should go: the file a symlink points to, so the link stays a link.
+fn write_target(path: &Path) -> PathBuf {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path).unwrap_or_else(|_| match std::fs::read_link(path) {
+            Ok(link) => path.parent().map_or(link.clone(), |dir| dir.join(&link)),
+            Err(_) => path.to_path_buf(),
+        }),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// Whether a kubeconfig sets a current context.
+fn sets_current(text: &str) -> bool {
+    parse_yaml(text).ok().is_some_and(|v| v.get("current-context").and_then(Value::as_str).is_some_and(|c| !c.is_empty()))
 }
 
 fn dirs_home() -> Option<PathBuf> {
@@ -527,8 +630,9 @@ fn upsert(config: &mut Value, list: &str, entry: Value) {
 }
 
 /// The kubeconfig with k3s's cluster and user as `quayside`, reached on 127.0.0.1. kubectl's
-/// current context changes only when there isn't one.
-pub fn with_context(existing: &str, k3s_yaml: &str, port: u16) -> EngineResult<String> {
+/// current context changes only when there isn't one, here or (`current_elsewhere`) in another
+/// file `KUBECONFIG` merges.
+pub fn with_context(existing: &str, k3s_yaml: &str, port: u16, current_elsewhere: bool) -> EngineResult<String> {
     let k3s = parse_yaml(k3s_yaml)?;
     let mut cluster = k3s.pointer("/clusters/0/cluster").cloned().ok_or_else(|| EngineError::Io("k3s's kubeconfig has no cluster.".into()))?;
     let user = k3s.pointer("/users/0/user").cloned().ok_or_else(|| EngineError::Io("k3s's kubeconfig has no user.".into()))?;
@@ -540,7 +644,7 @@ pub fn with_context(existing: &str, k3s_yaml: &str, port: u16) -> EngineResult<S
     upsert(&mut config, "clusters", json!({ "name": CONTEXT, "cluster": cluster }));
     upsert(&mut config, "users", json!({ "name": CONTEXT, "user": user }));
     upsert(&mut config, "contexts", json!({ "name": CONTEXT, "context": { "cluster": CONTEXT, "user": CONTEXT } }));
-    if config.get("current-context").and_then(Value::as_str).is_none_or(str::is_empty) {
+    if !current_elsewhere && config.get("current-context").and_then(Value::as_str).is_none_or(str::is_empty) {
         config["current-context"] = json!(CONTEXT);
     }
     oneyaml::to_string(&config).map_err(|e| EngineError::Io(e.to_string()))
@@ -562,18 +666,25 @@ pub fn without_context(existing: &str) -> EngineResult<String> {
 
 async fn add_context(wsl: &Path, port: u16) -> EngineResult<()> {
     let k3s_yaml = run_in(wsl, &["cat", "/etc/rancher/k3s/k3s.yaml"], QUERY_TIMEOUT).await?;
-    let path = kubeconfig_path().ok_or_else(|| EngineError::Io("Couldn't find your home folder.".into()))?;
-    let existing = std::fs::read_to_string(&path).unwrap_or_default();
-    let next = with_context(&existing, &k3s_yaml, port)?;
-    if let Some(dir) = path.parent() {
+    let paths = kubeconfig_paths();
+    let path = paths.first().cloned().ok_or_else(|| EngineError::Io("Couldn't find your home folder.".into()))?;
+    let raw = read_raw(&path)?;
+    let existing = raw.as_deref().map_or_else(|| Ok(String::new()), |bytes| decode(bytes, &path))?;
+    // A file Quayside can't read might set it, so only a readable one without it counts.
+    let current_elsewhere = paths[1..].iter().any(|p| read_kubeconfig(p).map_or(true, |t| sets_current(&t)));
+    let next = with_context(&existing, &k3s_yaml, port, current_elsewhere)?;
+    let target = write_target(&path);
+    if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    // One backup, from before Quayside first changed it.
-    let backup = path.with_extension("quayside-backup");
-    if !existing.is_empty() && !backup.exists() {
-        std::fs::write(&backup, &existing)?;
+    // One backup, from before Quayside first changed it, byte for byte.
+    let backup = target.with_extension("quayside-backup");
+    if let Some(raw) = raw.filter(|r| !r.is_empty())
+        && !backup.exists()
+    {
+        std::fs::write(&backup, raw)?;
     }
-    crate::persist::write_atomic(&path, next.as_bytes())?;
+    crate::persist::write_atomic(&target, next.as_bytes())?;
     Ok(())
 }
 
@@ -712,7 +823,7 @@ mod tests {
     #[test]
     fn the_context_joins_a_kubeconfig_and_leaves_it_again() {
         let theirs = "apiVersion: v1\nkind: Config\ncurrent-context: kind-dev\nclusters:\n- name: kind-dev\n  cluster:\n    server: https://127.0.0.1:40000\ncontexts:\n- name: kind-dev\n  context:\n    cluster: kind-dev\n    user: kind-dev\nusers:\n- name: kind-dev\n  user:\n    token: abc\n";
-        let merged = with_context(theirs, K3S_YAML, 16443).unwrap();
+        let merged = with_context(theirs, K3S_YAML, 16443, false).unwrap();
         let v = parse_yaml(&merged).unwrap();
         assert_eq!(v["current-context"], "kind-dev", "kubectl's current context stays");
         assert_eq!(v["contexts"].as_array().unwrap().len(), 2);
@@ -721,16 +832,52 @@ mod tests {
         assert_eq!(ours["cluster"]["certificate-authority-data"], "Q0E=");
         assert!(has_context(&merged));
         // Again replaces rather than adding a second.
-        let twice = with_context(&merged, K3S_YAML, 6443).unwrap();
+        let twice = with_context(&merged, K3S_YAML, 6443, false).unwrap();
         assert_eq!(parse_yaml(&twice).unwrap()["clusters"].as_array().unwrap().len(), 2);
 
         let removed = without_context(&twice).unwrap();
         assert!(!has_context(&removed));
         assert_eq!(parse_yaml(&removed).unwrap()["users"][0]["user"]["token"], "abc", "their entries stay");
 
-        let fresh = with_context("", K3S_YAML, 6443).unwrap();
+        let fresh = with_context("", K3S_YAML, 6443, false).unwrap();
         assert_eq!(parse_yaml(&fresh).unwrap()["current-context"], CONTEXT, "with no current context, it's the one");
         assert_eq!(parse_yaml(&without_context(&fresh).unwrap()).unwrap()["current-context"], "");
+
+        // Another file KUBECONFIG merges sets it, so this one doesn't.
+        let elsewhere = with_context("", K3S_YAML, 6443, true).unwrap();
+        assert!(parse_yaml(&elsewhere).unwrap().get("current-context").is_none());
+        assert!(sets_current(theirs) && !sets_current(&elsewhere));
+    }
+
+    #[test]
+    fn kubeconfigs_quayside_cant_read_are_left_alone() {
+        let dir = std::env::temp_dir().join(format!("quayside-kubeconfig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(read_kubeconfig(&dir.join("missing")).unwrap(), "", "no file yet reads as empty");
+        assert!(read_kubeconfig(&dir).is_err(), "a read that fails isn't taken as empty");
+
+        let text = "current-context: kind-dev\n";
+        let utf16 = |le: bool| -> Vec<u8> {
+            let bom: [u8; 2] = if le { [0xFF, 0xFE] } else { [0xFE, 0xFF] };
+            bom.into_iter().chain(text.encode_utf16().flat_map(|u| if le { u.to_le_bytes() } else { u.to_be_bytes() })).collect()
+        };
+        let p = Path::new("config");
+        assert_eq!(decode(&utf16(true), p).unwrap(), text, "PowerShell 5.1's > writes UTF-16 LE");
+        assert_eq!(decode(&utf16(false), p).unwrap(), text);
+        assert_eq!(decode(&[b"\xEF\xBB\xBF".as_slice(), text.as_bytes()].concat(), p).unwrap(), text);
+        assert!(decode(&[0xFF, 0xFE, 0x41], p).is_err());
+        assert!(decode(&[0xC3, 0x28], p).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_setup_at_a_time_each_with_its_own_staging() {
+        let first = InstallGuard::acquire().expect("nothing else is setting up");
+        assert!(InstallGuard::acquire().is_none(), "a second setup is refused");
+        drop(first);
+        assert!(InstallGuard::acquire().is_some(), "and allowed once the first ends");
+        assert_ne!(staging_dir(), staging_dir());
     }
 
     #[test]
@@ -766,7 +913,7 @@ mod tests {
             install_kubectl(&data, &token, &mut log).await.unwrap();
         }
         let wsl = wsl().unwrap();
-        if registered(&wsl).await {
+        if registered(&wsl).await.unwrap() {
             start(&data, &token, &mut log).await.unwrap();
         } else {
             install(&data, &location, true, &token, &mut log).await.unwrap();
@@ -812,7 +959,7 @@ mod tests {
         assert_eq!(status(&data).await.state, ClusterState::Stopped);
         if std::env::var_os("QUAYSIDE_LIVE_KEEP_CLUSTER").is_none() {
             remove(&data).await.unwrap();
-            assert!(!registered(&wsl).await);
+            assert!(!registered(&wsl).await.unwrap());
             assert!(!status(&data).await.in_kubeconfig);
         }
     }
