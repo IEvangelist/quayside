@@ -68,6 +68,7 @@ A failed call in Diagnostics shows its exit code and everything it printed: a co
 - Folders inside Docker Engine's own WSL distro (`\\wsl.localhost\Ubuntu\...`) work for bind mounts, copies and builds. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
 - Docker Engine in WSL is found on Windows in languages other than English, and checking engine versions no longer starts a stopped distro. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
 - Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals. ([329df27](https://github.com/IEvangelist/quayside/commit/329df27))
+- About links to Quayside's privacy statement, terms of use and MIT license. ([c0d23ef](https://github.com/IEvangelist/quayside/commit/c0d23ef))
 ## [0.5.0] - 2026-12-21
 
 Quayside 0.5.0 runs containers with Apple's `container` on Macs with Apple silicon, so the docker CLI, Compose and Testcontainers work there too. Testcontainers now works on WSL Containers, and the Kubernetes page sets up kubectl and a cluster for you. It also fixes bugs found in a review of the whole app, including piped input through the Docker API.
