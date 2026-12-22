@@ -1430,4 +1430,6 @@ pub fn ai_fix_apply(file: String, hash: String, patched: String) -> EngineResult
 }
 
 #[cfg(test)]
+mod evals;
+#[cfg(test)]
 mod tests;

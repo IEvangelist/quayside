@@ -61,6 +61,12 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it. A registry other than Docker Hub, `mcr.microsoft.com`, `ghcr.io`, `quay.io` or one your images already come from asks you first, since the agent would contact it |
 | `get_image_packages` | What's installed in an image: its OS release and every OS and language package with its version, licenses and the layer it's in, once you've listed them on the image's Packages tab |
 | `compare_images` | What differs between two images on your engine, such as two builds: base OS, size, command, user, the names of environment variables, labels, ports and volumes; packages added, removed or at another version when both images' packages were listed on their Packages tab; shared, changed, added and removed layers with their steps; and the files added, removed and changed, largest first and by folder. Environment values, build argument values and secret-looking label values stay hidden. Reads the images' layers the first time |
+| `get_events` | What happened on the engine in the last hour: containers that started, died, were killed for memory or changed health, and images, volumes and networks that came or went |
+| `show_in_quayside` | Opens a page in Quayside's window, such as one container or the Storage page, so you can see what the agent is talking about. It never takes focus from the window you're in |
+
+## Following changes
+
+Agents that support resource subscriptions can follow a resource, such as `quayside://containers`, `quayside://insights` or one container's logs, and Quayside tells them when an engine event changes it. `quayside://events` reads the same list as `get_events`.
 
 ## Prompts
 
@@ -89,15 +95,33 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 |---|---|
 | `start_container`, `stop_container`, `restart_container` | `remove_container` |
 | `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
-| `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`) |
+| `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
+| `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container |
+| `open_app`, which lists a compose file on the Apps page without starting it | |
 
-**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file or scaling a workload never offers it.
+**Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
+
+## Policies
+
+**What Agents Can Do** in the Agents section sets a policy for each engine and for the Kubernetes context the Apps page shows:
+
+| Policy | What happens |
+|---|---|
+| **Ask First** (the default) | Every change asks, as above |
+| **Allow Changes** | Changes in the first column run without a dialog, and Recent activity shows "Allowed by your policy". Everything in the second column still asks |
+| **Read Only** | Changes and deletions are refused at once; the agent is told nothing happened and not to try again. This also overrides anything you allowed for the session |
+
+Reading a manifest from a registry none of your images come from asks under every policy, and so does pulling from one, whether `pull_image` or `run_container` pulls. Policies apply to agents only; Quayside's own assistant always asks.
+
+## Undoing file changes
+
+Before an agent changes or creates an app's compose file, Dockerfile or `.dockerignore`, Quayside keeps a copy of what was there. **Recent file changes** in the Agents section lists the last 50 with the file, the app or build, the agent and when. **Undo Change** puts the old text back, or deletes a `.dockerignore` the agent created, as long as the file still holds exactly what Quayside wrote; if anything changed it since, the button is off and the file stays as it is. Agents can ask for the same with `undo_app_file_edit`, which asks you first.
 
 > [!TIP]
 > Try asking your agent "Why can't the api in my shop app reach the database?" It can read the app, its logs and the network findings, and it asks you before running a trace.
 
 ## Seeing what agents did
 
-**Recent activity** in the Agents section lists each call with the agent, the tool and how it ended: Answered, Allowed by you or Denied by you. **Open Call Log** shows every call in Diagnostics under Agents, with secrets masked. While the server is on, a small sparkle in the status bar shows where it stands and opens the AI page.
+**Recent activity** in the Agents section lists each call with the agent, the tool and how it ended: Answered, Allowed by you, Allowed by your policy, Refused by your policy or Denied by you. **Open Call Log** shows every call in Diagnostics under Agents, with secrets masked. While the server is on, a small sparkle in the status bar shows where it stands and opens the AI page.

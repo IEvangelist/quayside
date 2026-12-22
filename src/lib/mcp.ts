@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { api, type McpPrompt, type McpStatus } from "./api";
+import { api, engineNames, type EngineInfo, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpPrompt, type McpStatus } from "./api";
 import { pluralize } from "./format";
 import { bindListener } from "./listen";
 
@@ -62,4 +62,43 @@ export function mcpPromptNotice(prompt: Pick<McpPrompt, "client" | "title">): { 
   const action = prompt.title.replace(/\?\s*$/, "").trim();
   const what = action.length > 80 ? `${action.slice(0, 79).trimEnd()}…` : action;
   return { title: `${prompt.client} wants to ${what.charAt(0).toLowerCase()}${what.slice(1)}`, body: "Open Quayside to allow or deny it." };
+}
+
+export const MCP_POLICIES_KEY = ["mcp-policies"];
+
+export function useMcpPolicies() {
+  return useQuery({ queryKey: MCP_POLICIES_KEY, queryFn: api.mcpPolicies });
+}
+
+export const MCP_POLICY_LEVELS: { id: McpPolicyLevel; label: string }[] = [
+  { id: "ask", label: "Ask First" },
+  { id: "allowChanges", label: "Allow Changes" },
+  { id: "readOnly", label: "Read Only" },
+];
+
+const sameTarget = (a: McpPolicyTarget, b: McpPolicyTarget) =>
+  a.kind === "engine" ? b.kind === "engine" && a.engine === b.engine : b.kind === "kube" && a.context === b.context;
+
+export function mcpPolicyLevel(policies: McpPolicy[], target: McpPolicyTarget): McpPolicyLevel {
+  return policies.find((p) => sameTarget(p.target, target))?.level ?? "ask";
+}
+
+/** The saved policies after setting one; Ask First isn't stored. */
+export function withMcpPolicy(policies: McpPolicy[], target: McpPolicyTarget, level: McpPolicyLevel): McpPolicy[] {
+  const rest = policies.filter((p) => !sameTarget(p.target, target));
+  return level === "ask" ? rest : [...rest, { target, level }];
+}
+
+/** What the AI page offers a policy for: the engines found here, the Kubernetes context the Apps page
+ * shows, and anything that already has a policy, so a saved one can always be set back. */
+export function mcpPolicyTargets(engines: Pick<EngineInfo, "kind" | "state">[], kubeContext: string | null, policies: McpPolicy[]): { target: McpPolicyTarget; label: string }[] {
+  const found = new Set(engines.filter((e) => e.state.kind !== "missing").map((e) => e.kind));
+  for (const p of policies) if (p.target.kind === "engine") found.add(p.target.engine);
+  const rows: { target: McpPolicyTarget; label: string }[] = (Object.keys(engineNames) as (keyof typeof engineNames)[])
+    .filter((kind) => found.has(kind))
+    .map((engine) => ({ target: { kind: "engine", engine }, label: engineNames[engine] }));
+  const contexts = new Set(kubeContext ? [kubeContext] : []);
+  for (const p of policies) if (p.target.kind === "kube") contexts.add(p.target.context);
+  for (const context of [...contexts].sort()) rows.push({ target: { kind: "kube", context }, label: `Kubernetes: ${context}` });
+  return rows;
 }

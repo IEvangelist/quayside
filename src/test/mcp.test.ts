@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { outcomeLabel } from "../components/calls";
 import type { Call } from "../lib/diagnostics";
-import { mcpPromptNotice, mcpSnippet, vscodeInstallLink } from "../lib/mcp";
+import type { EngineInfo, McpPolicy } from "../lib/api";
+import { mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
 
 describe("MCP server setup", () => {
   const exe = String.raw`C:\Users\Ana\AppData\Local\Quayside\quayside.exe`;
@@ -37,5 +38,26 @@ describe("MCP server setup", () => {
     expect(outcomeLabel(call("ok", "Allowed for this session")).text).toBe("Allowed for this session");
     expect(outcomeLabel(call("ok", null)).text).toBe("OK");
     expect(outcomeLabel(call("rejected", "Denied by you")).text).toBe("Denied by you");
+  });
+
+  it("offers a policy for each engine found, the Apps page's cluster, and anything already saved", () => {
+    const engines = [
+      { kind: "wslc", state: { kind: "ready", version: "2" } },
+      { kind: "docker", state: { kind: "missing", installUrl: "" } },
+      { kind: "podman", state: { kind: "stopped", version: "5", machine: "m" } },
+    ] as Pick<EngineInfo, "kind" | "state">[];
+    const saved: McpPolicy[] = [
+      { target: { kind: "engine", engine: "docker" }, level: "readOnly" },
+      { target: { kind: "kube", context: "prod" }, level: "readOnly" },
+    ];
+    expect(mcpPolicyTargets(engines, "kind-dev", saved).map((r) => r.label)).toEqual(["WSL Containers", "Docker Engine", "Podman", "Kubernetes: kind-dev", "Kubernetes: prod"]);
+    expect(mcpPolicyTargets(engines, null, []).map((r) => r.label)).toEqual(["WSL Containers", "Podman"]);
+
+    const wslc = { kind: "engine", engine: "wslc" } as const;
+    expect(mcpPolicyLevel(saved, wslc)).toBe("ask");
+    const allowed = withMcpPolicy(saved, wslc, "allowChanges");
+    expect(mcpPolicyLevel(allowed, wslc)).toBe("allowChanges");
+    expect(mcpPolicyLevel(allowed, { kind: "kube", context: "wslc" })).toBe("ask");
+    expect(withMcpPolicy(allowed, wslc, "ask")).toEqual(saved);
   });
 });

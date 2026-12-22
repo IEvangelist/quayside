@@ -13,6 +13,7 @@ import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
+import { FILE_EDITS_KEY } from "./FileChanges";
 
 const MarkdownView = lazy(() => import("../FilePreview").then((m) => ({ default: m.MarkdownView })));
 
@@ -104,7 +105,7 @@ function ApprovalCard({ approval, onDecide }: { approval: Approval; onDecide: (a
       <p className="assist-approval-detail" id={`${titleId}-detail`}>
         {prompt.detail}
       </p>
-      {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create) (.*)\?$/, "$1")} diff={prompt.diff} />}
+      {prompt.diff && prompt.diff.length > 0 && <DiffView file={prompt.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={prompt.diff} />}
       <p className="assist-disclaimer">Nothing changes unless you approve. Left unanswered for 2 minutes, it counts as no.</p>
       <div className="assist-actions">
         <Button size="sm" isDisabled={approval.deciding} onPress={() => onDecide(approval, false)}>
@@ -283,6 +284,7 @@ export function AssistPanel({
     void queryClient.invalidateQueries({ queryKey: [input.engine] });
     void queryClient.invalidateQueries({ queryKey: ["compose"] });
     void queryClient.invalidateQueries({ queryKey: ["builds", input.engine] });
+    void queryClient.invalidateQueries({ queryKey: FILE_EDITS_KEY });
   }, [queryClient, input.engine]);
 
   const onEvent = useCallback(

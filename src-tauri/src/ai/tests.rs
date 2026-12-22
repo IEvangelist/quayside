@@ -103,7 +103,7 @@ async fn mock_replies(replies: Vec<Reply>) -> (String, Arc<StdMutex<Seen>>) {
     (base, seen)
 }
 
-fn temp(name: &str) -> PathBuf {
+pub(super) fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("quayside-ai-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -123,7 +123,7 @@ fn local_ai(dir: &Path, base: &str) -> Ai {
     ai
 }
 
-fn no_runtime(dir: &Path) -> bool {
+pub(super) fn no_runtime(dir: &Path) -> bool {
     if runtime::locate(dir).is_none() {
         eprintln!("skipped: the Copilot runtime {} isn't on this machine (a build with the SDK puts it in its cache)", runtime::RUNTIME_VERSION);
         return true;
@@ -136,7 +136,7 @@ async fn prepare(ai: &Ai, built: Built, fix: Option<FixSource>) -> Prepared {
 }
 
 /// The app for these tests: no engine at all, so tools that need one say so.
-struct NoEngine;
+pub(super) struct NoEngine;
 
 impl crate::mcp::tools::Host for NoEngine {
     fn active(&self) -> Option<EngineKind> {

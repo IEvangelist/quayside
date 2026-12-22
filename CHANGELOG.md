@@ -8,6 +8,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Explore's tab bar shows the selected registry's account as an avatar (your GitHub picture for GitHub) that opens how you signed in, which engine keeps the token, and **Sign In Again**, **Registry Settings** and **Sign Out**. The tabs no longer show a scrollbar.
 - The Images page's empty state uses the same container drawing as every other page.
 - Quayside opens where you left it, at the same size and position, maximized or full screen if it was, including after an update. If that screen is gone, it opens on one that's there.
+- Agents can run a command in a container, run a container from an image, open a compose file as an app, and show you a page in Quayside. Running a command always asks and shows the exact command; new containers publish ports on this PC only.
+- Set what agents may do for each engine and Kubernetes context: **Ask First**, **Allow Changes** (deletions still ask) or **Read Only**.
+- **Recent file changes** on the AI page lists what agents changed in compose files, Dockerfiles and `.dockerignore`, with **Undo Change**.
+- Agents can read what happened on the engine lately with `get_events`, and follow containers, apps, insights or logs to hear when they change.
 
 ## [0.6.1] - 2026-12-22
 

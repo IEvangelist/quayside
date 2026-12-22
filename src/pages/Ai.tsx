@@ -5,9 +5,10 @@ import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { Input, Link, TextField } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { AssistPlaces, useAiSection, type AiReadiness, type AiRow } from "../components/ai/AiSettings";
+import { FileChanges } from "../components/ai/FileChanges";
 import { callTime } from "../components/calls";
 import { Insights } from "../components/Insights";
-import { McpSetup, McpStatusLine, McpSwitch, McpTools } from "../components/McpSettings";
+import { McpPolicies, McpSetup, McpStatusLine, McpSwitch, McpTools } from "../components/McpSettings";
 import { PageHeading } from "../components/PageHeading";
 import { Section } from "../components/Section";
 import { Lamp, type LampSpec } from "../components/status";
@@ -351,6 +352,7 @@ function Agents({ focus }: { focus: boolean }) {
             </ul>
           )}
         </section>
+        <FileChanges refreshKey={calls.at(-1)?.id} />
         <div className="ai-agents-grid">
           <section className="ai-pane" aria-labelledby="ai-agent-connect">
             <h3 className="ai-pane-title" id="ai-agent-connect">
@@ -364,6 +366,7 @@ function Agents({ focus }: { focus: boolean }) {
               What agents can do
             </h3>
             <McpTools />
+            <McpPolicies />
           </section>
         </div>
       </div>

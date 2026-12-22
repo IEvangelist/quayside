@@ -276,7 +276,7 @@ Everything lives in `src-tauri/src/mcp/tools.rs`:
 5. Give it step wording in `ai/agent.rs` (`describe`) for the assistant's timeline.
 6. Add a row to the tool tables in `website/content/docs/mcp-server.md`.
 
-`the_catalog_stays_within_its_budget` (`mcp/tests.rs`) fails when `tools/list` and `prompts/list` together pass 32,000 bytes (about 7,600 tokens in December 2026), since every agent and Quayside's own assistant pay for them on each turn. Trim descriptions before raising it.
+`the_catalog_stays_within_its_budget` (`mcp/tests.rs`) fails when `tools/list` and `prompts/list` together pass 37,000 bytes (about 8,900 tokens; 35.7 KB in December 2026, raised from 32,000 when seven tools arrived together), since every agent and Quayside's own assistant pay for them on each turn. Trim descriptions before raising it.
 
 ### Prompts, insights and completions
 
@@ -284,6 +284,18 @@ Everything lives in `src-tauri/src/mcp/tools.rs`:
 - **`get_insights`** runs the detectors in the backend (`insights::current`): containers, images and disk use are read from the engine at the call, and stats, CPUs and apps with their cached checks come from the UI's last `insights_detect`, so it answers with the window closed. Dismissals live in the window's local storage, so agents see dismissed insights too. `quayside://insights` reads it as a resource.
 - **Completions** answer `completion/complete` for the prompts' arguments and the resource templates' placeholders (`container`, `app`, `image`, `build`, `insight`) from the engine, prefix matches first, at most 100.
 - **Adding to an agent** (`mcp/agents.rs`): VS Code through its `vscode:mcp/install` link; the Copilot CLI's `mcp-config.json` and Claude Desktop's `claude_desktop_config.json` by changing only the `quayside` entry, atomically, with a one-time `.quayside.bak`, and never a file that isn't valid JSON.
+
+### Events, running things, policies and undo
+
+- **Events** (`mcp/events.rs`): `streams::watch_events` hands every engine event to `events::publish`, which keeps the last hour (at most 500, the action without what follows a colon, since `exec_start: <command>` can hold secrets) and broadcasts it. `get_events` and `quayside://events` read the history. `resources/subscribe` (the legacy method current clients use; the 2026-07-28 `subscriptions/listen` isn't implemented) starts one task per agent that gathers the active engine's events for 500 ms and sends `notifications/resources/updated` for each subscribed URI `events::affects` says the batch touched, everything when it lagged. At most 100 URIs per agent.
+- **`exec_in_container`** is `Effect::Destroy`, so it always asks and never offers the session. The command is an argument list (no shell on this PC), its first argument can't start with `-`, and hidden or control characters other than newline and tab are refused. The prompt shows it shell-quoted (`shell_word`). It runs `exec [-w] [-u] <id> ...` through `cli::capture_with_code` within its time limit, and returns the exit code and the last 32 KB of each stream with every line masked. A time limit only stops the local CLI; the engines don't end the process inside the container, so the prompt and the timeout result say it may still be running.
+- **`run_container`** builds a `RunSpec` from a narrow schema: ports publish on 127.0.0.1, the network can't be `host` or another namespace (anything with a colon), volumes must be names (letters, digits, `_`, `.` and `-`, starting with a letter or digit, so never a path), environment names are checked and the prompt lists them without values. **`open_app`** loads the compose file the way Open does and remembers it after asking. **`show_in_quayside`** emits `mcp://show` with a route `tools::route` built from a fixed page list and percent-encoded ids; `lib/tray.ts` navigates only when `isShowRoute` matches. The window is shown if hidden, never focused.
+- **Policies** (`mcp/policy.rs`, `mcp-policies.json` in the config folder): per engine and Kubernetes context, Ask First, Allow Changes or Read Only. `ask_with` consults them for MCP sessions only; `Effect::Destroy` always asks, Read Only refuses before any grant is read, and an unknown registry asks regardless: `get_registry_manifest`, and `pull_image` or `run_container` when it would pull (`pull_scope` asks under the registry's scope, which no policy maps to, after checking the engine isn't Read Only).
+- **Undo** (`mcp/undo.rs`, `<data>/mcp/undo/`): `edit_app_file` keeps the previous text (or that there was none) with the sha256 of what it wrote, refusing the edit if the copy can't be saved; the newest 50 are kept. Undo writes back atomically, or deletes a created `.dockerignore`, only while the file's hash still matches.
+
+### Evals
+
+`ai/evals.rs` runs a real model through scripted scenarios (an out-of-memory restart loop, a health check whose tool isn't in the image, a taken port, a name that doesn't resolve, an image for another architecture). `Runner::scripted` answers tool calls from the scenario instead of an engine and declines every change, so nothing runs. Each answer must name the cause (any word from each of the scenario's groups), stay within its call budget, never try a deletion and never retry a declined change. Run `cargo test --lib evals -- --ignored --nocapture --test-threads=1` (Copilot; `QUAYSIDE_EVAL_PROVIDER=local` with `QUAYSIDE_LOCAL_MODEL` for Ollama; `QUAYSIDE_EVAL=<name>` for one). In December 2026 all five passed on Copilot's Auto model in 23 seconds.
 
 ## Order of work
 

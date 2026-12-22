@@ -102,7 +102,7 @@ export function McpConfirm() {
                 <p id={`mcp-confirm-detail-${current.id}`}>{current.detail}</p>
                 {current.diff && current.diff.length > 0 && (
                   <Suspense fallback={null}>
-                    <DiffView file={current.title.replace(/^(?:Change|Create) (.*)\?$/, "$1")} diff={current.diff} />
+                    <DiffView file={current.title.replace(/^(?:Change|Create|Delete|Undo the change to) (.*)\?$/, "$1")} diff={current.diff} />
                   </Suspense>
                 )}
                 <p className="mcp-confirm-note">

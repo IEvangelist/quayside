@@ -20,7 +20,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     confirm::{self, CONFIRM_TIMEOUT, Decision, Grants, Prompt},
-    files, redact,
+    files,
+    policy::{self, Verdict},
+    redact,
 };
 use crate::{
     appmodel::AppModel,
@@ -91,7 +93,13 @@ pub trait Host: Send + Sync + 'static {
     fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>);
     /// Closes a confirmation nobody will answer.
     fn withdraw(&self, id: u64);
+    /// The user's saved policy for agents on a grant scope. Quayside's own assistant keeps asking.
+    fn policy(&self, _scope: &str) -> policy::Level {
+        policy::Level::Ask
+    }
     fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage);
+    /// Opens a page in Quayside's window (a route like `/containers/web`) without taking focus.
+    fn show(&self, _route: &str) {}
 }
 
 // ───────────── The catalog ─────────────
@@ -279,6 +287,13 @@ pub const SPECS: &[Spec] = &[
         open_world: false,
     },
     Spec {
+        name: "undo_app_file_edit",
+        title: "Undo File Edit",
+        description: "Undoes the newest edit_app_file change to a file, if nothing changed it since: puts back the old text, or deletes a .dockerignore it created. Quayside shows the diff and always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
+    Spec {
         name: "remove_app",
         title: "Remove App",
         description: "Removes an app's containers and networks (like compose down); for a Kubernetes app, deletes its workloads and Services. Set remove_volumes to delete its volumes (for Kubernetes, its PersistentVolumeClaims) and their data too. Quayside always asks the user to allow this first.",
@@ -324,6 +339,31 @@ pub const SPECS: &[Spec] = &[
         "Scans an image for known vulnerabilities with Trivy or Grype (installed in Quayside's Security page) and saves the report. Quayside asks the user to allow this first.",
         true,
     ),
+    reader("get_events", "Get Recent Events", "What happened on the active engine lately, oldest first: containers that started, died, were killed for memory or changed health, and images, volumes and networks that were added or removed."),
+    reader(
+        "show_in_quayside",
+        "Show in Quayside",
+        "Opens a page in Quayside's window so the user can see what you're talking about: a list (containers, apps, images, builds, volumes, networks, storage, security, ai, diagnostics) or one item on it.",
+    ),
+    Spec {
+        name: "exec_in_container",
+        title: "Run Command in Container",
+        description: "Runs one command in a running container and returns its exit code and output (secrets masked). Give the command as separate arguments; for a pipeline, use [\"sh\", \"-c\", \"...\"]. Quayside shows the exact command and always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
+    changer(
+        "run_container",
+        "Run Container",
+        "Creates and starts a container from an image, pulling it first when the engine doesn't have it. Ports publish on 127.0.0.1 only, and volumes are named volumes, never folders on this PC. Quayside asks the user to allow this first.",
+        true,
+    ),
+    changer(
+        "open_app",
+        "Open App",
+        "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Quayside asks the user to allow this first.",
+        false,
+    ),
 ];
 
 pub fn spec(name: &str) -> Option<&'static Spec> {
@@ -345,6 +385,64 @@ fn schema(name: &str) -> Value {
     let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     match name {
+        "get_events" => object(
+            json!({
+                "since_minutes": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How far back. Default 10." },
+                "limit": { "type": "integer", "minimum": 1, "maximum": 500, "description": "Default 100." }
+            }),
+            &[],
+        ),
+        "show_in_quayside" => object(
+            json!({
+                "page": { "type": "string", "enum": SHOW_PAGES },
+                "id": { "type": "string", "description": "One item on that page, as the list tools name it." }
+            }),
+            &["page"],
+        ),
+        "exec_in_container" => object(
+            json!({
+                "container": container(),
+                "command": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string" }, "description": "Like [\"cat\", \"/etc/hosts\"]." },
+                "workdir": { "type": "string", "description": "Default: the container's." },
+                "user": { "type": "string", "description": "Default: the container's." },
+                "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Default 30." }
+            }),
+            &["container", "command"],
+        ),
+        "run_container" => object(
+            json!({
+                "image": image(),
+                "name": { "type": "string" },
+                "command": { "type": "array", "maxItems": 64, "items": { "type": "string" }, "description": "Separate arguments." },
+                "ports": { "type": "array", "maxItems": 20, "items": {
+                    "type": "object",
+                    "properties": {
+                        "container_port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+                        "host_port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Default: container_port." },
+                        "protocol": { "type": "string", "enum": ["tcp", "udp"] }
+                    },
+                    "required": ["container_port"],
+                    "additionalProperties": false
+                } },
+                "env": { "type": "object", "maxProperties": 50, "additionalProperties": { "type": "string" }, "description": "By name." },
+                "volumes": { "type": "array", "maxItems": 20, "items": {
+                    "type": "object",
+                    "properties": {
+                        "volume": { "type": "string", "description": "A volume name." },
+                        "target": { "type": "string", "description": "A path in the container." },
+                        "read_only": { "type": "boolean" }
+                    },
+                    "required": ["volume", "target"],
+                    "additionalProperties": false
+                } },
+                "network": { "type": "string" },
+                "restart": { "type": "string", "enum": ["no", "on-failure", "unless-stopped", "always"] },
+                "memory_mb": { "type": "integer", "minimum": 6, "maximum": 1048576 },
+                "cpus": { "type": "number", "exclusiveMinimum": 0, "maximum": 1024 }
+            }),
+            &["image"],
+        ),
+        "open_app" => object(json!({ "path": { "type": "string", "description": "The compose file's full path, or its folder's." } }), &["path"]),
         "get_insights" => object(
             json!({ "severity": { "type": "string", "enum": ["problem", "warning", "info"], "description": "Only insights this serious or more. Default info (all)." } }),
             &[],
@@ -379,7 +477,7 @@ fn schema(name: &str) -> Value {
         ),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
-        "read_app_file" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
+        "read_app_file" | "undo_app_file_edit" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
         "edit_app_file" => object(
             json!({
                 "app": app(),
@@ -483,6 +581,7 @@ pub fn catalog() -> Vec<Tool> {
 const RESOURCES: &[(&str, &str, &str, &str)] = &[
     ("quayside://engines", "engines", "Engines", "get_engines"),
     ("quayside://insights", "insights", "Insights", "get_insights"),
+    ("quayside://events", "events", "Recent Events", "get_events"),
     ("quayside://containers", "containers", "Containers", "list_containers"),
     ("quayside://images", "images", "Images", "list_images"),
     ("quayside://volumes", "volumes", "Volumes", "list_volumes"),
@@ -576,6 +675,10 @@ pub enum Consent {
     Remembered,
     Denied,
     TimedOut,
+    /// Allowed without asking: the user set the engine or cluster to allow changes.
+    Policy,
+    /// Refused without asking: the user set the engine or cluster to read only.
+    ReadOnly,
 }
 
 impl Consent {
@@ -586,6 +689,8 @@ impl Consent {
             Consent::Remembered => "Allowed earlier this session",
             Consent::Denied => "Denied by you",
             Consent::TimedOut => "Not answered in 2 minutes",
+            Consent::Policy => "Allowed by your policy",
+            Consent::ReadOnly => "Refused by your policy",
         }
     }
 }
@@ -1002,15 +1107,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             let registry = crate::layers::remote::parse_reference(&reference)?.registry;
             if !PUBLIC_REGISTRIES.contains(&registry.as_str()) {
                 let backend = ctx.host.backend()?;
-                let local: Vec<String> = backend
-                    .images()
-                    .await?
-                    .iter()
-                    .filter_map(|i| i.repository.as_deref())
-                    .filter_map(|r| crate::layers::remote::parse_reference(r).ok())
-                    .map(|r| r.registry)
-                    .collect();
-                if registry_needs_approval(&registry, &local) {
+                if registry_needs_approval(&registry, &local_registries(&backend).await?) {
                     let title = format!("Read {reference} from {registry}?");
                     let detail = format!("{registry} isn't a registry any image on {} comes from. The agent will contact it to read {reference}'s manifest.", backend.kind.display_name());
                     ask_with(ctx, spec, backend.kind, &confirm::registry_scope(&registry), title, detail, None, consent).await?;
@@ -1027,6 +1124,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         // Boxed: a build's future is large, and tool calls run on runtime threads with ordinary stacks.
         "rebuild_image" => Box::pin(rebuild_image(ctx, spec, parse(args)?, consent)).await,
         "edit_app_file" => Box::pin(edit_app_file(ctx, spec, parse(args)?, consent)).await,
+        "undo_app_file_edit" => Box::pin(undo_app_file_edit(ctx, spec, parse(args)?, consent)).await,
         "restart_service" => {
             let a: ServiceArgs = parse(args)?;
             if is_kube(&a.app) {
@@ -1066,6 +1164,11 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         }
         "run_network_trace" => network_trace(ctx, spec, parse(args)?, consent).await,
         "scan_image" => scan_image(ctx, spec, parse(args)?, consent).await,
+        "get_events" => recent_events(ctx, parse(args)?).map(render),
+        "show_in_quayside" => show_in_quayside(ctx, parse(args)?),
+        "exec_in_container" => Box::pin(exec_in_container(ctx, spec, parse(args)?, consent)).await,
+        "run_container" => Box::pin(run_container(ctx, spec, parse(args)?, consent)).await,
+        "open_app" => Box::pin(open_app(ctx, spec, parse(args)?, consent)).await,
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -1592,7 +1695,37 @@ impl Drop for Pending {
     }
 }
 
-/// Asks the user, unless they already allowed this tool on this engine for the session.
+/// Registries the engine's images come from.
+async fn local_registries(backend: &Backend) -> Result<Vec<String>, Stop> {
+    Ok(backend
+        .images()
+        .await?
+        .iter()
+        .filter_map(|i| i.repository.as_deref())
+        .filter_map(|r| crate::layers::remote::parse_reference(r).ok())
+        .map(|r| r.registry)
+        .collect())
+}
+
+/// The scope a pull asks under: the engine's, or, when it would contact a registry none of the
+/// engine's images come from, that registry's, which no policy waives (a pull can carry data out
+/// in its reference). Says so in `detail` when it's the registry's. A read-only engine still refuses.
+async fn pull_scope(ctx: &Ctx, spec: &Spec, backend: &Backend, reference: &str, detail: &mut String, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let engine_scope = confirm::engine_scope(backend.kind);
+    let registry = crate::layers::remote::parse_reference(reference)?.registry;
+    if PUBLIC_REGISTRIES.contains(&registry.as_str()) || !registry_needs_approval(&registry, &local_registries(backend).await?) {
+        return Ok(engine_scope);
+    }
+    if matches!(policy::decide(ctx.host.policy(&engine_scope), spec.effect), Verdict::Refuse) {
+        *consent = Some(Consent::ReadOnly);
+        return Err(Stop::Invalid(policy::refusal(backend.kind.display_name())));
+    }
+    detail.push_str(&format!(" {registry} isn't a registry any image on {} comes from, so Quayside asks even when your policy allows changes.", backend.kind.display_name()));
+    Ok(confirm::registry_scope(&registry))
+}
+
+/// Asks the user, unless their saved policy for this engine answers for them, or they already
+/// allowed this tool on this engine for the session.
 async fn ask(ctx: &Ctx, spec: &Spec, engine: EngineKind, title: String, detail: String, consent: &mut Option<Consent>) -> Result<(), Stop> {
     ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, None, consent).await
 }
@@ -1610,6 +1743,19 @@ async fn ask_with(
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
+    // Read only wins over anything allowed earlier in the session.
+    match policy::decide(ctx.host.policy(scope), spec.effect) {
+        Verdict::Refuse => {
+            *consent = Some(Consent::ReadOnly);
+            let target = scope.strip_prefix("k8s:").map_or_else(|| engine.display_name().to_string(), |c| format!("the Kubernetes context {c}"));
+            return Err(Stop::Invalid(policy::refusal(&target)));
+        }
+        Verdict::Allow => {
+            *consent = Some(Consent::Policy);
+            return Ok(());
+        }
+        Verdict::Ask => {}
+    }
     if ctx.grants.lock_safe().covers(spec.name, scope, destructive) {
         *consent = Some(Consent::Remembered);
         return Ok(());
@@ -1765,10 +1911,11 @@ async fn pull_image(ctx: &Ctx, spec: &Spec, a: PullArgs, consent: &mut Option<Co
     let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
-    let detail = format!(
+    let mut detail = format!(
         "Downloads {reference} from its registry to {on}. If another image already has this name, the name moves to the new one; running containers keep the image they started with."
     );
-    ask(ctx, spec, engine, format!("Pull {reference}?"), detail, consent).await?;
+    let scope = pull_scope(ctx, spec, &backend, &reference, &mut detail, consent).await?;
+    ask_with(ctx, spec, engine, &scope, format!("Pull {reference}?"), detail, None, consent).await?;
     let backend = still_active(ctx, engine)?;
     let args = backend.args_pull(&reference)?;
     let job = Job::start(ctx, engine, "pull", format!("Pull {reference}"), format!("Pulled {reference}"))?;
@@ -2060,8 +2207,12 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
                 if text.lines().count() == 1 { "line".to_string() } else { format!("{} lines", text.lines().count()) }
             );
             ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
-            commit_new(&path, &shown, &text).map_err(Stop::Invalid)?;
-            return Ok(bounded(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff))));
+            let kept = keep_for_undo(ctx, &scope, a.build.as_deref(), engine, &path, &shown, None, &text)?;
+            commit_new(&path, &shown, &text).map_err(|e| {
+                super::undo::discard(&ctx.host.data_dir(), &kept);
+                Stop::Invalid(e)
+            })?;
+            return Ok(bounded(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild} undo_app_file_edit deletes it again.", diff_text(&diff))));
         }
     };
     let shown = found.shown(&path);
@@ -2086,12 +2237,54 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
         lines(removed)
     );
     ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
-    commit_edit(&path, &shown, &plan).map_err(Stop::Invalid)?;
+    let kept = keep_for_undo(ctx, &scope, a.build.as_deref(), engine, &path, &shown, Some(&source), &plan.patched)?;
+    commit_edit(&path, &shown, &plan).map_err(|e| {
+        super::undo::discard(&ctx.host.data_dir(), &kept);
+        Stop::Invalid(e)
+    })?;
     let next = match kind {
         files::FileKind::Compose => "Nothing was restarted. apply_app_changes recreates what changed; get_preflight checks the file first.".to_string(),
         _ => format!("Nothing was rebuilt. {rebuild}"),
     };
-    Ok(bounded(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff))))
+    Ok(bounded(format!("Changed {shown}:\n{}\n{next} undo_app_file_edit puts the old version back.", diff_text(&plan.diff))))
+}
+
+/// Keeps a file's old text (None: it didn't exist) so the user, or undo_app_file_edit, can put it back.
+#[allow(clippy::too_many_arguments)]
+fn keep_for_undo(ctx: &Ctx, scope: &FileScope, build: Option<&str>, engine: EngineKind, path: &Path, shown: &str, before: Option<&str>, text: &str) -> Result<String, Stop> {
+    let new = super::undo::NewEdit { client: &ctx.client, engine, owner: &scope.name, build: build.map(str::trim).filter(|_| scope.build), path, shown };
+    super::undo::keep(&ctx.host.data_dir(), new, before, text).map_err(Stop::Invalid)
+}
+
+/// Puts back what edit_app_file replaced, or deletes the file it created, after asking.
+async fn undo_app_file_edit(ctx: &Ctx, spec: &Spec, a: FileArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    use crate::ai::fix;
+    let engine = ctx.host.backend()?.kind;
+    let scope = file_scope(ctx, a.app.as_deref(), a.build.as_deref()).await?;
+    let (path, kind) = scope.files.resolve(&a.path).map_err(Stop::Invalid)?;
+    let shown = scope.files.shown(&path);
+    let data = ctx.host.data_dir();
+    let edit = super::undo::latest(&data, &path)
+        .ok_or_else(|| Stop::Invalid(format!("Quayside has no change to {shown} to undo. It keeps the last {} changes edit_app_file made.", super::undo::KEEP)))?;
+    let restore = super::undo::prepare(&data, &edit.id).map_err(Stop::Invalid)?;
+    let before = files::masked(kind, &restore.current).0;
+    let after = restore.previous.as_deref().map(|p| files::masked(kind, p).0).unwrap_or_default();
+    let diff = fix::diff(&before, &after, 3);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| shown.clone());
+    let who = &restore.edit.client;
+    let (title, detail) = match restore.previous {
+        None => (format!("Delete {name}?"), format!("Undoes {who}'s change: deletes {shown}, which it created in {}. Nothing is rebuilt until you allow that separately.", scope.place)),
+        Some(_) => (
+            format!("Undo the change to {name}?"),
+            format!("Puts {shown} in {} back the way it was before {who} changed it, as shown. Nothing is rebuilt or restarted until you allow that separately.", scope.place),
+        ),
+    };
+    ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, Some(diff.clone()), consent).await?;
+    super::undo::apply(&data, &restore).map_err(Stop::Invalid)?;
+    Ok(bounded(match restore.previous {
+        None => format!("Deleted {shown}."),
+        Some(_) => format!("Put back the old {shown}:\n{}", diff_text(&diff)),
+    }))
 }
 
 /// A new file's text: one edit with an empty find, whose replace is the whole file.
@@ -2620,6 +2813,370 @@ async fn rebuild_image(ctx: &Ctx, spec: &Spec, a: RebuildArgs, consent: &mut Opt
     Ok(format!("Built {name} again on {on} (build {id}). Image size: {} before, {} now ({change}).", size_text(before), size_text(after)))
 }
 
+// ───────────── Events, the window, and running things ─────────────
+
+const SHOW_PAGES: [&str; 10] = ["containers", "apps", "images", "builds", "volumes", "networks", "storage", "security", "ai", "diagnostics"];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EventsArgs {
+    since_minutes: Option<u64>,
+    limit: Option<usize>,
+}
+
+fn recent_events(ctx: &Ctx, a: EventsArgs) -> Result<Value, Stop> {
+    let engine = ctx.host.active().ok_or(EngineError::NoEngine)?;
+    let minutes = a.since_minutes.unwrap_or(10).clamp(1, 60);
+    let list = super::events::recent(engine, minutes * 60_000, a.limit.unwrap_or(100).clamp(1, 500));
+    let empty = list.is_empty();
+    let mut out = json!({ "engine": engine, "events": list });
+    if empty {
+        out["note"] = json!(format!("Nothing happened on {} in the last {minutes} minutes that Quayside saw.", engine.display_name()));
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShowArgs {
+    page: String,
+    id: Option<String>,
+}
+
+/// Each byte outside the URL-safe set, percent-encoded, as `encodeURIComponent` does.
+fn encode(segment: &str) -> String {
+    segment.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+/// The window's route for a page, and one item on it when given.
+fn route(page: &str, id: Option<&str>) -> Result<String, String> {
+    if !SHOW_PAGES.contains(&page) {
+        return Err(format!("Quayside has no {page} page. Pick one of: {}.", SHOW_PAGES.join(", ")));
+    }
+    let Some(id) = id.map(str::trim).filter(|i| !i.is_empty()) else { return Ok(format!("/{page}")) };
+    if !matches!(page, "containers" | "apps" | "images" | "builds" | "volumes" | "networks") {
+        return Err(format!("The {page} page doesn't show one item; leave id out."));
+    }
+    if id.chars().any(|c| c.is_control() || spoofs(c)) || id.len() > 512 || id.split('/').any(|s| s == "." || s == "..") {
+        return Err("That id has characters Quayside won't put in a link.".into());
+    }
+    if page == "apps"
+        && let Some(rest) = id.strip_prefix("k8s/")
+    {
+        return match rest.split('/').collect::<Vec<_>>().as_slice() {
+            [ns, name] if !ns.is_empty() && !name.is_empty() => Ok(format!("/apps/k8s/{}/{}", encode(ns), encode(name))),
+            _ => Err("A Kubernetes app's id looks like k8s/<namespace>/<name>.".into()),
+        };
+    }
+    Ok(format!("/{page}/{}", encode(id)))
+}
+
+fn show_in_quayside(ctx: &Ctx, a: ShowArgs) -> Result<String, Stop> {
+    let route = route(&a.page, a.id.as_deref()).map_err(Stop::Invalid)?;
+    ctx.host.show(&route);
+    Ok(format!("Quayside's window now shows {route}."))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExecArgs {
+    container: String,
+    command: Vec<String>,
+    workdir: Option<String>,
+    user: Option<String>,
+    timeout_seconds: Option<u64>,
+}
+
+/// The most of each stream exec_in_container returns; the end is kept.
+const MAX_EXEC_OUTPUT: usize = 32 << 10;
+const MAX_ARGS: usize = 64;
+const MAX_ARGS_BYTES: usize = 16 << 10;
+
+/// One argument as a POSIX shell would need it written, so the user reads exactly what runs.
+fn shell_word(arg: &str) -> String {
+    if !arg.is_empty() && arg.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=@%+,".contains(c)) {
+        arg.to_string()
+    } else {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
+}
+
+/// Arguments for a program inside a container: no hidden or control characters (newlines and tabs
+/// are fine in a script), and a first argument that's a program, not a flag for the engine.
+fn command_args(command: &[String], what: &str) -> Result<Vec<String>, Stop> {
+    if command.len() > MAX_ARGS || command.iter().map(String::len).sum::<usize>() > MAX_ARGS_BYTES {
+        return Err(Stop::Invalid(format!("The {what} is too long: at most {MAX_ARGS} arguments and {} KB.", MAX_ARGS_BYTES >> 10)));
+    }
+    if command.first().is_some_and(|first| first.trim().is_empty() || first.starts_with('-')) {
+        return Err(Stop::Invalid(format!("The {what}'s first argument is the program to run, such as sh or cat; it can't be empty or start with a hyphen.")));
+    }
+    if command.iter().flat_map(|a| a.chars()).any(|c| spoofs(c) || (c.is_control() && c != '\n' && c != '\t')) {
+        return Err(Stop::Invalid(format!("The {what} has invisible or control characters.")));
+    }
+    Ok(command.to_vec())
+}
+
+/// The end of a stream, secrets masked, and whether it was cut.
+fn exec_output(text: &str) -> (String, bool) {
+    let masked: String = text.lines().map(redact::line).collect::<Vec<_>>().join("\n");
+    if masked.len() <= MAX_EXEC_OUTPUT {
+        return (masked, false);
+    }
+    let mut start = masked.len() - MAX_EXEC_OUTPUT;
+    while !masked.is_char_boundary(start) {
+        start += 1;
+    }
+    (masked[start..].to_string(), true)
+}
+
+async fn exec_in_container(ctx: &Ctx, spec: &Spec, a: ExecArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    if a.command.is_empty() {
+        return Err(Stop::Invalid("Give the command to run, such as [\"cat\", \"/etc/os-release\"].".into()));
+    }
+    let command = command_args(&a.command, "command")?;
+    let workdir = a.workdir.as_deref().map(|w| operand(w, "folder")).transpose()?;
+    let user = a.user.as_deref().map(|u| operand(u, "user")).transpose()?;
+    let timeout = Duration::from_secs(a.timeout_seconds.unwrap_or(30).clamp(1, 300));
+    let backend = ctx.host.backend()?;
+    let c = find_container(&backend, &a.container).await?;
+    if c.state != ContainerState::Running {
+        return Err(Stop::Invalid(format!("{} isn't running. Commands run in a running container; start it first.", c.name)));
+    }
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let shown = command.iter().map(|arg| shell_word(arg)).collect::<Vec<_>>().join(" ");
+    let mut detail = format!("Runs this command in {} ({}) on {on}", c.name, c.image);
+    if let Some(u) = &user {
+        detail.push_str(&format!(" as {u}"));
+    }
+    if let Some(w) = &workdir {
+        detail.push_str(&format!(" in {w}"));
+    }
+    detail.push_str(&format!(
+        ":\n\n{shown}\n\nIt can read, change or delete anything the container can reach, including its volumes. Quayside stops waiting for it after {} seconds, but it may keep running in the container.",
+        timeout.as_secs()
+    ));
+    ask(ctx, spec, engine, format!("Run a command in {}?", c.name), detail, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let mut args = vec!["exec".to_string()];
+    if let Some(w) = workdir {
+        args.extend(["-w".into(), w]);
+    }
+    if let Some(u) = user {
+        args.extend(["-u".into(), u]);
+    }
+    args.push(c.id.clone());
+    args.extend(command);
+    let argv = backend.argv(args);
+    let job = Job::start(ctx, engine, "task", format!("Run a command in {}", c.name), format!("Ran a command in {}", c.name))?;
+    let result = crate::engine::cli::capture_with_code(&backend.exe, &argv, timeout).await;
+    job.finish(&result);
+    let (out, code) = match result {
+        Err(EngineError::Timeout(secs)) => {
+            return Err(Stop::Invalid(format!("Quayside stopped waiting after {secs} seconds. The command may still be running in {}; check with exec_in_container and ps, or restart it.", c.name)));
+        }
+        other => other?,
+    };
+    let (stdout, cut_out) = exec_output(&out.stdout);
+    let (stderr, cut_err) = exec_output(&out.stderr);
+    let mut value = json!({ "container": c.name, "exitCode": code, "stdout": stdout, "stderr": stderr });
+    if cut_out || cut_err {
+        value["note"] = json!(format!("Only the last {} KB of each stream is shown.", MAX_EXEC_OUTPUT >> 10));
+    }
+    Ok(render(value))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PortArg {
+    container_port: u16,
+    host_port: Option<u16>,
+    protocol: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VolumeArg {
+    volume: String,
+    target: String,
+    #[serde(default)]
+    read_only: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunArgs {
+    image: String,
+    name: Option<String>,
+    command: Option<Vec<String>>,
+    #[serde(default)]
+    ports: Vec<PortArg>,
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    volumes: Vec<VolumeArg>,
+    network: Option<String>,
+    restart: Option<String>,
+    memory_mb: Option<u64>,
+    cpus: Option<f64>,
+}
+
+/// A name the engine accepts for a container or a volume, which also means it can't be a path.
+fn object_name(value: &str, what: &str) -> Result<String, Stop> {
+    let ok = value.len() <= 128
+        && value.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    if ok { Ok(value.to_string()) } else { Err(Stop::Invalid(format!("{value} isn't a {what} name: use letters, digits, _, . and -, starting with a letter or digit."))) }
+}
+
+/// What run_container will run, and how the prompt says it.
+fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), Stop> {
+    use crate::engine::{EnvVar, PortSpec, RunSpec, VolumeSpec};
+    let image = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let name = a.name.as_deref().map(|n| object_name(n, "container")).transpose()?;
+    let args = a.command.as_deref().map(|c| command_args(c, "command")).transpose()?.filter(|c| !c.is_empty());
+    if let Some(r) = a.restart.as_deref().filter(|r| !["no", "on-failure", "unless-stopped", "always"].contains(r)) {
+        return Err(Stop::Invalid(format!("restart can't be {r}; use no, on-failure, unless-stopped or always.")));
+    }
+    let network = a.network.as_deref().map(|n| operand(n, "network")).transpose()?;
+    // host, or another container's or process's namespace, would expose ports beyond 127.0.0.1.
+    if let Some(n) = network.as_deref().filter(|n| n.eq_ignore_ascii_case("host") || n.contains(':')) {
+        return Err(Stop::Invalid(format!("Quayside doesn't let agents run containers on the {n} network; use a network list_networks shows, such as an app's.")));
+    }
+    if a.env.len() > 50 || a.ports.len() > 20 || a.volumes.len() > 20 {
+        return Err(Stop::Invalid("At most 50 environment variables, 20 ports and 20 volumes.".into()));
+    }
+    let mut env = Vec::new();
+    for (key, value) in a.env {
+        let ok = key.len() <= 128 && key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !ok || value.chars().any(|c| spoofs(c) || (c.is_control() && c != '\n' && c != '\t')) {
+            return Err(Stop::Invalid(format!("{key} isn't an environment variable Quayside can set: names use letters, digits and _, and values have no control characters.")));
+        }
+        env.push(EnvVar { key, value });
+    }
+    let mut ports = Vec::new();
+    for p in a.ports {
+        let protocol = p.protocol.unwrap_or_else(|| "tcp".into());
+        if protocol != "tcp" && protocol != "udp" {
+            return Err(Stop::Invalid(format!("A port's protocol is tcp or udp, not {protocol}.")));
+        }
+        ports.push(PortSpec { host_ip: Some("127.0.0.1".into()), host_port: Some(p.host_port.unwrap_or(p.container_port)), container_port: p.container_port, protocol });
+    }
+    let mut volumes = Vec::new();
+    for v in a.volumes {
+        let source = object_name(&v.volume, "volume")?;
+        if !v.target.starts_with('/') || v.target.contains(':') || v.target.chars().any(|c| c.is_control() || spoofs(c)) {
+            return Err(Stop::Invalid(format!("{} isn't a folder in the container; give a full path like /data.", v.target)));
+        }
+        volumes.push(VolumeSpec { source, target: v.target, read_only: v.read_only });
+    }
+    if a.memory_mb.is_some_and(|m| m < 6) || a.cpus.is_some_and(|c| !c.is_finite() || c <= 0.0) {
+        return Err(Stop::Invalid("memory_mb is at least 6, and cpus is more than 0.".into()));
+    }
+
+    let mut lines = vec![format!(
+        "Creates and starts a container{} on {on} from {image}, pulling the image first if {on} doesn't have it.",
+        name.as_deref().map(|n| format!(" named {n}")).unwrap_or_default()
+    )];
+    if let Some(args) = &args {
+        lines.push(format!("Command: {}", args.iter().map(|a| shell_word(a)).collect::<Vec<_>>().join(" ")));
+    }
+    if !ports.is_empty() {
+        let list: Vec<String> = ports.iter().map(|p| format!("127.0.0.1:{} → {}/{}", p.host_port.unwrap_or(p.container_port), p.container_port, p.protocol)).collect();
+        lines.push(format!("Ports, reachable from this PC only: {}", list.join(", ")));
+    }
+    if !env.is_empty() {
+        lines.push(format!("Environment: {} (values not shown)", env.iter().map(|e| e.key.as_str()).collect::<Vec<_>>().join(", ")));
+    }
+    if !volumes.is_empty() {
+        let list: Vec<String> = volumes.iter().map(|v| format!("{} at {}{}", v.source, v.target, if v.read_only { " (read-only)" } else { "" })).collect();
+        lines.push(format!("Volumes: {}", list.join(", ")));
+    }
+    if let Some(n) = &network {
+        lines.push(format!("Network: {n}"));
+    }
+    if let Some(r) = &a.restart {
+        lines.push(format!("Restart: {r}"));
+    }
+    if a.memory_mb.is_some() || a.cpus.is_some() {
+        let mut limits = Vec::new();
+        if let Some(m) = a.memory_mb {
+            limits.push(format!("{m} MB of memory"));
+        }
+        if let Some(c) = a.cpus {
+            limits.push(format!("{c} CPUs"));
+        }
+        lines.push(format!("Limits: {}", limits.join(", ")));
+    }
+    let spec = RunSpec {
+        image,
+        name,
+        ports,
+        env,
+        volumes,
+        args,
+        restart: a.restart,
+        network,
+        memory_bytes: a.memory_mb.map(|m| m << 20),
+        cpus: a.cpus,
+        ..Default::default()
+    };
+    Ok((spec, lines.join("\n")))
+}
+
+async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let (run, mut detail) = run_plan(a, on)?;
+    let title = format!("Run a container from {}?", run.image);
+    // Only a missing image is pulled, so only then can the registry learn anything.
+    let scope = match backend.inspect(ObjectType::Image, &run.image).await {
+        Ok(_) => confirm::engine_scope(engine),
+        Err(_) => pull_scope(ctx, spec, &backend, &run.image, &mut detail, consent).await?,
+    };
+    ask_with(ctx, spec, engine, &scope, title, detail, None, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Run {}", run.image), format!("Started a container from {}", run.image))?;
+    let result = backend.run_container(&run).await;
+    job.finish(&result);
+    let id = result?;
+    let short: String = id.chars().take(12).collect();
+    let name = match find_container(&backend, &id).await {
+        Ok(c) => c.name,
+        Err(_) => short.clone(),
+    };
+    Ok(format!("Started {name} ({short}) from {} on {on}.", run.image))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenAppArgs {
+    path: String,
+}
+
+async fn open_app(ctx: &Ctx, spec: &Spec, a: OpenAppArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let raw = a.path.trim();
+    if raw.chars().any(|c| c.is_control() || spoofs(c)) || !Path::new(raw).is_absolute() {
+        return Err(Stop::Invalid("Give the compose file's full path, or its folder's.".into()));
+    }
+    let backend = ctx.host.backend()?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let file = crate::engine::compose::find_file(Path::new(raw))?;
+    let project = crate::engine::compose::load(&file)?;
+    let services = project.services.len();
+    let detail = format!(
+        "Reads {} and lists {} on the Apps page for {on}, with its {services} service{}. Nothing starts until you allow that too.",
+        file.display(),
+        project.name,
+        if services == 1 { "" } else { "s" }
+    );
+    ask(ctx, spec, engine, format!("Open {} in Quayside?", project.name), detail, consent).await?;
+    still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("Open {}", project.name), format!("Opened {}", project.name))?;
+    crate::apps::remember(&ctx.host.data_dir(), engine, &project);
+    job.finish::<()>(&Ok(()));
+    Ok(format!("Opened {} from {}. get_app shows its services, get_preflight checks it against this PC, and start_app starts it.", project.name, file.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2679,7 +3236,7 @@ mod tests {
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
         assert_eq!(
             destroy,
-            ["remove_container", "scale_workload", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
+            ["remove_container", "scale_workload", "edit_app_file", "undo_app_file_edit", "remove_app", "remove_image", "remove_volume", "prune_build_cache", "exec_in_container"],
             "deleting, overwriting and scaling always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
@@ -2901,5 +3458,69 @@ mod tests {
         assert_eq!(capped(vec![1, 2, 3], 2), json!([1, 2, { "omitted": 1 }]));
         assert_eq!(split_timestamp("2026-12-18T10:00:00.123456789Z hello world"), (Some("2026-12-18T10:00:00.123456789Z"), "hello world"));
         assert_eq!(split_timestamp("hello world"), (None, "hello world"));
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn show_routes_encode_ids_and_refuse_unknown_pages() {
+        assert_eq!(route("containers", None).unwrap(), "/containers");
+        assert_eq!(route("images", Some("ghcr.io/owner/app:1.0")).unwrap(), "/images/ghcr.io%2Fowner%2Fapp%3A1.0");
+        assert_eq!(route("apps", Some("k8s/shop/web")).unwrap(), "/apps/k8s/shop/web");
+        assert!(route("apps", Some("k8s/only-one")).is_err());
+        assert!(route("storage", Some("x")).is_err(), "storage has no item pages");
+        assert!(route("settings", None).is_err(), "settings isn't an agent's to open");
+        assert!(route("containers", Some("web\u{202e}")).is_err());
+        assert!(route("containers", Some("..")).is_err() && route("apps", Some("k8s/../x")).is_err());
+    }
+
+    #[test]
+    fn commands_are_shown_as_a_shell_would_read_them_and_checked() {
+        let shown: Vec<String> = ["sh", "-c", "echo 'hi' && ls /data"].iter().map(|a| shell_word(a)).collect();
+        assert_eq!(shown.join(" "), r#"sh -c 'echo '\''hi'\'' && ls /data'"#);
+        assert_eq!(shell_word(""), "''");
+        let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(command_args(&args(&["cat", "/etc/os-release"]), "command").is_ok());
+        assert!(command_args(&args(&["sh", "-c", "a\nb"]), "command").is_ok(), "scripts may span lines");
+        assert!(command_args(&args(&["--privileged", "sh"]), "command").is_err(), "the engine would read it as a flag");
+        assert!(command_args(&args(&["sh", "\u{1b}[2J"]), "command").is_err());
+        assert!(command_args(&args(&["sh", "x\u{200b}"]), "command").is_err());
+        assert!(command_args(&vec!["a".to_string(); MAX_ARGS + 1], "command").is_err());
+    }
+
+    #[test]
+    fn run_plans_publish_on_loopback_and_never_mount_folders() {
+        let parse = |v: Value| serde_json::from_value::<RunArgs>(v).unwrap();
+        let (spec, detail) = run_plan(
+            parse(json!({ "image": "redis:7", "name": "cache", "ports": [{ "container_port": 6379 }], "env": { "REDIS_PASSWORD": "s3cret" }, "volumes": [{ "volume": "cache-data", "target": "/data" }], "restart": "unless-stopped", "memory_mb": 256 })),
+            "Docker Engine",
+        )
+        .unwrap_or_else(|_| panic!("a valid plan"));
+        assert_eq!(spec.ports[0].host_ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!((spec.ports[0].host_port, spec.memory_bytes), (Some(6379), Some(256 << 20)));
+        assert!(detail.contains("127.0.0.1:6379 → 6379/tcp") && detail.contains("REDIS_PASSWORD (values not shown)"));
+        assert!(!detail.contains("s3cret"));
+        for volume in ["C:\\Users\\me", "/etc", "../x", "~/.ssh"] {
+            let err = run_plan(parse(json!({ "image": "alpine", "volumes": [{ "volume": volume, "target": "/x" }] })), "Docker Engine");
+            assert!(err.is_err(), "{volume}");
+        }
+        assert!(run_plan(parse(json!({ "image": "alpine", "restart": "sometimes" })), "Podman").is_err());
+        for network in ["host", "HOST", "container:db", "ns:/proc/1/ns/net", "slirp4netns:allow_host_loopback=true"] {
+            assert!(run_plan(parse(json!({ "image": "alpine", "network": network })), "Podman").is_err(), "{network}");
+        }
+        assert!(run_plan(parse(json!({ "image": "alpine", "network": "shop_default" })), "Podman").is_ok());
+        assert!(run_plan(parse(json!({ "image": "alpine", "env": { "BAD-NAME": "x" } })), "Podman").is_err());
+        assert!(run_plan(parse(json!({ "image": "--privileged" })), "Podman").is_err());
+    }
+
+    #[test]
+    fn exec_output_keeps_the_end_and_masks_secrets() {
+        let (text, cut) = exec_output("token=ghp_0123456789abcdefghijklmnopqrstuvwxyzAB\nok");
+        assert!(!cut && !text.contains("ghp_0123") && text.ends_with("ok"));
+        let (long, cut) = exec_output(&"x".repeat(MAX_EXEC_OUTPUT * 2));
+        assert!(cut && long.len() == MAX_EXEC_OUTPUT);
     }
 }

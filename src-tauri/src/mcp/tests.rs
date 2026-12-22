@@ -13,7 +13,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     confirm::{Book, Decision, Prompt},
-    pipe, server,
+    pipe,
+    policy::Level,
+    server,
     tools::{AppStage, Host, JobEvent},
 };
 use crate::{
@@ -33,6 +35,7 @@ struct FakeHost {
     book: Book,
     prompts: Mutex<Vec<Prompt>>,
     jobs: Mutex<Vec<JobEvent>>,
+    policy: Mutex<Level>,
 }
 
 impl Host for FakeHost {
@@ -73,11 +76,22 @@ impl Host for FakeHost {
         self.book.withdraw(id);
     }
 
+    fn policy(&self, scope: &str) -> Level {
+        if scope.starts_with("engine:") { *self.policy.lock_safe() } else { Level::Ask }
+    }
+
     fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
 }
 
 fn host(engine: Option<Backend>) -> Arc<FakeHost> {
-    Arc::new(FakeHost { engine, answer: Mutex::new(Decision::Deny), book: Book::default(), prompts: Mutex::default(), jobs: Mutex::default() })
+    Arc::new(FakeHost {
+        engine,
+        answer: Mutex::new(Decision::Deny),
+        book: Book::default(),
+        prompts: Mutex::default(),
+        jobs: Mutex::default(),
+        policy: Mutex::default(),
+    })
 }
 
 fn missing_engine() -> Backend {
@@ -179,6 +193,76 @@ async fn actions_wait_for_the_user_and_remember_session_grants() {
     stop.cancel();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_can_undo_their_file_edits_after_asking() {
+    let host = host(Some(missing_engine()));
+    let context = std::env::temp_dir().join(format!("quayside-mcp-undo-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&context);
+    std::fs::create_dir_all(&context).unwrap();
+    std::fs::write(context.join("Dockerfile"), "FROM alpine:3.20\n").unwrap();
+    let spec = crate::engine::build::BuildSpec { context: context.to_string_lossy().into(), ..Default::default() };
+    let id = format!("undo-{}", std::process::id());
+    crate::builds::BuildLog::start(&host.data_dir(), &id, EngineKind::Wslc, &spec).unwrap();
+    let (client, stop) = connect(host.clone(), "undo").await;
+
+    let (failed, text) = call(&client, "undo_app_file_edit", json!({ "build": id, "path": "Dockerfile" })).await;
+    assert!(failed && text.contains("no change to Dockerfile"), "{text}");
+    let (failed, text) = call(&client, "undo_app_file_edit", json!({ "build": id, "path": "Dockerfile", "edits": [] })).await;
+    assert!(failed && text.contains("unknown field `edits`"), "{text}");
+
+    *host.answer.lock_safe() = Decision::Allow;
+    let edit = json!({ "build": id, "path": "Dockerfile", "edits": [{ "find": "FROM alpine:3.20", "replace": "FROM alpine:3.21" }] });
+    let (failed, text) = call(&client, "edit_app_file", edit).await;
+    assert!(!failed && text.contains("undo_app_file_edit"), "{text}");
+
+    *host.answer.lock_safe() = Decision::Deny;
+    let (failed, text) = call(&client, "undo_app_file_edit", json!({ "build": id, "path": "Dockerfile" })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    assert_eq!(std::fs::read_to_string(context.join("Dockerfile")).unwrap(), "FROM alpine:3.21\n", "declined: nothing changed");
+    {
+        let prompts = host.prompts.lock_safe();
+        let asked = prompts.last().unwrap();
+        assert!(asked.title == "Undo the change to Dockerfile?" && asked.destructive && asked.detail.contains("Test Agent"), "{asked:?}");
+        assert!(asked.diff.as_ref().is_some_and(|d| d.iter().any(|l| l.text.contains("alpine:3.20"))));
+    }
+
+    *host.answer.lock_safe() = Decision::Allow;
+    let (failed, text) = call(&client, "undo_app_file_edit", json!({ "build": id, "path": "Dockerfile" })).await;
+    assert!(!failed, "{text}");
+    assert_eq!(std::fs::read_to_string(context.join("Dockerfile")).unwrap(), "FROM alpine:3.20\n");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&context);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_policy_answers_for_the_user_except_on_deletes() {
+    let host = host(Some(Backend { kind: EngineKind::Docker, ..missing_engine() }));
+    let (client, stop) = connect(host.clone(), "policy").await;
+    let started = || host.jobs.lock_safe().iter().filter(|j| matches!(j, JobEvent::Started { .. })).count();
+
+    *host.policy.lock_safe() = Level::AllowChanges;
+    let (failed, _) = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
+    assert!(failed, "allowed by the policy, then the missing engine CLI fails it");
+    assert!(host.prompts.lock_safe().is_empty(), "changes don't ask");
+    assert_eq!(started(), 1);
+    let (failed, text) = call(&client, "prune_build_cache", json!({})).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    assert_eq!(host.prompts.lock_safe().len(), 1, "deleting still asks");
+
+    *host.policy.lock_safe() = Level::Ask;
+    *host.answer.lock_safe() = Decision::AllowSession;
+    let _ = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
+    assert_eq!((host.prompts.lock_safe().len(), started()), (2, 2), "Ask first asks");
+
+    *host.policy.lock_safe() = Level::ReadOnly;
+    for (tool, args) in [("pull_image", json!({ "reference": "alpine:3.20" })), ("prune_build_cache", json!({}))] {
+        let (failed, text) = call(&client, tool, args).await;
+        assert!(failed && text.contains("set Docker Engine to read only") && text.contains("Don't try again"), "{text}");
+    }
+    assert_eq!((host.prompts.lock_safe().len(), started()), (2, 2), "read only refuses without asking, even what the session allowed");
+    stop.cancel();
+}
+
 /// The whole path an agent uses: `quayside mcp` (the real GUI-subsystem executable) on stdio,
 /// relaying over the real debug pipe to a server in this process. Skips itself when the debug
 /// executable hasn't been built or a debug Quayside already owns the pipe.
@@ -232,4 +316,4 @@ fn the_catalog_stays_within_its_budget() {
     assert!(tools + prompts <= CATALOG_BUDGET, "tools/list and prompts/list are {} bytes, over the {CATALOG_BUDGET}-byte budget", tools + prompts);
 }
 
-const CATALOG_BUDGET: usize = 32_000;
+const CATALOG_BUDGET: usize = 37_000;

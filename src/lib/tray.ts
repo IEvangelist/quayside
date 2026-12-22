@@ -68,4 +68,23 @@ export function useTrayBridge() {
       ),
     [navigate, openPull],
   );
+
+  // An agent's show_in_quayside: the backend builds the route, so only a page path gets through.
+  useEffect(
+    () =>
+      bindListener(
+        listen<string>("mcp://show", ({ payload }) => {
+          if (isShowRoute(payload)) navigate(payload);
+        }),
+        "mcp://show",
+      ),
+    [navigate],
+  );
+}
+
+const SHOW_ROUTE = /^\/(containers|apps|images|builds|volumes|networks|storage|security|ai|diagnostics)(\/[A-Za-z0-9\-._~%]+)*$/;
+
+/** A route an agent may open: one of the pages show_in_quayside names, with encoded segments. */
+export function isShowRoute(route: string): boolean {
+  return SHOW_ROUTE.test(route) && !route.includes("/../") && !route.endsWith("/..");
 }

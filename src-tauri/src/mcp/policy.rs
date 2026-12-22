@@ -1,0 +1,156 @@
+//! Saved trust policies for MCP agents: per engine or Kubernetes context, whether changes ask
+//! first (the default), run without asking, or are refused. Deleting always asks, and reads that
+//! ask (a registry no local image comes from) keep asking: a policy never waives those. Quayside's
+//! own assistant doesn't use policies; it asks as always.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use super::{confirm, tools::Effect};
+use crate::engine::model::EngineKind;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Level {
+    #[default]
+    Ask,
+    /// Changes run without a dialog; deleting still asks.
+    AllowChanges,
+    /// Changes and deletions are refused without asking.
+    ReadOnly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Ask,
+    Allow,
+    Refuse,
+}
+
+/// What a policy does to an action that would otherwise ask.
+pub fn decide(level: Level, effect: Effect) -> Verdict {
+    match (level, effect) {
+        (_, Effect::Read) | (Level::Ask, _) | (Level::AllowChanges, Effect::Destroy) => Verdict::Ask,
+        (Level::AllowChanges, Effect::Change) => Verdict::Allow,
+        (Level::ReadOnly, _) => Verdict::Refuse,
+    }
+}
+
+/// What a policy is for, as the AI page names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Target {
+    Engine { engine: EngineKind },
+    Kube { context: String },
+}
+
+impl Target {
+    pub fn scope(&self) -> Option<String> {
+        match self {
+            Target::Engine { engine } => Some(confirm::engine_scope(*engine)),
+            Target::Kube { context } if !context.trim().is_empty() && context.len() <= 512 && !context.chars().any(char::is_control) => {
+                Some(confirm::kube_scope(context))
+            }
+            Target::Kube { .. } => None,
+        }
+    }
+
+    fn from_scope(scope: &str) -> Option<Target> {
+        if let Some(context) = scope.strip_prefix("k8s:") {
+            return Some(Target::Kube { context: context.to_string() });
+        }
+        EngineKind::ALL.into_iter().find(|k| scope == confirm::engine_scope(*k)).map(|engine| Target::Engine { engine })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub target: Target,
+    pub level: Level,
+}
+
+/// The saved levels, by grant scope (`engine:<kind>` or `k8s:<context>`). Scopes left at Ask aren't stored.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Policies(BTreeMap<String, Level>);
+
+impl Policies {
+    pub fn level(&self, scope: &str) -> Level {
+        self.0.get(scope).copied().unwrap_or_default()
+    }
+
+    pub fn set(&mut self, scope: &str, level: Level) {
+        if level == Level::Ask {
+            self.0.remove(scope);
+        } else {
+            self.0.insert(scope.to_string(), level);
+        }
+    }
+
+    /// Every saved policy that isn't Ask first.
+    pub fn entries(&self) -> Vec<Entry> {
+        self.0.iter().filter_map(|(scope, level)| Target::from_scope(scope).map(|target| Entry { target, level: *level })).collect()
+    }
+}
+
+/// What the agent reads when a read-only policy refuses its call.
+pub fn refusal(target: &str) -> String {
+    format!(
+        "The user set {target} to read only for agents in Quayside, so this was refused and nothing was done. Don't try again or look for another way to make this change; tell the user, who can change it on Quayside's AI page."
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_level_against_each_effect() {
+        use Effect::*;
+        assert_eq!(decide(Level::Ask, Change), Verdict::Ask);
+        assert_eq!(decide(Level::Ask, Destroy), Verdict::Ask);
+        assert_eq!(decide(Level::AllowChanges, Change), Verdict::Allow);
+        assert_eq!(decide(Level::AllowChanges, Destroy), Verdict::Ask, "deleting always asks");
+        assert_eq!(decide(Level::ReadOnly, Change), Verdict::Refuse);
+        assert_eq!(decide(Level::ReadOnly, Destroy), Verdict::Refuse);
+        for level in [Level::Ask, Level::AllowChanges, Level::ReadOnly] {
+            assert_eq!(decide(level, Read), Verdict::Ask, "a read that asks (data leaving the PC) keeps asking");
+        }
+    }
+
+    #[test]
+    fn levels_are_per_scope_and_ask_is_not_stored() {
+        let wslc = confirm::engine_scope(EngineKind::Wslc);
+        let mut policies = Policies::default();
+        policies.set(&wslc, Level::AllowChanges);
+        policies.set("k8s:prod", Level::ReadOnly);
+        assert_eq!(policies.level(&wslc), Level::AllowChanges);
+        assert_eq!(policies.level(&confirm::engine_scope(EngineKind::Docker)), Level::Ask);
+        assert_eq!(policies.level("k8s:prod"), Level::ReadOnly);
+        assert_eq!(policies.level("k8s:dev"), Level::Ask);
+        assert_eq!(
+            policies.entries(),
+            vec![
+                Entry { target: Target::Engine { engine: EngineKind::Wslc }, level: Level::AllowChanges },
+                Entry { target: Target::Kube { context: "prod".into() }, level: Level::ReadOnly },
+            ]
+        );
+        policies.set(&wslc, Level::Ask);
+        assert_eq!(serde_json::to_value(&policies).unwrap(), serde_json::json!({ "k8s:prod": "readOnly" }));
+        let back: Policies = serde_json::from_value(serde_json::json!({ "engine:Docker": "allowChanges" })).unwrap();
+        assert_eq!(back.level("engine:Docker"), Level::AllowChanges);
+    }
+
+    #[test]
+    fn the_page_names_engines_and_clusters() {
+        let engine: Target = serde_json::from_value(serde_json::json!({ "kind": "engine", "engine": "podman" })).unwrap();
+        assert_eq!(engine.scope().as_deref(), Some("engine:Podman"));
+        let kube: Target = serde_json::from_value(serde_json::json!({ "kind": "kube", "context": "kind-dev" })).unwrap();
+        assert_eq!(kube.scope().as_deref(), Some("k8s:kind-dev"));
+        assert_eq!(Target::Kube { context: " ".into() }.scope(), None);
+        assert_eq!(Target::Kube { context: "a\nb".into() }.scope(), None);
+        assert!(serde_json::from_value::<Target>(serde_json::json!({ "kind": "registry", "context": "ghcr.io" })).is_err(), "registry reads always ask");
+    }
+}

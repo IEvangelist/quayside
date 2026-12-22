@@ -159,6 +159,10 @@ impl Host for AgentHost {
     fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage) {
         self.base.app_action(engine, op, stage);
     }
+
+    fn show(&self, route: &str) {
+        self.base.show(route);
+    }
 }
 
 /// Counts a tool call as running while it lives, so the answer's clocks wait for it.
@@ -190,7 +194,14 @@ pub struct Runner {
     hidden: AtomicUsize,
     /// What the model calls this turn used, as the provider reported it.
     usage: Mutex<usage::Tally>,
+    /// Evals answer tool calls from a script instead of an engine.
+    #[cfg(test)]
+    script: Option<Script>,
 }
+
+/// A scripted answer to one tool call: the text the tool would return, and whether it succeeded.
+#[cfg(test)]
+pub type Script = Arc<dyn Fn(&str, &Value) -> (String, bool) + Send + Sync>;
 
 impl Runner {
     pub fn new(base: Arc<dyn Host>) -> Arc<Self> {
@@ -204,7 +215,17 @@ impl Runner {
             busy: Arc::default(),
             hidden: AtomicUsize::new(0),
             usage: Mutex::default(),
+            #[cfg(test)]
+            script: None,
         })
+    }
+
+    /// A runner whose tools answer from `script`, for evals.
+    #[cfg(test)]
+    pub fn scripted(base: Arc<dyn Host>, script: Script) -> Arc<Self> {
+        let mut runner = Arc::into_inner(Self::new(base)).expect("a new runner has one owner");
+        runner.script = Some(script);
+        Arc::new(runner)
     }
 
     pub fn approvals(&self) -> Arc<Approvals> {
@@ -301,6 +322,15 @@ impl Runner {
         };
         let ctx = Ctx { host: self.host.clone(), session: id, client: CLIENT.into(), grants: self.grants.clone(), progress: Arc::new(|_| Box::pin(async {})) };
         let started = telemetry::start();
+        #[cfg(test)]
+        let outcome = match &self.script {
+            Some(script) => {
+                let (text, ok) = script(name, &Value::Object(object.clone().unwrap_or_default()));
+                tools::Outcome { result: if ok { Ok(text) } else { Err(text) }, consent: None }
+            }
+            None => tools::call(&ctx, name, object).await,
+        };
+        #[cfg(not(test))]
         let outcome = tools::call(&ctx, name, object).await;
         record(name, shown, started, &outcome.result, outcome.consent);
 
@@ -401,6 +431,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
     match name {
         "get_engines" => verb("Checking", "Checked", "the engines"),
         "get_insights" => verb("Reading", "Read", "what Quayside noticed"),
+        "get_events" => verb("Reading", "Read", "what happened lately"),
+        "show_in_quayside" => pair("Opening a page".into(), "Opened a page in Quayside".into()),
+        "exec_in_container" => pair(format!("Starting a command in {container}"), format!("Ran a command in {container}")),
+        "run_container" => pair(format!("Starting a container from {image}"), format!("Started a container from {image}")),
+        "open_app" => pair("Opening an app".into(), "Opened an app".into()),
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),
@@ -439,6 +474,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         },
         "read_app_file" => verb("Reading", "Read", &path),
         "edit_app_file" => verb("Changing", "Changed", &path),
+        "undo_app_file_edit" => verb("Undoing the change to", "Undid the change to", &path),
         "get_disk_usage" => pair("Measuring disk use".into(), "Measured disk use and what uses it".into()),
         "get_image_history" => verb("Reading", "Read", &format!("the layers of {image}")),
         "image_efficiency" => pair(format!("Checking how efficiently {image} is built"), format!("Checked how efficiently {image} is built")),
@@ -520,6 +556,10 @@ mod tests {
             unreachable!("the assistant asks in its panel, never through the MCP dialog")
         }
         fn withdraw(&self, _id: u64) {}
+        /// The strictest saved policy for MCP agents: the assistant still asks, and nothing is refused.
+        fn policy(&self, _scope: &str) -> crate::mcp::policy::Level {
+            crate::mcp::policy::Level::ReadOnly
+        }
         fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
     }
 

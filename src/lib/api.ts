@@ -476,8 +476,12 @@ export const api = {
   mcpSetEnabled: (enabled: boolean) => call<McpStatus>("mcp_set_enabled", { enabled }),
   mcpPrompts: () => call<McpPrompt[]>("mcp_prompts"),
   mcpRespond: (id: number, decision: McpDecision) => call<void>("mcp_respond", { id, decision }),
+  mcpPolicies: () => call<McpPolicy[]>("mcp_policies"),
+  mcpSetPolicy: (target: McpPolicyTarget, level: McpPolicyLevel) => call<McpPolicy[]>("mcp_set_policy", { target, level }),
   mcpAgentSetups: () => call<McpAgentSetup[]>("mcp_agent_setups"),
   mcpAddToAgent: (agent: "cli" | "claude") => call<McpAgentSetup>("mcp_add_to_agent", { agent }),
+  mcpFileEdits: () => call<McpFileEditView[]>("mcp_file_edits"),
+  mcpUndoFileEdit: (id: string) => call<McpFileEdit>("mcp_undo_file_edit", { id }),
   dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
   dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
   dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
@@ -1621,6 +1625,17 @@ export interface McpStatus {
 
 export type McpDecision = "allow" | "allowSession" | "deny";
 
+/** How agents' actions on an engine or Kubernetes context are answered: ask first, allow changes, or refuse them. Deleting always asks. */
+export type McpPolicyLevel = "ask" | "allowChanges" | "readOnly";
+
+export type McpPolicyTarget = { kind: "engine"; engine: EngineKind } | { kind: "kube"; context: string };
+
+/** A saved policy; engines and contexts without one ask first. */
+export interface McpPolicy {
+  target: McpPolicyTarget;
+  level: McpPolicyLevel;
+}
+
 /** Whether an agent looks installed and whether Quayside is in its configuration. */
 export interface McpAgentSetup {
   agent: "vscode" | "cli" | "claude";
@@ -1631,6 +1646,32 @@ export interface McpAgentSetup {
   path: string | null;
   /** yes runs this copy of Quayside; outdated runs another path; unreadable isn't valid JSON. */
   added: "no" | "yes" | "outdated" | "unreadable";
+}
+
+/** A file edit_app_file changed for an agent or Quayside's assistant, kept so it can be undone. */
+export interface McpFileEdit {
+  id: string;
+  atMs: number;
+  client: string;
+  engine: EngineKind;
+  /** The app's name, or the build's image. */
+  owner: string;
+  /** The build's id, for a build's file. */
+  build?: string;
+  path: string;
+  /** The path relative to the app's or build's folder. */
+  shown: string;
+  /** The edit created the file, so undoing it deletes the file. */
+  created: boolean;
+  /** sha256 of what Quayside wrote. */
+  written: string;
+}
+
+export interface McpFileEditView extends McpFileEdit {
+  /** The full path, for display. */
+  location: string;
+  /** unchanged can be undone; changed or missing can't. */
+  state: "unchanged" | "changed" | "missing";
 }
 
 /** An agent's request waiting for the user's OK. */

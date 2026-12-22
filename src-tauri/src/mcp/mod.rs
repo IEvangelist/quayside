@@ -5,13 +5,16 @@
 
 pub(crate) mod agents;
 pub(crate) mod confirm;
+pub(crate) mod events;
 pub(crate) mod files;
 pub(crate) mod pipe;
+pub(crate) mod policy;
 mod prompts;
 pub(crate) mod redact;
 mod relay;
 mod server;
 pub(crate) mod tools;
+pub(crate) mod undo;
 
 use std::{
     collections::BTreeMap,
@@ -51,6 +54,8 @@ pub const EVENT_STATUS: &str = "mcp://status";
 pub const EVENT_CONFIRM: &str = "mcp://confirm";
 pub const EVENT_CONFIRM_CLOSED: &str = "mcp://confirm-closed";
 pub const EVENT_JOB: &str = "mcp://job";
+/// An agent asked Quayside's window to show a page.
+pub const EVENT_SHOW: &str = "mcp://show";
 
 /// A connection that hasn't finished its MCP handshake by then is dropped.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -81,6 +86,9 @@ struct Inner {
 pub struct Mcp {
     settings: PathBuf,
     enabled: AtomicBool,
+    /// Where the saved trust policies live, and the policies.
+    policies_file: PathBuf,
+    policies: Mutex<policy::Policies>,
     inner: Mutex<Inner>,
     book: confirm::Book,
     next_session: AtomicU64,
@@ -148,7 +156,18 @@ fn emit_status(app: &AppHandle) {
 pub fn setup(app: &AppHandle, config_dir: PathBuf) {
     let settings = config_dir.join("mcp.json");
     let enabled = persist::load_json::<Settings>(&settings).is_some_and(|s| s.enabled);
-    app.manage(Mcp { settings, enabled: AtomicBool::new(enabled), inner: Mutex::default(), book: confirm::Book::default(), next_session: AtomicU64::new(0), next_listener: AtomicU64::new(0) });
+    let policies_file = config_dir.join("mcp-policies.json");
+    let policies = Mutex::new(persist::load_json::<policy::Policies>(&policies_file).unwrap_or_default());
+    app.manage(Mcp {
+        settings,
+        enabled: AtomicBool::new(enabled),
+        policies_file,
+        policies,
+        inner: Mutex::default(),
+        book: confirm::Book::default(),
+        next_session: AtomicU64::new(0),
+        next_listener: AtomicU64::new(0),
+    });
     if enabled {
         start(app);
     }
@@ -330,6 +349,10 @@ impl tools::Host for AppHost {
         }
     }
 
+    fn policy(&self, scope: &str) -> policy::Level {
+        self.app.state::<Mcp>().policies.lock_safe().level(scope)
+    }
+
     fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage) {
         match stage {
             AppStage::Before => crate::watch::before_app_action(&self.app, engine, &op.name, op.action),
@@ -337,6 +360,17 @@ impl tools::Host for AppHost {
                 let (app, op) = (self.app.clone(), op.clone());
                 tauri::async_runtime::spawn(async move { crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await });
             }
+        }
+    }
+
+    fn show(&self, route: &str) {
+        let _ = self.app.emit(EVENT_SHOW, route);
+        if let Some(window) = self.app.get_webview_window("main")
+            && (!window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false))
+        {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.emit(crate::tray::EVENT_WINDOW, "shown");
         }
     }
 }
@@ -364,6 +398,24 @@ pub fn mcp_set_enabled(app: AppHandle, mcp: tauri::State<'_, Mcp>, enabled: bool
 #[tauri::command]
 pub fn mcp_prompts(mcp: tauri::State<'_, Mcp>) -> Vec<Prompt> {
     mcp.book.open_prompts(now_ms())
+}
+
+/// The saved trust policies for agents; engines and contexts not listed ask first.
+#[tauri::command]
+pub fn mcp_policies(mcp: tauri::State<'_, Mcp>) -> Vec<policy::Entry> {
+    mcp.policies.lock_safe().entries()
+}
+
+/// Saves the policy for one engine or Kubernetes context. It applies to agents' next calls.
+#[tauri::command]
+pub fn mcp_set_policy(mcp: tauri::State<'_, Mcp>, target: policy::Target, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
+    let scope = target.scope().ok_or_else(|| EngineError::InvalidInput("That isn't a Kubernetes context name.".into()))?;
+    let mut policies = mcp.policies.lock_safe();
+    let mut next = policies.clone();
+    next.set(&scope, level);
+    persist::write_json(&mcp.policies_file, &next).map_err(|e| EngineError::Io(format!("Couldn't save the agent policy: {e}")))?;
+    *policies = next;
+    Ok(policies.entries())
 }
 
 /// The user's answer to a prompt.

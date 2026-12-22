@@ -12,7 +12,8 @@ use rmcp::{
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, CompleteRequestParams, CompleteResult, CompletionInfo, ContentBlock, GetPromptRequestParams, GetPromptResponse,
         GetPromptResult, Implementation, InitializeRequestParams, InitializeResult, JsonObject, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult, ListToolsResult,
-        PaginatedRequestParams, ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities, ServerConfig,
+        PaginatedRequestParams, ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, ResourceContents, ResourceUpdatedNotificationParam,
+        ServerCapabilities, ServerConfig, SubscribeRequestParams, UnsubscribeRequestParams,
     },
     service::RequestContext,
 };
@@ -23,7 +24,10 @@ use super::{
     prompts, redact,
     tools::{self, Consent, Ctx, Host},
 };
-use crate::telemetry::{self, Call, CallKind, Outcome};
+use crate::{
+    locks::LockExt,
+    telemetry::{self, Call, CallKind, Outcome},
+};
 
 const INSTRUCTIONS: &str = "Quayside manages Linux containers on the engine the user chose in Quayside: WSL Containers, Docker Engine or Podman. \
 Every tool works on that active engine; get_engines says which it is. get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
@@ -47,11 +51,14 @@ pub struct Session {
     id: u64,
     grants: Arc<Mutex<Grants>>,
     on_named: OnNamed,
+    /// Resource URIs the agent subscribed to, and whether the task telling it about changes runs.
+    subscribed: Arc<Mutex<std::collections::BTreeSet<String>>>,
+    watching: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Session {
     pub fn new(host: Arc<dyn Host>, id: u64, on_named: OnNamed) -> Self {
-        Self { host, id, grants: Arc::default(), on_named }
+        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default() }
     }
 
     fn ctx(&self, context: &RequestContext<RoleServer>) -> Ctx {
@@ -102,7 +109,7 @@ fn record(operation: String, detail: String, started: (u64, std::time::Instant),
 fn audit(operation: String, detail: String, started: (u64, std::time::Instant), result: &Result<String, String>, consent: Option<Consent>) -> Call {
     let outcome = match (result, consent) {
         (Ok(_), _) => Outcome::Ok,
-        (Err(_), Some(Consent::Denied)) => Outcome::Rejected,
+        (Err(_), Some(Consent::Denied | Consent::ReadOnly)) => Outcome::Rejected,
         (Err(_), Some(Consent::TimedOut)) => Outcome::TimedOut,
         (Err(_), _) => Outcome::Error,
     };
@@ -122,7 +129,7 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
 
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().enable_prompts().enable_completions().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().enable_resources_subscribe().enable_prompts().enable_completions().build())
             .with_server_info(Implementation::new("quayside", env!("CARGO_PKG_VERSION")).with_title("Quayside"))
             .with_instructions(INSTRUCTIONS)
     }
@@ -178,6 +185,29 @@ impl ServerHandler for Session {
         }
     }
 
+    #[allow(deprecated)]
+    async fn subscribe(&self, request: SubscribeRequestParams, context: RequestContext<RoleServer>) -> Result<(), McpError> {
+        if tools::resource_call(&request.uri).is_none() {
+            return Err(McpError::invalid_params(format!("Quayside has no resource at {}.", request.uri.chars().take(200).collect::<String>()), None));
+        }
+        let mut subscribed = self.subscribed.lock_safe();
+        if subscribed.len() >= MAX_SUBSCRIPTIONS && !subscribed.contains(&request.uri) {
+            return Err(McpError::invalid_params(format!("An agent can follow at most {MAX_SUBSCRIPTIONS} resources."), None));
+        }
+        subscribed.insert(request.uri);
+        drop(subscribed);
+        if !self.watching.swap(true, Ordering::SeqCst) {
+            tokio::spawn(watch(self.host.clone(), self.subscribed.clone(), self.watching.clone(), context.peer.clone()));
+        }
+        Ok(())
+    }
+
+    #[allow(deprecated)]
+    async fn unsubscribe(&self, request: UnsubscribeRequestParams, _context: RequestContext<RoleServer>) -> Result<(), McpError> {
+        self.subscribed.lock_safe().remove(&request.uri);
+        Ok(())
+    }
+
     async fn list_prompts(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListPromptsResult, McpError> {
         Ok(ListPromptsResult::with_all_items(prompts::catalog()))
     }
@@ -205,6 +235,52 @@ impl ServerHandler for Session {
     }
 }
 
+/// The most resources one agent follows.
+const MAX_SUBSCRIPTIONS: usize = 100;
+/// Changes are gathered this long before the agent hears of them, so a burst is one notice per resource.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Tells the agent which subscribed resources changed, from the active engine's events, until it
+/// disconnects or follows nothing.
+async fn watch(host: Arc<dyn Host>, subscribed: Arc<Mutex<std::collections::BTreeSet<String>>>, watching: Arc<std::sync::atomic::AtomicBool>, peer: rmcp::Peer<RoleServer>) {
+    use tokio::sync::broadcast::error::RecvError;
+    let mut events = super::events::subscribe();
+    loop {
+        let mut changed = std::collections::BTreeSet::new();
+        let mut first = true;
+        loop {
+            let next = if first { events.recv().await } else {
+                match tokio::time::timeout(SETTLE, events.recv()).await {
+                    Ok(next) => next,
+                    Err(_) => break,
+                }
+            };
+            first = false;
+            let followed = subscribed.lock_safe().clone();
+            match next {
+                Ok(event) if Some(event.engine) == host.active() => changed.extend(followed.into_iter().filter(|uri| super::events::affects(&event, uri))),
+                Ok(_) => {}
+                // Missed some: anything may have changed.
+                Err(RecvError::Lagged(_)) => changed.extend(followed),
+                Err(RecvError::Closed) => {
+                    watching.store(false, Ordering::SeqCst);
+                    return;
+                }
+            }
+        }
+        for uri in changed {
+            if peer.notify_resource_updated(ResourceUpdatedNotificationParam::new(uri)).await.is_err() {
+                watching.store(false, Ordering::SeqCst);
+                return;
+            }
+        }
+        if subscribed.lock_safe().is_empty() {
+            watching.store(false, Ordering::SeqCst);
+            return;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::display_name;
@@ -229,6 +305,10 @@ mod tests {
         assert_eq!(late.outcome, Outcome::TimedOut);
         let allowed = audit("MCP · stop_container".into(), String::new(), started, &Ok("Stopped web.".into()), Some(Consent::AllowedForSession));
         assert_eq!((allowed.outcome, allowed.status.as_deref(), allowed.error), (Outcome::Ok, Some("Allowed for this session"), None));
+        let policy = audit("MCP · stop_container".into(), String::new(), started, &Ok("Stopped web.".into()), Some(Consent::Policy));
+        assert_eq!((policy.outcome, policy.status.as_deref()), (Outcome::Ok, Some("Allowed by your policy")));
+        let read_only = audit("MCP · stop_container".into(), String::new(), started, &Err("read only".into()), Some(Consent::ReadOnly));
+        assert_eq!((read_only.outcome, read_only.status.as_deref()), (Outcome::Rejected, Some("Refused by your policy")));
         let read = audit("MCP · list_images".into(), String::new(), started, &Err("x".repeat(1000)), None);
         assert_eq!((read.outcome, read.status, read.error.map(|e| e.len())), (Outcome::Error, None, Some(300)));
     }

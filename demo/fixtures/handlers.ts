@@ -17,6 +17,8 @@ import type {
   ImageLayers,
   LayersProgress,
   LogLine,
+  McpPolicy,
+  McpFileEditView,
   MountScope,
   ObjectType,
   PullProgress,
@@ -247,7 +249,36 @@ function buildProgress(args: Args) {
 const noop = () => null;
 
 let mcpEnabled = true;
+let mcpPolicies: McpPolicy[] = [];
 const mcpAgentsAdded = new Set<string>();
+let mcpFileEdits: McpFileEditView[] = [
+  {
+    id: "demo-2",
+    atMs: Date.now() - 6 * 60_000,
+    client: "Visual Studio Code",
+    engine: "wslc",
+    owner: "storefront",
+    path: "C:\\src\\storefront\\compose.yaml",
+    shown: "compose.yaml",
+    created: false,
+    written: "0".repeat(64),
+    location: "C:\\src\\storefront\\compose.yaml",
+    state: "unchanged",
+  },
+  {
+    id: "demo-1",
+    atMs: Date.now() - 52 * 60_000,
+    client: "Quayside AI",
+    engine: "wslc",
+    owner: "storefront",
+    path: "C:\\src\\storefront\\api\\.dockerignore",
+    shown: "api/.dockerignore",
+    created: true,
+    written: "1".repeat(64),
+    location: "C:\\src\\storefront\\api\\.dockerignore",
+    state: "changed",
+  },
+];
 
 // Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
 let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
@@ -750,10 +781,26 @@ export const handlers: Record<string, Handler> = {
       ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
       : [],
   mcp_respond: noop,
+  mcp_policies: () => mcpPolicies,
+  mcp_set_policy: (a) => {
+    const { target, level } = a as McpPolicy;
+    const same = (p: McpPolicy) => JSON.stringify(p.target) === JSON.stringify(target);
+    mcpPolicies = [...mcpPolicies.filter((p) => !same(p)), ...(level === "ask" ? [] : [{ target, level }])];
+    return mcpPolicies;
+  },
   mcp_agent_setups: () => mcpAgentSetups(),
   mcp_add_to_agent: (a) => {
     mcpAgentsAdded.add(String(a.agent));
     return mcpAgentSetups().find((s) => s.agent === a.agent);
+  },
+  mcp_file_edits: () => mcpFileEdits,
+  mcp_undo_file_edit: (a) => {
+    const edit = mcpFileEdits.find((e) => e.id === a.id);
+    if (!edit) throw { code: "invalidInput", message: "Quayside no longer has that change, so it can't undo it.", detail: null } satisfies EngineErrorPayload;
+    if (edit.state !== "unchanged")
+      throw { code: "invalidInput", message: `${edit.shown} has changed since ${edit.client} edited it, so Quayside left it as it is.`, detail: null } satisfies EngineErrorPayload;
+    mcpFileEdits = mcpFileEdits.filter((e) => e.id !== edit.id);
+    return edit;
   },
 
   ai_settings: () => aiView(),

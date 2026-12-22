@@ -78,6 +78,11 @@ pub struct Captured {
 }
 
 pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Captured> {
+    capture_with_code(exe, args, timeout).await.map(|(captured, _)| captured)
+}
+
+/// `capture`, with the exit code when the process had one.
+pub async fn capture_with_code(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<(Captured, Option<i32>)> {
     let started = crate::telemetry::start();
     let result = capture_untimed(exe, args, timeout).await;
     let kind = crate::telemetry::CallKind::Command;
@@ -86,7 +91,7 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
         Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
         Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
     }
-    result.map(|(captured, _)| captured)
+    result
 }
 
 pub struct Output {

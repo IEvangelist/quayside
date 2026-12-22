@@ -2,9 +2,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { api, type McpAgentSetup, type McpStatus } from "../lib/api";
-import { MCP_AGENT_SETUPS_KEY, MCP_AGENTS, MCP_STATUS_KEY as KEY, mcpSnippet, useMcpAgentSetups, useMcpStatus, vscodeInstallLink, type McpAgent } from "../lib/mcp";
+import { api, type McpAgentSetup, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpStatus } from "../lib/api";
+import {
+  MCP_AGENT_SETUPS_KEY,
+  MCP_AGENTS,
+  MCP_POLICIES_KEY,
+  MCP_POLICY_LEVELS,
+  MCP_STATUS_KEY as KEY,
+  mcpPolicyLevel,
+  mcpPolicyTargets,
+  mcpSnippet,
+  useMcpAgentSetups,
+  useMcpPolicies,
+  useMcpStatus,
+  vscodeInstallLink,
+  withMcpPolicy,
+  type McpAgent,
+} from "../lib/mcp";
 import { useActivity } from "../lib/activity";
+import { useEngine } from "../lib/engine";
+import { useKubeStatus } from "../lib/kube";
 import { Snippet } from "./Snippet";
 import { Button, Segmented, SwitchControl } from "./ui";
 
@@ -169,5 +186,44 @@ export function McpTools() {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Per engine or Kubernetes context: whether agents' changes ask first, run without asking, or are refused. */
+export function McpPolicies() {
+  const client = useQueryClient();
+  const { notify } = useActivity();
+  const { engines } = useEngine();
+  const kube = useKubeStatus();
+  const { data: policies } = useMcpPolicies();
+  if (!policies) return null;
+  const rows = mcpPolicyTargets(engines, kube.data?.kubectl ? (kube.data.context ?? kube.data.current) : null, policies);
+  if (!rows.length) return null;
+  const set = async (target: McpPolicyTarget, level: McpPolicyLevel, label: string) => {
+    client.setQueryData<McpPolicy[]>(MCP_POLICIES_KEY, (list) => withMcpPolicy(list ?? [], target, level));
+    try {
+      client.setQueryData(MCP_POLICIES_KEY, await api.mcpSetPolicy(target, level));
+    } catch (e) {
+      void client.invalidateQueries({ queryKey: MCP_POLICIES_KEY });
+      notify({ tone: "danger", title: `Couldn't change the policy for ${label}`, description: (e as { message: string }).message }, "failure");
+    }
+  };
+  return (
+    <>
+      <ul className="mcp-policies" aria-label="Agent policies">
+        {rows.map((r) => (
+          <li key={r.target.kind === "engine" ? r.target.engine : `kube:${r.target.context}`} className="mcp-policy">
+            <span className="mcp-policy-name">{r.label}</span>
+            <Segmented<McpPolicyLevel>
+              label={`Agents on ${r.label}`}
+              value={mcpPolicyLevel(policies, r.target)}
+              options={MCP_POLICY_LEVELS}
+              onChange={(level) => void set(r.target, level, r.label)}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="setting-hint">Allow Changes runs changes without asking, but deleting always asks. Read Only refuses both. Quayside's own assistant always asks.</p>
+    </>
   );
 }
