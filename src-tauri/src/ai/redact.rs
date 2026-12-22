@@ -300,8 +300,9 @@ mod tests {
 
     fn hidden(text: &str, secret: &str) {
         let out = r(text);
-        assert!(!out.contains(secret), "redacted output still contains the original value");
-        assert!(out.contains(MASK), "redacted output has no mask");
+        // Messages stay generic so a failing run never prints the secret.
+        assert!(!out.contains(secret), "a secret leaked through redaction");
+        assert!(out.contains(MASK), "nothing was masked");
     }
 
     #[test]

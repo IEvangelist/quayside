@@ -1,9 +1,7 @@
 name: PR installer
 
-# A Windows installer built from a pull request, to try a native change before it merges. It only
-# runs when the repo owner comments /installer on the pull request, since a release build takes
-# about 15 minutes. The job is gated on the commenter, so nobody else can make it build their code
-# with this token (contents: read, pull-requests: write).
+# A Windows installer built from a pull request, to try a native change before it merges. Only the
+# repo owner can request it. The build is read-only; the reporting job never checks out PR code.
 on:
   issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
@@ -24,17 +22,10 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      PR: ${{ github.event.issue.number }}
-      COMMENT_ID: ${{ github.event.comment.id }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    outputs:
+      artifact_url: ${{ steps.upload.outputs.artifact-url }}
+      sha256: ${{ steps.details.outputs.sha256 }}
     steps:
-      - name: Acknowledge the request
-        shell: bash
-        run: gh api -X POST "repos/$GH_REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/pull/${{ github.event.issue.number }}/head
@@ -66,26 +57,49 @@ jobs:
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
           retention-days: 14
           if-no-files-found: error
-      - name: Reply with the download
+      - id: details
+        name: Hash the installer
+        shell: bash
+        run: |
+          file=$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -type f -name '*-setup.exe' -print -quit)
+          echo "sha256=$(sha256sum "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report installer result
+    needs: installer
+    if: always() && (needs.installer.result == 'success' || needs.installer.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+      COMMENT_ID: ${{ github.event.comment.id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Acknowledge the request
+        shell: bash
+        run: gh api -X POST "repos/$GH_REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null
+      - if: needs.installer.result == 'success'
+        name: Reply with the download
         shell: bash
         env:
-          URL: ${{ steps.upload.outputs.artifact-url }}
+          URL: ${{ needs.installer.outputs.artifact_url }}
+          SHA256: ${{ needs.installer.outputs.sha256 }}
         run: |
-          file=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
-          size=$(du -h "$file" | cut -f1)
-          sha=$(sha256sum "$file" | cut -d' ' -f1)
-          commit=$(git rev-parse --short HEAD)
+          [[ "$SHA256" =~ ^[a-f0-9]{64}$ ]]
           {
-            echo "**[Download $(basename "$file")]($URL)** ($size, Windows x64, built from $commit)"
+            echo "**[Download the Windows x64 installer]($URL)**"
             echo
-            echo "SHA-256 \`$sha\`"
+            echo "SHA-256 \`$SHA256\`"
             echo
             echo "> [!NOTE]"
             echo "> Unsigned, so SmartScreen warns on first run. It installs over the Quayside you have and doesn't update itself; reinstall a release to go back."
           } > body.md
           cat body.md >> "$GITHUB_STEP_SUMMARY"
           gh pr comment "$PR" --body-file body.md
-      - name: Report a failed build
-        if: failure()
+      - if: needs.installer.result == 'failure'
+        name: Report a failed build
         shell: bash
         run: gh pr comment "$PR" --body "The installer build failed. [See the run]($RUN_URL)."
