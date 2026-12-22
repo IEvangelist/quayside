@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (x64 `.AppImage`, `.deb` and `.rpm`), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. Stable releases then go to WinGet.
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (x64 `.AppImage`, `.deb` and `.rpm`), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture.
 
 ## Cut a release
 
@@ -16,7 +16,7 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release. For a Stable release it then submits the new version to WinGet.
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release.
 
 ## Write the release notes
 
@@ -139,26 +139,6 @@ The release is a draft until that last step, so the unsigned files are never pub
 Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
 
 To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
-
-## WinGet
-
-Quayside's WinGet package is `IEvangelist.Quayside`. The manifest lists all four installers, setup.exe first: it's `nullsoft`, installs per user with no admin prompt, and is what the README recommends. The MSI (`wix`, per machine) is there for `winget install IEvangelist.Quayside --scope machine`. Both install silently, and both keep updating themselves afterwards.
-
-### First submission
-
-The workflow can only update a package that's already in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), so the first version goes in by hand. [`packaging/winget/`](../packaging/winget/) holds a validated manifest for 0.2.0, laid out as winget-pkgs expects:
-
-```powershell
-winget install Microsoft.WingetCreate
-winget validate --manifest packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
-wingetcreate submit packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
-```
-
-`wingetcreate submit` signs in to GitHub, forks winget-pkgs and opens the pull request. To submit a newer version instead, copy the folder, then update the version, URLs, `InstallerSha256` (from `Get-FileHash`) and each MSI's `ProductCode`. The package shows up in `winget search quayside` once the pull request merges.
-
-### Later releases
-
-After a Stable release is published, the `winget` job runs `wingetcreate update` with the four installer URLs and opens the pull request. It skips with a notice when the `WINGET_TOKEN` secret isn't set or the package isn't in winget-pkgs yet; Preview releases never go to WinGet. `WINGET_TOKEN` is a classic personal access token with the `public_repo` scope (fine-grained tokens don't work with wingetcreate), from an account that can fork winget-pkgs.
 
 ## Testing an update locally
 
