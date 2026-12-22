@@ -42,8 +42,10 @@ pub struct VoiceStatus {
 }
 
 /// What the system recognizer heard: a guess that may change, or a finished phrase.
+/// Only Windows' recognizer runs in Rust; macOS uses the web view's.
 #[derive(Serialize, Debug, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum VoiceEvent {
     Partial { text: String },
     Final { text: String },
