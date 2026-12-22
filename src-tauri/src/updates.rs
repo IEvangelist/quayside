@@ -188,6 +188,8 @@ pub fn update_install(app: AppHandle, updates: State<'_, Updates>) -> EngineResu
     if version != update.version {
         return Err(EngineError::InvalidInput("Download the update again; a newer one was found.".into()));
     }
+    // The Windows installer ends Quayside without an exit event, so the window's place is saved first.
+    let _ = tauri_plugin_window_state::AppHandleExt::save_window_state(&app, crate::WINDOW_STATE);
     update.install(bytes).map_err(|e| failed("install the update", e))?;
     app.restart();
 }

@@ -91,3 +91,4 @@ keyring = { version = "3.6", default-features = false, features = ["apple-native
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+tauri-plugin-window-state = "2"

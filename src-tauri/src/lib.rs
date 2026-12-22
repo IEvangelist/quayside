@@ -41,9 +41,14 @@ mod watch;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, RunEvent};
+use tauri_plugin_window_state::{StateFlags, WindowExt};
 
 /// How long exit waits for cancelled engine processes to be stopped.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
+
+/// What the main window keeps between runs. Visibility stays with the tray and `--minimized`, and
+/// the window always draws its own title bar.
+pub(crate) const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED).union(StateFlags::FULLSCREEN);
 
 /// Stops everything Quayside started, so no engine command or shell outlives it.
 fn shut_down(app: &AppHandle) {
@@ -87,7 +92,12 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         )),
         None => builder,
     };
-    builder.build()?;
+    // Hidden until it's back where it was last time, so it doesn't open centered and then jump.
+    let window = builder.visible(false).build()?;
+    let _ = window.restore_state(WINDOW_STATE);
+    if !tray::launched_minimized() {
+        window.show()?;
+    }
     Ok(())
 }
 
@@ -109,6 +119,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).skip_initial_state("main").build())
         .setup(|app| {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
