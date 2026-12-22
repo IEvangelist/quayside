@@ -4,21 +4,46 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-- Quayside can send its Diagnostics call log to an OpenTelemetry collector such as the Aspire dashboard, Jaeger or an OpenTelemetry Collector: every engine command, stream, network request, Docker client request, agent tool call and app call as a trace span, call counts and durations as metrics, and failures as logs. Turn it on, set the endpoint and headers, and pick what to send in the new OpenTelemetry section of Diagnostics, or set `OTEL_EXPORTER_OTLP_ENDPOINT`. Headers such as an API key are kept in the credential store.
-- In the Diagnostics call log, an engine command run for a Docker client's request or an agent's tool call shows **Called by** with a link to that request, and the request lists **Calls it made**. Each call shows its trace ID. Downloads of engines, tools, the AI runtime and updates now show in the call log too.
+## [0.7.0] - 2026-12-22
 
-- On macOS and Linux, Quayside installs and updates Podman and Docker Engine for you. A Mac uses Homebrew, with Docker Engine running in Colima, or Podman's installer package on Apple silicon. Linux uses apt or dnf and asks for your password first. An engine installed some other way is left alone. ([#56](https://github.com/IEvangelist/quayside/issues/56))
-- Explore's tab bar shows the selected registry's account as an avatar (your GitHub picture for GitHub) that opens how you signed in, which engine keeps the token, and **Sign In Again**, **Registry Settings** and **Sign Out**. The tabs no longer show a scrollbar.
-- The Images page's empty state uses the same container drawing as every other page.
-- Quayside opens where you left it, at the same size and position, maximized or full screen if it was, including after an update. If that screen is gone, it opens on one that's there.
+Quayside 0.7.0 sends its Diagnostics call log to OpenTelemetry, so every engine command, Docker client request and agent tool call shows up as a trace in the Aspire dashboard, Jaeger or any collector. Agents can now run commands and containers on your engines, inside limits you set per engine and Kubernetes context, and Quayside installs and updates Podman and Docker Engine on macOS and Linux.
+
+### Diagnostics in OpenTelemetry
+
+The Diagnostics call log can go to an OpenTelemetry collector as traces, metrics and logs. ([0c8250e](https://github.com/IEvangelist/quayside/commit/0c8250e))
+
+- Quayside sends every engine command, stream, network request, Docker client request, agent tool call and app call as a trace span, call counts and durations as metrics, and failures as logs. Turn it on, set the endpoint and headers, and pick what to send in the new OpenTelemetry section of Diagnostics, or set `OTEL_EXPORTER_OTLP_ENDPOINT`. Headers such as an API key are kept in the credential store.
+- In the call log, an engine command run for a Docker client's request or an agent's tool call shows **Called by** with a link to that request, and the request lists **Calls it made**. Each call shows its trace ID.
+- Downloads of engines, tools, the AI runtime and updates show in the call log too.
+
+### Agents can do more, within limits you set
+
+Agents connected to Quayside's MCP server can change things on your engines, and you decide how much. ([4df69f3](https://github.com/IEvangelist/quayside/commit/4df69f3))
+
 - Agents can run a command in a container, run a container from an image, open a compose file as an app, and show you a page in Quayside. Running a command always asks and shows the exact command; new containers publish ports on this PC only.
 - Set what agents may do for each engine and Kubernetes context: **Ask First**, **Allow Changes** (deletions still ask) or **Read Only**.
 - **Recent file changes** on the AI page lists what agents changed in compose files, Dockerfiles and `.dockerignore`, with **Undo Change**.
 - Agents can read what happened on the engine lately with `get_events`, and follow containers, apps, insights or logs to hear when they change.
-- On the Compatibility page, an engine this computer can't run, such as Apple Containers on Windows, says **Not available** instead of showing **Checking…** forever.
-- When the assistant proposes changes it hasn't made, the panel asks **Want Quayside to do this?** with **Do It** and **No Thanks**. **Do It** has it make them, each still waiting for your approval.
+
+### The assistant shows its work and offers to finish it
+
+([c6f10a8](https://github.com/IEvangelist/quayside/commit/c6f10a8))
+
 - Each step the assistant takes opens like a disclosure to the tool it used and what it read, starting with **Started from what Quayside found**, which shows the facts and instructions it was sent. This replaces **What was sent** under the answer.
-- Fix with AI, Diagnose and the other assists keep the follow-up field at the bottom, with the model picker, the microphone and the send arrow, the same field as Ask Quayside's. The AI page's question field is that field too, and **Send** is now an arrow, as in the GitHub Copilot app. While you dictate, bars beside the microphone show how loud it hears you. In the dialog the conversation scrolls between the title and the field, and it follows new output while you're at the bottom. **Copy** sits beside each answer's usage line; the disclaimer and **Ask Again** under the answer are gone.
+- When the assistant proposes changes it hasn't made, the panel asks **Want Quayside to do this?** with **Do It** and **No Thanks**. **Do It** has it make them, each still waiting for your approval.
+- Fix with AI, Diagnose and the other assists keep the follow-up field at the bottom, with the model picker, the microphone and the send arrow, the same field as Ask Quayside's. The AI page's question field is that field too, and **Send** is now an arrow, as in the GitHub Copilot app. While you dictate, bars beside the microphone show how loud it hears you.
+- In the dialog the conversation scrolls between the title and the field, and it follows new output while you're at the bottom. **Copy** sits beside each answer's usage line; the disclaimer and **Ask Again** under the answer are gone.
+
+### Engines on macOS and Linux
+
+On macOS and Linux, Quayside installs and updates Podman and Docker Engine for you. A Mac uses Homebrew, with Docker Engine running in Colima, or Podman's installer package on Apple silicon. Linux uses apt or dnf and asks for your password first. An engine installed some other way is left alone. ([#56](https://github.com/IEvangelist/quayside/issues/56), [#67](https://github.com/IEvangelist/quayside/pull/67))
+
+### Other fixes
+
+- Quayside opens where you left it, at the same size and position, maximized or full screen if it was, including after an update. If that screen is gone, it opens on one that's there. ([7c5e090](https://github.com/IEvangelist/quayside/commit/7c5e090))
+- Explore's tab bar shows the selected registry's account as an avatar (your GitHub picture for GitHub) that opens how you signed in, which engine keeps the token, and **Sign In Again**, **Registry Settings** and **Sign Out**. The tabs no longer show a scrollbar. ([12fd0c8](https://github.com/IEvangelist/quayside/commit/12fd0c8))
+- The Images page's empty state uses the same container drawing as every other page. ([12fd0c8](https://github.com/IEvangelist/quayside/commit/12fd0c8))
+- On the Compatibility page, an engine this computer can't run, such as Apple Containers on Windows, says **Not available** instead of showing **Checking…** forever. ([3d6e896](https://github.com/IEvangelist/quayside/commit/3d6e896))
 
 ## [0.6.1] - 2026-12-22
 

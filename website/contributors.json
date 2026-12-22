@@ -4,7 +4,7 @@
       "login": "IEvangelist",
       "name": "David Pine",
       "avatarId": 7679720,
-      "pullRequests": 22,
+      "pullRequests": 24,
       "issues": 32
     },
     {
@@ -34,14 +34,14 @@
       "name": "GitHub Copilot",
       "href": "https://github.com/apps/copilot-swe-agent",
       "avatar": "https://avatars.githubusercontent.com/in/1143301?s=128",
-      "pullRequests": 22,
+      "pullRequests": 23,
       "issues": 0
     },
     {
       "name": "Dependabot",
       "href": "https://github.com/apps/dependabot",
       "avatar": "https://avatars.githubusercontent.com/in/29110?s=128",
-      "pullRequests": 2,
+      "pullRequests": 7,
       "issues": 0
     },
     {
