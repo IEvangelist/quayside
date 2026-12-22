@@ -52,7 +52,7 @@ case "$ID" in
     exit 64
     ;;
 esac
-user=$(getent passwd 1000 | cut -d: -f1)
+user=$(getent passwd "${PKEXEC_UID:-1000}" | cut -d: -f1)
 if [ -n "$user" ]; then usermod -aG docker "$user"; fi
 systemctl enable --now docker 2>/dev/null || service docker start
 docker version --format 'Docker Engine {{.Server.Version}} is running'
@@ -78,10 +78,10 @@ systemctl restart docker 2>/dev/null || service docker restart
 docker version --format 'Docker Engine {{.Server.Version}} is running'
 "#;
 
-type Log<'a> = &'a mut (dyn FnMut(String) + Send);
+pub(super) type Log<'a> = &'a mut (dyn FnMut(String) + Send);
 
 /// Runs a command as a job, passing its output on line by line. WSL writes UTF-16, so NULs go.
-async fn stream(exe: &Path, args: &[String], token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+pub(super) async fn stream(exe: &Path, args: &[String], token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     stream_lines(exe, args, token.clone(), |signal| {
         if let Signal::Line { text, .. } = signal {
             let line = crate::engine::parse::strip_ansi(&text.replace('\0', "")).trim().to_string();
@@ -98,7 +98,10 @@ fn wsl_exe() -> EngineResult<PathBuf> {
 }
 
 pub async fn run(data_dir: &Path, detection: &Detection, action: InstallAction, version: Option<&str>, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
-    if !versions::actions(detection).contains(&action) {
+    if !cfg!(windows) {
+        return super::packages::run(data_dir, detection, action, version, token, log).await;
+    }
+    if !versions::windows_actions(detection).contains(&action) {
         return Err(EngineError::Unsupported(format!("Quayside can't {} {} here.", if action == InstallAction::Install { "install" } else { "update" }, detection.kind.display_name())));
     }
     match detection.kind {
@@ -213,9 +216,59 @@ fn arch() -> &'static str {
 }
 
 async fn podman(data_dir: &Path, detection: &Detection, action: InstallAction, version: Option<&str>, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let release = podman_release(data_dir, detection, action, version).await?;
+    let installed = versions::installed(detection).await.0;
+    let bundle = match installed.as_deref() {
+        Some(v) => installed_bundle(v).await,
+        None => None,
+    };
+    let asset = installer_asset(&release, arch(), bundle.is_some())
+        .ok_or_else(|| EngineError::Command { message: format!("Podman {} has no Windows installer for this PC.", release.version), detail: None })?;
+    let (file, expected) = download_verified(data_dir, &release, &asset, token, log).await?;
+    if let Some(bundle) = bundle.as_ref().filter(|_| asset.name.ends_with(".msi")) {
+        log(format!("Removing the Podman {} installer's copy first. Machines, images and containers stay.", bundle.version));
+        let parts = super::split_command(&bundle.quiet_uninstall)?;
+        let (exe, args) = parts.split_first().ok_or_else(|| EngineError::Command { message: "Podman's uninstaller entry is empty.".into(), detail: None })?;
+        stream(Path::new(exe), args, token, log).await?;
+    }
+    log("Running the Podman installer. Windows may ask for permission.".into());
+    let (exe, args) = installer_command(&file);
+    run_held(&file, &expected, &exe, &args, &release.version, token, log).await
+}
+
+/// podman.io's installer package for a Mac, opened in Installer, which asks for a password itself.
+pub(super) async fn podman_pkg(
+    data_dir: &Path,
+    detection: &Detection,
+    action: InstallAction,
+    version: Option<&str>,
+    token: &CancellationToken,
+    log: Log<'_>,
+) -> EngineResult<()> {
+    let release = podman_release(data_dir, detection, action, version).await?;
+    let asset = mac_pkg_asset(&release, arch())
+        .ok_or_else(|| EngineError::Command { message: format!("Podman {} has no installer package for this Mac.", release.version), detail: None })?;
+    let (file, expected) = download_verified(data_dir, &release, &asset, token, log).await?;
+    log("Opening the Podman installer. Follow its steps; it asks for your password.".into());
+    let args = vec!["-W".to_string(), file.display().to_string()];
+    run_held(&file, &expected, Path::new("/usr/bin/open"), &args, &release.version, token, log).await?;
+    // Installer can be closed without installing, and `open` still succeeds.
+    let now = versions::installed(&super::detect(EngineKind::Podman).await).await.0;
+    if now.as_deref() != Some(release.version.as_str()) {
+        return Err(EngineError::Command {
+            message: format!("Podman {} wasn't installed. The installer closed before it finished.", release.version),
+            detail: now,
+        });
+    }
+    Ok(())
+}
+
+/// The release to install: the one asked for, the newest in the installed major version for an
+/// update, or the newest.
+async fn podman_release(data_dir: &Path, detection: &Detection, action: InstallAction, version: Option<&str>) -> EngineResult<Release> {
     let (releases, _) = versions::releases(data_dir, EngineKind::Podman, true).await?;
     let installed = versions::installed(detection).await.0;
-    let release = match (version, action, installed.as_deref()) {
+    match (version, action, installed.as_deref()) {
         (Some(v), _, _) => releases.iter().find(|r| r.version == v),
         // Updates stay in the installed major version unless a newer major was chosen.
         (None, InstallAction::Update, Some(current)) => {
@@ -224,13 +277,25 @@ async fn podman(data_dir: &Path, detection: &Detection, action: InstallAction, v
         }
         _ => releases.first(),
     }
-    .ok_or_else(|| EngineError::Command { message: "Quayside couldn't find that Podman release.".into(), detail: version.map(str::to_string) })?;
-    let bundle = match installed.as_deref() {
-        Some(v) => installed_bundle(v).await,
-        None => None,
-    };
-    let asset = installer_asset(release, arch(), bundle.is_some())
-        .ok_or_else(|| EngineError::Command { message: format!("Podman {} has no Windows installer for this PC.", release.version), detail: None })?;
+    .cloned()
+    .ok_or_else(|| EngineError::Command { message: "Quayside couldn't find that Podman release.".into(), detail: version.map(str::to_string) })
+}
+
+/// The macOS installer package for this Mac's architecture, or a universal one.
+pub fn mac_pkg_asset(release: &Release, arch: &str) -> Option<versions::Asset> {
+    let named = |n: &str| release.assets.iter().find(|a| a.name == n).cloned();
+    named(&format!("podman-installer-macos-{arch}.pkg")).or_else(|| named("podman-installer-macos-universal.pkg"))
+}
+
+/// Downloads `asset` into Quayside's downloads folder after checking it against the release's
+/// published `shasums`. Returns the file and its expected SHA-256.
+async fn download_verified(
+    data_dir: &Path,
+    release: &Release,
+    asset: &versions::Asset,
+    token: &CancellationToken,
+    log: Log<'_>,
+) -> EngineResult<(PathBuf, String)> {
     let sums = release
         .assets
         .iter()
@@ -273,28 +338,25 @@ async fn podman(data_dir: &Path, detection: &Detection, action: InstallAction, v
     std::fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
     let file = dir.join(&asset.name);
     std::fs::write(&file, &bytes).map_err(|e| EngineError::Io(e.to_string()))?;
-    if let Some(bundle) = bundle.as_ref().filter(|_| asset.name.ends_with(".msi")) {
-        log(format!("Removing the Podman {} installer's copy first. Machines, images and containers stay.", bundle.version));
-        let parts = super::split_command(&bundle.quiet_uninstall)?;
-        let (exe, args) = parts.split_first().ok_or_else(|| EngineError::Command { message: "Podman's uninstaller entry is empty.".into(), detail: None })?;
-        stream(Path::new(exe), args, token, log).await?;
-    }
-    log("Running the Podman installer. Windows may ask for permission.".into());
-    let held = match open_verified(&file, &expected) {
+    Ok((file, expected))
+}
+
+/// Runs an installer on a downloaded file while holding it open and re-checked, then removes it.
+async fn run_held(file: &Path, expected: &str, exe: &Path, args: &[String], version: &str, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    let held = match open_verified(file, expected) {
         Ok(held) => held,
         Err(e) => {
-            let _ = std::fs::remove_file(&file);
+            let _ = std::fs::remove_file(file);
             return Err(e);
         }
     };
-    let (exe, args) = installer_command(&file);
-    let result = stream(&exe, &args, token, log).await;
+    let result = stream(exe, args, token, log).await;
     drop(held);
-    let _ = std::fs::remove_file(&file);
+    let _ = std::fs::remove_file(file);
     // Installers also exit non-zero for "installed, restart later"; what's installed now decides.
     let now_installed = versions::installed(&super::detect(EngineKind::Podman).await).await.0;
     match result {
-        Err(EngineError::Command { .. }) if now_installed.as_deref() == Some(release.version.as_str()) => Ok(()),
+        Err(EngineError::Command { .. }) if now_installed.as_deref() == Some(version) => Ok(()),
         other => other,
     }
 }
