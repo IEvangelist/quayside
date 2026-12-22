@@ -1,0 +1,36 @@
+name: Install or update problem
+description: Quayside won't install, start, update or uninstall cleanly.
+labels: [bug, release, platform]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and architecture
+      placeholder: Windows 11 24H2 x64, macOS 26 arm64, Ubuntu 24.04 x64, ...
+    validations:
+      required: true
+  - type: input
+    id: package
+    attributes:
+      label: Installer or package
+      description: The file or package you installed from, and its version.
+      placeholder: Quayside_0.9.0_x64-setup.exe
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The exact error, and at which step.
+    validations:
+      required: true

@@ -1,0 +1,51 @@
+name: Engine problem
+description: Quayside can't find, start or talk to your container engine, or an engine feature behaves differently than expected.
+labels: [bug, engines]
+body:
+  - type: markdown
+    attributes:
+      value: Check the [engine compatibility table](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md) first. Some features aren't available on every engine.
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - WSL Containers
+        - Docker Engine
+        - Podman
+        - Apple Containers
+        - No engine / not sure
+    validations:
+      required: true
+  - type: input
+    id: engine-version
+    attributes:
+      label: Engine version
+      description: The output of `docker version`, `podman version`, `wslc --version` or `container --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact error message if Quayside showed one.
+    validations:
+      required: true
+  - type: textarea
+    id: cli
+    attributes:
+      label: Does the engine's own CLI work?
+      description: Run the same thing with the engine's CLI and say whether it succeeds.
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: In Quayside, open Settings › About and select Copy, then paste here.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Anything relevant from Diagnostics, or attach the diagnostics bundle. Check it for anything private first.
