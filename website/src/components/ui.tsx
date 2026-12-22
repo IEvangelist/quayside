@@ -58,9 +58,21 @@ export function SupportLamp({ support, showNote = true }: { support: Support; sh
  * A real screenshot from the app, in whichever theme the page is showing. Both variants render;
  * the hidden one is display:none, so lazy loading means the browser never fetches it. For the hero,
  * entry-server.tsx preloads the right one per color scheme, so lazy doesn't delay LCP.
- * ocus crops to [x%, y%, zoom].
+ * ocus crops to [x%, y%, zoom]. When the shot has a Mac capture (<id>-mac), visitors on a Mac
+ * see that one instead, picked by CSS from the OS index.html marks before first paint.
  */
 export function Shot({ id, eager = false, className, focus }: { id: string; eager?: boolean; className?: string; focus?: [number, number, number] }) {
+  const mac = shots[`${id}-mac`];
+  if (!mac || !shots[id]) return <ShotFrame id={id} eager={eager} className={className} focus={focus} />;
+  return (
+    <>
+      <ShotFrame id={id} eager={eager} className={className} focus={focus} os="windows windows-arm linux" />
+      <ShotFrame id={`${id}-mac`} eager={eager} className={className} focus={focus} os="mac" />
+    </>
+  );
+}
+
+function ShotFrame({ id, eager, className, focus, os }: { id: string; eager: boolean; className?: string; focus?: [number, number, number]; os?: string }) {
   const shot = shots[id];
   if (!shot) {
     return (
@@ -84,7 +96,7 @@ export function Shot({ id, eager = false, className, focus }: { id: string; eage
     />
   );
   return (
-    <div className={`shot-frame ${className ?? ""}`} style={focus ? ({ "--focus-x": `${focus[0]}%`, "--focus-y": `${focus[1]}%`, "--focus-zoom": focus[2] } as CSSProperties) : undefined}>
+    <div className={`shot-frame ${className ?? ""}`} data-os-only={os} style={focus ? ({ "--focus-x": `${focus[0]}%`, "--focus-y": `${focus[1]}%`, "--focus-zoom": focus[2] } as CSSProperties) : undefined}>
       <button type="button" className="shot-zoom" aria-label="Enlarge screenshot" aria-description={shot.alt}>
         {img("light")}
         {img("dark")}

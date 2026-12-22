@@ -153,7 +153,16 @@ const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
 let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : "wslc";
 
 const GB = 1024 ** 3;
-const dataPlaces: DataPlace[] = [
+// On a Mac, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
+const hostKept = (engine: EngineKind, name: string): DataPlace => ({ engine, label: name, detail: "Kept by its host", path: null, sizeBytes: null, support: "unsupported", reason: `Quayside moves engine data on Windows only for now. Move ${name}'s storage with its own settings.`, custom: false });
+const dataPlaces: DataPlace[] = onMac
+  ? [
+      { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "/Users/you/Library/Application Support/dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+      hostKept("apple", "Apple Containers"),
+      hostKept("docker", "Docker Engine"),
+      hostKept("podman", "Podman"),
+    ]
+  : [
   { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
   { engine: "wslc", label: "WSL Containers", detail: "Session disks with its images, containers and volumes", path: "C:\\Users\\you\\AppData\\Local\\wslc\\sessions", sizeBytes: 18.6 * GB, support: "available", custom: false },
   { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
@@ -601,7 +610,7 @@ export const handlers: Record<string, Handler> = {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 500, lines(send, ["Repairing the plug-in. Windows may ask for permission."]), () => null);
   },
-  storage_overview: () => ({ places: dataPlaces, drives: [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
+  storage_overview: () => ({ places: dataPlaces, drives: onMac ? [{ root: "/", freeBytes: 212 * GB, totalBytes: 994 * GB }] : [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
   storage_move: (a) => {
     const send = sender<string>(a.onOutput);
     const place = dataPlaces.find((p) => p.engine === a.engine)!;

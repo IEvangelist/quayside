@@ -11,6 +11,7 @@ import { marked } from "marked";
 import { previousVersion } from "../../scripts/release-notes.mjs";
 import { fetchContributors } from "./contributors.mjs";
 import { htmlText } from "./html-text.mjs";
+import { loadShots } from "./shot-manifest.mjs";
 import { REPO, summarize } from "../src/release-summary.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -159,7 +160,7 @@ function pngSize(file) {
 
 function shots() {
   const manifestPath = join(site, "shots.json");
-  const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : [];
+  const manifest = existsSync(manifestPath) ? loadShots(manifestPath) : [];
   const indexPath = join(pub, "shots", "index.json");
   const captured = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
   const result = {};

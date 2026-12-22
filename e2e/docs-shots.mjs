@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { loadShots } from "../website/scripts/shot-manifest.mjs";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const dist = join(repo, "dist-demo");
@@ -54,7 +55,7 @@ if (!existsSync(join(dist, "index.html"))) {
 }
 
 /** @type {{id: string, alt: string, route: string, steps?: object[], width?: number, height?: number, theme?: "both"|"light"|"dark", settle?: number, toasts?: boolean}[]} */
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+const manifest = loadShots(manifestPath);
 const ids = new Set();
 for (const shot of manifest) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(shot.id)) throw new Error(`Shot id "${shot.id}" must be kebab-case`);
