@@ -113,7 +113,7 @@ function usePreloadPages() {
     () =>
       whenIdle(() => {
         for (const load of Object.values(pages)) void load().catch(() => undefined);
-      }),
+      }, 3000),
     [],
   );
 }
