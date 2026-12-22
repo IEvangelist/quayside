@@ -1,7 +1,9 @@
 name: PR installer
 
 # A Windows installer built from a pull request, to try a native change before it merges. Only the
-# repo owner can request it. The build is read-only; the reporting job never checks out PR code.
+# repo owner can request it. The build is read-only, pins the PR head commit at request time so a later
+# push can't swap in other code, and writes no caches, since this trigger shares main's cache scope.
+# The reporting job never checks out PR code.
 on:
   issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
@@ -17,31 +19,41 @@ jobs:
     name: PR installer
     if: >-
       github.event.issue.pull_request &&
+      github.actor == 'IEvangelist' &&
       github.event.comment.user.login == 'IEvangelist' &&
       startsWith(github.event.comment.body, '/installer')
     runs-on: windows-latest
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       artifact_url: ${{ steps.upload.outputs.artifact-url }}
       sha256: ${{ steps.details.outputs.sha256 }}
+      head_sha: ${{ steps.head.outputs.sha }}
     steps:
+      - id: head
+        name: Pin the pull request head
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          sha=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/pull/${{ github.event.issue.number }}/head
+          ref: ${{ steps.head.outputs.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: installer
       - run: pnpm install --frozen-lockfile
       # No updater signature (it needs a secret), and no LTO: this is for trying a change, not shipping it.
       - name: Build the installer
@@ -87,10 +99,14 @@ jobs:
         env:
           URL: ${{ needs.installer.outputs.artifact_url }}
           SHA256: ${{ needs.installer.outputs.sha256 }}
+          HEAD_SHA: ${{ needs.installer.outputs.head_sha }}
         run: |
           [[ "$SHA256" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
           {
             echo "**[Download the Windows x64 installer]($URL)**"
+            echo
+            echo "Built from $HEAD_SHA"
             echo
             echo "SHA-256 \`$SHA256\`"
             echo
