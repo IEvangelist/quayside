@@ -1842,6 +1842,14 @@ html:has(.lightbox[open]) {
   padding-block: var(--s5);
 }
 
+.site-footer-bar a {
+  color: inherit;
+}
+
+.site-footer-bar a:hover {
+  color: var(--ink);
+}
+
 .site-footer-bar::before {
   content: "";
   position: absolute;

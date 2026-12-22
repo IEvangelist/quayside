@@ -373,6 +373,9 @@ export function SiteFooter() {
       </div>
       <div className="site-footer-bar">
         <p>© 2026-Present David Pine. MIT licensed.</p>
+        <p>
+          <Link to="/docs/privacy">Privacy</Link> · <Link to="/docs/terms">Terms of use</Link>
+        </p>
         <p>Docker, Podman and WSL marks belong to their owners.</p>
       </div>
       <p

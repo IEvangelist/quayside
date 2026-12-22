@@ -1,0 +1,50 @@
+---
+title: Privacy
+description: What Quayside keeps on your PC, which services it contacts and when, and what it never collects.
+share: Quayside collects nothing about you
+---
+
+Quayside has no accounts, no telemetry, no analytics and no crash reporting. It doesn't send anything about you or how you use it to David Pine, the Quayside project or anyone else. It will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. This page lists everything it keeps on your PC and every service it contacts.
+
+This policy covers the Quayside desktop app and this website. Last updated December 21, 2026.
+
+## Data on your PC
+
+Quayside keeps its settings, the registries you've used and its own logs in its data and log folders, listed under [Files Quayside keeps](/docs/install#files-quayside-keeps). The logs record each engine command and registry request with its duration and outcome, and keep the last week. Quayside masks passwords, tokens, environment variables, build arguments and URL parameters before it writes a log line, as [Diagnostics](/docs/diagnostics) describes.
+
+Keys you give Quayside, such as an AI provider's API key, go to your operating system's credential store (Windows Credential Manager on Windows). Registry sign-ins stay with the engine and Docker's credential helpers; Quayside borrows a token for each request and doesn't save it.
+
+Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
+
+A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
+
+## Services Quayside contacts
+
+Quayside connects to these services only to do something you turned on or asked for:
+
+| Service | When | What it sends |
+|---|---|---|
+| GitHub (`github.com`, `api.github.com`) | Checking for and downloading [updates](/docs/updates); downloading Trivy, Grype, Syft, the AI runtime or the dictation model; checking engine versions | Standard HTTPS requests. With a GitHub sign-in, your token for that request |
+| Container registries (Docker Hub, `ghcr.io`, `mcr.microsoft.com`, `quay.io` and any you add) | Browsing, pulling or pushing images and reading manifests in [Explore](/docs/explore) | Your sign-in for that registry, if you have one |
+| Docker Hub (`hub.docker.com`) | Searching images and the [extensions](/docs/extensions) catalog | Your search terms |
+| Kubernetes (`dl.k8s.io`) | Downloading `kubectl` for [Kubernetes apps](/docs/kubernetes) | Standard HTTPS requests |
+| The AI provider you choose | Asking the assistant something, once you've turned [AI](/docs/ai) on | Your question and the details of what's on screen. With **Preview requests before sending** on, you see each request first |
+| Microsoft or Apple speech recognition | [Dictating](/docs/ai#dictation) a question with **Windows Speech** or **macOS Speech** | The audio of what you say. The **On-Device Model** keeps audio on your PC |
+
+Each of these services handles requests under its own privacy policy. A local model keeps AI requests on your PC.
+
+Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.
+
+The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect to it sends what it reads to whichever model that agent uses.
+
+## This website
+
+The website is static pages on GitHub Pages. It sets no cookies, runs no analytics and loads no trackers. Your browser's local storage keeps your light or dark theme and your recent searches, and they stay in your browser. GitHub receives each page request, including your IP address, as its [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) describes.
+
+## Bug reports and contributions
+
+Issues, discussions and pull requests on [GitHub](https://github.com/IEvangelist/quayside) are public. **Report a bug** in Settings > About fills in Quayside's version, your engine and your platform, and you can edit or remove them before you submit.
+
+## Changes and contact
+
+Every change to this policy is in the [page's history](https://github.com/IEvangelist/quayside/commits/main/website/content/docs/privacy.md) on GitHub. Ask questions about it in a [GitHub issue](https://github.com/IEvangelist/quayside/issues). How Quayside's Windows installers are signed is in its [code signing policy](/docs/install#code-signing-policy).

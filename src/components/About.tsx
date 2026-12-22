@@ -153,6 +153,19 @@ export function AboutPanel() {
           </ol>
         </section>
       )}
+      <p className="about-legal">
+        <Link className="about-legal-link" onPress={() => void openUrl(`${DOCS_URL}privacy`)}>
+          Privacy
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link className="about-legal-link" onPress={() => void openUrl(`${DOCS_URL}terms`)}>
+          Terms of Use
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link className="about-legal-link" onPress={() => void openUrl(`${REPO_URL}/blob/main/LICENSE`)}>
+          MIT License
+        </Link>
+      </p>
     </div>
   );
 }
