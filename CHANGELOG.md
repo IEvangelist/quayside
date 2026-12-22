@@ -4,11 +4,6 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-- Agents that show MCP Apps, such as the GitHub Copilot app, show container stats, insights, an app's services and file changes as views in the chat.
-- Turn on **Diagnose new problems in the background** and the assistant looks into each new problem with read-only tools, then tells you the answer is ready. It's off by default and capped at 5 an hour.
-- Each app has a **Notes** tab for facts worth keeping; every assist and agent prompt about the app starts with them, and agents can read and add notes.
-- **Add Skill** teaches VS Code and the Copilot CLI how to use Quayside well, and **Hand Off** continues an assistant answer in VS Code or the Copilot CLI.
-
 ## [0.7.0] - 2026-12-22
 
 Quayside 0.7.0 sends its Diagnostics call log to OpenTelemetry, so every engine command, Docker client request and agent tool call shows up as a trace in the Aspire dashboard, Jaeger or any collector. Agents can now run commands and containers on your engines, inside limits you set per engine and Kubernetes context, and Quayside installs and updates Podman and Docker Engine on macOS and Linux.
@@ -23,17 +18,21 @@ The Diagnostics call log can go to an OpenTelemetry collector as traces, metrics
 
 ### Agents can do more, within limits you set
 
-Agents connected to Quayside's MCP server can change things on your engines, and you decide how much. ([4df69f3](https://github.com/IEvangelist/quayside/commit/4df69f3))
+Agents connected to Quayside's MCP server can change things on your engines, and you decide how much. ([4df69f3](https://github.com/IEvangelist/quayside/commit/4df69f3), [bbc52a0](https://github.com/IEvangelist/quayside/commit/bbc52a0))
 
 - Agents can run a command in a container, run a container from an image, open a compose file as an app, and show you a page in Quayside. Running a command always asks and shows the exact command; new containers publish ports on this PC only.
 - Set what agents may do for each engine and Kubernetes context: **Ask First**, **Allow Changes** (deletions still ask) or **Read Only**.
 - **Recent file changes** on the AI page lists what agents changed in compose files, Dockerfiles and `.dockerignore`, with **Undo Change**.
 - Agents can read what happened on the engine lately with `get_events`, and follow containers, apps, insights or logs to hear when they change.
+- Agents that show MCP Apps, such as the GitHub Copilot app, show container stats, insights, an app's services and file changes as views in the chat.
+- Each app has a **Notes** tab for facts worth keeping; every assist and agent prompt about the app starts with them, and agents can read and add notes.
+- **Add Skill** teaches VS Code and the Copilot CLI how to use Quayside well, and **Hand Off** continues an assistant answer in VS Code or the Copilot CLI.
 
 ### The assistant shows its work and offers to finish it
 
-([c6f10a8](https://github.com/IEvangelist/quayside/commit/c6f10a8))
+([c6f10a8](https://github.com/IEvangelist/quayside/commit/c6f10a8), [bbc52a0](https://github.com/IEvangelist/quayside/commit/bbc52a0))
 
+- Turn on **Diagnose new problems in the background** and the assistant looks into each new problem with read-only tools, then tells you the answer is ready. It's off by default and capped at 5 an hour.
 - Each step the assistant takes opens like a disclosure to the tool it used and what it read, starting with **Started from what Quayside found**, which shows the facts and instructions it was sent. This replaces **What was sent** under the answer.
 - When the assistant proposes changes it hasn't made, the panel asks **Want Quayside to do this?** with **Do It** and **No Thanks**. **Do It** has it make them, each still waiting for your approval.
 - Fix with AI, Diagnose and the other assists keep the follow-up field at the bottom, with the model picker, the microphone and the send arrow, the same field as Ask Quayside's. The AI page's question field is that field too, and **Send** is now an arrow, as in the GitHub Copilot app. While you dictate, bars beside the microphone show how loud it hears you.
