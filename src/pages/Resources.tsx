@@ -10,15 +10,19 @@ import { NetworkMap } from "../components/Graphs";
 import { TraceDialog } from "../components/NetDiag";
 import type { Network } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { formatDateTime, formatRelative, pluralize } from "../lib/format";
-import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
+import { matches, SelectCheckbox, SortableColumn, sortBy, useListState, useSelection, TableFrame } from "../lib/list";
+import { SelectionBar } from "../components/SelectionBar";
+import { api, type EngineErrorPayload } from "../lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 import { useContainers, useCreateNetwork, useCreateVolume, useNetworks, usePrune, useRemove, useVolumes } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
 
 const VOLUME_COLUMNS: (ColumnSpec & { id: string; label: string; className: string })[] = [
+  { id: "select", label: "Select", className: "col-select", fixed: true },
   { id: "name", label: "Name", className: "", min: 140, max: 360, grow: 1 },
   { id: "driver", label: "Driver", className: "col-driver", min: 72, hide: 2 },
   { id: "mountpoint", label: "Mount Point", className: "", min: 140, max: 420, grow: 1, hide: 3 },
@@ -78,6 +82,30 @@ export function VolumesPage() {
   const [nameError, setNameError] = useState<string | null>(null);
   const all = data ?? [];
   const hasCreated = all.some((v) => v.createdAt != null);
+  const engine = useActiveKind();
+  const queryClient = useQueryClient();
+  const selection = useSelection(all.map((v) => v.name));
+  const [bulkPending, setBulkPending] = useState(false);
+
+  const bulkRemove = async () => {
+    const targets = all.filter((v) => selection.selected.has(v.name)).map((v) => v.name);
+    const names = targets.slice(0, 4).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
+    const ok = await confirm({
+      title: `Delete ${pluralize(targets.length, "volume")}?`,
+      body: `${names}. All data in these volumes is permanently deleted. This can't be undone. Volumes in use by a container can't be deleted.`,
+      confirmLabel: `Delete ${pluralize(targets.length, "Volume")}`,
+    });
+    if (!ok) return;
+    setBulkPending(true);
+    const results = await Promise.allSettled(targets.map((name) => api.remove(engine, "volume", name)));
+    setBulkPending(false);
+    void queryClient.invalidateQueries({ queryKey: [engine, "volumes"] });
+    const failed = results.flatMap((r, n) => (r.status === "rejected" ? [`${targets[n]}: ${(r.reason as EngineErrorPayload).message}`] : []));
+    if (failed.length === 0) {
+      notify({ tone: "ok", title: `Deleted ${pluralize(targets.length, "volume")}` }, "success");
+      selection.clear();
+    } else notify({ tone: "danger", title: `Deleted ${targets.length - failed.length} of ${pluralize(targets.length, "volume")}`, description: failed.join("\n") }, "failure");
+  };
 
   const visible = useMemo(
     () =>
@@ -166,20 +194,33 @@ export function VolumesPage() {
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
+              {...selection.tableProps(visible.map((v) => v.name))}
               onRowAction={(key) => navigate(`/volumes/${encodeURIComponent(String(key))}`)}
             >
               <TableHeader columns={columns} dependencies={[layout.columnProps]}>
-                {(col) => (
-                  <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
-                    {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
-                  </SortableColumn>
-                )}
+                {(col) =>
+                  col.id === "select" ? (
+                    <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className}>
+                      <SelectCheckbox label="Select all volumes" />
+                    </SortableColumn>
+                  ) : (
+                    <SortableColumn id={col.id} {...layout.columnProps(col.id)} className={col.className} allowsSorting={col.id !== "actions"} isRowHeader={col.id === "name"}>
+                      {col.id === "actions" ? <span className="visually-hidden">{col.label}</span> : col.label}
+                    </SortableColumn>
+                  )
+                }
               </TableHeader>
               <TableBody items={visible.map((v) => ({ ...v, id: v.name }))} dependencies={[columns]}>
                 {(v) => (
                   <Row id={v.name} columns={columns} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
+                        case "select":
+                          return (
+                            <Cell>
+                              <SelectCheckbox label={`Select ${v.name}`} />
+                            </Cell>
+                          );
                         case "name":
                           return (
                             <Cell textValue={v.name}>
@@ -245,6 +286,12 @@ export function VolumesPage() {
           </TableFrame>
         </ListStates>
       </div>
+
+      <SelectionBar count={selection.count} noun="volume" onClear={selection.clear}>
+        <Button size="sm" icon={Trash} isPending={bulkPending} isDisabled={bulkPending} onPress={() => void bulkRemove()}>
+          Delete…
+        </Button>
+      </SelectionBar>
 
       <FormDialog
         isOpen={creating}

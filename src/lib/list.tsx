@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Minus } from "lucide-react";
-import { forwardRef, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Checkbox,
   Column,
@@ -140,11 +140,51 @@ export const TableFrame = forwardRef<HTMLDivElement, ResizableTableContainerProp
 });
 
 /**
+ * Applies a table's new selection for the rows in `ids` (in display order). When one row changes
+ * while Shift is held, every row between the anchor and that row takes the same state, which gives
+ * checkboxes the Shift+click range that React Aria only offers on row presses.
+ */
+export function nextSelection(current: Set<string>, ids: string[], keys: Selection, anchor: string | null, shift: boolean) {
+  const chosen = new Set(keys === "all" ? ids : [...keys].map(String));
+  const changed = ids.filter((id) => chosen.has(id) !== current.has(id));
+  let nextAnchor = anchor;
+  if (changed.length === 1) {
+    const key = changed[0];
+    const from = anchor == null ? -1 : ids.indexOf(anchor);
+    if (shift && from >= 0) {
+      const to = ids.indexOf(key);
+      const on = chosen.has(key);
+      for (const id of ids.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+        if (on) chosen.add(id);
+        else chosen.delete(id);
+      }
+    }
+    nextAnchor = key;
+  }
+  const next = new Set([...current].filter((id) => !ids.includes(id)));
+  for (const id of chosen) next.add(id);
+  return { selected: next, anchor: nextAnchor };
+}
+
+/**
  * A selection shared by several tables (Compose bays render one table each). Keys that leave the
  * list, for example after a removal, drop out automatically.
  */
 export function useSelection(allIds: string[]) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const anchor = useRef<string | null>(null);
+  const shift = useRef(false);
+  useEffect(() => {
+    const track = (e: PointerEvent | KeyboardEvent) => {
+      shift.current = e.shiftKey;
+    };
+    window.addEventListener("pointerdown", track, true);
+    window.addEventListener("keydown", track, true);
+    return () => {
+      window.removeEventListener("pointerdown", track, true);
+      window.removeEventListener("keydown", track, true);
+    };
+  }, []);
   const idsKey = allIds.join("\u0000");
   useEffect(() => {
     const present = new Set(allIds);
@@ -170,12 +210,11 @@ export function useSelection(allIds: string[]) {
     selectionMode: "multiple" as const,
     selectionBehavior: "toggle" as const,
     selectedKeys: new Set(ids.filter((id) => selected.has(id))),
-    onSelectionChange: (keys: Selection) =>
-      setSelected((current) => {
-        const next = new Set([...current].filter((id) => !ids.includes(id)));
-        for (const id of keys === "all" ? ids : [...keys].map(String)) next.add(id);
-        return next;
-      }),
+    onSelectionChange: (keys: Selection) => {
+      const result = nextSelection(selected, ids, keys, anchor.current, shift.current);
+      anchor.current = result.anchor;
+      setSelected(result.selected);
+    },
   });
 
   return { selected, count: selected.size, clear, tableProps };

@@ -15,7 +15,7 @@ import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { appendLog, failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
-import { sortBy } from "../lib/list";
+import { nextSelection, sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
 import { validateReference } from "../lib/ui";
@@ -715,5 +715,27 @@ describe("a failed call's help", () => {
     expect(body).not.toContain("x".repeat(3_500));
     expect(body.match(/^```$/gm)?.length).toBe(4);
     expect(body).toContain("Quayside 0.5.0 · WSL Containers 3.1.0 · Windows");
+  });
+});
+
+describe("nextSelection", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+
+  it("selects every row between the anchor and a Shift+clicked row", () => {
+    const first = nextSelection(new Set(), ids, new Set(["b"]), null, false);
+    const ranged = nextSelection(first.selected, ids, new Set(["b", "e"]), first.anchor, true);
+    expect([...ranged.selected].sort()).toEqual(["b", "c", "d", "e"]);
+    expect(ranged.anchor).toBe("e");
+  });
+
+  it("clears the range when the Shift+clicked row is being deselected", () => {
+    const all = new Set(ids);
+    const ranged = nextSelection(all, ids, new Set(["a", "b", "c", "e"]), "a", true);
+    expect([...ranged.selected].sort()).toEqual(["e"]);
+  });
+
+  it("toggles one row without Shift and keeps rows owned by other tables", () => {
+    const result = nextSelection(new Set(["other"]), ids, new Set(["c"]), "a", false);
+    expect([...result.selected].sort()).toEqual(["c", "other"]);
   });
 });
