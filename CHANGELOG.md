@@ -10,7 +10,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Fixed
 
-- Quayside opens on Linux instead of stopping at "Quayside hit a problem".
+- On Linux, Quayside no longer stops at "Quayside hit a problem" after you pick an engine.
 - Starting or stopping a container while its Files tab is open no longer crashes the page.
 - An image with two tags lists both, and selecting or removing one leaves the other.
 - Code views no longer show another file's text when two files are the same length, such as two builds' Dockerfiles.

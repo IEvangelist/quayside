@@ -4,6 +4,7 @@ import { SIGN_IN_EVENT } from "./registry";
 import { ConfirmDialog, type ConfirmOptions } from "../components/ui";
 import { useActivity } from "./activity";
 import { useEngine } from "./engine";
+import { whenIdle } from "./idle";
 import type { BuildSpec } from "./api";
 import { usePreferences } from "./preferences";
 import { ShortcutsSheet } from "../components/ShortcutsSheet";
@@ -108,11 +109,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, [showDialogs]);
   const openSignIn = useCallback((server = "") => setSignIn(server), []);
 
-  useEffect(() => {
-    if (!("requestIdleCallback" in window)) return void setTimeout(showDialogs, 2000);
-    const id = requestIdleCallback(showDialogs, { timeout: 3000 });
-    return () => cancelIdleCallback(id);
-  }, [showDialogs]);
+  useEffect(() => whenIdle(showDialogs, 3000), [showDialogs]);
 
   // Toasts step aside while the Activity panel occupies their corner.
   useEffect(() => {
