@@ -531,7 +531,17 @@ export function Landing() {
               <ArrowRight size={14} aria-hidden="true" />
             </Link>
           )}
-          <h1 id="hero-title">Where your containers come ashore.</h1>
+          <div className="hero-title">
+            <p className="hero-say">
+              <span className="sr-only">Quayside is pronounced key-side.</span>
+              <span aria-hidden="true">
+                <span className="hero-say-ipa">/ˈkiː.saɪd/</span>
+                <span className="hero-say-dot">·</span>
+                <span className="hero-say-respell">"key-side"</span>
+              </span>
+            </p>
+            <h1 id="hero-title">Where your containers come ashore.</h1>
+          </div>
           <div className="hero-side">
             <p className="lede">
               <OsOnly os={["windows", "windows-arm"]}>

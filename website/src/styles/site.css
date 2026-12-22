@@ -746,6 +746,33 @@ html:has(.lightbox[open]) {
   transform: translateX(3px);
 }
 
+/* How to say the name, set like a dictionary entry above the headline. */
+.hero-say {
+  margin: 0 0 var(--s5);
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.hero-say > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2-5);
+}
+
+.hero-say-ipa {
+  color: var(--ink-2);
+  letter-spacing: 0.02em;
+}
+
+.hero-say-respell {
+  font-style: italic;
+}
+
+.hero-say-dot {
+  color: var(--accent);
+}
+
 .hero h1 {
   margin: 0;
   font-size: var(--type-hero);
@@ -3326,15 +3353,8 @@ html:has(.compat-drawer[open]) {
   }
 }
 
-/* Light text on dark reads tighter: give long-form copy a little more air in dark. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) :is(.prose, .feature-copy p, .tile p, .lede) {
-    line-height: 1.66;
-    letter-spacing: 0.006em;
-  }
-}
-
-:root[data-theme="dark"] :is(.prose, .feature-copy p, .tile p, .lede) {
+/* Long-form copy gets a little more air. It's the same in both themes, so switching themes doesn't reflow the page. */
+:is(.prose, .feature-copy p, .tile p, .lede) {
   line-height: 1.66;
   letter-spacing: 0.006em;
 }

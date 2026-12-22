@@ -4,6 +4,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Other fixes
+
+- The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side".
+- Switching the Quayside website between light and dark no longer shifts the page.
+
 ## [0.7.0] - 2026-12-22
 
 Quayside 0.7.0 sends its Diagnostics call log to OpenTelemetry, so every engine command, Docker client request and agent tool call shows up as a trace in the Aspire dashboard, Jaeger or any collector. Agents can now run commands and containers on your engines, inside limits you set per engine and Kubernetes context, and Quayside installs and updates Podman and Docker Engine on macOS and Linux.
