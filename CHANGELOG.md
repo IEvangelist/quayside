@@ -4,6 +4,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- Linux now has Arm64 builds too: an AppImage, a `.deb` and an `.rpm`, which update like the x64 ones. ([#55](https://github.com/IEvangelist/quayside/issues/55))
 - Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits.
 
 ## [0.6.0] - 2026-12-21

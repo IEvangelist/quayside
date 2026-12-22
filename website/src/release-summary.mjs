@@ -16,9 +16,12 @@ function pickAssets(assets) {
     // Releases up to 0.4.0 shipped one universal DMG for both.
     mac: find(/_aarch64\.dmg$/i) ?? find(/_universal\.dmg$/i),
     macIntel: find(/_x64\.dmg$/i) ?? find(/_universal\.dmg$/i),
-    appImage: find(/\.AppImage$/i),
+    appImage: find(/_amd64\.AppImage$/i),
     deb: find(/_amd64\.deb$/i),
     rpm: find(/\.x86_64\.rpm$/i),
+    appImageArm: find(/_aarch64\.AppImage$/i),
+    debArm: find(/_arm64\.deb$/i),
+    rpmArm: find(/\.aarch64\.rpm$/i),
   };
 }
 

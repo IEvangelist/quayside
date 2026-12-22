@@ -156,7 +156,7 @@ Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
 
-Previews for macOS (`Quayside_x.y.z_aarch64.dmg` for Apple silicon and `Quayside_x.y.z_x64.dmg` for Intel, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
+Previews for macOS (`Quayside_x.y.z_aarch64.dmg` for Apple silicon and `Quayside_x.y.z_x64.dmg` for Intel, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64 and Arm64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
 
 ## Build from source
 
