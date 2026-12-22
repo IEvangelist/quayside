@@ -63,7 +63,7 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 
 ## Distribution and updates
 
-- **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: Authenticode signing through SignPath Foundation (free for open source; apply at signpath.org), publishing to WinGet, and an SBOM per release.
+- **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Still to do: Authenticode signing through SignPath Foundation (free for open source; apply at signpath.org). SBOMs ship with each release.
 - **macOS and Linux distribution: preview.** `release.yml` builds unsigned Apple silicon and Intel DMGs and an x64 AppImage, deb and rpm next to the Windows installers, each in `latest.json`. Still to do: signing and notarizing the DMG (an Apple Developer ID; see docs/releasing.md), Linux Arm64, Flatpak, and checking install, upgrade and uninstall on each OS.
 - **Self-update: shipped** for Windows, the macOS app and the Linux AppImage (`.deb` and `.rpm` update by downloading the new package). Automatic, Notify Me or Manual; an update dialog with notes and progress; restarts wait for running jobs; history in About.
 
