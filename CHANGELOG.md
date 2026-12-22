@@ -12,6 +12,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Set what agents may do for each engine and Kubernetes context: **Ask First**, **Allow Changes** (deletions still ask) or **Read Only**.
 - **Recent file changes** on the AI page lists what agents changed in compose files, Dockerfiles and `.dockerignore`, with **Undo Change**.
 - Agents can read what happened on the engine lately with `get_events`, and follow containers, apps, insights or logs to hear when they change.
+- On the Compatibility page, an engine this computer can't run, such as Apple Containers on Windows, says **Not available** instead of showing **Checking…** forever.
 
 ## [0.6.1] - 2026-12-22
 

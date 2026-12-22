@@ -5,11 +5,11 @@ import { Button as AriaButton, Link } from "react-aria-components";
 import { EngineMark } from "../components/EngineSwitcher";
 import { NoResults } from "../components/NoResults";
 import { PageHeading } from "../components/PageHeading";
-import { engineLamp, Lamp, type Tone } from "../components/status";
+import { elsewhereLamp, engineLamp, Lamp, type Tone } from "../components/status";
 import { Button, SearchFilter, Segmented } from "../components/ui";
 import { engineNames, type EngineKind } from "../lib/api";
 import { COMPAT_DOC_URL, compatibility, ENGINE_ORDER, type CompatRow, type CompatStatus } from "../lib/compatibility";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { matches } from "../lib/list";
 
 const STATUS: Record<CompatStatus, { tone: Tone; icon: LucideIcon; word: string; meaning: string }> = {
@@ -88,7 +88,13 @@ export function CompatibilityPage() {
 
       <section className="compat-engines" aria-label="Engines">
         {ENGINE_ORDER.map((kind) => (
-          <EngineSummary key={kind} kind={kind} state={engines.find((e) => e.kind === kind)?.state} inUse={active?.kind === kind} />
+          <EngineSummary
+            key={kind}
+            kind={kind}
+            state={engines.find((e) => e.kind === kind)?.state}
+            elsewhere={enginesElsewhere(engines).find((e) => e.kind === kind)?.reason}
+            inUse={active?.kind === kind}
+          />
         ))}
       </section>
 
@@ -169,7 +175,7 @@ export function CompatibilityPage() {
   );
 }
 
-function EngineSummary({ kind, state, inUse }: { kind: EngineKind; state: Parameters<typeof engineLamp>[0]; inUse: boolean }) {
+function EngineSummary({ kind, state, elsewhere, inUse }: { kind: EngineKind; state: Parameters<typeof engineLamp>[0]; elsewhere?: string; inUse: boolean }) {
   const counts = useMemo(() => {
     const c: Record<CompatStatus, number> = { yes: 0, built: 0, unverified: 0, no: 0, planned: 0 };
     for (const r of compatibility) c[r.cells[kind].status]++;
@@ -185,7 +191,15 @@ function EngineSummary({ kind, state, inUse }: { kind: EngineKind; state: Parame
       <header className="compat-engine-head">
         <EngineMark kind={kind} tone="ok" size={22} />
         <h2>{engineNames[kind]}</h2>
-        {inUse ? <span className="tag">In use</span> : <Lamp spec={engineLamp(state)} size={12} />}
+        {inUse ? (
+          <span className="tag">In use</span>
+        ) : elsewhere ? (
+          <span title={elsewhere}>
+            <Lamp spec={elsewhereLamp} size={12} />
+          </span>
+        ) : (
+          <Lamp spec={engineLamp(state)} size={12} />
+        )}
       </header>
       <p className="compat-engine-count">
         <span className="num">{counts.yes}</span> of {total} verified
