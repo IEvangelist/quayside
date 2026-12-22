@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
+## [Unreleased]
+
+- Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits.
+
 ## [0.6.0] - 2026-12-21
 
 Quayside 0.6.0 brings your private registries into Explore, with sign-in for Azure, AWS, Google Cloud and any other host. You can speak your questions to Ask Quayside, and a failed call in Diagnostics now shows everything it printed and can ask the assistant why or open a bug report. It also fixes a startup crash on Linux and closes security and data-loss bugs found in a second review of the whole app.

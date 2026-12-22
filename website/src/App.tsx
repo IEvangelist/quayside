@@ -5,6 +5,7 @@ import { ScrollToTop } from "./components/Search";
 import { loadPost } from "./blog";
 import { loadDoc } from "./content";
 import { SiteFooter, SiteHeader } from "./components/ui";
+import { Contributors } from "./pages/Contributors";
 import { BlogIndex, BlogPostPage } from "./pages/Blog";
 import { DocPage } from "./pages/Doc";
 import { Landing } from "./pages/Landing";
@@ -64,6 +65,7 @@ export function App() {
       <Suspense fallback={<main id="main" className="docs-loading" aria-busy="true" />}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/contributors" element={<Contributors />} />
           <Route path="/docs" element={<Navigate to="/docs/introduction" replace />} />
           <Route path="/docs/:slug" element={<DocPage />} />
           <Route path="/blog" element={<BlogIndex />} />

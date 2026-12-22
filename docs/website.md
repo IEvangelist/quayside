@@ -39,7 +39,7 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 
 - A 1200x630 share card at `og/<page>.png`, drawn by `website/scripts/og.mjs` with the page's headline, description and first screenshot (the landing, introduction, compatibility, shortcuts and release notes pages have their own layouts). The page's `og:title` comes from a `share` line in its front matter, falling back to its title. Cards are cached in `node_modules/.cache/quayside-og` by their HTML, so a rebuild only redraws the ones that changed; delete that folder to force a full redraw.
 - OpenGraph, Twitter and JSON-LD metadata (`website/src/entry-server.tsx`).
-- A Markdown copy at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
+- A Markdown copy of each docs page at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
 
 To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `pnpm site:preview`, and open a page in an OpenGraph previewer.
 
@@ -54,6 +54,8 @@ Docs are Markdown in `website/content/docs/`, with a `title`, `description` and 
 - `::shot <id> | caption` shows a screenshot from `website/shots.json`, in the reader's theme, click to zoom.
 - `::engines <workflow>` shows that workflow's support on each engine, from `docs/compatibility.md`. The build fails if nothing matches.
 - `> [!NOTE]`, `> [!TIP]` and `> [!WARNING]` make callouts.
+
+Edit `website/src/pages/Contributors.tsx` to add a contributor's GitHub profile. Keep disclosed AI credits in the separate acknowledgment.
 
 Prose follows `.github/skills/writing-whip/SKILL.md`. `site:build` runs `website/scripts/lint-prose.mjs` and fails on the mechanical tropes: dashes as pauses, smart quotes, filler phrases, bold-first bullets, title case and Wh-word headings.
 

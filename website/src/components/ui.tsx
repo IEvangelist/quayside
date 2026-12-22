@@ -261,6 +261,7 @@ export const headerLinks = [
   { to: "/#features", label: "Features" },
   { to: "/docs/compatibility", label: "Compatibility" },
   { to: "/docs/introduction", label: "Docs" },
+  { to: "/contributors", label: "Contributors" },
   { to: "/blog", label: "Blog" },
 ];
 
@@ -336,6 +337,7 @@ export function SiteFooter() {
       "Project",
       [
         ["Source on GitHub", REPO_URL],
+        ["Contributors", "/contributors"],
         ["Blog", "/blog"],
         ["Report a bug", `${REPO_URL}/issues/new`],
         ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
