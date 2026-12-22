@@ -82,7 +82,7 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
     let result = capture_untimed(exe, args, timeout).await;
     let kind = crate::telemetry::CallKind::Command;
     match &result {
-        Ok((captured, _)) if !captured.success => crate::telemetry::process(kind, exe, args, started, Err(&command_error(&captured.stderr, &captured.stdout))),
+        Ok((captured, code)) if !captured.success => crate::telemetry::process_failed(kind, exe, args, started, *code, &captured.stderr, &captured.stdout),
         Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
         Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
     }
@@ -173,17 +173,23 @@ async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> Engi
 /// Runs a command and returns stdout as raw bytes (file contents, images), recorded like any call.
 pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Vec<u8>> {
     let started = crate::telemetry::start();
-    let result = async {
-        let output = finish(command(exe, args).spawn()?, timeout, None).await?;
-        if output.status.success() { Ok((output.stdout, output.status.code())) } else { Err(command_error(&String::from_utf8_lossy(&output.stderr), "")) }
-    }
-    .await;
+    let result = async { finish(command(exe, args).spawn()?, timeout, None).await }.await;
     let kind = crate::telemetry::CallKind::Command;
-    match &result {
-        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
-        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    match result {
+        Ok(output) if output.status.success() => {
+            crate::telemetry::process(kind, exe, args, started, Ok(output.status.code()));
+            Ok(output.stdout)
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            crate::telemetry::process_failed(kind, exe, args, started, output.status.code(), &stderr, "");
+            Err(command_error(&stderr, ""))
+        }
+        Err(e) => {
+            crate::telemetry::process(kind, exe, args, started, Err(&e));
+            Err(e)
+        }
     }
-    result.map(|(bytes, _)| bytes)
 }
 
 /// Runs a command with `input` on its stdin and returns stdout, recorded like any call.
@@ -192,17 +198,26 @@ pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: 
     let result = async {
         let mut cmd = command(exe, args);
         cmd.stdin(Stdio::piped());
-        let output = finish(cmd.spawn()?, timeout, Some(input)).await?;
-        let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
-        if output.status.success() { Ok((stdout, output.status.code())) } else { Err(command_error(&stderr, &stdout)) }
+        finish(cmd.spawn()?, timeout, Some(input)).await
     }
     .await;
     let kind = crate::telemetry::CallKind::Command;
-    match &result {
-        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
-        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    match result {
+        Ok(output) => {
+            let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
+            if output.status.success() {
+                crate::telemetry::process(kind, exe, args, started, Ok(output.status.code()));
+                Ok(stdout)
+            } else {
+                crate::telemetry::process_failed(kind, exe, args, started, output.status.code(), &stderr, &stdout);
+                Err(command_error(&stderr, &stdout))
+            }
+        }
+        Err(e) => {
+            crate::telemetry::process(kind, exe, args, started, Err(&e));
+            Err(e)
+        }
     }
-    result.map(|(stdout, _)| stdout)
 }
 
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.

@@ -1027,11 +1027,11 @@ fn emitter(on_event: Channel<AssistEvent>) -> agent::Emit {
 /// Each turn in the Diagnostics call log: provider, model, sizes and counts, never the text.
 /// `hidden` counts every value redacted this turn, the runner's tool results included.
 fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner: &agent::Runner, started: (u64, Instant), result: &EngineResult<String>) {
-    let (outcome, error) = match result {
-        Ok(_) => (Outcome::Ok, None),
-        Err(EngineError::Cancelled) => (Outcome::Cancelled, None),
-        Err(EngineError::Timeout(_)) => (Outcome::TimedOut, Some("Timed out".into())),
-        Err(e) => (Outcome::Error, Some(e.to_string())),
+    let (outcome, error, output) = match result {
+        Ok(_) => (Outcome::Ok, None, None),
+        Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
+        Err(EngineError::Timeout(_)) => (Outcome::TimedOut, Some("Timed out".into()), None),
+        Err(e) => (Outcome::Error, Some(e.to_string()), e.detail().and_then(telemetry::output_text)),
     };
     let used = runner.usage().map(|u| format!(", {} tokens in, {} out", u.input_tokens, u.output_tokens)).unwrap_or_default();
     telemetry::record(Call {
@@ -1044,6 +1044,7 @@ fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner
         outcome,
         status: None,
         error,
+        output,
     });
 }
 

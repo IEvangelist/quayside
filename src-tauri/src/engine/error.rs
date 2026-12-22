@@ -42,7 +42,7 @@ impl EngineError {
         }
     }
 
-    fn detail(&self) -> Option<&str> {
+    pub fn detail(&self) -> Option<&str> {
         match self {
             EngineError::NotReady { detail, .. } => Some(detail),
             EngineError::Command { detail, .. } => detail.as_deref(),

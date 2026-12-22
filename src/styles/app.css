@@ -6406,6 +6406,26 @@ button.files-crumb[data-focus-visible] {
   white-space: pre-wrap;
 }
 
+/* A failure's full output or stack trace: kept as printed, scrolling inside a bounded height. */
+.diag-output {
+  flex: 1;
+  min-width: 0;
+  max-height: 18rem;
+  overflow: auto;
+  border: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  line-height: var(--leading-code, 1.5);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.diag-output:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
 .diag-more {
   margin: 0;
   padding: var(--s2) var(--s3);

@@ -116,6 +116,7 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
         outcome,
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
+        output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| crate::telemetry::output_text(e)),
     }
 }
 

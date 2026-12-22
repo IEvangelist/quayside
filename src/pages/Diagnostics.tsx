@@ -291,7 +291,7 @@ function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Ca
         (c) =>
           (kind === "all" || c.kind === kind) &&
           (show === "all" || (show === "failed" ? failed(c) : slow(c))) &&
-          matches(query, c.operation, c.detail, c.error, c.status),
+          matches(query, c.operation, c.detail, c.error, c.status, c.output),
       ),
     [calls, kind, show, query],
   );
@@ -389,6 +389,12 @@ function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Ca
   );
 }
 
+/** What a failure's full text is: a command's output, a stack trace from the UI, or an error's details. */
+function outputLabel(c: Call) {
+  if (c.kind === "command" || c.kind === "stream") return "Output";
+  return /^\s+at\s|@\S+:\d+:\d+$|^Component stack:/m.test(c.output ?? "") ? "Stack trace" : "Details";
+}
+
 function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call; longest: number; expanded: boolean; focused: boolean; onToggle: () => void }) {
   const k = KIND[c.kind];
   const Icon = k.icon;
@@ -438,6 +444,23 @@ function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call;
                 <>
                   <dt>Error</dt>
                   <dd className="diag-bad">{c.error}</dd>
+                </>
+              )}
+              {c.status && c.outcome !== "ok" && (
+                <>
+                  <dt>{c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"}</dt>
+                  <dd className="num">{c.status}</dd>
+                </>
+              )}
+              {c.output && (
+                <>
+                  <dt>{outputLabel(c)}</dt>
+                  <dd className="diag-detail-code">
+                    <pre className="detail-block diag-output" tabIndex={0} aria-label={outputLabel(c)}>
+                      {c.output}
+                    </pre>
+                    <CopyButton value={c.output} label="Copy" />
+                  </dd>
                 </>
               )}
               <dt>Started</dt>

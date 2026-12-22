@@ -16,6 +16,8 @@ export interface Call {
   outcome: Outcome;
   status: string | null;
   error: string | null;
+  /** What a failure printed in full: a command's stderr, an error's details, or a stack trace. */
+  output?: string | null;
 }
 
 export type HealthStatus = "ok" | "warn" | "error" | "info";
@@ -37,9 +39,7 @@ let ipcSeq = 0;
 
 export function recordIpc(command: string, at: number, durationMs: number, error: unknown) {
   if (QUIET.has(command)) return;
-  // The detail is usually what explains a failure, so the log keeps it with the message.
   const e = error as { message?: string; detail?: string | null } | null;
-  const message = e ? [e.message ?? String(error), e.detail].filter(Boolean).join(" — ") : null;
   const cancelled = (error as { code?: string } | null)?.code === "cancelled";
   ipc.push({
     id: `ipc-${++ipcSeq}`,
@@ -50,7 +50,9 @@ export function recordIpc(command: string, at: number, durationMs: number, error
     durationMs: Math.round(durationMs),
     outcome: error ? (cancelled ? "cancelled" : "error") : "ok",
     status: null,
-    error: cancelled ? null : message,
+    error: cancelled || !e ? null : (e.message ?? String(error)),
+    // The detail is usually what explains a failure, so the log keeps it in full.
+    output: cancelled ? null : e?.detail || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
 }
@@ -66,11 +68,30 @@ function errorText(error: unknown) {
   return String(error);
 }
 
+/** The stack trace, or for a thrown value that isn't an Error, the value itself. */
+export function errorTrace(error: unknown): string | null {
+  if (error instanceof Error) {
+    const stack = error.stack?.trim();
+    if (!stack) return null;
+    return stack.includes(error.message) ? stack : `${error.name}: ${error.message}\n${stack}`;
+  }
+  if (error && typeof error === "object") {
+    try {
+      return JSON.stringify(error, null, 2);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * A failure in the UI itself (a view that crashed, a promise nothing handled) goes into the same
- * App log as IPC calls, so it shows on the Diagnostics page and in the status bar's recent calls.
+ * App log as IPC calls, so it shows on the Diagnostics page and in the status bar's recent calls,
+ * with its stack trace (and the component stack, for a crashed view).
  */
-export function recordUiError(operation: string, error: unknown, detail?: string) {
+export function recordUiError(operation: string, error: unknown, detail?: string, componentStack?: string | null) {
+  const trace = [errorTrace(error), componentStack?.trim() ? `Component stack:\n${componentStack.replace(/^\n+/, "")}` : null].filter(Boolean).join("\n\n");
   ipc.push({
     id: `ipc-${++ipcSeq}`,
     at: Date.now(),
@@ -81,6 +102,7 @@ export function recordUiError(operation: string, error: unknown, detail?: string
     outcome: "error",
     status: null,
     error: errorText(error),
+    output: trace || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
 }
