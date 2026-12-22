@@ -13,6 +13,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - **Recent file changes** on the AI page lists what agents changed in compose files, Dockerfiles and `.dockerignore`, with **Undo Change**.
 - Agents can read what happened on the engine lately with `get_events`, and follow containers, apps, insights or logs to hear when they change.
 - On the Compatibility page, an engine this computer can't run, such as Apple Containers on Windows, says **Not available** instead of showing **Checking…** forever.
+- When the assistant proposes changes it hasn't made, the panel asks **Want Quayside to do this?** with **Do It** and **No Thanks**. **Do It** has it make them, each still waiting for your approval.
+- Each step the assistant takes opens like a disclosure to the tool it used and what it read, starting with **Started from what Quayside found**, which shows the facts and instructions it was sent. This replaces **What was sent** under the answer.
+- Fix with AI, Diagnose and the other assists keep the follow-up field at the bottom, with the model picker, the microphone and the send arrow, the same field as Ask Quayside's. The AI page's question field is that field too, and **Send** is now an arrow, as in the GitHub Copilot app. While you dictate, bars beside the microphone show how loud it hears you. In the dialog the conversation scrolls between the title and the field, and it follows new output while you're at the bottom. **Copy** sits beside each answer's usage line; the disclaimer and **Ask Again** under the answer are gone.
 
 ## [0.6.1] - 2026-12-22
 

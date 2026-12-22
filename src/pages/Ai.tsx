@@ -1,10 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { Ban, Bot, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, LoaderCircle, RotateCw, SendHorizontal, Sparkles, TimerOff, Trash2 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { Input, Link, TextField } from "react-aria-components";
+import { Ban, Bot, ChevronRight, CircleCheck, Circle, CircleDashed, CircleX, Copy, ExternalLink, Eraser, LoaderCircle, RotateCw, Sparkles, TimerOff, Trash2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { AssistPlaces, useAiSection, type AiReadiness, type AiRow } from "../components/ai/AiSettings";
+import { Composer } from "../components/ai/Composer";
 import { FileChanges } from "../components/ai/FileChanges";
 import { callTime } from "../components/calls";
 import { Insights } from "../components/Insights";
@@ -415,33 +416,21 @@ function StateMeta({ readiness }: { readiness: AiReadiness }) {
 
 /** Ask Quayside from the AI page: a question opens the dock beside the page. */
 function AskEntry() {
-  const [question, setQuestion] = useState("");
   const starters = useMemo(() => starterQuestions(askContext("/ai")), []);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!question.trim()) return;
-    askQuestion(question);
-    setQuestion("");
-  };
   return (
     <section className="ai-ask" aria-labelledby="ai-ask-title">
       <div className="ai-ask-text">
         <h2 className="ai-ask-title" id="ai-ask-title">
-          <Sparkles size={16} aria-hidden="true" className="ai-ask-icon" /> Ask Quayside
+          Ask Quayside
         </h2>
         <p className="ai-ask-lead">
           Ask about anything on this engine: why something is slow, what's using space, why one container can't reach another. The conversation opens beside the page and stays while you move
           around; <Kbd keys={["Ctrl", "J"]} /> opens it anywhere.
         </p>
       </div>
-      <form className="ai-ask-form" onSubmit={submit}>
-        <TextField className="ai-ask-field" aria-label="Ask Quayside" value={question} onChange={setQuestion} maxLength={4000}>
-          <Input className="input" placeholder="Ask a question…" autoComplete="off" />
-        </TextField>
-        <Button type="submit" variant="primary" icon={SendHorizontal} isDisabled={!question.trim()}>
-          Ask
-        </Button>
-      </form>
+      <div className="ai-ask-form">
+        <Composer label="Ask Quayside" placeholder="Ask a question…" onSubmit={(q) => void askQuestion(q)} />
+      </div>
       <ul className="ai-ask-starters" aria-label="Suggested questions">
         {starters.map((q) => (
           <li key={q}>

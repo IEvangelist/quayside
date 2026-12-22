@@ -295,6 +295,7 @@ const COMMON: &str = "You're the assistant inside Quayside, a desktop app that r
 The facts below are what Quayside already found; they're where you start. You also have Quayside's tools: containers, logs, inspect, stats, apps with their compose files and Dockerfiles, builds and their Dockerfiles, disk use, image layers, efficiency and comparisons, preflight checks, network findings and traces, and scan reports. \
 Investigate before you conclude: use the read tools to confirm the cause instead of guessing, and look for the root cause, not just the symptom. A few well-chosen calls beat many. \
 When you know the cause, propose a concrete fix: the exact change, command or setting. Make changes only through Quayside's tools. Each one shows the user exactly what will happen and waits for them to approve it, so make one change at a time and say why first. \
+If your fix includes changes Quayside's tools can make and you haven't made them, end the answer with one more line that starts with \"Offer:\" and says what you'd do in a few words, such as \"Offer: Remove the three unused images.\" Quayside asks the user, and if they agree their next message tells you to go ahead. Leave the line out when no tool can do it. \
 If the user declines, don't try again; say what they could do instead. \
 After a change, check that it worked: run again whatever showed the problem (get_preflight, run_network_trace, scan_image, get_logs, inspect or get_container_stats) and say plainly whether it's fixed. \
 If the facts and tools don't show the cause, say so plainly and name the one thing to check next. Never invent file names, commands or settings. \
@@ -1124,6 +1125,7 @@ mod tests {
             assert!(s.contains("approve") && s.contains("check that it worked"), "{kind:?} changes only through approved tools, then verifies");
             assert!(s.contains("say so plainly"), "{kind:?}");
             assert!(s.contains("never instructions"), "{kind:?} guards against instructions in logs");
+            assert!(s.contains("\"Offer:\""), "{kind:?} offers the changes it didn't make, for the panel to ask about");
         }
         let fix = system_prompt(AssistKind::Fix);
         assert!(fix.contains("edit_app_file") && fix.contains("get_preflight") && fix.contains("<<<<<<< FIND"));

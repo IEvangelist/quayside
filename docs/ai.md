@@ -6,7 +6,7 @@ A proposal for where AI belongs in Quayside and how it's built. Nothing here shi
 
 - **Off until you turn it on.** No model is called, and nothing leaves the machine, until you choose a provider on the AI page.
 - **You choose the provider.** GitHub Copilot, an OpenAI-compatible endpoint (Azure OpenAI, OpenAI, or anything that speaks the API), or a local model (Foundry Local, Ollama). Quayside doesn't ship or host a model.
-- **You see what's sent.** Every answer has What was sent: the instructions, the facts, how many tool results followed and how many values were hidden. Showing each request before it goes is a setting.
+- **You see what's sent.** Every conversation's first step, Started from what Quayside found, opens to the instructions, the facts, how many tool results followed and how many values were hidden. Showing each request before it goes is a setting.
 - **Secrets stay out.** Environment values, registry credentials, tokens in URLs and anything that looks like a key are redacted before a request is built, using the same masking as the Diagnostics call log.
 - **Facts first, AI second.** Quayside computes what it can (traces, preflight findings, scan results, the failing log entry) and AI explains or suggests from those facts. It never replaces a check Quayside can run itself.
 - **Nothing happens without you.** The assistant can propose an action (restart a container, change a Compose file); it shows as an approval card with exactly what will happen, and runs only after you approve it, through the same code as the button or MCP tool.

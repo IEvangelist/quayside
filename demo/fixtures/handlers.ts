@@ -425,7 +425,7 @@ const goals: Record<string, { name: string; steps: DemoStep[]; text: string; pro
   space: {
     name: "Free Up Space",
     steps: [{ tool: "get_disk_usage", doing: "Measuring disk use", done: "Measured disk use and what uses it", evidence: "Images: 14 (6 in use), 7.2 GB, 3.1 GB reclaimable\nBuild cache: 2.4 GB\nVolumes: 5 (3 in use)" }],
-    text: "**You can free about 5.6 GB without touching anything that runs.**\n\n| What | Size | Why it's safe |\n|---|---|---|\n| Build cache | 2.4 GB | Only makes the next builds faster |\n| 4 unnamed images | 1.9 GB | Older builds of shop-api; nothing uses them |\n| `python:3.11` | 1.0 GB | No container or compose file uses it |\n| `old-worker` (stopped 3 weeks) | 210 MB | Replaced by shop's worker |\n| Volume `shop_cache` | 90 MB | No container mounts it |\n\nIn Quayside I'd remove them one at a time, each after you approve, then measure again.",
+    text: "**You can free about 5.6 GB without touching anything that runs.**\n\n| What | Size | Why it's safe |\n|---|---|---|\n| Build cache | 2.4 GB | Only makes the next builds faster |\n| 4 unnamed images | 1.9 GB | Older builds of shop-api; nothing uses them |\n| `python:3.11` | 1.0 GB | No container or compose file uses it |\n| `old-worker` (stopped 3 weeks) | 210 MB | Replaced by shop's worker |\n| Volume `shop_cache` | 90 MB | No container mounts it |\n\nOffer: Remove these five one at a time, then measure again.",
     prompt: "Disk use on this engine, to find what's safe to delete.\nBy kind:\nImages: 14 (6 in use), 7.2 GB, 3.1 GB reclaimable\nBuild cache: 2.4 GB",
   },
   performance: {
@@ -434,7 +434,7 @@ const goals: Record<string, { name: string; steps: DemoStep[]; text: string; pro
       { tool: "get_container_stats", doing: "Measuring CPU and memory of shop-api-1", done: "Measured CPU and memory of shop-api-1", evidence: "CPU 98% · memory 498 MB of 512 MB (97%) · 31 processes" },
       { tool: "get_logs", doing: "Reading logs from shop-api-1", done: "Read the last 100 lines of logs from shop-api-1", evidence: "<--- Last few GCs --->\nMark-Compact 492.1 (510.3) -> 489.7 (510.3) MB, 812 ms" },
     ],
-    text: "**shop-api-1 is slow because it's out of memory: it uses 498 MB of its 512 MB limit, and Node spends most of its time collecting garbage** (812 ms pauses in its logs), which is also why CPU sits near 100%.\n\n**Recommended:** raise its limit to 1 GB in `compose.yaml` (`mem_limit: 1g`) and set `NODE_OPTIONS=--max-old-space-size=768` so Node uses it. In Quayside I'd make that change as a diff, restart the service, and measure again.",
+    text: "**shop-api-1 is slow because it's out of memory: it uses 498 MB of its 512 MB limit, and Node spends most of its time collecting garbage** (812 ms pauses in its logs), which is also why CPU sits near 100%.\n\n**Recommended:** raise its limit to 1 GB in `compose.yaml` (`mem_limit: 1g`) and set `NODE_OPTIONS=--max-old-space-size=768` so Node uses it.\n\nOffer: Raise shop-api's memory limit to 1 GB and restart it.",
     prompt: "A container that seems slow, or uses more than it should.\nContainer: shop-api-1\nMemory limit: 512 MB\nCPU now: 98%\nMemory now: 498 MB of 512 MB (97%)",
   },
 };
@@ -872,6 +872,18 @@ export const handlers: Record<string, Handler> = {
   ai_assist_follow_up: (a) => {
     const send = sender<AssistEvent>(a.onEvent);
     const question = String(a.question ?? "").split("\n\n(Asked from")[0];
+    // Do It on an offer: the change runs as a step, then the answer reports it.
+    if (question.startsWith("Yes, go ahead")) {
+      const step = { id: 1, tool: "prune_build_cache", title: "Clearing the build cache", status: "running" as const, effect: "change" as const, evidence: null };
+      const text = "Cleared the build cache, freeing 2.4 GB. The unnamed images, `python:3.11`, `old-worker` and `shop_cache` are next; each asks you first.";
+      const chunks = text.match(/[\s\S]{1,48}(\s|$)/g) ?? [text];
+      return timeline(
+        a.jobId as string,
+        45,
+        [() => send({ kind: "step", step }), () => send({ kind: "step", step: { ...step, title: "Cleared the build cache", status: "done", evidence: "Freed 2.4 GB (412 cache entries)" } }), ...chunks.map((c) => () => send({ kind: "delta", text: c }))],
+        () => ({ text, fix: null, conversation: "demo", steps: 1, hidden: 0, usage: demoUsage(text, 2) }),
+      );
+    }
     const text = /space|slow|memory|reach|attention|gb/i.test(question)
       ? askAnswer(question).text
       : "In the demo the assistant can't look further, but in Quayside it would read what it needs with its tools and answer here.";

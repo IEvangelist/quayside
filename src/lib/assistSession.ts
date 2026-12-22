@@ -173,8 +173,30 @@ export function usageLine(usage: AnswerUsage | null | undefined): string | null 
 export function transcript(turns: Turn[]): string {
   return turns
     .filter((t) => t.state === "done" && t.text.trim())
-    .map((t) => (t.question ? `**${t.question.replace(/\s+/g, " ").trim()}**\n\n${t.text.trim()}` : t.text.trim()))
+    .map((t) => {
+      const text = splitOffer(t.text).text.trim();
+      return t.question ? `**${t.question.replace(/\s+/g, " ").trim()}**\n\n${text}` : text;
+    })
     .join("\n\n---\n\n");
+}
+
+const OFFER = /^[\s>*_`]*offer:[\s*_`]*(.*?)[\s*_`]*$/i;
+
+/**
+ * An answer's closing "Offer: …" line, which the panel asks as a question (Do It, or No Thanks),
+ * apart from the answer it ends. While the answer streams, a last line that may become the offer
+ * is held back so it doesn't flash.
+ */
+export function splitOffer(text: string, streaming = false): { text: string; offer: string | null } {
+  const trimmed = text.replace(/\s+$/, "");
+  const cut = trimmed.lastIndexOf("\n");
+  const last = trimmed.slice(cut + 1);
+  const rest = cut < 0 ? "" : trimmed.slice(0, cut).replace(/\s+$/, "");
+  const match = OFFER.exec(last);
+  if (match) return { text: rest, offer: streaming || !match[1] ? null : match[1].replace(/\.$/, "") };
+  const head = last.replace(/^[\s>*_`]+/, "").toLowerCase();
+  if (streaming && head && "offer:".startsWith(head)) return { text: rest, offer: null };
+  return { text: streaming ? text : trimmed, offer: null };
 }
 
 /**

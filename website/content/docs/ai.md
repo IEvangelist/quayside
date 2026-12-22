@@ -33,7 +33,7 @@ The question field stays at the bottom of the panel while the conversation scrol
 
 ### Dictation
 
-Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Ask**. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.
+Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Send**, the arrow beside the microphone. While it listens, bars beside the microphone rise and fall with your voice. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.
 
 The **Dictation** setting in the AI page's Provider section picks how speech becomes text. **Auto** uses your system's speech recognition when it's ready and the on-device model otherwise:
 
@@ -91,13 +91,13 @@ Problems come first, then warnings. Each of these rows links to what it's about 
 
 The assistant starts from the facts Quayside already found, then looks further with Quayside's own tools: it reads logs, inspects containers, checks memory and CPU, reads the app's compose file and Dockerfiles, runs the app's checks and reads build history and scan reports. Each thing it does shows as a step in plain words, such as "Read the last 100 lines of logs from api", and you can open a step to see exactly what it read.
 
-When it knows the cause, it proposes the fix. Anything that changes something, like restarting a container, rebuilding a service, applying an app's changes or editing its compose file, shows as a card right in the panel with exactly what will happen (a file edit shows the diff), and nothing happens until you press **Approve**. **Deny** tells it no, and a card left for 2 minutes counts as no. After a change, it checks again (the app's checks, a trace, the logs) and says whether it worked.
+When it knows the cause, it proposes the fix. Anything that changes something, like restarting a container, rebuilding a service, applying an app's changes or editing its compose file, shows as a card right in the panel with exactly what will happen (a file edit shows the diff), and nothing happens until you press **Approve**. **Deny** tells it no, and a card left for 2 minutes counts as no. After a change, it checks again (the app's checks, a trace, the logs) and says whether it worked. When an answer proposes changes the assistant hasn't made yet, the panel asks **Want Quayside to do this?** under it: **Do It** has the assistant make them, each on its own card, and **No Thanks** leaves things as they are.
 
-The answer streams in below the steps. Ask a follow-up in the same panel and it carries on with everything it already knows. **Stop** ends it at any point, **Ask Again** starts over, and each question gets at most 24 steps. When the provider reports it, a quiet line under each answer says how many tokens it took, such as "1.2k tokens in, 340 out", and with GitHub Copilot, what it charged in AI credits.
+The answer streams in below the steps. Ask a follow-up in the field at the bottom of the panel, beside the model picker, and it carries on with everything it already knows. **Stop** ends it at any point, and each question gets at most 24 steps. When the provider reports it, a quiet line under each answer says how many tokens it took, such as "1.2k tokens in, 340 out", and with GitHub Copilot, what it charged in AI credits. **Copy** sits beside it.
 
 ::shot ai-answer | The answer: what the vulnerability is, why this image carries it, and what to do
 
-Under each answer, **What was sent** shows the instructions and facts exactly as they went, how many tool results followed, and how many values were hidden. Secrets, keys, tokens and every environment value are hidden before anything leaves this PC, in the facts and in everything the tools read. To see each request before it goes, turn on **Show each request before sending** in the Provider section; the panel then waits for **Send**.
+The first step, **Started from what Quayside found**, opens to the facts and instructions exactly as they went, how many tool results followed, and how many values were hidden. Secrets, keys, tokens and every environment value are hidden before anything leaves this PC, in the facts and in everything the tools read. To see each request before it goes, turn on **Show each request before sending** in the Provider section; the panel then waits for **Send**.
 
 ::shot ai-preview | With Show each request before sending on: the facts for one vulnerability, with two values hidden
 

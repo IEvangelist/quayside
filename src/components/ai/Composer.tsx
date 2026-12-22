@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, LoaderCircle, Mic, SendHorizontal, Square } from "lucide-react";
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowUp, ChevronDown, LoaderCircle, Mic, Square } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button as AriaButton, ListBox, ListBoxItem, Popover, Select, SelectValue, TextArea, TextField, type Key } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
 import { aiApi, useAi, useAiUpdate, type AiSettings, type ProviderKind } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
 import { useDictation } from "../../lib/dictation";
-import { Button, IconButton } from "../ui";
+import { IconButton } from "../ui";
 
 /** Which setting holds the model for each provider. */
 const MODEL_FIELD: Record<Exclude<ProviderKind, "off">, "copilotModel" | "endpointModel" | "localModel"> = {
@@ -67,6 +67,63 @@ function ModelPicker() {
   );
 }
 
+/**
+ * How loud the microphone is right now, as a few bars that rise and fall while you speak. It
+ * opens its own stream just to measure the level (Windows and macOS speech recognition take the
+ * microphone natively, out of the page's reach), keeps nothing, and stops with the dictation.
+ */
+function MicLevel() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.getUserMedia) return;
+    let closed = false;
+    let frame = 0;
+    let release = () => {};
+    void media
+      .getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+      .then((stream) => {
+        if (closed) return stream.getTracks().forEach((t) => t.stop());
+        const context = new AudioContext();
+        const analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        context.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        let level = 0;
+        const tick = () => {
+          analyser.getFloatTimeDomainData(samples);
+          let sum = 0;
+          for (const s of samples) sum += s * s;
+          // Speech sits around 0.02 to 0.2 RMS; stretch it so a normal voice fills the bars.
+          const now = Math.min(1, Math.sqrt(sum / samples.length) * 6);
+          level = now > level ? now : level * 0.85 + now * 0.15;
+          ref.current?.style.setProperty("--level", level.toFixed(3));
+          frame = requestAnimationFrame(tick);
+        };
+        tick();
+        release = () => {
+          cancelAnimationFrame(frame);
+          stream.getTracks().forEach((t) => t.stop());
+          void context.close();
+        };
+      })
+      .catch(() => undefined);
+    return () => {
+      closed = true;
+      release();
+    };
+  }, []);
+  return (
+    <span ref={ref} className="mic-level" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 /** Starts and stops dictation; shows what it's doing. */
 function DictateButton({ dictation }: { dictation: ReturnType<typeof useDictation> }) {
   if (!dictation.available) return null;
@@ -84,6 +141,7 @@ export function Composer({
   placeholder,
   hint,
   inputId,
+  submitLabel = "Send",
   canSubmit = true,
   onSubmit,
 }: {
@@ -91,6 +149,8 @@ export function Composer({
   placeholder: string;
   hint?: ReactNode;
   inputId?: string;
+  /** The send button's name for screen readers and its tooltip. */
+  submitLabel?: string;
   /** False while an answer is running: typing still works, asking waits. */
   canSubmit?: boolean;
   /** Returns false when the question couldn't be asked, so the field keeps it. */
@@ -124,16 +184,15 @@ export function Composer({
       </TextField>
       {dictation.state === "listening" && (
         <p className="ask-composer-listening" role="status">
-          <span className="ask-composer-dot" aria-hidden="true" /> {dictation.partial || "Listening…"}
+          {dictation.partial || "Listening…"}
         </p>
       )}
       <div className="ask-composer-row">
         <ModelPicker />
         <span className="ask-composer-actions">
+          {dictation.state === "listening" && <MicLevel />}
           <DictateButton dictation={dictation} />
-          <Button size="sm" type="submit" variant="primary" icon={SendHorizontal} isDisabled={!ready}>
-            Ask
-          </Button>
+          <IconButton size="sm" type="submit" variant="primary" icon={ArrowUp} label={submitLabel} tooltip={`${submitLabel} (Enter)`} isDisabled={!ready} />
         </span>
       </div>
     </form>

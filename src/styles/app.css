@@ -12065,17 +12065,13 @@ a.btn {
 }
 
 .assist-title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
 
-.assist-via {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-}
 
 .assist-note {
   display: flex;
@@ -12278,19 +12274,54 @@ a.btn {
   color: var(--danger);
 }
 
-.assist-foot {
+.assist-body {
   display: grid;
   gap: var(--s2);
+  min-width: 0;
+}
+
+/* The follow-up field, last in the panel. */
+.assist-compose {
   padding-top: var(--s2);
   border-top: var(--hairline) solid var(--line);
 }
 
-.assist-foot-row {
+.assist-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: var(--control);
+}
+
+/* The assistant's closing offer: what it would do, asked as a question. */
+.assist-offer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+}
+
+.assist-offer-icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.assist-offer-text {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+.assist-offer-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .assist-disclaimer {
@@ -12351,7 +12382,50 @@ a.btn {
 .assist-step-details > summary {
   width: fit-content;
   max-width: 100%;
+  border-radius: var(--r1);
+  list-style: none;
   cursor: pointer;
+}
+
+.assist-step-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.assist-step-details > summary:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+/* Each step opens like a disclosure; a step with nothing to show keeps the chevron's room. */
+.assist-step-chevron {
+  flex: none;
+  inline-size: 0.875rem;
+  color: var(--ink-3);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.assist-step-details[open] > summary .assist-step-chevron {
+  transform: rotate(90deg);
+}
+
+.assist-step-aside {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.assist-step-body {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+  margin-bottom: var(--s1);
+  padding-inline-start: calc(1.75rem + 2 * var(--s1-5));
+}
+
+.assist-step-tool {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
 }
 
 .assist-step-details > summary:hover .assist-step-title {
@@ -12383,8 +12457,8 @@ a.btn {
   color: var(--warn);
 }
 
-.assist-step-details .assist-text {
-  margin: 0 0 var(--s1) var(--s5);
+.assist-step-body .assist-text {
+  margin: 0;
 }
 
 .assist-step-note {
@@ -12435,33 +12509,6 @@ a.btn {
   font-size: var(--text-sm);
 }
 
-.assist-follow {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
-
-.assist-follow-field {
-  flex: 1;
-  min-width: 0;
-}
-
-.assist-follow-field .input {
-  width: 100%;
-}
-
-.assist-sent > summary {
-  width: fit-content;
-  color: var(--ink-2);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.assist-sent[open] {
-  display: grid;
-  gap: var(--s1);
-}
 
 /* AI setup rows (the AI page) */
 .ai-field {
@@ -12496,19 +12543,40 @@ a.btn {
   }
 }
 /* An assist opened from a row's menu or the command palette. */
+/* The conversation scrolls; the header and the follow-up field stay put. */
 .assist-modal {
+  display: flex;
+  flex-direction: column;
   width: min(42rem, 100%);
+  max-height: calc(100vh - 2 * var(--s6));
+  overflow: clip;
 }
 
 .assist-dialog {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   padding: var(--s2);
   outline: none;
 }
 
 .assist-dialog > .assist {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   margin: 0;
   border: 0;
   background: transparent;
+}
+
+.assist-dialog .assist-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--s0-5);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 /* Where assists appear (the AI page). */
@@ -12894,9 +12962,6 @@ a.btn {
   font-weight: var(--weight-semibold);
 }
 
-.ai-ask-icon {
-  color: var(--accent);
-}
 
 .ai-ask-lead {
   margin: 0;
@@ -12904,19 +12969,7 @@ a.btn {
 }
 
 .ai-ask-form {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
   max-width: 44rem;
-}
-
-.ai-ask-field {
-  flex: 1;
-  min-width: 0;
-}
-
-.ai-ask-field .input {
-  width: 100%;
 }
 
 .ai-ask-starters {
@@ -13302,24 +13355,37 @@ a.btn {
   font-size: var(--text-xs);
 }
 
-.ask-composer-dot {
+/* The microphone's level while dictating: bars that follow --level (0 to 1), set on each frame. */
+.mic-level {
+  display: inline-flex;
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
+  align-items: center;
+  gap: var(--s0);
+  height: 1rem;
+  margin-inline-end: var(--s1);
+}
+
+.mic-level i {
+  inline-size: 0.1875rem;
+  block-size: 100%;
+  border-radius: var(--r-pill);
   background: var(--danger);
-  animation: ask-listening 1.2s ease-in-out infinite;
+  transform: scaleY(calc(0.2 + var(--level, 0) * var(--reach, 0.8)));
 }
 
-@keyframes ask-listening {
-  50% {
-    opacity: 0.35;
-  }
+.mic-level i:nth-child(1),
+.mic-level i:nth-child(5) {
+  --reach: 0.45;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ask-composer-dot {
-    animation: none;
+.mic-level i:nth-child(2),
+.mic-level i:nth-child(4) {
+  --reach: 0.7;
+}
+
+@media (forced-colors: active) {
+  .mic-level i {
+    background: CanvasText;
   }
 }
 
@@ -13358,9 +13424,6 @@ a.btn {
   font-size: var(--text-sm);
 }
 
-.assist-follow {
-  flex-wrap: wrap;
-}
 
 .assist-follow-hint {
   flex-basis: 100%;

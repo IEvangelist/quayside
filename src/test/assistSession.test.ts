@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPrompt, AgentStep, AssistAnswer, AssistPreview } from "../lib/ai";
-import { answerOwner, assistReducer, canFollowUp, compactTokens, initialSession, lastTurn, sentSummary, transcript, usageLine, type AssistAction, type AssistSession } from "../lib/assistSession";
+import { answerOwner, assistReducer, canFollowUp, compactTokens, initialSession, lastTurn, sentSummary, splitOffer, transcript, usageLine, type AssistAction, type AssistSession } from "../lib/assistSession";
 
 const preview = (confirm = false): AssistPreview => ({
   id: "p1",
@@ -169,5 +169,19 @@ describe("usage under an answer", () => {
     expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 0.004 })).toBe("5k tokens in, 200 out · under 0.01 AI credits");
     expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 0 })).toBe("5k tokens in, 200 out · no AI credits");
     expect(usageLine({ inputTokens: 5000, outputTokens: 200, credits: 1 })).toBe("5k tokens in, 200 out · 1 AI credit");
+  });
+
+  it("takes the closing offer out of an answer, and holds back a line that may become one while it streams", () => {
+    const answerText = "Three images nothing uses take 2 GB.\n\n**Offer:** Remove the three unused images.\n";
+    expect(splitOffer(answerText)).toEqual({ text: "Three images nothing uses take 2 GB.", offer: "Remove the three unused images" });
+    expect(splitOffer("Nothing to do.\nOffer is not a line here")).toEqual({ text: "Nothing to do.\nOffer is not a line here", offer: null });
+    expect(splitOffer("C: is full of other files.")).toEqual({ text: "C: is full of other files.", offer: null });
+
+    expect(splitOffer("Two images are unused.\nOff", true)).toEqual({ text: "Two images are unused.", offer: null });
+    expect(splitOffer("Two images are unused.\nOffer: Remove th", true)).toEqual({ text: "Two images are unused.", offer: null });
+    expect(splitOffer("Two images are unused.\nOften", true).text).toBe("Two images are unused.\nOften");
+
+    const s = play({ type: "prepared", preview: preview(), jobId: "j1" }, { type: "answered", answer: answer(answerText) });
+    expect(transcript(s.phase === "talking" ? s.turns : [])).toBe("Three images nothing uses take 2 GB.");
   });
 });
