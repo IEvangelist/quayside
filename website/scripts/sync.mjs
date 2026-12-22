@@ -3,6 +3,7 @@
 // the engine compatibility matrix, the latest release and its downloads, the changelog, the
 // contributors and the screenshot manifest. Run by `pnpm site:dev` and `pnpm site:build`.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -181,6 +182,13 @@ function shots() {
     const size = pngSize(join(repo, "docs", "images", `${file}-light.png`));
     const alt = manifest.find((s) => s.id === id)?.alt ?? "";
     result[id] = { alt, light: `legacy/${file}-light.png`, dark: `legacy/${file}-dark.png`, width: size.width / 2, height: size.height / 2 };
+  }
+  // GitHub Pages caches every file for 10 minutes and screenshots keep their names when they're
+  // recaptured, so each URL carries a hash of its content: a new capture is a new URL.
+  const versioned = (rel) => `${rel}?v=${createHash("sha256").update(readFileSync(join(pub, rel))).digest("hex").slice(0, 10)}`;
+  for (const shot of Object.values(result)) {
+    shot.light = versioned(shot.light);
+    shot.dark = versioned(shot.dark);
   }
   return result;
 }

@@ -27,7 +27,7 @@ function shotUrl(id) {
   const shots = JSON.parse(readFileSync(join(site, "src", "generated", "shots.json"), "utf8"));
   const shot = id && shots[id];
   if (!shot) return null;
-  const file = join(pub, shot.dark);
+  const file = join(pub, shot.dark.split("?")[0]);
   return existsSync(file) ? dataUrl(file) : null;
 }
 

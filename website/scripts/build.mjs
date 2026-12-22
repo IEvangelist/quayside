@@ -68,8 +68,10 @@ writeFileSync(join(dist, "docs.html"), redirect);
 writeFileSync(join(dist, "docs", "index.html"), redirect);
 
 // Each page's lastmod is its source's last commit; shallow clones leave it out rather than guess.
+// One git log over every source is far faster than a git process per page. Combined diffs list a
+// merge's files only when the merge itself changed them, which is what git log -1 -- <file> picks.
 const repoRoot = join(site, "..");
-const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim();
+const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 64 * 1024 * 1024 }).trim();
 let shallow = true;
 try {
   shallow = git("rev-parse", "--is-shallow-repository") !== "false";
@@ -85,14 +87,21 @@ function sourceOf(path) {
   if (slug === "release-notes") return "CHANGELOG.md";
   return `website/content/docs/${slug}.md`;
 }
-function lastmod(path) {
-  if (shallow) return "";
+const lastCommit = new Map();
+if (!shallow) {
   try {
-    const date = git("log", "-1", "--format=%cI", "--", sourceOf(path));
-    return date ? `<lastmod>${date}</lastmod>` : "";
+    let date = "";
+    for (const line of git("log", "--diff-merges=combined", "--format=@%cI", "--name-only", "--", ...new Set(paths.map(sourceOf))).split("\n")) {
+      if (line.startsWith("@")) date = line.slice(1);
+      else if (line && !lastCommit.has(line)) lastCommit.set(line, date);
+    }
   } catch {
-    return "";
+    // Leave every lastmod out.
   }
+}
+function lastmod(path) {
+  const date = lastCommit.get(sourceOf(path));
+  return date ? `<lastmod>${date}</lastmod>` : "";
 }
 writeFileSync(
   join(dist, "sitemap.xml"),
