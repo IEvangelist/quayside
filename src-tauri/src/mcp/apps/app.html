@@ -1,0 +1,89 @@
+<title>App</title>
+<style>
+.graph{position:relative;display:flex;gap:32px;overflow-x:auto;padding-bottom:4px}
+.col{display:flex;flex-direction:column;gap:8px;flex:1;min-width:170px;max-width:280px}
+.col .card{margin:0;position:relative;z-index:1}
+.name{font-weight:600;overflow-wrap:anywhere}
+.top{display:flex;gap:6px;align-items:baseline;justify-content:space-between}
+.card div{overflow-wrap:anywhere}
+svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;color:var(--color-text-secondary)}
+</style>
+</head>
+<body>
+<script>
+"use strict";
+const phases = { up: ["success", "Up"], starting: ["warning", "Starting"], partial: ["warning", "Partly up"], unhealthy: ["danger", "Unhealthy"], failed: ["danger", "Failed"], stopped: ["muted", "Stopped"], notStarted: ["muted", "Not started"], missing: ["danger", "File missing"] };
+const waits = { service_healthy: "until healthy", service_completed_successfully: "to finish" };
+const state = c => {
+  if (!c.state) return ["muted", "not created"];
+  if (c.health === "unhealthy" || c.state === "dead") return ["danger", c.health === "unhealthy" ? "unhealthy" : c.state];
+  if (c.state === "running") return c.health === "starting" ? ["warning", "starting"] : ["success", c.health === "healthy" ? "healthy" : "running"];
+  if (c.state === "exited") return c.exitCode === 0 ? [c.role === "init" ? "success" : "muted", c.role === "init" ? "completed" : "exited 0"] : ["danger", ("exited " + (c.exitCode ?? "")).trim()];
+  return ["warning", c.state];
+};
+Q.view("App", "get_app", (d, main, sub) => {
+  const [tone, label] = phases[d.status && d.status.phase] || ["muted", "Unknown"];
+  const head = Q.el("p");
+  head.append(Q.el("span", "name", d.name || ""), document.createTextNode(" "), Q.el("span", "tag " + tone, label));
+  main.append(head);
+  sub.textContent = d.provider === "kubernetes" ? "Kubernetes" : "Compose";
+  if (d.status && d.status.detail) main.append(Q.el("p", "muted", d.status.detail));
+  const work = Array.isArray(d.workloads) ? d.workloads : [], names = new Set(work.map(w => w.name));
+  const edges = (Array.isArray(d.edges) ? d.edges : []).filter(e => e && (e.kind === "dependsOn" || e.kind === "sharesNetwork") && names.has(e.from) && names.has(e.to) && e.from !== e.to);
+  const deps = edges.filter(e => e.kind === "dependsOn");
+  const depth = new Map(work.map(w => [w.name, 0]));
+  for (let pass = 0; pass < work.length; pass++)
+    for (const e of deps) depth.set(e.to, Math.max(depth.get(e.to), Math.min(work.length, depth.get(e.from) + 1)));
+  const graph = Q.el("div", "graph"), cols = [], cards = new Map();
+  for (const w of work) {
+    const at = depth.get(w.name);
+    while (cols.length <= at) cols.push(Q.el("div", "col"));
+    const card = Q.el("div", "card"), top = Q.el("div", "top"), boxes = Array.isArray(w.containers) ? w.containers : [];
+    const main1 = boxes.find(c => c.role === "main") || boxes[0];
+    const [t, l] = main1 ? state(main1) : ["muted", "no containers"];
+    top.append(Q.el("span", "name", w.name), Q.el("span", "tag " + t, l));
+    card.append(top);
+    if (w.replicas > 1 || w.ready != null) card.append(Q.el("div", "muted small", (w.ready != null ? w.ready + " of " : "") + w.replicas + (w.replicas === 1 ? " replica" : " replicas") + (w.ready != null ? " ready" : "")));
+    for (const c of boxes) {
+      if (c !== main1 || boxes.length > 1) {
+        const [ct, cl] = state(c);
+        const line = Q.el("div", "small");
+        line.append(document.createTextNode(c.name + (c.role !== "main" ? " (" + c.role + ") " : " ")), Q.el("span", ct, cl));
+        card.append(line);
+      }
+      if (c.image) card.append(Q.el("div", "muted small", c.image));
+      const ports = (Array.isArray(c.ports) ? c.ports : []).filter(p => p.hostPort).map(p => p.hostPort + ":" + p.containerPort + (p.protocol && p.protocol !== "tcp" ? "/" + p.protocol : ""));
+      if (ports.length) card.append(Q.el("div", "muted small", "Ports " + ports.join(", ")));
+      if (c.reason) card.append(Q.el("div", "small danger", c.reason));
+    }
+    for (const e of edges.filter(e => e.to === w.name))
+      card.append(Q.el("div", "muted small", e.kind === "dependsOn" ? "Waits for " + e.from + " " + (waits[e.condition] || "to start") : "Shares the network of " + e.from));
+    cols[at].append(card);
+    cards.set(w.name, card);
+  }
+  if (!work.length) main.append(Q.el("p", "muted", "No services."));
+  graph.append(...cols);
+  main.append(graph);
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  graph.prepend(svg);
+  const draw = () => {
+    svg.replaceChildren();
+    svg.setAttribute("width", graph.scrollWidth);
+    svg.setAttribute("height", graph.scrollHeight);
+    const box = graph.getBoundingClientRect(), dx = graph.scrollLeft - box.left, dy = -box.top;
+    for (const e of deps) {
+      const a = cards.get(e.from).getBoundingClientRect(), b = cards.get(e.to).getBoundingClientRect();
+      const x1 = a.right + dx, y1 = a.top + a.height / 2 + dy, x2 = b.left + dx - 4, y2 = b.top + b.height / 2 + dy, m = (x1 + x2) / 2;
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M" + x1 + " " + y1 + "C" + m + " " + y1 + " " + m + " " + y2 + " " + x2 + " " + y2 + "M" + (x2 - 5) + " " + (y2 - 4) + "L" + x2 + " " + y2 + "L" + (x2 - 5) + " " + (y2 + 4));
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      if (e.condition === "service_healthy") path.setAttribute("stroke-dasharray", "4 3");
+      svg.append(path);
+    }
+  };
+  new ResizeObserver(draw).observe(graph);
+});
+</script>
+</body>
+</html>

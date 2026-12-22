@@ -93,3 +93,13 @@ Build and install the old version, then build the new one and write a `latest.js
 ```
 
 Serve that folder, then start the installed app with `QUAYSIDE_UPDATE_ENDPOINT=http://127.0.0.1:8787/latest.json`. Don't ship a build made with `insecure.json`. Signatures are checked either way; only the transport changes.
+
+## MCP Registry
+
+[`server.json`](../server.json) lists Quayside's MCP server in the [official MCP Registry](https://registry.modelcontextprotocol.io). The server ships inside the app rather than as an npm, PyPI, NuGet or OCI package, so the listing has no `packages` and points to the MCP server docs through `websiteUrl`, as the registry's schema allows for servers embedded in a desktop app. `scripts/version.mjs` keeps its version in step with the app. After a Stable release, publish it with the registry's [`mcp-publisher`](https://github.com/modelcontextprotocol/registry/releases) from the repository root, signed in to GitHub as IEvangelist (the `io.github.IEvangelist/` namespace needs that account):
+
+```powershell
+mcp-publisher validate
+mcp-publisher login github
+mcp-publisher publish
+```

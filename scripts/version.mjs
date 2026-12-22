@@ -13,6 +13,8 @@ const edit = (file, change) => writeFileSync(file, change(readFileSync(file, "ut
 edit("package.json", (s) => s.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`));
 edit("src-tauri/tauri.conf.json", (s) => s.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`));
 edit("src-tauri/Cargo.toml", (s) => s.replace(/^version = "[^"]*"/m, `version = "${version}"`));
+// The MCP Registry listing (server.json) names the version it describes.
+edit("server.json", (s) => s.replace(/"version":\s*"[^"]*"/, `"version": "${version}"`));
 // Cargo.lock records the crate's own version too.
 execFileSync("cargo", ["update", "--workspace", "--offline", "--quiet"], { cwd: "src-tauri", stdio: "inherit" });
 

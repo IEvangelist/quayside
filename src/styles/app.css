@@ -8398,6 +8398,72 @@ button.step-row[data-focus-visible] {
   padding-left: 1.1em;
 }
 
+/* Notes the user or agents saved about an app. */
+.app-notes {
+  display: grid;
+  gap: var(--s4);
+  align-content: start;
+  max-width: 48rem;
+  padding: var(--s4) 0;
+}
+
+.app-notes-form {
+  display: grid;
+  gap: var(--s2);
+}
+
+.app-notes-form textarea.input {
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.app-notes-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--text-sm);
+}
+
+.app-notes-bar > .subtle:first-child {
+  flex: 1;
+}
+
+.app-notes-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--hairline) solid var(--line);
+}
+
+.app-notes-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.app-notes-body {
+  display: grid;
+  flex: 1;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.app-notes-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-notes-meta,
+.app-notes-empty {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
 /* Merged logs: each service keeps one color in its tag and its filter chip. */
 .app-log-line {
   gap: var(--s2);

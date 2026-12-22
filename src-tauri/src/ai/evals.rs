@@ -74,7 +74,7 @@ fn scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
             name: "out_of_memory",
-            built: context::container(EngineKind::Docker, ContainerTrouble::Stopped, &oom, &oom_logs),
+            built: context::container(EngineKind::Docker, ContainerTrouble::Stopped, &oom, &oom_logs, &[]),
             tools: HashMap::from([
                 ("get_container_stats", json!({ "engine": "docker", "stats": [{ "name": "shop-api-1", "cpuPercent": 85.0, "memoryBytes": 255 << 20, "memoryLimitBytes": 256 << 20 }] })),
                 ("get_logs", json!({ "container": "shop-api-1", "lines": oom_logs })),
@@ -84,7 +84,7 @@ fn scenarios() -> Vec<Scenario> {
         },
         Scenario {
             name: "health_check_tool_missing",
-            built: context::container(EngineKind::Docker, ContainerTrouble::Unhealthy, &unhealthy, &["ready on :3000".to_string()]),
+            built: context::container(EngineKind::Docker, ContainerTrouble::Unhealthy, &unhealthy, &["ready on :3000".to_string()], &[]),
             tools: HashMap::from([("get_image_packages", json!({ "image": "shop/web:2.0", "os": "alpine 3.20", "packages": [{ "name": "busybox", "type": "apk" }, { "name": "nodejs", "type": "apk" }] }))]),
             names: &[&["curl"], &["not found", "not installed", "isn't installed", "missing", "doesn't have", "does not have", "wget"]],
             max_calls: 6,

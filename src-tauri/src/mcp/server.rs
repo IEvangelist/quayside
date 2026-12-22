@@ -20,6 +20,7 @@ use rmcp::{
 use serde_json::Value;
 
 use super::{
+    apps,
     confirm::Grants,
     prompts, redact,
     tools::{self, Consent, Ctx, Host},
@@ -85,6 +86,11 @@ fn progress(context: &RequestContext<RoleServer>) -> tools::Progress {
     })
 }
 
+/// Whether the agent's host renders MCP Apps views; only then do tools point at them.
+fn shows_views(context: &RequestContext<RoleServer>) -> bool {
+    context.peer.peer_info().is_some_and(|info| apps::supported(&info.capabilities))
+}
+
 /// Arguments as the call log shows them: compact, secrets masked, cut short.
 fn shown_args(args: Option<&JsonObject>) -> String {
     let mut value = Value::Object(args.cloned().unwrap_or_default());
@@ -141,8 +147,9 @@ impl ServerHandler for Session {
         self.negotiate_initialize(&request)
     }
 
-    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
-        Ok(ListToolsResult::with_all_items(tools::catalog()))
+    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
+        let tools = tools::catalog();
+        Ok(ListToolsResult::with_all_items(if shows_views(&context) { apps::decorate(tools) } else { tools }))
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
@@ -162,8 +169,12 @@ impl ServerHandler for Session {
         .into())
     }
 
-    async fn list_resources(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
-        Ok(ListResourcesResult::with_all_items(tools::resources()))
+    async fn list_resources(&self, _request: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
+        let mut resources = tools::resources();
+        if shows_views(&context) {
+            resources.extend(apps::resources());
+        }
+        Ok(ListResourcesResult::with_all_items(resources))
     }
 
     async fn list_resource_templates(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourceTemplatesResult, McpError> {
@@ -172,6 +183,9 @@ impl ServerHandler for Session {
 
     async fn read_resource(&self, request: ReadResourceRequestParams, context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
         let uri = request.uri;
+        if let Some(view) = apps::read(&uri) {
+            return Ok(ReadResourceResult::new(vec![view]).into());
+        }
         let Some((tool, args)) = tools::resource_call(&uri) else {
             return Err(McpError::resource_not_found(format!("Quayside has no resource at {uri}."), None));
         };

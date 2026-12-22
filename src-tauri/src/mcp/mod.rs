@@ -4,6 +4,7 @@
 //! every action waits for the user to allow it in a Quayside dialog.
 
 pub(crate) mod agents;
+mod apps;
 pub(crate) mod confirm;
 pub(crate) mod events;
 pub(crate) mod files;
@@ -13,6 +14,7 @@ mod prompts;
 pub(crate) mod redact;
 mod relay;
 mod server;
+pub(crate) mod skill;
 pub(crate) mod tools;
 pub(crate) mod undo;
 

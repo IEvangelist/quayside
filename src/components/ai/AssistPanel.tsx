@@ -14,6 +14,7 @@ import { Button, IconButton } from "../ui";
 import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
 import { FILE_EDITS_KEY } from "./FileChanges";
+import { HandOff } from "./HandOff";
 
 const MarkdownView = lazy(() => import("../FilePreview").then((m) => ({ default: m.MarkdownView })));
 
@@ -643,6 +644,20 @@ export function AssistPanel({
                 onOffer={acceptOffer}
               />
             ))}
+          </div>
+        )}
+
+        {session.phase === "talking" && finished > 0 && (
+          <div className="assist-actions">
+            <HandOff
+              handoff={() => ({
+                title,
+                subject,
+                engine: input.engine,
+                question: input.assist === "ask" ? input.question : undefined,
+                answer: visibleAnswer(transcript(session.turns), input.assist).text,
+              })}
+            />
           </div>
         )}
 

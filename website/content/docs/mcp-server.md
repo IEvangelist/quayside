@@ -68,6 +68,22 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 
 Agents that support resource subscriptions can follow a resource, such as `quayside://containers`, `quayside://insights` or one container's logs, and Quayside tells them when an engine event changes it. `quayside://events` reads the same list as `get_events`.
 
+## Views in the chat
+
+Agents that show MCP Apps, such as the GitHub Copilot app, display some answers as small views in the chat instead of JSON: container stats as bars against their limits, insights as cards, an app's services in the order they start, and a file change as a diff. The views run offline, can't reach the network, and only ever read; other agents get the same text as before.
+
+## App notes
+
+Each app has a **Notes** tab on its page for facts worth keeping, like "db takes 40 seconds to start on this PC". Agents read them with `get_app_notes` and save one with `add_app_note`, which asks you first and shows the exact note. Every assist and prompt about the app starts with its 10 newest notes, marked as possibly out of date. A note is up to 500 characters, an app keeps up to 50, and Quayside hides secrets in them and refuses a note that's mostly a secret.
+
+## The Quayside skill
+
+**Add Skill** in the Agents section, for VS Code and the GitHub Copilot CLI, puts Quayside's skill in `~/.copilot/skills/quayside`: short instructions that teach the agent to start with `get_insights`, read before it changes anything, and not to try again after you decline. If you edit the skill, Quayside leaves your copy alone until you choose **Update Skill**, and then keeps it as `SKILL.md.quayside.bak`. Start a new chat to use it.
+
+## Handing off to your agent
+
+A finished answer from Quayside's assistant has **Hand Off**. **Continue in VS Code** opens Copilot chat in agent mode with the question and answer filled in; a long answer is shortened in the chat and copied whole to the clipboard. **Copy Copilot CLI Command** copies a `copilot -i` command for PowerShell on Windows or a terminal elsewhere. Values Quayside hid stay hidden.
+
 ## Prompts
 
 Quayside's assists come to your agent as prompts, which VS Code and the Copilot CLI list as slash commands. Each one gathers the facts Quayside's own assist starts from, such as a container's state, health checks and last log lines, and hands them to the agent with that assist's instructions.

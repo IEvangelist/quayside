@@ -21,6 +21,7 @@ mod live;
 mod locks;
 pub mod mcp;
 mod netdiag;
+mod notes;
 mod migrate;
 mod otel;
 mod mounts;
@@ -250,6 +251,9 @@ pub fn run() {
             commands::app_load,
             commands::app_forget,
             commands::app_job,
+            notes::app_notes,
+            notes::app_note_add,
+            notes::app_note_delete,
             kube::kube_status,
             kube::kube_select,
             kube::kube_namespaces,
@@ -372,6 +376,8 @@ pub fn run() {
             mcp::mcp_respond,
             mcp::agents::mcp_agent_setups,
             mcp::agents::mcp_add_to_agent,
+            mcp::skill::mcp_skill_setups,
+            mcp::skill::mcp_add_skill,
             mcp::undo::mcp_file_edits,
             mcp::undo::mcp_undo_file_edit,
             dockerapi::docker_api_status,

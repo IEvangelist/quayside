@@ -1,0 +1,39 @@
+<title>File change</title>
+<style>
+.diff{font-family:var(--font-mono);font-size:.8125rem;border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);overflow:auto}
+.diff div{white-space:pre-wrap;word-break:break-word;padding:0 8px 0 22px;text-indent:-14px}
+.add{background:var(--color-background-success)}
+.remove{background:var(--color-background-danger)}
+.gap{color:var(--color-text-secondary);text-align:center}
+p{margin:0 0 8px}
+.name{font-weight:600;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<script>
+"use strict";
+// The tools return plain text: a first line naming the file, the change with "+ ", "- " or "  "
+// before each line, then what to do next.
+Q.view("File change", null, (text, main, sub) => {
+  const lines = text.split("\n"), diff = Q.el("div", "diff"), rest = [];
+  let added = 0, removed = 0;
+  main.append(Q.el("p", "name", lines[0]));
+  for (const line of lines.slice(1)) {
+    const mark = line.slice(0, 2);
+    if (mark === "+ " || mark === "- " || mark === "  ") {
+      const gap = line === "  \u2026";
+      const kind = gap ? "gap" : mark === "+ " ? "add" : mark === "- " ? "remove" : "";
+      if (kind === "add") added++;
+      if (kind === "remove") removed++;
+      diff.append(Q.el("div", kind, gap ? "\u2026" : line));
+    } else if (line.trim()) rest.push(line);
+  }
+  if (diff.childElementCount) {
+    sub.textContent = added + " added, " + removed + " removed";
+    main.append(diff);
+  }
+  for (const line of rest) main.append(Q.el("p", "muted small", line));
+}, true);
+</script>
+</body>
+</html>

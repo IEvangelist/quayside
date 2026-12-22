@@ -103,6 +103,9 @@ pub struct AiSettings {
     pub local_model: String,
     /// Which speech-to-text the mic in Ask Quayside uses.
     pub dictation: Dictation,
+    /// New problems Quayside's insights find are diagnosed in the background with read-only tools.
+    /// Off by default; absent in files saved before it existed, which reads as off.
+    pub background_diagnosis: bool,
 }
 
 /// Dictation's speech-to-text (docs/ai.md). Auto uses the system's when this computer
@@ -132,6 +135,7 @@ impl Default for AiSettings {
             local_endpoint: String::new(),
             local_model: String::new(),
             dictation: Dictation::Auto,
+            background_diagnosis: false,
         }
     }
 }

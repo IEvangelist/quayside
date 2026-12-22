@@ -58,6 +58,8 @@ const KEEP_PREPARED: usize = 8;
 const KEEP_CONVERSATIONS: usize = 4;
 /// The longest follow-up question.
 const MAX_QUESTION: usize = 4_000;
+/// Added to a background diagnosis's request, so the model knows up front that it can only read.
+const BACKGROUND_NOTE: &str = "\n\nThis is a background diagnosis: nobody is watching, so you can only read. Tools that change anything are refused and nothing asks the user. Find the cause with read-only tools, then answer with what you found and the fix as exact steps for the user to approve later.";
 
 struct Live {
     key: String,
@@ -641,7 +643,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             fix_source = Some(FixSource { file: path, source, finding: finding.id.clone() });
             built
         }
-        AssistInput::Container { id, trouble, .. } => container_built(engine, &state.backend_for(engine)?, id, Some(*trouble)).await?,
+        AssistInput::Container { id, trouble, .. } => container_built(engine, &state.backend_for(engine)?, &state.data_dir(), id, Some(*trouble)).await?,
         AssistInput::App { name, .. } => app_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
         AssistInput::KubeApp { id, .. } => kube_app_built(&state.data_dir(), id).await?,
         AssistInput::Vulnerability { image, vulnerability, .. } => {
@@ -649,7 +651,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
             let ctx = image_context(&state, &backend, engine, image).await;
             context::vulnerability(engine, image, vulnerability, &ctx)
         }
-        AssistInput::Insight { insight, .. } => insight_built(engine, state.backend_for(engine).ok().as_ref(), insight).await,
+        AssistInput::Insight { insight, .. } => insight_built(engine, state.backend_for(engine).ok().as_ref(), &state.data_dir(), insight).await,
         AssistInput::Ask { question, context: page, .. } => {
             let question: String = question.trim().chars().take(MAX_QUESTION).collect();
             if question.is_empty() {
@@ -664,7 +666,7 @@ pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, in
         }
         AssistInput::Harden { name, .. } => harden_built(engine, &state.backend_for(engine)?, &state.data_dir(), name).await?,
         AssistInput::Space { .. } => space_built(engine, &state.backend_for(engine)?).await?,
-        AssistInput::Performance { id, .. } => performance_built(engine, &state.backend_for(engine)?, id).await?,
+        AssistInput::Performance { id, .. } => performance_built(engine, &state.backend_for(engine)?, &state.data_dir(), id).await?,
     };
     let id = format!("{:016x}", rand_id());
     let preview = Preview {
@@ -694,11 +696,17 @@ pub(crate) fn trouble_of(c: &context::ContainerFacts) -> ContainerTrouble {
 }
 
 /// A container's state and last lines. Without `trouble`, what the container is doing now decides it.
-pub(crate) async fn container_built(engine: EngineKind, backend: &Backend, id: &str, trouble: Option<ContainerTrouble>) -> EngineResult<Built> {
+pub(crate) async fn container_built(engine: EngineKind, backend: &Backend, data_dir: &Path, id: &str, trouble: Option<ContainerTrouble>) -> EngineResult<Built> {
     let raw = backend.inspect(ObjectType::Container, id).await?;
     let facts = context::container_facts(&raw);
     let logs = recent_logs(backend, id, 40).await;
-    Ok(context::container(engine, trouble.unwrap_or_else(|| trouble_of(&facts)), &facts, &logs))
+    let notes = notes_of(data_dir, engine, facts.app.as_deref());
+    Ok(context::container(engine, trouble.unwrap_or_else(|| trouble_of(&facts)), &facts, &logs, &notes))
+}
+
+/// The notes saved about an app (a Compose app's name or a Kubernetes app's id), newest first.
+fn notes_of(data_dir: &Path, engine: EngineKind, app: Option<&str>) -> Vec<crate::notes::Note> {
+    app.map(|a| crate::notes::list(data_dir, Some(engine), a)).unwrap_or_default()
 }
 
 async fn compose_app(engine: EngineKind, backend: &Backend, data_dir: &Path, name: &str) -> EngineResult<crate::appmodel::AppModel> {
@@ -722,7 +730,7 @@ pub(crate) async fn app_built(engine: EngineKind, backend: &Backend, data_dir: &
         Some(file) => crate::preflight::run(backend, Path::new(file)).await.findings,
         None => Vec::new(),
     };
-    Ok(context::app(engine, &model, &logs, &findings))
+    Ok(context::app(engine, &model, &logs, &findings, &notes_of(data_dir, engine, Some(name))))
 }
 
 /// A Kubernetes app's model and the last lines of up to three troubled containers.
@@ -739,11 +747,11 @@ pub(crate) async fn kube_app_built(data_dir: &Path, id: &str) -> EngineResult<Bu
             logs.push((format!("{} in {pod}", c.name), lines.into_iter().map(|(_, l)| l).collect()));
         }
     }
-    Ok(context::kube_app(&model, &logs))
+    Ok(context::kube_app(&model, &logs, &crate::notes::list(data_dir, None, id)))
 }
 
 /// An insight, with the container's state and last lines when it's about one that's still there.
-pub(crate) async fn insight_built(engine: EngineKind, backend: Option<&Backend>, insight: &context::InsightFacts) -> Built {
+pub(crate) async fn insight_built(engine: EngineKind, backend: Option<&Backend>, data_dir: &Path, insight: &context::InsightFacts) -> Built {
     let mut facts = None;
     let mut logs = Vec::new();
     if insight.subject.kind == "container"
@@ -753,7 +761,13 @@ pub(crate) async fn insight_built(engine: EngineKind, backend: Option<&Backend>,
         facts = Some(context::container_facts(&raw));
         logs = recent_logs(backend, &insight.subject.id, 30).await;
     }
-    context::insight(engine, insight, facts.as_ref(), &logs)
+    let app = match &facts {
+        Some(c) => c.app.as_deref(),
+        None if insight.subject.kind == "app" => Some(if insight.subject.id.is_empty() { insight.subject.name.as_str() } else { insight.subject.id.as_str() }),
+        None => None,
+    };
+    let notes = notes_of(data_dir, engine, app);
+    context::insight(engine, insight, facts.as_ref(), &logs, &notes)
 }
 
 /// A build's Dockerfile, .dockerignore and where its image's size comes from.
@@ -773,7 +787,7 @@ pub(crate) async fn harden_built(engine: EngineKind, backend: &Backend, data_dir
     let source = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {}: {e}", path.display())))?;
     let findings = crate::preflight::run(backend, &path).await.findings;
     let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "compose.yaml".into());
-    Ok(context::harden(engine, &model, &file_name, &source, &findings))
+    Ok(context::harden(engine, &model, &file_name, &source, &findings, &notes_of(data_dir, engine, Some(name))))
 }
 
 pub(crate) async fn space_built(engine: EngineKind, backend: &Backend) -> EngineResult<Built> {
@@ -781,12 +795,13 @@ pub(crate) async fn space_built(engine: EngineKind, backend: &Backend) -> Engine
 }
 
 /// A container's limits, a stats sample and its last lines.
-pub(crate) async fn performance_built(engine: EngineKind, backend: &Backend, id: &str) -> EngineResult<Built> {
+pub(crate) async fn performance_built(engine: EngineKind, backend: &Backend, data_dir: &Path, id: &str) -> EngineResult<Built> {
     let raw = backend.inspect(ObjectType::Container, id).await?;
     let facts = context::container_facts(&raw);
     let stats = backend.stats().await.ok().and_then(|list| list.into_iter().find(|s| s.name == facts.name || (!s.id.is_empty() && (id.starts_with(&s.id) || s.id.starts_with(id)))));
     let logs = recent_logs(backend, id, 40).await;
-    Ok(context::performance(engine, &facts, stats.as_ref(), &logs))
+    let notes = notes_of(data_dir, engine, facts.app.as_deref());
+    Ok(context::performance(engine, &facts, stats.as_ref(), &logs, &notes))
 }
 
 /// A container that explains why its app isn't up: stopped with an error, restarting or unhealthy.
@@ -854,6 +869,9 @@ async fn image_context(state: &AppState, backend: &crate::engine::Backend, engin
 async fn ask_facts(state: &AppState, engine: crate::engine::model::EngineKind, page: &context::AskContext) -> context::AskFacts {
     use crate::engine::model::{ContainerState, Health};
     let mut facts = context::AskFacts::default();
+    if let Some(s) = page.subject.as_ref().filter(|s| s.kind == "app") {
+        facts.notes = crate::notes::list(&state.data_dir(), Some(engine), if s.id.is_empty() { &s.name } else { &s.id });
+    }
     if let Some(subject) = page.subject.as_ref().filter(|s| s.kind == "app" && s.id.starts_with("k8s/"))
         && let Ok((k, model)) = crate::kube::find_app(&state.data_dir(), &subject.id, &[]).await
     {
@@ -1055,7 +1073,8 @@ fn emitter(on_event: Channel<AssistEvent>) -> agent::Emit {
 
 /// Each turn in the Diagnostics call log: provider, model, sizes and counts, never the text.
 /// `hidden` counts every value redacted this turn, the runner's tool results included.
-fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner: &agent::Runner, started: (u64, Instant), result: &EngineResult<String>) {
+#[allow(clippy::too_many_arguments)]
+fn record_turn(plan: &Plan, kind: AssistKind, background: bool, sent: usize, hidden: usize, runner: &agent::Runner, started: (u64, Instant), result: &EngineResult<String>) {
     let (outcome, error, output) = match result {
         Ok(_) => (Outcome::Ok, None, None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
@@ -1068,7 +1087,7 @@ fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner
         at: started.0,
         kind: CallKind::Http,
         operation: format!("AI {}", plan.label),
-        detail: format!("{} · {} · {sent} characters sent, {hidden} values redacted, {} tool calls{used}", kind.name(), plan.model_label, runner.steps()),
+        detail: format!("{}{} · {} · {sent} characters sent, {hidden} values redacted, {} tool calls{used}", kind.name(), if background { " (in the background)" } else { "" }, plan.model_label, runner.steps()),
         duration_ms: started.1.elapsed().as_millis() as u64,
         outcome,
         status: None,
@@ -1092,16 +1111,35 @@ async fn finish_answer(state: &AppState, engine: crate::engine::model::EngineKin
 
 /// Sends a prepared request as the first turn of a conversation and streams the answer, with the
 /// assistant's tool calls and approval cards as events. Cancelling (job_cancel) stops it.
+/// `background` is a background diagnosis: read-only tools, no cards, and no conversation kept.
 #[tauri::command]
-pub async fn ai_assist_run(app: AppHandle, state: State<'_, AppState>, ai: State<'_, Ai>, id: String, job_id: String, on_event: Channel<AssistEvent>) -> EngineResult<AssistAnswer> {
-    let prepared = {
+pub async fn ai_assist_run(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ai: State<'_, Ai>,
+    id: String,
+    job_id: String,
+    on_event: Channel<AssistEvent>,
+    background: Option<bool>,
+) -> EngineResult<AssistAnswer> {
+    let background = background.unwrap_or(false);
+    if background && !ai.settings().background_diagnosis {
+        return Err(EngineError::InvalidInput("Background diagnosis is off on the AI page.".into()));
+    }
+    let mut prepared = {
         let mut list = ai.0.prepared.lock_safe();
         let at = list.iter().position(|p| p.id == id).ok_or_else(|| EngineError::InvalidInput("That request expired. Ask again.".into()))?;
         list.remove(at).expect("position is in range")
     };
     let token = state.start_job(&job_id)?;
     let _working = ai.working();
-    let runner = agent::Runner::new(Arc::new(crate::mcp::AppHost::new(app)));
+    let host = Arc::new(crate::mcp::AppHost::new(app));
+    let runner = if background {
+        prepared.built.prompt.push_str(BACKGROUND_NOTE);
+        agent::Runner::read_only(host)
+    } else {
+        agent::Runner::new(host)
+    };
     ai.0.turns.lock_safe().insert(job_id.clone(), runner.approvals());
     let started = telemetry::start();
     let emit = emitter(on_event);
@@ -1117,10 +1155,10 @@ pub async fn ai_assist_run(app: AppHandle, state: State<'_, AppState>, ai: State
     };
     let sent = prepared.built.system.len() + prepared.built.prompt.len();
     let (steps, hidden, used) = (runner.steps(), runner.hidden(), runner.usage());
-    record_turn(&prepared.plan, prepared.built.kind, sent, prepared.built.redactions + hidden, &runner, started, &result);
+    record_turn(&prepared.plan, prepared.built.kind, background, sent, prepared.built.redactions + hidden, &runner, started, &result);
     let (engine, fix_source) = (prepared.engine, prepared.fix.clone());
     let conversation = match session {
-        Some(session) if opens_conversation(&result) => {
+        Some(session) if !background && opens_conversation(&result) => {
             let id = format!("{:016x}", rand_id());
             let Prepared { plan, built, fix, .. } = prepared;
             ai.keep(Conversation { id: id.clone(), engine, kind: built.kind, plan, session, runner, fix }).await;
@@ -1215,7 +1253,7 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
     state.finish_job(&job_id);
     ai.touch();
     let (steps, hidden, used) = (runner.steps(), runner.hidden() + asked.count, runner.usage());
-    record_turn(&plan, kind, asked.text.len(), hidden, &runner, started, &result);
+    record_turn(&plan, kind, false, asked.text.len(), hidden, &runner, started, &result);
     let text = result?;
     let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
     Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden, usage: used })

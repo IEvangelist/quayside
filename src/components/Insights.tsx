@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Link } from "react-aria-components";
 import { openAssist, useAiOn } from "../lib/ai";
 import { api, type Container, type EngineKind } from "../lib/api";
-import type { Explanation } from "../lib/aiHistory";
+import { BACKGROUND_TITLE, type Explanation } from "../lib/aiHistory";
 import { attentionList, type ExplainItem, type ExplainKind } from "../lib/aiPage";
 import { useActiveKind } from "../lib/engine";
 import { formatCount, formatRelative, pluralize } from "../lib/format";
@@ -91,7 +91,7 @@ export function DirectAction({ action }: { action: InsightAction }) {
   }
 }
 
-export function InsightRow({ insight, engine, aiOn, focused }: { insight: Insight; engine: EngineKind; aiOn: boolean; focused?: boolean }) {
+export function InsightRow({ insight, engine, aiOn, focused, answer, onRead }: { insight: Insight; engine: EngineKind; aiOn: boolean; focused?: boolean; answer?: Explanation; onRead?: (id: string) => void }) {
   const titleId = useId();
   const href = subjectHref(insight);
   return (
@@ -132,6 +132,11 @@ export function InsightRow({ insight, engine, aiOn, focused }: { insight: Insigh
       </div>
       <div className="insight-actions">
         {insight.action && <DirectAction action={insight.action} />}
+        {answer && onRead && (
+          <Button size="sm" variant="quiet" aria-label={`Read the answer about ${insight.title}, from ${formatRelative(Math.round(answer.at / 1000))}`} onPress={() => onRead(answer.id)}>
+            Read Answer
+          </Button>
+        )}
         {aiOn && (
           <Button size="sm" variant="quiet" icon={Sparkles} className="assist-trigger" aria-label={`Fix with AI: ${insight.title}`} onPress={() => fixWithAi(engine, insight)}>
             Fix with AI
@@ -204,6 +209,13 @@ export interface DiagnoseItems {
   onRead?: (id: string) => void;
 }
 
+/** The newest answer about an insight: a background diagnosis, or Fix with AI. */
+function insightAnswer(answers: Map<string, Explanation> | undefined, insight: Insight): Explanation | undefined {
+  if (!answers) return undefined;
+  const found = [BACKGROUND_TITLE, "Fix with AI"].flatMap((title) => answers.get(`${title}\u0000${insight.title}`) ?? []);
+  return found.sort((a, b) => b.at - a.at)[0];
+}
+
 function HiddenRow({ insight }: { insight: Insight }) {
   return (
     <li className="insight-hidden-row">
@@ -257,7 +269,15 @@ export function InsightsView({
         <ul className="insights" aria-labelledby="ai-insights">
           {entries.map((e) =>
             e.source === "insight" ? (
-              <InsightRow key={e.key} insight={e.insight} engine={engine} aiOn={aiOn} focused={focus === e.insight.id} />
+              <InsightRow
+                key={e.key}
+                insight={e.insight}
+                engine={engine}
+                aiOn={aiOn}
+                focused={focus === e.insight.id}
+                answer={insightAnswer(diagnose?.answers, e.insight)}
+                onRead={diagnose?.onRead}
+              />
             ) : (
               <DiagnoseRow key={e.key} item={e.item} aiOn={aiOn} answer={diagnose?.answers?.get(`${e.item.request.label}\u0000${e.item.request.subject}`)} onRead={diagnose?.onRead} />
             ),

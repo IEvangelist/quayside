@@ -18,6 +18,7 @@ import { useActivity } from "../lib/activity";
 import { openAssist, useAiOn } from "../lib/ai";
 import { askAgainInput, clearExplanations, removeExplanation, useExplanations, type Explanation } from "../lib/aiHistory";
 import { agentActivity, explainables, explainSummary, type AgentCall, type ExplainItem } from "../lib/aiPage";
+import { usageLine } from "../lib/assistSession";
 import { api, type Preflight } from "../lib/api";
 import { askQuestion } from "../lib/ask";
 import { askContext, starterQuestions } from "../lib/askContext";
@@ -111,6 +112,7 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
   const { notify } = useActivity();
   const bodyId = useId();
   const input = askAgainInput(entry);
+  const usage = usageLine(entry.usage);
   const copy = () => void navigator.clipboard.writeText(entry.text).then(() => notify({ tone: "ok", title: "Copied the answer" }, "info"));
   return (
     <li className="ai-history-row" id={`ai-answer-${entry.id}`} data-open={open || undefined}>
@@ -120,6 +122,7 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
           <span className="ai-history-question">{entry.title}</span> <span className="ai-history-subject">{entry.subject}</span>
         </span>
         <span className="ai-history-meta truncate">
+          {entry.background && <>In the background · </>}
           {entry.provider} · {entry.model} · <time dateTime={new Date(entry.at).toISOString()}>{formatRelative(Math.round(entry.at / 1000))}</time>
         </span>
       </button>
@@ -131,6 +134,8 @@ function ExplanationEntry({ entry, open, onToggle, aiOn }: { entry: Explanation;
             </Suspense>
           </div>
           {entry.truncated && <p className="ai-history-note">The full answer was longer; Quayside keeps the first part.</p>}
+          {entry.background && <p className="ai-history-note">Quayside asked this on its own when it noticed the problem, with read-only tools, so nothing was changed.</p>}
+          {usage && <p className="ai-history-note">Used {usage}</p>}
           <div className="ai-history-actions">
             <p className="assist-disclaimer">Written by {entry.model} from Quayside's facts. Check it before acting on it.</p>
             <span className="assist-actions">

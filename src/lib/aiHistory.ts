@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { EngineKind } from "./api";
-import type { AssistInput, ContainerTrouble } from "./ai";
+import type { AnswerUsage, AssistInput, ContainerTrouble } from "./ai";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
@@ -23,6 +23,10 @@ export interface Explanation {
   href: string | null;
   /** How to ask again across restarts: only assists whose facts Quayside gathers itself, by name. */
   ask: AskAgain | null;
+  /** Diagnosed in the background, on its own, when Quayside noticed a new problem. */
+  background?: boolean;
+  /** Tokens (and AI credits) the answer used, when the provider said. */
+  usage?: AnswerUsage | null;
 }
 
 export type AskAgain =
@@ -34,6 +38,8 @@ export type AskAgain =
   | { assist: "performance"; engine: EngineKind; id: string };
 
 export const HISTORY_KEY = "quayside.ai.history.v1";
+/** Background diagnoses are kept under this title, with the insight's title as the subject. */
+export const BACKGROUND_TITLE = "Diagnose";
 export const MAX_EXPLANATIONS = 20;
 export const MAX_ANSWER_CHARS = 16_000;
 
@@ -58,12 +64,25 @@ function sanitizeAsk(value: unknown): AskAgain | null {
   return null;
 }
 
+function sanitizeUsage(value: unknown): AnswerUsage | null {
+  if (!isRecord(value) || typeof value.inputTokens !== "number" || typeof value.outputTokens !== "number") return null;
+  return { inputTokens: value.inputTokens, outputTokens: value.outputTokens, credits: typeof value.credits === "number" ? value.credits : null };
+}
+
 function load(): Explanation[] {
   const raw = readJson<unknown[]>(HISTORY_KEY, []);
   return raw
     .filter(isExplanation)
     .slice(0, MAX_EXPLANATIONS)
-    .map((e) => ({ ...e, truncated: e.truncated === true, href: typeof e.href === "string" ? e.href : null, ask: sanitizeAsk(e.ask) }));
+    .map((e) => {
+      const entry: Explanation = { ...e, truncated: e.truncated === true, href: typeof e.href === "string" ? e.href : null, ask: sanitizeAsk(e.ask) };
+      delete entry.background;
+      delete entry.usage;
+      if (e.background === true) entry.background = true;
+      const usage = sanitizeUsage(e.usage);
+      if (usage) entry.usage = usage;
+      return entry;
+    });
 }
 
 let entries: Explanation[] | null = null;
@@ -124,7 +143,17 @@ export function askAgainFor(input: AssistInput): AskAgain | null {
 }
 
 /** Keeps an answer that finished. The same question about the same subject replaces its older answer. */
-export function recordExplanation(answer: { title: string; subject: string; provider: string; model: string; text: string; input: AssistInput; at?: number }): Explanation | null {
+export function recordExplanation(answer: {
+  title: string;
+  subject: string;
+  provider: string;
+  model: string;
+  text: string;
+  input: AssistInput;
+  at?: number;
+  background?: boolean;
+  usage?: AnswerUsage | null;
+}): Explanation | null {
   const text = answer.text.trim();
   if (!text) return null;
   const truncated = text.length > MAX_ANSWER_CHARS;
@@ -140,6 +169,8 @@ export function recordExplanation(answer: { title: string; subject: string; prov
     href: hrefFor(answer.input),
     ask: askAgainFor(answer.input),
   };
+  if (answer.background) entry.background = true;
+  if (answer.usage) entry.usage = answer.usage;
   const kept = current().filter((e) => !(e.title === entry.title && e.subject === entry.subject));
   const next = [entry, ...kept].slice(0, MAX_EXPLANATIONS);
   for (const e of current()) if (!next.includes(e)) inputs.delete(e.id);

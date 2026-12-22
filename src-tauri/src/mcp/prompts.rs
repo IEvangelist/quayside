@@ -127,7 +127,7 @@ pub async fn get(host: &dyn Host, name: &str, args: Option<serde_json::Map<Strin
         "diagnose_container" => {
             let backend = host.backend()?;
             let id = argument(&args, "container", "container")?;
-            ai::container_built(backend.kind, &backend, &id, None).await?
+            ai::container_built(backend.kind, &backend, &data_dir, &id, None).await?
         }
         "diagnose_app" => {
             let app = argument(&args, "app", "app")?;
@@ -146,7 +146,7 @@ pub async fn get(host: &dyn Host, name: &str, args: Option<serde_json::Map<Strin
                 EngineError::InvalidInput(format!("Quayside doesn't see the insight {id} now; it may have cleared. get_insights lists the current ones."))
             })?;
             let facts: InsightFacts = serde_json::to_value(&found).ok().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-            ai::insight_built(backend.kind, Some(&backend), &facts).await
+            ai::insight_built(backend.kind, Some(&backend), &data_dir, &facts).await
         }
         "harden_app" => {
             let backend = host.backend()?;
@@ -160,7 +160,7 @@ pub async fn get(host: &dyn Host, name: &str, args: Option<serde_json::Map<Strin
         "why_slow" => {
             let backend = host.backend()?;
             let id = argument(&args, "container", "container")?;
-            ai::performance_built(backend.kind, &backend, &id).await?
+            ai::performance_built(backend.kind, &backend, &data_dir, &id).await?
         }
         "optimize_dockerfile" => {
             let backend = host.backend()?;

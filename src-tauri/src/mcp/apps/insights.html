@@ -1,0 +1,44 @@
+<title>Insights</title>
+<style>
+.top{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.title{font-weight:600}
+.card p{margin:6px 0 0}
+ul{margin:6px 0 0;padding-left:18px}
+.fix{font-weight:600}
+</style>
+</head>
+<body>
+<script>
+"use strict";
+const levels = { problem: ["danger", "Problem", 2], warning: ["warning", "Warning", 1], info: ["info", "Info", 0] };
+const level = s => levels[s] || levels.info;
+Q.view("Insights", "get_insights", (d, main, sub) => {
+  const list = Array.isArray(d.insights) ? d.insights.filter(i => i && i.title != null) : [];
+  const omitted = Array.isArray(d.insights) ? d.insights.find(i => i && i.omitted) : null;
+  list.sort((a, b) => level(b.severity)[2] - level(a.severity)[2]);
+  const problems = list.filter(i => i.severity === "problem").length;
+  sub.textContent = list.length ? (list.length === 1 ? "1 insight" : list.length + " insights") + (problems ? ", " + problems + " needing a fix" : "") : "";
+  if (d.note) main.append(Q.el("p", "muted", d.note));
+  for (const i of list) {
+    const [tone, label] = level(i.severity), card = Q.el("div", "card"), top = Q.el("div", "top");
+    top.append(Q.el("span", "tag " + tone, label), Q.el("span", "title", i.title));
+    if (i.subject && i.subject.name) top.append(Q.el("span", "muted small", i.subject.name));
+    card.append(top);
+    if (i.detail) card.append(Q.el("p", null, i.detail));
+    if (Array.isArray(i.evidence) && i.evidence.length) {
+      const ul = Q.el("ul", "muted small");
+      for (const e of i.evidence) ul.append(Q.el("li", null, e));
+      card.append(ul);
+    }
+    if (i.recommendation) {
+      const p = Q.el("p");
+      p.append(Q.el("span", "fix", "What to do: "), document.createTextNode(i.recommendation));
+      card.append(p);
+    }
+    main.append(card);
+  }
+  if (omitted) main.append(Q.el("p", "muted small", omitted.omitted + " more not shown."));
+});
+</script>
+</body>
+</html>

@@ -93,6 +93,7 @@ const VolumeDetailPage = page(pages.volumeDetail, (m) => m.VolumeDetailPage);
 const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
+const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
 /** Ask Quayside's dock loads the first time it opens. */
 const AskDock = lazy(() => import("./components/ai/AskDock").then((m) => ({ default: m.AskDock })));
 
@@ -399,6 +400,7 @@ function Workspace() {
       <Sidebar />
       <Suspense fallback={null}>
         <InsightsRunner />
+        <BackgroundDiagnosis />
       </Suspense>
       <main className="main" id="main" ref={main} tabIndex={-1}>
         <ConnectionBanner />

@@ -5,6 +5,7 @@
  */
 import type {
   ActiveEngine,
+  AppNote,
   AppOp,
   BuildProgress,
   BuildSpec,
@@ -235,6 +236,16 @@ function followLogs(args: Args) {
 
 const terminals = new Map<string, ReturnType<typeof openTerminal>>();
 
+/** Saved app notes by `engine/app` (or a Kubernetes app's id), newest first. */
+const appNotes = new Map<string, AppNote[]>([
+  ["wslc/shop", [{ id: "n2", text: "api needs the VPN for the payments sandbox.", agent: "Visual Studio Code", createdMs: Date.now() - 3 * 86_400_000 }, { id: "n1", text: "db takes about 40 s to start on this PC; wait for it before blaming api.", createdMs: Date.now() - 9 * 86_400_000 }]],
+]);
+const notesOf = (args: Args) => {
+  const key = String(args.app).startsWith("k8s/") ? String(args.app) : `${args.engine}/${args.app}`;
+  if (!appNotes.has(key)) appNotes.set(key, []);
+  return appNotes.get(key)!;
+};
+
 function buildProgress(args: Args) {
   const send = sender<BuildProgress>(args.onProgress);
   const spec = args.spec as BuildSpec;
@@ -261,6 +272,7 @@ const noop = () => null;
 let mcpEnabled = true;
 let mcpPolicies: McpPolicy[] = [];
 const mcpAgentsAdded = new Set<string>();
+let mcpSkillAdded = false;
 let mcpFileEdits: McpFileEditView[] = [
   {
     id: "demo-2",
@@ -362,6 +374,7 @@ let aiSettings = {
   localEndpoint: "",
   localModel: "",
   dictation: "auto",
+  backgroundDiagnosis: false,
 };
 
 let voiceModelInstalled = true;
@@ -540,6 +553,9 @@ function mcpAgentSetups() {
     path: paths[agent],
     added: agent === "vscode" || mcpAgentsAdded.has(agent) ? "yes" : "no",
   }));
+}
+function mcpSkillSetups() {
+  return (["vscode", "cli"] as const).map((agent) => ({ agent, path: "C:\\Users\\dev\\.copilot\\skills\\quayside\\SKILL.md", installed: mcpSkillAdded ? "yes" : "no" }));
 }
 function mcpStatus() {
   const tool = (name: string, title: string, effect: "read" | "change" | "destroy") => ({ name, title, effect });
@@ -824,6 +840,11 @@ export const handlers: Record<string, Handler> = {
   mcp_add_to_agent: (a) => {
     mcpAgentsAdded.add(String(a.agent));
     return mcpAgentSetups().find((s) => s.agent === a.agent);
+  },
+  mcp_skill_setups: () => mcpSkillSetups(),
+  mcp_add_skill: (a) => {
+    mcpSkillAdded = true;
+    return mcpSkillSetups().find((s) => s.agent === a.agent);
   },
   mcp_file_edits: () => mcpFileEdits,
   mcp_undo_file_edit: (a) => {
@@ -1121,6 +1142,20 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 380, lines(send, [...services.map((s) => ` Container ${op.name}-${s}-1  ${op.action === "stop" ? "Stopping" : "Starting"}`), ...services.map((s) => ` Container ${op.name}-${s}-1  ${verb}`)]), () => null);
   },
   mounts_view: (a) => mountsFor(a.scope as MountScope),
+  app_notes: (a) => notesOf(a),
+  app_note_add: (a) => {
+    const note: AppNote = { id: `n${Date.now()}`, text: String(a.text).trim(), createdMs: Date.now() };
+    notesOf(a).unshift(note);
+    return note;
+  },
+  app_note_delete: (a) => {
+    const list = notesOf(a);
+    list.splice(
+      list.findIndex((n) => n.id === a.id),
+      1,
+    );
+    return null;
+  },
   volume_size: (a) => volumeSize(a.name),
   watch_list: (a) => (activeKind ? watchStatus(a.engine) : []),
   watch_start: (a) => watchStatus(a.engine)[0],

@@ -4,6 +4,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- Agents that show MCP Apps, such as the GitHub Copilot app, show container stats, insights, an app's services and file changes as views in the chat.
+- Turn on **Diagnose new problems in the background** and the assistant looks into each new problem with read-only tools, then tells you the answer is ready. It's off by default and capped at 5 an hour.
+- Each app has a **Notes** tab for facts worth keeping; every assist and agent prompt about the app starts with them, and agents can read and add notes.
+- **Add Skill** teaches VS Code and the Copilot CLI how to use Quayside well, and **Hand Off** continues an assistant answer in VS Code or the Copilot CLI.
+
 ## [0.7.0] - 2026-12-22
 
 Quayside 0.7.0 sends its Diagnostics call log to OpenTelemetry, so every engine command, Docker client request and agent tool call shows up as a trace in the Aspire dashboard, Jaeger or any collector. Agents can now run commands and containers on your engines, inside limits you set per engine and Kubernetes context, and Quayside installs and updates Podman and Docker Engine on macOS and Linux.

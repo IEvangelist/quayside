@@ -289,6 +289,9 @@ export const api = {
   appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
   appProfilesSet: (path: string, profiles: string[]) => call<ComposeProject>("app_profiles_set", { path, profiles }),
   appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
+  appNotes: (engine: EngineKind, app: string) => call<AppNote[]>("app_notes", { engine, app }),
+  appNoteAdd: (engine: EngineKind, app: string, text: string) => call<AppNote>("app_note_add", { engine, app, text }),
+  appNoteDelete: (engine: EngineKind, app: string, id: string) => call<void>("app_note_delete", { engine, app, id }),
   watchList: (engine: EngineKind) => call<WatchStatus[]>("watch_list", { engine }),
   watchStart: (engine: EngineKind, name: string, file: string) => call<WatchStatus>("watch_start", { engine, name, file }),
   watchStop: (engine: EngineKind, name: string) => call<void>("watch_stop", { engine, name }),
@@ -484,6 +487,8 @@ export const api = {
   mcpSetPolicy: (target: McpPolicyTarget, level: McpPolicyLevel) => call<McpPolicy[]>("mcp_set_policy", { target, level }),
   mcpAgentSetups: () => call<McpAgentSetup[]>("mcp_agent_setups"),
   mcpAddToAgent: (agent: "cli" | "claude") => call<McpAgentSetup>("mcp_add_to_agent", { agent }),
+  mcpSkillSetups: () => call<McpSkillSetup[]>("mcp_skill_setups"),
+  mcpAddSkill: (agent: McpSkillSetup["agent"], replace: boolean) => call<McpSkillSetup>("mcp_add_skill", { agent, replace }),
   mcpFileEdits: () => call<McpFileEditView[]>("mcp_file_edits"),
   mcpUndoFileEdit: (id: string) => call<McpFileEdit>("mcp_undo_file_edit", { id }),
   dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
@@ -844,6 +849,15 @@ export interface AppEdge {
   to: string;
   kind: "dependsOn" | "sharesNetwork" | "network" | "volume";
   condition: string | null;
+}
+
+/** A short fact the user or an agent saved about an app; assists and agents' prompts include it. */
+export interface AppNote {
+  id: string;
+  text: string;
+  /** The agent that saved it; absent when the user did. */
+  agent?: string;
+  createdMs: number;
 }
 
 /** An app in the provider-neutral model (docs/app-model.md): a Compose app, or a Kubernetes app with `kube` set. */
@@ -1650,6 +1664,14 @@ export interface McpAgentSetup {
   path: string | null;
   /** yes runs this copy of Quayside; outdated runs another path; unreadable isn't valid JSON. */
   added: "no" | "yes" | "outdated" | "unreadable";
+}
+
+/** Where Quayside's agent skill goes for an agent that reads skills from a folder, and whether it's there. */
+export interface McpSkillSetup {
+  agent: "vscode" | "cli";
+  path: string | null;
+  /** outdated is an older copy Quayside wrote; modified is one changed since, or one Quayside didn't write. */
+  installed: "no" | "yes" | "outdated" | "modified";
 }
 
 /** A file edit_app_file changed for an agent or Quayside's assistant, kept so it can be undone. */

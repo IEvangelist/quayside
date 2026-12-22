@@ -510,6 +510,7 @@ fn settings_saved_by_0_1_2_and_0_2_0_still_load() {
         local_endpoint: String::new(),
         local_model: "phi-4-mini".into(),
         dictation: provider::Dictation::Auto,
+        background_diagnosis: false,
     };
     assert_eq!(old, expected);
     assert_eq!(Ai::new(dir.clone()).settings(), expected, "saved migrated");
@@ -519,6 +520,24 @@ fn settings_saved_by_0_1_2_and_0_2_0_still_load() {
     let current = Ai::new(dir.clone()).settings();
     fixtures::assert_none_quarantined(&dir);
     assert_eq!((current.version, current.provider, current.preview, current.copilot_model.as_str()), (1, ProviderKind::Copilot, true, "gpt-5"), "a chosen preview is kept");
+    assert!(!current.background_diagnosis, "background diagnosis starts off for files saved before it existed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn settings_keep_background_diagnosis_off_until_turned_on() {
+    let dir = temp("settings-background");
+    assert!(!Ai::new(dir.clone()).settings().background_diagnosis, "off by default");
+    std::fs::write(dir.join("ai.json"), r#"{"version":1,"provider":"copilot"}"#).unwrap();
+    let before = std::fs::read_to_string(dir.join("ai.json")).unwrap();
+    let loaded = Ai::new(dir.clone()).settings();
+    assert!(!loaded.background_diagnosis, "a file without it reads as off");
+    assert_eq!(std::fs::read_to_string(dir.join("ai.json")).unwrap(), before, "and isn't rewritten for it");
+    let on = AiSettings { background_diagnosis: true, ..loaded };
+    persist::write_json(&dir.join("ai.json"), &on).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("ai.json")).unwrap()).unwrap();
+    assert_eq!(saved["backgroundDiagnosis"], serde_json::json!(true));
+    assert!(Ai::new(dir.clone()).settings().background_diagnosis, "turning it on sticks");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

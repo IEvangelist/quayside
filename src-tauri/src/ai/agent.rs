@@ -8,7 +8,7 @@
 
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering},
 };
 
 use copilot_sdk::{
@@ -40,6 +40,14 @@ const MAX_RESULT: usize = 32 << 10;
 const MAX_EVIDENCE: usize = 4 << 10;
 /// Who asks, in the call log and the Activity panel.
 pub const CLIENT: &str = "Quayside AI";
+/// What the model reads when a background diagnosis tries anything but a read.
+pub const BACKGROUND_REFUSAL: &str = "Nothing ran: this is a background diagnosis, so you can only read, and nobody is there to approve a change. Finish with what you found, and give the fix as exact steps (the tool and its arguments, or the command) for the user to approve later.";
+
+/// Whether a background diagnosis refuses a tool: anything that isn't a read, and opening a page
+/// in a window nobody is looking at.
+fn refused_in_background(name: &str) -> bool {
+    name == "show_in_quayside" || tools::spec(name).is_none_or(|s| s.effect != Effect::Read)
+}
 
 pub type Emit = Arc<dyn Fn(AssistEvent) + Send + Sync>;
 
@@ -108,6 +116,7 @@ impl Approvals {
 struct AgentHost {
     base: Arc<dyn Host>,
     approvals: Arc<Approvals>,
+    read_only: Arc<AtomicBool>,
 }
 
 impl Host for AgentHost {
@@ -144,7 +153,14 @@ impl Host for AgentHost {
     }
 
     /// `session` is the step asking, so the card sits under it.
+    /// A background diagnosis has no panel, so a read that would ask (an unfamiliar registry) is
+    /// told no at once instead of opening a card.
     fn ask(&self, session: u64, prompt: Prompt) -> (Prompt, oneshot::Receiver<Decision>) {
+        if self.read_only.load(Ordering::SeqCst) {
+            let (tx, rx) = oneshot::channel();
+            let _ = tx.send(Decision::Deny);
+            return (prompt, rx);
+        }
         let (prompt, answer) = self.approvals.book.open(session, prompt, now_ms());
         self.approvals.send(AssistEvent::Approval { step: session, prompt: prompt.clone() });
         (prompt, answer)
@@ -194,6 +210,8 @@ pub struct Runner {
     hidden: AtomicUsize,
     /// What the model calls this turn used, as the provider reported it.
     usage: Mutex<usage::Tally>,
+    /// A background diagnosis: only reads run, and nothing asks.
+    read_only: Arc<AtomicBool>,
     /// Evals answer tool calls from a script instead of an engine.
     #[cfg(test)]
     script: Option<Script>,
@@ -206,8 +224,9 @@ pub type Script = Arc<dyn Fn(&str, &Value) -> (String, bool) + Send + Sync>;
 impl Runner {
     pub fn new(base: Arc<dyn Host>) -> Arc<Self> {
         let approvals = Arc::new(Approvals::default());
+        let read_only = Arc::new(AtomicBool::new(false));
         Arc::new(Runner {
-            host: Arc::new(AgentHost { base, approvals: approvals.clone() }),
+            host: Arc::new(AgentHost { base, approvals: approvals.clone(), read_only: read_only.clone() }),
             approvals,
             grants: Arc::default(),
             steps: AtomicU32::new(0),
@@ -215,9 +234,18 @@ impl Runner {
             busy: Arc::default(),
             hidden: AtomicUsize::new(0),
             usage: Mutex::default(),
+            read_only,
             #[cfg(test)]
             script: None,
         })
+    }
+
+    /// A runner for a background diagnosis: reads run, anything else is refused at once with
+    /// BACKGROUND_REFUSAL, and no approval card ever opens.
+    pub fn read_only(base: Arc<dyn Host>) -> Arc<Self> {
+        let runner = Self::new(base);
+        runner.read_only.store(true, Ordering::SeqCst);
+        runner
     }
 
     /// A runner whose tools answer from `script`, for evals.
@@ -308,6 +336,14 @@ impl Runner {
         let (doing, done) = describe(name, &args);
         let mut step = Step { id, tool: name.to_string(), title: doing, status: StepStatus::Running, effect, evidence: None };
         self.approvals.send(AssistEvent::Step { step: step.clone() });
+        if self.read_only.load(Ordering::SeqCst) && refused_in_background(name) {
+            let refusal: Result<String, String> = Err(BACKGROUND_REFUSAL.into());
+            record(name, shown_args(&args), &telemetry::Scope::begin(), &refusal, Some(Consent::ReadOnly));
+            step.status = StepStatus::Denied;
+            step.evidence = Some(BACKGROUND_REFUSAL.into());
+            self.approvals.send(AssistEvent::Step { step });
+            return (BACKGROUND_REFUSAL.into(), false);
+        }
         let _busy = Busy::new(&self.busy);
 
         let shown = shown_args(&args);
@@ -399,7 +435,7 @@ fn shown_args(args: &Value) -> String {
 fn record(name: &str, args: String, scope: &telemetry::Scope, result: &Result<String, String>, consent: Option<Consent>) {
     let outcome = match (result, consent) {
         (Ok(_), _) => Outcome::Ok,
-        (Err(_), Some(Consent::Denied)) => Outcome::Rejected,
+        (Err(_), Some(Consent::Denied | Consent::ReadOnly)) => Outcome::Rejected,
         (Err(_), Some(Consent::TimedOut)) => Outcome::TimedOut,
         (Err(_), _) => Outcome::Error,
     };
@@ -456,6 +492,8 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         }
         "list_apps" => verb("Listing", "Listed", "apps"),
         "get_app" => pair(format!("Looking at {app}"), format!("Looked at {app}'s services and how they connect")),
+        "get_app_notes" => verb("Reading", "Read", &format!("the notes saved about {app}")),
+        "add_app_note" => pair(format!("Saving a note about {app}"), format!("Saved a note about {app}")),
         "get_preflight" => pair(format!("Checking {app}'s compose file"), format!("Checked {app}'s compose file against this PC")),
         "get_network_findings" => match scope {
             Some(s) => verb("Checking", "Checked", &format!("the network around {s}")),
@@ -634,6 +672,54 @@ mod tests {
         let step = last_step(&mut events);
         assert_eq!((step.status, step.effect, step.title.as_str()), (StepStatus::Done, "read", "Listed scan reports"));
         assert!(step.evidence.is_some());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn background_diagnoses_only_read_and_never_open_a_card() {
+        let ran = Arc::new(Mutex::new(Vec::<String>::new()));
+        let script: Script = Arc::new({
+            let ran = ran.clone();
+            move |name, _| {
+                ran.lock_safe().push(name.to_string());
+                ("[]".into(), true)
+            }
+        });
+        let runner = Runner::scripted(Arc::new(FakeHost::default()), script);
+        runner.read_only.store(true, Ordering::SeqCst);
+        let (tx, mut events) = mpsc::unbounded_channel();
+        runner.begin_turn(Arc::new(move |e| {
+            let _ = tx.send(e);
+        }));
+
+        let (text, ok) = runner.call("restart_container", json!({ "container": "api" })).await;
+        assert!(!ok && text == BACKGROUND_REFUSAL, "{text}");
+        let refused = last_step(&mut events);
+        assert_eq!((refused.status, refused.effect), (StepStatus::Denied, "change"));
+        assert!(!runner.call("show_in_quayside", json!({ "page": "ai" })).await.1, "no page opens in a window nobody is looking at");
+        assert!(ran.lock_safe().is_empty(), "nothing ran");
+        assert!(!runner.busy());
+
+        let (_, ok) = runner.call("list_containers", json!({})).await;
+        assert!(ok);
+        assert_eq!(*ran.lock_safe(), ["list_containers"], "reads still run");
+        assert_eq!(last_step(&mut events).status, StepStatus::Done);
+
+        let prompt = Prompt {
+            id: 0,
+            client: CLIENT.into(),
+            tool: "get_registry_manifest".into(),
+            title: "Read from registry.example?".into(),
+            detail: String::new(),
+            destructive: false,
+            engine: EngineKind::Wslc,
+            expires_ms: u64::MAX,
+            diff: None,
+        };
+        let (_, answer) = runner.host.ask(1, prompt);
+        assert_eq!(answer.await.ok(), Some(Decision::Deny), "a read that would ask is told no at once");
+        while let Ok(e) = events.try_recv() {
+            assert!(!matches!(e, AssistEvent::Approval { .. }), "no card opened");
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

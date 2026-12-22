@@ -165,6 +165,13 @@ pub const SPECS: &[Spec] = &[
         "Get App",
         "One app's model: its services (Kubernetes workloads) and their containers, roles (main, init, sidecar), ports, mounts, networks, volumes, and the dependency graph between them. A Kubernetes app also has its Services, claims, pods and recent Warning events.",
     ),
+    reader("get_app_notes", "Get App Notes", "Notes the user or agents saved about an app, newest first. They may be out of date."),
+    changer(
+        "add_app_note",
+        "Add App Note",
+        "Saves a short note about an app for agents that look at it later, like a service that's slow to start here. No secrets. Quayside asks the user to allow this first.",
+        false,
+    ),
     reader(
         "get_preflight",
         "Check App",
@@ -522,7 +529,8 @@ fn schema(name: &str) -> Value {
             json!({ "container": container(), "app": app(), "tail": { "type": "integer", "minimum": 1, "maximum": MAX_TAIL, "description": "How many recent lines (per container for an app). Default 100." } }),
             &[],
         ),
-        "get_app" | "get_preflight" | "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
+        "get_app" | "get_app_notes" | "get_preflight" | "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
+        "add_app_note" => object(json!({ "app": app(), "text": { "type": "string", "maxLength": crate::notes::MAX_TEXT } }), &["app", "text"]),
         "remove_app" => object(
             json!({ "app": app(), "remove_volumes": { "type": "boolean", "description": "Also delete the app's volumes and all data in them. Default false." } }),
             &["app"],
@@ -1078,6 +1086,13 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             let backend = ctx.host.backend()?;
             Ok(render(json!(find_app(ctx, &backend, &a.app).await?)))
         }
+        "get_app_notes" => {
+            let a: AppArgs = parse(args)?;
+            let (app, engine) = notes_target(ctx, &a.app)?;
+            let notes: Vec<Value> = crate::notes::list(&ctx.host.data_dir(), engine, &app).iter().map(note_json).collect();
+            Ok(render(json!({ "app": app, "notes": notes })))
+        }
+        "add_app_note" => Box::pin(add_app_note(ctx, spec, parse(args)?, consent)).await,
         "get_preflight" => preflight(ctx, parse(args)?).await.map(render),
         "get_network_findings" => network_findings(ctx, parse(args)?).await.map(render),
         "list_scan_reports" => {
@@ -3175,6 +3190,48 @@ async fn open_app(ctx: &Ctx, spec: &Spec, a: OpenAppArgs, consent: &mut Option<C
     crate::apps::remember(&ctx.host.data_dir(), engine, &project);
     job.finish::<()>(&Ok(()));
     Ok(format!("Opened {} from {}. get_app shows its services, get_preflight checks it against this PC, and start_app starts it.", project.name, file.display()))
+}
+
+// ───────────── App notes ─────────────
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddNoteArgs {
+    app: String,
+    text: String,
+}
+
+/// The app a note is about, and the engine its notes are kept under: the active one for a Compose
+/// app, none for a Kubernetes app.
+fn notes_target(ctx: &Ctx, app: &str) -> Result<(String, Option<EngineKind>), Stop> {
+    let app = operand(app.trim(), "app name")?;
+    let engine = if is_kube(&app) { None } else { Some(ctx.host.backend()?.kind) };
+    Ok((app, engine))
+}
+
+fn note_json(n: &crate::notes::Note) -> Value {
+    let saved = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(n.created_ms) * 1_000_000).ok().and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok());
+    json!({ "id": n.id, "text": n.text, "by": n.by(), "saved": saved })
+}
+
+/// The engine a confirmation is shown for: a Kubernetes app's notes aren't on any engine.
+fn notes_engine(ctx: &Ctx, engine: Option<EngineKind>) -> EngineKind {
+    engine.or_else(|| ctx.host.active()).unwrap_or(EngineKind::Wslc)
+}
+
+async fn add_app_note(ctx: &Ctx, spec: &Spec, a: AddNoteArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let (app, engine) = notes_target(ctx, &a.app)?;
+    let text = crate::notes::clean(&a.text)?;
+    if let Some(kind) = engine {
+        find_app(ctx, &still_active(ctx, kind)?, &app).await?;
+    }
+    let detail = format!("Quayside will show this note to agents that look at {app} later:\n\n{text}");
+    ask(ctx, spec, notes_engine(ctx, engine), format!("Save a note about {app}?"), detail, consent).await?;
+    if let Some(kind) = engine {
+        still_active(ctx, kind)?;
+    }
+    let note = crate::notes::add(&ctx.host.data_dir(), engine, &app, &text, Some(&ctx.client))?;
+    Ok(format!("Saved the note about {app} (id {}). Quayside includes it when agents look at {app}.", note.id))
 }
 
 #[cfg(test)]

@@ -28,6 +28,8 @@ export interface AiSettings {
   localModel: string;
   /** Which speech-to-text the mic in Ask Quayside uses. */
   dictation: Dictation;
+  /** Diagnose new problems in the background with read-only tools. Off by default. */
+  backgroundDiagnosis: boolean;
 }
 
 export type Dictation = "auto" | "system" | "model" | "off";
@@ -317,10 +319,10 @@ export const aiApi = {
   test: () => call<ConnectionTest>("ai_test"),
   detectLocal: (preset: LocalPreset) => call<string | null>("ai_local_detect", { preset }),
   prepare: (input: AssistInput) => call<AssistPreview>("ai_assist_prepare", { input }),
-  run: (id: string, jobId: string, onEvent: (event: AssistEvent) => void) => {
+  run: (id: string, jobId: string, onEvent: (event: AssistEvent) => void, background = false) => {
     const channel = new Channel<AssistEvent>();
     channel.onmessage = onEvent;
-    return call<AssistAnswer>("ai_assist_run", { id, jobId, onEvent: channel });
+    return call<AssistAnswer>("ai_assist_run", { id, jobId, onEvent: channel, background });
   },
   /** A follow-up in the same conversation, with its own job id for Stop. */
   followUp: (conversation: string, question: string, jobId: string, onEvent: (event: AssistEvent) => void) => {

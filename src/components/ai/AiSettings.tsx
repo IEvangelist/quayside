@@ -524,6 +524,16 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     render: () => <SwitchControl label="Show each request before sending" isSelected={settings.preview} onChange={(preview) => save({ preview })} />,
   });
 
+  rows.push({
+    id: "ai-background",
+    label: "Diagnose new problems in the background",
+    hint: `Looks into each new problem Insights finds with read-only tools, using ${provider === "copilot" ? "Copilot AI credits" : "this provider"}. It never changes anything.`,
+    keywords: "background diagnose diagnosis insights problems automatic notify notification read only credits",
+    render: () => (
+      <SwitchControl label="Diagnose new problems in the background" isSelected={settings.backgroundDiagnosis} onChange={(backgroundDiagnosis) => save({ backgroundDiagnosis })} />
+    ),
+  });
+
   const dictation = settings.dictation ?? "auto";
   const systemName = isMac ? "macOS Speech" : platform === "windows" ? "Windows Speech" : null;
   const sys = voice.data?.system;

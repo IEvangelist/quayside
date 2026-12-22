@@ -103,6 +103,12 @@ The first step, **Started from what Quayside found**, opens to the facts and ins
 
 When nothing needs a look, the Insights list says so and lists what it watches for. The same buttons also sit next to the facts they start from across Quayside, and the command palette offers the ones on screen.
 
+## Diagnose in the background
+
+Turn on **Diagnose new problems in the background** in the Provider section and the assistant looks into each new problem Insights finds without being asked. It uses read-only tools: it never changes anything, never opens an approval card, and ends with the fix as steps for you to take. It runs one at a time, at most 5 an hour and once a day per problem, and only for problems that appear after you turn it on. The answer goes to Recent sessions with what it cost, the insight gets **Read Answer**, and a notification tells you it's ready. It's off by default, since every run uses your provider (Copilot AI credits with GitHub Copilot).
+
+Under a finished answer, **Hand Off** passes the conversation to your own agent: **Continue in VS Code** opens Copilot chat with it filled in, and **Copy Copilot CLI Command** copies a command to paste in a terminal.
+
 > [!NOTE]
 > A model writes each answer from Quayside's facts and tools. Check it before acting on it.
 

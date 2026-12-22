@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { outcomeLabel } from "../components/calls";
 import type { Call } from "../lib/diagnostics";
 import type { EngineInfo, McpPolicy } from "../lib/api";
+import { copilotCliCommand, handoffPrompt, LINK_LIMIT, vscodeHandoff, type Handoff } from "../lib/handoff";
 import { mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
 
 describe("MCP server setup", () => {
@@ -59,5 +60,54 @@ describe("MCP server setup", () => {
     expect(mcpPolicyLevel(allowed, wslc)).toBe("allowChanges");
     expect(mcpPolicyLevel(allowed, { kind: "kube", context: "wslc" })).toBe("ask");
     expect(withMcpPolicy(allowed, wslc, "ask")).toEqual(saved);
+  });
+});
+describe("Handing an answer to another agent", () => {
+  const base: Handoff = { title: "Diagnose", subject: "shop-worker", engine: "docker", answer: "DATABASE_URL is [redacted]; fix it & restart (100% sure + quick).\n\nThen run \"docker ps\"." };
+
+  /** VS Code decodes the URI, then reads the query as form parameters. */
+  const asVscodeReads = (link: string) => new URLSearchParams(decodeURIComponent(link.slice(link.indexOf("?") + 1)));
+
+  it("builds a chat link VS Code reads back to the exact prompt", () => {
+    const { link: opened, full } = vscodeHandoff(base);
+    const link = opened ?? "";
+    expect(full).toBeNull();
+    expect(link.startsWith("vscode://GitHub.Copilot-Chat/chat?agent=agent%26prompt=")).toBe(true);
+    const params = asVscodeReads(link);
+    expect(params.get("agent")).toBe("agent");
+    expect(params.get("prompt")).toBe(handoffPrompt(base));
+    expect(params.get("prompt")).toContain("[redacted]; fix it & restart (100% sure + quick)");
+    expect(vscodeHandoff(base, true).link?.startsWith("vscode-insiders://")).toBe(true);
+  });
+
+  it("shortens a long question too, and gives up on the link rather than open one that's too long", () => {
+    const asked = { ...base, question: "为什么我的容器一直重启？".repeat(20), answer: "x ".repeat(750) };
+    const { link, full } = vscodeHandoff(asked);
+    expect(full).toBe(handoffPrompt(asked));
+    expect(link === null || link.length <= LINK_LIMIT).toBe(true);
+    if (link) expect(asVscodeReads(link).get("prompt")).toContain("Shortened.");
+  });
+
+  it("shortens a long answer to fit the link and keeps the whole prompt for the clipboard", () => {
+    const long = { ...base, answer: Array.from({ length: 80 }, (_, i) => `Step ${i}: check the logs & restart.`).join("\n") };
+    const { link: opened, full } = vscodeHandoff(long);
+    const link = opened ?? "";
+    expect(opened).not.toBeNull();
+    expect(link.length).toBeLessThanOrEqual(LINK_LIMIT);
+    expect(full).toBe(handoffPrompt(long));
+    const prompt = asVscodeReads(link).get("prompt") ?? "";
+    expect(prompt).toContain("Step 0: check the logs & restart.");
+    expect(prompt).toContain("Shortened. The whole answer is on the clipboard.");
+  });
+
+  it("quotes the Copilot CLI command for PowerShell on Windows and a POSIX shell elsewhere", () => {
+    const h = { ...base, question: "why's it down?", answer: "It\u2019s the db's port." };
+    const windows = copilotCliCommand(h, true);
+    expect(windows.startsWith("copilot -i '")).toBe(true);
+    expect(windows).not.toContain('"');
+    expect(windows).toContain("It\u2019\u2019s the db''s port.");
+    const posix = copilotCliCommand(h, false);
+    expect(posix).toContain(`the db'\\''s port.`);
+    expect(posix).toContain(`"why'\\''s it down?"`);
   });
 });

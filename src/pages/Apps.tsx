@@ -28,6 +28,7 @@ import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Menu, MenuIt
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ChecksPanel, preflightKey, PreflightProblems, problemsIn, usePreflight } from "../components/AppChecks";
+import { AppNotesPanel, useAppNoteCount } from "../components/AppNotes";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { CodeView } from "../components/FilePreview";
@@ -664,6 +665,7 @@ export function AppDetailPage() {
   const troubled = !!app && ["unhealthy", "failed", "partial"].includes(app.status.phase);
   const explain = useAssist({ label: "Diagnose", subject: name, enabled: troubled && !actions.busy(name), input: () => ({ assist: "app", engine, name }) });
   const harden = useAssist({ label: "Harden This App", subject: name, enabled: !!app?.file && !app.missing, input: () => ({ assist: "harden", engine, name }) });
+  const noteCount = useAppNoteCount(name);
 
   if (missing === "checking") {
     return (
@@ -869,6 +871,9 @@ export function AppDetailPage() {
                 Compose File
               </Tab>
             )}
+            <Tab id="notes" className="tab">
+              Notes{noteCount > 0 && ` (${noteCount})`}
+            </Tab>
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
@@ -911,6 +916,9 @@ export function AppDetailPage() {
             </div>
           </TabPanel>
         )}
+        <TabPanel id="notes" className="tab-panel">
+          <AppNotesPanel app={app.name} />
+        </TabPanel>
       </Tabs>
     </div>
   );

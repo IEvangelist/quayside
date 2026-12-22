@@ -20,6 +20,7 @@ import { useId, useMemo, useState } from "react";
 import { Breadcrumb, Breadcrumbs, Input, Label, Link, Tab, TabList, TabPanel, Tabs, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useAssist } from "../components/ai/Assist";
+import { AppNotesPanel, useAppNoteCount } from "../components/AppNotes";
 import { ContainerArt } from "../components/art";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
@@ -415,6 +416,7 @@ function KubeApp() {
   const troubled = !!app && ["unhealthy", "failed", "partial", "starting"].includes(app.status.phase);
   const id = app?.kube?.id ?? `k8s/${namespace}/${name}`;
   const diagnose = useAssist({ label: "Diagnose", subject: name, enabled: troubled, input: () => ({ assist: "kubeApp", engine, id }) });
+  const noteCount = useAppNoteCount(id);
 
   const href = `/apps/k8s/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
   const busyJob = jobs.find((j) => j.kind === "task" && j.status === "running" && (j.title.endsWith(` ${name}`) || j.title.endsWith(` in ${name}`)));
@@ -613,6 +615,9 @@ function KubeApp() {
             <Tab id="storage" className="tab">
               Storage ({kube.claims.length})
             </Tab>
+            <Tab id="notes" className="tab">
+              Notes{noteCount > 0 && ` (${noteCount})`}
+            </Tab>
             {shell && (
               <Tab id="shell" className="tab">
                 Shell: {shell.name}
@@ -663,6 +668,9 @@ function KubeApp() {
         </TabPanel>
         <TabPanel id="storage" className="tab-panel">
           <ClaimsPanel app={app} />
+        </TabPanel>
+        <TabPanel id="notes" className="tab-panel">
+          <AppNotesPanel app={id} />
         </TabPanel>
         {shell && (
           <TabPanel id="shell" className="tab-panel" shouldForceMount>

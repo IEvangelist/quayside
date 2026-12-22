@@ -57,6 +57,13 @@ export function useMcpAgentSetups() {
   return useQuery({ queryKey: MCP_AGENT_SETUPS_KEY, queryFn: api.mcpAgentSetups, refetchOnWindowFocus: true });
 }
 
+export const MCP_SKILL_SETUPS_KEY = ["mcp-skill-setups"];
+
+/** Whether Quayside's agent skill is in each agent's skills folder, checked again when the window regains focus. */
+export function useMcpSkillSetups() {
+  return useQuery({ queryKey: MCP_SKILL_SETUPS_KEY, queryFn: api.mcpSkillSetups, refetchOnWindowFocus: true });
+}
+
 /** The desktop notification for a request waiting in Quayside: who wants to do what. The decision stays in the window. */
 export function mcpPromptNotice(prompt: Pick<McpPrompt, "client" | "title">): { title: string; body: string } {
   const action = prompt.title.replace(/\?\s*$/, "").trim();

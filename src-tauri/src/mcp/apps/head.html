@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;
+--color-background-primary:light-dark(#fff,#1b1b1f);
+--color-background-secondary:light-dark(#f4f4f6,#26262b);
+--color-background-tertiary:light-dark(#e4e4e7,#3f3f46);
+--color-text-primary:light-dark(#18181b,#f4f4f5);
+--color-text-secondary:light-dark(#5b5b66,#a1a1aa);
+--color-text-danger:light-dark(#b42318,#f97066);
+--color-text-warning:light-dark(#9a5b00,#fdb022);
+--color-text-success:light-dark(#067647,#47cd89);
+--color-text-info:light-dark(#175cd3,#84adff);
+--color-background-danger:light-dark(#fef3f2,#3a1a17);
+--color-background-success:light-dark(#ecfdf3,#11291d);
+--color-border-primary:light-dark(#e4e4e7,#3f3f46);
+--font-sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+--font-mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,monospace;
+--font-text-sm-size:.875rem;--font-text-xs-size:.75rem;--font-heading-sm-size:1rem;
+--border-radius-sm:4px;--border-radius-md:8px;--border-radius-full:999px}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--color-background-primary);color:var(--color-text-primary);font:var(--font-text-sm-size)/1.45 var(--font-sans)}
+header{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+h1{font-size:var(--font-heading-sm-size);font-weight:600;margin:0}
+header .muted{flex:1}
+button{font:inherit;color:inherit;background:var(--color-background-secondary);border:1px solid var(--color-border-primary);border-radius:var(--border-radius-sm);padding:2px 10px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.muted{color:var(--color-text-secondary)}
+.small{font-size:var(--font-text-xs-size)}
+.card{border:1px solid var(--color-border-primary);border-radius:var(--border-radius-md);padding:10px;margin-bottom:8px;background:var(--color-background-secondary)}
+.error{color:var(--color-text-danger)}
+pre{font-family:var(--font-mono);font-size:.8125rem;white-space:pre-wrap;word-break:break-word;margin:0}
+.tag{display:inline-block;padding:0 7px;border-radius:var(--border-radius-full);font-size:var(--font-text-xs-size);border:1px solid currentColor}
+.danger{color:var(--color-text-danger)}.warning{color:var(--color-text-warning)}.success{color:var(--color-text-success)}.info{color:var(--color-text-info)}
+</style>
+<script>
+"use strict";
+// Talks to the host over postMessage (MCP Apps, JSON-RPC). Everything in a tool result is
+// untrusted, so it only reaches the page through textContent.
+const Q = (() => {
+  let next = 0, tools = false, args = {};
+  const waiting = new Map(), on = {};
+  const post = m => parent.postMessage(Object.assign({ jsonrpc: "2.0" }, m), "*");
+  const request = (method, params) => {
+    const id = ++next;
+    post({ id, method, params });
+    return new Promise((ok, no) => waiting.set(id, { ok, no }));
+  };
+  const theme = c => {
+    if (!c) return;
+    const root = document.documentElement;
+    if (c.theme === "light" || c.theme === "dark") root.style.colorScheme = c.theme;
+    const vars = c.styles && c.styles.variables;
+    if (vars) for (const k in vars) if (k.startsWith("--") && typeof vars[k] === "string") root.style.setProperty(k, vars[k]);
+  };
+  addEventListener("message", e => {
+    const m = e.data;
+    if (e.source !== parent || !m || m.jsonrpc !== "2.0") return;
+    if (m.id != null && !m.method) {
+      const w = waiting.get(m.id);
+      if (w) { waiting.delete(m.id); m.error ? w.no(new Error(m.error.message || "The host refused.")) : w.ok(m.result); }
+      return;
+    }
+    if (m.method === "ui/notifications/host-context-changed") theme(m.params);
+    if (m.id != null) {
+      const known = m.method === "ping" || m.method === "ui/resource-teardown";
+      post(known ? { id: m.id, result: {} } : { id: m.id, error: { code: -32601, message: "Not supported" } });
+      return;
+    }
+    const f = on[m.method];
+    if (f) f(m.params || {});
+  });
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  };
+  const text = r => ((r && r.content) || []).filter(c => c && c.type === "text").map(c => c.text).join("\n");
+  const parse = r => { try { return JSON.parse(text(r)); } catch { return null; } };
+  // The page: a heading, a Refresh that calls the same read tool again when the host allows it, and the body.
+  const view = (title, tool, render, raw) => {
+    const head = el("header"), sub = el("span", "muted small"), main = el("main");
+    const again = el("button", null, "Refresh");
+    head.append(el("h1", null, title), sub);
+    document.body.append(head, main);
+    main.append(el("p", "muted", "Waiting for Quayside..."));
+    const show = r => {
+      main.replaceChildren();
+      sub.textContent = "";
+      if (!r || r.isError) return main.append(el("pre", "card error", text(r) || "The call failed."));
+      const data = raw ? text(r) : parse(r);
+      if (data == null) return main.append(el("pre", "card", text(r)));
+      render(data, main, sub);
+    };
+    again.onclick = () => {
+      again.disabled = true;
+      request("tools/call", { name: tool, arguments: args }).then(show, e => main.prepend(el("p", "error", e.message))).finally(() => { again.disabled = false; });
+    };
+    on["ui/notifications/tool-input"] = p => { args = p.arguments || {}; };
+    on["ui/notifications/tool-result"] = r => { show(r); if (tool && tools) head.append(again); };
+    on["ui/notifications/tool-cancelled"] = p => { main.replaceChildren(el("p", "muted", p.reason || "The call was cancelled.")); };
+    request("ui/initialize", { appInfo: { name: "Quayside", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+      .then(r => { tools = !!(r && r.hostCapabilities && r.hostCapabilities.serverTools); theme(r && r.hostContext); post({ method: "ui/notifications/initialized", params: {} }); })
+      .catch(() => {});
+    let size = "";
+    new ResizeObserver(() => {
+      const w = Math.ceil(document.body.getBoundingClientRect().width), h = Math.ceil(document.documentElement.scrollHeight);
+      if (w + "x" + h !== size) { size = w + "x" + h; post({ method: "ui/notifications/size-changed", params: { width: w, height: h } }); }
+    }).observe(document.body);
+  };
+  const bytes = n => {
+    if (!(n > 0)) return "0 B";
+    const u = ["B", "KB", "MB", "GB", "TB"], i = Math.min(u.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
+    return (n / Math.pow(1024, i)).toFixed(i ? 1 : 0) + " " + u[i];
+  };
+  return { el, view, bytes };
+})();
+</script>

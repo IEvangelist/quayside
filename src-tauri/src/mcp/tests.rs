@@ -102,6 +102,10 @@ type Client = rmcp::service::RunningService<rmcp::RoleClient, ClientConfig>;
 
 /// Serves `host` on a pipe of its own and connects an agent named "Test Agent" to it.
 async fn connect(host: Arc<FakeHost>, tag: &str) -> (Client, CancellationToken) {
+    connect_with(host, tag, ClientCapabilities::default()).await
+}
+
+async fn connect_with(host: Arc<FakeHost>, tag: &str, capabilities: ClientCapabilities) -> (Client, CancellationToken) {
     let name = pipe::test_address(tag);
     let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
     let stop = CancellationToken::new();
@@ -115,7 +119,7 @@ async fn connect(host: Arc<FakeHost>, tag: &str) -> (Client, CancellationToken) 
         }
     });
     let stream = pipe::connect_named(&name).await.unwrap();
-    let agent = ClientConfig::new(ClientCapabilities::default(), Implementation::new("test-agent", "1.0").with_title("Test Agent"));
+    let agent = ClientConfig::new(capabilities, Implementation::new("test-agent", "1.0").with_title("Test Agent"));
     (agent.serve(tokio::io::split(stream)).await.unwrap(), stop)
 }
 
@@ -149,6 +153,38 @@ async fn agents_list_tools_and_get_clear_errors() {
     assert!(failed && text.contains("Select a container engine"), "{text}");
 
     assert!(client.call_tool(CallToolRequestParams::new("format_disk")).await.is_err(), "unknown tools are protocol errors");
+    stop.cancel();
+}
+
+/// MCP Apps: a host that shows views sees tools point at them and can list and read them; any
+/// other host gets the plain catalog, and the same text results either way.
+#[tokio::test(flavor = "multi_thread")]
+async fn hosts_that_show_views_get_them_and_others_do_not() {
+    use rmcp::model::ReadResourceRequestParams;
+    let views = |tools: &[rmcp::model::Tool]| tools.iter().filter_map(|t| Some((t.name.to_string(), t.meta.as_ref()?.0["ui"]["resourceUri"].as_str()?.to_string()))).collect::<Vec<_>>();
+
+    let (plain, stop) = connect(host(None), "plain-views").await;
+    assert!(views(&plain.list_all_tools().await.unwrap()).is_empty());
+    assert!(plain.list_all_resources().await.unwrap().iter().all(|r| !r.uri.starts_with("ui://")));
+    let plain_text = call(&plain, "get_container_stats", json!({})).await;
+    stop.cancel();
+
+    let mut capabilities = ClientCapabilities::default();
+    let Value::Object(settings) = json!({ "mimeTypes": [super::apps::MIME] }) else { unreachable!() };
+    capabilities.extensions = Some([(super::apps::EXTENSION.to_string(), settings)].into());
+    let (client, stop) = connect_with(host(None), "views", capabilities).await;
+    let linked = views(&client.list_all_tools().await.unwrap());
+    assert_eq!(linked.len(), 5, "{linked:?}");
+    assert!(linked.contains(&("get_container_stats".into(), "ui://quayside/stats".into())));
+    let listed = client.list_all_resources().await.unwrap();
+    for (_, uri) in &linked {
+        assert!(listed.iter().any(|r| &r.uri == uri), "{uri} is listed");
+        let read = client.read_resource(ReadResourceRequestParams::new(uri.clone())).await.unwrap();
+        let contents = serde_json::to_value(&read.contents[0]).unwrap();
+        assert_eq!(contents["mimeType"], super::apps::MIME);
+        assert_eq!(contents["_meta"]["ui"]["csp"]["connectDomains"], json!([]));
+    }
+    assert_eq!(call(&client, "get_container_stats", json!({})).await, plain_text, "text results don't change");
     stop.cancel();
 }
 
@@ -260,6 +296,40 @@ async fn a_saved_policy_answers_for_the_user_except_on_deletes() {
         assert!(failed && text.contains("set Docker Engine to read only") && text.contains("Don't try again"), "{text}");
     }
     assert_eq!((host.prompts.lock_safe().len(), started()), (2, 2), "read only refuses without asking, even what the session allowed");
+    stop.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_save_app_notes_after_asking_and_see_who_saved_them() {
+    let host = host(None);
+    let (client, stop) = connect(host.clone(), "notes").await;
+    let app = format!("k8s/notes-{}/shop", std::process::id());
+
+    let (failed, text) = call(&client, "add_app_note", json!({ "app": "shop", "text": "slow" })).await;
+    assert!(failed && text.contains("Select a container engine"), "a Compose app's notes are per engine: {text}");
+    let (failed, text) = call(&client, "get_app_notes", json!({ "app": app, "limit": 3 })).await;
+    assert!(failed && text.contains("unknown field `limit`"), "{text}");
+    let (failed, text) = call(&client, "add_app_note", json!({ "app": app, "text": "ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD" })).await;
+    assert!(failed && text.contains("mostly a secret"), "{text}");
+    assert!(host.prompts.lock_safe().is_empty(), "invalid notes never reach the user");
+
+    let (failed, text) = call(&client, "add_app_note", json!({ "app": app, "text": "db takes 40 s to start; DB_PASSWORD=hunter2" })).await;
+    assert!(failed && text.contains("declined"), "{text}");
+    {
+        let prompts = host.prompts.lock_safe();
+        assert_eq!(prompts[0].title, format!("Save a note about {app}?"));
+        assert!(prompts[0].detail.ends_with("db takes 40 s to start; DB_PASSWORD=[redacted]") && !prompts[0].destructive, "the exact note, masked: {:?}", prompts[0]);
+    }
+    assert_eq!(call(&client, "get_app_notes", json!({ "app": app })).await.1, json!({ "app": app, "notes": [] }).to_string());
+
+    *host.answer.lock_safe() = Decision::Allow;
+    let (failed, text) = call(&client, "add_app_note", json!({ "app": app, "text": "db takes 40 s to start" })).await;
+    assert!(!failed, "{text}");
+    let (_, text) = call(&client, "get_app_notes", json!({ "app": app })).await;
+    let notes: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((notes["notes"][0]["text"].as_str(), notes["notes"][0]["by"].as_str()), (Some("db takes 40 s to start"), Some("Test Agent")));
+    let id = notes["notes"][0]["id"].as_str().unwrap();
+    crate::notes::remove(&host.data_dir(), None, &app, id).unwrap();
     stop.cancel();
 }
 

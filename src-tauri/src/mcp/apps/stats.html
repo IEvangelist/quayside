@@ -1,0 +1,46 @@
+<title>Container stats</title>
+<style>
+.row{display:grid;grid-template-columns:minmax(90px,1fr) 2fr 2fr;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--color-border-primary)}
+.row:last-child{border-bottom:0}
+.name{font-weight:600;overflow-wrap:anywhere}
+.meter{display:flex;flex-direction:column;gap:2px}
+.bar{height:8px;border-radius:var(--border-radius-full);background:var(--color-background-tertiary);overflow:hidden}
+.bar i{display:block;height:100%;background:currentColor}
+.io{grid-column:1/-1}
+@media (max-width:420px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<script>
+"use strict";
+const tone = p => p >= 90 ? "danger" : p >= 75 ? "warning" : "success";
+const meter = (label, percent, detail) => {
+  const box = Q.el("div", "meter"), bar = Q.el("div", "bar " + tone(percent)), fill = Q.el("i");
+  fill.style.width = Math.max(0, Math.min(100, percent)) + "%";
+  bar.append(fill);
+  box.append(Q.el("span", "small", label + " " + detail), bar);
+  return box;
+};
+Q.view("Container stats", "get_container_stats", (d, main, sub) => {
+  const list = Array.isArray(d.stats) ? d.stats.filter(s => s && s.name != null) : [];
+  const omitted = Array.isArray(d.stats) ? d.stats.find(s => s && s.omitted) : null;
+  sub.textContent = (d.container ? d.container + ", " : "") + (list.length === 1 ? "1 container" : list.length + " containers");
+  if (d.note) main.append(Q.el("p", "muted", d.note));
+  if (!list.length && !d.note) main.append(Q.el("p", "muted", "No running containers to measure."));
+  const share = s => s.memoryLimitBytes > 0 ? 100 * s.memoryUsedBytes / s.memoryLimitBytes : 0;
+  list.sort((a, b) => Math.max(b.cpuPercent || 0, share(b)) - Math.max(a.cpuPercent || 0, share(a)));
+  const card = Q.el("div", "card");
+  for (const s of list) {
+    const row = Q.el("div", "row"), cpu = Number(s.cpuPercent) || 0, mem = share(s);
+    row.append(Q.el("span", "name", s.name));
+    row.append(meter("CPU", cpu, cpu.toFixed(1) + "%"));
+    row.append(meter("Memory", mem, Q.bytes(s.memoryUsedBytes) + (s.memoryLimitBytes > 0 ? " of " + Q.bytes(s.memoryLimitBytes) + " (" + mem.toFixed(0) + "%)" : ", no limit")));
+    row.append(Q.el("span", "io muted small", "Network " + Q.bytes(s.netRxBytes) + " in, " + Q.bytes(s.netTxBytes) + " out. Disk " + Q.bytes(s.blockReadBytes) + " read, " + Q.bytes(s.blockWriteBytes) + " written. " + (s.pids || 0) + " processes."));
+    card.append(row);
+  }
+  if (list.length) main.append(card);
+  if (omitted) main.append(Q.el("p", "muted small", omitted.omitted + " more not shown."));
+});
+</script>
+</body>
+</html>

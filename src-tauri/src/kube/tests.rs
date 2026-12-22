@@ -268,7 +268,7 @@ fn can_i_reads_yes_no_and_errors() {
 #[test]
 fn diagnose_sees_reasons_pods_and_events() {
     let apps = apps_in(&fixture("troubled.json"), &[], true);
-    let built = crate::ai::context::kube_app(app(&apps, "default"), &[("worker in worker-6c8d9e7f5-m4n5b".into(), vec!["MemoryError".into()])]);
+    let built = crate::ai::context::kube_app(app(&apps, "default"), &[("worker in worker-6c8d9e7f5-m4n5b".into(), vec!["MemoryError".into()])], &[]);
     assert_eq!(built.kind, crate::ai::context::AssistKind::KubeApp);
     for expected in [
         "App id (for the tools): k8s/default/default",

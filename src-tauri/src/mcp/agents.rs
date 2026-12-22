@@ -31,7 +31,7 @@ pub enum Agent {
 impl Agent {
     const ALL: [Agent; 3] = [Agent::Vscode, Agent::Cli, Agent::Claude];
 
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Agent::Vscode => "VS Code",
             Agent::Cli => "Copilot CLI",
@@ -91,19 +91,19 @@ pub struct AgentSetup {
 }
 
 /// Where each agent keeps its settings, from the OS's per-user folders.
-struct Places {
+pub(super) struct Places {
     /// %APPDATA% on Windows, ~/Library/Application Support on macOS, ~/.config on Linux.
     config: Option<PathBuf>,
-    home: Option<PathBuf>,
+    pub(super) home: Option<PathBuf>,
 }
 
 impl Places {
-    fn of(app: &AppHandle) -> Self {
+    pub(super) fn of(app: &AppHandle) -> Self {
         Places { config: app.path().config_dir().ok(), home: app.path().home_dir().ok() }
     }
 
     /// The folder whose presence says the agent is installed.
-    fn folder(&self, agent: Agent) -> Option<PathBuf> {
+    pub(super) fn folder(&self, agent: Agent) -> Option<PathBuf> {
         match agent {
             Agent::Vscode => self.config.as_ref().map(|c| c.join("Code")),
             Agent::Cli => std::env::var_os("COPILOT_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| self.home.as_ref().map(|h| h.join(".copilot"))),

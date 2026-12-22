@@ -202,6 +202,17 @@ describe("Recent sessions", () => {
     expect(askAgainInput(explanationsNow()[0])).toBeNull();
   });
 
+  it("keeps a background diagnosis marked as one, with what it used", () => {
+    const usage = { inputTokens: 5000, outputTokens: 200, credits: 0.03 };
+    recordExplanation({ title: "Diagnose", subject: "api keeps restarting", provider: "GitHub Copilot", model: "Auto", text: "It exits 1.", input, background: true, usage });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([...JSON.parse(localStorage.getItem(HISTORY_KEY)!), { id: "y", title: "Explain", subject: "web", provider: "p", model: "m", text: "t", at: 1, background: "yes", usage: { inputTokens: "many" } }]));
+    reloadExplanations();
+    const [entry, odd] = explanationsNow();
+    expect(entry).toMatchObject({ background: true, usage });
+    expect(odd.background).toBeUndefined();
+    expect(odd.usage).toBeUndefined();
+  });
+
   it("can ask again across restarts when Quayside gathers the facts itself", () => {
     recordExplanation({ title: "Explain Why It Stopped", subject: "web", provider: "Ollama", model: "llama3.2", text: "Exit 3.", input: { assist: "container", engine: "wslc", id: "abc", trouble: "stopped" } });
     reloadExplanations();

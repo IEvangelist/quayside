@@ -2,18 +2,20 @@ import { useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { api, type McpAgentSetup, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpStatus } from "../lib/api";
+import { api, type McpAgentSetup, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpSkillSetup, type McpStatus } from "../lib/api";
 import {
   MCP_AGENT_SETUPS_KEY,
   MCP_AGENTS,
   MCP_POLICIES_KEY,
   MCP_POLICY_LEVELS,
+  MCP_SKILL_SETUPS_KEY,
   MCP_STATUS_KEY as KEY,
   mcpPolicyLevel,
   mcpPolicyTargets,
   mcpSnippet,
   useMcpAgentSetups,
   useMcpPolicies,
+  useMcpSkillSetups,
   useMcpStatus,
   vscodeInstallLink,
   withMcpPolicy,
@@ -77,6 +79,7 @@ export function McpSetup() {
     <div className="mcp-setup">
       <Segmented<McpAgent> label="Agent" value={agent} options={MCP_AGENTS.map(({ id, label }) => ({ id, label }))} onChange={setAgent} />
       {data?.command && <McpAddButton agent={agent} label={chosen.label} command={data.command} />}
+      {(agent === "vscode" || agent === "cli") && <McpSkillButton agent={agent} label={chosen.label} />}
       <p className="setting-hint">Or copy the configuration yourself. {chosen.where}</p>
       <Snippet text={text} lang="json" label={`Copy ${chosen.label} Configuration`} ariaLabel={`Configuration for ${chosen.label}`} />
     </div>
@@ -158,6 +161,46 @@ function McpAddButton({ agent, label, command }: { agent: McpAgent; label: strin
               : setup && !setup.installed
                 ? `${label} doesn't look installed. Adding creates ${where}.`
                 : `Adds Quayside to ${where} and keeps everything else in it.`}
+      </span>
+    </div>
+  );
+}
+
+/** Quayside's agent skill, which tells the agent how to use Quayside's tools: added, updated, or left alone when the user changed it until they press Update. */
+function McpSkillButton({ agent, label }: { agent: McpSkillSetup["agent"]; label: string }) {
+  const client = useQueryClient();
+  const { notify } = useActivity();
+  const { data } = useMcpSkillSetups();
+  const [busy, setBusy] = useState(false);
+  const setup = data?.find((s) => s.agent === agent);
+  if (!setup?.path) return null;
+  const installed = setup.installed;
+  const add = async () => {
+    setBusy(true);
+    try {
+      const next = await api.mcpAddSkill(agent, installed === "modified");
+      client.setQueryData<McpSkillSetup[]>(MCP_SKILL_SETUPS_KEY, (list) => list?.map((s) => (s.path === next.path ? { ...s, installed: next.installed } : s)));
+      notify({ tone: "ok", title: `${installed === "no" ? "Added" : "Updated"} Quayside's skill for ${label}`, description: "Start a new chat to use it." }, "success");
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't add Quayside's skill for ${label}`, description: (e as { message: string }).message }, "failure");
+    } finally {
+      setBusy(false);
+      void client.invalidateQueries({ queryKey: MCP_SKILL_SETUPS_KEY });
+    }
+  };
+  return (
+    <div className="mcp-add">
+      <Button icon={installed === "yes" ? Check : installed === "no" ? Plus : RefreshCw} isDisabled={busy || installed === "yes"} onPress={() => void add()}>
+        {installed === "yes" ? "Skill Added" : installed === "no" ? "Add Skill" : "Update Skill"}
+      </Button>
+      <span className="setting-hint" data-tone={installed === "yes" ? "ok" : undefined}>
+        {installed === "yes"
+          ? `Quayside's skill is in ${setup.path}.`
+          : installed === "outdated"
+            ? "This version of Quayside has a newer skill."
+            : installed === "modified"
+              ? `${setup.path} changed since Quayside wrote it. Update replaces it and keeps your copy as SKILL.md.quayside.bak.`
+              : `Tells ${label} how to use Quayside's tools: start with insights, read before changing, and leave masked secrets alone. Adds ${setup.path}.`}
       </span>
     </div>
   );
