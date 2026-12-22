@@ -19,6 +19,7 @@ import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
 import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
+import { whenIdle } from "./lib/idle";
 import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { ariaShortcut, shortcutText } from "./lib/platform";
@@ -108,12 +109,13 @@ function AskDockSlot() {
 
 /** Fetches the other pages once the first one is up, so moving between them never waits. */
 function usePreloadPages() {
-  useEffect(() => {
-    const id = requestIdleCallback(() => {
-      for (const load of Object.values(pages)) void load().catch(() => undefined);
-    });
-    return () => cancelIdleCallback(id);
-  }, []);
+  useEffect(
+    () =>
+      whenIdle(() => {
+        for (const load of Object.values(pages)) void load().catch(() => undefined);
+      }),
+    [],
+  );
 }
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
