@@ -24,6 +24,7 @@ pub mod wsl;
 mod wslc;
 
 pub(crate) use wslc::note_renamed;
+pub(crate) use wslc::restart_fallback_here;
 
 use std::{path::PathBuf, time::Duration};
 
@@ -584,7 +585,10 @@ impl Backend {
             if !matches!(restart, "on-failure" | "always" | "unless-stopped") {
                 return Err(EngineError::InvalidInput("That restart policy isn't supported.".into()));
             }
-            args.extend(["--restart".into(), restart.into()]);
+            let fallback = if self.kind == EngineKind::Wslc { wslc::restart_fallback_here(restart) } else { None };
+            if let Some(restart) = fallback.map_or(Some(restart), |(p, _)| p) {
+                args.extend(["--restart".into(), restart.into()]);
+            }
         }
         if let Some(cpus) = spec.cpus {
             if !(cpus > 0.0 && cpus <= 1024.0) {

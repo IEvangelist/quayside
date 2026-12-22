@@ -517,10 +517,18 @@ pub fn plan(body: &Value, name: Option<&str>, platform: Option<&str>, arch: &str
     if let Some(policy) = host.get("RestartPolicy").and_then(Value::as_object) {
         match text(policy, "Name").unwrap_or("no") {
             "no" => {}
-            name @ ("always" | "unless-stopped") => b.flag("--restart", name),
-            "on-failure" => {
+            name @ ("always" | "unless-stopped" | "on-failure") => {
                 let max = int(policy, "MaximumRetryCount");
-                b.flag("--restart", if max > 0 { format!("on-failure:{max}") } else { "on-failure".into() });
+                let wanted = if name == "on-failure" && max > 0 { format!("on-failure:{max}") } else { name.into() };
+                match crate::engine::restart_fallback_here(&wanted) {
+                    Some((fallback, note)) => {
+                        b.warnings.push(note);
+                        if let Some(p) = fallback {
+                            b.flag("--restart", p);
+                        }
+                    }
+                    None => b.flag("--restart", wanted),
+                }
             }
             other => return Err(format!("“{other}” isn't a restart policy.")),
         }

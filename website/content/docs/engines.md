@@ -20,6 +20,8 @@ Quayside runs Linux containers on an engine you already have: WSL Containers, Do
 
 WSL Containers starts on demand, so it never needs a **Start** button. If `wslc` isn't on your PC, **Get WSL Containers** runs `wsl --install --no-distribution`, and **Update** runs `wsl --update`. Windows asks for permission for both.
 
+Restart policies depend on the WSL version. WSL 3.1 supports all of them. WSL 3.0.5 supports only `always`, so Quayside runs `on-failure` and `unless-stopped` containers with `always` instead. Versions before 3.0.5 can't restart containers, so Quayside leaves the policy off. In both cases the app's log, the move results and Docker API warnings say what changed.
+
 ### Docker Engine
 
 Quayside first looks for a `docker` CLI on Windows and uses whichever engine it's configured for. If that one isn't ready, it tries the `docker` CLI inside each running WSL distro, skipping Docker Desktop's own distros. It never starts a stopped distro just to look. Once it has found Docker Engine in a distro, it remembers it: when that distro is stopped, Docker Engine shows as **Stopped**, and **Start** starts the distro and the Docker service inside it.

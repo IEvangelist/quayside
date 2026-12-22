@@ -10,6 +10,33 @@ use super::{
 pub const MINIMUM_VERSION: &str = "2.9.3";
 const INSTALL_URL: &str = "https://learn.microsoft.com/windows/wsl/wsl-container";
 
+/// The version `detect` last found, for options that depend on it.
+static VERSION: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+/// What WSL Containers `version` applies instead of restart `policy` when it can't apply it:
+/// the policy to use (`None` leaves `--restart` off) and a note saying so. `--restart` arrived in
+/// 3.0.5 with only `no` and `always`; 3.1 added `on-failure` and `unless-stopped`.
+pub fn restart_fallback(policy: &str, version: Option<&str>) -> Option<(Option<&'static str>, String)> {
+    let v = version?;
+    match policy.split(':').next().unwrap_or_default() {
+        "" | "no" => None,
+        _ if !version_at_least(v, "3.0.5") => {
+            Some((None, format!("WSL Containers {v} can't restart containers, so restart: {policy} was left off. WSL 3.1 or later supports it.")))
+        }
+        "always" => None,
+        _ if !version_at_least(v, "3.1") => Some((
+            Some("always"),
+            format!("WSL Containers {v} only supports restart: always, so restart: {policy} became always. WSL 3.1 or later supports {policy}."),
+        )),
+        _ => None,
+    }
+}
+
+/// [`restart_fallback`] for the WSL Containers found on this PC.
+pub fn restart_fallback_here(policy: &str) -> Option<(Option<&'static str>, String)> {
+    restart_fallback(policy, VERSION.read().unwrap_or_else(|e| e.into_inner()).as_deref())
+}
+
 pub async fn detect() -> Detection {
     let kind = EngineKind::Wslc;
     // WSL Containers is part of WSL, so it only ever exists on Windows.
@@ -18,6 +45,9 @@ pub async fn detect() -> Detection {
         return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
     let version = cli::run(&exe, &strings(&["version"]), Duration::from_secs(15)).await.ok().and_then(|out| parse_version(&out));
+    if version.is_some() {
+        *VERSION.write().unwrap_or_else(|e| e.into_inner()) = version.clone();
+    }
     let state = match &version {
         Some(v) if !version_at_least(v, MINIMUM_VERSION) => EngineState::Outdated { version: v.clone(), minimum: MINIMUM_VERSION.into() },
         _ => match cli::run(&exe, &strings(&["info", "--format", "json"]), Duration::from_secs(30)).await {
@@ -178,6 +208,18 @@ mod tests {
 
     const CONTAINERS: &str = r#"{"Command":"\"sh -c 'echo hi'\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"healthy","ID":"5fff471dbb7e","Image":"alpine:3.21","Labels":"com.microsoft.wsl.container.metadata={\"V1\":{\"Flags\":0}},com.docker.compose.project=shop,com.docker.compose.service=web","LocalVolumes":"0","Mounts":"","Names":"quayside-spike-1","Networks":"bridge","Platform":{"architecture":"amd64","os":"linux"},"Ports":"127.0.0.1:18080->80/tcp","RunningFor":"8 hours ago","Size":"0B","State":"running","Status":"Up 8 hours"}
 {"Command":"\"dotnet app.dll\"","CreatedAt":"2026-12-16 13:53:24 -0600 CST","HealthStatus":"","ID":"9a0b537bbd25","Image":"redis","Labels":"","Names":"cache","Ports":"","State":"exited","Status":"Exited (0) 2 minutes ago"}"#;
+
+    #[test]
+    fn restart_policies_fall_back_on_older_wsl() {
+        let to = |policy: &str, v: &str| restart_fallback(policy, Some(v)).map(|(p, _)| p);
+        assert_eq!(to("unless-stopped", "3.0.5.0"), Some(Some("always")));
+        assert_eq!(to("on-failure:3", "3.0.5.0"), Some(Some("always")));
+        assert_eq!(to("always", "3.0.5.0"), None);
+        assert_eq!(to("always", "3.0.4.0"), Some(None), "no --restart before 3.0.5");
+        assert_eq!(to("no", "2.9.3"), None);
+        assert_eq!(to("unless-stopped", "3.1.0.0"), None);
+        assert_eq!(restart_fallback("unless-stopped", None), None, "unknown version: pass it through");
+    }
 
     #[test]
     fn renamed_containers_get_their_current_names() {

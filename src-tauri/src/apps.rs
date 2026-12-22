@@ -522,6 +522,9 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
             if let Some(l) = spec.labels.iter_mut().find(|l| l.key == LABEL_CONFIG_HASH) {
                 l.value = hash.clone();
             }
+            if let Some((_, note)) = spec.restart.as_deref().filter(|_| backend.kind == EngineKind::Wslc).and_then(crate::engine::restart_fallback_here) {
+                log(format!("{label} | {note}"));
+            }
             let id = start_container(backend, &spec, files.as_deref()).await.map_err(|e| match e {
                 EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {label} failed: {message}"), detail },
                 other => other,

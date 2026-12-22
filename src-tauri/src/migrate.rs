@@ -552,7 +552,7 @@ async fn ensure_network(target: &Backend, name: &str) -> EngineResult<()> {
     Ok(())
 }
 
-async fn move_container(source: &Backend, target: &Backend, name: &str, start: bool) -> EngineResult<()> {
+async fn move_container(source: &Backend, target: &Backend, name: &str, start: bool) -> EngineResult<Option<String>> {
     let container = source.inspect(ObjectType::Container, name).await?;
     let image_ref = text(&container["Config"]["Image"]).unwrap_or_default();
     let image = source.inspect(ObjectType::Image, &image_ref).await.unwrap_or(Value::Null);
@@ -567,7 +567,16 @@ async fn move_container(source: &Backend, target: &Backend, name: &str, start: b
         ensure_network(target, &network).await?;
         target.network_connect(&network, name, None).await?;
     }
-    Ok(())
+    Ok(restart_note(target, spec.restart.iter()))
+}
+
+/// Says which restart policies `target` couldn't keep, if any.
+fn restart_note<'a>(target: &Backend, policies: impl Iterator<Item = &'a String>) -> Option<String> {
+    if target.kind != EngineKind::Wslc {
+        return None;
+    }
+    let notes: BTreeSet<String> = policies.filter_map(|p| engine::restart_fallback_here(p)).map(|(_, note)| note).collect();
+    (!notes.is_empty()).then(|| notes.into_iter().collect::<Vec<_>>().join(" "))
 }
 
 /// What the request moves once its apps' and containers' volumes and images are added.
@@ -622,6 +631,17 @@ impl Tracker<'_> {
             Err(e) => self.set(kind, name, ItemStatus::Failed, Some(e.to_string())),
         }
         Ok(())
+    }
+
+    /// [`Self::finish`] for a step that may come back with a note for its item.
+    fn finish_noted(&mut self, kind: ItemKind, name: &str, result: EngineResult<Option<String>>) -> EngineResult<()> {
+        match result {
+            Ok(note) => {
+                self.set(kind, name, ItemStatus::Done, note);
+                Ok(())
+            }
+            Err(e) => self.finish(kind, name, Err(e)),
+        }
     }
 }
 
@@ -698,10 +718,11 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
         let result = async {
             let project = compose::load(Path::new(&file))?;
             let mut log = |line: String| t.line(line);
-            apps::up(&target, &project, false, token, &mut log).await
+            apps::up(&target, &project, false, token, &mut log).await?;
+            Ok(restart_note(&target, project.services.iter().filter_map(|s| s.restart.as_ref())))
         }
         .await;
-        t.finish(ItemKind::App, &app.name, result)?;
+        t.finish_noted(ItemKind::App, &app.name, result)?;
     }
 
     for c in &containers {
@@ -719,7 +740,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
         }
         t.set(ItemKind::Container, &c.name, ItemStatus::Running, None);
         let result = move_container(&source, &target, &c.name, c.running).await;
-        t.finish(ItemKind::Container, &c.name, result)?;
+        t.finish_noted(ItemKind::Container, &c.name, result)?;
     }
     t.progress.line = None;
     Ok(t.progress)
