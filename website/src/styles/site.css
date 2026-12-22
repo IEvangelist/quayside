@@ -2311,7 +2311,8 @@ html:has(.lightbox[open]) {
   font-weight: var(--weight-semibold);
 }
 
-.prose :not(pre) > code {
+.prose :not(pre) > code,
+.compat-drawer :not(pre) > code {
   padding: 0.05em 0.3em;
   border-radius: var(--r1);
   background: color-mix(in oklab, var(--ink), transparent 92%);
@@ -2489,24 +2490,610 @@ html:has(.lightbox[open]) {
   font-size: var(--type-xs);
 }
 
-.compat-table .evidence {
-  margin-top: var(--s1);
-  color: var(--ink-2);
-  font-size: var(--type-xs);
+/* ── Toolbar: text filter, engine picker and status chips. Filters don't animate. ── */
+.compat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s4);
 }
 
-.compat-table .evidence summary {
-  width: fit-content;
+.compat-search {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: var(--s2);
+  height: 2.25rem;
+  padding: 0 var(--s1) 0 var(--s3);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink-3);
+  cursor: text;
+}
+
+.compat-search:focus-within {
+  border-color: var(--focus);
+  outline: var(--ring) solid color-mix(in oklab, var(--focus), transparent 70%);
+}
+
+.compat-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-small);
+  outline: none;
+}
+
+.compat-search input::placeholder {
   color: var(--ink-3);
 }
 
-.compat-table .evidence summary:hover {
-  color: var(--accent);
+.compat-search input::-webkit-search-cancel-button {
+  display: none;
 }
 
-.compat-table .evidence > div {
-  margin-top: var(--s1);
+.compat-search-clear {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.compat-search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+/* One track, like the landing page's tour tabs; the pressed engine sits raised. */
+.compat-engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s0-5);
+  padding: var(--s0-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.compat-engines button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  height: 1.875rem;
+  padding: 0 var(--s2-5);
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compat-engines button:hover {
+  color: var(--ink);
+}
+
+.compat-engines button[aria-pressed="true"] {
+  background: var(--surface-2);
+  box-shadow: var(--shadow-segment);
+  color: var(--ink);
+}
+
+.compat-engine-short {
+  display: none;
+}
+
+.compat-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1-5);
+  width: 100%;
+}
+
+.compat-statuses button {
+  height: 1.875rem;
+  padding: 0 var(--s2-5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+  gap: var(--s1-5);
+  cursor: pointer;
+}
+
+.compat-statuses button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.compat-statuses button[aria-pressed="true"] {
+  border-color: color-mix(in oklab, var(--accent), transparent 40%);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.compat-statuses button:disabled {
+  opacity: var(--opacity-soft);
+  cursor: default;
+}
+
+.compat-count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-regular);
+}
+
+:is(.compat-engines, .compat-statuses, .compat-drawer) button:focus-visible,
+.compat-search-clear:focus-visible,
+.compat-clear:focus-visible,
+.compat-open:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.compat-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s3);
+  margin: var(--s3) 0 var(--s3);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.compat-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.compat-clear:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ── Rows: the whole row opens its workflow; the name is the keyboard target. ── */
+.compat-table tbody tr:not(.compat-empty) {
+  cursor: pointer;
+}
+
+.compat-table tbody tr:not(.compat-empty):hover > :is(th, td),
+.compat-table tbody tr[data-open] > :is(th, td) {
+  background: var(--surface-hover);
+}
+
+.compat-open {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r0);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.compat-open-go {
+  flex: none;
+  align-self: center;
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+}
+
+tr:hover .compat-open-go,
+.compat-open:focus-visible .compat-open-go {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* The chosen engine's column is lit, so its lamps read as one line down the table. */
+.compat-table[data-engine="wslc"] :is(th, td)[data-engine="wslc"],
+.compat-table[data-engine="docker"] :is(th, td)[data-engine="docker"],
+.compat-table[data-engine="podman"] :is(th, td)[data-engine="podman"],
+.compat-table[data-engine="apple"] :is(th, td)[data-engine="apple"] {
+  background: color-mix(in oklab, var(--accent-soft), transparent 35%);
+}
+
+.compat-empty td {
+  padding-block: var(--s8) !important;
+  color: var(--ink-2);
+  text-align: center;
+  cursor: default;
+}
+
+.compat-empty p {
+  margin: 0 0 var(--s2);
+}
+
+/* ── Drawer: one workflow's support and evidence, sliding in from the right. ── */
+.compat-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(34rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: var(--hairline) solid var(--line-strong);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+}
+
+.compat-drawer::backdrop {
+  background: color-mix(in oklab, var(--surface-0), transparent 35%);
+}
+
+html:has(.compat-drawer[open]) {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .compat-drawer[open] {
+    animation: drawer-in var(--dur-3) var(--ease-out);
+  }
+
+  .compat-drawer[open]::backdrop {
+    animation: fade-in var(--dur-3) var(--ease-out);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--s8));
+  }
+}
+
+.compat-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s6);
+  min-height: 100%;
+  padding: var(--s5) var(--s6) var(--s6);
+}
+
+.compat-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s4);
+}
+
+.compat-drawer-head h2 {
+  flex: 1;
+  margin: var(--s1) 0 0;
+  font-size: var(--type-h3);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
+}
+
+.compat-drawer-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s0-5);
+}
+
+.compat-drawer-nav .icon-button:disabled {
+  opacity: var(--opacity-soft);
+  cursor: default;
+}
+
+.compat-drawer-pos {
+  min-width: 3.5rem;
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.compat-drawer-nav .icon-button:last-child {
+  margin-left: var(--s2);
+}
+
+/* Four plates, two by two: each engine's lamp, word and note. */
+.compat-plates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compat-plates li {
+  display: grid;
+  align-content: start;
+  gap: var(--s1-5);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+}
+
+.compat-plates li[data-current] {
+  border-color: color-mix(in oklab, var(--accent), transparent 40%);
+}
+
+.compat-plate-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.compat-plate-note {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  line-height: var(--leading-snug);
+}
+
+.compat-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+.compat-evidence h3 {
+  margin: 0 0 var(--s1);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+}
+
+.compat-evidence p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  line-height: var(--leading-relaxed);
   overflow-wrap: anywhere;
+}
+
+.compat-evidence > .compat-muted {
+  margin-top: calc(-1 * var(--s1));
+  margin-bottom: var(--s1);
+  font-size: var(--type-xs);
+}
+
+/* One card per engine block, note or live test, so every row reads the same way. */
+.compat-check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+}
+
+.compat-check-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 1.5rem;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.compat-check-head > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.compat-cmds {
+  display: grid;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  overflow-x: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+  font-family: var(--font-mono);
+  font-size: var(--type-xs);
+  line-height: var(--leading-code);
+}
+
+.compat-cmds code {
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  white-space: pre;
+}
+
+.compat-cmds code::before {
+  content: "› ";
+  color: var(--ink-3);
+}
+
+.compat-copy {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: auto;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.compat-copy:hover {
+  border-color: var(--line);
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.compat-copy:focus-visible,
+.compat-source:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.compat-test-name {
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+
+.compat-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-left: auto;
+  border-radius: var(--r1);
+  color: var(--link);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.compat-source:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.compat-runs-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  font-size: var(--type-xs) !important;
+}
+
+.compat-runs-on > span:first-child {
+  color: var(--ink-3);
+}
+
+.compat-runs-engine {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ink-2);
+  font-weight: var(--weight-semibold);
+}
+
+.compat-cmd-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.compat-cmd-line .compat-cmds {
+  flex: 1;
+  min-width: 0;
+}
+
+.compat-cmd-line .compat-copy {
+  margin-left: 0;
+}
+
+.compat-muted {
+  color: var(--ink-3) !important;
+}
+
+.compat-drawer-foot {
+  margin-top: auto;
+  padding-top: var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--type-small);
+}
+
+/* Phones: the drawer is a sheet from the bottom, and the engine picker uses short names. */
+@media (max-width: 40rem) {
+  .compat-drawer {
+    inset: auto 0 0 0;
+    width: 100vw;
+    height: auto;
+    max-height: 88dvh;
+    border-top: var(--hairline) solid var(--line-strong);
+    border-left: 0;
+    border-radius: var(--r3) var(--r3) 0 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .compat-drawer[open] {
+      animation-name: sheet-in;
+    }
+  }
+
+  .compat-drawer-body {
+    padding: var(--s4);
+  }
+
+  .compat-drawer-pos {
+    display: none;
+  }
+
+  .compat-engines {
+    width: 100%;
+  }
+
+  .compat-engines button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 var(--s1-5);
+  }
+
+  .compat-engine-name {
+    display: none;
+  }
+
+  .compat-engine-short {
+    display: inline;
+  }
+
+  .compat-statuses {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(var(--s10));
+  }
+}
+
+@media (forced-colors: active) {
+  .compat-engines button[aria-pressed="true"],
+  .compat-statuses button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* Phones: rows stack into cards, each cell labelled with its column, so nothing scrolls sideways. */
@@ -2581,11 +3168,19 @@ html:has(.lightbox[open]) {
     overflow-wrap: anywhere;
   }
 
-  /* The matrix keeps its three engines side by side in each card, so 62 workflows stay scannable. */
+  /* The matrix keeps its engines two by two in each card, so the workflows stay scannable. */
   .compat-table.stack-table tr {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s1) var(--s3);
+  }
+
+  .compat-table.stack-table .compat-empty {
+    display: block;
+  }
+
+  .compat-table.stack-table .compat-empty td {
+    text-align: center !important;
   }
 
   .compat-table.stack-table tbody th {

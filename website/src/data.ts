@@ -19,6 +19,31 @@ export interface CompatRow {
   evidence: string;
   workflowText: string;
   evidenceText: string;
+  /** The evidence as the drawer lays it out: per-engine commands or notes, then shared notes. */
+  blocks: EvidenceBlock[];
+  /** Live tests in src-tauri/src/live.rs the evidence names. */
+  tests: LiveTest[];
+  /** The row's line in docs/compatibility.md. */
+  line: number;
+}
+
+export interface EvidenceBlock {
+  /** The engine it's about, or null for what applies to every engine. */
+  engine: EngineKind | null;
+  commands: string[];
+  /** Inline HTML; empty when the block is commands. */
+  note: string;
+}
+
+export interface LiveTest {
+  name: string;
+  /** The line its function starts on. */
+  line: number;
+  /** Its /// summary, as inline HTML; empty when it has none. */
+  summary: string;
+  engines: EngineKind[];
+  /** Runs it on every engine it covers, from src-tauri. */
+  command: string;
 }
 
 export interface Asset {

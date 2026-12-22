@@ -1,12 +1,12 @@
 import { shortcutList } from "@app/lib/shortcuts";
 import { useEffect, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
+import { CompatMatrix } from "../components/CompatMatrix";
 import { DocsLayout } from "../components/DocsLayout";
 import { DownloadPicker } from "../components/Downloads";
-import { BASE, EngineLogo, Kbd, SupportLamp } from "../components/ui";
+import { BASE, Kbd } from "../components/ui";
 import { docDescription, docTitle, hasDoc, reactDocs, useDoc, type Heading } from "../content";
-import { compatibility, type EngineKind } from "../data";
-import { engines } from "../lamps.mjs";
+import { compatibility } from "../data";
 import { allContextGroups, shortcutAnchor } from "../shortcut-groups";
 import { NotFound } from "./NotFound";
 
@@ -47,43 +47,7 @@ function CompatibilityDoc() {
         <h2 id="legend">How to read it</h2>
         <div dangerouslySetInnerHTML={{ __html: compatibility.intro }} />
         <h2 id="matrix">Every workflow</h2>
-        <div className="table-wrap compat-wrap" role="region" aria-label="Engine compatibility">
-          <table className="compat-table stack-table">
-            <thead>
-              <tr>
-                <th scope="col">Workflow</th>
-                {engines.map((e) => (
-                  <th key={e.kind} scope="col">
-                    <span className="th-engine">
-                      <EngineLogo kind={e.kind as EngineKind} size={16} />
-                      {e.name}
-                    </span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {compatibility.rows.map((row) => (
-                <tr key={row.key}>
-                  <th scope="row">
-                    <span dangerouslySetInnerHTML={{ __html: row.workflow }} />
-                    {row.evidence && (
-                      <details className="evidence">
-                        <summary>How it was checked</summary>
-                        <div dangerouslySetInnerHTML={{ __html: row.evidence }} />
-                      </details>
-                    )}
-                  </th>
-                  {engines.map((e) => (
-                    <td key={e.kind} data-label={e.name}>
-                      <SupportLamp support={row.engines[e.kind as EngineKind]} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <CompatMatrix />
       </div>
     </DocsLayout>
   );

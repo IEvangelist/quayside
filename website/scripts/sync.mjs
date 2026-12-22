@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { previousVersion } from "../../scripts/release-notes.mjs";
 import { fetchContributors } from "./contributors.mjs";
+import { evidenceBlocks, toGitHub } from "./evidence.mjs";
 import { htmlText } from "./html-text.mjs";
 import { loadShots } from "./shot-manifest.mjs";
 import { REPO, summarize } from "../src/release-summary.mjs";
@@ -52,20 +53,52 @@ export function classify(text) {
 }
 
 // The site page shows only the matrix, so in-page links point at the full document on GitHub.
-const toGitHub = (md) => md.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#");
+
+
 
 function compatibility() {
   const md = read("docs", "compatibility.md");
   const lines = md.split(/\r?\n/);
   const start = lines.findIndex((l) => l.startsWith("| Workflow |"));
   if (start < 0) throw new Error("docs/compatibility.md: couldn't find the matrix (a table starting '| Workflow |').");
+  // Evidence names the live tests that cover a row; the drawer shows each one's summary (its ///
+  // comment), the engines it runs on and the command that runs it.
+  const liveLines = read("src-tauri", "src", "live.rs").split(/\r?\n/);
+  const everyStart = liveLines.findIndex((l) => l.startsWith("on_every_engine!("));
+  const every = new Set();
+  for (const l of liveLines.slice(everyStart + 1)) {
+    if (l.startsWith(")")) break;
+    const name = /^\s*([a-z0-9_]+),?\s*$/.exec(l)?.[1];
+    if (name) every.add(name);
+  }
+  const live = new Map();
+  liveLines.forEach((l, i) => {
+    const fn = /^\s*(?:pub(?:\(crate\))?\s+)?(?:async\s+)?fn\s+([a-z0-9_]+)/.exec(l)?.[1];
+    if (!fn || ["wslc", "docker", "podman", "apple"].includes(fn) || live.has(fn)) return;
+    const doc = [];
+    let needs = "";
+    for (let k = i - 1; k >= 0 && /^\s*(\/\/\/|#\[)/.test(liveLines[k]); k--) {
+      const line = liveLines[k].trim();
+      if (line.startsWith("///")) doc.unshift(line.slice(3).trim());
+      needs ||= /#\[ignore = "live: needs (.+)"\]/.exec(line)?.[1] ?? "";
+    }
+    const engines = every.has(fn) ? ["wslc", "docker", "podman"] : ["wslc", "docker", "podman", "apple"].filter((k) => needs.includes({ wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple" }[k]));
+    live.set(fn, {
+      name: fn,
+      line: i + 1,
+      summary: doc.length ? marked.parseInline(doc.join(" ")) : "",
+      engines,
+      command: `cargo test --lib -- --ignored live::${fn}${every.has(fn) ? "::" : ""} --test-threads=1`,
+    });
+  });
   const rows = [];
-  for (const line of lines.slice(start + 2)) {
+  for (const [i, line] of lines.slice(start + 2).entries()) {
     if (!line.startsWith("|")) break;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
     const [workflow, wslc, docker, podman, apple, evidence = ""] = cells;
     const workflowHtml = marked.parseInline(workflow);
     const evidenceHtml = marked.parseInline(toGitHub(evidence));
+    const tests = [...new Set([...evidence.matchAll(/`([a-z0-9_]+)`/g)].map((m) => m[1]))].filter((t) => live.has(t)).map((name) => live.get(name));
     rows.push({
       workflow: workflowHtml,
       workflowText: htmlText(workflowHtml),
@@ -73,6 +106,9 @@ function compatibility() {
       engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple) },
       evidence: evidenceHtml,
       evidenceText: htmlText(evidenceHtml),
+      tests,
+      blocks: evidenceBlocks(evidence, (t) => live.has(t)),
+      line: start + 3 + i,
     });
   }
   const intro = lines.slice(1, start).join("\n").trim();
@@ -88,7 +124,6 @@ function token() {
     return "";
   }
 }
-
 
 async function release() {
   const version = JSON.parse(read("src-tauri", "tauri.conf.json")).version;

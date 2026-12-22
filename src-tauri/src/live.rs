@@ -438,12 +438,15 @@ async fn move_between(from: EngineKind, to: EngineKind) {
     }
 }
 
+/// Moves the storefront app, a container on a local-only image and its volume from Docker Engine to
+/// Podman, then checks they arrived and the originals were stopped, not removed.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live: needs Docker Engine and Podman"]
 async fn move_docker_to_podman() {
     move_between(EngineKind::Docker, EngineKind::Podman).await;
 }
 
+/// The same move the other way, from Podman to Docker Engine.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "live: needs Docker Engine and Podman"]
 async fn move_podman_to_docker() {
@@ -489,6 +492,8 @@ async fn docker_update_job() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Runs a container with a published port and finds it listed, inspected and in the stats, then
+/// pauses it where the engine can, and restarts, stops, starts, kills and removes it.
 async fn lifecycle(b: Backend) {
     let name = "quayside-live-lifecycle";
     clear(&b, name).await;
@@ -536,6 +541,8 @@ async fn lifecycle(b: Backend) {
     assert!(container(&b, name).await.is_none());
 }
 
+/// Compose labels on a container read back as its app and service, and its health check goes from
+/// starting to healthy.
 async fn labels_and_health(b: Backend) {
     let name = "quayside-live-health";
     clear(&b, name).await;
@@ -587,6 +594,8 @@ async fn logs(b: Backend) {
     clear(&b, name).await;
 }
 
+/// The engine's event stream reports a new container's start, with its type and time, within 30
+/// seconds.
 async fn events(b: Backend) {
     let name = "quayside-live-events";
     clear(&b, name).await;
@@ -693,6 +702,8 @@ async fn ports_bind_mounts_and_dns(b: Backend) {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `exec -d` returns at once instead of waiting for the process. WSL Containers 3.1 waits, so on
+/// that engine the test records what happened rather than failing.
 async fn exec_detached(b: Backend) {
     let name = "quayside-live-exec";
     clear(&b, name).await;

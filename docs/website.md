@@ -19,6 +19,14 @@ pnpm site:preview       # serve the build on http://localhost:4322/quayside/
 | Version and download links | The latest GitHub release (falls back to `src-tauri/tauri.conf.json` offline) |
 | Keyboard shortcuts page | `shortcutList` and `contextShortcuts` in `src/lib/shortcuts.ts` |
 
+### Engine compatibility page
+
+The matrix filters by engine, status and text, and each workflow opens in a drawer. The filters and the open workflow are kept in the URL (`?engine=podman&status=no&row=<workflow>`), so a view can be shared. The drawer lays out each row's Evidence cell (`website/scripts/evidence.mjs`), so write the cell so it splits cleanly:
+
+- Commands for one engine go in one clause, separated by semicolons: `` `wslc version`; `docker version` ``. A clause whose commands all start with one engine's CLI becomes that engine's command block.
+- Prose about one engine starts with its name: `Podman: …. Docker Engine: …`.
+- A live test is named in backticks (`` `lifecycle` ``). Its card shows the test's `///` summary from `src-tauri/src/live.rs`, so give every live test one.
+
 ## Screenshots
 
 Screenshots come from the real app UI running in a browser against a mocked backend (`demo/`), so they never go stale:
