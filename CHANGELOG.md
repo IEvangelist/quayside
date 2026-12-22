@@ -8,9 +8,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows.
 - Explore shows your registry sign-ins. The right end of the tab bar says whether you're signed in to the selected registry, with **Sign In…**, **Sign In Again** and **Sign Out**. The **+** after the tabs adds a private registry, such as Azure, AWS, Google or your own, as a tab that stays; it lists the registry's repositories or opens one by name. Every registry you're signed in to gets a tab too.
 - Private tags, manifests and files in Explore read with your sign-in, including tokens from the Azure, AWS and Google Cloud CLIs. Signing in starts with a choice of provider, and Registries now sits second in Settings with **Browse** to open each one in Explore.
+- The sidebar groups its pages: **Engine** for what's on the engine in use (Containers, Apps, Images, Builds, Volumes, Networks), **Workflows** for Explore, Deploy, Kubernetes, Security and Storage, and Extensions, AI, Diagnostics and Settings pinned at the bottom. In the collapsed sidebar the groups are split by a line.
 
 ### Fixed
 
+- Quayside opens on Linux instead of stopping at "Quayside hit a problem".
 - Starting or stopping a container while its Files tab is open no longer crashes the page.
 - An image with two tags lists both, and selecting or removing one leaves the other.
 - Code views no longer show another file's text when two files are the same length, such as two builds' Dockerfiles.
@@ -36,6 +38,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals.
 - Diagnostics masks every environment variable and build argument value in the call log, plus passwords in URLs and connection strings.
 - Viewing an app never opens files on a network share named in its compose file or labels.
+- An extension's backend is no longer reachable on a port on this PC. Calls from its UI reach it through the engine instead, so other programs and web pages can't call it. Extensions installed earlier switch over the first time their UI calls the backend.
 
 ## [0.5.0] - 2026-12-21
 

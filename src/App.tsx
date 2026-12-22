@@ -19,6 +19,7 @@ import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
 import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
+import { whenIdle } from "./lib/idle";
 import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { ariaShortcut, shortcutText } from "./lib/platform";
@@ -108,12 +109,13 @@ function AskDockSlot() {
 
 /** Fetches the other pages once the first one is up, so moving between them never waits. */
 function usePreloadPages() {
-  useEffect(() => {
-    const id = requestIdleCallback(() => {
-      for (const load of Object.values(pages)) void load().catch(() => undefined);
-    });
-    return () => cancelIdleCallback(id);
-  }, []);
+  useEffect(
+    () =>
+      whenIdle(() => {
+        for (const load of Object.values(pages)) void load().catch(() => undefined);
+      }),
+    [],
+  );
 }
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
@@ -240,21 +242,33 @@ function Sidebar() {
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
-      <ul className="nav">
-        <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
-        <NavItem to="/apps" icon={Blocks} label="Apps" />
-        <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
-        <NavItem to="/builds" icon={Hammer} label="Builds" />
-        <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
-        <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
-        <NavItem to="/storage" icon={Database} label="Storage" />
-        <NavItem to="/security" icon={ShieldCheck} label="Security" />
-        <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
-      </ul>
+      <div className="nav-group">
+        <span className="nav-heading" id="nav-engine">
+          <span className="nav-heading-text">Engine</span>
+        </span>
+        <ul className="nav" aria-labelledby="nav-engine">
+          <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
+          <NavItem to="/apps" icon={Blocks} label="Apps" />
+          <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
+          <NavItem to="/builds" icon={Hammer} label="Builds" />
+          <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
+          <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
+        </ul>
+      </div>
+      <div className="nav-group">
+        <span className="nav-heading" id="nav-workflows">
+          <span className="nav-heading-text">Workflows</span>
+        </span>
+        <ul className="nav" aria-labelledby="nav-workflows">
+          <NavItem to="/explore" icon={Telescope} label="Explore" />
+          <NavItem to="/deploy" icon={Rocket} label="Deploy" />
+          <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
+          <NavItem to="/security" icon={ShieldCheck} label="Security" />
+          <NavItem to="/storage" icon={Database} label="Storage" />
+        </ul>
+      </div>
       <span className="nav-spacer" />
       <ul className="nav">
-        <NavItem to="/explore" icon={Telescope} label="Explore" />
-        <NavItem to="/deploy" icon={Rocket} label="Deploy" />
         <NavItem to="/extensions" icon={Puzzle} label="Extensions" />
         <AiNavItem />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />

@@ -309,28 +309,51 @@ fn get_method() -> String {
     "GET".into()
 }
 
-/// An HTTP request to the backend's socket, through the bridge. JSON answers come back parsed,
-/// anything else as text, as Docker Desktop does.
-pub async fn service(ext: &Extension, req: &ServiceRequest) -> EngineResult<Value> {
-    let port = ext.backend.as_ref().and_then(|b| b.bridge_port).ok_or_else(|| EngineError::InvalidInput(format!("{} has no backend socket to call.", ext.title)))?;
+/// The most an answer from a backend may be.
+const MAX_SERVICE_ANSWER: usize = 64 << 20;
+
+/// The bridge container that can reach the backend's socket.
+fn bridge_container(ext: &Extension) -> String {
+    format!("{}-quayside-bridge-1", project(&ext.id))
+}
+
+/// An HTTP request to the backend's socket. JSON answers come back parsed, anything else as text,
+/// as Docker Desktop does. It travels over `docker exec` into the bridge container, which pipes it
+/// to the socket, so nothing listens on this PC for another program or a web page to reach.
+pub async fn service(docker: &DockerCli, ext: &Extension, req: &ServiceRequest) -> EngineResult<Value> {
+    use http_body_util::{BodyExt, Full, Limited};
+
+    let socket = ext.backend.as_ref().and_then(|b| b.socket.as_deref()).ok_or_else(|| EngineError::InvalidInput(format!("{} has no backend socket to call.", ext.title)))?;
     if !req.url.starts_with('/') {
         return Err(EngineError::InvalidInput("Backend calls take a path, like /hello.".into()));
     }
-    let method = reqwest::Method::from_bytes(req.method.to_ascii_uppercase().as_bytes()).map_err(|_| EngineError::InvalidInput(format!("{} isn't an HTTP method.", req.method)))?;
-    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(120)).build().map_err(|e| EngineError::Io(e.to_string()))?;
-    let mut builder = client.request(method, format!("http://127.0.0.1:{port}{}", req.url));
+    let method = http::Method::from_bytes(req.method.to_ascii_uppercase().as_bytes()).map_err(|_| EngineError::InvalidInput(format!("{} isn't an HTTP method.", req.method)))?;
+    let mut builder = http::Request::builder().method(method).uri(&req.url).header(http::header::HOST, "localhost");
     for (k, v) in req.headers.iter().flatten() {
         builder = builder.header(k, v);
     }
-    if let Some(data) = &req.data {
-        builder = match data {
-            Value::String(s) => builder.body(s.clone()),
-            other => builder.json(other),
-        };
-    }
-    let res = builder.send().await.map_err(|e| EngineError::Command { message: format!("{}'s backend didn't answer.", ext.title), detail: Some(e.to_string()) })?;
-    let status = res.status();
-    let text = res.text().await.unwrap_or_default();
+    let body = match &req.data {
+        None => Vec::new(),
+        Some(Value::String(s)) => s.clone().into_bytes(),
+        Some(other) => {
+            builder = builder.header(http::header::CONTENT_TYPE, "application/json");
+            serde_json::to_vec(other).unwrap_or_default()
+        }
+    };
+    let request = builder.body(Full::new(bytes::Bytes::from(body))).map_err(|e| EngineError::InvalidInput(format!("That backend call isn't a valid request: {e}")))?;
+    let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("{}'s backend didn't answer.", ext.title), detail: Some(e.to_string()) };
+    let args = vec!["exec".into(), "-i".into(), bridge_container(ext), "socat".into(), "STDIO".into(), format!("UNIX-CONNECT:{}/{socket}", super::GUEST_SERVICES)];
+    let call = async {
+        let io = crate::dockerapi::upstream::ProcessIo::from_command(docker.command(&args)).map_err(|e| unreachable(&e))?;
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io)).await.map_err(|e| unreachable(&e))?;
+        tokio::spawn(connection);
+        let res = sender.send_request(request).await.map_err(|e| unreachable(&e))?;
+        let status = res.status();
+        let bytes = Limited::new(res.into_body(), MAX_SERVICE_ANSWER).collect().await.map_err(|e| unreachable(&e))?.to_bytes();
+        Ok::<_, EngineError>((status, bytes))
+    };
+    let (status, bytes) = tokio::time::timeout(Duration::from_secs(120), call).await.map_err(|_| EngineError::Timeout(120))??;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
     let body = serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text));
     if !status.is_success() {
         return Err(EngineError::Command { message: format!("{}'s backend answered {status}.", ext.title), detail: Some(body.to_string()) });
@@ -367,9 +390,20 @@ pub async fn extension_list(state: State<'_, AppState>, id: String, what: String
 }
 
 #[tauri::command]
-pub async fn extension_service(state: State<'_, AppState>, id: String, request: ServiceRequest) -> EngineResult<Value> {
-    let ext = get(&state.data_dir(), &id)?;
-    service(&ext, &request).await
+pub async fn extension_service(app: AppHandle, state: State<'_, AppState>, id: String, request: ServiceRequest) -> EngineResult<Value> {
+    let data_dir = state.data_dir();
+    let mut ext = get(&data_dir, &id)?;
+    let docker = DockerCli::new(&app, &data_dir)?;
+    // Backends installed before 0.6 published their bridge on a port; starting the backend again
+    // replaces that bridge with one that publishes nothing.
+    if ext.backend.as_ref().is_some_and(|b| b.bridge_port.is_some()) {
+        super::start_backend(&docker, &data_dir, &ext, &tokio_util::sync::CancellationToken::new(), &mut |_| {}).await?;
+        if let Some(b) = ext.backend.as_mut() {
+            b.bridge_port = None;
+        }
+        crate::persist::write_json(&super::dir(&data_dir, &ext.id).join("extension.json"), &ext)?;
+    }
+    service(&docker, &ext, &request).await
 }
 
 #[tauri::command]
