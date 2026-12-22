@@ -29,6 +29,12 @@ updates:
     groups:
       cargo-minor:
         update-types: [minor, patch]
+    # Pinned to the versions wry and webview2-com use (src-tauri/Cargo.toml); they move with Tauri.
+    ignore:
+      - dependency-name: windows
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: windows-core
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # Testcontainers samples (samples/testcontainers), one ecosystem per client.
   - package-ecosystem: nuget
