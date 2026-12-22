@@ -6,6 +6,7 @@ import { allContextGroups } from "./shortcut-groups";
 import { docCardShot, docDescription, docOrder, docShare, docShots, docTitle, hasDoc, loadDoc, publishedNav } from "./content";
 import { compatibility, release, REPO_URL, shots, type EngineKind } from "./data";
 import { engines } from "./lamps.mjs";
+import { CONTRIBUTORS_DESCRIPTION, CONTRIBUTORS_TITLE } from "./pages/Contributors";
 import changelog from "../../CHANGELOG.md?raw";
 
 const rawDocs = import.meta.glob<string>("../content/docs/*.md", { query: "?raw", import: "default", eager: true });
@@ -32,7 +33,7 @@ const LANDING_SHARE = "Quayside: containers on your desktop without Docker Deskt
 
 /** Every path to prerender, relative to the site root. */
 export function routes(): string[] {
-  return ["/", ...docOrder.map((d) => `/docs/${d.slug}`)];
+  return ["/", "/contributors", ...docOrder.map((d) => `/docs/${d.slug}`)];
 }
 
 export type Card =
@@ -111,6 +112,15 @@ export function shares(): Share[] {
       shot: "containers",
     },
   };
+  const contributors: Share = {
+    path: "/contributors",
+    image: "contributors.png",
+    title: CONTRIBUTORS_TITLE,
+    ogTitle: "Contributors",
+    description: CONTRIBUTORS_DESCRIPTION,
+    imageAlt: `Quayside contributors. ${CONTRIBUTORS_DESCRIPTION}`,
+    card: { kind: "shot", headline: "Contributors", sub: CONTRIBUTORS_DESCRIPTION, section: "Community", shot: null },
+  };
   const docs = docOrder.map(({ slug }): Share => {
     const headline = slug === "release-notes" ? `What's new in Quayside ${release.version}` : docShare(slug);
     const description = docDescription(slug);
@@ -163,7 +173,7 @@ export function shares(): Share[] {
     }
     return { ...base, imageAlt: `${headline}. ${shotAlt(shot)}`.trim(), card: { kind: "shot", headline, sub: description, section: where, shot } };
   });
-  return [landing, ...docs];
+  return [landing, contributors, ...docs];
 }
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -188,13 +198,14 @@ function structuredData(share: Share, url: string) {
       codeRepository: REPO_URL,
     };
   }
+  const isDoc = share.path.startsWith("/docs/");
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Quayside", item: SITE },
-      { "@type": "ListItem", position: 2, name: "Docs", item: `${SITE}docs/introduction` },
-      { "@type": "ListItem", position: 3, name: share.title.replace(/ · Quayside docs$/, ""), item: url },
+      ...(isDoc ? [{ "@type": "ListItem", position: 2, name: "Docs", item: `${SITE}docs/introduction` }] : []),
+      { "@type": "ListItem", position: isDoc ? 3 : 2, name: isDoc ? share.title.replace(/ · Quayside docs$/, "") : share.ogTitle, item: url },
     ],
   };
 }
@@ -211,7 +222,7 @@ function head(path: string, notFound: boolean) {
     notFound ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}">`,
     `<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f2f4">`,
     `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1f23">`,
-    `<meta property="og:type" content="${path === "/" ? "website" : "article"}">`,
+    `<meta property="og:type" content="${path === "/" || path === "/contributors" ? "website" : "article"}">`,
     `<meta property="og:site_name" content="Quayside">`,
     `<meta property="og:locale" content="en_US">`,
     `<meta property="og:title" content="${escape(notFound ? title : share.ogTitle)}">`,

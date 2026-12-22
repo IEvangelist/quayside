@@ -78,6 +78,7 @@ try {
 }
 function sourceOf(path) {
   if (path === "/") return "website/src/pages/Landing.tsx";
+  if (path === "/contributors") return "website/src/pages/Contributors.tsx";
   const slug = path.slice("/docs/".length);
   if (slug === "compatibility") return "docs/compatibility.md";
   if (slug === "keyboard-shortcuts") return "src/lib/shortcuts.ts";

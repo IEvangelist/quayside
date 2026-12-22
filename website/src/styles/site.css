@@ -624,6 +624,14 @@ html:has(.lightbox[open]) {
 }
 
 @media (max-width: 30rem) {
+  .site-header-inner {
+    gap: var(--s2);
+  }
+
+  .site-tools {
+    gap: var(--s1);
+  }
+
   .site-tools .button {
     display: none;
   }
@@ -2591,6 +2599,65 @@ html:has(.lightbox[open]) {
   text-align: right;
 }
 
+/* Contributors */
+
+.contributors-page {
+  max-width: 64rem;
+  min-height: 60dvh;
+  margin: 0 auto;
+  padding: clamp(var(--s8), 5vw, var(--s16)) var(--gutter) var(--s16);
+}
+
+.contributors-page h1 {
+  margin: 0;
+  font-size: var(--type-closer);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.contributor-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s8);
+  margin: var(--s6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contributor-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.contributor-profile img {
+  flex: none;
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  object-fit: cover;
+}
+
+.contributor-handle {
+  display: block;
+  color: var(--link);
+  font: var(--type-small) var(--font-mono);
+  text-decoration: underline;
+}
+
+.contributor-profile:is(:hover, :focus-visible) .contributor-handle {
+  text-decoration-thickness: 2px;
+}
+
+.contributor-assistance {
+  margin: var(--s6) 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-small);
+}
+
 /* ───────────── Not found ───────────── */
 
 .not-found {
@@ -3565,7 +3632,12 @@ a.page-menu-item:hover {
   }
 
   .search-button-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .search-foot {

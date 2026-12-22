@@ -201,6 +201,7 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 ## Learn more
 
 - [The Quayside website](https://ievangelist.github.io/quayside/): docs for every page of the app, with screenshots
+- [Contributors](https://ievangelist.github.io/quayside/contributors): community profiles and AI credits
 - [DESIGN.md](DESIGN.md): the visual system, tokens and UX rules
 - [PRODUCT.md](PRODUCT.md): who it's for and the principles behind it
 - [docs/compatibility.md](docs/compatibility.md): what each engine supports

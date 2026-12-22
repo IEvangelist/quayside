@@ -4,6 +4,7 @@ import { Lightbox } from "./components/Lightbox";
 import { ScrollToTop } from "./components/Search";
 import { loadDoc } from "./content";
 import { SiteFooter, SiteHeader } from "./components/ui";
+import { Contributors } from "./pages/Contributors";
 import { DocPage } from "./pages/Doc";
 import { Landing } from "./pages/Landing";
 import { NotFound } from "./pages/NotFound";
@@ -59,6 +60,7 @@ export function App() {
       <Suspense fallback={<main id="main" className="docs-loading" aria-busy="true" />}>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/contributors" element={<Contributors />} />
           <Route path="/docs" element={<Navigate to="/docs/introduction" replace />} />
           <Route path="/docs/:slug" element={<DocPage />} />
           <Route path="*" element={<NotFound />} />

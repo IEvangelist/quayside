@@ -261,6 +261,7 @@ export const headerLinks = [
   { to: "/#features", label: "Features" },
   { to: "/docs/compatibility", label: "Compatibility" },
   { to: "/docs/introduction", label: "Docs" },
+  { to: "/contributors", label: "Contributors" },
 ];
 
 /** Docs owns every /docs page except the ones with their own header link. */
@@ -334,6 +335,7 @@ export function SiteFooter() {
       "Project",
       [
         ["Source on GitHub", REPO_URL],
+        ["Contributors", "/contributors"],
         ["Report a bug", `${REPO_URL}/issues/new`],
         ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
       ],

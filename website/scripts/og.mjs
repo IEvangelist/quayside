@@ -161,7 +161,8 @@ const css = `
 
 function cardHtml(share) {
   const c = share.card;
-  const brand = `<div class="brand">${mark()}<span>Quayside${c.kind === "landing" ? "" : ` <span class="where">docs · ${escape(c.section)}</span>`}</span></div>`;
+  const section = c.kind !== "landing" && share.path.startsWith("/docs/") ? ` <span class="where">docs · ${escape(c.section)}</span>` : "";
+  const brand = `<div class="brand">${mark()}<span>Quayside${section}</span></div>`;
   const url = `<div class="url">ievangelist.github.io/quayside${escape(share.path === "/" ? "" : share.path)}</div>`;
   const shot = (id) => {
     const src = shotUrl(id);
