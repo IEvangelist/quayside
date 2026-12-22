@@ -47,19 +47,19 @@ The Performance table groups calls by operation, such as `wslc container list` o
 
 ## Call log
 
-The call log lists each call as it happens, newest first, with its time, operation, duration and result. The result reads OK, an exit code, an HTTP status, Rejected, Failed, Cancelled or Timed out. Select a row to see the full command line or request with a copy button, the error if there was one, when it started and how long it took in milliseconds.
+The call log lists each call as it happens, newest first, with its time, operation, duration and result. The result reads OK, an exit code, an HTTP status, Rejected, Failed, Cancelled or Timed out. Select a row to see the full command line or request with a copy button, the error if there was one, when it started and how long it took in milliseconds. A failed call also shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace of an error in Quayside's own window (with the component stack when a view crashed). Long output scrolls in place and has its own copy button, and Quayside keeps the last 16 KB of it. Under a failed call, **Diagnose** asks the [assistant](/docs/ai) why it failed and what to do (while AI is on), and **Report Bug** opens a new GitHub issue with the command, exit code, error and the end of the output already filled in, masked the same way, for you to add what you were doing.
 
 Narrow the list with the toolbar:
 
 | Control | Options |
 |---|---|
-| Filter | Matches the command, URL, error or status |
+| Filter | Matches the command, URL, error, status or output |
 | Kind | **All**, **Engine** (CLI commands), **Streams** (logs, events, pulls, builds), **Network** (registry and API requests), **App** (Quayside's own calls) and **Agents** (requests through the [MCP server](/docs/mcp-server)) |
 | Show | **Everything**, **Failed** or **Slow** (a second or longer) |
 
 **Pause** stops the list from moving while you read, and **Resume** catches it up. The page shows the latest 250 calls that match. For older ones, narrow the filters or open the log folder.
 
-Quayside masks passwords, tokens, the value of every environment variable and build argument, passwords in URLs and connection strings, and URL parameters before it records a call, so commands keep their shape without the secrets.
+Quayside masks passwords, tokens, the value of every environment variable and build argument, passwords in URLs and connection strings, and URL parameters before it records a call, so commands keep their shape without the secrets. Output from failed calls is masked the same way, and your home folder reads as `~`.
 
 ::engines Diagnostics: call log
 

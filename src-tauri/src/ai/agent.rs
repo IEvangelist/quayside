@@ -383,6 +383,7 @@ fn record(name: &str, args: String, started: (u64, std::time::Instant), result: 
         outcome,
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
+        output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| telemetry::output_text(e)),
     });
 }
 

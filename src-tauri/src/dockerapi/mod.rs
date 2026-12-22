@@ -486,6 +486,7 @@ pub(crate) fn record(started: (u64, Instant), method: &Method, path: &str, statu
         outcome,
         status: Some(status.as_u16().to_string()),
         error: None,
+        output: None,
     });
 }
 

@@ -9,6 +9,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Explore shows your registry sign-ins. The right end of the tab bar says whether you're signed in to the selected registry, with **Sign In…**, **Sign In Again** and **Sign Out**. The **+** after the tabs adds a private registry, such as Azure, AWS, Google or your own, as a tab that stays; it lists the registry's repositories or opens one by name. Every registry you're signed in to gets a tab too.
 - Private tags, manifests and files in Explore read with your sign-in, including tokens from the Azure, AWS and Google Cloud CLIs. Signing in starts with a choice of provider, and Registries now sits second in Settings with **Browse** to open each one in Explore.
 - The sidebar groups its pages: **Engine** for what's on the engine in use (Containers, Apps, Images, Builds, Volumes, Networks), **Workflows** for Explore, Deploy, Kubernetes, Security and Storage, and Extensions, AI, Diagnostics and Settings pinned at the bottom. In the collapsed sidebar the groups are split by a line.
+- A failed call in Diagnostics shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace (and component stack) of an error in Quayside's window. Secrets are masked and the last 16 KB is kept.
+- Under a failed call, **Diagnose** asks the assistant why it failed (while AI is on), and **Report Bug** opens a GitHub issue with the masked command, exit code, error and output filled in.
 
 ### Fixed
 
