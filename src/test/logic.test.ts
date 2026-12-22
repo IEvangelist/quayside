@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
-import { callFacts, callIssue, formatDuration, operationStats, traceFamily, type Call } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, traceFamily, waterfall, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
 import { describeAccess } from "../lib/fileTypes";
@@ -190,6 +190,22 @@ describe("operationStats", () => {
   });
   it("formats durations for scanning", () => {
     expect([formatDuration(68), formatDuration(2054), formatDuration(12_340), formatDuration(125_000)]).toEqual(["68 ms", "2.05 s", "12.3 s", "2m 05s"]);
+  });
+});
+describe("waterfall", () => {
+  const at = (id: number, start: number, durationMs: number): Call => ({ id, at: start, kind: "command", operation: `op${id}`, detail: "", durationMs, outcome: "ok", status: null, error: null });
+  it("lays calls on the parent's timeline and stretches it for a call that runs past the parent", () => {
+    const { spanMs, bars } = waterfall(at(1, 1000, 100), [at(2, 1050, 50), at(3, 1080, 120)]);
+    expect(spanMs).toBe(200);
+    expect(bars.map((b) => [b.startMs, b.left, b.width])).toEqual([
+      [0, 0, 50],
+      [50, 25, 25],
+      [80, 40, 60],
+    ]);
+  });
+  it("keeps instant and early calls visible and on the track", () => {
+    const { bars } = waterfall(at(1, 1000, 0), [at(2, 990, 0)]);
+    expect(bars.every((b) => b.left >= 0 && b.left + b.width <= 100 && b.width > 0)).toBe(true);
   });
 });
 describe("traceFamily", () => {

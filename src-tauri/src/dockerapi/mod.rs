@@ -465,7 +465,7 @@ pub(crate) fn record(scope: &crate::telemetry::Scope, method: &Method, path: &st
     REQUESTS.fetch_add(1, Ordering::Relaxed);
     let api_path = proxy::api_path(path);
     // Clients poll these constantly (Compose checks health every second); they'd bury the rest of
-    // the call log, so only an OpenTelemetry collector, which can filter, gets them.
+    // the call log and a collector's traces, so they only count toward the OpenTelemetry metrics.
     let poll = api_path == "/_ping" || (api_path.ends_with("/json") && status.is_success() && *method == Method::GET);
     use crate::telemetry::{Call, CallKind, Outcome};
     let outcome = if status.is_success() || status.is_informational() || status == StatusCode::NOT_MODIFIED {
@@ -489,7 +489,7 @@ pub(crate) fn record(scope: &crate::telemetry::Scope, method: &Method, path: &st
         trace: Some(scope.ids()),
     };
     if poll {
-        crate::otel::export(&call);
+        crate::otel::count(&call);
     } else {
         crate::telemetry::record(call);
     }

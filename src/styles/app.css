@@ -6788,15 +6788,68 @@ button.files-crumb[data-focus-visible] {
   margin: 0;
 }
 
-/* A call's place in its trace: the call that made it and the calls it made, each a link to open. */
-.diag-trace {
+/* A call's place in its trace: the call that made it, and the calls it made on a waterfall. */
+.diag-waterfall {
   display: grid;
-  gap: var(--s1);
+  grid-template-columns: minmax(0, 22rem) minmax(6rem, 1fr) max-content;
+  gap: var(--s1) var(--s3);
+  align-items: center;
+  max-width: 64rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.diag-waterfall-row,
+.diag-waterfall-scale {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.diag-waterfall-row[data-self] .diag-waterfall-name {
+  color: var(--ink);
+}
+
+.diag-waterfall-track {
+  position: relative;
+  height: 6px;
+  border-radius: var(--r0);
+  background: var(--surface-hover);
+}
+
+.diag-waterfall-track > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--accent), transparent 25%);
+}
+
+.diag-waterfall-track > span[data-failed] {
+  background: var(--danger);
+}
+
+.diag-waterfall-at {
+  text-align: end;
+}
+
+/* The scale sits under the track column: 0 at its start, the whole span at its end. */
+.diag-waterfall-scale > span {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
+@media (forced-colors: active) {
+  .diag-waterfall-track {
+    outline: var(--hairline) solid CanvasText;
+  }
+
+  .diag-waterfall-track > span {
+    background: Highlight;
+  }
+}
 .diag-trace-link {
   display: inline-flex;
   align-items: center;

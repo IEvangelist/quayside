@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- In the Diagnostics call log, a Docker client's request or an agent's tool call shows the calls it made as a waterfall on its own timeline, so you can see which command took the time.
+- When the OpenTelemetry collector can't be reached, Quayside keeps what it hasn't sent and tries again, waiting longer each time up to a minute, instead of dropping it. Docker clients' constant health checks count toward the metrics without filling the traces.
+- The OpenTelemetry switch can't be turned off while `OTEL_EXPORTER_OTLP_ENDPOINT` is set, since the variable keeps export on.
+
 ## [0.7.0] - 2026-12-22
 
 Quayside 0.7.0 sends its Diagnostics call log to OpenTelemetry, so every engine command, Docker client request and agent tool call shows up as a trace in the Aspire dashboard, Jaeger or any collector. Agents can now run commands and containers on your engines, inside limits you set per engine and Kubernetes context, and Quayside installs and updates Podman and Docker Engine on macOS and Linux.

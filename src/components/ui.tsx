@@ -191,9 +191,9 @@ export function Segmented<T extends string>({
   );
 }
 
-export function SwitchControl({ label, isSelected, onChange }: { label: string; isSelected: boolean; onChange: (v: boolean) => void }) {
+export function SwitchControl({ label, isSelected, isDisabled, onChange }: { label: string; isSelected: boolean; isDisabled?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Switch className="switch" isSelected={isSelected} onChange={onChange} aria-label={label}>
+    <Switch className="switch" isSelected={isSelected} isDisabled={isDisabled} onChange={onChange} aria-label={label}>
       <span className="switch-track" aria-hidden="true">
         <span className="switch-thumb" />
       </span>

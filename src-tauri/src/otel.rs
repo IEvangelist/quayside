@@ -144,6 +144,7 @@ const MAX_QUEUE: usize = 4096;
 const BATCH: usize = 512;
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
 const METRICS_EVERY: Duration = Duration::from_secs(10);
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// Duration histogram bounds, in seconds.
 const BOUNDS: [f64; 14] = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 300.0];
@@ -309,7 +310,8 @@ pub fn otel_status() -> Status {
 pub fn otel_save(settings: Settings) -> EngineResult<Status> {
     let mut settings = settings;
     settings.endpoint = normalize_endpoint(&settings.endpoint).map_err(EngineError::Io)?;
-    settings.sources.dedup();
+    let mut seen = std::collections::HashSet::new();
+    settings.sources.retain(|s| seen.insert(*s));
     if let Some(path) = SETTINGS_PATH.get() {
         crate::persist::write_json(path, &settings).map_err(|e| EngineError::Io(format!("Couldn't save the OpenTelemetry settings: {e}")))?;
     }
@@ -419,6 +421,14 @@ pub fn export(call: &Call) {
     let source = Source::of(call.kind);
     if wants(source) {
         enqueue(call, source);
+    }
+}
+
+/// Counts a call in the metrics only: for traffic too constant to be worth a span each, such as
+/// Docker clients polling `/_ping` every second.
+pub fn count(call: &Call) {
+    if wants(Source::of(call.kind)) && SIGNALS.load(Ordering::Relaxed) & METRICS != 0 {
+        aggregate(call);
     }
 }
 
@@ -758,9 +768,18 @@ fn outcome(result: Result<(), String>) -> bool {
     }
 }
 
-/// Sends whatever is queued; what the collector refused or never got goes back on the queue once.
-async fn flush(client: &reqwest::Client) {
-    let Some((endpoint, headers)) = CONFIG.lock_safe().as_ref().map(|c| (c.endpoint.clone(), c.headers.clone())) else { return };
+/// Puts a batch the collector didn't take back at the front of its queue. When the queue has no
+/// room for all of it, the oldest records go.
+fn put_back(list: &mut Vec<Value>, batch: Vec<Value>) {
+    let keep = batch.len().min(MAX_QUEUE.saturating_sub(list.len()));
+    let skip = batch.len() - keep;
+    DROPPED.fetch_add(skip as u64, Ordering::Relaxed);
+    list.splice(0..0, batch.into_iter().skip(skip));
+}
+
+/// Sends whatever is queued. Returns false when the collector didn't take a batch, which stays queued.
+async fn flush(client: &reqwest::Client) -> bool {
+    let Some((endpoint, headers)) = CONFIG.lock_safe().as_ref().map(|c| (c.endpoint.clone(), c.headers.clone())) else { return true };
     loop {
         let (spans, logs) = {
             let mut queue = QUEUE.lock_safe();
@@ -771,24 +790,26 @@ async fn flush(client: &reqwest::Client) {
             (spans, logs)
         };
         if spans.is_empty() && logs.is_empty() {
-            return;
+            return true;
         }
         if !spans.is_empty() {
             let n = spans.len() as u64;
-            if outcome(post(client, &endpoint, &headers, "traces", traces_body(spans)).await) {
+            if outcome(post(client, &endpoint, &headers, "traces", traces_body(spans.clone())).await) {
                 SPANS.fetch_add(n, Ordering::Relaxed);
             } else {
-                DROPPED.fetch_add(n, Ordering::Relaxed);
-                return;
+                let mut queue = QUEUE.lock_safe();
+                put_back(&mut queue.spans, spans);
+                put_back(&mut queue.logs, logs);
+                return false;
             }
         }
         if !logs.is_empty() {
             let n = logs.len() as u64;
-            if outcome(post(client, &endpoint, &headers, "logs", logs_body(logs)).await) {
+            if outcome(post(client, &endpoint, &headers, "logs", logs_body(logs.clone())).await) {
                 LOG_COUNT.fetch_add(n, Ordering::Relaxed);
             } else {
-                DROPPED.fetch_add(n, Ordering::Relaxed);
-                return;
+                put_back(&mut QUEUE.lock_safe().logs, logs);
+                return false;
             }
         }
     }
@@ -820,14 +841,21 @@ fn start_exporter() {
         runtime.block_on(async {
             let Ok(client) = client() else { return };
             let mut since_metrics = std::time::Instant::now();
+            let mut wait = FLUSH_EVERY;
             loop {
-                if let Some(wake) = WAKE.get() {
-                    let _ = tokio::time::timeout(FLUSH_EVERY, wake.notified()).await;
+                // While the collector is down, wait longer each time; a full batch doesn't cut it short.
+                match WAKE.get() {
+                    Some(wake) if wait == FLUSH_EVERY => drop(tokio::time::timeout(wait, wake.notified()).await),
+                    _ => tokio::time::sleep(wait).await,
                 }
                 if !ENABLED.load(Ordering::Relaxed) {
+                    wait = FLUSH_EVERY;
                     continue;
                 }
-                flush(&client).await;
+                wait = if flush(&client).await { FLUSH_EVERY } else { (wait * 2).min(MAX_BACKOFF) };
+                if wait != FLUSH_EVERY {
+                    continue;
+                }
                 if since_metrics.elapsed() >= METRICS_EVERY && SIGNALS.load(Ordering::Relaxed) & METRICS != 0 {
                     since_metrics = std::time::Instant::now();
                     flush_metrics(&client).await;
@@ -1056,6 +1084,16 @@ mod tests {
             post(&client, &endpoint, &[], "logs", logs_body(vec![log(&child, true)])).await.unwrap();
             post(&client, &endpoint, &[], "metrics", metrics_body(&data, now_ns() - 1_000_000_000, now_ns())).await.unwrap();
         });
+    }
+
+    #[test]
+    fn a_batch_the_collector_missed_goes_back_first_and_only_overflow_is_dropped() {
+        let mut queue: Vec<Value> = (0..MAX_QUEUE - 2).map(|i| json!(format!("new{i}"))).collect();
+        let before = DROPPED.load(Ordering::Relaxed);
+        put_back(&mut queue, vec![json!("old0"), json!("old1"), json!("old2")]);
+        assert_eq!(queue.len(), MAX_QUEUE);
+        assert_eq!((&queue[0], &queue[1], &queue[2]), (&json!("old1"), &json!("old2"), &json!("new0")));
+        assert!(DROPPED.load(Ordering::Relaxed) > before);
     }
 
     #[test]

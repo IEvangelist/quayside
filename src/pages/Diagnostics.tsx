@@ -25,7 +25,7 @@ import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "r
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
 import { api } from "../lib/api";
-import { callFacts, callIssue, formatDuration, operationStats, traceFamily, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, traceFamily, useCalls, waterfall, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
 import { OtelSection } from "../components/OtelSection";
 import { useAssist } from "../components/ai/Assist";
 import { useAppVersion } from "../components/Splash";
@@ -447,6 +447,37 @@ function CallHelp({ call: c }: { call: Call }) {
   );
 }
 
+/** The calls a request made, as bars on its own timeline: when each started, how long it took, and where the time went. */
+function TraceWaterfall({ parent, children, onOpen }: { parent: Call; children: Call[]; onOpen: (c: Call) => void }) {
+  const { spanMs, bars } = waterfall(parent, children);
+  return (
+    <ol className="diag-waterfall">
+      {bars.map(({ call, startMs, left, width }) => {
+        const self = call.id === parent.id;
+        return (
+          <li key={call.id} className="diag-waterfall-row" data-self={self || undefined}>
+            {self ? (
+              <span className="diag-waterfall-name mono truncate">{call.operation}</span>
+            ) : (
+              <TraceLink call={call} onOpen={onOpen} />
+            )}
+            <span className="diag-waterfall-track" aria-hidden="true">
+              <span style={{ insetInlineStart: `${left}%`, inlineSize: `${width}%` }} data-failed={failed(call) || undefined} />
+            </span>
+            <span className="num subtle diag-waterfall-at">{self ? formatDuration(call.durationMs) : `+${formatDuration(startMs)}`}</span>
+          </li>
+        );
+      })}
+      <li className="diag-waterfall-scale subtle num" aria-hidden="true">
+        <span>
+          <span>0</span>
+          <span>{formatDuration(spanMs)}</span>
+        </span>
+      </li>
+    </ol>
+  );
+}
+
 function TraceLink({ call: c, onOpen }: { call: Call; onOpen: (c: Call) => void }) {
   const Icon = KIND[c.kind].icon;
   return (
@@ -566,13 +597,7 @@ function LogRow({
                 <>
                   <dt>Calls it made</dt>
                   <dd>
-                    <ul className="diag-trace">
-                      {family.children.map((child) => (
-                        <li key={child.id}>
-                          <TraceLink call={child} onOpen={onOpen} />
-                        </li>
-                      ))}
-                    </ul>
+                    <TraceWaterfall parent={c} children={family.children} onOpen={onOpen} />
                   </dd>
                 </>
               )}

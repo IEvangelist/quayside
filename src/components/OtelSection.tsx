@@ -139,7 +139,7 @@ export function OtelSection() {
               {s.fromEnvironment && " OTEL_EXPORTER_OTLP_ENDPOINT turned it on, so it stays on while that variable is set."}
             </span>
           </span>
-          <SwitchControl label="Send to a collector" isSelected={s.active} onChange={(enabled) => void save({ enabled })} />
+          <SwitchControl label="Send to a collector" isSelected={s.active} isDisabled={s.fromEnvironment} onChange={(enabled) => void save({ enabled })} />
         </li>
         <li className="diag-tool">
           <span className="diag-tool-text">

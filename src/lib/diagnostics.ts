@@ -258,6 +258,27 @@ export function traceFamily(calls: Call[], c: Call): { parent: Call | null; chil
   return { parent, children };
 }
 
+export interface WaterfallBar {
+  call: Call;
+  /** Milliseconds after the parent started. */
+  startMs: number;
+  /** Percent of the timeline, both kept inside 0 to 100 so a bar never runs off its track. */
+  left: number;
+  width: number;
+}
+
+/** A parent and its calls laid out on one timeline, from the parent's start to whichever ends last. */
+export function waterfall(parent: Call, children: Call[]): { spanMs: number; bars: WaterfallBar[] } {
+  const end = Math.max(parent.at + parent.durationMs, ...children.map((c) => c.at + c.durationMs));
+  const spanMs = Math.max(1, end - parent.at);
+  const bars = [parent, ...children].map((call) => {
+    const startMs = Math.max(0, call.at - parent.at);
+    const left = Math.min(100, (startMs / spanMs) * 100);
+    return { call, startMs, left, width: Math.max(0.5, Math.min(100 - left, (call.durationMs / spanMs) * 100)) };
+  });
+  return { spanMs, bars };
+}
+
 /** Nearest-rank percentile of already-sorted values. */
 export function percentile(sorted: number[], q: number) {
   if (!sorted.length) return 0;
