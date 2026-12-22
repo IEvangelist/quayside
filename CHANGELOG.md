@@ -2,20 +2,49 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
-## [Unreleased]
+## [0.6.1] - 2026-12-22
 
-- Linux now has Arm64 builds too: an AppImage, a `.deb` and an `.rpm`, which update like the x64 ones. ([#55](https://github.com/IEvangelist/quayside/issues/55))
-- Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits.
-- Volumes has checkboxes like Images and Containers, with **Delete…** for every selected volume. ([#58](https://github.com/IEvangelist/quayside/issues/58))
-- Shift+click a checkbox in any list to select or clear every row between it and the last one you clicked. ([#58](https://github.com/IEvangelist/quayside/issues/58))
-- Confirmation dialogs wrap long names, such as an anonymous volume's 64-character ID, so **Delete Volume** and **Cancel** stay in view. ([#58](https://github.com/IEvangelist/quayside/issues/58))
+Quayside 0.6.1 brings its assists to the agents you already use: VS Code, the Copilot CLI and Claude Desktop get them as slash commands, and each one is a single click to set up from the AI page. Testcontainers for .NET, Node.js, Java, Go and Python now run against every engine through Quayside, and signing in to GitHub's registry happens in the dialog. Volumes gets multi-select, and Linux gets Arm64 builds.
+
+### Quayside's assists in your agent
+
+Outside agents now get the same assists and insights as the AI page, built from the same facts. ([27a0320](https://github.com/IEvangelist/quayside/commit/27a0320))
+
 - Agents get Quayside's assists as prompts, slash commands in VS Code and the Copilot CLI: what needs attention, diagnose a container or an app, fix an insight, harden an app, free up space, why a container is slow, and optimize a Dockerfile. Container, app and image names, build ids and insight ids complete as you type.
 - Agents can read the same insights as the AI page with `get_insights`, even with Quayside's window closed.
 - **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop** on the AI page put Quayside in the agent's configuration without copying JSON, and **Update** fixes an entry that points at an old copy.
 - When an agent asks to change something while you're in another window, the notification names the agent and what it wants to do.
+
+### Testcontainers on every engine
+
+Testcontainers for .NET, Node.js, Java, Go and Python run their checks through Quayside's Docker API on WSL Containers, Docker Engine, Podman and Apple's containers. ([ae6562f](https://github.com/IEvangelist/quayside/commit/ae6562f), [d9b90e0](https://github.com/IEvangelist/quayside/commit/d9b90e0))
+
 - Testcontainers for Go, Java and Python work on WSL Containers, as Testcontainers for .NET already did. Random ports asked for as port 0 (Go and Node.js), Ryuk mounting the pipe in `DOCKER_HOST` (Go and Java), and the extra volume Python's Docker client asks for with each bind no longer fail container creation.
 - Testcontainers' Ryuk starts through Quayside's Docker API on Docker Engine, where it runs as root and Quayside's socket turned it away, and Testcontainers for Go starts containers on Podman, which only knows its default network as `podman`.
-- Signing in to GitHub's registry no longer needs a terminal. When the GitHub CLI isn't signed in, or its sign-in can't use packages, **Continue with GitHub** starts its browser sign-in from the dialog: copy the one-time code, approve Quayside on github.com, and the dialog finishes on its own. A `GH_TOKEN` or `GITHUB_TOKEN` without package access no longer hides the CLI's own sign-in. The sign-in dialog is also tidier: providers sit in an even grid, the host field only shows when a registry needs one, and each way of signing in is one short panel.
+
+### GitHub's registry sign-in in the dialog
+
+Signing in to GitHub's registry no longer needs a terminal. When the GitHub CLI isn't signed in, or its sign-in can't use packages, **Continue with GitHub** starts its browser sign-in from the dialog: copy the one-time code, approve Quayside on github.com, and the dialog finishes on its own. A `GH_TOKEN` or `GITHUB_TOKEN` without package access no longer hides the CLI's own sign-in. The sign-in dialog is also tidier: providers sit in an even grid, the host field only shows when a registry needs one, and each way of signing in is one short panel. ([5b3977b](https://github.com/IEvangelist/quayside/commit/5b3977b))
+
+### Selecting and deleting volumes
+
+Volumes works like Images and Containers when you clean up. ([#60](https://github.com/IEvangelist/quayside/pull/60))
+
+- Volumes has checkboxes, with **Delete…** for every selected volume.
+- Shift+click a checkbox in any list to select or clear every row between it and the last one you clicked.
+- Confirmation dialogs wrap long names, such as an anonymous volume's 64-character ID, so **Delete Volume** and **Cancel** stay in view.
+
+### Linux on Arm64
+
+Linux now has Arm64 builds too: an AppImage, a `.deb` and an `.rpm`, which update like the x64 ones. ([#57](https://github.com/IEvangelist/quayside/pull/57))
+
+### Other fixes
+
+- Starting or moving a compose app with `restart: unless-stopped` or `on-failure` no longer fails on WSL Containers. Versions from 3.0.5 get `always` in their place, earlier ones run without a restart policy, and the app log says what changed. ([#59](https://github.com/IEvangelist/quayside/issues/59), [eeffd5e](https://github.com/IEvangelist/quayside/commit/eeffd5e))
+- The empty-state container is drawn from a 3D model of a 20 ft container, lit per face, with the tumbleweed rolling along its ground. ([9f85350](https://github.com/IEvangelist/quayside/commit/9f85350))
+- Quayside is no longer published to WinGet. Installs from WinGet keep updating themselves from GitHub. ([#51](https://github.com/IEvangelist/quayside/pull/51))
+- The Quayside website leads with your operating system: on macOS and Linux the download buttons, install picker and engine list put that OS first. ([08bc7f8](https://github.com/IEvangelist/quayside/commit/08bc7f8))
+- Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits. ([bf02038](https://github.com/IEvangelist/quayside/commit/bf02038))
 
 ## [0.6.0] - 2026-12-21
 
