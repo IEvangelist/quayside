@@ -11515,6 +11515,35 @@ a.btn {
   border-top: var(--hairline) solid var(--line);
 }
 
+.about-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s3) var(--s5);
+  border-top: var(--hairline) solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.about-legal-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.about-legal-link[data-hovered] {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.about-legal-link[data-focus-visible] {
+  border-radius: var(--r1);
+  outline: var(--ring) solid var(--focus);
+}
+
 .about-history-list {
   display: grid;
   margin: var(--s2) 0 0;

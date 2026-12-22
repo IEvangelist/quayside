@@ -15,6 +15,7 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 [![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
 [![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/IEvangelist/quayside?style=flat-square&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/IEvangelist/quayside)
 
 ### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
 
@@ -209,6 +210,15 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 - [docs/website.md](docs/website.md): working on the website and its screenshots
 - [docs/backlog.md](docs/backlog.md): what's next
 - [CHANGELOG.md](CHANGELOG.md): release notes
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Windows installers will carry this signature once SignPath Foundation approves the project.
+
+- Committers and reviewers: [David Pine](https://github.com/IEvangelist)
+- Approvers: [David Pine](https://github.com/IEvangelist)
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See the [privacy policy](https://ievangelist.github.io/quayside/docs/privacy) for what Quayside keeps and every service it contacts.
 
 ## License
 
