@@ -1,0 +1,141 @@
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, LoaderCircle, Mic, SendHorizontal, Square } from "lucide-react";
+import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Button as AriaButton, ListBox, ListBoxItem, Popover, Select, SelectValue, TextArea, TextField, type Key } from "react-aria-components";
+import { useActivity } from "../../lib/activity";
+import { aiApi, useAi, useAiUpdate, type AiSettings, type ProviderKind } from "../../lib/ai";
+import type { EngineErrorPayload } from "../../lib/api";
+import { useDictation } from "../../lib/dictation";
+import { Button, IconButton } from "../ui";
+
+/** Which setting holds the model for each provider. */
+const MODEL_FIELD: Record<Exclude<ProviderKind, "off">, "copilotModel" | "endpointModel" | "localModel"> = {
+  copilot: "copilotModel",
+  openAi: "endpointModel",
+  local: "localModel",
+};
+
+/**
+ * The model Ask Quayside uses, switchable beside the question: the same setting as the AI page.
+ * The list loads when it's opened, so a closed picker sends nothing to the provider.
+ */
+function ModelPicker() {
+  const ai = useAi();
+  const update = useAiUpdate();
+  const { notify } = useActivity();
+  const [opened, setOpened] = useState(false);
+  const settings = ai.data?.settings;
+  const provider = settings?.provider ?? "off";
+  const ready = provider !== "off" && (provider !== "copilot" || !!ai.data?.runtime.installed);
+  const models = useQuery({
+    queryKey: ["ai", "models", "picker", provider, settings?.endpoint, settings?.localEndpoint],
+    queryFn: aiApi.models,
+    enabled: ready && opened,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  if (!settings || provider === "off") return null;
+  const field = MODEL_FIELD[provider];
+  const copilot = provider === "copilot";
+  const current = settings[field] || (copilot ? "auto" : "");
+  const listed = (models.data ?? []).filter((m) => m.id && (!copilot || m.id !== "auto"));
+  const items = [...(copilot ? [{ id: "auto", name: "Auto" }] : []), ...listed];
+  if (current && !items.some((m) => m.id === current)) items.unshift({ id: current, name: current });
+  const save = (key: Key | null) => {
+    if (key == null) return;
+    const value = copilot && key === "auto" ? "" : String(key);
+    if (value === settings[field]) return;
+    const next: AiSettings = { ...settings, [field]: value };
+    void update(aiApi.save(next)).catch((e: EngineErrorPayload) => notify({ tone: "danger", title: "Couldn't change the model", description: e.message }, "failure"));
+  };
+  return (
+    <Select className="ask-model" aria-label="Model" selectedKey={current || null} onSelectionChange={save} onOpenChange={(open) => open && setOpened(true)} placeholder="Choose a model">
+      <AriaButton className="btn btn-sm btn-quiet ask-model-trigger">
+        <SelectValue className="truncate" />
+        <ChevronDown size={12} aria-hidden="true" />
+      </AriaButton>
+      <Popover className="popover" placement="top start">
+        <ListBox className="menu" items={items} renderEmptyState={() => <p className="menu-empty">{models.isFetching ? "Loading models…" : models.isError ? "Couldn't list the models." : "No models listed."}</p>}>
+          {(m) => (
+            <ListBoxItem id={m.id} className="menu-item" textValue={m.name}>
+              <span className="menu-item-label">{m.name}</span>
+            </ListBoxItem>
+          )}
+        </ListBox>
+      </Popover>
+    </Select>
+  );
+}
+
+/** Starts and stops dictation; shows what it's doing. */
+function DictateButton({ dictation }: { dictation: ReturnType<typeof useDictation> }) {
+  if (!dictation.available) return null;
+  if (dictation.state === "transcribing") return <IconButton size="sm" icon={LoaderCircle} label="Transcribing" tooltip="Turning what you said into text…" isDisabled />;
+  if (dictation.state === "listening") return <IconButton size="sm" variant="primary" icon={Square} label="Stop dictation" tooltip="Stop (Esc discards)" onPress={() => dictation.stop(true)} />;
+  return <IconButton size="sm" icon={Mic} label="Dictate" tooltip={dictation.needsModel ? "Dictate (downloads the speech model first)" : "Dictate"} onPress={() => void dictation.start()} />;
+}
+
+/**
+ * Ask Quayside's question field, pinned to the bottom of the dock: the question, the model it
+ * goes to, dictation, and Ask. Enter asks; Shift+Enter starts a new line.
+ */
+export function Composer({
+  label,
+  placeholder,
+  hint,
+  inputId,
+  canSubmit = true,
+  onSubmit,
+}: {
+  label: string;
+  placeholder: string;
+  hint?: ReactNode;
+  inputId?: string;
+  /** False while an answer is running: typing still works, asking waits. */
+  canSubmit?: boolean;
+  /** Returns false when the question couldn't be asked, so the field keeps it. */
+  onSubmit: (question: string) => boolean | void;
+}) {
+  const [draft, setDraft] = useState("");
+  const dictation = useDictation((text) => setDraft((d) => (d.trim() ? `${d.replace(/\s+$/, "")} ${text}` : text)));
+  const listening = dictation.state !== "idle";
+  const ready = canSubmit && !!draft.trim() && !listening;
+
+  const submit = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!ready) return;
+    if (onSubmit(draft) !== false) setDraft("");
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    } else if (event.key === "Escape" && dictation.state === "listening") {
+      event.preventDefault();
+      dictation.stop(false);
+    }
+  };
+
+  return (
+    <form className="ask-composer" onSubmit={submit}>
+      {hint && <p className="assist-follow-hint">{hint}</p>}
+      <TextField className="ask-composer-field" aria-label={label} value={draft} onChange={setDraft} maxLength={4000}>
+        <TextArea id={inputId} className="input ask-composer-input" placeholder={placeholder} rows={2} autoComplete="off" onKeyDown={onKeyDown} />
+      </TextField>
+      {dictation.state === "listening" && (
+        <p className="ask-composer-listening" role="status">
+          <span className="ask-composer-dot" aria-hidden="true" /> {dictation.partial || "Listening…"}
+        </p>
+      )}
+      <div className="ask-composer-row">
+        <ModelPicker />
+        <span className="ask-composer-actions">
+          <DictateButton dictation={dictation} />
+          <Button size="sm" type="submit" variant="primary" icon={SendHorizontal} isDisabled={!ready}>
+            Ask
+          </Button>
+        </span>
+      </div>
+    </form>
+  );
+}

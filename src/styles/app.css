@@ -13078,11 +13078,99 @@ a.btn {
   white-space: normal;
 }
 
-.ask-dock-form {
+/* The question field stays at the bottom of the dock while the conversation scrolls above it. */
+.ask-dock-composer {
+  flex: none;
+  padding: var(--s2) var(--s3) var(--s3);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+}
+
+.ask-dock-composer:empty {
+  display: none;
+}
+
+.ask-composer {
+  display: grid;
+  gap: var(--s2);
+}
+
+.ask-composer-field {
+  display: grid;
+}
+
+.ask-composer-input {
+  min-height: calc(var(--control) * 1.75);
+  max-height: 12rem;
+  padding-block: var(--s2);
+  resize: none;
+  field-sizing: content;
+  line-height: 1.4;
+}
+
+.ask-composer-listening {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.ask-composer-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: ask-listening 1.2s ease-in-out infinite;
+}
+
+@keyframes ask-listening {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-composer-dot {
+    animation: none;
+  }
+}
+
+.ask-composer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.ask-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.ask-model {
+  min-width: 0;
+}
+
+.ask-model-trigger {
+  max-inline-size: 14rem;
+  gap: var(--s1);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.ask-model-trigger[data-hovered] {
+  color: var(--ink);
+}
+
+.menu-empty {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  color: var(--ink-3);
+  font-size: var(--text-sm);
 }
 
 .assist-follow {

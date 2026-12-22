@@ -29,6 +29,20 @@ Once AI is on, ask anything, from anywhere: press <kbd>Ctrl</kbd> <kbd>J</kbd>, 
 
 Each question goes with what's on screen: the page you're on and the container, app, image, volume, network or build you're looking at. The panel says what the next question is about ("Asking about Container api"), and before the first question it suggests a few for the page. **New Conversation** starts over, and <kbd>Esc</kbd> or <kbd>Ctrl</kbd> <kbd>J</kbd> closes the panel without losing anything.
 
+The question field stays at the bottom of the panel while the conversation scrolls above it. <kbd>Enter</kbd> asks and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. The model name beside it switches models; with GitHub Copilot the next follow-up already uses the new one, and with other providers the next conversation does.
+
+### Dictation
+
+Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Ask**. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.
+
+The **Dictation** setting in the AI page's Provider section picks how speech becomes text. **Auto** uses your system's speech recognition when it's ready and the on-device model otherwise:
+
+| Choice | How it works |
+|---|---|
+| Windows Speech | Windows speech recognition, which sends the audio to Microsoft's online speech service. Turn on **Online speech recognition** in Windows Settings, under Privacy & security > Speech, to use it |
+| macOS Speech | macOS speech recognition, which may send the audio to Apple |
+| On-Device Model | NVIDIA's Nemotron 3.5 ASR, the model VS Code dictates with, running on your computer so the audio never leaves it. It understands English and many other languages. The first time you use it, Quayside asks before downloading it (about 500 MB from GitHub, checked against its published checksum) |
+
 While AI is off, the sparkle and <kbd>Ctrl</kbd> <kbd>J</kbd> open the AI page so you can set it up.
 
 ## Make things better

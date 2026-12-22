@@ -13,6 +13,7 @@ pub mod redact;
 mod runtime;
 mod secrets;
 mod usage;
+pub mod voice;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -1171,6 +1172,7 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
         let fix_source = c.fix.clone();
         (c.session.clone(), c.runner.clone(), c.plan.clone(), c.kind, c.engine, fix_source)
     };
+    let plan = switch_model(&ai, &conversation, &session, plan).await;
     let asked = redact::redact(&question);
     let token = state.start_job(&job_id)?;
     let _working = ai.working();
@@ -1188,6 +1190,24 @@ pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, 
     let text = result?;
     let (text, fix) = finish_answer(&state, engine, fix_source.as_ref(), text).await;
     Ok(AssistAnswer { text, fix, conversation: Some(conversation), steps, hidden, usage: used })
+}
+
+/// A Copilot conversation follows the model chosen since it started (in Ask Quayside's model
+/// picker or on the AI page) from its next question. Other providers keep theirs: their model is
+/// part of the endpoint set up for the conversation. If Copilot won't switch, it carries on as it was.
+async fn switch_model(ai: &Ai, conversation: &str, session: &Session, plan: Plan) -> Plan {
+    let Ok(wanted) = ai.plan() else { return plan };
+    if plan.kind != ProviderKind::Copilot || wanted.kind != ProviderKind::Copilot || wanted.model == plan.model {
+        return plan;
+    }
+    if session.set_model(wanted.model.as_deref().unwrap_or("auto"), None).await.is_err() {
+        return plan;
+    }
+    let switched = Plan { model: wanted.model, model_label: wanted.model_label, ..plan };
+    if let Some(c) = ai.0.conversations.lock().await.iter_mut().find(|c| c.id == conversation) {
+        c.plan = switched.clone();
+    }
+    switched
 }
 
 /// Approve or Deny on an approval card in a running turn.

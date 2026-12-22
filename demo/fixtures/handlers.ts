@@ -296,7 +296,14 @@ let aiSettings = {
   localPreset: "ollama",
   localEndpoint: "",
   localModel: "",
+  dictation: "auto",
 };
+
+let voiceModelInstalled = true;
+const voiceStatus = () => ({
+  system: { kind: null, available: false, note: null },
+  model: { installed: voiceModelInstalled, supported: true, name: "Nemotron 3.5 ASR", downloadBytes: 507_698_921 },
+});
 
 function aiView() {
   return {
@@ -749,6 +756,17 @@ export const handlers: Record<string, Handler> = {
   ],
   ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
   ai_local_detect: () => null,
+  ai_voice_status: () => voiceStatus(),
+  ai_voice_model_install: () => {
+    voiceModelInstalled = true;
+    return voiceStatus();
+  },
+  ai_voice_model_remove: () => {
+    voiceModelInstalled = false;
+    return voiceStatus();
+  },
+  ai_voice_transcribe: () => "Why is shop-api restarting every few minutes?",
+  ai_voice_listen: noop,
   insights_detect: (a) => demoInsights(a.engine as EngineKind, a.observed as Parameters<typeof demoInsights>[1]),
   ai_assist_prepare: (a) => assistPreview(a.input as AssistInput),
   ai_assist_run: (a) => {

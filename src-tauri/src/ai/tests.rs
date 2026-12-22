@@ -509,6 +509,7 @@ fn settings_saved_by_0_1_2_and_0_2_0_still_load() {
         local_preset: LocalPreset::FoundryLocal,
         local_endpoint: String::new(),
         local_model: "phi-4-mini".into(),
+        dictation: provider::Dictation::Auto,
     };
     assert_eq!(old, expected);
     assert_eq!(Ai::new(dir.clone()).settings(), expected, "saved migrated");

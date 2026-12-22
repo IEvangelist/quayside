@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { MessageSquarePlus, SendHorizontal, Sparkles, X } from "lucide-react";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject } from "react";
-import { Input, TextField } from "react-aria-components";
+import { MessageSquarePlus, Sparkles, X } from "lucide-react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { useLocation } from "react-router";
 import { buildName, type AskContext, type AskSubject, type AssistInput } from "../../lib/ai";
 import { closeAsk, useAsk } from "../../lib/ask";
@@ -11,6 +10,7 @@ import { useActiveKind } from "../../lib/engine";
 import { shortcutText } from "../../lib/platform";
 import { Button, IconButton } from "../ui";
 import { AssistPanel } from "./AssistPanel";
+import { Composer } from "./Composer";
 
 /**
  * Ask Quayside's dock: one conversation with the assistant beside the page, kept while you move
@@ -58,11 +58,13 @@ const Docked = memo(function Docked({
   controller,
   decorate,
   onLost,
+  composerSlot,
 }: {
   conversation: Conversation;
   controller: MutableRefObject<((question: string) => boolean) | null>;
   decorate: (question: string) => string;
   onLost: (question: string) => void;
+  composerSlot: HTMLElement | null;
 }) {
   return (
     <AssistPanel
@@ -76,18 +78,12 @@ const Docked = memo(function Docked({
       decorateFollowUp={decorate}
       onConversationLost={onLost}
       followUpHint={<AskingAbout />}
+      composerSlot={composerSlot}
     />
   );
 });
 
-function Start({ context, onAsk, inputId }: { context: AskContext; onAsk: (question: string) => void; inputId: string }) {
-  const [draft, setDraft] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft.trim()) return;
-    onAsk(draft);
-    setDraft("");
-  };
+function Start({ context, onAsk }: { context: AskContext; onAsk: (question: string) => void }) {
   return (
     <div className="ask-dock-start">
       <p className="ask-dock-lead">
@@ -103,17 +99,6 @@ function Start({ context, onAsk, inputId }: { context: AskContext; onAsk: (quest
           </li>
         ))}
       </ul>
-      <form className="ask-dock-form" onSubmit={submit}>
-        <p className="assist-follow-hint">
-          <AskingAbout />
-        </p>
-        <TextField className="assist-follow-field" aria-label="Ask Quayside" value={draft} onChange={setDraft} maxLength={4000}>
-          <Input id={inputId} className="input" placeholder="Ask a question…" autoComplete="off" />
-        </TextField>
-        <Button size="sm" type="submit" variant="primary" icon={SendHorizontal} isDisabled={!draft.trim()}>
-          Ask
-        </Button>
-      </form>
     </div>
   );
 }
@@ -165,6 +150,7 @@ export function AskDock() {
   const titleId = useId();
   const inputId = useId();
   const overlay = useOverlay(dock);
+  const [composerSlot, setComposerSlot] = useState<HTMLElement | null>(null);
 
   const start = useCallback(
     (question: string) => {
@@ -207,7 +193,7 @@ export function AskDock() {
       const active = document.activeElement;
       returnTo.current = active instanceof HTMLElement && !el.contains(active) ? active : null;
       const id = requestAnimationFrame(() => {
-        const field = el.querySelector<HTMLInputElement>(".ask-dock-form input, .assist-follow input");
+        const field = el.querySelector<HTMLTextAreaElement>(".ask-composer textarea");
         (field ?? el).focus({ preventScroll: true });
       });
       return () => cancelAnimationFrame(id);
@@ -243,8 +229,11 @@ export function AskDock() {
         </span>
       </header>
       <div className="ask-dock-body">
-        {conversation ? <Docked key={conversation.key} conversation={conversation} controller={controller} decorate={decorate} onLost={start} /> : <Start context={context} onAsk={ask} inputId={inputId} />}
+        {conversation ? <Docked key={conversation.key} conversation={conversation} controller={controller} decorate={decorate} onLost={start} composerSlot={composerSlot} /> : <Start context={context} onAsk={ask} />}
       </div>
+      <footer className="ask-dock-composer" ref={setComposerSlot}>
+        {!conversation && <Composer label="Ask Quayside" placeholder="Ask a question…" hint={<AskingAbout />} inputId={inputId} onSubmit={(q) => ask(q)} />}
+      </footer>
     </aside>
   );
 }

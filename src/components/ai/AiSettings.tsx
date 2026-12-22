@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Download, KeyRound, PlugZap, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import {
@@ -17,9 +17,10 @@ import {
   type Key,
 } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
-import { credentialStore } from "../../lib/platform";
-import { aiApi, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
+import { credentialStore, isMac, platform } from "../../lib/platform";
+import { aiApi, useAi, useAiUpdate, useVoice, VOICE_KEY, type AiSettings, type AiView, type ConnectionTest, type Dictation, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
+import { hasWebkitSpeech } from "../../lib/dictation";
 import { useEngine } from "../../lib/engine";
 import { formatBytes } from "../../lib/format";
 import { readString, writeString } from "../../lib/storage";
@@ -182,6 +183,8 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     retry: false,
   });
   useEffect(() => setTest(null), [provider, settings?.endpoint, settings?.localEndpoint, settings?.localPreset]);
+  const voice = useVoice(provider !== "off" && settings?.dictation !== "off");
+  const queryClient = useQueryClient();
 
   const fail = (title: string) => (e: unknown) => notify({ tone: "danger", title, description: (e as EngineErrorPayload).message }, "failure");
   const save = (patch: Partial<AiSettings>) => {
@@ -520,6 +523,75 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     keywords: "preview privacy confirm request redact secrets show before sending",
     render: () => <SwitchControl label="Show each request before sending" isSelected={settings.preview} onChange={(preview) => save({ preview })} />,
   });
+
+  const dictation = settings.dictation ?? "auto";
+  const systemName = isMac ? "macOS Speech" : platform === "windows" ? "Windows Speech" : null;
+  const sys = voice.data?.system;
+  const systemReady = !!sys?.available || (isMac && hasWebkitSpeech());
+  const voiceModel = voice.data?.model;
+  const dictationOptions: { id: Dictation; label: string }[] = [
+    { id: "auto", label: "Auto" },
+    ...(systemName ? [{ id: "system" as const, label: systemName }] : []),
+    { id: "model", label: "On-Device Model" },
+    { id: "off", label: "Off" },
+  ];
+  rows.push({
+    id: "ai-dictation",
+    label: "Dictation",
+    hint: [
+      "The mic in Ask Quayside turns what you say into text in the question field; nothing is asked until you press Ask.",
+      dictation === "off"
+        ? ""
+        : dictation === "model" || (dictation === "auto" && !systemReady)
+          ? "It uses the on-device model, so audio never leaves this computer."
+          : isMac
+            ? "It uses macOS speech recognition, which may send audio to Apple."
+            : (sys?.note ?? ""),
+      dictation !== "model" && systemName && !systemReady && sys?.note ? sys.note : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    keywords: "dictation voice speech microphone mic talk speak transcribe whisper nemotron",
+    render: () => <Choice label="Dictation" value={dictation} options={dictationOptions} onChange={(next) => save({ dictation: next })} />,
+  });
+  if (dictation !== "off" && voiceModel?.supported) {
+    rows.push({
+      id: "ai-dictation-model",
+      label: "Speech model",
+      tag: voiceModel.installed ? "Installed" : undefined,
+      hint: voiceModel.installed
+        ? `${voiceModel.name}, run by sherpa-onnx on this computer. It understands English and many other languages.`
+        : `${voiceModel.name}, the kind of model the Copilot CLI and VS Code dictate with: a one-time ${voiceModel.downloadBytes ? formatBytes(voiceModel.downloadBytes) : "500 MB"} download from GitHub, checked against its published checksum. It runs on this computer, so audio never leaves it.`,
+      keywords: "speech model download dictation voice nemotron sherpa onnx remove",
+      render: () =>
+        voiceModel.installed ? (
+          <Button
+            size="sm"
+            variant="quiet"
+            icon={Trash2}
+            onPress={async () => {
+              const ok = await confirm({ title: "Remove the speech model?", body: "Quayside deletes its copy. Dictation asks to download it again when it needs it.", confirmLabel: "Remove Model" });
+              if (ok) void aiApi.removeVoiceModel().then((s) => queryClient.setQueryData(VOICE_KEY, s), fail("Couldn't remove the speech model"));
+            }}
+          >
+            Remove
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            icon={Download}
+            onPress={() =>
+              runTask(active?.kind ?? "wslc", "Download the speech model", (jobId, onOutput) => aiApi.installVoiceModel(jobId, onOutput).then((s) => void queryClient.setQueryData(VOICE_KEY, s)), {
+                title: "Dictation is ready",
+                invalidate: [],
+              })
+            }
+          >
+            Download Model
+          </Button>
+        ),
+    });
+  }
   return section;
 }
 

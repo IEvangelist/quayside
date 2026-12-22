@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Ban, Check, CircleAlert, CircleCheck, CircleX, Copy, Hand, LoaderCircle, RotateCw, SendHorizontal, Sparkles, Square, TimerOff, X, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useId, useReducer, useRef, useState, type FormEvent, type MutableRefObject, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Input, Link, TextField } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../../lib/api";
 import { useActivity } from "../../lib/activity";
@@ -10,6 +11,7 @@ import { answerOwner, assistReducer, canFollowUp, initialSession, lastTurn, sent
 import { formatCount } from "../../lib/format";
 import { useUi } from "../../lib/ui";
 import { Button, IconButton } from "../ui";
+import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
 
 const MarkdownView = lazy(() => import("../FilePreview").then((m) => ({ default: m.MarkdownView })));
@@ -227,6 +229,8 @@ export interface AssistPanelOptions {
   onConversationLost?: (question: string) => void;
   /** A line above the follow-up field. */
   followUpHint?: ReactNode;
+  /** Where the follow-up field goes instead of under the answer: Ask Quayside's pinned footer. */
+  composerSlot?: HTMLElement | null;
 }
 
 /**
@@ -246,6 +250,7 @@ export function AssistPanel({
   decorateFollowUp,
   onConversationLost,
   followUpHint,
+  composerSlot,
 }: { title: string; subject: string; input: AssistInput; onClose: () => void } & AssistPanelOptions) {
   const titleId = useId();
   const [session, dispatch] = useReducer(assistReducer, initialSession);
@@ -543,17 +548,19 @@ export function AssistPanel({
         </div>
       )}
 
-      {canFollowUp(session) && (
-        <form className="assist-follow" onSubmit={followUp}>
-          {followUpHint && <p className="assist-follow-hint">{followUpHint}</p>}
-          <TextField className="assist-follow-field" aria-label={`Ask a follow-up about ${subject}`} value={question} onChange={setQuestion} maxLength={4000}>
-            <Input className="input" placeholder="Ask a follow-up…" autoComplete="off" />
-          </TextField>
-          <Button size="sm" type="submit" icon={SendHorizontal} isDisabled={!question.trim()}>
-            Ask
-          </Button>
-        </form>
-      )}
+      {composerSlot
+        ? createPortal(<Composer label={`Ask a follow-up about ${subject}`} placeholder="Ask a follow-up…" hint={followUpHint} canSubmit={canFollowUp(session)} onSubmit={askFollowUp} />, composerSlot)
+        : canFollowUp(session) && (
+            <form className="assist-follow" onSubmit={followUp}>
+              {followUpHint && <p className="assist-follow-hint">{followUpHint}</p>}
+              <TextField className="assist-follow-field" aria-label={`Ask a follow-up about ${subject}`} value={question} onChange={setQuestion} maxLength={4000}>
+                <Input className="input" placeholder="Ask a follow-up…" autoComplete="off" />
+              </TextField>
+              <Button size="sm" type="submit" icon={SendHorizontal} isDisabled={!question.trim()}>
+                Ask
+              </Button>
+            </form>
+          )}
 
       {settled && session.phase === "talking" && (
         <footer className="assist-foot">
