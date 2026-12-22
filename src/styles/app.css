@@ -1869,6 +1869,7 @@ a.port:hover {
 
 .dialog {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s4);
   padding: var(--s5);
   outline: none;
@@ -1877,6 +1878,7 @@ a.port:hover {
 .dialog-title {
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .dialog-body {

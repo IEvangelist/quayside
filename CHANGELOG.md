@@ -6,6 +6,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - Linux now has Arm64 builds too: an AppImage, a `.deb` and an `.rpm`, which update like the x64 ones. ([#55](https://github.com/IEvangelist/quayside/issues/55))
 - Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits.
+- Volumes has checkboxes like Images and Containers, with **Delete…** for every selected volume. ([#58](https://github.com/IEvangelist/quayside/issues/58))
+- Shift+click a checkbox in any list to select or clear every row between it and the last one you clicked. ([#58](https://github.com/IEvangelist/quayside/issues/58))
+- Confirmation dialogs wrap long names, such as an anonymous volume's 64-character ID, so **Delete Volume** and **Cancel** stay in view. ([#58](https://github.com/IEvangelist/quayside/issues/58))
 
 ## [0.6.0] - 2026-12-21
 
