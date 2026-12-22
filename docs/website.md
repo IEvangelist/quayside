@@ -55,7 +55,9 @@ Docs are Markdown in `website/content/docs/`, with a `title`, `description` and 
 - `::engines <workflow>` shows that workflow's support on each engine, from `docs/compatibility.md`. The build fails if nothing matches.
 - `> [!NOTE]`, `> [!TIP]` and `> [!WARNING]` make callouts.
 
-Edit `website/src/pages/Contributors.tsx` to add a contributor's GitHub profile. Keep disclosed AI credits in the separate acknowledgment.
+The Contributors page is built from GitHub by `website/scripts/contributors.mjs`. It counts the issues and pull requests each person opened, and ranks both rosters by total count, then pull request count, then handle or name. AI and automation credits count each issue or pull request once per tool: bot authorship, a disclosure in the description such as "written with help from Claude", or a `Co-authored-by` trailer on the pull request's commits. Mentions of a tool as a product feature don't count. Add a tool to `TOOLS` in that file to credit it.
+
+The website workflow rebuilds when an issue is opened, on pushes to main and daily, so new pull requests from forks show up within a day. The build only reads from GitHub with the workflow's read-only token. When GitHub can't be reached it uses `website/contributors.json` and logs a warning; run `node website/scripts/contributors.mjs` to refresh that snapshot.
 
 Prose follows `.github/skills/writing-whip/SKILL.md`. `site:build` runs `website/scripts/lint-prose.mjs` and fails on the mechanical tropes: dashes as pauses, smart quotes, filler phrases, bold-first bullets, title case and Wh-word headings.
 

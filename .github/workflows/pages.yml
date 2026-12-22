@@ -20,9 +20,14 @@ on:
       - ".github/workflows/pages.yml"
   # release.yml dispatches this after publishing, so download links update right away.
   workflow_dispatch:
-  # A weekly rebuild catches anything that changed outside the repo, like release assets.
+  # New issues add their authors to the Contributors page. This runs the workflow on main, never
+  # anything from the issue, and the issue text is only matched against fixed patterns.
+  issues:
+    types: [opened]
+  # A daily rebuild catches anything that changed outside the repo, like release assets and
+  # pull requests from forks.
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -35,6 +40,11 @@ jobs:
   build:
     # Windows, so screenshots render with the app's real fonts (Segoe UI Variable, Cascadia Mono).
     runs-on: windows-latest
+    # Read-only: the build reads releases, issues and pull requests for the site data.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

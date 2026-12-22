@@ -2661,9 +2661,15 @@ html:has(.lightbox[open]) {
 }
 
 .contributor-assistance {
-  margin: var(--s6) 0 0;
-  color: var(--ink-2);
-  font-size: var(--type-small);
+  margin-top: var(--s10);
+  padding-top: var(--s6);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.contributor-assistance h2 {
+  margin: 0;
+  font-size: var(--type-h2-doc);
+  line-height: var(--leading-tight);
 }
 
 /* ───────────── Not found ───────────── */

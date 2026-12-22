@@ -1,13 +1,14 @@
 // Pulls everything the site shows that lives elsewhere in the repo (or on GitHub) into
 // website/src/generated, so the site is rebuilt from the source of truth on every deploy:
-// the engine compatibility matrix, the latest release and its downloads, the changelog and the
-// screenshot manifest. Run by `pnpm site:dev` and `pnpm site:build`.
+// the engine compatibility matrix, the latest release and its downloads, the changelog, the
+// contributors and the screenshot manifest. Run by `pnpm site:dev` and `pnpm site:build`.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
 import { previousVersion } from "../../scripts/release-notes.mjs";
+import { fetchContributors } from "./contributors.mjs";
 import { htmlText } from "./html-text.mjs";
 import { REPO, summarize } from "../src/release-summary.mjs";
 
@@ -184,9 +185,22 @@ function shots() {
   return result;
 }
 
-const [rel] = await Promise.all([release()]);
+// --- Contributors (GitHub API, falls back to the committed website/contributors.json) ---------
+async function contributors() {
+  try {
+    return { source: "github", ...(await fetchContributors(token())) };
+  } catch (error) {
+    // One line, so text from the API can't be read as a workflow command.
+    const message = `site:sync: using website/contributors.json for contributors (${String(error.message).replace(/[\r\n]+/g, " ")}).`;
+    console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
+    return { source: "fallback", ...JSON.parse(readFileSync(join(site, "contributors.json"), "utf8")) };
+  }
+}
+
+const [rel, people] = await Promise.all([release(), contributors()]);
 write("compatibility.json", compatibility());
 write("release.json", rel);
+write("contributors.json", people);
 write("release-notes.md", releaseNotes());
 write("shots.json", shots());
-console.log(`site:sync: v${rel.version} (${rel.source}), ${Object.keys(JSON.parse(readFileSync(join(out, "shots.json"), "utf8"))).length} screenshots.`);
+console.log(`site:sync: v${rel.version} (${rel.source}), ${Object.keys(JSON.parse(readFileSync(join(out, "shots.json"), "utf8"))).length} screenshots, ${people.people.length} contributors (${people.source}).`);
