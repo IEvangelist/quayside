@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
 - The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows.
 - The sidebar groups its pages: **Engine** for what's on the engine in use (Containers, Apps, Images, Builds, Volumes, Networks), **Workflows** for Explore, Deploy, Kubernetes, Security and Storage, and Extensions, AI, Diagnostics and Settings pinned at the bottom. In the collapsed sidebar the groups are split by a line.
+- A failed call in Diagnostics shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace (and component stack) of an error in Quayside's window. Secrets are masked and the last 16 KB is kept.
+- Under a failed call, **Diagnose** asks the assistant why it failed (while AI is on), and **Report Bug** opens a GitHub issue with the masked command, exit code, error and output filled in.
 
 ### Fixed
 
