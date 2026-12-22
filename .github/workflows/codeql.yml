@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  # Pushes to main all finish, so main always has a result and saves the caches pull requests restore.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Pull requests only analyze the languages they touch (Rust alone takes about 10 minutes); pushes to
