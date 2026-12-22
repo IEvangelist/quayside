@@ -40,4 +40,12 @@ describe("release notes", () => {
     );
     expect(footer({ version: "0.1.0", previous: null })).toBe("");
   });
+
+  it("names first-time contributors after the full list", () => {
+    const tail = footer({ version: "0.7.0", previous: "0.6.1", contributors: ["IEvangelist", "newcomer"], firstTimers: ["newcomer", "dependabot"] });
+    expect(tail.split("\n").slice(-2)).toEqual([
+      "- Contributors: [@IEvangelist](https://github.com/IEvangelist), [@newcomer](https://github.com/newcomer)",
+      "- First contributions: [@newcomer](https://github.com/newcomer)",
+    ]);
+  });
 });

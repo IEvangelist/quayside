@@ -54,6 +54,10 @@ Before calling a change done:
 
 Fill in every section of `.github/pull_request_template.md`. Every pull request has a before-and-after screenshots table. When nothing visible changes, write `N/A: no visible change` and say why (for example, "Rust refactor, no IPC shape change"). UI changes show both themes and the minimum window size.
 
+## Releases
+
+Cut a release with the [release skill](skills/release/SKILL.md). It lists every step in order, from checking CI on main to confirming the website shows the new version. Don't tag without it.
+
 ## Naming
 
 The product is "Aspire", never ".NET Aspire".

@@ -70,11 +70,14 @@ export function pullRequests(subjects) {
 }
 
 /** The generated part of the notes. Every argument but `version` is optional. */
-export function footer({ repo = REPO, version, previous, contributors = [], pulls = [] }) {
+export function footer({ repo = REPO, version, previous, contributors = [], firstTimers = [], pulls = [] }) {
   const url = repoUrl(repo);
   const lines = [];
+  const link = (c) => `[@${c}](https://github.com/${c})`;
   if (previous) lines.push(`- Compare: [v${previous}...v${version}](${url}/compare/v${previous}...v${version})`);
-  if (contributors.length) lines.push(`- Contributors: ${contributors.map((c) => `[@${c}](https://github.com/${c})`).join(", ")}`);
+  if (contributors.length) lines.push(`- Contributors: ${contributors.map(link).join(", ")}`);
+  const first = firstTimers.filter((c) => contributors.includes(c));
+  if (first.length) lines.push(`- First contributions: ${first.map(link).join(", ")}`);
   if (pulls.length) lines.push(`- Pull requests: ${pulls.map((p) => `[#${p.number}](${url}/pull/${p.number}) ${p.title}`).join("; ")}`);
   return lines.length ? `---\n\n${lines.join("\n")}` : "";
 }
@@ -99,6 +102,7 @@ function main() {
   const tags = git("tag", "--list", "v*").split(/\r?\n/).filter(Boolean).map((t) => t.slice(1));
   const previous = previousVersion(tags, version);
   let contributors = [];
+  let firstTimers = [];
   let pulls = [];
   if (previous) {
     const range = `v${previous}..v${version}`;
@@ -106,11 +110,15 @@ function main() {
     try {
       const logins = execFileSync("gh", ["api", `repos/${repo}/compare/v${previous}...v${version}`, "--jq", ".commits[].author.login // empty"], { encoding: "utf8" });
       contributors = [...new Set(logins.split(/\r?\n/).filter((l) => l && !l.endsWith("[bot]")))].sort();
+      // A first-timer has no commit in the history of the previous release.
+      firstTimers = contributors.filter(
+        (login) => execFileSync("gh", ["api", `repos/${repo}/commits?sha=v${previous}&author=${login}&per_page=1`, "--jq", "length"], { encoding: "utf8" }).trim() === "0",
+      );
     } catch (error) {
       console.warn(`release-notes: leaving out contributors (${String(error.message).split("\n")[0]}).`);
     }
   }
-  const tail = footer({ repo, version, previous, contributors, pulls });
+  const tail = footer({ repo, version, previous, contributors, firstTimers, pulls });
   process.stdout.write(`${body}\n${tail ? `\n${tail}\n` : ""}`);
 }
 

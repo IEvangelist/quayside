@@ -1,0 +1,133 @@
+---
+name: release
+description: >-
+  Cut a Quayside release, start to finish and in order: check CI on main, account for new
+  contributors, write the CHANGELOG section, set the version, optionally add a blog post, push
+  main, tag, watch the release workflow and confirm the website picked it up. Use whenever someone
+  asks to release, ship, tag or publish a new version, or to write release notes.
+---
+
+# Release Quayside
+
+Follow these steps in order. Each one depends on the one before it. [docs/releasing.md](../../../docs/releasing.md) explains why the pipeline works the way it does; this file is the checklist. Write every piece of prose (changelog, blog post) with [writing-whip](../writing-whip/SKILL.md) loaded.
+
+Commands are PowerShell from the repository root. `$v` is the new version without the `v`, `$prev` the last release.
+
+## 1. Start from a clean, current main
+
+```powershell
+git fetch origin --tags
+git switch main; git pull --ff-only
+git status --short            # must be empty
+$prev = (git tag --list "v*" --sort=-v:refname | Select-Object -First 1).TrimStart("v")
+git log --oneline "v$prev..HEAD"
+```
+
+If nothing user-visible landed since `v$prev`, stop: there's nothing to release.
+
+## 2. Pick the version
+
+- New features or behavior: bump the minor (`0.6.1` -> `0.7.0`).
+- Only fixes: bump the patch (`0.6.1` -> `0.6.2`).
+- A Preview-only build: `0.7.0-preview.1`. It's published as a prerelease and only the Preview channel gets it.
+
+When it isn't obvious, ask the maintainer.
+
+## 3. Check CI on main
+
+Every workflow on main's HEAD must have finished green before anything is tagged.
+
+```powershell
+$head = git rev-parse HEAD
+gh run list --commit $head --json name,status,conclusion --jq '.[] | "\(.name): \(.status) \(.conclusion)"'
+```
+
+- **CI** (its aggregate job is `CI passed`) and **CodeQL** must be `success`. Wait for `in_progress` runs with `gh run watch <id> --exit-status`.
+- A `cancelled` run doesn't count: a later push cancelled it. Rerun it (`gh run rerun <id>`) or wait for the newer push's run.
+- A failure blocks the release. Fix it on main first, and compare against the previous green run before calling it flaky.
+- Check open pull requests the maintainer may want in this release: `gh pr list --state open`. Ask before leaving out one that looks ready.
+
+## 4. Account for contributors
+
+```powershell
+gh api "repos/IEvangelist/quayside/compare/v$prev...HEAD" --jq '[.commits[].author.login // empty] | unique | .[]'
+node website/scripts/contributors.mjs   # refreshes website/contributors.json, the Contributors page's offline snapshot
+```
+
+- For each login that isn't a bot, check whether it's a first contribution: `gh api "repos/IEvangelist/quayside/commits?sha=v$prev&author=<login>&per_page=1" --jq length` prints `0` for a first-timer.
+- Name first-time contributors in the changelog's lead paragraph or in the bullet for their change, with a link to their profile. The release notes footer lists every contributor and marks first contributions on its own (`scripts/release-notes.mjs`), so don't write a contributor list by hand.
+- If a first-timer wrote a blog post, add them to `authors` in `website/src/blog.ts`.
+- Commit the refreshed `website/contributors.json` with the release.
+
+## 5. Write the CHANGELOG section
+
+Turn `## [Unreleased]` in `CHANGELOG.md` into `## [$v] - yyyy-mm-dd` (today's date), shaped as [docs/releasing.md](../../../docs/releasing.md#write-the-release-notes) describes:
+
+1. A lead paragraph of two or three sentences: what the release is about and who it's for.
+2. `###` themes in sentence case, biggest first, then `### Other fixes`. The website's share card shows the first four theme headings.
+3. A link to the work at the end of each theme sentence or bullet, as full URLs: the pull request when the change came through one, otherwise the issue and commit. `git log --format="%h %s%n%b" "v$prev..HEAD"` lists them with their `Fixes #` lines.
+
+Merge in anything that landed without a changelog line. Every user-visible change in `git log "v$prev..HEAD"` should appear. Leave out CI, tests, refactors and docs-only changes unless a user would notice them.
+
+Don't add a compare link, a contributor list or a pull request list. The release workflow appends them.
+
+## 6. Set the version
+
+```powershell
+node scripts/version.mjs $v
+```
+
+This writes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Without `cargo` on PATH the script fails after the first three: set the `quayside` entry's `version` in `src-tauri/Cargo.lock` by hand.
+
+## 7. Blog post (minor and major releases)
+
+A release with a theme worth explaining gets a post in `website/content/blog/<slug>.md`. Patch releases don't. Front matter is described in [docs/website.md](../../../docs/website.md#writing-a-blog-post): `title`, `description`, `share`, `date` (the release date), `author` (a key in `website/src/blog.ts`), `tags`, and `cover` (a shot id from `website/shots.json`). Link the post from the changelog's lead paragraph once it's published. Ask the maintainer before writing one, since the post goes out under their name.
+
+## 8. Check the release commit locally
+
+```powershell
+npx vitest run scripts/release-notes.test.mjs
+pnpm site:build                 # prose lint, changelog and version on the site
+```
+
+Preview the notes after the commit in step 9 by tagging locally: `git tag "v$v"; node scripts/release-notes.mjs $v`. Read the section, then the compare link, contributors, first contributions and pull requests. If you change anything, amend the commit and move the local tag (`git tag -f "v$v"`).
+
+## 9. Commit and push main
+
+```powershell
+git add -A
+git commit -m "Release $v"
+git push origin main
+```
+
+Wait for **CI** on this commit to finish green (step 3's commands, with the new HEAD). Don't push anything else to main meanwhile.
+
+If main moved since step 1, rebase, recheck what landed, add it to the changelog, and wait for CI again.
+
+## 10. Tag and push the tag
+
+```powershell
+git tag -f "v$v"                # on the release commit that passed CI
+git push origin "v$v"
+$run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId'
+gh run watch $run --exit-status
+```
+
+`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, smoke-tests Windows x64, attaches the SBOMs and publishes. Never move a tag after the release is published.
+
+If the smoke test or a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
+
+## 11. Confirm it shipped
+
+```powershell
+gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft, isPrerelease, assets: [.assets[].name]}'
+```
+
+- Not a draft. Stable releases aren't prereleases. `latest.json`, the Windows `.exe` and `.msi` for x64 and arm64, both macOS `.dmg` files, Linux `.AppImage`, `.deb` and `.rpm` for both architectures, and both `.cdx.json` SBOMs are attached.
+- The release body ends with the generated footer, and it names any first contributions.
+- `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
+- `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
+
+## 12. Report back
+
+Give the maintainer the release URL, the version, first-time contributors by name, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.
