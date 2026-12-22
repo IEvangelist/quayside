@@ -19,6 +19,7 @@ interface SearchDoc {
 }
 
 const docs = import.meta.glob<SearchDoc>(["../content/docs/*.md", "./generated/release-notes.md"], { query: "?search", import: "default", eager: true });
+const blogDocs = import.meta.glob<SearchDoc>("../content/blog/*.md", { query: "?search", import: "default", eager: true });
 const slugOf = (path: string) => path.replace(/^.*\//, "").replace(/\.md$/, "");
 const groupOf = (slug: string) => publishedNav.find((g) => g.items.some((i) => i.slug === slug))?.title ?? "Docs";
 const titleOf = (slug: string) => docOrder.find((d) => d.slug === slug)?.title ?? slug;
@@ -43,6 +44,13 @@ function build(): Entry[] {
       out.push({ to: `/docs/keyboard-shortcuts#${shortcutAnchor(g.title)}`, page: "Keyboard shortcuts", group: "Everywhere in the app", heading: s.label, text: s.keys.join(" + ") });
     }
   for (const f of features) out.push({ to: `/#${f.id}`, page: "Home", group: "Features", heading: f.title, text: f.body });
+  for (const [path, doc] of Object.entries(blogDocs)) {
+    const slug = slugOf(path);
+    const page = doc.meta.title ?? slug;
+    for (const s of doc.sections) {
+      out.push({ to: `/blog/${slug}${s.id ? `#${s.id}` : ""}`, page, group: "Blog", heading: s.heading, text: s.id ? s.text : `${doc.meta.description ?? ""} ${s.text}` });
+    }
+  }
   return out;
 }
 

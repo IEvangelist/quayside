@@ -261,14 +261,16 @@ export const headerLinks = [
   { to: "/#features", label: "Features" },
   { to: "/docs/compatibility", label: "Compatibility" },
   { to: "/docs/introduction", label: "Docs" },
+  { to: "/blog", label: "Blog" },
 ];
 
-/** Docs owns every /docs page except the ones with their own header link. */
+/** Docs owns every /docs page except the ones with their own header link; Blog owns every post. */
 function isCurrent(to: string, pathname: string) {
   if (to.includes("#")) return false;
   const path = pathname.replace(/\/$/, "");
   const own = headerLinks.some((l) => l.label !== "Docs" && path === l.to);
   if (to === "/docs/introduction") return path.startsWith("/docs") && !own;
+  if (to === "/blog") return path === "/blog" || path.startsWith("/blog/");
   return path === to;
 }
 export function SiteHeader() {
@@ -334,6 +336,7 @@ export function SiteFooter() {
       "Project",
       [
         ["Source on GitHub", REPO_URL],
+        ["Blog", "/blog"],
         ["Report a bug", `${REPO_URL}/issues/new`],
         ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
       ],

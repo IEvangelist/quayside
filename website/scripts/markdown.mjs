@@ -87,20 +87,27 @@ export function markdown({ base }) {
 
     let fenced = false;
     const shotIds = [];
-    const source = body
-      .split(/\r?\n/)
-      .map((line) => {
-        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-        if (fenced) return line;
-        const shot = /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
-        if (shot) {
-          shotIds.push(shot[1]);
-          return `\n${shotHtml(base, shots, shot[1], shot[2])}\n`;
-        }
-        const eng = /^::engines\s+(.+?)\s*$/.exec(line);
-        if (eng) return `\n${supportHtml(compat, eng[1])}\n`;
-        return line;
-      })
+    // Screenshots on consecutive lines (blank lines between are fine) render as one group.
+    const out = [];
+    let group = null;
+    for (const line of body.split(/\r?\n/)) {
+      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+      const shot = !fenced && /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+      if (shot) {
+        shotIds.push(shot[1]);
+        const html = shotHtml(base, shots, shot[1], shot[2]);
+        if (group) group.push(html);
+        else out.push((group = [html]));
+        continue;
+      }
+      if (group && !fenced && line.trim() === "") continue;
+      if (group) out.push("");
+      group = null;
+      const eng = !fenced && /^::engines\s+(.+?)\s*$/.exec(line);
+      out.push(eng ? `\n${supportHtml(compat, eng[1])}\n` : line);
+    }
+    const source = out
+      .map((x) => (Array.isArray(x) ? (x.length > 1 ? `\n<div class="shot-group">${x.join("")}</div>\n` : `\n${x[0]}\n`) : x))
       .join("\n");
 
     const headings = [];
@@ -179,7 +186,7 @@ export function markdown({ base }) {
       const doc = await render(readFileSync(file, "utf8"));
       const params = new URLSearchParams(query);
       const out = params.has("meta")
-        ? { meta: doc.meta, headings: doc.headings, shots: doc.shots }
+        ? { meta: doc.meta, headings: doc.headings, shots: doc.shots, words: doc.text.split(/\s+/).filter(Boolean).length }
         : params.has("search")
           ? { meta: doc.meta, sections: doc.sections }
           : { meta: doc.meta, headings: doc.headings, html: doc.html };
