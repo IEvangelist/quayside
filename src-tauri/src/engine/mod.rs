@@ -13,6 +13,7 @@ pub mod install;
 pub mod logs;
 pub mod model;
 pub mod networks;
+pub mod packages;
 pub mod parse;
 mod podman;
 pub mod registry;

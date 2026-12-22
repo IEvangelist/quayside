@@ -45,12 +45,21 @@ The macOS and Linux builds are previews. On Linux, Quayside's live engine tests 
 | Docker Engine | The `docker` CLI and its current context: Colima, OrbStack, Lima, Docker Desktop or a remote host. If that context doesn't answer, Quayside uses another context that does. | `dockerd` through the `docker` CLI, rootful, or rootless through its context or the socket in `$XDG_RUNTIME_DIR` |
 | Podman | A Podman machine, set up and started from Quayside as on Windows | Podman itself, rootless, with no machine |
 
-- Quayside doesn't install, update or move engines there, or change their CPUs and memory. Use your package manager and the engine's own settings.
+- Quayside doesn't move engines there, or change their CPUs and memory. Use the engine's own settings.
 - When `docker` is Podman's stand-in (`podman-docker`), Docker Engine shows as not installed, and Podman is listed as itself.
 - On macOS, when the current context belongs to Colima, Docker Desktop, OrbStack or Rancher Desktop and it isn't running, Docker Engine reads as stopped. **Start** runs `colima start` for Colima, or opens the app and waits up to three minutes for its engine to answer.
 - On Linux, a socket you may not open (`permission denied`) comes with the fix: join the `docker` group or use rootless Docker.
 - Rootless Podman on Linux needs memory and CPU cgroup controllers delegated to it for container limits. Without them, the Run dialog turns the limit fields off and says why.
 - Apps opened from the Dock or a desktop launcher get a short `PATH`, so Quayside also looks where Homebrew, Podman's installer, OrbStack and Rancher Desktop put their commands.
+
+Quayside installs and updates engines on macOS and Linux with the package manager it finds:
+
+| Engine | macOS | Linux |
+|---|---|---|
+| Docker Engine | **Get Docker Engine** runs `brew install colima docker`, then `colima start`, which downloads Colima's VM the first time. **Update** runs `brew upgrade colima docker` and `colima update`, which updates Docker Engine inside the VM. Both need [Homebrew](https://brew.sh). | **Get Docker Engine** installs Docker's own packages from its apt repository (Ubuntu and Debian) or dnf repository (Fedora) and adds you to the `docker` group; sign out and back in to use it without `sudo`. **Update** upgrades those packages. |
+| Podman | **Get Podman** runs `brew install podman`. Without Homebrew, on a Mac with Apple silicon, it downloads Podman's installer package, checks it against the release's published checksums and opens it in Installer. **Update** uses whichever of the two installed Podman. | **Get Podman** installs your distro's `podman` package, and **Update** upgrades it. |
+
+On Linux, the desktop asks for your password through `pkexec` before the packages install as root. Quayside offers an update only when Homebrew, apt or dnf installed the engine it found, so an engine you installed another way, or OrbStack and Docker Desktop on a Mac, is left alone. It offers your distro's Podman only when that package meets the minimum version: Ubuntu 24.04's Podman 4.9 doesn't, so there **Get Podman** links to Podman's install page instead.
 
 ### Apple containers
 

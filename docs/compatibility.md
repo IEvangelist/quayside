@@ -109,7 +109,8 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 | App window and welcome screen | CI only | Yes | A debug build on Ubuntu 24.04 under WSLg opened, rendered the welcome screen with Docker Engine and Podman (not installed there) and the drawn caption buttons. This found and fixed a crash when the locale is POSIX `C` |
 | WSL Containers | No | No | Part of Windows; not offered |
 | Apple containers | CI only (no VM) | No | Apple silicon only. See [Apple containers](#apple-containers) |
-| Install, update and move engines, engine resources | No | No | Windows only for now; each says so |
+| Install and update engines | Built (Homebrew: Podman, and Docker Engine as Colima; Podman's installer package on Apple silicon) | Built (`pkexec` with apt or dnf: the distro's Podman, Docker Engine from Docker's repository) | `engine::packages`. Linux: the install and update scripts ran in `debian:13` and `fedora` (Podman 5.4.2 and 6.2.1) and `ubuntu:24.04` (Docker Engine 29.10.2) containers, and the owner and candidate parsers are tested against their `dpkg-query -S`, `rpm -qf` and `apt-cache policy` output. macOS: unit tests only |
+| Move engines, engine resources | No | No | Windows only for now; each says so |
 | Terminal and live pull progress (PTY) | Built | Built | `portable-pty` uses a Unix PTY there |
 | MCP server | Built | Yes | A `0600` Unix socket in a `0700` folder that must belong to the user (`$XDG_RUNTIME_DIR` or `$TMPDIR`), with the peer's user ID checked on both ends; `mcp::pipe` and `mcp::tests` pass on Linux |
 | AI keys and tokens | Built (Keychain) | Built (Secret Service) | The `keyring` crate; the round-trip test is ignored because it writes to the real store |

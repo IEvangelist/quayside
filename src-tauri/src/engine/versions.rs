@@ -267,10 +267,12 @@ fn read_installed(kind: EngineKind, stdout: &str, state_version: Option<String>)
 }
 
 /// What Quayside can do for this engine on this PC.
-pub fn actions(detection: &Detection) -> Vec<InstallAction> {
-    if !cfg!(windows) {
-        return Vec::new();
-    }
+pub async fn actions(detection: &Detection) -> Vec<InstallAction> {
+    if cfg!(windows) { windows_actions(detection) } else { super::packages::available(detection).await }
+}
+
+/// What Quayside can do for an engine on Windows.
+pub fn windows_actions(detection: &Detection) -> Vec<InstallAction> {
     let missing = matches!(detection.state, EngineState::Missing { .. });
     match detection.kind {
         EngineKind::Wslc | EngineKind::Podman => vec![if missing { InstallAction::Install } else { InstallAction::Update }],
@@ -293,7 +295,8 @@ pub async fn versions(data_dir: &Path, detection: &Detection, refresh: bool) -> 
         Err(e) => (Vec::new(), None, Some(e.to_string())),
     };
     let (latest, latest_in_major, advice) = advise(client.as_deref(), server.as_deref(), minimum, &releases);
-    EngineVersions { kind, client, server, minimum, latest, latest_in_major, advice, actions: actions(detection), notes_url: source(kind).notes_url, checked_at, check_error }
+    let actions = actions(detection).await;
+    EngineVersions { kind, client, server, minimum, latest, latest_in_major, advice, actions, notes_url: source(kind).notes_url, checked_at, check_error }
 }
 
 #[cfg(test)]

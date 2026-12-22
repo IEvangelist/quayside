@@ -2,6 +2,10 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
+## [Unreleased]
+
+- On macOS and Linux, Quayside installs and updates Podman and Docker Engine for you. A Mac uses Homebrew, with Docker Engine running in Colima, or Podman's installer package on Apple silicon. Linux uses apt or dnf and asks for your password first. An engine installed some other way is left alone. ([#56](https://github.com/IEvangelist/quayside/issues/56))
+
 ## [0.6.1] - 2026-12-22
 
 Quayside 0.6.1 brings its assists to the agents you already use: VS Code, the Copilot CLI and Claude Desktop get them as slash commands, and each one is a single click to set up from the AI page. Testcontainers for .NET, Node.js, Java, Go and Python now run against every engine through Quayside, and signing in to GitHub's registry happens in the dialog. Volumes gets multi-select, and Linux gets Arm64 builds.
