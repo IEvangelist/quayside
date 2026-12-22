@@ -23,7 +23,7 @@ import type {
 import type { Call, HealthCheck } from "../../src/lib/diagnostics";
 import type { NetEndpoint, NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import { findImage, images } from "./images";
-import { SHOP_DIR, SHOP_FILE, allDefs, containerId, defOf, engines, netDefs, onMac, volumeSize, volumes } from "./world";
+import { SHOP_DIR, SHOP_FILE, allDefs, containerId, defOf, engines, netDefs, onLinux, onMac, volumeSize, volumes } from "./world";
 import { DAY, HOUR, MIN, NOW, hex, isoAgo, msAgo, rng } from "./util";
 import pkg from "../../package.json";
 
@@ -315,7 +315,7 @@ export function diskUsage(): DiskUsage {
       { kind: "buildCache", count: 63, active: 0, sizeBytes: 1_284_000_000, reclaimableBytes: 1_131_000_000 },
     ],
     // Only WSL Containers keeps everything in one virtual disk; the real app reports none for the others.
-    diskFile: onMac ? null : { path: "C:\\Users\\dev\\AppData\\Local\\wslc\\images\\ext4.vhdx", sizeBytes: 9_860_000_000 },
+    diskFile: onMac || onLinux ? null : { path: "C:\\Users\\dev\\AppData\\Local\\wslc\\images\\ext4.vhdx", sizeBytes: 9_860_000_000 },
   };
 }
 
@@ -495,9 +495,9 @@ export const healthChecks = (engine: EngineKind | null): HealthCheck[] => {
   { id: "registry-ghcr", label: "GitHub Container Registry", status: "ok", summary: "Reachable in 131 ms", detail: "ghcr.io", durationMs: 131 },
   { id: "registry-quay", label: "Quay", status: "warn", summary: "Reachable in 1,742 ms", detail: "quay.io", durationMs: 1_742 },
   { id: "registry-mcr", label: "Microsoft Artifact Registry", status: "ok", summary: "Reachable in 88 ms", detail: "mcr.microsoft.com", durationMs: 88 },
-  { id: "data-folder", label: "Quayside data folder", status: "ok", summary: "Writable", detail: onMac ? "/Users/dev/Library/Application Support/dev.quayside.app" : "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside.app", durationMs: null },
+  { id: "data-folder", label: "Quayside data folder", status: "ok", summary: "Writable", detail: onMac ? "/Users/dev/Library/Application Support/dev.quayside.app" : onLinux ? "/home/dev/.config/dev.quayside.app" : "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside.app", durationMs: null },
   { id: "disk", label: "Free disk space", status: "ok", summary: "212 GB free", detail: null, durationMs: null },
-  { id: "logs", label: "Quayside logs", status: "info", summary: "7 files · 3.8 MB · keeping 7 days, up to 100.0 MB", detail: onMac ? "/Users/dev/Library/Logs/dev.quayside.app" : "C:\\Users\\dev\\AppData\\Local\\dev.quayside.app\\logs", durationMs: null },
+  { id: "logs", label: "Quayside logs", status: "info", summary: "7 files · 3.8 MB · keeping 7 days, up to 100.0 MB", detail: onMac ? "/Users/dev/Library/Logs/dev.quayside.app" : onLinux ? "/home/dev/.local/share/dev.quayside.app/logs" : "C:\\Users\\dev\\AppData\\Local\\dev.quayside.app\\logs", durationMs: null },
   ];
 };
 

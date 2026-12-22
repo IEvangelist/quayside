@@ -81,6 +81,7 @@ import {
   networks,
   scenario,
   onMac,
+  onLinux,
   setState,
   shopApp,
   shopProject,
@@ -152,14 +153,17 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
-// On a Mac, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
+// Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
 const hostKept = (engine: EngineKind, name: string): DataPlace => ({ engine, label: name, detail: "Kept by its host", path: null, sizeBytes: null, support: "unsupported", reason: `Quayside moves engine data on Windows only for now. Move ${name}'s storage with its own settings.`, custom: false });
-const dataPlaces: DataPlace[] = onMac
+const quaysidePlace = (path: string): DataPlace => ({ engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path, sizeBytes: 2.4 * GB, support: "available", custom: false });
+const dataPlaces: DataPlace[] = onLinux
+  ? [quaysidePlace("/home/you/.config/dev.quayside.app"), hostKept("docker", "Docker Engine"), hostKept("podman", "Podman")]
+  : onMac
   ? [
-      { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "/Users/you/Library/Application Support/dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+      quaysidePlace("/Users/you/Library/Application Support/dev.quayside.app"),
       hostKept("apple", "Apple Containers"),
       hostKept("docker", "Docker Engine"),
       hostKept("podman", "Podman"),
@@ -649,7 +653,7 @@ export const handlers: Record<string, Handler> = {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 500, lines(send, ["Repairing the plug-in. Windows may ask for permission."]), () => null);
   },
-  storage_overview: () => ({ places: dataPlaces, drives: onMac ? [{ root: "/", freeBytes: 212 * GB, totalBytes: 994 * GB }] : [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
+  storage_overview: () => ({ places: dataPlaces, drives: onMac || onLinux ? [{ root: "/", freeBytes: 212 * GB, totalBytes: 994 * GB }] : [{ root: "C:\\", freeBytes: 38 * GB, totalBytes: 476 * GB }, { root: "D:\\", freeBytes: 812 * GB, totalBytes: 931 * GB }] }),
   storage_move: (a) => {
     const send = sender<string>(a.onOutput);
     const place = dataPlaces.find((p) => p.engine === a.engine)!;

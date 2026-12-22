@@ -26,6 +26,8 @@ import { DAY, HOUR, MIN, ago, hex, isoAgo, upFor } from "./util";
 export const scenario = typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("scenario") ?? "");
 /** ?os=mac shows the app as it runs on a Mac with Apple silicon, with Apple's containers in use. */
 export const onMac = typeof location !== "undefined" && new URLSearchParams(location.search).get("os") === "mac";
+/** ?os=linux shows the app on a Linux desktop, with Docker Engine and Podman installed natively. */
+export const onLinux = typeof location !== "undefined" && new URLSearchParams(location.search).get("os") === "linux";
 
 const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
   kind === "wslc"
@@ -43,7 +45,12 @@ const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
     : { feature: "builds.platforms", support: "available" },
 ];
 
-export const engines: EngineInfo[] = onMac
+export const engines: EngineInfo[] = onLinux
+  ? [
+      { kind: "docker", displayName: "Docker Engine", state: { kind: "ready", version: "28.5.1" }, executable: "/usr/bin/docker", capabilities: capabilities("docker") },
+      { kind: "podman", displayName: "Podman", state: { kind: "ready", version: "5.6.2" }, executable: "/usr/bin/podman", capabilities: capabilities("podman") },
+    ]
+  : onMac
   ? [
       { kind: "apple", displayName: "Apple Containers", state: { kind: "ready", version: "1.8.0" }, executable: "/usr/local/bin/container", capabilities: capabilities("apple") },
       { kind: "docker", displayName: "Docker Engine", state: { kind: "ready", version: "28.5.1" }, executable: "/opt/homebrew/bin/docker", capabilities: capabilities("docker") },

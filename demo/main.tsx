@@ -3,9 +3,11 @@
 import { installMocks } from "./fixtures/mock";
 
 installMocks();
-// The demo shows the Windows app on every OS, or the Mac app with ?os=mac.
-const mac = new URLSearchParams(location.search).get("os") === "mac";
-document.documentElement.dataset.platform = mac ? "macos" : "windows";
+// The demo shows the Windows app on every OS, or the Mac or Linux app with ?os=mac or ?os=linux.
+const os = new URLSearchParams(location.search).get("os");
+const mac = os === "mac";
+document.documentElement.dataset.platform = mac ? "macos" : os === "linux" ? "linux" : "windows";
+if (os === "linux") localStorage.setItem("quayside.lastEngineName", "Docker Engine");
 if (mac) {
   localStorage.setItem("quayside.lastEngineName", "Apple Containers");
   // macOS draws the window's traffic lights itself, so the browser demo paints stand-ins where

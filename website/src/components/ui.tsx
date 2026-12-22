@@ -58,16 +58,19 @@ export function SupportLamp({ support, showNote = true }: { support: Support; sh
  * A real screenshot from the app, in whichever theme the page is showing. Both variants render;
  * the hidden one is display:none, so lazy loading means the browser never fetches it. For the hero,
  * entry-server.tsx preloads the right one per color scheme, so lazy doesn't delay LCP.
- * ocus crops to [x%, y%, zoom]. When the shot has a Mac capture (<id>-mac), visitors on a Mac
- * see that one instead, picked by CSS from the OS index.html marks before first paint.
+ * ocus crops to [x%, y%, zoom]. When the shot has a Mac or Linux capture (<id>-mac, <id>-linux),
+ * visitors on that OS see it instead, picked by CSS from the OS index.html marks before first paint.
  */
 export function Shot({ id, eager = false, className, focus }: { id: string; eager?: boolean; className?: string; focus?: [number, number, number] }) {
-  const mac = shots[`${id}-mac`];
-  if (!mac || !shots[id]) return <ShotFrame id={id} eager={eager} className={className} focus={focus} />;
+  const variants = (["mac", "linux"] as const).filter((os) => shots[`${id}-${os}`]);
+  if (!variants.length || !shots[id]) return <ShotFrame id={id} eager={eager} className={className} focus={focus} />;
+  const rest = OSES.filter((os) => !(variants as readonly string[]).includes(os)).join(" ");
   return (
     <>
-      <ShotFrame id={id} eager={eager} className={className} focus={focus} os="windows windows-arm linux" />
-      <ShotFrame id={`${id}-mac`} eager={eager} className={className} focus={focus} os="mac" />
+      <ShotFrame id={id} eager={eager} className={className} focus={focus} os={rest} />
+      {variants.map((os) => (
+        <ShotFrame key={os} id={`${id}-${os}`} eager={eager} className={className} focus={focus} os={os} />
+      ))}
     </>
   );
 }
