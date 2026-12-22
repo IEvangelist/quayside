@@ -39,4 +39,12 @@ describe("whenIdle", () => {
     stop();
     expect(cancel).toHaveBeenCalledWith(7);
   });
+
+  it("passes the timeout to requestIdleCallback", () => {
+    const request = vi.fn((_run: () => void, _options?: IdleRequestOptions) => 1);
+    vi.stubGlobal("window", { requestIdleCallback: request });
+    vi.stubGlobal("requestIdleCallback", request);
+    whenIdle(() => undefined, 3000);
+    expect(request.mock.calls[0][1]).toEqual({ timeout: 3000 });
+  });
 });
