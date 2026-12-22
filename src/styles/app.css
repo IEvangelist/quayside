@@ -8536,6 +8536,76 @@ button.step-row[data-focus-visible] {
   font-size: var(--text-xs);
 }
 
+/* Tabs keep their own width so + sits right after them; the sign-in takes the far right. */
+.explore-tabs-bar .tab-list {
+  flex: 0 1 auto;
+  overflow-x: auto;
+}
+
+.explore-account {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-bottom: var(--s1);
+}
+
+.registry-account {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.registry-account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ok);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.provider-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.provider-option {
+  min-height: calc(var(--control) - 4px);
+  padding: 0 var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-weight: var(--weight-medium);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--dur-1);
+}
+
+.provider-option[data-hovered] {
+  color: var(--ink);
+}
+
+.provider-option[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.provider-option[data-focus-visible] {
+  outline: var(--ring) solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .provider-option[data-selected] {
+    outline: var(--ring) solid Highlight;
+  }
+}
+
 .explore-heading {
   margin: 0 0 var(--s3);
   color: var(--ink-3);

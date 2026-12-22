@@ -2,7 +2,7 @@
 //! search), so every source is its own command and the UI queries them side by side:
 //! Docker Hub's search API, Quay's v1 search, and Microsoft Artifact Registry's catalog, which is
 //! cached and matched here. Tags work for any registry: Docker Hub, Quay and MCR through their own
-//! APIs (with dates and sizes), anything else through the standard `tags/list` with an anonymous token.
+//! APIs (with dates and sizes), anything else through the standard `tags/list`, signed in when the registry asks.
 
 use std::{
     sync::Mutex,
@@ -349,14 +349,6 @@ struct TagList {
     tags: Option<Vec<String>>,
 }
 
-#[derive(Deserialize)]
-struct Token {
-    #[serde(default)]
-    token: Option<String>,
-    #[serde(default)]
-    access_token: Option<String>,
-}
-
 /// Registries list tags oldest first, so show `latest` and then the newest pushes.
 pub fn oci_tags(page: &str) -> Vec<HubTag> {
     let tags = serde_json::from_str::<TagList>(page).ok().and_then(|l| l.tags).unwrap_or_default();
@@ -390,25 +382,22 @@ pub fn token_url(challenge: &str) -> Option<String> {
 }
 
 async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
+    use crate::layers::remote::{Registry, parse_reference};
+    let mut registry = Registry::new(parse_reference(&format!("{host}/{path}"))?)?;
+    // Signs in with Docker's saved sign-ins or the provider's CLI when the registry asks.
+    let response = registry.request(reqwest::Method::GET, "tags/list", None).await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Vec::new());
+    }
+    registry.check(response.status(), "tag list")?;
     let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't reach {host}."), detail: Some(e.to_string()) };
-    let http = client()?;
-    let url = format!("https://{host}/v2/{path}/tags/list");
-    let mut response = http.get(&url).send_timed().await.map_err(|e| unreachable(&e))?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|h| h.to_str().ok()).and_then(token_url);
-        if let Some(token_url) = challenge {
-            let reply = http.get(&token_url).send_timed().await.map_err(|e| unreachable(&e))?;
-            let token = json_capped::<Token>(reply, MAX_BODY).await.ok().and_then(|t| t.token.or(t.access_token));
-            if let Some(token) = token {
-                response = http.get(&url).bearer_auth(token).send_timed().await.map_err(|e| unreachable(&e))?;
-            }
-        }
-    }
-    match response.status() {
-        s if s.is_success() => Ok(oci_tags(&text_capped(response, MAX_BODY).await.map_err(|e| unreachable(&e))?)),
-        reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::NOT_FOUND => Ok(Vec::new()),
-        s => Err(EngineError::Command { message: format!("{host} couldn't list tags ({s})."), detail: None }),
-    }
+    Ok(oci_tags(&text_capped(response, MAX_BODY).await.map_err(|e| unreachable(&e))?))
+}
+
+/// The repositories a private or self-hosted registry lists, for its tab in Explore.
+#[tauri::command]
+pub async fn registry_catalog(server: String) -> EngineResult<Vec<String>> {
+    crate::layers::remote::catalog(&server).await
 }
 
 // ───────────── GitHub Container Registry ─────────────

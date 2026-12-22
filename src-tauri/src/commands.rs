@@ -511,6 +511,7 @@ pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineK
     let server = engine::registry::normalize_server(&server)?;
     let (cli, username, secret) = engine::registry::cli_credentials(&server).await?;
     let server = backend.login(&server, &username, &secret).await?;
+    crate::layers::remote::forget_cli_credentials(&server);
     engine::registry::remember(&state.data_dir(), engine::registry::Registry { engine, server: server.clone(), username, source: cli.program().into() })?;
     Ok(server)
 }
