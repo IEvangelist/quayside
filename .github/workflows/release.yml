@@ -76,6 +76,8 @@ jobs:
           # The oldest supported Ubuntu, so the AppImage and packages run on older glibc too.
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write

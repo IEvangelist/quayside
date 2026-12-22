@@ -38,9 +38,13 @@ const families = (a: Release["assets"]): { id: Family; label: string; files: Fil
     id: "linux",
     label: "Linux",
     files: [
-      { asset: a.appImage, label: "AppImage", note: "Preview. Any x64 Linux with WebKitGTK 4.1, and it updates itself", bestFor: "linux" },
-      { asset: a.deb, label: ".deb", note: "Preview. Ubuntu, Debian and their relatives" },
-      { asset: a.rpm, label: ".rpm", note: "Preview. Fedora, openSUSE and their relatives" },
+      { asset: a.appImage, label: "AppImage for x64", note: "Preview. Any x64 Linux with WebKitGTK 4.1, and it updates itself", bestFor: "linux" },
+      { asset: a.deb, label: ".deb for x64", note: "Preview. Ubuntu, Debian and their relatives" },
+      { asset: a.rpm, label: ".rpm for x64", note: "Preview. Fedora, openSUSE and their relatives" },
+      // Releases up to 0.6.0 had no Arm64 Linux builds; those rows hide rather than link to the release page.
+      ...(a.appImageArm ? [{ asset: a.appImageArm, label: "AppImage for Arm64", note: "Preview. Any Arm64 Linux with WebKitGTK 4.1, and it updates itself" }] : []),
+      ...(a.debArm ? [{ asset: a.debArm, label: ".deb for Arm64", note: "Preview. Ubuntu, Debian and their relatives" }] : []),
+      ...(a.rpmArm ? [{ asset: a.rpmArm, label: ".rpm for Arm64", note: "Preview. Fedora, openSUSE and their relatives" }] : []),
     ],
   },
 ];

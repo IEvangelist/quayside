@@ -33,6 +33,9 @@ Each release also has builds for macOS and Linux. They're previews: the Linux bu
 | `Quayside_x.y.z_amd64.AppImage` | Any x64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
 | `Quayside_x.y.z_amd64.deb` | Ubuntu, Debian and their relatives | `sudo apt install ./Quayside_x.y.z_amd64.deb` |
 | `Quayside-x.y.z-1.x86_64.rpm` | Fedora, openSUSE and their relatives | `sudo dnf install ./Quayside-x.y.z-1.x86_64.rpm` |
+| `Quayside_x.y.z_aarch64.AppImage` | Any Arm64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
+| `Quayside_x.y.z_arm64.deb` | Ubuntu, Debian and their relatives on Arm64 | `sudo apt install ./Quayside_x.y.z_arm64.deb` |
+| `Quayside-x.y.z-1.aarch64.rpm` | Fedora, openSUSE and their relatives on Arm64 | `sudo dnf install ./Quayside-x.y.z-1.aarch64.rpm` |
 
 > [!WARNING]
 > The macOS app isn't signed or notarized yet, so macOS says it can't check it for malicious software. Control-click Quayside in Applications and choose **Open**, then **Open** again; macOS remembers your choice.
