@@ -281,7 +281,7 @@ fn pod_summary(pod: &Pod) -> PodSummary {
     }
 }
 
-fn event_view(e: &Event) -> KubeEvent {
+pub(crate) fn event_view(e: &Event) -> KubeEvent {
     KubeEvent {
         object_kind: e.involved_object.kind.clone(),
         object_name: e.involved_object.name.clone(),

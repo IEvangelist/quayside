@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Pushes to main all finish, so main always has a result and saves the caches pull requests restore.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -25,6 +26,9 @@ jobs:
       web: ${{ github.event_name == 'push' || steps.filter.outputs.web == 'true' }}
       site: ${{ github.event_name == 'push' || steps.filter.outputs.site == 'true' }}
       native: ${{ github.event_name == 'push' || steps.filter.outputs.native == 'true' }}
+      web_count: ${{ steps.filter.outputs.web_count }}
+      site_count: ${{ steps.filter.outputs.site_count }}
+      native_count: ${{ steps.filter.outputs.native_count }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -33,7 +37,7 @@ jobs:
           filters: |
             shared: &shared
               - "package.json"
-              - "package-lock.json"
+              - "pnpm-lock.yaml"
               - "tsconfig*.json"
               - ".github/workflows/ci.yml"
             web:
@@ -42,8 +46,13 @@ jobs:
               - "public/**"
               - "index.html"
               - "vite.config.ts"
+              - "website/scripts/html-text*.mjs"
+              - "website/scripts/contributors*.mjs"
               - "scripts/check-bundle.mjs"
+              - "scripts/ci-summary.mjs"
               - "scripts/lockfile-registry.mjs"
+              # The app's Compatibility page reads the matrix.
+              - "docs/compatibility.md"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -58,6 +67,7 @@ jobs:
               - ".github/skills/writing-whip/**"
             native:
               - "src-tauri/**"
+              - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"
 
   web:
@@ -68,20 +78,52 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - name: Lockfile uses the public npm registry
+          cache: pnpm
+      - name: Lockfile has no private registry URLs
+        id: lockfile
         run: node scripts/lockfile-registry.mjs
-      - run: npm ci
-      - run: npm test
+      - run: pnpm install --frozen-lockfile
+      - name: Unit tests
+        id: tests
+        run: pnpm test --reporter=default --reporter=json --outputFile.json=vitest-report.json
       - name: Type check and build
-        run: npm run build
+        id: build
+        run: pnpm build
+      # The size main had, from its last CI run, so the summary can show what this change adds.
+      - name: Startup bundle size on main
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .bundle-baseline
+          key: bundle-size-${{ github.event.pull_request.base.sha }}
+          restore-keys: bundle-size-
       - name: Startup bundle budget
+        id: bundle
         run: node scripts/check-bundle.mjs
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+        id: audit
+        run: pnpm audit --prod --audit-level high
+      - name: Keep this size as main's baseline
+        if: github.event_name == 'push'
+        run: mkdir -p .bundle-baseline && cp bundle.json .bundle-baseline/
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .bundle-baseline
+          key: bundle-size-${{ github.sha }}
+      - name: Summary
+        if: always()
+        run: node scripts/ci-summary.mjs web
+        env:
+          LOCKFILE: ${{ steps.lockfile.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
 
   site:
     needs: changes
@@ -91,14 +133,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
-      # Restored after npm ci, which clears node_modules.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored after the install, so it lands in the fresh node_modules. Only main saves.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/quayside-og
           key: og-cards-ci-${{ github.run_id }}
@@ -106,11 +149,39 @@ jobs:
       # Screenshots are captured on deploy (pages.yml); here the site builds with stand-ins.
       # site:build runs site:sync first, which writes the generated data the type check needs.
       - name: Build the demo app and the docs site
-        run: npm run demo:build && npm run site:build
+        run: pnpm demo:build && pnpm site:build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Type check the docs site
-        run: npx tsc -p website/tsconfig.json --noEmit
+        run: pnpm exec tsc -p website/tsconfig.json --noEmit
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/quayside-og
+          key: og-cards-ci-${{ github.run_id }}
+      # Zipped under quayside/, the base path the site is built for, so it serves as is.
+      - name: Stage the site preview
+        run: mkdir -p site-preview && cp -r website/dist site-preview/quayside
+      - id: preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: site-preview/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Summary
+        env:
+          URL: ${{ steps.preview.outputs.artifact-url }}
+        run: |
+          pages=$(find website/dist -name '*.html' | wc -l)
+          size=$(du -sh website/dist | cut -f1)
+          {
+            echo "## Docs site"
+            echo
+            echo "✅ Built $pages pages ($size). Screenshots are stand-ins here; the deploy captures real ones."
+            echo
+            echo "**[Download the preview]($URL)**, unzip it, then run \`npx serve <folder>\` and open http://localhost:3000/quayside/."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Each OS compiles its own platform code (cfg(windows), cfg(unix), cfg(target_os = ...)), so all
   # three build, lint and test.
@@ -122,21 +193,29 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Line numbers for panics and backtraces without full debug info, which is most of the link
+      # time and cache size.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Only for the summary script. Debug builds load the frontend from devUrl and embed nothing,
+      # so there's no pnpm install or frontend build here (the web job covers those).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           components: clippy
+      # Only main saves, so pull requests restore its warm cache instead of evicting it with their own
+      # (the repo's 10 GB cache limit holds about two sets).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # WebKitGTK, the tray's AppIndicator and the rest of what Tauri links on Linux.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -147,18 +226,47 @@ jobs:
         if: runner.os == 'Linux'
         with:
           tool: cargo-audit
-      # Tauri embeds the built frontend at compile time, so it has to exist first.
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
       - name: Clippy
+        id: clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        id: tests
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml 2>&1 | tee cargo-test.log
+      # Setup errors only show when the app opens: 0.3 and 0.4.0 quit at once on macOS, because a
+      # platform config made a window Quayside makes itself.
+      - name: Open the app for 20 seconds
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml
+          RUST_BACKTRACE=1 ./src-tauri/target/debug/quayside > launch.log 2>&1 &
+          pid=$!
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat launch.log
+            echo "::error::Quayside quit while starting"
+            exit 1
+          fi
+          kill "$pid"
       # The lockfile is the same on every OS, so one audit covers them all.
       - name: Audit Rust dependencies
+        id: audit
         if: runner.os == 'Linux'
         run: cargo audit --file src-tauri/Cargo.lock
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          CLIPPY: ${{ steps.clippy.outcome }}
+          TESTS: ${{ steps.tests.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            export AUDIT="$AUDIT_OUTCOME"
+            cargo audit --file src-tauri/Cargo.lock --json > cargo-audit.json 2>/dev/null || true
+          fi
+          node scripts/ci-summary.mjs native
 
   ci:
     name: CI passed
@@ -166,6 +274,31 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Summary
+        env:
+          EVENT: ${{ github.event_name }}
+          WEB: ${{ needs.web.result }}
+          SITE: ${{ needs.site.result }}
+          NATIVE: ${{ needs.native.result }}
+          WEB_COUNT: ${{ needs.changes.outputs.web_count }}
+          SITE_COUNT: ${{ needs.changes.outputs.site_count }}
+          NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
+        run: |
+          icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
+          why() {
+            if [ "$EVENT" = push ]; then echo "Pushes to main run everything"
+            elif [ "${1:-0}" -gt 0 ]; then echo "$1 changed $( [ "$1" = 1 ] && echo file || echo files ) $2"
+            else echo "Nothing $2 changed"; fi
+          }
+          {
+            echo "## CI"
+            echo
+            echo "| Job | Result | Why |"
+            echo "|---|---|---|"
+            echo "| Web | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
+            echo "| Docs site | $(icon "$SITE") | $(why "$SITE_COUNT" "in the site, docs or app UI") |"
+            echo "| Native (Windows, Linux, macOS) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}

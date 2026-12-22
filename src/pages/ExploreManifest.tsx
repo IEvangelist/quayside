@@ -341,9 +341,16 @@ function ReferrersPanel({ repository, digest, index, what }: { repository: strin
       </EmptyState>
     );
   const rows = items.map((r) => ({ id: r.digest, href: manifestHref(repository, r.digest), referrer: r }));
+  const signed = items.some((r) => r.category === "signature");
   return (
     <div className="oci-stack">
       {how && <p className="muted oci-note">{how}</p>}
+      {signed && (
+        <p className="muted oci-note">
+          Quayside lists and shows signatures but doesn't check them against a key or identity. To verify one, run <code className="mono">cosign verify</code> or{" "}
+          <code className="mono">notation verify</code> with the signer's key or certificate identity.
+        </p>
+      )}
       <DataTable name="explore-referrers" label={`Signatures, SBOMs and attestations for ${what}`} columns={REFERRER_COLUMNS} rows={rows} />
     </div>
   );

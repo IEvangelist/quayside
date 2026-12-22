@@ -44,6 +44,7 @@ import {
   netOverview,
   preflight,
   registries,
+  registryCatalog,
   repositoryInfo,
   scanReport,
   scanReports,
@@ -55,7 +56,8 @@ import {
   watchStatus,
 } from "./more";
 import { openTerminal } from "./terminal";
-import { kubeApps, kubeCanI, kubeForwardStart, kubeForwardStop, kubeLogLines, kubeNamespaces, kubeRunning, kubeSelect, kubeStatus } from "./kube";
+import { kubeApps, kubeCanI, kubeClusterStatus, kubeDescribe, kubeForwardStart, kubeForwardStop, kubeHelmReleases, kubeKinds, kubeLogLines, kubeNamespaces, kubeObjects, kubeObjectYaml, kubeRunning, kubeSelect, kubeStatus } from "./kube";
+import { catalog as extensionCatalog, frame as extensionFrame, icons as extensionIcons, installed as demoExtensions, prepared as preparedExtension } from "./extensions";
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
@@ -74,6 +76,7 @@ import {
   networkMembers,
   networks,
   scenario,
+  onMac,
   setState,
   shopApp,
   shopProject,
@@ -143,7 +146,9 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 }
 
 let generation = 1;
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : "wslc";
+let installedExtensions = demoExtensions;
+const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : "wslc";
 
 const GB = 1024 ** 3;
 const dataPlaces: DataPlace[] = [
@@ -242,6 +247,42 @@ function buildProgress(args: Args) {
 const noop = () => null;
 
 let mcpEnabled = true;
+const mcpAgentsAdded = new Set<string>();
+
+// Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
+let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
+let dockerTools = { installed: false, onPath: false };
+
+function dockerApiStatus() {
+  const endpoint = (address: string, state: string, reason: string | null) => ({ address, dockerHost: `npipe://${address.replace(/\\/g, "/")}`, state, reason });
+  return {
+    enabled: dockerApi.enabled,
+    claimDefault: dockerApi.claimDefault,
+    endpoints: dockerApi.enabled
+      ? [
+          endpoint("\\\\.\\pipe\\quayside-docker", "listening", null),
+          dockerApi.claimDefault ? endpoint("\\\\.\\pipe\\docker_engine", "listening", null) : endpoint("\\\\.\\pipe\\docker_engine", "skipped", "Turned off in Settings."),
+        ]
+      : [],
+    engine: dockerApi.enabled ? "wslc" : null,
+    route: dockerApi.enabled ? "wslc.exe system session run docker system dial-stdio" : null,
+    connections: dockerApi.enabled ? 2 : 0,
+    requests: 318,
+    context: { name: "quayside", exists: dockerApi.contextExists, current: dockerApi.contextCurrent, configDir: "C:\\Users\\dev\\.docker" },
+  };
+}
+
+function dockerToolsStatus() {
+  const tool = (name: string, pinned: string) => ({ tool: name, installed: dockerTools.installed, pinned });
+  return {
+    tools: [tool("cli", "29.10.2"), tool("compose", "5.8.1"), tool("buildx", "0.39.1")],
+    dir: "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside\\tools\\docker",
+    pluginsLinked: dockerTools.installed,
+    onPath: dockerTools.onPath,
+    canEditPath: true,
+    otherDocker: null,
+  };
+}
 
 // AI assists (Settings > AI): GitHub Copilot, signed in, with the runtime installed.
 let aiSettings = {
@@ -257,7 +298,14 @@ let aiSettings = {
   localPreset: "ollama",
   localEndpoint: "",
   localModel: "",
+  dictation: "auto",
 };
+
+let voiceModelInstalled = true;
+const voiceStatus = () => ({
+  system: { kind: null, available: false, note: null },
+  model: { installed: voiceModelInstalled, supported: true, name: "Nemotron 3.5 ASR", downloadBytes: 507_698_921 },
+});
 
 function aiView() {
   return {
@@ -420,6 +468,16 @@ function assistPreview(input: AssistInput) {
     confirm: aiSettings.preview,
   };
 }
+function mcpAgentSetups() {
+  const paths = { vscode: "C:\\Users\\dev\\AppData\\Roaming\\Code\\User\\mcp.json", cli: "C:\\Users\\dev\\.copilot\\mcp-config.json", claude: "C:\\Users\\dev\\AppData\\Roaming\\Claude\\claude_desktop_config.json" };
+  return (["vscode", "cli", "claude"] as const).map((agent) => ({
+    agent,
+    installed: agent !== "claude",
+    insiders: false,
+    path: paths[agent],
+    added: agent === "vscode" || mcpAgentsAdded.has(agent) ? "yes" : "no",
+  }));
+}
 function mcpStatus() {
   const tool = (name: string, title: string, effect: "read" | "change" | "destroy") => ({ name, title, effect });
   return {
@@ -459,12 +517,12 @@ export const handlers: Record<string, Handler> = {
     engines.map((e) => {
       const installed = "version" in e.state && e.state.version ? e.state.version : null;
       const release = (version: string) => ({ version, url: `https://github.com/releases/${version}`, publishedAt: "2026-12-01T00:00:00Z" });
-      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2" }[e.kind];
+      const latest = { wslc: "3.1.0", docker: "29.1.0", podman: "5.6.2", apple: "1.8.0" }[e.kind];
       return {
         kind: e.kind,
         client: installed,
         server: installed,
-        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0" }[e.kind],
+        minimum: { wslc: "2.9.3", docker: "24.0.0", podman: "5.0.0", apple: "1.8.0" }[e.kind],
         latest: release(latest),
         latestInMajor: release(e.kind === "docker" ? "28.5.2" : latest),
         advice: e.kind === "docker" && installed ? [{ kind: "updateAvailable", from: installed, to: "28.5.2" }, { kind: "majorAvailable", from: installed, to: latest }] : [],
@@ -652,6 +710,36 @@ export const handlers: Record<string, Handler> = {
 
   // MCP server (Settings > AI): on, with one agent connected and nothing waiting for approval.
   mcp_status: () => mcpStatus(),
+  docker_api_status: () => dockerApiStatus(),
+  docker_api_set: (a) => {
+    dockerApi = { ...dockerApi, enabled: Boolean(a.enabled), claimDefault: Boolean(a.claimDefault) };
+    return dockerApiStatus();
+  },
+  docker_context_set: (a) => {
+    dockerApi = { ...dockerApi, contextExists: true, contextCurrent: a.current === null ? dockerApi.contextCurrent : Boolean(a.current) };
+    return dockerApiStatus();
+  },
+  docker_tools_status: () => dockerToolsStatus(),
+  docker_tools_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(
+      a.jobId,
+      300,
+      lines(send, ["Downloading the docker CLI 29.10.2…", "the docker CLI 29.10.2 verified and installed", "Downloading Docker Compose 5.8.1…", "Docker Compose 5.8.1 verified and installed", "Downloading Docker Buildx 0.39.1…", "Docker Buildx 0.39.1 verified and installed"]),
+      () => {
+        dockerTools = { ...dockerTools, installed: true };
+        return dockerToolsStatus();
+      },
+    );
+  },
+  docker_tools_uninstall: () => {
+    dockerTools = { installed: false, onPath: false };
+    return dockerToolsStatus();
+  },
+  docker_tools_path: (a) => {
+    dockerTools = { ...dockerTools, onPath: Boolean(a.add) };
+    return dockerToolsStatus();
+  },
   mcp_set_enabled: (a) => {
     mcpEnabled = Boolean(a.enabled);
     return mcpStatus();
@@ -662,6 +750,11 @@ export const handlers: Record<string, Handler> = {
       ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
       : [],
   mcp_respond: noop,
+  mcp_agent_setups: () => mcpAgentSetups(),
+  mcp_add_to_agent: (a) => {
+    mcpAgentsAdded.add(String(a.agent));
+    return mcpAgentSetups().find((s) => s.agent === a.agent);
+  },
 
   ai_settings: () => aiView(),
   ai_settings_save: (a) => {
@@ -680,6 +773,17 @@ export const handlers: Record<string, Handler> = {
   ],
   ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
   ai_local_detect: () => null,
+  ai_voice_status: () => voiceStatus(),
+  ai_voice_model_install: () => {
+    voiceModelInstalled = true;
+    return voiceStatus();
+  },
+  ai_voice_model_remove: () => {
+    voiceModelInstalled = false;
+    return voiceStatus();
+  },
+  ai_voice_transcribe: () => "Why is shop-api restarting every few minutes?",
+  ai_voice_listen: noop,
   insights_detect: (a) => demoInsights(a.engine as EngineKind, a.observed as Parameters<typeof demoInsights>[1]),
   ai_assist_prepare: (a) => assistPreview(a.input as AssistInput),
   ai_assist_run: (a) => {
@@ -775,7 +879,7 @@ export const handlers: Record<string, Handler> = {
     return timeline(a.jobId, 150, events.map((e) => () => send(e)), () => null);
   },
   layers_compare_file: (a) => compareFile(a.path),
-  layers_diff_tool: () => true,
+  layers_diff_tool: () => "VS Code",
   layers_diff_open: noop,
 
   layer_file_history: (a) => layerFileHistory(a.chain, a.path),
@@ -793,7 +897,82 @@ export const handlers: Record<string, Handler> = {
 
   // Kubernetes (Apps page): kind with two apps, one of them crash-looping.
   kube_status: () => kubeStatus(),
+  kube_kinds: () => kubeKinds(),
+  kube_objects: (a) => kubeObjects(a.resource, a.namespace ?? null),
+  kube_object_yaml: (a) => kubeObjectYaml(a.resource, a.namespace ?? null, a.name),
+  kube_object_describe: (a) => kubeDescribe(a.name, a.namespace ?? null),
+  kube_object_events: () => [],
+  kube_object_preview: () => [
+    { kind: "context", old: 8, new: 8, text: "spec:" },
+    { kind: "remove", old: 9, new: null, text: "  replicas: 2" },
+    { kind: "add", old: null, new: 9, text: "  replicas: 3" },
+    { kind: "context", old: 10, new: 10, text: "  selector:" },
+  ],
+  kube_object_replace: (a) => `${String(a.yaml).match(/kind: (\w+)/)?.[1]?.toLowerCase() ?? "object"}/${String(a.yaml).match(/name: ([\w.-]+)/)?.[1] ?? ""} replaced`,
+  kube_object_delete: (a) => `${a.resource} "${a.name}" deleted`,
+  kube_helm_releases: () => kubeHelmReleases(),
+  kube_cluster_status: () => kubeClusterStatus(),
+  kube_cluster_start: () => kubeClusterStatus(),
+  kube_cluster_stop: () => ({ ...kubeClusterStatus(), state: "stopped" }),
+  kube_cluster_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Downloading Alpine Linux 3.25.1…", "Downloading k3s v1.37.4+k3s1…", `Creating the quayside-k3s WSL distro in ${a.location}…`, "The cluster is ready on https://127.0.0.1:6443"]), () => ({ ...kubeClusterStatus(), location: a.location }));
+  },
+  kube_cluster_reset: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Deleting the cluster's workloads and data…", "The cluster is ready on https://127.0.0.1:6443"]), () => kubeClusterStatus());
+  },
+  kube_cluster_remove: () => ({ ...kubeClusterStatus(), state: "notInstalled", location: null, diskBytes: null, inKubeconfig: false }),
+  kubectl_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, ["Downloading kubectl v1.37.4…", "kubectl v1.37.4 verified and installed"]), () => kubeClusterStatus());
+  },
+  kube_cluster_set: (a) => ({ ...kubeClusterStatus(), ...(a.addContext === undefined ? {} : { addContext: a.addContext }), ...(a.startWithQuayside === undefined ? {} : { startWithQuayside: a.startWithQuayside }) }),
+  kube_cluster_load_image: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 300, lines(send, [`Copying ${a.image} into the cluster…`, `${a.image} is in the cluster`]), () => null);
+  },
   kube_select: (a) => (kubeSelect(a.context ?? null, a.namespace ?? null), null),
+  extensions_list: () => installedExtensions,
+  extensions_catalog: () => extensionCatalog,
+  extension_prepare: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, [`Pulling ${a.image}…`, "Reading metadata.json…", "Copying its UI…"]), () => {
+      const p = preparedExtension(a.image);
+      stagedExtensions.set(p.extension.id, p.extension);
+      return p;
+    });
+  },
+  extension_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Starting its backend…"]), () => {
+      const ext = stagedExtensions.get(a.id)!;
+      installedExtensions = [...installedExtensions.filter((e) => e.id !== ext.id), ext].sort((x, y) => x.title.localeCompare(y.title));
+      return ext;
+    });
+  },
+  extension_discard: () => null,
+  extension_remove: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Removing its files…"]), () => {
+      installedExtensions = installedExtensions.filter((e) => e.id !== a.id);
+      return null;
+    });
+  },
+  extension_restart: (a) => {
+    const send = sender<string>(a.onOutput);
+    return timeline(a.jobId, 250, lines(send, ["Container quayside-ext-portainer-portainer-1 Started"]), () => null);
+  },
+  extension_ui: (a) => {
+    const ext = installedExtensions.find((e) => e.id === a.id);
+    return ext?.ui ? (ext.ui.external ? ext.ui.src : extensionFrame()) : null;
+  },
+  extension_icon_url: (a) => extensionIcons[a.id] ?? null,
+  extension_window: () => null,
+  extension_exec: () => ({ stdout: "", stderr: "", code: 0 }),
+  extension_exec_stream: (a) => (sender<unknown>(a.onEvent)({ event: "close", data: 0 }), null),
+  extension_list: () => [],
+  extension_service: () => ({}),
   kube_namespaces: () => kubeNamespaces(),
   kube_apps: (a) => kubeApps(a.context, a.namespace ?? null),
   kube_can_i: (a) => kubeCanI(a.checks),
@@ -841,6 +1020,7 @@ export const handlers: Record<string, Handler> = {
   app_preflight: (a) => preflight(a.file),
   app_open: (a) => (String(a.path).toLowerCase().includes("blog") ? blogProject() : shopProject()),
   app_load: (a) => (a.path === BLOG_FILE ? blogProject() : shopProject()),
+  app_profiles_set: (a) => ({ ...(a.path === BLOG_FILE ? blogProject() : shopProject()), activeProfiles: a.profiles as string[] }),
   app_forget: noop,
   app_job: (a) => {
     const send = sender<string>(a.onOutput);
@@ -905,11 +1085,17 @@ export const handlers: Record<string, Handler> = {
   registries_list: (a) => registries(a.engine),
   registry_login: (a) => a.username,
   registry_login_with_cli: (a) => a.server,
+  registry_login_github: (a) => {
+    const send = sender<{ step: string; code?: string; url?: string }>(a.onStep);
+    const wait = Array.from({ length: 20 }, () => () => {});
+    return timeline(a.jobId, 1000, [() => send({ step: "code", code: "5C46-AE4D", url: "https://github.com/login/device" }), ...wait, () => send({ step: "approved" })], () => "ghcr.io");
+  },
   registry_logout: noop,
   image_search: (a) => new Promise((r) => setTimeout(() => r(search(a.source, a.query)), 120)),
   image_tags: (a) => hubTags(a.repository),
   repository_info: (a) => repositoryInfo(a.repository),
   ghcr_browse: (a) => ghcr(a.owner),
+  registry_catalog: (a) => registryCatalog(a.server),
   registry_manifest: (a) => registryManifest(a.reference),
   registry_blob: (a) => registryBlob(a.reference),
   registry_referrers: (a) => registryReferrers(a.reference, a.index ?? null),
@@ -946,6 +1132,7 @@ export const handlers: Record<string, Handler> = {
 
   // Window chrome and tray
   window_snap_layouts: noop,
+  window_color_scheme: noop,
   tray_set_close_to_tray: noop,
   tray_set_status: noop,
   launched_minimized: () => false,

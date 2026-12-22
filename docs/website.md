@@ -5,9 +5,9 @@ The site at https://ievangelist.github.io/quayside/ lives in `website/`. It's a 
 ## Run it locally
 
 ```powershell
-npm run site:dev        # http://localhost:4321/quayside/
-npm run site:build      # static build in website/dist
-npm run site:preview    # serve the build on http://localhost:4322/quayside/
+pnpm site:dev           # http://localhost:4321/quayside/
+pnpm site:build         # static build in website/dist
+pnpm site:preview       # serve the build on http://localhost:4322/quayside/
 ```
 
 `site:dev` and `site:build` start with `site:sync`, which writes `website/src/generated/` from the source of truth:
@@ -24,14 +24,14 @@ npm run site:preview    # serve the build on http://localhost:4322/quayside/
 Screenshots come from the real app UI running in a browser against a mocked backend (`demo/`), so they never go stale:
 
 ```powershell
-npm run demo:build                       # the app with mocked IPC, in dist-demo
-npm run site:shots                       # every shot in website/shots.json, light and dark
-npm run site:shots -- --only containers  # just some
-npm run site:shots -- --readme          # also the README's pairs in docs/images
+pnpm demo:build                          # the app with mocked IPC, in dist-demo
+pnpm site:shots                          # every shot in website/shots.json, light and dark
+pnpm site:shots --only containers        # just some
+pnpm site:shots --readme                # also the README's pairs in docs/images
 node e2e/social-preview.mjs              # docs/images/social-preview.png from the README's dark app graph
 ```
 
-Shots land in `website/public/shots/` and aren't committed; CI captures them on every deploy. `--readme` captures only the shots the README uses and writes them to `docs/images/` at 1800x1125 (the map is `README_IMAGES` in `e2e/docs-shots.mjs`); those are committed. GitHub has no API for the social preview, so upload `social-preview.png` in the repository's Settings › Social preview after redrawing it. Without them the site falls back to the images in `docs/images/` where one exists. `npm run demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
+Shots land in `website/public/shots/` and aren't committed; CI captures them on deploy. Each capture is fingerprinted from the demo build, `e2e/docs-shots.mjs` and its entry in `website/shots.json` (recorded in `website/public/shots/fingerprints.json`), and a shot whose fingerprint hasn't changed is reused instead of recaptured, so changes to the site alone skip capturing. CI caches the folder between runs. `--force` recaptures everything; `--readme` and `--png` always capture. `--readme` captures only the shots the README uses and writes them to `docs/images/` at 1800x1125 (the map is `README_IMAGES` in `e2e/docs-shots.mjs`); those are committed. GitHub has no API for the social preview, so upload `social-preview.png` in the repository's Settings › Social preview after redrawing it. Without them the site falls back to the images in `docs/images/` where one exists. `pnpm demo:dev` serves the demo on port 1430 for working on the fixtures in `demo/fixtures/`. `src/test/demo.test.ts` fails when a backend command has no mock, so add one alongside any new command in `src/lib/api.ts`.
 
 ## Sharing and Markdown
 
@@ -39,9 +39,9 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 
 - A 1200x630 share card at `og/<page>.png`, drawn by `website/scripts/og.mjs` with the page's headline, description and first screenshot (the landing, introduction, compatibility, shortcuts and release notes pages have their own layouts). The page's `og:title` comes from a `share` line in its front matter, falling back to its title. Cards are cached in `node_modules/.cache/quayside-og` by their HTML, so a rebuild only redraws the ones that changed; delete that folder to force a full redraw.
 - OpenGraph, Twitter and JSON-LD metadata (`website/src/entry-server.tsx`).
-- A Markdown copy at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
+- A Markdown copy of each docs page at `docs/<page>.md`, plus `llms.txt` and `llms-full.txt` at the root, from `website/scripts/markdown-export.mjs`. The Copy page menu on each doc uses these.
 
-To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `npm run site:preview`, and open a page in an OpenGraph previewer.
+To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `pnpm site:preview`, and open a page in an OpenGraph previewer.
 
 ## Search
 
@@ -55,4 +55,23 @@ Docs are Markdown in `website/content/docs/`, with a `title`, `description` and 
 - `::engines <workflow>` shows that workflow's support on each engine, from `docs/compatibility.md`. The build fails if nothing matches.
 - `> [!NOTE]`, `> [!TIP]` and `> [!WARNING]` make callouts.
 
+The Contributors page is built from GitHub by `website/scripts/contributors.mjs`. It counts the issues and pull requests each person opened, and ranks both rosters by total count, then pull request count, then handle or name. AI and automation credits count each issue or pull request once per tool: bot authorship, a disclosure in the description such as "written with help from Claude", or a `Co-authored-by` trailer on the pull request's commits. Mentions of a tool as a product feature don't count. Add a tool to `TOOLS` in that file to credit it.
+
+The website workflow rebuilds when an issue is opened, on pushes to main and daily, so new pull requests from forks show up within a day. The build only reads from GitHub with the workflow's read-only token. When GitHub can't be reached it uses `website/contributors.json` and logs a warning; run `node website/scripts/contributors.mjs` to refresh that snapshot.
+
 Prose follows `.github/skills/writing-whip/SKILL.md`. `site:build` runs `website/scripts/lint-prose.mjs` and fails on the mechanical tropes: dashes as pauses, smart quotes, filler phrases, bold-first bullets, title case and Wh-word headings.
+
+## Writing a blog post
+
+Posts are Markdown in `website/content/blog/`, one file per post, and the file name is the slug (`/blog/<slug>`). The index at `/blog` features the newest post and lists the rest by date. Front matter:
+
+| Key | What it's for |
+|---|---|
+| `title`, `description` | The post's heading, lede, card text and metadata |
+| `date` | `YYYY-MM-DD`; posts sort newest first |
+| `author` | A name in `authors` in `website/src/blog.ts`, which holds the avatar, bio and links for the byline and author card |
+| `tags` | Comma-separated topics |
+| `cover` | A shot id from `website/shots.json`, shown at the top of the post, on its index card and on its share card |
+| `share` | The share card headline, falling back to the title |
+
+Posts use the same directives and prose rules as docs pages. `site:build` prerenders each post, draws its share card at `og/blog-<slug>.png`, adds it to search and writes `blog/rss.xml`.

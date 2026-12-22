@@ -3,27 +3,55 @@
  * init container, a native sidecar and an exporter, a StatefulSet with its claim, and a seed Job)
  * and `payments`, whose worker runs out of memory, so Diagnose has something to explain.
  */
-import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, KubeApps, KubeForward, KubeStatus, LogLine } from "../../src/lib/api";
+import type { AppContainer, AppModel, AppWorkload, CanI, CanIAnswer, HelmRelease, KubeApps, KubeClusterStatus, KubeForward, KubeObjectList, KubeObjectRow, KubeResourceKind, KubeStatus, LogLine } from "../../src/lib/api";
+import { scenario } from "./world";
 
 const CONTEXT = "kind-quayside";
 const now = Date.now();
 const ago = (ms: number) => new Date(now - ms).toISOString();
+// ?scenario=kube-setup shows a PC with no kubectl and no cluster yet, for the set-up checklist.
+const fresh = scenario === "kube-setup";
 
-let selected: { context: string | null; namespace: string | null } = { context: CONTEXT, namespace: null };
+let selected: { context: string | null; namespace: string | null } = { context: fresh ? null : CONTEXT, namespace: null };
 const forwards: KubeForward[] = [];
 
 export function kubeStatus(): KubeStatus {
+  if (fresh) {
+    return { kubectl: null, version: null, contexts: [], current: null, context: null, namespace: null, problem: "Quayside works with Kubernetes through kubectl, and it isn't on PATH." };
+  }
   return {
     kubectl: "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
     version: "v1.33.1",
     contexts: [
       { name: CONTEXT, cluster: CONTEXT, server: "https://127.0.0.1:43521", namespace: null },
       { name: "prod-admin", cluster: "prod", server: "https://prod.k8s.example.com", namespace: "payments" },
+      { name: "quayside", cluster: "quayside", server: "https://127.0.0.1:6443", namespace: null },
     ],
     current: CONTEXT,
     context: selected.context,
     namespace: selected.namespace,
     problem: null,
+  };
+}
+
+/** Quayside's own cluster, running on D:. */
+export function kubeClusterStatus(): KubeClusterStatus {
+  return {
+    support: "available",
+    state: fresh ? "notInstalled" : "running",
+    version: "v1.37.4+k3s1",
+    location: "D:\\Quayside\\kubernetes",
+    defaultLocation: "C:\\Users\\demo\\AppData\\Roaming\\dev.quayside.app\\k3s",
+    diskBytes: 612 * 1024 * 1024,
+    port: 6443,
+    context: "quayside",
+    inKubeconfig: true,
+    addContext: true,
+    startWithQuayside: false,
+    kubectl: fresh ? null : "C:\\Program Files\\Docker\\Docker\\resources\\bin\\kubectl.exe",
+    kubectlDownloaded: false,
+    kubectlVersion: "v1.37.4",
+    error: null,
   };
 }
 
@@ -272,3 +300,106 @@ export function kubeLogLines(container: string, from: number, count: number): Lo
 }
 
 export const kubeRunning = (container: string) => !["migrate", "seed", "worker"].includes(container);
+
+// ───────────── The cluster browser ─────────────
+
+const kind = (resource: string, kindName: string, apiVersion: string, namespaced: boolean, category: string, shortNames: string[] = []): KubeResourceKind => ({
+  resource,
+  kind: kindName,
+  apiVersion,
+  namespaced,
+  shortNames,
+  category,
+  canDelete: true,
+  canUpdate: true,
+});
+
+export function kubeKinds(): KubeResourceKind[] {
+  return [
+    kind("deployments.apps", "Deployment", "apps/v1", true, "Workloads", ["deploy"]),
+    kind("pods", "Pod", "v1", true, "Workloads", ["po"]),
+    kind("statefulsets.apps", "StatefulSet", "apps/v1", true, "Workloads", ["sts"]),
+    kind("jobs.batch", "Job", "batch/v1", true, "Workloads"),
+    kind("services", "Service", "v1", true, "Network", ["svc"]),
+    kind("ingresses.networking.k8s.io", "Ingress", "networking.k8s.io/v1", true, "Network", ["ing"]),
+    kind("configmaps", "ConfigMap", "v1", true, "Config", ["cm"]),
+    kind("secrets", "Secret", "v1", true, "Config"),
+    kind("persistentvolumeclaims", "PersistentVolumeClaim", "v1", true, "Storage", ["pvc"]),
+    kind("storageclasses.storage.k8s.io", "StorageClass", "storage.k8s.io/v1", false, "Storage", ["sc"]),
+    kind("clusterroles.rbac.authorization.k8s.io", "ClusterRole", "rbac.authorization.k8s.io/v1", false, "Access"),
+    kind("namespaces", "Namespace", "v1", false, "Cluster", ["ns"]),
+    kind("nodes", "Node", "v1", false, "Cluster", ["no"]),
+    kind("certificates.cert-manager.io", "Certificate", "cert-manager.io/v1", true, "Custom resources", ["cert"]),
+  ];
+}
+
+const row = (name: string, namespace: string | null, status: string | null, healthy: boolean | null, detail: string | null, hoursAgo: number): KubeObjectRow => ({
+  name,
+  namespace,
+  created: ago(hoursAgo * 3_600_000),
+  status,
+  healthy,
+  detail,
+});
+
+export function kubeObjects(resource: string, namespace: string | null): KubeObjectList {
+  const rows: Record<string, KubeObjectRow[]> = {
+    "deployments.apps": [row("web", "shop", "Ready", true, "2/2 ready", 26), row("api", "shop", "Ready", true, "1/1 ready", 26), row("worker", "payments", "Progressing", false, "0/1 ready", 3)],
+    pods: [row("web-7d9f8c6b5-x2k4q", "shop", "Running", true, "on kind-quayside-control-plane", 26), row("worker-5c6d7f8b9-qwert", "payments", "CrashLoopBackOff", false, "on kind-quayside-control-plane, 14 restarts", 3)],
+    services: [row("web", "shop", null, null, "ClusterIP 10.96.14.2", 26), row("db", "shop", null, null, "ClusterIP None", 26)],
+    configmaps: [row("web-config", "shop", null, null, null, 26), row("kube-root-ca.crt", "shop", null, null, null, 27)],
+    nodes: [row("kind-quayside-control-plane", null, "Ready", true, "v1.37.0", 30)],
+    namespaces: [row("shop", null, "Active", true, null, 27), row("payments", null, "Active", true, null, 4)],
+  };
+  const list = (rows[resource] ?? []).filter((r) => !namespace || !r.namespace || r.namespace === namespace);
+  return { rows: list, warnings: [] };
+}
+
+export function kubeObjectYaml(resource: string, namespace: string | null, name: string): string {
+  const kindName = kubeKinds().find((k) => k.resource === resource)?.kind ?? "ConfigMap";
+  return `apiVersion: ${kubeKinds().find((k) => k.resource === resource)?.apiVersion ?? "v1"}
+kind: ${kindName}
+metadata:
+  name: ${name}
+${namespace ? `  namespace: ${namespace}\n` : ""}  labels:
+    app.kubernetes.io/part-of: shop
+  resourceVersion: "48213"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ${name}
+  template:
+    metadata:
+      labels:
+        app: ${name}
+    spec:
+      containers:
+        - name: ${name}
+          image: shop/${name}:1.4
+          ports:
+            - containerPort: 8080
+status:
+  readyReplicas: 2
+  replicas: 2
+`;
+}
+
+export function kubeDescribe(name: string, namespace: string | null): string {
+  return `Name:                   ${name}
+Namespace:              ${namespace ?? ""}
+CreationTimestamp:      ${ago(26 * 3_600_000)}
+Labels:                 app.kubernetes.io/part-of=shop
+Selector:               app=${name}
+Replicas:               2 desired | 2 updated | 2 total | 2 available | 0 unavailable
+StrategyType:           RollingUpdate
+Events:                 <none>
+`;
+}
+
+export function kubeHelmReleases(): HelmRelease[] {
+  return [
+    { name: "redis", namespace: "shop", revision: 3, status: "deployed", chart: "redis", chartVersion: "21.2.0", appVersion: "8.0.2", updated: ago(5 * 3_600_000) },
+    { name: "cert-manager", namespace: "cert-manager", revision: 1, status: "deployed", chart: "cert-manager", chartVersion: "v1.19.1", appVersion: "v1.19.1", updated: ago(30 * 3_600_000) },
+  ];
+}

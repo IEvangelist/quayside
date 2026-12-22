@@ -1,18 +1,22 @@
 // Pulls everything the site shows that lives elsewhere in the repo (or on GitHub) into
 // website/src/generated, so the site is rebuilt from the source of truth on every deploy:
-// the engine compatibility matrix, the latest release and its downloads, the changelog and the
-// screenshot manifest. Run by `npm run site:dev` and `npm run site:build`.
+// the engine compatibility matrix, the latest release and its downloads, the changelog, the
+// contributors and the screenshot manifest. Run by `pnpm site:dev` and `pnpm site:build`.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { previousVersion } from "../../scripts/release-notes.mjs";
+import { fetchContributors } from "./contributors.mjs";
+import { htmlText } from "./html-text.mjs";
+import { REPO, summarize } from "../src/release-summary.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const out = join(site, "src", "generated");
 const pub = join(site, "public");
-const REPO = "IEvangelist/quayside";
 
 mkdirSync(out, { recursive: true });
 const write = (name, data) => writeFileSync(join(out, name), typeof data === "string" ? data : `${JSON.stringify(data, null, 2)}\n`);
@@ -35,7 +39,7 @@ export function classify(text) {
       ? "yes"
       : w.startsWith("built")
         ? "built"
-        : w.startsWith("unverified")
+        : w.startsWith("unverified") || w.startsWith("not run")
           ? "unverified"
           : w.startsWith("not yet")
             ? "planned"
@@ -46,6 +50,9 @@ export function classify(text) {
   return { word, label, note, status };
 }
 
+// The site page shows only the matrix, so in-page links point at the full document on GitHub.
+const toGitHub = (md) => md.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#");
+
 function compatibility() {
   const md = read("docs", "compatibility.md");
   const lines = md.split(/\r?\n/);
@@ -55,16 +62,20 @@ function compatibility() {
   for (const line of lines.slice(start + 2)) {
     if (!line.startsWith("|")) break;
     const cells = line.split(/(?<!\\)\|/).slice(1, -1).map((c) => c.trim());
-    const [workflow, wslc, docker, podman, evidence = ""] = cells;
+    const [workflow, wslc, docker, podman, apple, evidence = ""] = cells;
+    const workflowHtml = marked.parseInline(workflow);
+    const evidenceHtml = marked.parseInline(toGitHub(evidence));
     rows.push({
-      workflow: marked.parseInline(workflow),
+      workflow: workflowHtml,
+      workflowText: htmlText(workflowHtml),
       key: workflow.replace(/`/g, ""),
-      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman) },
-      evidence: marked.parseInline(evidence.replace(/\]\(#/g, "](https://github.com/IEvangelist/quayside/blob/main/docs/compatibility.md#")),
+      engines: { wslc: classify(wslc), docker: classify(docker), podman: classify(podman), apple: classify(apple) },
+      evidence: evidenceHtml,
+      evidenceText: htmlText(evidenceHtml),
     });
   }
   const intro = lines.slice(1, start).join("\n").trim();
-  return { intro: marked.parse(intro), rows };
+  return { intro: marked.parse(toGitHub(intro)), rows };
 }
 
 // --- Latest release (GitHub API, falls back to the version in tauri.conf.json) ----------------
@@ -77,28 +88,6 @@ function token() {
   }
 }
 
-function pickAssets(assets) {
-  const find = (re) => {
-    const a = assets.find((x) => re.test(x.name));
-    return a ? { name: a.name, url: a.browser_download_url, size: a.size } : null;
-  };
-  return {
-    x64: find(/_x64-setup\.exe$/i),
-    arm64: find(/_arm64-setup\.exe$/i),
-    x64Msi: find(/_x64_.*\.msi$/i),
-    arm64Msi: find(/_arm64_.*\.msi$/i),
-  };
-}
-
-function summarize(r) {
-  return {
-    version: r.tag_name.replace(/^v/, ""),
-    tag: r.tag_name,
-    url: r.html_url,
-    publishedAt: r.published_at,
-    assets: pickAssets(r.assets ?? []),
-  };
-}
 
 async function release() {
   const version = JSON.parse(read("src-tauri", "tauri.conf.json")).version;
@@ -108,7 +97,7 @@ async function release() {
     tag: `v${version}`,
     url: `https://github.com/${REPO}/releases/latest`,
     publishedAt: null,
-    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null },
+    assets: { x64: null, arm64: null, x64Msi: null, arm64Msi: null, mac: null, macIntel: null, appImage: null, deb: null, rpm: null, appImageArm: null, debArm: null, rpmArm: null },
     preview: null,
   };
   try {
@@ -133,6 +122,7 @@ async function release() {
 function releaseNotes() {
   const md = read("CHANGELOG.md");
   const sections = md.split(/^## /m).slice(1);
+  const versions = sections.map((s) => /^\[([^\]]+)\]/.exec(s)?.[1]).filter((v) => v && v.toLowerCase() !== "unreleased");
   const parts = sections.map((s) => {
     const [head, ...body] = s.split(/\r?\n/);
     const m = /^\[([^\]]+)\](?:\s*-\s*(\S+))?/.exec(head);
@@ -143,7 +133,9 @@ function releaseNotes() {
       return text ? `## Coming in the next release\n\nThese changes are on \`main\` and ship in the next release.\n\n${text}` : "";
     }
     const when = date ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
-    return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})\n\n${text}`;
+    const previous = previousVersion(versions, name);
+    const compare = previous ? ` · [Changes since ${previous}](https://github.com/${REPO}/compare/v${previous}...v${name})` : "";
+    return `## ${name}\n\n${when ? `Released ${when} · ` : ""}[Release on GitHub](https://github.com/${REPO}/releases/tag/v${name})${compare}\n\n${text}`;
   });
   return `---\ntitle: Release notes\ndescription: Every Quayside release, newest first, with what changed for people using the app and the date it shipped.\nshare: What's new in Quayside\n---\n\nEvery release's notes, newest first. Quayside shows the same text in its update dialog.\n\n${parts.filter(Boolean).join("\n\n")}\n`;
 }
@@ -191,12 +183,32 @@ function shots() {
     const alt = manifest.find((s) => s.id === id)?.alt ?? "";
     result[id] = { alt, light: `legacy/${file}-light.png`, dark: `legacy/${file}-dark.png`, width: size.width / 2, height: size.height / 2 };
   }
+  // GitHub Pages caches every file for 10 minutes and screenshots keep their names when they're
+  // recaptured, so each URL carries a hash of its content: a new capture is a new URL.
+  const versioned = (rel) => `${rel}?v=${createHash("sha256").update(readFileSync(join(pub, rel))).digest("hex").slice(0, 10)}`;
+  for (const shot of Object.values(result)) {
+    shot.light = versioned(shot.light);
+    shot.dark = versioned(shot.dark);
+  }
   return result;
 }
 
-const [rel] = await Promise.all([release()]);
+// --- Contributors (GitHub API, falls back to the committed website/contributors.json) ---------
+async function contributors() {
+  try {
+    return { source: "github", ...(await fetchContributors(token())) };
+  } catch (error) {
+    // One line, so text from the API can't be read as a workflow command.
+    const message = `site:sync: using website/contributors.json for contributors (${String(error.message).replace(/[\r\n]+/g, " ")}).`;
+    console.warn(process.env.GITHUB_ACTIONS ? `::warning::${message}` : message);
+    return { source: "fallback", ...JSON.parse(readFileSync(join(site, "contributors.json"), "utf8")) };
+  }
+}
+
+const [rel, people] = await Promise.all([release(), contributors()]);
 write("compatibility.json", compatibility());
 write("release.json", rel);
+write("contributors.json", people);
 write("release-notes.md", releaseNotes());
 write("shots.json", shots());
-console.log(`site:sync: v${rel.version} (${rel.source}), ${Object.keys(JSON.parse(readFileSync(join(out, "shots.json"), "utf8"))).length} screenshots.`);
+console.log(`site:sync: v${rel.version} (${rel.source}), ${Object.keys(JSON.parse(readFileSync(join(out, "shots.json"), "utf8"))).length} screenshots, ${people.people.length} contributors (${people.source}).`);

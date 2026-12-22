@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, Network, Rocket, Settings, ShieldCheck, Sparkles, Stethoscope, Telescope, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, ListChecks, Network, Rocket, Settings, ShieldCheck, Sparkles, Stethoscope, Telescope, type LucideIcon } from "lucide-react";
 
 /** The same glyphs the sidebar uses, so a page's title matches the item that opened it. */
 const ICONS: Record<string, LucideIcon> = {
@@ -14,6 +14,7 @@ const ICONS: Record<string, LucideIcon> = {
   Deploy: Rocket,
   AI: Sparkles,
   Diagnostics: Stethoscope,
+  Compatibility: ListChecks,
   Settings,
 };
 

@@ -3,6 +3,8 @@
 //! app model by `map`; actions, logs, terminals and port-forwards are in `actions`.
 
 pub mod actions;
+pub mod browse;
+pub mod cluster;
 pub mod map;
 pub mod objects;
 #[cfg(test)]
@@ -127,13 +129,20 @@ pub fn object_name(workload: &str) -> &str {
 
 // ───────────── kubectl ─────────────
 
-/// Quayside never bundles kubectl; it uses the one on PATH, like a terminal would.
+/// kubectl from PATH, like a terminal would use, or else the copy Quayside downloaded on request.
 pub fn locate() -> Option<PathBuf> {
-    cli::find_executable("kubectl", &[])
+    cli::find_executable("kubectl", &[]).or_else(|| TOOLS.get().map(|dir| dir.join(crate::security::exe_name("kubectl"))).filter(|p| p.is_file()))
+}
+
+static TOOLS: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where Quayside's own kubectl goes, beside its docker CLI.
+pub fn set_tools_dir(dir: PathBuf) {
+    let _ = TOOLS.set(dir);
 }
 
 pub fn not_set_up() -> EngineError {
-    EngineError::Unsupported("Kubernetes isn't set up: Quayside needs kubectl on PATH and a context to use.".into())
+    EngineError::Unsupported("Kubernetes isn't set up: Quayside needs kubectl and a context to use. Settings > Kubernetes can get kubectl and run a cluster.".into())
 }
 
 #[derive(Clone, Debug)]
@@ -294,7 +303,7 @@ pub async fn status(data_dir: &Path) -> KubeStatus {
     let mut status =
         KubeStatus { kubectl: None, version: None, contexts: Vec::new(), current: None, context: None, namespace: saved.namespace.clone(), problem: None };
     let Some(exe) = locate() else {
-        status.problem = Some("Quayside uses kubectl to work with Kubernetes, and it isn't on PATH. Install kubectl (or a tool that brings it, like Docker Desktop, Rancher Desktop or kind's instructions), then check again.".into());
+        status.problem = Some("Quayside works with Kubernetes through kubectl, and it isn't on PATH.".into());
         return status;
     };
     status.kubectl = Some(exe.display().to_string());
@@ -312,7 +321,7 @@ pub async fn status(data_dir: &Path) -> KubeStatus {
         Err(e) => status.problem = Some(format!("kubectl couldn't read its configuration: {e}")),
     }
     if status.problem.is_none() && status.contexts.is_empty() {
-        status.problem = Some("kubectl has no contexts yet. Create a cluster (kind, k3d or minikube) or add one with kubectl config, then check again.".into());
+        status.problem = Some("kubectl has no contexts yet, so there's no cluster to show.".into());
     }
     status.context = saved.context.filter(|c| status.contexts.iter().any(|x| &x.name == c));
     status

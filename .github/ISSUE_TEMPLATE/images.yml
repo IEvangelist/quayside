@@ -1,0 +1,42 @@
+name: Image problem
+description: Something is wrong with image details, layers, size suggestions or comparing two images.
+labels: [bug, image craft]
+body:
+  - type: input
+    id: image
+    attributes:
+      label: Image
+      description: A public image reference that reproduces it, if you have one.
+      placeholder: docker.io/library/nginx:1.27
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - WSL Containers
+        - Docker Engine
+        - Podman
+        - Apple Containers
+        - No engine / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: In Quayside, open Settings › About and select Copy, then paste here.
+      render: text
+    validations:
+      required: true

@@ -123,6 +123,8 @@ async fn agents_list_tools_and_get_clear_errors() {
     assert_eq!(tools.len(), super::tools::SPECS.len());
     assert!(tools.iter().any(|t| t.name == "remove_container" && t.annotations.as_ref().and_then(|a| a.destructive_hint) == Some(true)));
     assert!(!client.list_all_resources().await.unwrap().is_empty());
+    assert_eq!(client.list_all_prompts().await.unwrap().len(), super::prompts::PROMPTS.len());
+    assert!(client.get_prompt(rmcp::model::GetPromptRequestParams::new("no_such_prompt")).await.is_err());
 
     assert_eq!(call(&client, "list_containers", json!({})).await, (true, "Select a container engine to continue.".to_string()));
     let (failed, text) = call(&client, "inspect", json!({ "kind": "container", "id": "--privileged" })).await;
@@ -220,3 +222,14 @@ async fn quayside_mcp_relays_stdio_to_the_app() {
     let status = tokio::time::timeout(std::time::Duration::from_secs(10), relay.wait()).await.unwrap().unwrap();
     assert!(status.success(), "the relay exits cleanly when the agent closes stdin");
 }
+
+/// Every connected agent, and Quayside's own assistant, pays for the catalog on each turn. Raise
+/// the budget only on purpose, and trim descriptions first.
+#[test]
+fn the_catalog_stays_within_its_budget() {
+    let tools = serde_json::to_string(&super::tools::catalog()).unwrap().len();
+    let prompts = serde_json::to_string(&super::prompts::catalog()).unwrap().len();
+    assert!(tools + prompts <= CATALOG_BUDGET, "tools/list and prompts/list are {} bytes, over the {CATALOG_BUDGET}-byte budget", tools + prompts);
+}
+
+const CATALOG_BUDGET: usize = 32_000;

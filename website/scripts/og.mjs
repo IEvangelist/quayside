@@ -27,7 +27,7 @@ function shotUrl(id) {
   const shots = JSON.parse(readFileSync(join(site, "src", "generated", "shots.json"), "utf8"));
   const shot = id && shots[id];
   if (!shot) return null;
-  const file = join(pub, shot.dark);
+  const file = join(pub, shot.dark.split("?")[0]);
   return existsSync(file) ? dataUrl(file) : null;
 }
 
@@ -45,7 +45,7 @@ function dockerSvg() {
 
 function engineLogo(kind) {
   if (kind === "docker") return `<span class="logo">${dockerSvg()}</span>`;
-  const file = join(pub, "brands", kind === "wslc" ? "wsl.png" : "podman.png");
+  const file = join(pub, "brands", { wslc: "wsl.png", podman: "podman.png", apple: "apple-container.png" }[kind]);
   return `<span class="logo"><img src="${dataUrl(file)}" alt=""></span>`;
 }
 
@@ -96,8 +96,8 @@ const css = `
   .card-landing .url { position: absolute; left: 72px; bottom: 56px; }
 
   /* Compatibility: one row per engine with its verified count and the mix of statuses. */
-  .engines { position: absolute; left: 676px; right: 64px; top: 120px; display: grid; gap: 18px; }
-  .engine { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 6px 18px; padding: 18px 22px;
+  .engines { position: absolute; left: 676px; right: 64px; top: 104px; display: grid; gap: 12px; }
+  .engine { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 6px 18px; padding: 14px 22px;
     border: 1px solid rgb(255 255 255 / 0.12); border-radius: 14px; background: rgb(255 255 255 / 0.04); }
   .logo { width: 52px; height: 52px; display: grid; place-items: center; grid-row: span 2; }
   .logo img, .logo svg { width: 100%; height: auto; max-height: 100%; }
@@ -126,7 +126,7 @@ const css = `
   .list kbd { min-width: 40px; height: 38px; padding: 0 10px; font-size: 16px; border-radius: 8px; border-bottom-width: 3px; }
   .list .k { display: flex; gap: 6px; min-width: 180px; }
 
-  /* Introduction: the mark in the middle, wired to the three engines it runs on. */
+  /* Introduction: the mark in the middle, wired to the engines it runs on. */
   .hub { position: absolute; left: 640px; top: 0; width: 560px; height: 630px; }
   .hub svg.wires { position: absolute; inset: 0; }
   .hub .core { position: absolute; left: 196px; top: 218px; width: 190px; height: 190px; border-radius: 44px;
@@ -161,7 +161,8 @@ const css = `
 
 function cardHtml(share) {
   const c = share.card;
-  const brand = `<div class="brand">${mark()}<span>Quayside${c.kind === "landing" ? "" : ` <span class="where">docs · ${escape(c.section)}</span>`}</span></div>`;
+  const area = c.kind === "landing" ? null : (c.area ?? (share.path.startsWith("/docs/") ? "docs" : null));
+  const brand = `<div class="brand">${mark()}<span>Quayside${area ? ` <span class="where">${escape(area)} · ${escape(c.section)}</span>` : ""}</span></div>`;
   const url = `<div class="url">ievangelist.github.io/quayside${escape(share.path === "/" ? "" : share.path)}</div>`;
   const shot = (id) => {
     const src = shotUrl(id);
@@ -174,7 +175,8 @@ function cardHtml(share) {
     const spots = [
       { x: -16, y: 92, cx: 120, cy: 125 },
       { x: 282, y: 92, cx: 400, cy: 125 },
-      { x: 150, y: 470, cx: 280, cy: 503 },
+      { x: -16, y: 470, cx: 120, cy: 503 },
+      { x: 282, y: 470, cx: 400, cy: 503 },
     ];
     const core = { x: 291, y: 313 };
     const wires = spots
@@ -247,7 +249,10 @@ export async function renderCards(shares, outDir, browser) {
   const queue = [];
   for (const s of shares) {
     const html = cardHtml(s);
-    writeFileSync(join(dir, s.image.replace(/\.png$/, ".html")), html);
+    // Kept beside the cache for debugging a card; only the PNGs ship.
+    const source = join(cache, s.image.replace(/\.png$/, ".html"));
+    writeFileSync(source, html);
+    used.add(source);
     const cached = join(cache, `${createHash("sha256").update(html).digest("hex").slice(0, 32)}.png`);
     used.add(cached);
     if (existsSync(cached)) copyFileSync(cached, join(dir, s.image));

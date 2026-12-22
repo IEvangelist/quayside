@@ -1,10 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
-import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
+import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { Bot } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, engineNames, type McpDecision, type McpPrompt } from "../lib/api";
 import { bindListener } from "../lib/listen";
+import { mcpPromptNotice } from "../lib/mcp";
 import { usePreferences } from "../lib/preferences";
 import { Button } from "./ui";
 
@@ -36,8 +37,13 @@ export function McpConfirm() {
       bindListener(
         listen<McpPrompt>("mcp://confirm", ({ payload }) => {
           add(payload);
+          // The window may be behind the editor that asked; the decision itself stays in this window.
           if (notifyRef.current && !document.hasFocus()) {
-            void isPermissionGranted().then((granted) => granted && sendNotification({ title: `${payload.client} is asking`, body: payload.title }));
+            void (async () => {
+              let granted = await isPermissionGranted();
+              if (!granted) granted = (await requestPermission()) === "granted";
+              if (granted) sendNotification(mcpPromptNotice(payload));
+            })();
           }
         }),
         "mcp://confirm",

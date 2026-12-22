@@ -34,6 +34,43 @@ pub fn command(exe: &Path, args: &[String]) -> Command {
     cmd
 }
 
+/// Ties a long-lived child (an event stream, a followed log, a Docker API connection) to
+/// Quayside's lifetime on Windows: it joins a job that Windows closes when Quayside exits, for any
+/// reason, which ends it. `kill_on_drop` only covers an orderly shutdown. Other children, like
+/// the updater's installer, aren't in the job.
+#[cfg(windows)]
+pub fn contain(child: &Child) {
+    use std::sync::OnceLock;
+
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    };
+
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| {
+        // SAFETY: plain Win32 calls; the job handle is kept for the life of the process on purpose.
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return 0;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(), size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32);
+            job as usize
+        }
+    });
+    if job != 0
+        && let Some(handle) = child.raw_handle()
+    {
+        // SAFETY: both handles are valid; a failure only means the child isn't contained.
+        unsafe { AssignProcessToJobObject(job as _, handle as _) };
+    }
+}
+
+#[cfg(not(windows))]
+pub fn contain(_child: &Child) {}
+
 pub struct Captured {
     pub stdout: String,
     pub stderr: String,
@@ -45,7 +82,7 @@ pub async fn capture(exe: &Path, args: &[String], timeout: Duration) -> EngineRe
     let result = capture_untimed(exe, args, timeout).await;
     let kind = crate::telemetry::CallKind::Command;
     match &result {
-        Ok((captured, _)) if !captured.success => crate::telemetry::process(kind, exe, args, started, Err(&command_error(&captured.stderr, &captured.stdout))),
+        Ok((captured, code)) if !captured.success => crate::telemetry::process_failed(kind, exe, args, started, *code, &captured.stderr, &captured.stdout),
         Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
         Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
     }
@@ -136,17 +173,23 @@ async fn capture_untimed(exe: &Path, args: &[String], timeout: Duration) -> Engi
 /// Runs a command and returns stdout as raw bytes (file contents, images), recorded like any call.
 pub async fn run_bytes(exe: &Path, args: &[String], timeout: Duration) -> EngineResult<Vec<u8>> {
     let started = crate::telemetry::start();
-    let result = async {
-        let output = finish(command(exe, args).spawn()?, timeout, None).await?;
-        if output.status.success() { Ok((output.stdout, output.status.code())) } else { Err(command_error(&String::from_utf8_lossy(&output.stderr), "")) }
-    }
-    .await;
+    let result = async { finish(command(exe, args).spawn()?, timeout, None).await }.await;
     let kind = crate::telemetry::CallKind::Command;
-    match &result {
-        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
-        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    match result {
+        Ok(output) if output.status.success() => {
+            crate::telemetry::process(kind, exe, args, started, Ok(output.status.code()));
+            Ok(output.stdout)
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            crate::telemetry::process_failed(kind, exe, args, started, output.status.code(), &stderr, "");
+            Err(command_error(&stderr, ""))
+        }
+        Err(e) => {
+            crate::telemetry::process(kind, exe, args, started, Err(&e));
+            Err(e)
+        }
     }
-    result.map(|(bytes, _)| bytes)
 }
 
 /// Runs a command with `input` on its stdin and returns stdout, recorded like any call.
@@ -155,17 +198,26 @@ pub async fn run_with_input(exe: &Path, args: &[String], input: &[u8], timeout: 
     let result = async {
         let mut cmd = command(exe, args);
         cmd.stdin(Stdio::piped());
-        let output = finish(cmd.spawn()?, timeout, Some(input)).await?;
-        let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
-        if output.status.success() { Ok((stdout, output.status.code())) } else { Err(command_error(&stderr, &stdout)) }
+        finish(cmd.spawn()?, timeout, Some(input)).await
     }
     .await;
     let kind = crate::telemetry::CallKind::Command;
-    match &result {
-        Ok((_, code)) => crate::telemetry::process(kind, exe, args, started, Ok(*code)),
-        Err(e) => crate::telemetry::process(kind, exe, args, started, Err(e)),
+    match result {
+        Ok(output) => {
+            let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr));
+            if output.status.success() {
+                crate::telemetry::process(kind, exe, args, started, Ok(output.status.code()));
+                Ok(stdout)
+            } else {
+                crate::telemetry::process_failed(kind, exe, args, started, output.status.code(), &stderr, &stdout);
+                Err(command_error(&stderr, &stdout))
+            }
+        }
+        Err(e) => {
+            crate::telemetry::process(kind, exe, args, started, Err(&e));
+            Err(e)
+        }
     }
-    result.map(|(stdout, _)| stdout)
 }
 
 /// Runs a command and returns stdout, mapping a non-zero exit to a readable error.

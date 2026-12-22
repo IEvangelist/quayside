@@ -142,6 +142,15 @@ pub fn is_windows_path(path: &str) -> bool {
     (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')) || path.starts_with(r"\\")
 }
 
+/// The OS whose folders a bind crosses into the engine's Linux VM from: Windows with WSL-based
+/// engines, and macOS, where every engine runs in a VM. Linux engines read the host's folders directly.
+const HOST_OS: &str = if cfg!(target_os = "macos") { "macOS" } else { "Windows" };
+
+/// Whether a bind source sits on the host outside the engine's VM.
+fn crosses_into_vm(src: &str) -> bool {
+    if cfg!(target_os = "macos") { src.starts_with('/') } else { is_windows_path(src) }
+}
+
 /// Folders that see heavy I/O: dependency trees, build output and database files.
 const HEAVY: &[&str] = &["node_modules", ".venv", "venv", "vendor", ".gradle", ".m2", ".next", "/var/lib/postgresql/data", "/var/lib/mysql", "/data/db"];
 
@@ -167,7 +176,7 @@ pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding>
     ports(project, facts, &mut out);
     health_gates(project, facts, &mut out);
     platforms(project, facts, &mut out);
-    references(project, &mut out);
+    options(project, facts, &mut out);
     externals(project, facts, &mut out);
     network(project, facts, &mut out);
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
@@ -248,6 +257,14 @@ fn parse_issues(project: &Project, issues: &[Issue], out: &mut Vec<Finding>) {
                     Some(format!("volumes:\n  {key}: {{}}")),
                 )
             }
+            Issue::UndefinedReference { service, kind, name } => {
+                let read = if *kind == "secret" { "/run/secrets/" } else { "/" };
+                finding("undefined-reference", &format!("{service}:{kind}:{name}"), Severity::Problem, &[service], format!("{service} uses the {kind} {name}, which isn't defined")).explain(
+                    format!("docker compose and Quayside refuse a file like this: {service} reads {read}{name}, and nothing says where its contents come from."),
+                    format!("Define it under the top-level {kind}s: section."),
+                    Some(format!("{kind}s:\n  {name}:\n    file: ./{name}.txt")),
+                )
+            }
             Issue::UnknownDependency { service, dependency } => {
                 let detail = if project.skipped.contains(dependency) {
                     format!("{dependency} belongs to a profile Quayside skips, so nothing would start it for {service} to wait on.")
@@ -310,7 +327,7 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
                     Some(if cfg!(windows) { format!("Remove-Item \"{src}\"\nNew-Item -ItemType File -Path \"{src}\"") } else { format!("rmdir \"{src}\"\ntouch \"{src}\"") }),
                 ));
             }
-            if is_windows_path(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
+            if crosses_into_vm(src) && !m.read_only && !file_like && !(f.exists && !f.is_dir) {
                 crossing.push(m);
             }
         }
@@ -323,16 +340,16 @@ fn binds(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
             Some(m) => {
                 let segment = m.target.trim_end_matches('/').rsplit('/').next().unwrap_or("data").trim_start_matches('.');
                 let volume: String = format!("{name}-{segment}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
-                finding("slow-bind", name, Severity::Note, &[name], format!("{} on a Windows folder will be slow", m.target)).explain(
+                finding("slow-bind", name, Severity::Note, &[name], format!("{} on a {HOST_OS} folder will be slow", m.target)).explain(
                     format!(
-                        "{name} mounts {listed} from Windows. Each file access crosses from {engine}'s Linux VM into Windows, which is slow for folders with many small files or constant writes."
+                        "{name} mounts {listed} from {HOST_OS}. Each file access crosses from {engine}'s Linux VM into {HOST_OS}, which is slow for folders with many small files or constant writes."
                     ),
                     format!("Keep {} in a named volume inside the engine, and bind only the code you edit.", m.target),
                     Some(format!("services:\n  {name}:\n    volumes:\n      - {volume}:{}\nvolumes:\n  {volume}: {{}}", m.target)),
                 )
             }
             None => finding("windows-bind", name, Severity::Note, &[name], format!("{name}'s folders cross into the engine's VM")).explain(
-                format!("{name} mounts {listed} from Windows. That's fine for code and config you edit, but heavy I/O (dependencies, databases, build output) is much slower than in a named volume."),
+                format!("{name} mounts {listed} from {HOST_OS}. That's fine for code and config you edit, but heavy I/O (dependencies, databases, build output) is much slower than in a named volume."),
                 "If one of these folders fills up with installed packages or data, move it to a named volume.".into(),
                 None,
             ),
@@ -452,26 +469,65 @@ fn platforms(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
             && let Some(want) = wanted.split('/').nth(1).map(oci_arch)
             && want != arch
         {
-            out.push(finding("platform-setting", &s.name, Severity::Warning, &[&s.name], format!("{} asks for {wanted}", s.name)).explain(
-                format!("Quayside doesn't pass platform: to {engine}, which runs {arch} containers, so {} gets the {arch} image if there is one, or fails to run.", s.name),
-                format!("Remove platform: to use the {arch} image, or switch to an engine that emulates {want}."),
-                None,
-            ));
+            let (severity, detail, fix) = if facts.engine == EngineKind::Wslc {
+                (
+                    Severity::Problem,
+                    format!("{engine} runs {arch} containers only, so it can't start {}.", s.name),
+                    format!("Remove platform: to use the {arch} image, or switch to Docker Engine or Podman with {want} emulation set up."),
+                )
+            } else {
+                (
+                    Severity::Warning,
+                    format!("{engine} runs {arch} containers. {} starts only if the engine emulates {want} (QEMU through binfmt_misc).", s.name),
+                    format!("Remove platform: to use the {arch} image, or set up {want} emulation for {engine}."),
+                )
+            };
+            out.push(finding("platform-setting", &s.name, severity, &[&s.name], format!("{} asks for {wanted}", s.name)).explain(detail, fix, None));
         }
     }
 }
 
-fn references(project: &Project, out: &mut Vec<Finding>) {
+/// Settings an engine can't apply, and replica counts that can't work as written.
+fn options(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     for s in &project.services {
-        for (what, used, defined, read) in [("secret", &s.extras.secrets, &project.secrets, "/run/secrets/"), ("config", &s.extras.configs, &project.configs, "/")] {
-            for name in used.iter().filter(|n| !defined.contains(n)) {
-                out.push(finding("undefined-reference", &format!("{}:{what}:{name}", s.name), Severity::Warning, &[&s.name], format!("{} uses the {what} {name}, which isn't defined", s.name)).explain(
-                    format!(
-                        "docker compose refuses a file like this. Quayside doesn't apply {what}s yet, so here {} starts without it, and anything reading {read}{name} won't find it.",
-                        s.name
-                    ),
-                    format!("Define it under the top-level {what}s: section."),
-                    Some(format!("{what}s:\n  {name}:\n    file: ./{name}.txt")),
+        let o = &s.options;
+        if facts.engine == EngineKind::Wslc {
+            let unsupported: Vec<&str> = [
+                ("privileged", o.privileged),
+                ("init", o.init),
+                ("read_only", o.read_only),
+                ("security_opt", !o.security_opt.is_empty()),
+                ("sysctls", !o.sysctls.is_empty()),
+                ("devices", !o.devices.is_empty()),
+                ("a privileged hook", o.post_start.iter().chain(&o.pre_stop).any(|h| h.privileged)),
+            ]
+            .into_iter()
+            .filter_map(|(key, set)| set.then_some(key))
+            .collect();
+            if !unsupported.is_empty() {
+                let list = who(&unsupported);
+                out.push(finding("engine-option", &s.name, Severity::Problem, &[&s.name], format!("WSL Containers can't apply {}'s {list}", s.name)).explain(
+                    format!("WSL Containers has no way to set {list} on a container, so Quayside won't start {} rather than run it without them.", s.name),
+                    "Remove them if the service works without them, or switch to Docker Engine or Podman, which apply all of them.".into(),
+                    None,
+                ));
+            }
+        }
+        let replicas = o.replicas.unwrap_or(1);
+        if replicas > 1 {
+            let fixed = s.ports.iter().find(|p| p.host.is_some());
+            if s.container_name.is_some() || fixed.is_some() {
+                let why = match fixed {
+                    Some(p) => format!("host port {} can belong to only one of them", p.host.unwrap_or_default()),
+                    None => "container_name gives every replica the same name".into(),
+                };
+                out.push(finding("replicas", &s.name, Severity::Problem, &[&s.name], format!("{} can't run {replicas} replicas", s.name)).explain(
+                    format!("It asks for {replicas} containers, but {why}."),
+                    match fixed {
+                        Some(p) => format!("Publish only the container port ({}) so each replica gets its own host port, or run one replica.", p.container),
+                        None => "Remove container_name, or run one replica.".into(),
+                    },
+                    None,
                 ));
             }
         }
@@ -560,7 +616,7 @@ fn image_facts(json: &str) -> HashMap<String, ImageFacts> {
 pub async fn gather(backend: &Backend, project: &Project) -> Facts {
     let mut facts = Facts::new(backend.kind);
     for m in project.services.iter().flat_map(|s| &s.mounts).filter(|m| m.kind == MountKind::Bind) {
-        if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute()) {
+        if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute() && crate::mounts::may_touch(s)) {
             facts.paths.insert(src.to_string(), path_facts(src));
         }
     }
@@ -611,6 +667,9 @@ pub async fn gather(backend: &Backend, project: &Project) -> Facts {
 
 /// Loads the file leniently, gathers facts and runs every check.
 pub async fn run(backend: &Backend, file: &Path) -> Preflight {
+    if !crate::mounts::may_touch(&file.to_string_lossy()) {
+        return Preflight { findings: vec![unreadable("Quayside doesn't open compose files on network shares.")], checked_ms: crate::engine::build::now_ms() };
+    }
     let findings = match compose::load_lenient(file) {
         Ok((project, issues)) => {
             let facts = gather(backend, &project).await;
@@ -697,17 +756,18 @@ mod tests {
             &[],
             &facts,
         );
-        // Only Windows folders cross into the engine's VM; Linux binds are local.
-        let crossing: &[&str] = if cfg!(windows) { &["windows-bind"] } else { &[] };
+        // Windows and macOS folders cross into the engine's VM; Linux binds are local.
+        let crossing: &[&str] = if cfg!(any(windows, target_os = "macos")) { &["windows-bind"] } else { &[] };
         assert_eq!(kinds(&f), [&["missing-file-source", "folder-instead-of-file", "missing-folder-source"], crossing].concat());
         assert!(f[0].detail.contains("creates an empty folder"));
         assert_eq!(f[2].severity, Severity::Warning);
 
-        // node_modules on a Windows folder is called out as slow, with a named volume to copy.
+        // node_modules on a host folder outside the VM is called out as slow, with a named volume to copy.
         facts.paths.insert(native(r"C:\shop\src\node_modules"), PathFacts { exists: true, is_dir: true, empty: false });
         let f = run_checks("services:\n  web:\n    image: node\n    volumes: [\"./src:/app\", \"./src/node_modules:/app/node_modules\"]\n", &[], &facts);
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             assert_eq!(kinds(&f), ["slow-bind"]);
+            assert!(f[0].title.contains(&format!("on a {HOST_OS} folder")), "{}", f[0].title);
             assert!(f[0].snippet.as_deref().unwrap().contains("web-node_modules:/app/node_modules"));
         } else {
             assert!(f.is_empty());
@@ -760,8 +820,21 @@ mod tests {
             &[],
             &facts,
         );
-        assert_eq!(kinds(&f), ["undefined-reference", "undefined-reference", "image-platform", "platform-setting"]);
-        assert!(f[2].detail.contains("exec format error"));
+        assert_eq!(kinds(&f), ["undefined-reference", "undefined-reference", "platform-setting", "image-platform"]);
+        assert!(f[3].detail.contains("exec format error"));
+        assert_eq!(f[2].severity, Severity::Problem, "WSL Containers can't run another architecture at all");
+    }
+
+    #[test]
+    fn options_wsl_containers_cant_apply_and_replicas_that_cant_work() {
+        let yaml = "services:\n  a:\n    image: x\n    privileged: true\n    sysctls: { net.core.somaxconn: 1024 }\n  b:\n    image: x\n    scale: 2\n    ports: [\"8080:80\"]\n  c:\n    image: x\n    deploy: { replicas: 3 }\n    ports: [\"80\"]\n";
+        let f = run_checks(yaml, &[], &facts());
+        assert_eq!(kinds(&f), ["engine-option", "replicas"]);
+        assert!(f[0].title.contains("privileged and sysctls"), "{}", f[0].title);
+        assert!(f[1].fix.contains("container port (80)"), "{}", f[1].fix);
+        let mut docker = facts();
+        docker.engine = EngineKind::Docker;
+        assert_eq!(kinds(&run_checks(yaml, &[], &docker)), ["replicas"], "Docker Engine applies them all");
     }
 
     #[test]

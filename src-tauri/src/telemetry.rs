@@ -31,6 +31,8 @@ const CAPACITY: usize = 3000;
 static KEEP_DAYS: AtomicU64 = AtomicU64::new(7);
 static MAX_BYTES: AtomicU64 = AtomicU64::new(100 << 20);
 const MAX_DETAIL: usize = 600;
+/// A failure's output keeps its last 16 KB: the end is where the error is.
+const MAX_OUTPUT: usize = 16 << 10;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +47,8 @@ pub enum CallKind {
     Ipc,
     /// A request from an agent through Quayside's MCP server.
     Mcp,
+    /// A request from a Docker client through Quayside's Docker API endpoint.
+    DockerApi,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -74,6 +78,10 @@ pub struct Call {
     /// Exit code or HTTP status.
     pub status: Option<String>,
     pub error: Option<String>,
+    /// What a failure printed in full (a command's stderr, or the error's details), secrets masked,
+    /// so the log shows more than its one-line summary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
 }
 
 static CALLS: Mutex<VecDeque<Call>> = Mutex::new(VecDeque::new());
@@ -98,16 +106,25 @@ pub fn init(dir: PathBuf) {
         .name("quayside-log".into())
         .spawn(move || {
             let mut open: Option<(String, std::fs::File)> = None;
+            let mut since_prune: u64 = 0;
             while let Ok(line) = rx.recv() {
                 let day = day_of(now_ms());
                 let path = dir.join(format!("quayside-{day}.jsonl"));
+                let new_day = open.as_ref().is_some_and(|(d, _)| *d != day);
+                // Keep the folder within its limits as it grows, not only at startup.
+                if new_day || since_prune > MAX_BYTES.load(Ordering::Relaxed) / 10 {
+                    prune(&dir);
+                    since_prune = 0;
+                }
                 // Reopen on a new day, or when the file was deleted (Clear Logs) while open; Windows
                 // lets an open file be deleted, and writes would otherwise vanish with it.
-                if open.as_ref().is_none_or(|(d, _)| *d != day) || !path.exists() {
+                if open.is_none() || new_day || !path.exists() {
                     open = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok().map(|f| (day, f));
                 }
-                if let Some((_, file)) = open.as_mut() {
-                    let _ = writeln!(file, "{line}");
+                if let Some((_, file)) = open.as_mut()
+                    && writeln!(file, "{line}").is_ok()
+                {
+                    since_prune += line.len() as u64 + 1;
                 }
             }
         })
@@ -119,7 +136,10 @@ pub fn log_dir() -> Option<&'static PathBuf> {
 }
 
 fn day_of(ms: u64) -> String {
-    jiff::Timestamp::from_millisecond(ms as i64).map(|d| d.strftime("%Y-%m-%d").to_string()).unwrap_or_else(|_| "unknown".into())
+    time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .ok()
+        .and_then(|d| d.format(time::macros::format_description!("[year]-[month]-[day]")).ok())
+        .unwrap_or_else(|| "unknown".into())
 }
 
 /// Removes the oldest daily files beyond the days kept, then oldest-first until the total fits.
@@ -168,11 +188,12 @@ pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
 }
 
 pub fn record(mut call: Call) {
+    // The id is taken under the lock so the buffer stays sorted for `since`'s binary search.
+    let mut calls = CALLS.lock_safe();
     call.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     if let (Some(tx), Ok(line)) = (WRITER.get(), serde_json::to_string(&call)) {
         let _ = tx.send(line);
     }
-    let mut calls = CALLS.lock_safe();
     if calls.len() == CAPACITY {
         calls.pop_front();
     }
@@ -191,6 +212,7 @@ pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
         outcome: Outcome::Error,
         status: None,
         error: Some(error.to_string()),
+        output: None,
     });
 }
 
@@ -240,10 +262,51 @@ pub(crate) fn redact_assignment(arg: &str) -> String {
     }
 }
 
-/// The command line with secret values masked: `--password x`, `-e API_KEY=x`, `--env=TOKEN=x`, raw tokens.
+/// Flags whose value is a `KEY=value` the command hands to a container or build: every value is masked.
+const ENV_FLAGS: [&str; 3] = ["-e", "--env", "--build-arg"];
+
+/// `KEY=value` → `KEY=••••`; a bare `KEY` (passed through from the environment) is kept.
+fn mask_env_value(arg: &str) -> String {
+    match arg.split_once('=') {
+        Some((key, _)) => format!("{key}=••••"),
+        None => arg.to_string(),
+    }
+}
+
+/// Masks credentials embedded anywhere in an argument: `scheme://user:password@host` and
+/// connection-string segments such as `AccountKey=…;`, `Password=…;` and `SharedAccessSignature=…`.
+fn mask_embedded(arg: &str) -> String {
+    let mut out = arg.to_string();
+    let mut from = 0;
+    while let Some(found) = out[from..].find("://") {
+        let start = from + found + 3;
+        let end = out[start..].find(|c: char| c == '/' || c == '?' || c == '#' || c.is_whitespace()).map_or(out.len(), |i| start + i);
+        from = end;
+        let Some(at) = out[start..end].rfind('@') else { continue };
+        let Some(colon) = out[start..start + at].find(':') else { continue };
+        out.replace_range(start + colon + 1..start + at, "••••");
+        from = start + colon + 1 + "••••".len();
+    }
+    for key in ["accountkey=", "password=", "pwd=", "sharedaccesssignature=", "sharedaccesskey="] {
+        let mut from = 0;
+        while let Some(found) = out[from..].to_ascii_lowercase().find(key) {
+            let start = from + found + key.len();
+            let end = out[start..].find([';', ' ', '"', '\'']).map_or(out.len(), |i| start + i);
+            if end > start {
+                out.replace_range(start..end, "••••");
+            }
+            from = start + if end > start { "••••".len() } else { 0 };
+        }
+    }
+    out
+}
+
+/// The command line with secret values masked: `--password x`, every `-e`/`--env`/`--build-arg`
+/// value, secret-looking assignments, raw tokens, URL passwords and connection-string keys.
 pub fn redact_command(exe: &Path, args: &[String]) -> String {
     let mut out = vec![exe.file_name().and_then(|s| s.to_str()).unwrap_or("process").to_string()];
     let mut mask_next = false;
+    let mut env_next = false;
     for arg in args {
         if mask_next {
             out.push("••••".into());
@@ -255,10 +318,21 @@ pub fn redact_command(exe: &Path, args: &[String]) -> String {
             out.push(arg.clone());
             continue;
         }
-        let shown = match arg.split_once('=') {
-            Some((flag, value)) if flag.starts_with("--") && value.contains('=') => format!("{flag}={}", redact_assignment(value)),
-            Some((flag, _)) if SECRET_FLAGS.contains(&flag) => format!("{flag}=••••"),
-            _ => redact_assignment(arg),
+        if ENV_FLAGS.contains(&arg.as_str()) {
+            env_next = true;
+            out.push(arg.clone());
+            continue;
+        }
+        let shown = if std::mem::take(&mut env_next) {
+            mask_env_value(arg)
+        } else {
+            let arg = mask_embedded(arg);
+            match arg.split_once('=') {
+                Some((flag, value)) if ENV_FLAGS.contains(&flag) => format!("{flag}={}", mask_env_value(value)),
+                Some((flag, value)) if flag.starts_with("--") && value.contains('=') => format!("{flag}={}", redact_assignment(value)),
+                Some((flag, _)) if SECRET_FLAGS.contains(&flag) => format!("{flag}=••••"),
+                _ => redact_assignment(&arg),
+            }
         };
         out.push(if shown.contains(' ') { format!("\"{shown}\"") } else { shown });
     }
@@ -279,15 +353,36 @@ fn truncate(mut text: String) -> String {
 
 /// Records a finished process run.
 pub fn process(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>) {
+    let output = result.err().and_then(EngineError::detail).and_then(output_text);
+    finished(kind, exe, args, started, result, None, output);
+}
+
+/// Records a process that exited unsuccessfully, keeping its exit code and everything it printed
+/// (stderr, or stdout when stderr is empty) rather than only the line picked as its message.
+pub fn process_failed(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), code: Option<i32>, stderr: &str, stdout: &str) {
+    record(failed_call(kind, exe, args, started, code, stderr, stdout));
+}
+
+fn failed_call(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), code: Option<i32>, stderr: &str, stdout: &str) -> Call {
+    let error = crate::engine::cli::command_error(stderr, stdout);
+    let printed = if stderr.trim().is_empty() { stdout } else { stderr };
+    call_for(kind, exe, args, started, Err(&error), code, output_text(printed))
+}
+
+fn finished(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>, failed_code: Option<i32>, output: Option<String>) {
+    record(call_for(kind, exe, args, started, result, failed_code, output));
+}
+
+fn call_for(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>, failed_code: Option<i32>, output: Option<String>) -> Call {
     let (outcome, status, error) = match result {
         Ok(code) => (Outcome::Ok, code.map(|c| c.to_string()), None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
         Err(EngineError::Timeout(_)) => (Outcome::TimedOut, None, Some("Timed out".to_string())),
         // Asking whether something exists and hearing "no" is an answer, not a failure.
-        Err(e) if is_absent(args, e) => (Outcome::Rejected, None, Some(e.to_string())),
-        Err(e) => (Outcome::Error, None, Some(e.to_string())),
+        Err(e) if is_absent(args, e) => (Outcome::Rejected, failed_code.map(|c| c.to_string()), Some(e.to_string())),
+        Err(e) => (Outcome::Error, failed_code.map(|c| c.to_string()), Some(e.to_string())),
     };
-    record(Call {
+    Call {
         id: 0,
         at: started.0,
         kind,
@@ -297,7 +392,25 @@ pub fn process(kind: CallKind, exe: &Path, args: &[String], started: (u64, Insta
         outcome,
         status,
         error,
-    });
+        output,
+    }
+}
+
+/// A failure's full text for the log: secrets masked, the tail kept, nothing when it's empty.
+pub fn output_text(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut masked = crate::ai::redact::redact(text).text;
+    if masked.len() > MAX_OUTPUT {
+        let mut start = masked.len() - MAX_OUTPUT;
+        while !masked.is_char_boundary(start) {
+            start += 1;
+        }
+        masked.replace_range(..start, "…");
+    }
+    Some(masked)
 }
 
 /// An `inspect` the engine answered with "there's no such object" (wslc, Docker and Podman word it differently).
@@ -357,6 +470,7 @@ impl TimedSend for reqwest::RequestBuilder {
             outcome,
             status,
             error,
+            output: None,
         });
         result
     }
@@ -565,8 +679,9 @@ summary.json   Quayside and OS versions, every engine Quayside can find, and the
 calls.json     Recent engine commands, streams and registry requests, with timings.
 logs/          Quayside's daily call logs (the last week).
 
-Passwords, tokens and secret-looking environment values and URL parameters are masked
-before they're recorded. Nothing was uploaded: share this file only with people you trust.
+Passwords, tokens, environment and build-argument values, credentials in URLs and connection
+strings, and secret-looking URL parameters are masked before they're recorded. Nothing was
+uploaded: share this file only with people you trust.
 ";
 
 /// Writes a zip with everything needed to understand a problem, secrets already masked.
@@ -707,7 +822,34 @@ mod tests {
                 "alpine",
             ]),
         );
-        assert_eq!(line, "wslc.exe run -e API_KEY=•••• -e MODE=prod --env=DB_PASSWORD=•••• --password •••• -e X=•••• --label \"a b=c\" alpine");
+        assert_eq!(line, "wslc.exe run -e API_KEY=•••• -e MODE=•••• --env=DB_PASSWORD=•••• --password •••• -e X=•••• --label \"a b=c\" alpine");
+    }
+
+    #[test]
+    fn environment_values_and_embedded_credentials_are_masked() {
+        let line = redact_command(
+            Path::new("docker"),
+            &s(&[
+                "run",
+                "--env",
+                "AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=a;AccountKey=xyz==;EndpointSuffix=core.windows.net",
+                "-e",
+                "DATABASE_URL=postgres://u:pw@h/db",
+                "--build-arg=NPM=abc",
+                "-e",
+                "HOME",
+                "--label",
+                "src=https://bob:s3cret@git.example/x",
+                "--label",
+                "c=Server=h;Password=hunter2;SharedAccessSignature=sv=1&sig=zz",
+                "img",
+            ]),
+        );
+        for leaked in ["xyz", "pw@", "abc", "s3cret", "hunter2", "sig=zz"] {
+            assert!(!line.contains(leaked), "{leaked} leaked: {line}");
+        }
+        assert!(line.contains("AZURE_STORAGE_CONNECTION_STRING=••••") && line.contains("-e HOME"));
+        assert!(line.contains("https://bob:••••@git.example/x") && line.contains("Server=h;Password=••••;"));
     }
 
     #[test]
@@ -729,6 +871,22 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_command_keeps_its_exit_code_and_everything_it_printed() {
+        let stderr = "WARNING: noise\nError response from daemon: pull access denied for shop/api\nrepository does not exist or may require 'docker login' with token ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let call = failed_call(CallKind::Command, Path::new("docker"), &s(&["pull", "shop/api"]), start(), Some(1), stderr, "");
+        assert_eq!(call.outcome, Outcome::Error);
+        assert_eq!(call.status.as_deref(), Some("1"));
+        let output = call.output.expect("output kept");
+        assert!(output.contains("pull access denied") && output.contains("docker login"), "{output}");
+        assert!(!output.contains("ghp_abcdefghij"), "tokens are masked: {output}");
+
+        let long = "x".repeat(MAX_OUTPUT * 2) + "\nthe real error";
+        let kept = output_text(&long).expect("kept");
+        assert!(kept.len() <= MAX_OUTPUT + "…".len() && kept.ends_with("the real error"));
+        assert_eq!(output_text("  \n "), None);
+    }
+
+    #[test]
     fn the_buffer_is_bounded_and_read_incrementally() {
         let first = NEXT_ID.load(Ordering::Relaxed);
         for _ in 0..(CAPACITY + 5) {
@@ -742,6 +900,7 @@ mod tests {
                 outcome: Outcome::Ok,
                 status: None,
                 error: None,
+                output: None,
             });
         }
         assert!(since(0).len() <= CAPACITY);

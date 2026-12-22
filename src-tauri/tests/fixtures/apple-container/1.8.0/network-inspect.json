@@ -1,0 +1,22 @@
+[
+  {
+    "configuration" : {
+      "creationDate" : "2026-12-21T16:59:34Z",
+      "labels" : {
+
+      },
+      "mode" : "nat",
+      "name" : "quayside-capture",
+      "options" : {
+
+      },
+      "plugin" : "container-network-vmnet"
+    },
+    "id" : "quayside-capture",
+    "status" : {
+      "ipv4Gateway" : "192.168.65.1",
+      "ipv4Subnet" : "192.168.65.0/24",
+      "ipv6Subnet" : "fdb6:b30:950c:d9d2::/64"
+    }
+  }
+]

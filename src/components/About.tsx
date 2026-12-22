@@ -1,10 +1,11 @@
 import { getTauriVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bug, ChevronRight, Copy, ScrollText, Stethoscope, type LucideIcon } from "lucide-react";
+import { BookOpen, Bug, ChevronRight, Copy, ListChecks, ScrollText, Stethoscope, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button as AriaButton, Link } from "react-aria-components";
 import { useActivity } from "../lib/activity";
+import { DOCS_URL } from "../lib/docs";
 import { useEngine } from "../lib/engine";
 import { BrandMark, GitHubMark } from "./art";
 import { useAppVersion } from "./Splash";
@@ -129,8 +130,10 @@ export function AboutPanel() {
           <div className="about-subhead">
             <h4 id="about-help">Get help</h4>
           </div>
+          <HelpLink icon={BookOpen} title="Documentation" body="How every part of Quayside works, on the docs site." onPress={() => void openUrl(`${DOCS_URL}introduction`)} />
           <HelpLink icon={Bug} title="Report a bug" body="Opens a GitHub issue with these system details filled in." onPress={reportBug} />
           <HelpLink icon={Stethoscope} title="Diagnostics" body="Health checks, Quayside's call log and a support bundle." onPress={() => navigate("/diagnostics")} />
+          <HelpLink icon={ListChecks} title="Engine compatibility" body="What works on WSL Containers, Docker Engine and Podman, and how it was checked." onPress={() => navigate("/compatibility")} />
         </section>
       </div>
       {updates.history.length > 0 && (
@@ -150,6 +153,19 @@ export function AboutPanel() {
           </ol>
         </section>
       )}
+      <p className="about-legal">
+        <Link className="about-legal-link" onPress={() => void openUrl(`${DOCS_URL}privacy`)}>
+          Privacy
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link className="about-legal-link" onPress={() => void openUrl(`${DOCS_URL}terms`)}>
+          Terms of Use
+        </Link>
+        <span aria-hidden="true">·</span>
+        <Link className="about-legal-link" onPress={() => void openUrl(`${REPO_URL}/blob/main/LICENSE`)}>
+          MIT License
+        </Link>
+      </p>
     </div>
   );
 }

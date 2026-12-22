@@ -53,7 +53,6 @@ export function encode(text: string): ArrayBuffer {
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Docker's `Up 3 hours` style, from seconds. */
 export function upFor(seconds: number) {

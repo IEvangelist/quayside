@@ -1,21 +1,23 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, Play, Star, Telescope, TriangleExclamationPoint } from "lucide-react";
+import { ArrowRight, BadgeCheck, Braces, Copy, Download, Ellipsis, ExternalLink, FolderTree, KeyRound, Play, Plus, Star, Telescope, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Input, Label, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, Text, TextField, FieldError, type Key } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { DetailHeader, MetaItem } from "../components/DetailLayout";
 import { MarkdownView } from "../components/FilePreview";
 import { RunDialog } from "../components/RunDialog";
-import { ActionMenu, Banner, Button, EmptyState, SearchFilter, SkeletonRows } from "../components/ui";
-import { api, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
+import { ProviderPicker, REGISTRY_PROVIDERS, RegistryAccount, registryHost, useRegistries, type RegistryProviderId } from "../components/Registries";
+import { ActionMenu, Banner, Button, EmptyState, FormDialog, IconButton, SearchFilter, SkeletonRows } from "../components/ui";
+import { api, type EngineErrorPayload, type HubTag, type SearchHit, type SearchSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
+import { EXPLORE_TABS, exploreHref, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
@@ -72,15 +74,40 @@ const GHCR_EXAMPLES = ["dotnet", "linuxserver", "home-assistant", "github"];
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
 
-function registryOf(name: string): Registry {
-  if (name.startsWith("quay.io/")) return "quay";
-  if (name.startsWith("mcr.microsoft.com/")) return "mcr";
-  if (name.startsWith("ghcr.io/")) return "ghcr";
-  return "hub";
-}
-
 /** Names as people write them: Docker Hub's official images drop "library/". */
 const display = (name: string) => name.replace(/^library\//, "");
+
+/** A repository without its registry host, for cards and titles. */
+const withoutHost = (name: string) => {
+  const host = hostOf(name);
+  return display(host === "docker.io" ? name : name.slice(host.length + 1));
+};
+
+const BUILT_IN_HOSTS = new Set(REGISTRIES.map((r) => r.host));
+
+/**
+ * The extra tabs: registries you added, every registry the engine is signed in to, and one opened
+ * from a link. Signed-in ones stay until you sign out.
+ */
+function useCustomRegistries(current: string) {
+  const [saved, setSaved] = useState<string[]>(savedExploreRegistries);
+  const signedIn = useRegistries();
+  const signedInHosts = (signedIn.data ?? []).map((r) => r.server);
+  const linked = /[.:]/.test(current) ? [current] : [];
+  const tabs = [...new Set([...saved, ...signedInHosts, ...linked])].filter((h) => !BUILT_IN_HOSTS.has(h));
+  const update = (next: string[]) => {
+    setSaved(next);
+    saveExploreRegistries(next);
+  };
+  return {
+    tabs,
+    signedInHosts,
+    add: (host: string) => !saved.includes(host) && !BUILT_IN_HOSTS.has(host) && update([...saved, host]),
+    /** Only tabs that aren't kept by a sign-in can go. */
+    removable: (host: string) => !signedInHosts.includes(host),
+    remove: (host: string) => update(saved.filter((h) => h !== host)),
+  };
+}
 
 function useDebounced<T>(value: T, ms: number) {
   const [settled, setSettled] = useState(value);
@@ -99,16 +126,16 @@ function useLocal(name: string) {
   return (images.data ?? []).filter((i) => i.repository && norm(i.repository) === target);
 }
 
-function RepoCard({ name, description, stars, pulls, official }: { name: string; description: string; stars?: number | null; pulls?: number | null; official?: boolean }) {
+function RepoCard({ name, description, stars, pulls, official }: { name: string; description?: string; stars?: number | null; pulls?: number | null; official?: boolean }) {
   return (
     <Link className="repo-card" href={`/explore/repo?name=${encodeURIComponent(name)}`}>
       <span className="repo-card-head">
         <span className="repo-card-name mono" translate="no">
-          {display(name).replace(/^(quay\.io|mcr\.microsoft\.com|ghcr\.io)\//, "")}
+          {withoutHost(name)}
         </span>
         {official && <BadgeCheck size={14} className="repo-official" aria-label="Official image" />}
       </span>
-      <span className="repo-card-desc">{description || <span className="subtle">No description</span>}</span>
+      {description !== undefined && <span className="repo-card-desc">{description || <span className="subtle">No description</span>}</span>}
       {(stars != null || pulls != null) && (
         <span className="repo-card-stats num">
           {stars != null && (
@@ -130,7 +157,11 @@ function RepoCard({ name, description, stars, pulls, official }: { name: string;
 
 export function ExplorePage() {
   const [params, setParams] = useSearchParams();
-  const registry = (params.get("registry") as Registry) || "hub";
+  const registry = params.get("registry") || "hub";
+  const builtIn = REGISTRIES.find((r) => r.id === registry);
+  const custom = useCustomRegistries(registry);
+  const { openSignIn } = useUi();
+  const [adding, setAdding] = useState(false);
   const query = params.get("q") ?? "";
   const [draft, setDraft] = useState(query);
   useEffect(() => setDraft(query), [query, registry]);
@@ -139,10 +170,11 @@ export function ExplorePage() {
     if (settled !== query) setParams((p) => (settled ? p.set("q", settled) : p.delete("q"), p), { replace: true });
   }, [settled, query, setParams]);
 
+  const searchable = builtIn !== undefined && builtIn.id !== "ghcr";
   const search = useQuery({
     queryKey: ["explore", registry, settled],
     queryFn: () => api.imageSearch(registry as SearchSource, settled),
-    enabled: registry !== "ghcr" && settled.length >= 2,
+    enabled: searchable && settled.length >= 2,
     staleTime: 60_000,
     retry: false,
   });
@@ -161,19 +193,28 @@ export function ExplorePage() {
       <header className="page-header">
         <div className="page-title">
           <PageHeading>Explore</PageHeading>
-          <span className="page-meta">Images on public registries</span>
+          <span className="page-meta">Images on public registries and your own</span>
         </div>
       </header>
 
-      <Tabs className="tabs" selectedKey={registry} onSelectionChange={(k: Key) => setParams({ registry: String(k) }, { replace: true })}>
-        <div className="tabs-bar">
+      <Tabs className="tabs" selectedKey={builtIn || custom.tabs.includes(registry) ? registry : "hub"} onSelectionChange={(k: Key) => setParams({ registry: String(k) }, { replace: true })}>
+        <div className="tabs-bar explore-tabs-bar">
           <TabList className="tab-list" aria-label="Registries">
             {REGISTRIES.map((r) => (
               <Tab key={r.id} id={r.id} className="tab">
                 {r.label}
               </Tab>
             ))}
+            {custom.tabs.map((host) => (
+              <Tab key={host} id={host} className="tab">
+                <span className="mono" translate="no">
+                  {host}
+                </span>
+              </Tab>
+            ))}
           </TabList>
+          <IconButton label="Add a Registry" tooltip="Add a registry" icon={Plus} size="sm" onPress={() => setAdding(true)} />
+          <div className="explore-account">{builtIn?.id !== "mcr" && <RegistryAccount server={builtIn?.host ?? registry} />}</div>
         </div>
         {REGISTRIES.map((r) => (
           <TabPanel key={r.id} id={r.id} className="tab-panel explore-panel">
@@ -249,8 +290,168 @@ export function ExplorePage() {
             )}
           </TabPanel>
         ))}
+        {custom.tabs.map((host) => (
+          <TabPanel key={host} id={host} className="tab-panel explore-panel">
+            <CustomRegistryPanel
+              server={host}
+              draft={draft}
+              setDraft={setDraft}
+              settled={settled}
+              onRemove={custom.removable(host) ? () => (custom.remove(host), setParams({ registry: "hub" }, { replace: true })) : undefined}
+            />
+          </TabPanel>
+        ))}
       </Tabs>
+      <AddRegistryDialog
+        isOpen={adding}
+        onClose={() => setAdding(false)}
+        onAdd={(host, signIn) => {
+          custom.add(host);
+          setParams({ registry: EXPLORE_TABS[host] ?? host }, { replace: true });
+          // After this dialog has closed, so the two don't fight over focus.
+          if (signIn && !custom.signedInHosts.includes(host)) window.setTimeout(() => openSignIn(host), 0);
+        }}
+      />
     </div>
+  );
+}
+
+/** A registry Explore can't search: its `/v2/_catalog` when it shares one, and any repository by name. */
+function CustomRegistryPanel({
+  server,
+  draft,
+  setDraft,
+  settled,
+  onRemove,
+}: {
+  server: string;
+  draft: string;
+  setDraft: (v: string) => void;
+  settled: string;
+  onRemove?: () => void;
+}) {
+  const navigate = useNavigate();
+  const signedIn = (useRegistries().data ?? []).some((r) => r.server === server);
+  const catalog = useQuery({ queryKey: ["explore", "catalog", server, signedIn], queryFn: () => api.registryCatalog(server), staleTime: 60_000, retry: false });
+  const error = catalog.error as EngineErrorPayload | null;
+  const path = draft.trim().toLowerCase().replace(/^https?:\/\//, "").replace(`${server}/`, "").replace(/:[^/]*$/, "");
+  const openable = /^[a-z0-9]+([._\-/][a-z0-9]+)*$/.test(path);
+  const repos = (catalog.data ?? []).filter((r) => !settled || r.includes(settled.toLowerCase()));
+  const open = () => navigate(`/explore/repo?name=${encodeURIComponent(`${server}/${path}`)}`);
+
+  return (
+    <>
+      <div className="explore-search" role="search">
+        <SearchFilter label={`Filter or open a repository on ${server}`} value={draft} onChange={setDraft} placeholder="Filter, or type a repository like team/app…" autoFocus />
+        <Button size="sm" icon={ArrowRight} isDisabled={!openable} onPress={open}>
+          Open
+        </Button>
+        <span className="subtle explore-status" aria-live="polite">
+          {catalog.isFetching ? "Loading…" : catalog.data && settled ? `${repos.length} ${repos.length === 1 ? "repository" : "repositories"}` : ""}
+        </span>
+        {onRemove && (
+          <Button size="sm" variant="quiet" icon={X} onPress={onRemove}>
+            Remove Tab
+          </Button>
+        )}
+      </div>
+
+      {catalog.isPending ? (
+        <div className="repo-grid" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => (
+            <span key={i} className="repo-card skeleton" />
+          ))}
+        </div>
+      ) : error && isAuthError(error.message) && !signedIn ? (
+        <Banner
+          tone="info"
+          icon={KeyRound}
+          title={`Sign in to browse ${server}`}
+          actions={
+            <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
+              Sign In…
+            </Button>
+          }
+        >
+          This registry only lists its repositories for signed-in accounts. You can still open a public repository by name.
+        </Banner>
+      ) : error?.code === "unsupported" ? (
+        <Banner tone="info" icon={Telescope} title={`${server} doesn't list its repositories`}>
+          Type a repository above, like team/app, then choose Open.
+        </Banner>
+      ) : error ? (
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={isAuthError(error.message) ? "Your sign-in can't list repositories here" : `Couldn't reach ${server}`}>
+          {error.message}
+        </Banner>
+      ) : !catalog.data?.length ? (
+        <EmptyState art={<Telescope size={36} className="subtle" />} title="No repositories yet">
+          Push an image to {server}, or type a repository above to open it.
+        </EmptyState>
+      ) : repos.length === 0 ? (
+        <NoResults what={`repositories on ${server}`} query={settled} onClear={() => setDraft("")} clearLabel="Clear Filter">
+          {openable ? `Choose Open to look for ${path} anyway.` : "Check the spelling."}
+        </NoResults>
+      ) : (
+        <div className="repo-grid">
+          {repos.slice(0, 300).map((r) => (
+            <RepoCard key={r} name={`${server}/${r}`} />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function AddRegistryDialog({ isOpen, onClose, onAdd }: { isOpen: boolean; onClose: () => void; onAdd: (host: string, signIn: boolean) => void }) {
+  const [provider, setProvider] = useState<RegistryProviderId>("azure");
+  const [server, setServer] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    setProvider("azure");
+    setServer("");
+    setSubmitted(false);
+  }, [isOpen]);
+  const host = registryHost(server);
+  const valid = /^[a-z0-9.\-:[\]]+$/.test(host) && (/[.:]/.test(host) || host === "localhost");
+  const example = REGISTRY_PROVIDERS.find((p) => p.id === provider)?.example;
+  const signIn = provider !== "other";
+
+  return (
+    <FormDialog
+      isOpen={isOpen}
+      onOpenChange={(open) => !open && onClose()}
+      title="Add a Registry"
+      submitLabel={signIn ? "Add and Sign In" : "Add Registry"}
+      onSubmit={() => {
+        setSubmitted(true);
+        if (!valid) return false;
+        onAdd(host, signIn);
+        onClose();
+        return true;
+      }}
+    >
+      <p className="field-description" style={{ margin: 0 }}>
+        It gets its own tab here, with its sign-in and the repositories it holds. Quayside remembers the tab; the engine keeps the sign-in.
+      </p>
+      <ProviderPicker
+        value={provider}
+        onChange={(p) => {
+          setProvider(p.id);
+          setServer(p.server);
+        }}
+      />
+      <TextField className="field" value={server} onChange={setServer} name="registry" isInvalid={submitted && !valid} autoFocus>
+        <Label className="field-label">Registry</Label>
+        <Input className="input mono" placeholder={example || "registry.example.com"} spellCheck={false} autoComplete="off" />
+        {example && (
+          <Text slot="description" className="field-description">
+            Like {example}.
+          </Text>
+        )}
+        <FieldError className="field-error">Enter a registry host{example ? `, like ${example}` : ""}.</FieldError>
+      </TextField>
+    </FormDialog>
   );
 }
 
@@ -279,8 +480,16 @@ function TagDetail({ reference, field }: { reference: string; field: "size" | "c
   const [ref, near] = useNearView<HTMLSpanElement>();
   const details = useQuery({ queryKey: ["explore", "tagDetails", reference], queryFn: () => api.registryTagDetails(reference), enabled: near, staleTime: 30 * 60_000, retry: false });
   const d = details.data;
-  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : null;
-  const title = details.error ? details.error.message : d ? (field === "size" ? `Layers of the ${d.platform ?? "default"} image, as downloaded` : (d.created ?? undefined)) : undefined;
+  const value = field === "size" ? (d?.size != null ? formatBytes(d.size) : null) : d?.created ? new Date(d.created).toLocaleDateString() : d?.reproducible ? "Not recorded" : null;
+  const title = details.error
+    ? details.error.message
+    : d
+      ? field === "size"
+        ? `Layers of the ${d.platform ?? "default"} image, as downloaded`
+        : d.reproducible
+          ? "Not recorded: a reproducible build stamps 1970-01-01 on purpose, so the image doesn't change when nothing in it does"
+          : (d.created ?? undefined)
+      : undefined;
   return (
     <span ref={ref} className="muted num" title={title} aria-busy={details.isFetching || undefined}>
       {details.isFetching ? <span className="skeleton tag-detail-skeleton"><span className="visually-hidden">Loading</span></span> : (value ?? "—")}
@@ -301,7 +510,23 @@ function TagsTable({ name, onRun }: { name: string; onRun: (reference: string) =
   const ref = (t: HubTag) => `${display(name)}:${t.name}`;
 
   if (tags.isPending) return <SkeletonRows rows={6} label="Loading tags" />;
-  if (tags.error) return <Banner tone="danger" icon={TriangleExclamationPoint} title="Couldn't load tags">{tags.error.message}</Banner>;
+  if (tags.error)
+    return (
+      <Banner
+        tone="danger"
+        icon={TriangleExclamationPoint}
+        title="Couldn't load tags"
+        actions={
+          isAuthError(tags.error.message) && (
+            <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(hostOf(name))}>
+              Sign In…
+            </Button>
+          )
+        }
+      >
+        {tags.error.message}
+      </Banner>
+    );
   if (!tags.data?.length) return <EmptyState title="No tags to show">This registry didn't list any tags for the repository.</EmptyState>;
   return (
     <div className="explore-tags">
@@ -408,8 +633,10 @@ export function ExploreRepoPage() {
   const info = useQuery({ queryKey: ["explore", "info", name], queryFn: () => api.repositoryInfo(name), enabled: !!name, staleTime: 5 * 60_000, retry: false });
   const local = useLocal(name);
   const tab = params.get("tab") ?? "overview";
-  const registry = REGISTRIES.find((r) => r.id === registryOf(name)) ?? REGISTRIES[0];
-  const shortName = display(name).replace(/^(quay\.io|mcr\.microsoft\.com|ghcr\.io)\//, "");
+  const host = hostOf(name);
+  const builtIn = REGISTRIES.find((o) => o.host === host);
+  const registry = { label: builtIn?.label ?? host, href: builtIn ? `/explore?registry=${builtIn.id}` : exploreHref(host) };
+  const shortName = withoutHost(name);
   const r = info.data;
 
   return (
@@ -420,7 +647,7 @@ export function ExploreRepoPage() {
             <Link href="/explore">Explore</Link>
           </Breadcrumb>
           <Breadcrumb>
-            <Link href={`/explore?registry=${registry.id}`}>{registry.label}</Link>
+            <Link href={registry.href}>{registry.label}</Link>
           </Breadcrumb>
           <Breadcrumb>
             <Link aria-current="page">{shortName}</Link>

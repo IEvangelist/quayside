@@ -1,7 +1,7 @@
 name: Website
 
-# Builds the docs site (website/) and deploys it to GitHub Pages. Screenshots are recaptured from
-# the demo build of the real app UI on every run, and the release, changelog and compatibility data
+# Builds the docs site (website/) and deploys it to GitHub Pages. Screenshots come from the demo
+# build of the real app UI and are recaptured whenever it changes, and the release, changelog and
 # are read fresh, so the site follows main without anyone updating it. See docs/website.md.
 on:
   push:
@@ -16,13 +16,18 @@ on:
       - "CHANGELOG.md"
       - "src-tauri/tauri.conf.json"
       - "package.json"
-      - "package-lock.json"
+      - "pnpm-lock.yaml"
       - ".github/workflows/pages.yml"
   # release.yml dispatches this after publishing, so download links update right away.
   workflow_dispatch:
-  # A weekly rebuild catches anything that changed outside the repo, like release assets.
+  # New issues add their authors to the Contributors page. This runs the workflow on main, never
+  # anything from the issue, and the issue text is only matched against fixed patterns.
+  issues:
+    types: [opened]
+  # A daily rebuild catches anything that changed outside the repo, like release assets and
+  # pull requests from forks.
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -35,28 +40,41 @@ jobs:
   build:
     # Windows, so screenshots render with the app's real fonts (Segoe UI Variable, Cascadia Mono).
     runs-on: windows-latest
+    # Read-only: the build reads releases, issues and pull requests for the site data.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Build the demo app (mocked backend)
-        run: npm run demo:build
+        run: pnpm demo:build
+      # Screenshots are skipped when their fingerprint (the demo build, the capture script and the
+      # shot's entry in website/shots.json) matches the last capture, so site-only changes reuse them.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: website/public/shots
+          key: docs-shots-${{ github.run_id }}
+          restore-keys: docs-shots-
       - name: Capture screenshots of every panel
-        run: npm run site:shots
+        run: pnpm site:shots
       # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
-      # Restored after npm ci, which clears node_modules.
+      # Restored after the install, so it lands in the fresh node_modules.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/quayside-og
           key: og-cards-pages-${{ github.run_id }}
           restore-keys: og-cards-pages-
       - name: Build the site
-        run: npm run site:build
+        run: pnpm site:build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

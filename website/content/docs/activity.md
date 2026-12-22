@@ -1,6 +1,6 @@
 ---
 title: Activity and notifications
-description: The status bar, the Activity panel for pulls, builds and long jobs, in-app and Windows notifications, the recent log and the connection banner.
+description: The status bar, the Activity panel for pulls, builds and long jobs, in-app and system notifications, the recent log and the connection banner.
 share: Long jobs run in the background and report back
 ---
 
@@ -40,15 +40,15 @@ The **Notifications** tab keeps the last 100 notifications, newest first, until 
 
 When something finishes or fails, a notification appears in the corner of the window. Successes and other messages close after 6 seconds, and errors stay until you dismiss them. Many carry a next step, such as **View Images** after a pull, **View Build** after a failed build, or **Sign In…** when a registry turns a pull down. Up to 3 show at once, and every one is also kept on the Notifications tab.
 
-## Windows notifications
+## System notifications
 
-When the Quayside window isn't in the foreground, it can also send a Windows notification. Choose which events send one in [Settings](/docs/settings) > Notifications, where every switch is on by default.
+When the Quayside window isn't in the foreground, it can also send a system notification through Windows, macOS or Linux. Choose which events send one in [Settings](/docs/settings) > Notifications, where every switch is on by default.
 
-::shot settings-notifications | Switches for Windows notifications, finished jobs, failed jobs and the engine not responding
+::shot settings-notifications | Switches for system notifications, finished jobs, failed jobs and the engine not responding
 
 | Switch | Covers |
 |---|---|
-| Windows notifications | Whether Quayside sends any Windows notifications. In-app notifications always appear |
+| Windows notifications (named for your OS) | Whether Quayside sends any system notifications. In-app notifications always appear |
 | When a job finishes | Pulls, pushes, builds, engine setup and other actions that succeed |
 | When a job fails | Jobs and actions that end in an error |
 | When the engine stops responding | The engine dropping its connection. Quayside keeps retrying |

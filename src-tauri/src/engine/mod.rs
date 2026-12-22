@@ -1,10 +1,13 @@
+pub mod apple;
 pub mod build;
 pub mod cli;
 pub mod compose;
+pub mod compose_merge;
 pub mod disk;
 pub mod docker;
 pub mod error;
 pub mod files;
+pub mod hosts;
 pub mod images;
 pub mod install;
 pub mod logs;
@@ -20,6 +23,9 @@ pub mod volumes;
 pub mod wsl;
 mod wslc;
 
+pub(crate) use wslc::note_renamed;
+pub(crate) use wslc::restart_fallback_here;
+
 use std::{path::PathBuf, time::Duration};
 
 use serde_json::Value;
@@ -32,6 +38,8 @@ use self::{
 
 pub const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
 pub const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
+/// A pull Quayside waits on (rather than streams as a job); large images take a while.
+pub const PULL_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// A detected, runnable engine. Engine-specific knowledge lives in the `wslc`, `docker` and
 /// `podman` modules; this type only routes to them.
@@ -110,6 +118,48 @@ pub struct RunSpec {
     pub health: Option<HealthSpec>,
     #[serde(default)]
     pub tmpfs: Vec<String>,
+    /// `host:address` entries. WSL Containers has no `--add-host`, so there they're kept in a
+    /// label and written to the hosts file after each start (`engine::hosts`).
+    #[serde(default)]
+    pub extra_hosts: Vec<(String, String)>,
+    #[serde(default)]
+    pub dns: Vec<String>,
+    #[serde(default)]
+    pub dns_search: Vec<String>,
+    #[serde(default)]
+    pub dns_options: Vec<String>,
+    #[serde(default)]
+    pub cap_add: Vec<String>,
+    #[serde(default)]
+    pub cap_drop: Vec<String>,
+    #[serde(default)]
+    pub init: bool,
+    #[serde(default)]
+    pub privileged: bool,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub security_opt: Vec<String>,
+    #[serde(default)]
+    pub sysctls: Vec<(String, String)>,
+    #[serde(default)]
+    pub devices: Vec<String>,
+    /// `(name, soft, hard)`.
+    #[serde(default)]
+    pub ulimits: Vec<(String, i64, i64)>,
+    #[serde(default)]
+    pub stop_signal: Option<String>,
+    #[serde(default)]
+    pub stop_timeout: Option<u64>,
+    #[serde(default)]
+    pub shm_size: Option<String>,
+    #[serde(default)]
+    pub domainname: Option<String>,
+    #[serde(default)]
+    pub gpus: bool,
+    /// `os/arch`, as `platform:` writes it.
+    #[serde(default)]
+    pub platform: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -194,6 +244,23 @@ pub(crate) fn wsl_path(path: &str) -> String {
     }
 }
 
+/// `wsl_path` for an engine in `distro`, which also understands that distro's own files as
+/// Windows shows them (`\\wsl.localhost\<distro>\home\me` → `/home/me`). Other network paths
+/// can't be reached from inside the distro, so they're refused rather than passed on broken.
+pub(crate) fn wsl_path_in(path: &str, distro: &str) -> EngineResult<String> {
+    let path = path.strip_prefix(r"\\?\UNC\").map(|rest| format!(r"\\{rest}")).or_else(|| path.strip_prefix(r"\\?\").map(str::to_string)).unwrap_or_else(|| path.to_string());
+    let Some(unc) = path.strip_prefix(r"\\").or_else(|| path.strip_prefix("//")) else { return Ok(wsl_path(&path)) };
+    let mut parts = unc.splitn(3, ['\\', '/']);
+    let (host, name, rest) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    if !(host.eq_ignore_ascii_case("wsl.localhost") || host.eq_ignore_ascii_case("wsl$")) {
+        return Err(EngineError::InvalidInput(format!("Docker Engine in WSL can't reach network paths like “{path}”. Choose a folder on this PC's drives or in {distro}.")));
+    }
+    if !name.eq_ignore_ascii_case(distro) {
+        return Err(EngineError::InvalidInput(format!("“{path}” is in the {name} WSL distro, but Docker Engine runs in {distro}. Choose a folder on this PC's drives or in {distro}.")));
+    }
+    Ok(format!("/{}", rest.replace('\\', "/").trim_end_matches('/')))
+}
+
 /// The reverse of `wsl_path`: `/mnt/c/data/app` → `C:\data\app`. Paths inside the distro stay as
 /// they are.
 pub(crate) fn windows_path(path: &str) -> String {
@@ -251,13 +318,18 @@ pub async fn detect(kind: EngineKind) -> Detection {
         EngineKind::Wslc => wslc::detect().await,
         EngineKind::Docker => docker::detect().await,
         EngineKind::Podman => podman::detect().await,
+        EngineKind::Apple => apple::detect().await,
     }
 }
 
-/// Detects every engine this OS can run, at once.
+/// Detects every engine this OS can run, at once. Apple's is looked for only on Macs with Apple
+/// silicon: elsewhere a `container` program is something else.
 pub async fn detect_here() -> Vec<Detection> {
-    let (wslc, docker, podman) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman));
-    [wslc, docker, podman].into_iter().filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
+    let apple = async {
+        if EngineKind::HERE.contains(&EngineKind::Apple) { Some(detect(EngineKind::Apple).await) } else { None }
+    };
+    let (wslc, docker, podman, apple) = tokio::join!(detect(EngineKind::Wslc), detect(EngineKind::Docker), detect(EngineKind::Podman), apple);
+    [wslc, docker, podman].into_iter().chain(apple).filter(|d| EngineKind::HERE.contains(&d.kind)).collect()
 }
 
 /// The oldest version of each engine Quayside supports.
@@ -266,6 +338,7 @@ pub fn minimum_version(kind: EngineKind) -> &'static str {
         EngineKind::Wslc => wslc::MINIMUM_VERSION,
         EngineKind::Docker => docker::MINIMUM_VERSION,
         EngineKind::Podman => podman::MINIMUM_VERSION,
+        EngineKind::Apple => apple::MINIMUM_VERSION,
     }
 }
 
@@ -274,6 +347,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't pause containers. Stop the container instead, or switch to Docker Engine or Podman.".into() }
         }
+        EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't pause. Stop the container instead.".into() },
         EngineKind::Docker | EngineKind::Podman => Support::Available,
     };
     vec![
@@ -294,12 +368,14 @@ pub fn update_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => {
             Support::Unsupported { reason: "WSL Containers can't change a container in place, so Quayside recreates it with the new settings.".into() }
         }
+        EngineKind::Apple => Support::Unsupported { reason: "Apple containers can't change a container in place, so Quayside recreates it with the new settings.".into() },
     }
 }
 
-/// WSL Containers and Docker Engine share Docker's CLI shape and Go-template JSON output.
+/// WSL Containers, Docker Engine and Apple's containers (through Quayside's `docker` CLI) share
+/// Docker's CLI shape and Go-template JSON output.
 fn docker_style(kind: EngineKind) -> bool {
-    matches!(kind, EngineKind::Wslc | EngineKind::Docker)
+    matches!(kind, EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple)
 }
 
 /// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
@@ -327,9 +403,31 @@ impl Backend {
         wsl::distro_of(&self.prefix).is_some()
     }
 
+    /// A path on this PC as the engine reaches it: translated when the engine runs in a WSL distro.
+    pub(crate) fn engine_path(&self, path: String) -> EngineResult<String> {
+        match wsl::distro_of(&self.prefix) {
+            Some(distro) => wsl_path_in(&path, distro),
+            None => Ok(path),
+        }
+    }
+
     pub async fn containers(&self) -> EngineResult<Vec<Container>> {
         let out = self.run(self.args_list(ObjectType::Container), QUERY_TIMEOUT).await?;
         let mut list = if docker_style(self.kind) { wslc::containers(&out) } else { podman::containers(&out) };
+        if self.kind == EngineKind::Wslc {
+            let stale = wslc::stale_names(&list);
+            if !stale.is_empty() {
+                let mut args = strings(&["inspect", "--type", "container", "--format", "json"]);
+                args.extend(stale);
+                if let Ok(out) = self.run(args, QUERY_TIMEOUT).await {
+                    for (id, name) in wslc::inspected_names(&out) {
+                        if let Some(c) = list.iter_mut().find(|c| c.id.starts_with(&id) || id.starts_with(&c.id)) {
+                            c.name = name;
+                        }
+                    }
+                }
+            }
+        }
         if self.in_wsl() {
             // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
             for c in &mut list {
@@ -363,7 +461,7 @@ impl Backend {
     pub async fn stats(&self) -> EngineResult<Vec<ContainerStats>> {
         let args = match self.kind {
             EngineKind::Wslc => strings(&["stats", "--no-trunc", "--format", "json"]),
-            EngineKind::Docker => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
+            EngineKind::Docker | EngineKind::Apple => strings(&["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}"]),
             EngineKind::Podman => strings(&["stats", "--no-stream", "--format", "json"]),
         };
         let out = self.run(args, QUERY_TIMEOUT).await?;
@@ -400,7 +498,11 @@ impl Backend {
                 if action == ContainerAction::Pause { "pause" } else { "unpause" }
             }
         };
-        self.run(vec![verb.into(), id], ACTION_TIMEOUT).await.map(drop)
+        self.run(vec![verb.into(), id.clone()], ACTION_TIMEOUT).await?;
+        if matches!(action, ContainerAction::Start | ContainerAction::Restart) {
+            hosts::write_soon(self, &id);
+        }
+        Ok(())
     }
 
     pub async fn remove(&self, object: ObjectType, id: &str, force: bool) -> EngineResult<()> {
@@ -475,8 +577,7 @@ impl Backend {
                 args.extend(["--volume".into(), target.to_string()]);
                 continue;
             }
-            let source = operand(&volume.source, "volume or folder")?;
-            let source = if !self.in_wsl() { source } else { wsl_path(&source) };
+            let source = self.engine_path(operand(&volume.source, "volume or folder")?)?;
             let mode = if volume.read_only { ":ro" } else { "" };
             args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
         }
@@ -484,7 +585,10 @@ impl Backend {
             if !matches!(restart, "on-failure" | "always" | "unless-stopped") {
                 return Err(EngineError::InvalidInput("That restart policy isn't supported.".into()));
             }
-            args.extend(["--restart".into(), restart.into()]);
+            let fallback = if self.kind == EngineKind::Wslc { wslc::restart_fallback_here(restart) } else { None };
+            if let Some(restart) = fallback.map_or(Some(restart), |(p, _)| p) {
+                args.extend(["--restart".into(), restart.into()]);
+            }
         }
         if let Some(cpus) = spec.cpus {
             if !(cpus > 0.0 && cpus <= 1024.0) {
@@ -549,6 +653,7 @@ impl Backend {
         if let Some(entrypoint) = spec.entrypoint.as_deref() {
             args.extend(["--entrypoint".into(), entrypoint.to_string()]);
         }
+        self.args_options(spec, &mut args)?;
         args.push(operand(&spec.image, "image")?);
         match &spec.args {
             Some(list) => args.extend(list.iter().cloned()),
@@ -563,7 +668,111 @@ impl Backend {
 
     pub async fn run_container(&self, spec: &RunSpec) -> EngineResult<String> {
         let args = self.args_run(spec)?;
-        Ok(self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string())
+        // `run` pulls a missing image within its own timeout, too short for large images, so a
+        // missing one is pulled first with as long as a pull takes.
+        let image = operand(&spec.image, "image")?;
+        if self.inspect(ObjectType::Image, &image).await.is_err() {
+            let mut pull = vec!["pull".to_string()];
+            pull.extend(self.plain_http_flag(&image));
+            pull.push(image);
+            self.run(pull, PULL_TIMEOUT).await?;
+        }
+        let id = self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
+        hosts::write_soon(self, &id);
+        Ok(id)
+    }
+
+    /// The flags for `RunSpec`'s less common settings, or why this engine can't honor one.
+    fn args_options(&self, spec: &RunSpec, args: &mut Vec<String>) -> EngineResult<()> {
+        let wslc = self.kind == EngineKind::Wslc;
+        let refuse = |what: &str| Err(EngineError::Unsupported(format!("WSL Containers can't {what}. Docker Engine and Podman can.")));
+        if wslc {
+            if spec.init {
+                return refuse("run an init process in a container (init: true)");
+            }
+            if spec.privileged {
+                return refuse("run privileged containers");
+            }
+            if spec.read_only {
+                return refuse("make a container's root filesystem read-only");
+            }
+            if !spec.security_opt.is_empty() {
+                return refuse("set security options (security_opt)");
+            }
+            if !spec.sysctls.is_empty() {
+                return refuse("set kernel parameters (sysctls)");
+            }
+            if !spec.devices.is_empty() {
+                return refuse("pass devices into containers");
+            }
+        }
+        let host_ok = |h: &str| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || "-._".contains(c)) && !h.starts_with('-');
+        let ip_ok = |ip: &str| ip == hosts::HOST_GATEWAY || (!ip.is_empty() && ip.chars().all(|c| c.is_ascii_hexdigit() || c == '.' || c == ':'));
+        for (host, ip) in &spec.extra_hosts {
+            if !host_ok(host) || !ip_ok(ip) {
+                return Err(EngineError::InvalidInput(format!("“{host}:{ip}” isn't a host and address.")));
+            }
+        }
+        if !spec.extra_hosts.is_empty() {
+            if wslc {
+                args.extend(["--label".into(), format!("{}={}", hosts::LABEL_HOSTS, hosts::label_value(&spec.extra_hosts))]);
+            } else {
+                for (host, ip) in &spec.extra_hosts {
+                    args.extend(["--add-host".into(), format!("{host}:{ip}")]);
+                }
+            }
+        }
+        let alias = if wslc { "--dns-option" } else { "--dns-opt" };
+        for (flag, values) in [("--dns", &spec.dns), ("--dns-search", &spec.dns_search), (alias, &spec.dns_options), ("--cap-add", &spec.cap_add), ("--cap-drop", &spec.cap_drop), ("--security-opt", &spec.security_opt), ("--device", &spec.devices)] {
+            for value in values {
+                args.extend([flag.into(), operand(value, "value")?]);
+            }
+        }
+        for (key, value) in &spec.sysctls {
+            args.extend(["--sysctl".into(), format!("{}={value}", operand(key, "sysctl")?)]);
+        }
+        for (name, soft, hard) in &spec.ulimits {
+            args.extend(["--ulimit".into(), format!("{}={soft}:{hard}", operand(name, "ulimit")?)]);
+        }
+        for (flag, on) in [("--init", spec.init), ("--privileged", spec.privileged), ("--read-only", spec.read_only)] {
+            if on {
+                args.push(flag.into());
+            }
+        }
+        if let Some(signal) = &spec.stop_signal {
+            args.extend(["--stop-signal".into(), operand(signal, "signal")?]);
+        }
+        if let Some(timeout) = spec.stop_timeout {
+            args.extend(["--stop-timeout".into(), timeout.to_string()]);
+        }
+        if let Some(size) = &spec.shm_size {
+            if !size.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+                return Err(EngineError::InvalidInput(format!("“{size}” isn't a size like 64m.")));
+            }
+            args.extend(["--shm-size".into(), size.clone()]);
+        }
+        if let Some(domain) = &spec.domainname {
+            args.extend(["--domainname".into(), operand(domain, "domain name")?]);
+        }
+        if spec.gpus {
+            match self.kind {
+                // Podman reaches GPUs through CDI.
+                EngineKind::Podman => args.extend(["--device".into(), "nvidia.com/gpu=all".into()]),
+                _ => args.extend(["--gpus".into(), "all".into()]),
+            }
+        }
+        if let Some(platform) = spec.platform.as_deref().filter(|p| !p.is_empty()) {
+            if wslc {
+                let arch = if std::env::consts::ARCH == "aarch64" { "arm64" } else { "amd64" };
+                let mut parts = platform.split('/');
+                if parts.next() != Some("linux") || parts.next().is_some_and(|a| a != arch) {
+                    return Err(EngineError::Unsupported(format!("WSL Containers runs linux/{arch} containers; it can't run {platform}.")));
+                }
+            } else {
+                args.extend(["--platform".into(), operand(platform, "platform")?]);
+            }
+        }
+        Ok(())
     }
 
     /// Live restart-policy changes; only Docker supports `update --restart` reliably.
@@ -668,7 +877,7 @@ impl Backend {
     }
 
     pub fn args_events(&self) -> Vec<String> {
-        let format = if self.kind == EngineKind::Docker { "{{json .}}" } else { "json" };
+        let format = if matches!(self.kind, EngineKind::Docker | EngineKind::Apple) { "{{json .}}" } else { "json" };
         self.argv(strings(&["events", "--format", format]))
     }
 
@@ -687,6 +896,7 @@ impl Backend {
                 Some(distro) => Ok(docker::start_args(distro)),
                 None => Err(EngineError::Unsupported(docker::START_HINT.into())),
             },
+            EngineKind::Apple => Err(EngineError::Unsupported("Apple's services start with `container system start`.".into())),
         }
     }
 
@@ -704,6 +914,7 @@ impl Backend {
             EngineKind::Podman => Ok(self.argv(strings(&["machine", "init", "--now", "--rootful"]))),
             EngineKind::Wslc => Err(EngineError::Unsupported("WSL Containers doesn't need a machine.".into())),
             EngineKind::Docker => Err(EngineError::Unsupported(docker::START_HINT.into())),
+            EngineKind::Apple => Err(EngineError::Unsupported("Quayside downloads its docker CLI to set up Apple's containers.".into())),
         }
     }
 
@@ -713,10 +924,10 @@ impl Backend {
             (EngineKind::Wslc, ObjectType::Image) => &["images", "--no-trunc", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Volume) => &["volume", "list", "--format", "json"],
             (EngineKind::Wslc, ObjectType::Network) => &["network", "list", "--format", "json"],
-            (EngineKind::Docker, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
-            (EngineKind::Docker, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Container) => &["ps", "--all", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Image) => &["images", "--no-trunc", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Volume) => &["volume", "ls", "--format", "{{json .}}"],
+            (EngineKind::Docker | EngineKind::Apple, ObjectType::Network) => &["network", "ls", "--no-trunc", "--format", "{{json .}}"],
             (EngineKind::Podman, ObjectType::Container) => &["ps", "--all", "--format", "json"],
             (EngineKind::Podman, ObjectType::Image) => &["images", "--format", "json"],
             (EngineKind::Podman, ObjectType::Volume) => &["volume", "ls", "--format", "json"],
@@ -804,6 +1015,22 @@ mod tests {
         assert_eq!(backend.args_events(), strings(&["-d", "Ubuntu", "--exec", "docker", "events", "--format", "{{json .}}"]));
         assert_eq!(backend.args_list(ObjectType::Container)[0], "ps");
         assert!(backend.args_pull("--privileged").is_err());
+    }
+
+    #[test]
+    fn wsl_network_paths_reach_their_own_distro_only() {
+        assert_eq!(wsl_path_in(r"\\wsl.localhost\Ubuntu\home\me\app", "Ubuntu").unwrap(), "/home/me/app");
+        assert_eq!(wsl_path_in(r"\\wsl$\ubuntu\srv\", "Ubuntu").unwrap(), "/srv");
+        assert_eq!(wsl_path_in(r"\\wsl.localhost\Ubuntu", "Ubuntu").unwrap(), "/");
+        assert_eq!(wsl_path_in(r"\\?\C:\data", "Ubuntu").unwrap(), "/mnt/c/data");
+        assert_eq!(wsl_path_in(r"C:\data", "Ubuntu").unwrap(), "/mnt/c/data");
+        assert_eq!(wsl_path_in("/var/run/docker.sock", "Ubuntu").unwrap(), "/var/run/docker.sock");
+        assert!(wsl_path_in(r"\\wsl.localhost\Debian\home", "Ubuntu").is_err());
+        assert!(wsl_path_in(r"\\server\share\x", "Ubuntu").is_err());
+        assert!(wsl_path_in(r"\\?\UNC\server\share\x", "Ubuntu").is_err());
+        let backend = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        let spec = RunSpec { image: "redis:8".into(), volumes: vec![VolumeSpec { source: r"\\wsl.localhost\Ubuntu\srv".into(), target: "/srv".into(), read_only: false }], ..Default::default() };
+        assert!(backend.args_run(&spec).unwrap().contains(&"/srv:/srv".to_string()));
     }
 
     #[test]

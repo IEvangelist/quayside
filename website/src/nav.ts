@@ -2,7 +2,6 @@ import {
   BellRing,
   Bot,
   Blocks,
-  BookOpen,
   Boxes,
   Code,
   Command,
@@ -17,10 +16,14 @@ import {
   Keyboard,
   Layers,
   LifeBuoy,
+  Lock,
   Network,
   PanelsTopLeft,
+  Plug,
+  Puzzle,
   RefreshCw,
   Rocket,
+  Scale,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -79,6 +82,8 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
       { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "extensions", title: "Extensions", icon: Puzzle },
+      { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
       { slug: "ai", title: "AI and agents", icon: Sparkles },
       { slug: "mcp-server", title: "MCP server", icon: Bot },
       { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },
@@ -101,8 +106,9 @@ export const docsNav: NavGroup[] = [
       { slug: "release-notes", title: "Release notes", icon: ScrollText },
       { slug: "troubleshooting", title: "Troubleshooting", icon: LifeBuoy },
       { slug: "build-from-source", title: "Build from source", icon: Code },
+      { slug: "privacy", title: "Privacy", icon: Lock },
+      { slug: "terms", title: "Terms of use", icon: Scale },
     ],
   },
 ];
 
-export const docsIcon = BookOpen;

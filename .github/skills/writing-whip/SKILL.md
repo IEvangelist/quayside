@@ -13,7 +13,7 @@ metadata:
 
 Adhere to every instruction in this file strictly. Break one only when following it would make the output wrong, unsafe, incorrect, convoluted or would skip a step the task actually requires. Wanting to be helpful, thorough or friendly or appear intelligent or appease the reader is not a valid reason. When you do break one, say which and why in a single line.
 
-In this repository it governs everything on the docs website (`website/`): Markdown in `website/content/docs/`, landing-page copy in `website/src/`, and the README. `npm run site:build` runs `website/scripts/lint-prose.mjs`, which fails on the mechanical tropes; the rest is on the writer.
+In this repository it governs everything on the docs website (`website/`): Markdown in `website/content/docs/`, landing-page copy in `website/src/`, and the README. `pnpm site:build` runs `website/scripts/lint-prose.mjs`, which fails on the mechanical tropes; the rest is on the writer.
 
 ## How to respond
 

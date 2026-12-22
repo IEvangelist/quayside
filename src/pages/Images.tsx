@@ -34,6 +34,8 @@ const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: strin
 ];
 
 const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
+/** One row per tag: the engine lists each tag of an image separately under the same ID. */
+export const imageKey = (i: Image) => `${i.id}|${reference(i) ?? ""}`;
 const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
 
 type ColumnId = "select" | "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
@@ -55,12 +57,12 @@ export function ImagesPage() {
   const navigate = useNavigate();
   const imageActions = useImageActions();
   const queryClient = useQueryClient();
-  const selection = useSelection((data ?? []).map((i) => i.id));
+  const selection = useSelection((data ?? []).map(imageKey));
   const [bulkPending, setBulkPending] = useState<string | null>(null);
   const { runTask } = useActivity();
   const { setActivityOpen } = useUi();
 
-  const chosen = () => (data ?? []).filter((i) => selection.selected.has(i.id));
+  const chosen = () => (data ?? []).filter((i) => selection.selected.has(imageKey(i)));
 
   const bulkRemove = async () => {
     const targets = chosen();
@@ -265,9 +267,9 @@ export function ImagesPage() {
               className="table"
               sortDescriptor={list.sort}
               onSortChange={list.setSort}
-              {...selection.tableProps(visible.map((i) => i.id))}
+              {...selection.tableProps(visible.map(imageKey))}
               onRowAction={(key) => {
-                const i = all.find((x) => x.id === key);
+                const i = all.find((x) => imageKey(x) === key);
                 if (i) navigate(`/images/${encodeURIComponent(reference(i) ?? i.id)}`);
               }}
             >
@@ -286,7 +288,7 @@ export function ImagesPage() {
               </TableHeader>
               <TableBody items={visible} dependencies={[columns]}>
                 {(i) => (
-                  <Row id={i.id} columns={columns} className="react-aria-Row row-enter">
+                  <Row id={imageKey(i)} columns={columns} className="react-aria-Row row-enter">
                     {(col) => {
                       switch (col.id) {
                         case "select":

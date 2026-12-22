@@ -6,16 +6,17 @@ import { useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Popover } from "react-aria-components";
 import { api, type Blocker, type EngineErrorPayload, type EngineInfo } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { platform } from "../lib/platform";
-import { engineLamp, Lamp } from "./status";
+import { elsewhereLamp, engineLamp, Lamp } from "./status";
 import { Button } from "./ui";
 
 const updateUrls: Record<EngineInfo["kind"], string> = {
   wslc: "https://learn.microsoft.com/windows/wsl/install",
   docker: "https://docs.docker.com/engine/install/",
   podman: `https://podman.io/docs/installation#${platform === "linux" ? "installing-on-linux" : platform}`,
+  apple: "https://github.com/apple/container/releases",
 };
 
 export function engineSentence(info: EngineInfo): string {
@@ -24,6 +25,7 @@ export function engineSentence(info: EngineInfo): string {
     case "ready":
       return `Version ${s.version}.`;
     case "stopped":
+      if (info.kind === "apple") return `Version ${s.version}. Apple's container services are stopped.`;
       return info.kind === "docker"
         ? `Version ${s.version}. Its WSL distro, ${s.machine}, is stopped.`
         : `Version ${s.version}. The ${s.machine} machine is stopped.`;
@@ -52,17 +54,24 @@ export interface EngineNextStep {
 /** One action per engine state, so the next step is never ambiguous. Null for the engine in use. */
 export function useEngineAction(info: EngineInfo, isCurrent: boolean, onDone?: () => void): EngineNextStep | null {
   const { select, refresh, replaceInfo } = useEngine();
-  const { prepare, notify, installEngine, runTask } = useActivity();
+  const { prepare, notify, installEngine, runTask, jobs } = useActivity();
   const { confirm } = useUi();
   const versions = useEngineVersions();
-  const [pending, setPending] = useState(false);
+  const [running, setPending] = useState(false);
+  // An engine job outlives this hook (the popover unmounts when it closes), so a start, set-up
+  // or install still running keeps the button pending when it opens again.
+  const pending = running || jobs.some((j) => j.kind === "prepare" && j.engine === info.kind && j.status === "running");
   const step = updateStep(versionsOf(versions.data, info.kind), info);
 
   const run = (work: () => Promise<unknown>) => async () => {
+    if (pending) return;
     setPending(true);
     try {
       await work();
       onDone?.();
+    } catch (e) {
+      const error = e as EngineErrorPayload;
+      if (error.code !== "cancelled") notify({ tone: "danger", title: `Couldn't check ${info.displayName}`, description: error.detail ?? error.message }, "failure");
     } finally {
       setPending(false);
     }
@@ -201,6 +210,7 @@ export function EngineMark({ kind, tone, size }: { kind: EngineInfo["kind"]; ton
 
 export function EngineSwitcher() {
   const { engines, active, activeInfo, connected, refresh } = useEngine();
+  const { notify } = useActivity();
   useEngineUpdateNotices(engines);
   const lamp = engineLamp(activeInfo?.state, connected);
   const [checking, setChecking] = useState(false);
@@ -235,6 +245,18 @@ export function EngineSwitcher() {
             {engines.map((info) => (
               <EngineCard key={info.kind} info={info} isCurrent={active?.kind === info.kind} connected={connected} onDone={() => setOpen(false)} />
             ))}
+            {enginesElsewhere(engines).map((e) => (
+              <li key={e.kind} className="engine-card2" data-elsewhere="" aria-disabled="true">
+                <EngineGlyph kind={e.kind} size={40} />
+                <span className="engine-card2-text">
+                  <span className="engine-card2-name">{e.displayName}</span>
+                  <span className="engine-card2-state">
+                    <Lamp spec={elsewhereLamp} size={10} />
+                  </span>
+                  <span className="engine-card2-detail">{e.reason}</span>
+                </span>
+              </li>
+            ))}
           </ul>
           <div className="engine-list-foot">
             <span className="subtle">Each engine keeps its own containers and images.</span>
@@ -247,6 +269,8 @@ export function EngineSwitcher() {
                 setChecking(true);
                 try {
                   await refresh();
+                } catch (e) {
+                  notify({ tone: "danger", title: "Couldn't check the engines", description: (e as EngineErrorPayload).message }, "failure");
                 } finally {
                   setChecking(false);
                 }

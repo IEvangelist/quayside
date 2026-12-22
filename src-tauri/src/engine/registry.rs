@@ -187,9 +187,22 @@ fn find_cli(name: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").into_iter().flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).map(|dir| dir.join(&file)).find(|p| p.is_file())
 }
 
-/// The GitHub account behind `token`, after checking it may use packages. Classic tokens list their
-/// scopes; fine-grained ones don't, and the registry has the last word on those.
-async fn github_login(token: &str) -> EngineResult<String> {
+/// What GitHub says about a token.
+enum GithubAccess {
+    /// It may use packages; the account's login.
+    Packages(String),
+    /// It works but lacks the `read:packages` scope.
+    NoPackages,
+    /// GitHub turned it down.
+    Rejected,
+}
+
+/// Classic tokens list their scopes; fine-grained ones don't, and the registry has the last word on those.
+fn has_packages_scope(scopes: Option<&str>) -> bool {
+    scopes.is_none_or(|s| s.split(',').map(str::trim).any(|s| s == "read:packages" || s == "write:packages"))
+}
+
+async fn github_access(token: &str) -> EngineResult<GithubAccess> {
     let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: "Couldn't reach GitHub.".into(), detail: Some(e.to_string()) };
     let http = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(20))
@@ -198,22 +211,160 @@ async fn github_login(token: &str) -> EngineResult<String> {
         .map_err(|e| unreachable(&e))?;
     let reply = http.get("https://api.github.com/user").bearer_auth(token).header("Accept", "application/vnd.github+json").send().await.map_err(|e| unreachable(&e))?;
     if !reply.status().is_success() {
-        return Err(EngineError::InvalidInput(format!(
-            "GitHub didn't accept the GitHub CLI's sign-in. Run `{}`, then try again.",
-            SignInCli::GitHub.sign_in_hint()
-        )));
+        return Ok(GithubAccess::Rejected);
     }
-    let scopes = reply.headers().get("x-oauth-scopes").and_then(|v| v.to_str().ok()).map(String::from);
-    if let Some(scopes) = scopes
-        && !scopes.split(',').map(str::trim).any(|s| s == "read:packages" || s == "write:packages")
-    {
-        return Err(EngineError::InvalidInput("Your GitHub CLI sign-in can't use packages yet. Run `gh auth refresh -s write:packages`, then try again.".into()));
+    if !has_packages_scope(reply.headers().get("x-oauth-scopes").and_then(|v| v.to_str().ok())) {
+        return Ok(GithubAccess::NoPackages);
     }
     #[derive(Deserialize)]
     struct User {
         login: String,
     }
-    reply.json::<User>().await.map(|u| u.login).map_err(|e| unreachable(&e))
+    reply.json::<User>().await.map(|u| GithubAccess::Packages(u.login)).map_err(|e| unreachable(&e))
+}
+
+/// Variables that make the GitHub CLI use their token instead of its own sign-in.
+const GITHUB_TOKEN_VARS: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
+
+fn github_token_in_env() -> bool {
+    GITHUB_TOKEN_VARS.iter().any(|v| std::env::var_os(v).is_some_and(|t| !t.is_empty()))
+}
+
+/// `gh auth token`, from the environment's token or, with `own_sign_in`, the CLI's stored sign-in.
+async fn gh_token(gh: &Path, own_sign_in: bool) -> Option<String> {
+    let args = ["auth", "token", "--hostname", "github.com"].map(String::from);
+    let mut cmd = command(gh, &args);
+    if own_sign_in {
+        for var in GITHUB_TOKEN_VARS {
+            cmd.env_remove(var);
+        }
+    }
+    let output = cli::finish(cmd.spawn().ok()?, std::time::Duration::from_secs(10), None).await.ok()?;
+    let token = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (output.status.success() && !token.is_empty() && !token.contains('\n')).then_some(token)
+}
+
+/// What the GitHub CLI needs before Quayside can use it for packages.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GithubNeed {
+    /// Not signed in, or its sign-in no longer works.
+    SignIn,
+    /// Signed in without a packages scope.
+    PackagesScope,
+}
+
+/// A GitHub CLI token that may use packages, with its account. A `GH_TOKEN` or `GITHUB_TOKEN` in
+/// the environment comes first; when it can't use packages, the CLI's own sign-in, which those
+/// variables hide, is tried too.
+async fn github_cli_token(gh: &Path) -> EngineResult<Result<(String, String), GithubNeed>> {
+    let mut need = GithubNeed::SignIn;
+    let attempts: &[bool] = if github_token_in_env() { &[false, true] } else { &[true] };
+    for &own in attempts {
+        need = GithubNeed::SignIn;
+        let Some(token) = gh_token(gh, own).await else { continue };
+        match github_access(&token).await? {
+            GithubAccess::Packages(login) => return Ok(Ok((login, token))),
+            GithubAccess::NoPackages => need = GithubNeed::PackagesScope,
+            GithubAccess::Rejected => {}
+        }
+    }
+    Ok(Err(need))
+}
+
+/// A GitHub token that may read packages, for browsing ghcr.io, from the GitHub CLI.
+pub async fn github_packages_token() -> Option<String> {
+    let gh = find_cli(SignInCli::GitHub.program())?;
+    github_cli_token(&gh).await.ok()?.ok().map(|(_, token)| token)
+}
+
+/// A step of the GitHub sign-in, for the dialog.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "step", rename_all = "camelCase")]
+pub enum GithubStep {
+    /// The GitHub CLI's browser sign-in started: enter `code` at `url`.
+    Code { code: String, url: String },
+    /// You approved it; signing in to the registry.
+    Approved,
+}
+
+/// The one-time code and verification URL from the GitHub CLI's browser sign-in, as it prints them:
+/// "! One-time code (ABCD-1234) copied to clipboard" or "! First copy your one-time code: ABCD-1234",
+/// then "Open this URL to continue in your web browser: https://github.com/login/device".
+pub fn device_prompt(text: &str) -> (Option<String>, Option<String>) {
+    let words = || text.split(|c: char| c.is_whitespace() || "():".contains(c)).filter(|w| !w.is_empty());
+    let code = words()
+        .find(|w| w.len() == 9 && w.as_bytes()[4] == b'-' && w.chars().filter(|&c| c != '-').all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()))
+        .map(String::from);
+    let url = text.split_whitespace().find(|w| w.starts_with("https://") && w.contains("/login/device")).map(|u| u.trim_end_matches(['.', ',']).to_string());
+    (code, url)
+}
+
+/// Runs the GitHub CLI's browser sign-in, asking for the packages scope, and reports the code to
+/// enter. Waits until you approve it in the browser, up to 15 minutes, or `cancel`.
+async fn github_device_sign_in(gh: &Path, need: GithubNeed, cancel: &tokio_util::sync::CancellationToken, on_step: &mut impl FnMut(GithubStep)) -> EngineResult<()> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let args: Vec<String> = match need {
+        GithubNeed::PackagesScope => vec!["auth", "refresh", "--hostname", "github.com", "--scopes", "write:packages"],
+        GithubNeed::SignIn => vec!["auth", "login", "--hostname", "github.com", "--web", "--git-protocol", "https", "--scopes", "write:packages"],
+    }
+    .into_iter()
+    .map(String::from)
+    .collect();
+    let mut cmd = command(gh, &args);
+    // A token in the environment stops the CLI from changing its own sign-in.
+    for var in GITHUB_TOKEN_VARS {
+        cmd.env_remove(var);
+    }
+    cmd.stdout(Stdio::null());
+    let started = crate::telemetry::start();
+    let mut child = cmd.spawn()?;
+    let mut lines = BufReader::new(child.stderr.take().expect("stderr is piped")).lines();
+    let mut said = String::new();
+    let mut shown = false;
+    let work = async {
+        while let Some(line) = lines.next_line().await? {
+            said.push_str(&line);
+            said.push('\n');
+            if !shown && let (Some(code), Some(url)) = device_prompt(&said) {
+                shown = true;
+                on_step(GithubStep::Code { code, url });
+            }
+        }
+        child.wait().await
+    };
+    let status = tokio::select! {
+        status = work => status.map_err(EngineError::from),
+        () = cancel.cancelled() => Err(EngineError::Cancelled),
+        () = tokio::time::sleep(std::time::Duration::from_secs(15 * 60)) => Err(EngineError::InvalidInput("The GitHub sign-in timed out. Try again.".into())),
+    };
+    let kind = crate::telemetry::CallKind::Command;
+    let result = match status {
+        Ok(s) if s.success() => Ok(()),
+        Ok(_) => Err(cli::command_error(&said, "")),
+        Err(e) => Err(e),
+    };
+    match &result {
+        Ok(()) => crate::telemetry::process(kind, gh, &args, started, Ok(Some(0))),
+        Err(e) => crate::telemetry::process(kind, gh, &args, started, Err(e)),
+    }
+    result
+}
+
+/// A username and token for ghcr.io from the GitHub CLI. When the CLI isn't signed in or can't use
+/// packages, its browser sign-in runs first and `on_step` reports the code to enter.
+pub async fn github_credentials_signing_in(cancel: &tokio_util::sync::CancellationToken, mut on_step: impl FnMut(GithubStep)) -> EngineResult<(String, String)> {
+    let gh = find_cli(SignInCli::GitHub.program())
+        .ok_or_else(|| EngineError::InvalidInput("Install the GitHub CLI to sign in with your GitHub account, or use an access token instead.".into()))?;
+    let need = match github_cli_token(&gh).await? {
+        Ok(found) => return Ok(found),
+        Err(need) => need,
+    };
+    github_device_sign_in(&gh, need, cancel, &mut on_step).await?;
+    on_step(GithubStep::Approved);
+    match github_cli_token(&gh).await? {
+        Ok(found) => Ok(found),
+        Err(_) => Err(EngineError::InvalidInput("GitHub approved the sign-in, but its token still can't use packages. Try again, or use an access token instead.".into())),
+    }
 }
 
 /// Gets a username and token for `server` from its provider's CLI, which signs in through the
@@ -224,6 +375,13 @@ pub async fn cli_credentials(server: &str) -> EngineResult<(SignInCli, String, S
     let exe = find_cli(cli.program()).ok_or_else(|| {
         EngineError::InvalidInput(format!("Install the {} to sign in to {server}, or use a password or access token instead.", cli.display()))
     })?;
+    if cli == SignInCli::GitHub {
+        return match github_cli_token(&exe).await? {
+            Ok((login, token)) => Ok((cli, login, token)),
+            Err(GithubNeed::PackagesScope) => Err(EngineError::InvalidInput("Your GitHub sign-in can't use packages yet. Use Sign In… to approve it in your browser.".into())),
+            Err(GithubNeed::SignIn) => Err(EngineError::InvalidInput("The GitHub CLI isn't signed in. Use Sign In… to sign in with your browser.".into())),
+        };
+    }
     let not_signed_in = |e: EngineError| EngineError::Command {
         message: format!("The {} couldn't get a token. Run `{}`, then try again.", cli.display(), cli.sign_in_hint()),
         detail: Some(e.to_string()),
@@ -240,7 +398,7 @@ pub async fn cli_credentials(server: &str) -> EngineResult<(SignInCli, String, S
     if secret.is_empty() || secret.contains('\n') {
         return Err(not_signed_in(EngineError::InvalidInput("The CLI didn't print a token.".into())));
     }
-    let username = if cli == SignInCli::GitHub { github_login(&secret).await? } else { username.to_string() };
+    let username = username.to_string();
     Ok((cli, username, secret))
 }
 
@@ -373,6 +531,22 @@ mod tests {
         assert_eq!((args, user), (["ecr", "get-login-password", "--region", "eu-west-1"].map(String::from).to_vec(), "AWS"));
         assert_eq!(token_command(SignInCli::Aws, "public.ecr.aws").unwrap().0[0], "ecr-public");
         assert_eq!(token_command(SignInCli::Google, "gcr.io").unwrap().1, "oauth2accesstoken");
+    }
+
+    #[test]
+    fn github_device_prompts_are_read_from_the_cli() {
+        let copied = "\n! One-time code (5C46-AE4D) copied to clipboard\nOpen this URL to continue in your web browser: https://github.com/login/device\n";
+        assert_eq!(device_prompt(copied), (Some("5C46-AE4D".into()), Some("https://github.com/login/device".into())));
+        let older = "! First copy your one-time code: ABCD-1234\nPress Enter to open https://github.com/login/device in your browser...";
+        assert_eq!(device_prompt(older), (Some("ABCD-1234".into()), Some("https://github.com/login/device".into())));
+        assert_eq!(device_prompt("! One-time code (5C46-AE4D) copied to clipboard\n").1, None);
+    }
+
+    #[test]
+    fn classic_tokens_need_a_packages_scope() {
+        assert!(!has_packages_scope(Some("gist, read:org, repo, workflow")));
+        assert!(has_packages_scope(Some("repo, write:packages")));
+        assert!(has_packages_scope(None));
     }
 
     #[test]

@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { createHighlighter } from "shiki";
 import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
+import { htmlText } from "./html-text.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const generated = join(site, "src", "generated");
@@ -23,38 +24,15 @@ export function docExists(slug) {
   return generatedDocs.includes(slug) || existsSync(join(site, "content", "docs", `${slug}.md`));
 }
 
-/** Removes tags until none are left, so `<scr<b>ipt>` can't reassemble into a tag. */
-export function stripTags(html) {
-  let out = String(html);
-  for (let prev; prev !== out; ) {
-    prev = out;
-    out = out.replace(/<[^>]+>/g, "");
-  }
-  return out;
-}
-
-export function slugify(text) {
-  return stripTags(text.toLowerCase())
-    .replace(/&[a-z]+;/g, "")
+export function slugify(html) {
+  return htmlText(html)
+    .toLowerCase()
     .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .trim()
     .replace(/\s+/g, "-");
 }
 
-const plain = (html) =>
-  html
-    .replace(/<svg[\s\S]*?<\/svg>/g, " ")
-    .replace(/<figure[\s\S]*?<\/figure>/g, " ")
-    .replace(/<a class="anchor"[^>]*>#<\/a>/g, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&#39;|&#x27;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&(?!amp;)[a-z#0-9]+;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
+const plain = (html) => htmlText(html, { separateTags: true }).replace(/\s+/g, " ");
 
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -77,7 +55,7 @@ function loadJson(name, fallback) {
 export function shotHtml(base, shots, id, caption) {
   const shot = shots[id];
   if (!shot) {
-    return `<figure class="shot shot-missing"><div class="shot-frame"><p>Screenshot <code>${escape(id)}</code> is captured from the demo build (<code>npm run site:shots</code>).</p></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
+    return `<figure class="shot shot-missing"><div class="shot-frame"><p>Screenshot <code>${escape(id)}</code> is captured from the demo build (<code>pnpm site:shots</code>).</p></div>${caption ? `<figcaption>${escape(caption)}</figcaption>` : ""}</figure>`;
   }
   const alt = escape(shot.alt || caption || id);
   const img = (theme) =>
@@ -109,30 +87,42 @@ export function markdown({ base }) {
 
     let fenced = false;
     const shotIds = [];
-    const source = body
-      .split(/\r?\n/)
-      .map((line) => {
-        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-        if (fenced) return line;
-        const shot = /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
-        if (shot) {
-          shotIds.push(shot[1]);
-          return `\n${shotHtml(base, shots, shot[1], shot[2])}\n`;
-        }
-        const eng = /^::engines\s+(.+?)\s*$/.exec(line);
-        if (eng) return `\n${supportHtml(compat, eng[1])}\n`;
-        return line;
-      })
+    // Screenshots on consecutive lines (blank lines between are fine) render as one group.
+    const out = [];
+    let group = null;
+    for (const line of body.split(/\r?\n/)) {
+      if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+      const shot = !fenced && /^::shot\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+      if (shot) {
+        shotIds.push(shot[1]);
+        const html = shotHtml(base, shots, shot[1], shot[2]);
+        if (group) group.push(html);
+        else out.push((group = [html]));
+        continue;
+      }
+      if (group && !fenced && line.trim() === "") continue;
+      if (group) out.push("");
+      group = null;
+      const eng = !fenced && /^::engines\s+(.+?)\s*$/.exec(line);
+      out.push(eng ? `\n${supportHtml(compat, eng[1])}\n` : line);
+    }
+    const source = out
+      .map((x) => (Array.isArray(x) ? (x.length > 1 ? `\n<div class="shot-group">${x.join("")}</div>\n` : `\n${x[0]}\n`) : x))
       .join("\n");
 
     const headings = [];
+    // Repeated headings get -1, -2 suffixes, as on GitHub, so every anchor is unique on the page.
+    const slugCount = new Map();
     const md = new Marked({ gfm: true });
     md.use({
       renderer: {
         heading({ tokens, depth }) {
           const html = this.parser.parseInline(tokens);
-          const id = slugify(html);
-          if (depth === 2 || depth === 3) headings.push({ depth, id, text: stripTags(html) });
+          const base = slugify(html);
+          const n = slugCount.get(base) ?? 0;
+          slugCount.set(base, n + 1);
+          const id = n ? `${base}-${n}` : base;
+          if (depth === 2 || depth === 3) headings.push({ depth, id, text: htmlText(html) });
           return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${html}</h${depth}>\n`;
         },
         code({ text, lang }) {
@@ -159,11 +149,15 @@ export function markdown({ base }) {
           return `<a href="${escape(url)}"${title ? ` title="${escape(title)}"` : ""}${external ? ' class="ext"' : ""}>${text}</a>`;
         },
         table(token) {
-          const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</th>`).join("");
+          // Code in a cell wraps only between words, so a path or command never splits at a hyphen.
+          const cell = (c) => this.parser.parseInline(c.tokens).replace(/<code>([^<]*)<\/code>/g, (_, code) => `<code>${code.split(" ").map((w) => (w ? `<span class="nobr">${w}</span>` : w)).join(" ")}</code>`);
+          const head = token.header.map((c) => `<th${c.align ? ` style="text-align:${c.align}"` : ""}>${cell(c)}</th>`).join("");
+          // Each cell carries its column's header, which phones show beside it when rows stack.
+          const labels = token.header.map((c) => escape(plain(this.parser.parseInline(c.tokens))));
           const rows = token.rows
-            .map((r) => `<tr>${r.map((c) => `<td${c.align ? ` style="text-align:${c.align}"` : ""}>${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`)
+            .map((r) => `<tr>${r.map((c, i) => `<td data-label="${labels[i] ?? ""}"${c.align ? ` style="text-align:${c.align}"` : ""}><div>${cell(c)}</div></td>`).join("")}</tr>`)
             .join("");
-          return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
+          return `<div class="table-wrap" role="region" aria-label="Table" tabindex="0"><table class="stack-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>\n`;
         },
       },
     });
@@ -176,7 +170,7 @@ export function markdown({ base }) {
       const h = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(part);
       const body = plain(h ? part.slice(h[0].length) : part);
       if (!h && !body) continue;
-      sections.push({ id: h ? h[1] : "", heading: h ? plain(h[2]).replace(/^#/, "").trim() : "", text: body });
+      sections.push({ id: h ? h[1] : "", heading: h ? plain(h[2]) : "", text: body });
     }
     return { meta, headings, html, text, sections, shots: shotIds };
   }
@@ -192,7 +186,7 @@ export function markdown({ base }) {
       const doc = await render(readFileSync(file, "utf8"));
       const params = new URLSearchParams(query);
       const out = params.has("meta")
-        ? { meta: doc.meta, headings: doc.headings, shots: doc.shots }
+        ? { meta: doc.meta, headings: doc.headings, shots: doc.shots, words: doc.text.split(/\s+/).filter(Boolean).length }
         : params.has("search")
           ? { meta: doc.meta, sections: doc.sections }
           : { meta: doc.meta, headings: doc.headings, html: doc.html };

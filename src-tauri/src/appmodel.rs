@@ -416,12 +416,15 @@ impl AppProvider for ComposeProvider<'_> {
             containers: Vec<&'c Container>,
             opened_ms: Option<u64>,
             from_recent: bool,
+            /// The file the user opened this app from, if they did.
+            recent_file: Option<String>,
         }
         let mut found: BTreeMap<String, Found> = BTreeMap::new();
         for c in containers {
             let Some(project) = &c.compose_project else { continue };
-            let entry = found.entry(project.clone()).or_insert_with(|| Found { file: None, dir: None, containers: Vec::new(), opened_ms: None, from_recent: false });
-            entry.file = entry.file.take().or_else(|| c.compose_file.clone());
+            let entry = found.entry(project.clone()).or_insert_with(|| Found { file: None, dir: None, containers: Vec::new(), opened_ms: None, from_recent: false, recent_file: None });
+            // Compose lists every file it merged, comma-separated; the first is the project's own.
+            entry.file = entry.file.take().or_else(|| c.compose_file.as_deref().and_then(|f| f.split(',').next()).map(str::to_string));
             entry.dir = entry.dir.take().or_else(|| c.compose_dir.clone());
             entry.containers.push(c);
         }
@@ -432,6 +435,7 @@ impl AppProvider for ComposeProvider<'_> {
                 containers: Vec::new(),
                 opened_ms: None,
                 from_recent: true,
+                recent_file: None,
             });
             entry.opened_ms = Some(recent.opened_ms);
             entry.file.get_or_insert(recent.file.clone());
@@ -440,7 +444,9 @@ impl AppProvider for ComposeProvider<'_> {
         let mut list: Vec<AppModel> = found
             .into_iter()
             .map(|(name, f)| {
-                let loaded = f.file.as_deref().map(|file| compose::load(Path::new(file)));
+                // A file named only by a container label is never opened from a network share;
+                // one the user opened (a recent) is theirs to open.
+                let loaded = f.file.as_deref().filter(|file| f.recent_file.as_deref() == Some(*file) || crate::mounts::may_touch(file)).map(|file| compose::load(Path::new(file)));
                 // A remembered file that's gone, with nothing created from it, is all that's left of the app.
                 let missing = f.from_recent && f.containers.is_empty() && matches!(loaded, Some(Err(_)));
                 let project = loaded.and_then(Result::ok);

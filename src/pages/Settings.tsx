@@ -1,13 +1,15 @@
 import { NoResults } from "../components/NoResults";
-import { Check, ClipboardPaste, Copy, Download, KeyRound, Monitor, Moon, RefreshCw, RotateCcw, Sparkles, Sun, type LucideIcon } from "lucide-react";
+import { Check, ClipboardPaste, Copy, Download, KeyRound, Monitor, Moon, RefreshCw, RotateCcw, Sparkles, Sun, Telescope, type LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
-import { SIGN_IN_CLIS, SignInAgainButton, SignOutButton, useRegistries } from "../components/Registries";
-import { engineLamp, Lamp } from "../components/status";
+import { describeSignIn, SignInAgainButton, signInExpires, SignOutButton, useRegistries } from "../components/Registries";
+import { exploreHref } from "../lib/registry";
+import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Button, Kbd, SearchFilter, SwitchControl } from "../components/ui";
+import { osName, platform, trayArea } from "../lib/platform";
 import { useActivity } from "../lib/activity";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { FontPicker, FontSample, PalettePicker } from "../components/Appearance";
 import type { FontRole } from "../lib/fonts";
 import { accents, defaultPreferences, usePreferences, type Accent, type Preferences, LOG_LINE_LIMITS, LOG_LINE_PRESETS } from "../lib/preferences";
@@ -24,6 +26,10 @@ import { PageHeading } from "../components/PageHeading";
 import { useUpdates } from "../lib/updates";
 import { aiStateLine, useAi } from "../lib/ai";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
+import { DockerApiStatusLine, DockerApiSwitch, DockerContextActions, dockerContextHint, DockerEndpoints, DockerToolsActions, dockerToolsHint } from "../components/DockerApi";
+import { useDockerApi, useDockerTools } from "../lib/dockerApi";
+import { clusterHint, KubeClusterActions, KubeClusterLine, KubeClusterSwitch, KubectlActions, kubectlHint } from "../components/KubeCluster";
+import { useKubeCluster } from "../lib/kube";
 
 interface SettingRow {
   id: string;
@@ -274,6 +280,9 @@ export function SettingsPage() {
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("about");
   const registries = useRegistries();
+  const dockerApi = useDockerApi();
+  const dockerTools = useDockerTools();
+  const kubeCluster = useKubeCluster();
   const engineVersions = useEngineVersions();
   const { openSignIn } = useUi();
   const [fontPreview, setFontPreview] = useState<Record<FontRole, string | null>>({ ui: null, mono: null, prose: null });
@@ -301,6 +310,44 @@ export function SettingsPage() {
           keywords: "about version release notes report bug github tauri webview platform",
           bare: true,
           render: () => <AboutPanel />,
+        },
+      ],
+    },
+    {
+      id: "registries",
+      title: "Registries",
+      rows: [
+        ...(registries.data ?? []).map<SettingRow>((r) => {
+          const expires = signInExpires(r);
+          const how = describeSignIn(r);
+          return {
+            id: `registry-${r.server}`,
+            label: r.server,
+            hint: `Signed in${how ? ` ${how}` : ""}.${expires ? " The token expires after a few hours; sign in again when pulls or pushes start failing." : ""}`,
+            keywords: "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli",
+            render: () => (
+              <div style={{ display: "flex", gap: "var(--s2)" }}>
+                <Button size="sm" variant="quiet" icon={Telescope} onPress={() => navigate(exploreHref(r.server))}>
+                  Browse
+                </Button>
+                {expires && <SignInAgainButton server={r.server} />}
+                <SignOutButton server={r.server} />
+              </div>
+            ),
+          };
+        }),
+        {
+          id: "registry-add",
+          label: registries.data?.length ? "Another registry" : "Sign in to a registry",
+          hint: active
+            ? "Private images, pushes and private tabs in Explore need you to be signed in. GitHub, Azure, AWS and Google registries sign in with their own CLI, so there's nothing to type. The engine keeps your token; Quayside only remembers which registries you used."
+            : "Choose an engine first. Each engine keeps its own sign-ins.",
+          keywords: "registry sign in login docker hub ghcr acr ecr gcr artifact credentials token cli oauth",
+          render: () => (
+            <Button size="sm" variant="primary" icon={KeyRound} isDisabled={!active} onPress={() => openSignIn()}>
+              Sign In…
+            </Button>
+          ),
         },
       ],
     },
@@ -356,12 +403,12 @@ export function SettingsPage() {
     {
       id: "appearance",
       title: "Appearance",
-      resetKeys: ["theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion"],
+      resetKeys: ["theme", "palette", "accent", "accentReach", "textScale", "fontUi", "fontMono", "fontProse", "density", "motion", "nativeTitleBar"],
       rows: [
         {
           id: "theme",
           label: "Theme",
-          hint: "System follows your Windows light or dark setting, including high contrast.",
+          hint: `System follows your ${osName} light or dark setting${platform === "windows" ? ", including high contrast" : ""}.`,
           keywords: "dark light mode color scheme",
           render: () => (
             <Choice
@@ -413,7 +460,7 @@ export function SettingsPage() {
         {
           id: "text-size",
           label: "Text size",
-          hint: "Scales text, spacing and controls together, so layouts keep their proportions.",
+          hint: `Scales text, spacing and controls together, so layouts keep their proportions. 100% is the default; 200% meets WCAG's resize-text level without ${osName} display scaling.`,
           keywords: "font size zoom bigger smaller scale accessibility",
           render: () => (
             <Choice
@@ -421,10 +468,12 @@ export function SettingsPage() {
               value={String(preferences.textScale)}
               onChange={(v) => update({ textScale: Number(v) as Preferences["textScale"] })}
               options={[
-                { id: "90", label: "Small" },
-                { id: "100", label: "Default" },
-                { id: "110", label: "Large" },
-                { id: "120", label: "Larger" },
+                { id: "90", label: "90%" },
+                { id: "100", label: "100%" },
+                { id: "110", label: "110%" },
+                { id: "120", label: "120%" },
+                { id: "150", label: "150%" },
+                { id: "200", label: "200%" },
               ]}
             />
           ),
@@ -473,7 +522,7 @@ export function SettingsPage() {
         {
           id: "motion",
           label: "Motion",
-          hint: "Reduce turns off transitions and spinners. System follows the Windows animation effects setting.",
+          hint: `Reduce turns off transitions and spinners. System follows ${osName}'s ${platform === "windows" ? "animation effects" : "reduce motion"} setting.`,
           keywords: "animation reduce accessibility",
           render: () => (
             <Choice
@@ -487,6 +536,9 @@ export function SettingsPage() {
             />
           ),
         },
+        ...(platform === "linux"
+          ? [switchRow("nativeTitleBar", "Use the system title bar", "Your desktop draws the title bar and window buttons. Quayside's search and tools stay in a bar below it.")]
+          : []),
       ],
     },
     {
@@ -505,6 +557,13 @@ export function SettingsPage() {
               <EngineAction info={info} isCurrent={active?.kind === info.kind} />
             </span>
           ),
+        })),
+        ...enginesElsewhere(engines).map<SettingRow>((e) => ({
+          id: `engine-${e.kind}`,
+          label: e.displayName,
+          hint: e.reason,
+          keywords: "engine wsl apple container mac windows unavailable",
+          render: () => <Lamp spec={elsewhereLamp} />,
         })),
         {
           id: "engine-move",
@@ -558,43 +617,81 @@ export function SettingsPage() {
         ]
       : []),
     {
-      id: "registries",
-      title: "Registries",
+      id: "docker-api",
+      title: "Docker API",
       rows: [
-        ...(registries.data ?? []).map<SettingRow>((r) => {
-          const cli = r.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[r.source as keyof typeof SIGN_IN_CLIS] : null;
-          // GitHub CLI tokens last until revoked; the cloud ones expire within hours.
-          const expires = cli && r.source !== "gh";
-          return {
-            id: `registry-${r.server}`,
-            label: r.server,
-            hint:
-              r.source === "docker-config"
-                ? "Signed in with the docker CLI."
-                : cli
-                  ? `Signed in ${r.source === "gh" ? `as ${r.username} ` : ""}with the ${cli.name}.${expires ? " The token expires after a few hours; sign in again when pulls or pushes start failing." : ""}`
-                  : `Signed in as ${r.username}.`,
-            keywords: "registry sign in login logout docker hub ghcr acr ecr gcr artifact credentials cli",
-            render: () => (
-              <div style={{ display: "flex", gap: "var(--s2)" }}>
-                {expires && <SignInAgainButton server={r.server} />}
-                <SignOutButton server={r.server} />
-              </div>
-            ),
-          };
-        }),
         {
-          id: "registry-add",
-          label: registries.data?.length ? "Another registry" : "Sign in to a registry",
-          hint: active
-            ? "Private images and pushes need you to be signed in. GitHub, Azure, AWS and Google registries sign in with their own CLI, so there's nothing to type. The engine keeps your token; Quayside only remembers which registries you used."
-            : "Choose an engine first. Each engine keeps its own sign-ins.",
-          keywords: "registry sign in login docker hub ghcr acr ecr gcr artifact credentials token cli oauth",
-          render: () => (
-            <Button size="sm" icon={KeyRound} isDisabled={!active} onPress={() => openSignIn()}>
-              Sign In…
-            </Button>
-          ),
+          id: "docker-api-on",
+          label: "Docker API",
+          hint: "Lets Docker clients (the docker CLI, Compose, Testcontainers, VS Code's container tools) use the engine selected here, WSL Containers included. Only you can connect, and anything that can connect can run containers as you.",
+          keywords: "docker api socket pipe named pipe docker_engine docker_host compose testcontainers devcontainers vscode client daemon dockerd emulation",
+          preview: () => <DockerApiStatusLine />,
+          render: () => <DockerApiSwitch />,
+        },
+        ...(dockerApi.data?.enabled
+          ? [
+              {
+                id: "docker-api-endpoints",
+                label: "Where clients connect",
+                hint: `Set DOCKER_HOST to one of these, or use the quayside context.${platform === "windows" ? " Windows' default pipe works with no setup at all, when Docker Desktop and Podman aren't using it." : ""}`,
+                keywords: "docker_host npipe pipe socket address endpoint default docker_engine",
+                wide: true,
+                render: () => <DockerEndpoints />,
+              } satisfies SettingRow,
+              {
+                id: "docker-context",
+                label: "Docker context",
+                hint: dockerContextHint(dockerApi.data),
+                keywords: "docker context use switch current default",
+                render: () => <DockerContextActions />,
+              } satisfies SettingRow,
+            ]
+          : []),
+        {
+          id: "docker-cli",
+          label: "docker CLI, Compose and Buildx",
+          hint: dockerToolsHint(dockerTools.data, active?.kind ?? null),
+          keywords: "docker cli compose buildx install download path terminal command line plugin",
+          render: () => <DockerToolsActions />,
+        },
+      ],
+    },
+    {
+      id: "kubernetes",
+      title: "Kubernetes",
+      rows: [
+        {
+          id: "kube-cluster",
+          label: "Quayside's cluster",
+          hint: clusterHint(kubeCluster.data),
+          keywords: "kubernetes k8s k3s cluster local kind minikube k3d wsl distro kubeconfig helm",
+          preview: () => <KubeClusterLine />,
+          render: () => <KubeClusterActions />,
+        },
+        ...(kubeCluster.data && kubeCluster.data.state !== "notInstalled"
+          ? [
+              {
+                id: "kube-cluster-context",
+                label: "Add the quayside context to your kubeconfig",
+                hint: kubeCluster.data.inKubeconfig ? "kubectl, Helm and your editor reach the cluster as quayside. It's added each time the cluster starts." : "It's added the next time the cluster starts.",
+                keywords: "kubeconfig context kubectl helm",
+                render: () => <KubeClusterSwitch field="addContext" label="Add the quayside context to your kubeconfig" />,
+              } satisfies SettingRow,
+              {
+                id: "kube-cluster-autostart",
+                label: "Start the cluster with Quayside",
+                hint: "It stops when Quayside quits either way.",
+                keywords: "kubernetes cluster start automatically startup",
+                render: () => <KubeClusterSwitch field="startWithQuayside" label="Start the cluster with Quayside" />,
+              } satisfies SettingRow,
+            ]
+          : []),
+        {
+          id: "kubectl",
+          label: "kubectl",
+          hint: kubectlHint(kubeCluster.data),
+          keywords: "kubectl kubernetes cli download install",
+          render: () => <KubectlActions />,
         },
       ],
     },
@@ -606,11 +703,11 @@ export function SettingsPage() {
         {
           id: "start-at-login",
           label: "Start Quayside when you sign in",
-          hint: "Quayside opens in the notification area, so your engine and containers are ready without a window in the way.",
+          hint: `Quayside opens in ${trayArea}, so your engine and containers are ready without a window in the way.`,
           keywords: "startup login sign in autostart boot launch windows",
           render: () => <StartAtLogin />,
         },
-        switchRow("closeToTray", "Keep running when the window closes", "Closing the window leaves Quayside in the notification area, watching your containers. Quit from its menu there."),
+        switchRow("closeToTray", "Keep running when the window closes", `Closing the window leaves Quayside in ${trayArea}, watching your containers. Quit from its menu there.`),
       ],
     },
     {
@@ -618,7 +715,7 @@ export function SettingsPage() {
       title: "Notifications",
       resetKeys: ["desktopNotifications", "notifyOnSuccess", "notifyOnFailure", "notifyOnDisconnect"],
       rows: [
-        switchRow("desktopNotifications", "Windows notifications", "Show a Windows notification when Quayside is in the background. In-app notifications always appear."),
+        switchRow("desktopNotifications", `${osName} notifications`, `Show a ${osName} notification when Quayside is in the background. In-app notifications always appear.`),
         switchRow("notifyOnSuccess", "When a job finishes", "Pulls and engine setup that complete successfully."),
         switchRow("notifyOnFailure", "When a job fails", "Pulls, setup and actions that end in an error."),
         switchRow("notifyOnDisconnect", "When the engine stops responding", "Quayside keeps retrying and tells you when it's back."),

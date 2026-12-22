@@ -1,10 +1,10 @@
 ---
 title: Install
-description: Download Quayside for Windows on x64 or Arm64, choose a per-user or per-machine installer, try the macOS and Linux previews, and remove it again.
+description: Download Quayside for Windows (x64 or Arm64), macOS or Linux, choose an installer, and remove it again.
 share: Quayside on your PC in one download
 ---
 
-Quayside is a Windows app for x64 and Arm64 PCs, with previews for macOS and Linux. Download the installer from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub, run it, and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
+Quayside runs on Windows (x64 and Arm64), with preview builds for macOS (Apple silicon and Intel) and Linux (x64). Download it from the [latest release](https://github.com/IEvangelist/quayside/releases/latest) on GitHub; on Windows, run the installer and open Quayside from the Start menu. The first time it opens, Quayside looks for a container engine and asks you to choose one.
 
 ::shot welcome | The first-run screen, asking you to choose a container engine
 
@@ -24,14 +24,18 @@ Both installers update Quayside from then on, as [Updates](/docs/updates) descri
 
 ## macOS and Linux previews
 
-Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's tests, but neither has been checked end to end yet, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
+Each release also has builds for macOS and Linux. They're previews: the Linux build passes Quayside's live engine tests with Docker Engine and Podman, the macOS build hasn't run against a live engine yet, and neither has had install and upgrade checked, so expect rough edges and please [report them](https://github.com/IEvangelist/quayside/issues).
 
 | File | For | Install |
 |---|---|---|
-| `Quayside_x.y.z_universal.dmg` | macOS 11 or later, Apple silicon and Intel | Open it and drag Quayside to Applications |
+| `Quayside_x.y.z_aarch64.dmg` | macOS 11 or later on Apple silicon | Open it and drag Quayside to Applications |
+| `Quayside_x.y.z_x64.dmg` | macOS 11 or later on Intel | Open it and drag Quayside to Applications |
 | `Quayside_x.y.z_amd64.AppImage` | Any x64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
 | `Quayside_x.y.z_amd64.deb` | Ubuntu, Debian and their relatives | `sudo apt install ./Quayside_x.y.z_amd64.deb` |
 | `Quayside-x.y.z-1.x86_64.rpm` | Fedora, openSUSE and their relatives | `sudo dnf install ./Quayside-x.y.z-1.x86_64.rpm` |
+| `Quayside_x.y.z_aarch64.AppImage` | Any Arm64 Linux with WebKitGTK 4.1 | Make it executable (`chmod +x`), then run it |
+| `Quayside_x.y.z_arm64.deb` | Ubuntu, Debian and their relatives on Arm64 | `sudo apt install ./Quayside_x.y.z_arm64.deb` |
+| `Quayside-x.y.z-1.aarch64.rpm` | Fedora, openSUSE and their relatives on Arm64 | `sudo dnf install ./Quayside-x.y.z-1.aarch64.rpm` |
 
 > [!WARNING]
 > The macOS app isn't signed or notarized yet, so macOS says it can't check it for malicious software. Control-click Quayside in Applications and choose **Open**, then **Open** again; macOS remembers your choice.
@@ -45,8 +49,8 @@ Quayside doesn't include a container engine, so you install one of these yoursel
 | Engine | Version Quayside needs |
 |---|---|
 | WSL Containers | 2.9.3 or later |
-| Docker Engine | 24 or later, through the `docker` CLI on Windows or inside a WSL distro |
-| Podman | 5.0 or later, with a Podman machine |
+| Docker Engine | 24 or later, through the `docker` CLI (on Windows, also inside a WSL distro) |
+| Podman | 5.0 or later, with a Podman machine (on Linux, Podman itself) |
 
 You can install Quayside first: the welcome screen shows which engines it found, and for a missing engine its button opens that engine's install page. [Choose an engine](/docs/engines) covers each engine and how Quayside picks between them, including what the macOS and Linux previews use.
 

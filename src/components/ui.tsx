@@ -262,6 +262,7 @@ export function FormDialog({
   submitLabel,
   onSubmit,
   isPending,
+  hideSubmit,
 }: {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -270,6 +271,8 @@ export function FormDialog({
   submitLabel: string;
   onSubmit: () => boolean | void | Promise<boolean | void>;
   isPending?: boolean;
+  /** Leaves only Cancel, while the dialog waits on something outside it. */
+  hideSubmit?: boolean;
 }) {
   return (
     <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={onOpenChange} isDismissable>
@@ -291,9 +294,11 @@ export function FormDialog({
               <div className="dialog-body">{children}</div>
               <div className="dialog-actions">
                 <Button onPress={close}>Cancel</Button>
-                <Button type="submit" variant="primary" isPending={isPending}>
-                  {submitLabel}
-                </Button>
+                {!hideSubmit && (
+                  <Button type="submit" variant="primary" isPending={isPending}>
+                    {submitLabel}
+                  </Button>
+                )}
               </div>
             </form>
           )}

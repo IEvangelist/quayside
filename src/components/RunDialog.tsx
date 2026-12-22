@@ -6,7 +6,10 @@ import { api, supportOf, type EngineErrorPayload, type RecreatePhase, type RunSp
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
+import { platform } from "../lib/platform";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
+
+const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
 
 type PortRow = { id: number; host: string; container: string; protocol: "tcp" | "udp" };
 type EnvRow = { id: number; key: string; value: string };
@@ -271,7 +274,7 @@ export function RunDialog({
             <fieldset className="run-section" data-section="ports">
               <legend className="field-label">Ports</legend>
               <Text className="field-description">
-                Publish container ports to Windows. Leave the host port empty to pick a free one.
+                Publish container ports to {platform === "windows" ? "Windows" : "this computer"}. Leave the host port empty to pick a free one.
               </Text>
               {ports.map((row) => {
                 const problem = submitted || row.host || row.container ? portProblem(row) : null;
@@ -349,7 +352,7 @@ export function RunDialog({
 
             <fieldset className="run-section">
               <legend className="field-label">Volumes</legend>
-              <Text className="field-description">Mount a named volume, or a Windows folder like C:\projects\app.</Text>
+              <Text className="field-description">Mount a named volume, or a folder like {FOLDER_EXAMPLE}.</Text>
               <datalist id={volumeListId}>
                 {(volumes.data ?? []).map((v) => (
                   <option key={v.name} value={v.name} />

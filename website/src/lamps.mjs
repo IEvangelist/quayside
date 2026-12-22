@@ -15,7 +15,9 @@ export const engines = [
   { kind: "wslc", name: "WSL Containers", short: "WSL", logo: "brands/wsl.png" },
   { kind: "docker", name: "Docker Engine", short: "Docker", logo: null },
   { kind: "podman", name: "Podman", short: "Podman", logo: "brands/podman.png" },
+  { kind: "apple", name: "Apple Containers", short: "Apple", logo: "brands/apple-container.png" },
 ];
+
 
 export function lampSvg(status, size = 16) {
   return `<svg class="lamp-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${lampIcons[status] ?? lampIcons.planned}</svg>`;

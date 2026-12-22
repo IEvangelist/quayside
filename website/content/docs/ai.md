@@ -21,13 +21,27 @@ AI is off until you choose a provider, and nothing is sent to any model before t
 
 The first time you ask the assistant anything, Quayside downloads the runtime it uses to reach every provider (about 120 MB from GitHub, checked against its published checksum). When a Quayside update moves to a newer runtime, it downloads that one the next time you ask, and removes the old one once the new one is in place. Keys stay in Windows Credential Manager, and nothing goes to GitHub unless you chose Copilot. Once everything works, the header says **Ready** with the provider and model, and the Provider section folds away until you need it.
 
-The assistant works by calling Quayside's tools, so a local model needs tool calling: with Ollama, pick a model tagged **tools**, ideally 7B or larger, since very small models call tools but choose them poorly. If the model can't call tools, isn't downloaded yet or the server isn't running, the panel says which and what to do, and **Test Connection** in the Provider section checks the server and lists its models without sending a prompt. For Azure OpenAI and Microsoft Foundry, the resource's address is enough; a deployment's full URL works too, and the deployment's name is the model.
+The assistant works by calling Quayside's tools, so a local model needs tool calling: with Ollama, pick a model tagged **tools**, ideally 7B or larger, since very small models call tools but choose them poorly. Foundry Local takes a downloaded model's id, such as `qwen2.5-0.5b-instruct-generic-cpu:4`, rather than its alias; `foundry cache ls` shows both. If the model can't call tools, isn't downloaded yet or the server isn't running, the panel says which and what to do, and **Test Connection** in the Provider section checks the server and lists its models without sending a prompt. For Azure OpenAI and Microsoft Foundry, the resource's address is enough; a deployment's full URL works too, and the deployment's name is the model.
 
 ## Ask Quayside
 
 Once AI is on, ask anything, from anywhere: press <kbd>Ctrl</kbd> <kbd>J</kbd>, select the sparkle next to search in the title bar, use the field at the top of the AI page, or type a question in the command palette and choose **Ask Quayside: …**. A panel opens beside the page and keeps the conversation while you move around, so you can open a container, ask "Why is this slow?", go to Storage and follow up with "Free up 10 GB".
 
 Each question goes with what's on screen: the page you're on and the container, app, image, volume, network or build you're looking at. The panel says what the next question is about ("Asking about Container api"), and before the first question it suggests a few for the page. **New Conversation** starts over, and <kbd>Esc</kbd> or <kbd>Ctrl</kbd> <kbd>J</kbd> closes the panel without losing anything.
+
+The question field stays at the bottom of the panel while the conversation scrolls above it. <kbd>Enter</kbd> asks and <kbd>Shift</kbd> <kbd>Enter</kbd> starts a new line. The model name beside it switches models; with GitHub Copilot the next follow-up already uses the new one, and with other providers the next conversation does.
+
+### Dictation
+
+Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Ask**. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.
+
+The **Dictation** setting in the AI page's Provider section picks how speech becomes text. **Auto** uses your system's speech recognition when it's ready and the on-device model otherwise:
+
+| Choice | How it works |
+|---|---|
+| Windows Speech | Windows speech recognition, which sends the audio to Microsoft's online speech service. Turn on **Online speech recognition** in Windows Settings, under Privacy & security > Speech, to use it |
+| macOS Speech | macOS speech recognition, which may send the audio to Apple |
+| On-Device Model | NVIDIA's Nemotron 3.5 ASR, the model VS Code dictates with, running on your computer so the audio never leaves it. It understands English and many other languages. The first time you use it, Quayside asks before downloading it (about 500 MB from GitHub, checked against its published checksum) |
 
 While AI is off, the sparkle and <kbd>Ctrl</kbd> <kbd>J</kbd> open the AI page so you can set it up.
 
@@ -50,12 +64,14 @@ Insights come right after Ask Quayside on the AI page. They're patterns Quayside
 - A container stuck in a restart loop, crashing with an error, killed for running out of memory or failing its health check
 - Memory close to its limit or growing steadily, or CPU maxed out, from the usage Quayside samples while you have it open
 - Space you can get back: unnamed images, the build cache, stopped containers, unused volumes and images no container uses
+- A drive holding the engine's data or Quayside's with under 5 GB free (or under 5% of a big drive). An engine whose disk can't grow turns its file system read-only, and the errors from inside its VM don't say why
 - Images whose last scan found serious vulnerabilities that have fixes
 - Apps whose checks or network checks found problems
 - Containers running an image pulled by `latest`, which the next pull can change without warning
 - An app that can't publish a port because another container already holds it
+- A container on a Kubernetes cluster that keeps crashing, runs out of memory, can't pull its image or can't be scheduled, with the cluster's Warning events as evidence
 
-Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **Open Checks** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.
+Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **View Events**, **Open Checks**, **Open Storage** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.
 
 Not relevant right now? **Snooze** hides an insight for a day and **Dismiss** hides it for good; either way it comes back if it gets worse, and the hidden ones are listed below the section to show again. Problems and warnings also show as a count on **AI** in the sidebar and as a small mark on the container or app they're about, which opens the insight.
 

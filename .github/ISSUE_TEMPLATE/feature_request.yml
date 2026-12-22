@@ -24,6 +24,7 @@ body:
         - label: WSL Containers
         - label: Docker Engine
         - label: Podman
+        - label: Apple Containers
   - type: textarea
     id: alternatives
     attributes:

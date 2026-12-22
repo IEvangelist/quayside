@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, RotateCw, Settings, Rocket, ShieldCheck, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Boxes, Database, Hammer, HardDrive, Layers, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -19,6 +19,7 @@ import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
 import type { EngineErrorPayload } from "./lib/api";
 import { formatCount } from "./lib/format";
+import { whenIdle } from "./lib/idle";
 import { attention, useInsights } from "./lib/insights";
 import { useContainers, useImages, useNetworks, useVolumes } from "./lib/queries";
 import { ariaShortcut, shortcutText } from "./lib/platform";
@@ -40,6 +41,7 @@ const pages = {
   apps: () => import("./pages/Apps"),
   kubeApp: () => import("./pages/KubeApp"),
   explore: () => import("./pages/Explore"),
+  extensions: () => import("./pages/Extensions"),
   exploreFiles: () => import("./pages/ExploreFiles"),
   exploreManifest: () => import("./pages/ExploreManifest"),
   deploy: () => import("./pages/Deploy"),
@@ -47,6 +49,7 @@ const pages = {
   security: () => import("./pages/Security"),
   resources: () => import("./pages/Resources"),
   diagnostics: () => import("./pages/Diagnostics"),
+  compatibility: () => import("./pages/Compatibility"),
   settings: () => import("./pages/Settings"),
   storage: () => import("./pages/Storage"),
   move: () => import("./pages/Move"),
@@ -67,7 +70,11 @@ const BuildDetailPage = page(pages.builds, (m) => m.BuildDetailPage);
 const AppsPage = page(pages.apps, (m) => m.AppsPage);
 const AppDetailPage = page(pages.apps, (m) => m.AppDetailPage);
 const KubeAppPage = page(pages.kubeApp, (m) => m.KubeAppPage);
+const KubeBrowserPage = page(() => import("./pages/KubeBrowser"), (m) => m.KubeBrowserPage);
 const ExplorePage = page(pages.explore, (m) => m.ExplorePage);
+const ExtensionsPage = page(pages.extensions, (m) => m.ExtensionsPage);
+const ExtensionViewPage = page(pages.extensions, (m) => m.ExtensionViewPage);
+
 const ExploreRepoPage = page(pages.explore, (m) => m.ExploreRepoPage);
 const ExploreFilesPage = page(pages.exploreFiles, (m) => m.ExploreFilesPage);
 const ExploreManifestPage = page(pages.exploreManifest, (m) => m.ExploreManifestPage);
@@ -77,6 +84,7 @@ const SecurityPage = page(pages.security, (m) => m.SecurityPage);
 const NetworksPage = page(pages.resources, (m) => m.NetworksPage);
 const VolumesPage = page(pages.resources, (m) => m.VolumesPage);
 const DiagnosticsPage = page(pages.diagnostics, (m) => m.DiagnosticsPage);
+const CompatibilityPage = page(pages.compatibility, (m) => m.CompatibilityPage);
 const SettingsPage = page(pages.settings, (m) => m.SettingsPage);
 const StoragePage = page(pages.storage, (m) => m.StoragePage);
 const MovePage = page(pages.move, (m) => m.MovePage);
@@ -101,12 +109,13 @@ function AskDockSlot() {
 
 /** Fetches the other pages once the first one is up, so moving between them never waits. */
 function usePreloadPages() {
-  useEffect(() => {
-    const id = requestIdleCallback(() => {
-      for (const load of Object.values(pages)) void load().catch(() => undefined);
-    });
-    return () => cancelIdleCallback(id);
-  }, []);
+  useEffect(
+    () =>
+      whenIdle(() => {
+        for (const load of Object.values(pages)) void load().catch(() => undefined);
+      }, 3000),
+    [],
+  );
 }
 
 /** The last table row pressed, so its name can fly into the detail page it opens. */
@@ -173,6 +182,8 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/storage/, "Storage"],
+  [/^\/extensions\/.+/, "Extension"],
+  [/^\/extensions/, "Extensions"],
   [/^\/move/, "Move to Another Engine"],
   [/^\/ai/, "AI"],
   [/^\/settings/, "Settings"],
@@ -231,20 +242,34 @@ function Sidebar() {
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
-      <ul className="nav">
-        <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
-        <NavItem to="/apps" icon={Blocks} label="Apps" />
-        <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
-        <NavItem to="/builds" icon={Hammer} label="Builds" />
-        <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
-        <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
-        <NavItem to="/storage" icon={Database} label="Storage" />
-        <NavItem to="/security" icon={ShieldCheck} label="Security" />
-      </ul>
+      <div className="nav-group">
+        <span className="nav-heading" id="nav-engine">
+          <span className="nav-heading-text">Engine</span>
+        </span>
+        <ul className="nav" aria-labelledby="nav-engine">
+          <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
+          <NavItem to="/apps" icon={Blocks} label="Apps" />
+          <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
+          <NavItem to="/builds" icon={Hammer} label="Builds" />
+          <NavItem to="/volumes" icon={HardDrive} label="Volumes" count={volumes.data?.length} />
+          <NavItem to="/networks" icon={Network} label="Networks" count={networks.data?.length} />
+        </ul>
+      </div>
+      <div className="nav-group">
+        <span className="nav-heading" id="nav-workflows">
+          <span className="nav-heading-text">Workflows</span>
+        </span>
+        <ul className="nav" aria-labelledby="nav-workflows">
+          <NavItem to="/explore" icon={Telescope} label="Explore" />
+          <NavItem to="/deploy" icon={Rocket} label="Deploy" />
+          <NavItem to="/kubernetes" icon={ShipWheel} label="Kubernetes" />
+          <NavItem to="/security" icon={ShieldCheck} label="Security" />
+          <NavItem to="/storage" icon={Database} label="Storage" />
+        </ul>
+      </div>
       <span className="nav-spacer" />
       <ul className="nav">
-        <NavItem to="/explore" icon={Telescope} label="Explore" />
-        <NavItem to="/deploy" icon={Rocket} label="Deploy" />
+        <NavItem to="/extensions" icon={Puzzle} label="Extensions" />
         <AiNavItem />
         <NavItem to="/diagnostics" icon={Stethoscope} label="Diagnostics" />
         <NavItem to="/settings" icon={Settings} label="Settings" />
@@ -387,7 +412,10 @@ function Workspace() {
               <Route path="/apps" element={<AppsPage />} />
               <Route path="/apps/:name" element={<AppDetailPage />} />
             <Route path="/apps/k8s/:namespace/:name" element={<KubeAppPage />} />
+              <Route path="/kubernetes" element={<KubeBrowserPage />} />
               <Route path="/deploy" element={<DeployPage />} />
+              <Route path="/extensions" element={<ExtensionsPage />} />
+              <Route path="/extensions/:id" element={<ExtensionViewPage />} />
               <Route path="/ai" element={<AiPage />} />
               <Route path="/explore" element={<ExplorePage />} />
               <Route path="/explore/repo" element={<ExploreRepoPage />} />
@@ -404,6 +432,7 @@ function Workspace() {
               <Route path="/security" element={<SecurityPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/diagnostics" element={<DiagnosticsPage />} />
+              <Route path="/compatibility" element={<CompatibilityPage />} />
               <Route path="*" element={<Navigate to="/containers" replace />} />
             </Routes>
           </Suspense>

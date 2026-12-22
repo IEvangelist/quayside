@@ -16,7 +16,7 @@ import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { readJson, writeJson } from "../lib/storage";
 import { SelectionBar } from "../components/SelectionBar";
 import { useQueryClient } from "@tanstack/react-query";
-import { useContainerAction, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
+import { useContainerAction, useContainerPending, useContainers, usePrune, useRemove, useStats } from "../lib/queries";
 import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
@@ -111,10 +111,11 @@ function useContainerCommands() {
     }
   };
 
+  const pending = useContainerPending();
   const pendingFor = (c: Container): string | null => {
-    if (remove.isPending && remove.variables?.id === c.id) return "Removing…";
-    if (action.isPending && action.variables?.id === c.id) return pendingLabels[action.variables.action] ?? null;
-    return null;
+    const what = pending.get(c.id);
+    if (!what) return null;
+    return what === "remove" ? "Removing…" : (pendingLabels[what] ?? null);
   };
 
   return { menuFor, run, pendingFor, toggle: (c: Container) => action.mutate({ id: c.id, name: c.name, action: isActive(c) ? "stop" : "start" }) };
@@ -301,6 +302,7 @@ export function ContainersPage() {
   const stats = useStats(anyRunning);
   const commands = useContainerCommands();
   const action = useContainerAction();
+  const pending = useContainerPending();
   const prune = usePrune("containers");
   const { openPull, confirm } = useUi();
   const { activeInfo } = useEngine();
@@ -343,7 +345,7 @@ export function ContainersPage() {
   }, [visible]);
 
   const groupAction = (project: string, members: Container[], verb: "start" | "stop") => {
-    const targets = members.filter((c) => (verb === "stop" ? isActive(c) : !isActive(c)));
+    const targets = members.filter((c) => !pending.has(c.id) && (verb === "stop" ? isActive(c) : !isActive(c)));
     for (const c of targets) action.mutate({ id: c.id, name: c.name, action: verb });
     if (targets.length > 0) notify({ tone: "info", title: `${verb === "stop" ? "Stopping" : "Starting"} ${pluralize(targets.length, "container")} in ${project}` }, "info");
   };
@@ -384,7 +386,7 @@ export function ContainersPage() {
       targets.map((c) => (verb === "remove" ? api.remove(engine, "container", c.id, isActive(c)) : api.containerAction(engine, c.id, verb))),
     );
     setBulkPending(null);
-    void queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+    for (const key of verb === "remove" ? ["containers", "apps", "images", "volumes"] : ["containers"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
     const past = { start: "Started", stop: "Stopped", restart: "Restarted", remove: "Removed" }[verb];
     const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${targets[i].name}: ${(r.reason as EngineErrorPayload).message}`] : []));
     if (failed.length === 0) notify({ tone: "ok", title: `${past} ${pluralize(targets.length, "container")}` }, "success");
@@ -471,6 +473,7 @@ export function ContainersPage() {
             {groups.projects.map(([project, members]) => {
               const isOpen = !collapsed.has(project);
               const up = members.filter(isActive).length;
+              const groupBusy = members.some((c) => pending.has(c.id));
               const panelId = `compose-${project}`;
               return (
                 <section key={project} className="group bay" data-open={isOpen || undefined} aria-label={`Compose project ${project}`}>
@@ -485,10 +488,10 @@ export function ContainersPage() {
                       {up} of {pluralize(members.length, "container")} running
                     </span>
                     <span className="toolbar-spacer" />
-                    <Button size="sm" variant="quiet" icon={PlayIcon} isDisabled={up === members.length} onPress={() => groupAction(project, members, "start")}>
+                    <Button size="sm" variant="quiet" icon={PlayIcon} isDisabled={up === members.length || groupBusy} onPress={() => groupAction(project, members, "start")}>
                       Start All
                     </Button>
-                    <Button size="sm" variant="quiet" icon={StopIcon} isDisabled={up === 0} onPress={() => groupAction(project, members, "stop")}>
+                    <Button size="sm" variant="quiet" icon={StopIcon} isDisabled={up === 0 || groupBusy} onPress={() => groupAction(project, members, "stop")}>
                       Stop All
                     </Button>
                     <Link className="btn btn-sm btn-quiet" href={`/apps/${encodeURIComponent(project)}`}>

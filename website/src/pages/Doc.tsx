@@ -1,11 +1,13 @@
-import { contextShortcuts, shortcutList, type ShortcutGroup } from "@app/lib/shortcuts";
+import { shortcutList } from "@app/lib/shortcuts";
 import { useEffect, type MouseEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 import { DocsLayout } from "../components/DocsLayout";
+import { DownloadPicker } from "../components/Downloads";
 import { BASE, EngineLogo, Kbd, SupportLamp } from "../components/ui";
 import { docDescription, docTitle, hasDoc, reactDocs, useDoc, type Heading } from "../content";
 import { compatibility, type EngineKind } from "../data";
 import { engines } from "../lamps.mjs";
+import { allContextGroups, shortcutAnchor } from "../shortcut-groups";
 import { NotFound } from "./NotFound";
 
 /** Same-site links inside rendered Markdown navigate in the app instead of reloading the page. */
@@ -28,6 +30,7 @@ function MarkdownDoc({ slug }: { slug: string }) {
   const editPath = slug === "release-notes" ? "CHANGELOG.md" : `website/content/docs/${slug}.md`;
   return (
     <DocsLayout slug={slug} title={doc.meta.title ?? slug} description={doc.meta.description} headings={doc.headings} editPath={editPath}>
+      {slug === "install" && <DownloadPicker />}
       <div className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
     </DocsLayout>
   );
@@ -44,8 +47,8 @@ function CompatibilityDoc() {
         <h2 id="legend">How to read it</h2>
         <div dangerouslySetInnerHTML={{ __html: compatibility.intro }} />
         <h2 id="matrix">Every workflow</h2>
-        <div className="table-wrap" role="region" aria-label="Engine compatibility" tabIndex={0}>
-          <table className="compat-table">
+        <div className="table-wrap compat-wrap" role="region" aria-label="Engine compatibility">
+          <table className="compat-table stack-table">
             <thead>
               <tr>
                 <th scope="col">Workflow</th>
@@ -57,19 +60,25 @@ function CompatibilityDoc() {
                     </span>
                   </th>
                 ))}
-                <th scope="col">How it was checked</th>
               </tr>
             </thead>
             <tbody>
               {compatibility.rows.map((row) => (
                 <tr key={row.key}>
-                  <th scope="row" dangerouslySetInnerHTML={{ __html: row.workflow }} />
+                  <th scope="row">
+                    <span dangerouslySetInnerHTML={{ __html: row.workflow }} />
+                    {row.evidence && (
+                      <details className="evidence">
+                        <summary>How it was checked</summary>
+                        <div dangerouslySetInnerHTML={{ __html: row.evidence }} />
+                      </details>
+                    )}
+                  </th>
                   {engines.map((e) => (
-                    <td key={e.kind}>
+                    <td key={e.kind} data-label={e.name}>
                       <SupportLamp support={row.engines[e.kind as EngineKind]} />
                     </td>
                   ))}
-                  <td className="evidence" dangerouslySetInnerHTML={{ __html: row.evidence }} />
                 </tr>
               ))}
             </tbody>
@@ -78,20 +87,6 @@ function CompatibilityDoc() {
       </div>
     </DocsLayout>
   );
-}
-
-function allContextGroups(): ShortcutGroup[] {
-  const probes: [string, string][] = [
-    ["/containers", ""],
-    ["/containers/x", "?tab=inspect"],
-    ["/containers/x", "?tab=logs"],
-    ["/containers/x", "?tab=terminal"],
-    ["/containers/x", "?tab=files"],
-    ["/settings", ""],
-  ];
-  const seen = new Map<string, ShortcutGroup>();
-  for (const [path, search] of probes) for (const g of contextShortcuts(path, search)) if (!seen.has(g.title)) seen.set(g.title, g);
-  return [...seen.values()];
 }
 
 function ShortcutTable({ id, title, items }: { id: string; title: string; items: { label: string; keys: string[] }[] }) {
@@ -118,7 +113,7 @@ function ShortcutTable({ id, title, items }: { id: string; title: string; items:
 
 function ShortcutsDoc() {
   const groups = allContextGroups();
-  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const slug = shortcutAnchor;
   const headings: Heading[] = [{ depth: 2, id: "everywhere", text: "Everywhere" }, ...groups.map((g) => ({ depth: 2, id: slug(g.title), text: g.title }))];
   return (
     <DocsLayout slug="keyboard-shortcuts" title={reactDocs["keyboard-shortcuts"].title} description={reactDocs["keyboard-shortcuts"].description} headings={headings} editPath="src/lib/shortcuts.ts">
@@ -138,10 +133,11 @@ function ShortcutsDoc() {
 
 export function DocPage() {
   const { slug = "introduction" } = useParams();
+  const exists = hasDoc(slug);
   useEffect(() => {
-    document.title = `${docTitle(slug)} · Quayside docs`;
-  }, [slug]);
-  if (!hasDoc(slug)) return <NotFound />;
+    if (exists) document.title = `${docTitle(slug)} · Quayside docs`;
+  }, [slug, exists]);
+  if (!exists) return <NotFound />;
   if (slug === "compatibility") return <CompatibilityDoc />;
   if (slug === "keyboard-shortcuts") return <ShortcutsDoc />;
   return <MarkdownDoc slug={slug} />;

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { JobFacts } from "./ai";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. Nothing leaves the machine. */
-export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp";
+export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp" | "dockerApi";
 export type Outcome = "ok" | "rejected" | "error" | "cancelled" | "timedOut";
 
 export interface Call {
@@ -16,6 +17,8 @@ export interface Call {
   outcome: Outcome;
   status: string | null;
   error: string | null;
+  /** What a failure printed in full: a command's stderr, an error's details, or a stack trace. */
+  output?: string | null;
 }
 
 export type HealthStatus = "ok" | "warn" | "error" | "info";
@@ -37,9 +40,7 @@ let ipcSeq = 0;
 
 export function recordIpc(command: string, at: number, durationMs: number, error: unknown) {
   if (QUIET.has(command)) return;
-  // The detail is usually what explains a failure, so the log keeps it with the message.
   const e = error as { message?: string; detail?: string | null } | null;
-  const message = e ? [e.message ?? String(error), e.detail].filter(Boolean).join(" — ") : null;
   const cancelled = (error as { code?: string } | null)?.code === "cancelled";
   ipc.push({
     id: `ipc-${++ipcSeq}`,
@@ -50,7 +51,9 @@ export function recordIpc(command: string, at: number, durationMs: number, error
     durationMs: Math.round(durationMs),
     outcome: error ? (cancelled ? "cancelled" : "error") : "ok",
     status: null,
-    error: cancelled ? null : message,
+    error: cancelled || !e ? null : (e.message ?? String(error)),
+    // The detail is usually what explains a failure, so the log keeps it in full.
+    output: cancelled ? null : e?.detail || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
 }
@@ -66,11 +69,30 @@ function errorText(error: unknown) {
   return String(error);
 }
 
+/** The stack trace, or for a thrown value that isn't an Error, the value itself. */
+export function errorTrace(error: unknown): string | null {
+  if (error instanceof Error) {
+    const stack = error.stack?.trim();
+    if (!stack) return null;
+    return stack.includes(error.message) ? stack : `${error.name}: ${error.message}\n${stack}`;
+  }
+  if (error && typeof error === "object") {
+    try {
+      return JSON.stringify(error, null, 2);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * A failure in the UI itself (a view that crashed, a promise nothing handled) goes into the same
- * App log as IPC calls, so it shows on the Diagnostics page and in the status bar's recent calls.
+ * App log as IPC calls, so it shows on the Diagnostics page and in the status bar's recent calls,
+ * with its stack trace (and the component stack, for a crashed view).
  */
-export function recordUiError(operation: string, error: unknown, detail?: string) {
+export function recordUiError(operation: string, error: unknown, detail?: string, componentStack?: string | null) {
+  const trace = [errorTrace(error), componentStack?.trim() ? `Component stack:\n${componentStack.replace(/^\n+/, "")}` : null].filter(Boolean).join("\n\n");
   ipc.push({
     id: `ipc-${++ipcSeq}`,
     at: Date.now(),
@@ -81,6 +103,7 @@ export function recordUiError(operation: string, error: unknown, detail?: string
     outcome: "error",
     status: null,
     error: errorText(error),
+    output: trace || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
 }
@@ -122,6 +145,9 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
   useEffect(() => {
     if (paused) return;
     let alive = true;
+    let timer: number | undefined;
+    // Each poll starts only after the last one settles, so a slow backend never gets two
+    // requests for the same cursor and the list never gains duplicates.
     const tick = async () => {
       try {
         const fresh = await fetchSince(cursor.current.backend);
@@ -138,12 +164,12 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
       } catch {
         // The next tick tries again; a failed poll isn't worth interrupting the page for.
       }
+      if (alive) timer = window.setTimeout(tick, intervalMs);
     };
     void tick();
-    const id = window.setInterval(tick, intervalMs);
     return () => {
       alive = false;
-      window.clearInterval(id);
+      window.clearTimeout(timer);
     };
   }, [fetchSince, paused, intervalMs]);
 
@@ -199,4 +225,55 @@ export function formatDuration(ms: number) {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+const CALL_KIND_NAME: Record<CallKind, string> = {
+  command: "engine command",
+  stream: "engine stream",
+  http: "network request",
+  ipc: "app call",
+  mcp: "agent request",
+  dockerApi: "Docker client request",
+};
+
+/** A failed call as Diagnose's facts: what ran, how it ended and what it printed. */
+export function callFacts(c: Call): JobFacts {
+  const status = c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"} ${c.status}` : null;
+  return {
+    kind: CALL_KIND_NAME[c.kind],
+    title: c.operation,
+    error: c.error ?? "It failed without a message.",
+    detail: [c.detail !== c.operation ? c.detail : null, status].filter(Boolean).join("\n") || null,
+    output: (c.output ?? "").split("\n").slice(-60),
+    startedMs: c.at,
+    endedMs: c.at + c.durationMs,
+  };
+}
+
+/** GitHub refuses very long new-issue links, so the report carries the output's tail. */
+const ISSUE_OUTPUT_CHARS = 3000;
+
+/** The title and body for a GitHub issue about a failed call, details already masked. */
+export function callIssue(c: Call, about: { version: string | null; engine: string; platform: string }) {
+  const firstLine = (c.error ?? "failed").split("\n")[0];
+  const title = `${c.operation}: ${firstLine}`.slice(0, 120);
+  const output = c.output ? (c.output.length > ISSUE_OUTPUT_CHARS ? `…${c.output.slice(-ISSUE_OUTPUT_CHARS)}` : c.output) : null;
+  const fence = (text: string) => ["```", text.replaceAll("```", "`\u200b``"), "```"];
+  const body = [
+    "**What were you doing?**",
+    "",
+    "",
+    "**What did you expect to happen?**",
+    "",
+    "",
+    `**The ${CALL_KIND_NAME[c.kind]} that failed**`,
+    ...fence([c.detail, c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"}: ${c.status}` : null, `Error: ${c.error ?? "none"}`, `Took: ${c.durationMs} ms`].filter(Boolean).join("\n")),
+    ...(output ? ["", "**Output**", ...fence(output)] : []),
+    "",
+    "---",
+    `Quayside ${about.version || "(unknown version)"} · ${about.engine} · ${about.platform}`,
+    "",
+    "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks.",
+  ].join("\n");
+  return { title, body };
 }

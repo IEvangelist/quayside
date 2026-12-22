@@ -170,10 +170,15 @@ impl Registry {
     }
 
     /// Like `get`, with any method (HEAD reads a manifest's digest without counting as a pull).
-    pub(super) async fn request(&mut self, method: Method, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
+    pub(crate) async fn request(&mut self, method: Method, path: &str, accept: Option<&str>) -> EngineResult<reqwest::Response> {
         // A registry on this computer speaks plain HTTP, as the engines assume.
         let scheme = if crate::engine::parse::is_loopback_registry(&self.image.api) { "http" } else { "https" };
-        let url = format!("{scheme}://{}/v2/{}/{path}", self.image.api, self.image.repository);
+        // No repository means a registry-wide path, like `_catalog`.
+        let url = if self.image.repository.is_empty() {
+            format!("{scheme}://{}/v2/{path}", self.image.api)
+        } else {
+            format!("{scheme}://{}/v2/{}/{path}", self.image.api, self.image.repository)
+        };
         let mut response = self.send(method.clone(), &url, accept).await?;
         let mut attempts = 0;
         while matches!(response.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) && attempts < 2 {
@@ -229,13 +234,14 @@ impl Registry {
     }
 
     fn denied(&self) -> EngineError {
+        let what = if self.image.repository.is_empty() { "its repositories" } else { &self.image.repository };
         EngineError::InvalidInput(format!(
-            "{} wouldn't share {} without a sign-in. Quayside uses sign-ins saved by `docker login` (and the GitHub CLI for ghcr.io).",
-            self.image.registry, self.image.repository
+            "{} wouldn't share {what} without a sign-in. Sign in to it from Explore or Settings, or with `docker login`.",
+            self.image.registry
         ))
     }
 
-    pub(super) fn check(&self, status: StatusCode, what: &str) -> EngineResult<()> {
+    pub(crate) fn check(&self, status: StatusCode, what: &str) -> EngineResult<()> {
         match status {
             s if s.is_success() => Ok(()),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(self.denied()),
@@ -420,8 +426,58 @@ async fn from_helper(helper: &str, registry: &str) -> Option<Credentials> {
     (!reply.secret.is_empty()).then_some((reply.username, reply.secret))
 }
 
-/// Looks for a saved sign-in: Docker's config and credential helpers, then the GitHub CLI's
-/// token for ghcr.io. Nothing is stored by Quayside.
+/// Provider CLI tokens by registry, so a page of reads runs `az` or `gcloud` once. Failures are
+/// remembered briefly too, so a signed-out CLI isn't asked again for every tag.
+type CliCache = HashMap<String, (Instant, Option<Credentials>)>;
+static CLI_CREDENTIALS: Mutex<Option<CliCache>> = Mutex::new(None);
+const CLI_CREDENTIALS_TTL: Duration = Duration::from_secs(20 * 60);
+const CLI_FAILURE_TTL: Duration = Duration::from_secs(60);
+
+/// Drops a remembered CLI token or failure, so reads right after a sign-in ask the CLI again.
+pub fn forget_cli_credentials(registry: &str) {
+    if let Some(cache) = CLI_CREDENTIALS.lock_safe().as_mut() {
+        cache.remove(registry);
+    }
+}
+
+async fn from_cli(registry: &str) -> Option<Credentials> {
+    crate::engine::registry::sign_in_cli(registry)?;
+    let cached = CLI_CREDENTIALS.lock_safe().as_ref().and_then(|c| c.get(registry).cloned());
+    if let Some((at, found)) = cached
+        && at.elapsed() < if found.is_some() { CLI_CREDENTIALS_TTL } else { CLI_FAILURE_TTL }
+    {
+        return found;
+    }
+    let found = crate::engine::registry::cli_credentials(registry).await.ok().map(|(_, user, secret)| (user, secret));
+    CLI_CREDENTIALS.lock_safe().get_or_insert_with(HashMap::new).insert(registry.to_string(), (Instant::now(), found.clone()));
+    found
+}
+
+/// Repositories a registry lists at `/v2/_catalog`, read with the same sign-ins as everything
+/// else. Docker Hub, GHCR and ECR don't offer this; most private registries (ACR, Artifact
+/// Registry, Harbor, a local `registry:2`) do.
+pub async fn catalog(server: &str) -> EngineResult<Vec<String>> {
+    const MAX_CATALOG: u64 = 8 << 20;
+    let server = normalize_server(server)?;
+    let api = if server == "docker.io" { "registry-1.docker.io".to_string() } else { server.clone() };
+    let mut registry = Registry::new(ImageRef { registry: server.clone(), api, repository: String::new(), reference: "latest".into() })?;
+    let response = registry.request(Method::GET, "_catalog?n=1000", None).await?;
+    if matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED) {
+        return Err(EngineError::Unsupported(format!("{server} doesn't list its repositories. Open one by name instead.")));
+    }
+    registry.check(response.status(), "repository list")?;
+    #[derive(Deserialize)]
+    struct Catalog {
+        #[serde(default)]
+        repositories: Option<Vec<String>>,
+    }
+    let bytes = read_capped(response, MAX_CATALOG).await.map_err(|e| unreachable(&server, e))?;
+    let list = serde_json::from_slice::<Catalog>(&bytes).ok().and_then(|c| c.repositories).unwrap_or_default();
+    Ok(list.into_iter().filter(|r| !r.is_empty() && r.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))).collect())
+}
+
+/// Looks for a saved sign-in: Docker's config and credential helpers, then the provider CLI
+/// (`gh`, `az`, `aws`, `gcloud`) for registries that have one. Nothing is stored by Quayside.
 async fn credentials(registry: &str) -> Option<Credentials> {
     if let Some(config) = docker_config_path().and_then(|p| std::fs::read_to_string(p).ok()) {
         let (inline, helper) = from_docker_config(&config, registry);
@@ -438,7 +494,7 @@ async fn credentials(registry: &str) -> Option<Credentials> {
     if registry == "ghcr.io" {
         return crate::hub::github_token().await.map(|t| ("quayside".to_string(), t));
     }
-    None
+    from_cli(registry).await
 }
 
 #[cfg(test)]

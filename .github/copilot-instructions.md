@@ -1,0 +1,59 @@
+# Copilot instructions
+
+Quayside is a desktop container manager built with Tauri 2: a React and TypeScript UI in `src/`, a Rust backend in `src-tauri/`, a browser demo of the real UI over mocked IPC in `demo/`, and the docs site in `website/`. Read `PRODUCT.md` for who it serves and `DESIGN.md` for how it looks and behaves.
+
+Most changes come from community contributors. Hold every change, yours or theirs, to the same bar: it is tested, it is secure, it works for keyboard and screen reader users at every window size, its prose is plain, and its pull request shows what changed.
+
+Path-specific rules live in `.github/instructions/`:
+
+| File | Applies to |
+|---|---|
+| [code-review.instructions.md](instructions/code-review.instructions.md) | Every review |
+| [frontend.instructions.md](instructions/frontend.instructions.md) | `src/`, `demo/`, `website/src/` |
+| [rust.instructions.md](instructions/rust.instructions.md) | `src-tauri/` |
+| [prose.instructions.md](instructions/prose.instructions.md) | Markdown, the docs site, UI copy, pull request bodies |
+| [workflows.instructions.md](instructions/workflows.instructions.md) | `.github/workflows/` |
+
+## Commands
+
+Install with `pnpm install --frozen-lockfile`.
+
+| Check | Command | Runs in CI |
+|---|---|---|
+| Unit and DOM tests, design tokens | `pnpm test` | yes |
+| Type check and bundle | `pnpm build` | yes |
+| Rust lint | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | yes |
+| Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
+| Docs site, including the prose lint | `pnpm demo:build && pnpm site:build` | yes |
+| Accessibility (axe plus Quayside's rules, six modes) | `pnpm demo:build && pnpm a11y:demo` | no, run it locally |
+| Live engine tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` (or `::podman`, `::wslc`) | manual (`live.yml`) |
+| Workflow lint | `actionlint` and `zizmor .` | yes |
+
+Run rustfmt only on the files you touch (`rustfmt --check --edition 2024 --config-path src-tauri/rustfmt.toml <files>`); the tree is not fmt-clean.
+
+## Tests
+
+- New behavior ships with tests that would fail without it. A bug fix ships with a regression test that reproduces the bug.
+- TypeScript tests go in `src/test/` (`*.test.ts`, or `*.dom.test.tsx` for components). Rust tests go in the module's `#[cfg(test)]` block or `src-tauri/tests/`.
+- A new or changed persisted type (a state file in the data folder or a `localStorage` key) gets a fixture of the shape it shipped with under `src-tauri/tests/fixtures/<version>/` or `src/test/fixtures/<version>/`, plus a test that loads it. Old fixtures are never edited; users still have those files.
+- A new Tauri command needs a handler in `demo/fixtures/handlers.ts`, or the demo, the docs screenshots and `a11y:demo` break.
+- Test the edges: empty, error, long text, an engine that isn't running, a missing CLI, a cancelled operation.
+- Don't write tests that restate the implementation or check constants.
+
+## Verify nothing broke
+
+Before calling a change done:
+
+1. Run every row of the commands table that covers the files you touched. A UI change runs `pnpm test`, `pnpm build` and `pnpm a11y:demo`. A Rust change runs clippy and `cargo test`. A docs change runs `pnpm site:build`.
+2. When a check fails, compare against `main` before calling it unrelated. Fix anything you caused.
+3. Open the change in the demo (`pnpm demo:dev`, then `http://localhost:1430/#/<route>`) or the app, in light and dark, at the minimum window (960x640) and a wide one.
+4. A change to `.github/workflows/ci.yml` inputs or a new build input needs its glob in the `changes` job's path filters, or CI skips it.
+5. Update `CHANGELOG.md` under `## [Unreleased]` and the docs for anything a user can see.
+
+## Pull requests
+
+Fill in every section of `.github/pull_request_template.md`. Every pull request has a before-and-after screenshots table. When nothing visible changes, write `N/A: no visible change` and say why (for example, "Rust refactor, no IPC shape change"). UI changes show both themes and the minimum window size.
+
+## Naming
+
+The product is "Aspire", never ".NET Aspire".

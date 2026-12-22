@@ -1,0 +1,268 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useActivity } from "./activity";
+import { aiApi, useAi, useVoice, VOICE_KEY, type Dictation, type VoiceStatus } from "./ai";
+import { api, type EngineErrorPayload } from "./api";
+import { useEngine } from "./engine";
+import { formatBytes } from "./format";
+import { isMac } from "./platform";
+import { useUi } from "./ui";
+
+/**
+ * Dictation for Ask Quayside (docs/ai.md): the mic turns speech into text in the
+ * question field, without sending it. The engine is sniffed per computer: the system's recognizer
+ * where there's one (Windows speech recognition; on macOS the web view's), else an on-device
+ * model Quayside downloads on first use.
+ */
+
+export type DictationEngine = "windows" | "webkit" | "model";
+
+/** What the mic does here: which engine it uses, or that the model needs downloading first. */
+export interface DictationPlan {
+  engine: DictationEngine | null;
+  needsModel: boolean;
+}
+
+/** Picks the engine for the chosen setting from what this computer has. */
+export function pickEngine(choice: Dictation, status: VoiceStatus | undefined, webkit: boolean): DictationPlan {
+  const none = { engine: null, needsModel: false };
+  if (choice === "off" || !status) return none;
+  const system: DictationEngine | null = status.system.available && status.system.kind === "windows" ? "windows" : webkit ? "webkit" : null;
+  const model: DictationPlan = status.model.supported ? { engine: "model", needsModel: !status.model.installed } : none;
+  if (choice === "system") return system ? { engine: system, needsModel: false } : none;
+  if (choice === "model") return model;
+  return system ? { engine: system, needsModel: false } : model;
+}
+
+interface WebkitRecognition {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+/** The web view's recognizer, on macOS only: WebView2 has the API but no service behind it. */
+function webkitRecognition(): (new () => WebkitRecognition) | null {
+  if (!isMac) return null;
+  const w = window as unknown as { webkitSpeechRecognition?: new () => WebkitRecognition; SpeechRecognition?: new () => WebkitRecognition };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+/** Whether the web view has a speech recognizer Quayside can use (macOS only). */
+export const hasWebkitSpeech = () => !!webkitRecognition();
+
+const RATE = 16_000;
+/** Dictation stops itself after two minutes, as the backend allows. */
+const MAX_MS = 120_000;
+
+/** Float samples at `from` Hz to 16 kHz 16-bit little-endian PCM. */
+export function toPcm16(chunks: Float32Array[], from: number): Uint8Array {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const input = new Float32Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    input.set(c, at);
+    at += c.length;
+  }
+  const ratio = from / RATE;
+  const length = Math.floor(total / ratio);
+  const out = new DataView(new ArrayBuffer(length * 2));
+  for (let i = 0; i < length; i++) {
+    const s = Math.max(-1, Math.min(1, input[Math.min(total - 1, Math.round(i * ratio))]));
+    out.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Uint8Array(out.buffer);
+}
+
+/** Records the microphone until stopped. */
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  let context: AudioContext;
+  try {
+    context = new AudioContext({ sampleRate: RATE });
+  } catch {
+    context = new AudioContext();
+  }
+  const source = context.createMediaStreamSource(stream);
+  const processor = context.createScriptProcessor(4096, 1, 1);
+  const chunks: Float32Array[] = [];
+  processor.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  source.connect(processor);
+  processor.connect(context.destination);
+  const close = () => {
+    processor.disconnect();
+    source.disconnect();
+    stream.getTracks().forEach((t) => t.stop());
+    void context.close();
+  };
+  return {
+    stop: () => {
+      close();
+      return toPcm16(chunks, context.sampleRate);
+    },
+    cancel: close,
+  };
+}
+
+export type DictationState = "idle" | "listening" | "transcribing";
+
+/** The mic in a question field: `onText` gets each finished piece of what was said. */
+export function useDictation(onText: (text: string) => void) {
+  const ai = useAi();
+  const on = !!ai.data && ai.data.settings.provider !== "off";
+  const choice = ai.data?.settings.dictation ?? "auto";
+  const voice = useVoice(on && choice !== "off");
+  const plan = on ? pickEngine(choice, voice.data, !!webkitRecognition()) : { engine: null, needsModel: false };
+  const [state, setState] = useState<DictationState>("idle");
+  const [partial, setPartial] = useState("");
+  const stopRef = useRef<((keep: boolean) => void) | null>(null);
+  const textRef = useRef(onText);
+  textRef.current = onText;
+  const { notify, runTask } = useActivity();
+  const { confirm } = useUi();
+  const { active } = useEngine();
+  const queryClient = useQueryClient();
+
+  const fail = useCallback(
+    (e: unknown) => {
+      const error = e as EngineErrorPayload | DOMException;
+      const message =
+        error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")
+          ? "Quayside wasn't allowed to use the microphone. Allow it in your system's privacy settings and try again."
+          : error instanceof DOMException && error.name === "NotFoundError"
+            ? "No microphone was found."
+            : (error as { message?: string }).message || String(e);
+      notify({ tone: "danger", title: "Dictation didn't work", description: message }, "failure");
+    },
+    [notify],
+  );
+
+  const finish = useCallback(() => {
+    stopRef.current = null;
+    setPartial("");
+    setState("idle");
+  }, []);
+
+  const downloadModel = useCallback(async () => {
+    const size = voice.data?.model.downloadBytes ? formatBytes(voice.data.model.downloadBytes) : "about 500 MB";
+    const ok = await confirm({
+      title: `Download ${voice.data?.model.name ?? "the speech model"} for dictation?`,
+      body: `A one-time ${size} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.`,
+      confirmLabel: "Download Model",
+      tone: "primary",
+    });
+    if (!ok) return;
+    runTask(
+      active?.kind ?? "wslc",
+      "Download the speech model",
+      (jobId, onOutput) =>
+        aiApi.installVoiceModel(jobId, onOutput).then((status) => {
+          queryClient.setQueryData(VOICE_KEY, status);
+        }),
+      { title: "Dictation is ready", invalidate: [] },
+    );
+  }, [voice.data, confirm, runTask, active, queryClient]);
+
+  const start = useCallback(async () => {
+    if (state !== "idle") return;
+    if (plan.needsModel) return void downloadModel();
+    const engine = plan.engine;
+    if (!engine) return;
+    const timer = window.setTimeout(() => stopRef.current?.(true), MAX_MS);
+    const cleanup = () => window.clearTimeout(timer);
+    setState("listening");
+
+    if (engine === "windows") {
+      const jobId = crypto.randomUUID();
+      let keep = true;
+      stopRef.current = (k) => {
+        keep = k;
+        void api.cancelJob(jobId);
+      };
+      aiApi
+        .listen(jobId, (event) => {
+          if (event.kind === "partial") setPartial(event.text);
+          else {
+            setPartial("");
+            if (keep && event.text.trim()) textRef.current(event.text.trim());
+          }
+        })
+        .catch((e: EngineErrorPayload) => e.code !== "cancelled" && fail(e))
+        .finally(() => {
+          cleanup();
+          finish();
+        });
+      return;
+    }
+
+    if (engine === "webkit") {
+      const Recognition = webkitRecognition();
+      if (!Recognition) return finish();
+      const recognition = new Recognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = navigator.language;
+      let keep = true;
+      recognition.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (result.isFinal) {
+            if (keep && result[0].transcript.trim()) textRef.current(result[0].transcript.trim());
+          } else interim += result[0].transcript;
+        }
+        setPartial(interim);
+      };
+      recognition.onerror = (event) => {
+        if (event.error !== "aborted" && event.error !== "no-speech") fail({ message: event.error === "not-allowed" ? "Quayside wasn't allowed to use speech recognition. Allow it in System Settings › Privacy & Security." : `Speech recognition stopped: ${event.error}.` });
+      };
+      recognition.onend = () => {
+        cleanup();
+        finish();
+      };
+      stopRef.current = (k) => {
+        keep = k;
+        if (k) recognition.stop();
+        else recognition.abort();
+      };
+      recognition.start();
+      return;
+    }
+
+    try {
+      const recording = await record();
+      stopRef.current = (keep) => {
+        cleanup();
+        if (!keep) {
+          recording.cancel();
+          return finish();
+        }
+        const pcm = recording.stop();
+        stopRef.current = null;
+        setState("transcribing");
+        aiApi
+          .transcribe(pcm)
+          .then((text) => text.trim() && textRef.current(text.trim()))
+          .catch(fail)
+          .finally(finish);
+      };
+    } catch (e) {
+      cleanup();
+      finish();
+      fail(e);
+    }
+  }, [state, plan.needsModel, plan.engine, downloadModel, fail, finish]);
+
+  /** Stops listening; `keep` false throws away what was said. */
+  const stop = useCallback((keep = true) => stopRef.current?.(keep), []);
+
+  // Leaving the field (closing the dock, a new conversation) stops listening and keeps nothing.
+  useEffect(() => () => stopRef.current?.(false), []);
+
+  return { available: !!plan.engine, needsModel: plan.needsModel, engine: plan.engine, state, partial, start, stop };
+}

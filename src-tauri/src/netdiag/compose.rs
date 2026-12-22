@@ -43,6 +43,12 @@ pub fn topology(kind: EngineKind, project: &Project, images: &HashMap<String, Im
                     _ => exposed.insert(p.container),
                 };
             }
+            for (port, protocol) in &s.extras.expose {
+                match protocol.as_str() {
+                    "udp" => udp.insert(*port),
+                    _ => exposed.insert(*port),
+                };
+            }
             let container = project.container_name(s);
             let mut attachments: Vec<Attachment> = s
                 .networks
@@ -157,5 +163,15 @@ mod tests {
             "name: blog\nservices:\n  web:\n    image: nginx\n    ports: [\"8080:80\"]\n    environment:\n      API: http://api:3000\n  api:\n    image: node\n    ports: [\"3000:3000\"]\n    environment:\n      DB: postgres://db:5432/blog\n  db:\n    image: postgres\n",
         );
         assert!(check(EngineKind::Wslc, &p, &HashMap::new()).is_empty());
+    }
+
+    #[test]
+    fn exposed_ports_count_as_ports_a_service_listens_on() {
+        let yaml = "name: blog\nservices:\n  web:\n    image: nginx\n    environment:\n      API: http://api:9000\n  api:\n    image: node\n    ports: [\"8080:8080\"]\n    expose: [\"9000\", \"53/udp\"]\n";
+        let p = project(yaml);
+        assert_eq!(p.services.iter().find(|s| s.name == "api").unwrap().extras.expose, [(9000, "tcp".to_string()), (53, "udp".to_string())]);
+        assert!(check(EngineKind::Wslc, &p, &HashMap::new()).is_empty(), "9000 is exposed, so web's reference is fine");
+        let unexposed = project(&yaml.replace("    expose: [\"9000\", \"53/udp\"]\n", ""));
+        assert_eq!(kinds(&check(EngineKind::Wslc, &unexposed, &HashMap::new())), ["reference-port"]);
     }
 }

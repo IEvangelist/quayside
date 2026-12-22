@@ -15,7 +15,7 @@ pub mod detect;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     time::SystemTime,
 };
@@ -25,7 +25,7 @@ use tauri::State;
 
 use crate::{
     engine::{
-        ObjectType,
+        Backend, ObjectType,
         error::EngineResult,
         model::{EngineEvent, EngineKind},
     },
@@ -63,6 +63,12 @@ pub enum InsightKind {
     AppChecks,
     UnpinnedImage,
     PortConflict,
+    /// Kubernetes: an image the cluster can't pull.
+    ImagePull,
+    /// Kubernetes: a pod no node can take.
+    Unschedulable,
+    /// The drive holding an engine's data, or Quayside's, is almost full.
+    LowDisk,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,6 +227,39 @@ pub struct ObservedApp {
     pub checks: Vec<ObservedFinding>,
     /// The latest network findings Quayside already has, if any.
     pub network: Vec<ObservedFinding>,
+    /// A Kubernetes app's containers and Warning events, as the Apps page has them.
+    pub kube: Option<ObservedKube>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKube {
+    /// `k8s/<namespace>/<name>`.
+    pub id: String,
+    pub context: String,
+    pub containers: Vec<ObservedKubeContainer>,
+    pub events: Vec<ObservedKubeEvent>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKubeContainer {
+    pub workload: String,
+    pub name: String,
+    /// Why it's waiting or how it ended: CrashLoopBackOff, ImagePullBackOff, OOMKilled, Unschedulable…
+    pub reason: Option<String>,
+    pub restarts: Option<u32>,
+    pub exit_code: Option<i64>,
+}
+
+#[derive(Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ObservedKubeEvent {
+    pub object_kind: String,
+    pub object_name: String,
+    pub reason: String,
+    pub message: String,
+    pub count: u32,
 }
 
 /// Everything the UI already has. Missing lists mean "not known", never "empty".
@@ -283,6 +322,20 @@ pub struct Gathered {
     pub inspected: HashMap<String, Inspected>,
     pub exits: Vec<ExitEvent>,
     pub reports: Vec<ReportFacts>,
+    /// The drives holding the engine's data and Quayside's, with what's on each.
+    pub drives: Vec<DriveUse>,
+}
+
+/// A drive and whose data is on it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DriveUse {
+    pub root: String,
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+    /// The engine whose data is here, if it is.
+    pub engine: Option<EngineKind>,
+    /// "WSL Containers' data in D:\WSLC", "Quayside's data in C:\Users\…".
+    pub holds: Vec<String>,
 }
 
 // ───────────── Exits from the event stream ─────────────
@@ -400,7 +453,7 @@ pub fn inspected(v: &serde_json::Value) -> Inspected {
     }
 }
 
-async fn inspect_candidates(state: &AppState, engine: EngineKind, observed: &Observed, exits: &[ExitEvent]) -> HashMap<String, Inspected> {
+async fn inspect_candidates(backend: Option<&Backend>, engine: EngineKind, observed: &Observed, exits: &[ExitEvent]) -> HashMap<String, Inspected> {
     let mut found = HashMap::new();
     let wanted: Vec<(&ObservedContainer, String)> = observed
         .containers
@@ -424,7 +477,7 @@ async fn inspect_candidates(state: &AppState, engine: EngineKind, observed: &Obs
             }
         }
     }
-    let Ok(backend) = state.backend_for(engine) else { return found };
+    let Some(backend) = backend else { return found };
     let mut set = tokio::task::JoinSet::new();
     for (id, signature) in stale.into_iter().take(MAX_INSPECTS) {
         let backend = backend.clone();
@@ -496,17 +549,92 @@ fn reports(data_dir: &std::path::Path, engine: EngineKind) -> Vec<ReportFacts> {
     out
 }
 
-// ───────────── The command ─────────────
+// ───────────── Drives ─────────────
 
-/// What Quayside notices right now, from what the UI already has. Inspects only containers already
-/// in trouble (cached until their state changes) and reads scan reports from disk.
-#[tauri::command]
-pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
+/// How long an engine's data folder is remembered; it only changes when someone moves it.
+const LOCATION_TTL: std::time::Duration = std::time::Duration::from_secs(600);
+
+type Remembered = (std::time::Instant, Option<PathBuf>);
+
+static LOCATIONS: LazyLock<Mutex<HashMap<EngineKind, Remembered>>> = LazyLock::new(Default::default);
+
+async fn engine_folder(backend: Option<&Backend>, engine: EngineKind) -> Option<PathBuf> {
+    if let Some((at, path)) = LOCATIONS.lock_safe().get(&engine)
+        && at.elapsed() < LOCATION_TTL
+    {
+        return path.clone();
+    }
+    let path = backend?.data_location().await.path;
+    LOCATIONS.lock_safe().insert(engine, (std::time::Instant::now(), path.clone()));
+    path
+}
+
+/// The drives under the engine's data and Quayside's, each read now (free space is cheap to ask).
+async fn drives(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path) -> Vec<DriveUse> {
+    let quayside = crate::places::folder().unwrap_or_else(|| data_dir.to_path_buf());
+    let mut found = Vec::<(PathBuf, Option<EngineKind>, String)>::new();
+    if let Some(path) = engine_folder(backend, engine).await {
+        found.push((path.clone(), Some(engine), format!("{}'s data in {}", engine.display_name(), path.display())));
+    }
+    found.push((quayside.clone(), None, format!("Quayside's data in {}", quayside.display())));
+    let mut out: Vec<DriveUse> = Vec::new();
+    for (path, kind, holds) in found {
+        let Some(d) = crate::storage::drive_space(&path) else { continue };
+        match out.iter_mut().find(|u| u.root == d.root) {
+            Some(u) => {
+                u.engine = u.engine.or(kind);
+                u.holds.push(holds);
+            }
+            None => out.push(DriveUse { root: d.root, free_bytes: d.free_bytes, total_bytes: d.total_bytes, engine: kind, holds: vec![holds] }),
+        }
+    }
+    out
+}
+
+// ───────────── The command, and the MCP server's way in ─────────────
+
+/// What the UI last sent, by engine: stats it sampled and apps with their cached checks are only
+/// known there, so an agent's read borrows them.
+static FROM_UI: LazyLock<Mutex<HashMap<EngineKind, Observed>>> = LazyLock::new(Default::default);
+
+async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, observed: &Observed) -> Vec<Insight> {
     let now = now_ms();
     let exits = recorded(engine);
-    let inspected = inspect_candidates(&state, engine, &observed, &exits).await;
-    let gathered = Gathered { inspected, exits, reports: reports(&state.data_dir(), engine) };
-    Ok(detect::detect(engine, &observed, &gathered, now))
+    let inspected = inspect_candidates(backend, engine, observed, &exits).await;
+    let gathered = Gathered { inspected, exits, reports: reports(data_dir, engine), drives: drives(backend, engine, data_dir).await };
+    detect::detect(engine, observed, &gathered, now)
+}
+
+/// What Quayside notices right now, from what the UI already has. Inspects only containers already
+/// in trouble (cached until their state changes), reads scan reports from disk and asks how much
+/// room the drives under the engine's data and Quayside's have.
+#[tauri::command]
+pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
+    FROM_UI.lock_safe().insert(engine, observed.clone());
+    let backend = state.backend_for(engine).ok();
+    Ok(run(backend.as_ref(), engine, &state.data_dir(), &observed).await)
+}
+
+/// The same list the AI page shows, for an agent: the engine's containers, images and disk use read
+/// now, with the stats and app checks the window last had. Works with the window closed; stats-based
+/// insights then wait until it has sampled some.
+pub async fn current(backend: &Backend, data_dir: &Path) -> EngineResult<Vec<Insight>> {
+    let (containers, images, disk) = tokio::join!(backend.containers(), backend.images(), backend.disk_usage());
+    let ui = FROM_UI.lock_safe().get(&backend.kind).cloned().unwrap_or_default();
+    let observed = Observed {
+        containers: observe(&containers?),
+        images: images.ok().map(|i| observe(&i)),
+        disk: disk.ok().map(|d| observe(&d.categories)),
+        stats: ui.stats,
+        cpus: ui.cpus,
+        apps: ui.apps,
+    };
+    Ok(run(Some(backend), backend.kind, data_dir, &observed).await)
+}
+
+/// The engine's own lists in the shape the UI sends; their field names match.
+fn observe<T: Serialize, U: serde::de::DeserializeOwned>(items: &[T]) -> Vec<U> {
+    items.iter().filter_map(|i| serde_json::to_value(i).ok().and_then(|v| serde_json::from_value(v).ok())).collect()
 }
 
 #[cfg(test)]

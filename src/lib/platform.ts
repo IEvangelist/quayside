@@ -14,6 +14,15 @@ export const platform: Platform =
 
 export const isMac = platform === "macos";
 
+/** The OS's name for UI text: "Windows", "macOS" or "Linux". */
+export const osName = { windows: "Windows", macos: "macOS", linux: "Linux" }[platform];
+
+/** Where the tray icon lives, in the OS's own words. */
+export const trayArea = { windows: "the notification area", macos: "the menu bar", linux: "the system tray" }[platform];
+
+/** Where Quayside keeps keys and tokens (the keyring crate's store on each OS). */
+export const credentialStore = { windows: "Windows Credential Manager", macos: "your Keychain", linux: "your desktop's keyring (Secret Service)" }[platform];
+
 const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧", Enter: "↩", Backspace: "⌫" };
 /** Apple writes modifiers in this order, before the key. */
 const MAC_ORDER = ["Alt", "Shift", "Ctrl"];

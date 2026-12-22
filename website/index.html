@@ -17,6 +17,20 @@
         var t = localStorage.getItem("quayside-site.theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch (e) {}
+      // The visitor's OS, before first paint, so OS-specific copy and downloads never flash
+      // (useOs in components/ui.tsx reads it). Windows on Arm resolves a moment later.
+      (function () {
+        var d = document.documentElement, ua = navigator.userAgent;
+        d.dataset.os = /Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua) ? "mac" : /Linux/.test(ua) && !/Android/.test(ua) ? "linux" : "windows";
+        var data = navigator.userAgentData;
+        if (d.dataset.os === "windows" && data && data.getHighEntropyValues)
+          data.getHighEntropyValues(["architecture"]).then(function (v) {
+            if (v.platform === "Windows" && v.architecture === "arm") {
+              d.dataset.os = "windows-arm";
+              dispatchEvent(new Event("quayside:os"));
+            }
+          }, function () {});
+      })();
     </script>
     <!--app-head-->
   </head>

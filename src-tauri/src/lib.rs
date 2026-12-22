@@ -6,8 +6,11 @@ mod builds;
 mod security;
 mod commands;
 mod crash;
+mod dockerapi;
+mod dockertools;
 pub mod engine;
 mod explorers;
+mod extensions;
 mod http;
 mod hub;
 mod insights;
@@ -54,6 +57,8 @@ fn shut_down(app: &AppHandle) {
     if let Some(ai) = app.try_state::<ai::Ai>() {
         ai.force_stop();
     }
+    dockerapi::shut_down(app);
+    kube::cluster::shut_down();
     if let Some(state) = app.try_state::<state::AppState>() {
         state.cancel_all();
     }
@@ -65,7 +70,15 @@ fn shut_down(app: &AppHandle) {
 /// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` once an app passes arguments of its own.
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(config) = app.config().app.windows.first().cloned() else { return Ok(()) };
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        // A reload or a crashed page never closes its terminals, so end them as the new page starts.
+        .on_page_load(|window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started
+                && let Some(terminals) = window.try_state::<terminal::Terminals>()
+            {
+                terminals.kill_all();
+            }
+        });
     #[cfg(windows)]
     let builder = match std::env::var("QUAYSIDE_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse::<u16>().ok()) {
         // Wry's own defaults, plus the port.
@@ -100,7 +113,9 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
+            engine::apple::set_data_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
+            engine::compose::init_profiles(&app.path().app_config_dir()?);
             let settings = app.path().app_config_dir()?.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
@@ -113,6 +128,8 @@ pub fn run() {
             std::thread::spawn(move || pruner.prune_runtimes());
             app.manage(ai);
             mcp::setup(app.handle(), app.path().app_config_dir()?);
+            dockerapi::setup(app.handle(), app.path().app_config_dir()?);
+            kube::cluster::setup(app.path().app_config_dir()?);
             tray::setup(app)?;
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
@@ -148,6 +165,7 @@ pub fn run() {
             commands::logs_follow,
             commands::job_cancel,
             chrome::window_snap_layouts,
+            chrome::window_color_scheme,
             commands::image_history,
             commands::disk_usage,
             commands::engine_resources,
@@ -157,6 +175,7 @@ pub fn run() {
             hub::image_tags,
             hub::repository_info,
             hub::ghcr_browse,
+            hub::registry_catalog,
             layers::layers_cached,
             layers::layers_local,
             layers::layers_remote,
@@ -209,6 +228,7 @@ pub fn run() {
             commands::sbom_export,
             commands::apps_list,
             commands::app_open,
+            commands::app_profiles_set,
             commands::app_load,
             commands::app_forget,
             commands::app_job,
@@ -222,6 +242,38 @@ pub fn run() {
             kube::actions::kube_terminal_open,
             kube::actions::kube_forward_start,
             kube::actions::kube_forward_stop,
+            kube::cluster::kube_cluster_status,
+            kube::cluster::kube_cluster_install,
+            kube::cluster::kube_cluster_start,
+            kube::cluster::kube_cluster_stop,
+            kube::cluster::kube_cluster_reset,
+            kube::cluster::kube_cluster_remove,
+            kube::cluster::kube_cluster_set,
+            kube::cluster::kube_cluster_load_image,
+            kube::cluster::kubectl_install,
+            kube::browse::kube_kinds,
+            kube::browse::kube_objects,
+            kube::browse::kube_object_yaml,
+            kube::browse::kube_object_describe,
+            kube::browse::kube_object_events,
+            kube::browse::kube_object_preview,
+            kube::browse::kube_object_replace,
+            kube::browse::kube_object_delete,
+            kube::browse::kube_helm_releases,
+            extensions::extensions_list,
+            extensions::extensions_catalog,
+            extensions::extension_prepare,
+            extensions::extension_install,
+            extensions::extension_discard,
+            extensions::extension_remove,
+            extensions::extension_restart,
+            extensions::calls::extension_exec,
+            extensions::calls::extension_exec_stream,
+            extensions::calls::extension_list,
+            extensions::calls::extension_service,
+            extensions::calls::extension_ui,
+            extensions::calls::extension_icon_url,
+            extensions::calls::extension_window,
             commands::builds_list,
             commands::build_get,
             commands::build_log,
@@ -235,6 +287,7 @@ pub fn run() {
             commands::registries_list,
             commands::registry_login,
             commands::registry_login_with_cli,
+            commands::registry_login_github,
             commands::registry_logout,
             commands::container_update_restart,
             commands::container_recreate,
@@ -287,11 +340,25 @@ pub fn run() {
             ai::ai_agent_decide,
             ai::ai_assist_end,
             ai::ai_fix_apply,
+            ai::voice::ai_voice_status,
+            ai::voice::ai_voice_model_install,
+            ai::voice::ai_voice_model_remove,
+            ai::voice::ai_voice_transcribe,
+            ai::voice::ai_voice_listen,
             insights::insights_detect,
             mcp::mcp_status,
             mcp::mcp_set_enabled,
             mcp::mcp_prompts,
             mcp::mcp_respond,
+            mcp::agents::mcp_agent_setups,
+            mcp::agents::mcp_add_to_agent,
+            dockerapi::docker_api_status,
+            dockerapi::docker_api_set,
+            dockerapi::docker_context_set,
+            dockertools::docker_tools_status,
+            dockertools::docker_tools_install,
+            dockertools::docker_tools_uninstall,
+            dockertools::docker_tools_path,
         ])
         .build(context)
         .expect("error while running Quayside")
@@ -300,4 +367,21 @@ pub fn run() {
                 shut_down(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    /// Tauri merges a platform's config over tauri.conf.json as a JSON merge patch, which replaces
+    /// arrays whole. A platform's `windows` has to keep `"create": false`, or Tauri makes `main`
+    /// before `main_window` does and setup panics: "a webview with label `main` already exists".
+    #[test]
+    fn every_platform_leaves_the_main_window_to_setup() {
+        for file in ["tauri.conf.json", "tauri.macos.conf.json", "tauri.linux.conf.json", "tauri.windows.conf.json"] {
+            let Ok(text) = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file)) else { continue };
+            let config: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for window in config.pointer("/app/windows").and_then(|w| w.as_array()).into_iter().flatten() {
+                assert_eq!(window.get("create"), Some(&serde_json::Value::Bool(false)), "{file}: {window}");
+            }
+        }
+    }
 }

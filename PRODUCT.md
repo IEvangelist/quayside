@@ -6,7 +6,7 @@
 
 web
 
-Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux are planned ports.
+Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux. Platform-native window controls, tray and notifications; everything inside the window is shared web UI. Built and verified on Windows first; macOS and Linux ship as previews from the same code, not yet verified end to end against a live engine.
 
 ## Users
 
@@ -31,7 +31,7 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 
 - Engines: WSL Containers 2.9.3+ (verified on 3.1.0), Docker Engine 24+ through a Windows `docker` CLI or `docker` inside a running WSL distro, and Podman 5.0+. The Docker and Podman adapters are unit-tested but not yet verified on hardware.
 - Verified on WSLc: container list, start, stop, restart, kill and remove; logs (follow); stats snapshots; inspect; events stream; images, volumes and networks (list, create, remove, prune); pull with per-layer phases; named volumes; Windows bind mounts; localhost port publishing; request traces from inside a container's network namespace (embedded DNS at 127.0.0.11).
-- WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker-compatible API socket.
+- WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker API of its own (Quayside serves one; see docs/compatibility.md#docker-api).
 - Terminology: "engine" (WSL Containers, Podman), "container", "image", "volume", "network", "Compose project", "machine" (Podman only).
 - Undecided: final product name ("Quayside" is a working name); team and enterprise features; extension marketplace.
 

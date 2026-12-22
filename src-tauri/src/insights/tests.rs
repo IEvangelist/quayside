@@ -316,6 +316,51 @@ fn apps_with_failing_checks_or_network_problems_point_to_the_right_tab() {
     assert!(run(EngineKind::Docker, &o, &Gathered::default()).is_empty(), "warnings alone aren't problems");
 }
 
+#[test]
+fn kubernetes_apps_in_trouble_say_why_with_the_clusters_events() {
+    use crate::insights::{ObservedKube, ObservedKubeContainer, ObservedKubeEvent};
+    let c = |workload: &str, name: &str, reason: Option<&str>, restarts: u32| ObservedKubeContainer {
+        workload: workload.into(),
+        name: name.into(),
+        reason: reason.map(str::to_string),
+        restarts: Some(restarts),
+        exit_code: reason.filter(|r| *r == "CrashLoopBackOff").map(|_| 1),
+    };
+    let e = |name: &str, reason: &str, message: &str| ObservedKubeEvent { object_kind: "Pod".into(), object_name: name.into(), reason: reason.into(), message: message.into(), count: 4 };
+    let payments = ObservedApp {
+        name: "payments".into(),
+        phase: "failed".into(),
+        kube: Some(ObservedKube {
+            id: "k8s/payments/payments".into(),
+            context: "kind-dev".into(),
+            containers: vec![
+                c("worker", "worker", Some("OOMKilled"), 6),
+                c("worker", "exporter", Some("OOMKilled"), 6),
+                c("api", "api", Some("CrashLoopBackOff"), 3),
+                c("web", "web", Some("ImagePullBackOff"), 0),
+                c("db", "db", Some("Unschedulable"), 0),
+                c("ok", "ok", None, 0),
+            ],
+            events: vec![
+                e("api-7d9f8c6b5-x2k4q", "BackOff", "Back-off restarting failed container api"),
+                e("db-0", "FailedScheduling", "0/1 nodes are available: 1 Insufficient memory."),
+                e("web-5c6d7-abcde", "Failed", "Failed to pull image \"shop/web:9\": not found"),
+            ],
+        }),
+        ..Default::default()
+    };
+    let found = run(EngineKind::Wslc, &Observed { apps: Some(vec![payments]), ..Default::default() }, &Gathered::default());
+    assert_eq!(kinds(&found), [InsightKind::RestartLoop, InsightKind::OomKilled, InsightKind::ImagePull, InsightKind::Unschedulable], "one per workload and kind");
+    assert!(found.iter().all(|i| i.subject.kind == SubjectKind::App && i.subject.id == "k8s/payments/payments" && i.severity == Severity::Problem));
+    let crash = &found[0];
+    assert_eq!(crash.title, "api keeps crashing");
+    assert!(crash.detail.contains("with code 1") && crash.detail.contains("restarted 3 times"), "{}", crash.detail);
+    assert!(crash.evidence.iter().any(|l| l.contains("Back-off restarting failed container api")), "{:?}", crash.evidence);
+    assert_eq!(crash.action, Some(Action::Open { href: "/apps/k8s/payments/payments?tab=events".into(), label: "View Events".into() }));
+    assert!(found[3].evidence.iter().any(|l| l.contains("Insufficient memory")), "the scheduler's reason");
+    assert_eq!(found[1].title, "worker ran out of memory");
+}
+
 // ───────────── Unpinned images ─────────────
 
 #[test]
@@ -393,6 +438,29 @@ fn stopped_containers_show_port_conflicts_only_where_the_engine_lists_their_port
     // Docker Engine doesn't, so there's nothing to compare.
     stopped.ports.clear();
     assert!(run(EngineKind::Docker, &with(vec![running, stopped]), &Gathered::default()).is_empty());
+}
+
+fn drive(root: &str, free: u64, total: u64, engine: Option<EngineKind>) -> crate::insights::DriveUse {
+    crate::insights::DriveUse { root: root.into(), free_bytes: free, total_bytes: total, engine, holds: vec![format!("data on {root}")] }
+}
+
+#[test]
+fn a_nearly_full_drive_under_an_engines_data_is_a_warning_then_a_problem() {
+    let g = Gathered { drives: vec![drive("C:\\", 3 * GB, 500 * GB, Some(EngineKind::Podman)), drive("D:\\", 40 * GB, 500 * GB, None)], ..Default::default() };
+    let found = run(EngineKind::Podman, &Observed::default(), &g);
+    assert_eq!(kinds(&found), [InsightKind::LowDisk]);
+    assert_eq!((found[0].id.as_str(), found[0].severity, found[0].title.as_str()), ("lowDisk:C:\\", Severity::Warning, "C:\\ has 3.0 GB free"));
+    assert!(found[0].detail.contains("Podman's disk can't grow"), "{}", found[0].detail);
+    assert!(found[0].evidence.iter().any(|e| e == "data on C:\\"));
+
+    let full = Gathered { drives: vec![drive("C:\\", GB, 500 * GB, None)], ..Default::default() };
+    let found = run(EngineKind::Wslc, &Observed::default(), &full);
+    assert_eq!(found[0].severity, Severity::Problem);
+    assert!(found[0].detail.contains("builds, scans and downloads fail"));
+
+    // 5% of a big drive is low; of a huge one, not once there's plenty left.
+    let big = Gathered { drives: vec![drive("E:\\", 10 * GB, 256 * GB, None), drive("F:\\", 60 * GB, 4096 * GB, None)], ..Default::default() };
+    assert_eq!(run(EngineKind::Docker, &Observed::default(), &big).iter().map(|i| i.subject.id.as_str()).collect::<Vec<_>>(), ["E:\\"]);
 }
 
 // ───────────── Plumbing ─────────────

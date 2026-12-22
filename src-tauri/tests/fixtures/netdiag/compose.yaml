@@ -1,5 +1,6 @@
-# Network diagnostics fixtures: a server that only listens on loopback, a client beside it, and an
-# nginx that resolves its upstream once at startup.
+# Network diagnostics fixtures: a server that only listens on loopback, a client beside it, an
+# nginx that resolves its upstream once at startup, and a DNS server (CoreDNS with no Corefile
+# answers every query on UDP port 53).
 name: quayside-nd
 services:
   local:
@@ -19,6 +20,10 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks: [test]
     depends_on: [local]
+  dns:
+    container_name: quayside-nd-dns
+    image: coredns/coredns:1.15.0
+    networks: [test]
 networks:
   test:
     name: quayside-nd-test

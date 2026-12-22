@@ -406,7 +406,7 @@ pub fn analyze(files: &[(String, String)]) -> Analysis {
 /// The resolver address that answers container names, as nginx should be told.
 pub fn resolver_for(kind: EngineKind, nginx: &ContainerFacts, topo: &Topology, network: Option<&str>) -> String {
     match kind {
-        EngineKind::Podman => network
+        EngineKind::Podman | EngineKind::Apple => network
             .and_then(|n| nginx.on(n).and_then(|a| a.gateway.clone()).or_else(|| topo.network(n).and_then(|f| f.gateway.clone())))
             .unwrap_or_else(|| "<your network's gateway>".into()),
         EngineKind::Wslc | EngineKind::Docker => "127.0.0.11".into(),

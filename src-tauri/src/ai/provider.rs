@@ -101,6 +101,20 @@ pub struct AiSettings {
     /// Empty uses the preset's usual address.
     pub local_endpoint: String,
     pub local_model: String,
+    /// Which speech-to-text the mic in Ask Quayside uses.
+    pub dictation: Dictation,
+}
+
+/// Dictation's speech-to-text (docs/ai.md). Auto uses the system's when this computer
+/// has one ready, and otherwise the on-device model.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Dictation {
+    #[default]
+    Auto,
+    System,
+    Model,
+    Off,
 }
 
 impl Default for AiSettings {
@@ -117,6 +131,7 @@ impl Default for AiSettings {
             local_preset: LocalPreset::Ollama,
             local_endpoint: String::new(),
             local_model: String::new(),
+            dictation: Dictation::Auto,
         }
     }
 }
@@ -187,7 +202,7 @@ fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-fn is_azure(host: &str) -> bool {
+pub(super) fn is_azure(host: &str) -> bool {
     [".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com"].iter().any(|s| host.to_ascii_lowercase().ends_with(s))
 }
 

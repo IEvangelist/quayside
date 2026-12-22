@@ -1,0 +1,22 @@
+name: Documentation
+description: A docs page is wrong, out of date, missing or hard to follow.
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The URL, or the file under docs/ or website/content/.
+      placeholder: https://ievangelist.github.io/quayside/docs/install
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: What should it say?

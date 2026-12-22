@@ -93,7 +93,7 @@ The **Run a Container** dialog starts a new container from an image. Open it wit
 | Name | Leave it empty for a generated name |
 | Ports | Filled in with the ports the image exposes. Leave the host port empty to get a free one. Quayside warns when a running container already publishes that host port |
 | Environment variables | Names use letters, numbers and `_`, and can't start with a number |
-| Volumes | A named volume or a Windows folder such as `C:\projects\app`, mounted at an absolute path like `/data`. Tick **Read-only** to keep the container from writing to it |
+| Volumes | A named volume or a folder on this computer, such as `C:\projects\app` on Windows, mounted at an absolute path like `/data`. Tick **Read-only** to keep the container from writing to it |
 | Command | Arguments after the image. Leave it empty for the image's default, which the dialog shows |
 | Limits | CPUs, like `0.5` or `2`, and memory in whole megabytes, at least 6. Empty means no limit |
 | Restart | **Never**, **On Failure**, **Unless Stopped** or **Always** |

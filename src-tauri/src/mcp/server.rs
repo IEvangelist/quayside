@@ -10,9 +10,9 @@ use std::sync::{
 use rmcp::{
     ErrorData as McpError, RoleServer, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult, JsonObject,
-        ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ReadResourceRequestParams,
-        ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities, ServerConfig,
+        CallToolRequestParams, CallToolResponse, CallToolResult, CompleteRequestParams, CompleteResult, CompletionInfo, ContentBlock, GetPromptRequestParams, GetPromptResponse,
+        GetPromptResult, Implementation, InitializeRequestParams, InitializeResult, JsonObject, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult, ListToolsResult,
+        PaginatedRequestParams, ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, ResourceContents, ServerCapabilities, ServerConfig,
     },
     service::RequestContext,
 };
@@ -20,13 +20,13 @@ use serde_json::Value;
 
 use super::{
     confirm::Grants,
-    redact,
+    prompts, redact,
     tools::{self, Consent, Ctx, Host},
 };
 use crate::telemetry::{self, Call, CallKind, Outcome};
 
 const INSTRUCTIONS: &str = "Quayside manages Linux containers on the engine the user chose in Quayside: WSL Containers, Docker Engine or Podman. \
-Every tool works on that active engine; get_engines says which it is. Read tools answer right away. \
+Every tool works on that active engine; get_engines says which it is. get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
 Tools that change something wait until the user allows them in Quayside's own window; if they decline, or don't answer within 2 minutes, \
 the tool says so and nothing happens, so don't retry on your own. Environment values and other secrets are masked in results.";
 
@@ -116,12 +116,13 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
         outcome,
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
+        output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| crate::telemetry::output_text(e)),
     }
 }
 
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().enable_prompts().enable_completions().build())
             .with_server_info(Implementation::new("quayside", env!("CARGO_PKG_VERSION")).with_title("Quayside"))
             .with_instructions(INSTRUCTIONS)
     }
@@ -175,6 +176,32 @@ impl ServerHandler for Session {
             Ok(text) => Ok(ReadResourceResult::new(vec![ResourceContents::text(text, uri).with_mime_type("application/json")]).into()),
             Err(message) => Err(McpError::internal_error(message, None)),
         }
+    }
+
+    async fn list_prompts(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListPromptsResult, McpError> {
+        Ok(ListPromptsResult::with_all_items(prompts::catalog()))
+    }
+
+    async fn get_prompt(&self, request: GetPromptRequestParams, context: RequestContext<RoleServer>) -> Result<GetPromptResponse, McpError> {
+        let ctx = self.ctx(&context);
+        let name = request.name.clone();
+        let shown = if prompts::spec(&name).is_some() { name.as_str() } else { "(unknown)" };
+        let detail = format!("{} · prompt {shown} {}", ctx.client, shown_args(request.arguments.as_ref()));
+        let started = telemetry::start();
+        // Boxed: gathering a prompt's facts is a large future, too large for a runtime thread's stack in debug builds.
+        let result = Box::pin(prompts::get(ctx.host.as_ref(), &name, request.arguments)).await.map_err(|e| redact::line(&e.to_string()));
+        let logged = result.as_ref().map(|_| String::new()).map_err(|e| e.clone());
+        record(format!("MCP · prompt {shown}"), detail, started, &logged, None);
+        match result {
+            Ok((description, message)) => Ok(GetPromptResult::new(vec![message]).with_description(description).into()),
+            Err(message) => Err(McpError::invalid_params(message, None)),
+        }
+    }
+
+    async fn complete(&self, request: CompleteRequestParams, context: RequestContext<RoleServer>) -> Result<CompleteResult, McpError> {
+        let ctx = self.ctx(&context);
+        let values = Box::pin(prompts::complete(ctx.host.as_ref(), &request.argument.name, &request.argument.value)).await;
+        CompletionInfo::new(values).map(CompleteResult::new).map_err(|e| McpError::internal_error(e, None))
     }
 }
 

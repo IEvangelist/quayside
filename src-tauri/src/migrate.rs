@@ -289,7 +289,7 @@ async fn read_all(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> String {
 }
 
 /// Runs `from` with its stdout fed into `to`'s stdin, as `from | to` would.
-async fn pipe(from: &Backend, from_args: Vec<String>, to: &Backend, to_args: Vec<String>, token: &CancellationToken) -> EngineResult<()> {
+pub(crate) async fn pipe(from: &Backend, from_args: Vec<String>, to: &Backend, to_args: Vec<String>, token: &CancellationToken) -> EngineResult<()> {
     let from_argv = from.argv(from_args);
     let to_argv = to.argv(to_args);
     let started = crate::telemetry::start();
@@ -376,11 +376,24 @@ async fn load_image(source: &Backend, target: &Backend, reference: &str, token: 
 async fn move_volume(source: &Backend, target: &Backend, name: &str, token: &CancellationToken) -> EngineResult<()> {
     let name = cli::operand(name, "volume")?;
     target.create_volume(&name).await?;
-    let (from_image, to_image) = tokio::try_join!(source.helper_image(), target.helper_image())?;
-    let from_args = vec!["run".into(), "--rm".into(), "--volume".into(), format!("{name}:/volume:ro"), from_image, "tar".into(), "-cf".into(), "-".into(), "-C".into(), "/volume".into(), ".".into()];
-    let to_args =
-        vec!["run".into(), "--rm".into(), "--interactive".into(), "--volume".into(), format!("{name}:/volume"), to_image, "tar".into(), "-xf".into(), "-".into(), "-C".into(), "/volume".into()];
-    pipe(source, from_args, target, to_args, token).await
+    let result = async {
+        let (from_image, to_image) = tokio::try_join!(source.helper_image(), target.helper_image())?;
+        let from_args = vec!["run".into(), "--rm".into(), "--volume".into(), format!("{name}:/volume:ro"), from_image, "tar".into(), "-cf".into(), "-".into(), "-C".into(), "/volume".into(), ".".into()];
+        let to_args =
+            vec!["run".into(), "--rm".into(), "--interactive".into(), "--volume".into(), format!("{name}:/volume"), to_image, "tar".into(), "-xf".into(), "-".into(), "-C".into(), "/volume".into()];
+        pipe(source, from_args, target, to_args, token).await
+    }
+    .await;
+    // A half-filled volume would pass for a moved one next time, so the one this made goes.
+    if result.is_err() {
+        let _ = target.remove(ObjectType::Volume, &name, true).await;
+    }
+    result
+}
+
+/// The volumes in `needed` that didn't move, so what mounts them shouldn't start on the target.
+fn unmoved(needed: &[String], failed: &BTreeSet<String>) -> Vec<String> {
+    needed.iter().filter(|v| failed.contains(*v)).cloned().collect()
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -520,6 +533,7 @@ pub fn spec_from_inspect(container: &Value, image: &Value) -> RunSpec {
         hostname: None,
         health,
         tmpfs,
+        ..Default::default()
     }
 }
 
@@ -538,7 +552,7 @@ async fn ensure_network(target: &Backend, name: &str) -> EngineResult<()> {
     Ok(())
 }
 
-async fn move_container(source: &Backend, target: &Backend, name: &str, start: bool) -> EngineResult<()> {
+async fn move_container(source: &Backend, target: &Backend, name: &str, start: bool) -> EngineResult<Option<String>> {
     let container = source.inspect(ObjectType::Container, name).await?;
     let image_ref = text(&container["Config"]["Image"]).unwrap_or_default();
     let image = source.inspect(ObjectType::Image, &image_ref).await.unwrap_or(Value::Null);
@@ -553,7 +567,16 @@ async fn move_container(source: &Backend, target: &Backend, name: &str, start: b
         ensure_network(target, &network).await?;
         target.network_connect(&network, name, None).await?;
     }
-    Ok(())
+    Ok(restart_note(target, spec.restart.iter()))
+}
+
+/// Says which restart policies `target` couldn't keep, if any.
+fn restart_note<'a>(target: &Backend, policies: impl Iterator<Item = &'a String>) -> Option<String> {
+    if target.kind != EngineKind::Wslc {
+        return None;
+    }
+    let notes: BTreeSet<String> = policies.filter_map(|p| engine::restart_fallback_here(p)).map(|(_, note)| note).collect();
+    (!notes.is_empty()).then(|| notes.into_iter().collect::<Vec<_>>().join(" "))
 }
 
 /// What the request moves once its apps' and containers' volumes and images are added.
@@ -609,6 +632,17 @@ impl Tracker<'_> {
         }
         Ok(())
     }
+
+    /// [`Self::finish`] for a step that may come back with a note for its item.
+    fn finish_noted(&mut self, kind: ItemKind, name: &str, result: EngineResult<Option<String>>) -> EngineResult<()> {
+        match result {
+            Ok(note) => {
+                self.set(kind, name, ItemStatus::Done, note);
+                Ok(())
+            }
+            Err(e) => self.finish(kind, name, Err(e)),
+        }
+    }
 }
 
 /// Moves what `request` names from its source engine to its target, reporting each item.
@@ -652,6 +686,7 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
     }
 
     let existing: BTreeSet<String> = target.volumes().await?.into_iter().map(|v| v.name).collect();
+    let mut failed: BTreeSet<String> = BTreeSet::new();
     for volume in &volumes {
         if existing.contains(volume) {
             t.set(ItemKind::Volume, volume, ItemStatus::Skipped, Some(format!("{} already has a volume called {volume}; Quayside left it as it is.", target.kind.display_name())));
@@ -659,12 +694,23 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
         }
         t.set(ItemKind::Volume, volume, ItemStatus::Running, None);
         let result = move_volume(&source, &target, volume, token).await;
+        if result.is_err() {
+            failed.insert(volume.clone());
+        }
         t.finish(ItemKind::Volume, volume, result)?;
     }
+    let held_back = |needed: &[String]| {
+        let missing = unmoved(needed, &failed);
+        (!missing.is_empty()).then(|| format!("Not started on {} because these volumes didn't copy: {}. Move them again first.", target.kind.display_name(), missing.join(", ")))
+    };
 
     for app in &apps {
         if let Some(reason) = &app.skip {
             t.set(ItemKind::App, &app.name, ItemStatus::Skipped, Some(reason.clone()));
+            continue;
+        }
+        if let Some(reason) = held_back(&app.volumes) {
+            t.set(ItemKind::App, &app.name, ItemStatus::Failed, Some(reason));
             continue;
         }
         t.set(ItemKind::App, &app.name, ItemStatus::Running, None);
@@ -672,10 +718,11 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
         let result = async {
             let project = compose::load(Path::new(&file))?;
             let mut log = |line: String| t.line(line);
-            apps::up(&target, &project, false, token, &mut log).await
+            apps::up(&target, &project, false, token, &mut log).await?;
+            Ok(restart_note(&target, project.services.iter().filter_map(|s| s.restart.as_ref())))
         }
         .await;
-        t.finish(ItemKind::App, &app.name, result)?;
+        t.finish_noted(ItemKind::App, &app.name, result)?;
     }
 
     for c in &containers {
@@ -687,9 +734,13 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
             t.set(ItemKind::Container, &c.name, ItemStatus::Skipped, Some(format!("{} already has a container called {}.", target.kind.display_name(), c.name)));
             continue;
         }
+        if let Some(reason) = held_back(&c.volumes) {
+            t.set(ItemKind::Container, &c.name, ItemStatus::Failed, Some(reason));
+            continue;
+        }
         t.set(ItemKind::Container, &c.name, ItemStatus::Running, None);
         let result = move_container(&source, &target, &c.name, c.running).await;
-        t.finish(ItemKind::Container, &c.name, result)?;
+        t.finish_noted(ItemKind::Container, &c.name, result)?;
     }
     t.progress.line = None;
     Ok(t.progress)
@@ -733,6 +784,13 @@ mod tests {
             compose_file: file.map(str::to_string),
             networks: Vec::new(),
         }
+    }
+
+    #[test]
+    fn what_mounts_a_volume_that_failed_to_copy_stays_stopped() {
+        let failed: BTreeSet<String> = ["shop_db".to_string()].into();
+        assert_eq!(unmoved(&["shop_db".into(), "shop_cache".into()], &failed), ["shop_db"]);
+        assert!(unmoved(&["scratch".into()], &failed).is_empty());
     }
 
     #[test]

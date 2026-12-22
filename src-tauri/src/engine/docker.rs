@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    Detection, cli,
+    Detection, EngineError, EngineResult, cli,
     model::*,
     parse::{parse_version, version_at_least},
     strings,
@@ -134,6 +134,14 @@ async fn detect_contexts() -> Detection {
             return Detection { kind, exe: Some(exe), prefix, state: located(state, label(&name)), notes: Vec::new() };
         }
     }
+    // A Colima VM or a desktop app that isn't running: offer to start it rather than only saying so.
+    if cfg!(target_os = "macos")
+        && first.as_ref().is_some_and(|d| matches!(d.state, EngineState::Unreachable { .. }))
+        && let Some(starter) = current.as_deref().and_then(Starter::of_context).filter(Starter::installed)
+    {
+        let version = version_json(&json).and_then(|v| v.pointer("/Client/Version").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        return Detection { kind, exe: Some(exe), prefix: Vec::new(), state: EngineState::Stopped { version, machine: starter.label() }, notes: Vec::new() };
+    }
     first.unwrap_or(Detection {
         kind,
         exe: Some(exe),
@@ -149,6 +157,75 @@ pub struct Context {
     pub name: String,
     pub current: bool,
     pub endpoint: String,
+}
+
+/// What starts a stopped Docker engine on macOS, known from the current context's name: Colima
+/// names its contexts `colima` and `colima-<profile>`; Docker Desktop, OrbStack and Rancher Desktop
+/// use `desktop-linux`, `orbstack` and `rancher-desktop`. Its label is the stopped state's
+/// `machine`, which the Start action reads back.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Starter {
+    Colima { profile: String },
+    App { app: &'static str, label: &'static str },
+}
+
+const APPS: &[(&str, &str, &str)] = &[("desktop-linux", "Docker", "Docker Desktop"), ("orbstack", "OrbStack", "OrbStack"), ("rancher-desktop", "Rancher Desktop", "Rancher Desktop")];
+
+impl Starter {
+    pub fn of_context(context: &str) -> Option<Starter> {
+        if let Some(&(_, app, label)) = APPS.iter().find(|(name, ..)| *name == context) {
+            return Some(Starter::App { app, label });
+        }
+        match context {
+            "colima" => Some(Starter::Colima { profile: "default".into() }),
+            _ => context.strip_prefix("colima-").filter(|p| !p.is_empty()).map(|p| Starter::Colima { profile: p.into() }),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Starter::Colima { profile } if profile == "default" => "Colima".into(),
+            Starter::Colima { profile } => format!("Colima ({profile})"),
+            Starter::App { label, .. } => label.to_string(),
+        }
+    }
+
+    pub fn from_label(label: &str) -> Option<Starter> {
+        if let Some(&(_, app, label)) = APPS.iter().find(|(.., l)| *l == label) {
+            return Some(Starter::App { app, label });
+        }
+        match label {
+            "Colima" => Some(Starter::Colima { profile: "default".into() }),
+            _ => label.strip_prefix("Colima (").and_then(|p| p.strip_suffix(')')).filter(|p| !p.is_empty()).map(|p| Starter::Colima { profile: p.into() }),
+        }
+    }
+
+    fn installed(&self) -> bool {
+        match self {
+            Starter::Colima { .. } => cli::find_executable("colima", &[]).is_some(),
+            Starter::App { app, .. } => {
+                let bundle = format!("{app}.app");
+                let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Applications"));
+                [Some(PathBuf::from("/Applications")), home].into_iter().flatten().any(|dir| dir.join(&bundle).is_dir())
+            }
+        }
+    }
+
+    /// The program and arguments that start it.
+    pub fn command(&self) -> EngineResult<(PathBuf, Vec<String>)> {
+        match self {
+            Starter::Colima { profile } => {
+                let colima = cli::find_executable("colima", &[]).ok_or_else(|| EngineError::NotReady { engine: "Colima".into(), detail: "The colima command isn't on this Mac anymore.".into() })?;
+                Ok((colima, strings(&["start", "--profile", profile])))
+            }
+            Starter::App { app, .. } => Ok((PathBuf::from("/usr/bin/open"), strings(&["-a", app]))),
+        }
+    }
+
+    /// `colima start` returns once the engine answers; opening an app returns at once.
+    pub fn returns_when_ready(&self) -> bool {
+        matches!(self, Starter::Colima { .. })
+    }
 }
 
 async fn list_contexts(exe: &Path) -> Vec<Context> {
@@ -223,10 +300,34 @@ pub fn start_args(distro: &str) -> Vec<String> {
 }
 
 async fn list_distros(wsl: &Path) -> Vec<(String, bool)> {
-    match cli::capture(wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await {
-        Ok(out) => parse_wsl_list(&out.stdout),
-        Err(_) => Vec::new(),
-    }
+    // Names only: `--verbose` has a STATE column that Windows translates, so "Running" can't be
+    // matched on a non-English PC.
+    let (quiet, running) = (strings(&["--list", "--quiet"]), strings(&["--list", "--running", "--quiet"]));
+    let timeout = Duration::from_secs(15);
+    let (all, running) = tokio::join!(cli::capture(wsl, &quiet, timeout), cli::capture(wsl, &running, timeout));
+    let Some(all) = all.ok().filter(|a| a.success) else { return Vec::new() };
+    // With nothing running, wsl.exe prints a sentence (and fails) instead of names.
+    let running = running.ok().filter(|r| r.success).map(|r| parse_wsl_names(&r.stdout)).unwrap_or_default();
+    parse_wsl_names(&all.stdout)
+        .into_iter()
+        .map(|name| {
+            let up = running.iter().any(|r| r.eq_ignore_ascii_case(&name));
+            (name, up)
+        })
+        .collect()
+}
+
+/// Parses `wsl --list --quiet`: one distro name per line, written as UTF-16 (seen here with
+/// interleaved NULs). Distro names have no spaces, so a message in their place reads as no names.
+pub fn parse_wsl_names(text: &str) -> Vec<String> {
+    text.replace('\0', "")
+        .lines()
+        .map(|line| line.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}' || c == '\u{fffd}'))
+        .filter(|name| !name.is_empty() && !name.contains(char::is_whitespace))
+        // Docker Desktop's own utility distros aren't a standalone Docker Engine.
+        .filter(|name| !name.starts_with("docker-desktop"))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Parses `wsl --list --verbose`, which Windows writes as UTF-16 (seen here with interleaved NULs).
@@ -304,10 +405,45 @@ mod tests {
     }
 
     #[test]
+    fn macos_contexts_name_what_starts_them() {
+        let cases = [
+            ("colima", Some("Colima"), Some(strings(&["start", "--profile", "default"]))),
+            ("colima-dev", Some("Colima (dev)"), Some(strings(&["start", "--profile", "dev"]))),
+            ("desktop-linux", Some("Docker Desktop"), Some(strings(&["-a", "Docker"]))),
+            ("orbstack", Some("OrbStack"), Some(strings(&["-a", "OrbStack"]))),
+            ("rancher-desktop", Some("Rancher Desktop"), Some(strings(&["-a", "Rancher Desktop"]))),
+            ("default", None, None),
+            ("colima-", None, None),
+        ];
+        for (context, label, args) in cases {
+            let starter = Starter::of_context(context);
+            assert_eq!(starter.as_ref().map(Starter::label).as_deref(), label, "{context}");
+            if let Some(starter) = starter {
+                assert_eq!(Starter::from_label(&starter.label()), Some(starter.clone()), "the label leads back to it");
+                if let Starter::App { .. } = starter {
+                    assert_eq!(starter.command().unwrap().1, args.unwrap());
+                    assert!(!starter.returns_when_ready());
+                } else {
+                    assert!(starter.returns_when_ready());
+                }
+            }
+        }
+        assert_eq!(Starter::from_label("Ubuntu-24.04"), None, "a WSL distro isn't one");
+    }
+
+    #[test]
     fn lists_running_distros_and_skips_docker_desktop() {
         let raw = "  NAME                   STATE           VERSION\r\n* Ubuntu                 Running         2\r\n  Debian                 Stopped         2\r\n  docker-desktop         Running         2\r\n";
         let utf16_like: String = raw.chars().flat_map(|c| [c, '\0']).collect();
         assert_eq!(parse_wsl_list(&utf16_like), vec![("Ubuntu".to_string(), true), ("Debian".to_string(), false)]);
+    }
+
+    #[test]
+    fn reads_quiet_distro_names() {
+        let utf16_like: String = "\u{feff}Ubuntu-24.04\r\nDebian\r\ndocker-desktop\r\n\r\n".chars().flat_map(|c| [c, '\0']).collect();
+        assert_eq!(parse_wsl_names(&utf16_like), ["Ubuntu-24.04", "Debian"]);
+        assert_eq!(parse_wsl_names("Ubuntu\n"), ["Ubuntu"], "WSL_UTF8 output");
+        assert!(parse_wsl_names("There are no running distributions.\r\n").is_empty());
     }
 
     #[test]

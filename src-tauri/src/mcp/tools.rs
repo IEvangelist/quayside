@@ -128,6 +128,11 @@ pub const SPECS: &[Spec] = &[
         "Get Engines",
         "The container engines Quayside found on this PC (WSL Containers, Docker Engine, Podman), whether each is ready, what each can do, and which one is active. Every other tool works on the active engine, which only the user can change.",
     ),
+    reader(
+        "get_insights",
+        "Get Insights",
+        "What Quayside's own checks notice on the active engine, most serious first: restart loops, crashes, out-of-memory kills, failing health checks, memory or CPU near limits, fixable vulnerabilities, failing app checks, port conflicts, unpinned images and space to reclaim. Each has an id, what Quayside saw, the evidence and a recommendation; no AI is involved in finding them. A good first call when asked what's wrong.",
+    ),
     reader("list_containers", "List Containers", "Containers on the active engine with their state, health, image, ports and Compose app. Filter to one app or to running containers."),
     reader("list_images", "List Images", "Images on the active engine with their tags, sizes and how many containers use them."),
     reader("list_volumes", "List Volumes", "Volumes on the active engine."),
@@ -145,7 +150,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "list_apps",
         "List Apps",
-        "Compose apps on the active engine (running ones, and compose files opened in Quayside) and Kubernetes apps in the context and namespace picked on Quayside's Apps page, with each app's state. Kubernetes apps have ids like k8s/<namespace>/<name>; get_app, get_logs, restart_app, restart_service and remove_app take them.",
+        "Compose apps on the active engine (running ones, and compose files opened in Quayside) and Kubernetes apps in the context and namespace picked on Quayside's Apps page, with each app's state. Kubernetes apps have ids like k8s/<namespace>/<name>; get_app, get_logs, restart_app, restart_service, scale_workload and remove_app take them.",
     ),
     reader(
         "get_app",
@@ -198,12 +203,12 @@ pub const SPECS: &[Spec] = &[
     reader(
         "image_efficiency",
         "Get Image Efficiency",
-        "How efficiently an image on the active engine is built, scored as Dive scores it: the efficiency score, the wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions tied to what's there (package caches left behind, build tools in the final image, build-context files that belong in .dockerignore), each naming its files and the layer and step that added them. Reads the image's layers the first time, which takes a while for a large image.",
+        "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files that belong in .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, which takes a while for a large image.",
     ),
     Spec {
         name: "get_registry_manifest",
         title: "Get Registry Manifest",
-        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and their sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it. Every document is checked against its digest. Works for public images and registries the user signed in to.",
+        description: "Reads an image straight from its registry without pulling it: the digest a tag points at for each platform, one platform's layers and sizes, its config (created, user, entrypoint, command, ports, labels) and the signatures, SBOMs and attestations that refer to it, each checked against its digest. Reading from a registry other than Docker Hub, mcr.microsoft.com, ghcr.io, quay.io or one the engine's images come from asks the user first.",
         effect: Effect::Read,
         open_world: true,
     },
@@ -215,7 +220,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "compare_images",
         "Compare Images",
-        "Compares two images on the active engine, such as two builds of the same Dockerfile or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, exposed ports and volumes that differ; packages added, removed or at another version, when both images' packages were listed in Quayside; which layers they share and which changed, were added or removed, with the step that made each; and the files added, removed and changed between their filesystems, largest first and by folder. Reads each image's layers the first time, which takes a while for a large image.",
+        "Compares two images on the active engine, such as two builds or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, ports and volumes that differ; packages added, removed or at another version (when both images' packages were listed in Quayside); shared, changed, added and removed layers with their steps; and files added, removed and changed, largest first. Reads each image's layers the first time, which takes a while for a large image.",
     ),
     changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
     changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
@@ -253,6 +258,13 @@ pub const SPECS: &[Spec] = &[
         "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Quayside asks the user to allow this first.",
         false,
     ),
+    Spec {
+        name: "scale_workload",
+        title: "Scale Workload",
+        description: "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale), up to 1000. 0 stops its pods and keeps the workload. Quayside always asks the user to allow this first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
     changer(
         "rebuild_service",
         "Rebuild Service",
@@ -333,6 +345,10 @@ fn schema(name: &str) -> Value {
     let build = || json!({ "type": "string", "description": "A build's id, as list_builds shows it." });
     let image = || json!({ "type": "string", "description": "The image reference, such as nginx:latest, or its ID." });
     match name {
+        "get_insights" => object(
+            json!({ "severity": { "type": "string", "enum": ["problem", "warning", "info"], "description": "Only insights this serious or more. Default info (all)." } }),
+            &[],
+        ),
         "get_container_stats" => object(json!({ "container": container(), "app": app() }), &[]),
         "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
         "get_build" => object(json!({ "id": build() }), &["id"]),
@@ -388,6 +404,14 @@ fn schema(name: &str) -> Value {
             &["path", "edits"],
         ),
         "restart_service" | "rebuild_service" => object(json!({ "app": app(), "service": service() }), &["app", "service"]),
+        "scale_workload" => object(
+            json!({
+                "app": { "type": "string", "description": "A Kubernetes app's id (k8s/<namespace>/<name>), as list_apps shows it." },
+                "workload": { "type": "string", "description": "A Deployment's or StatefulSet's name in the app, as get_app shows it." },
+                "replicas": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "How many pods it should run." }
+            }),
+            &["app", "workload", "replicas"],
+        ),
         "list_containers" => object(
             json!({ "app": { "type": "string", "description": "Only this app's containers." }, "running": { "type": "boolean", "description": "Only running containers." } }),
             &[],
@@ -458,6 +482,7 @@ pub fn catalog() -> Vec<Tool> {
 
 const RESOURCES: &[(&str, &str, &str, &str)] = &[
     ("quayside://engines", "engines", "Engines", "get_engines"),
+    ("quayside://insights", "insights", "Insights", "get_insights"),
     ("quayside://containers", "containers", "Containers", "list_containers"),
     ("quayside://images", "images", "Images", "list_images"),
     ("quayside://volumes", "volumes", "Volumes", "list_volumes"),
@@ -630,7 +655,11 @@ pub async fn read(ctx: &Ctx, name: &str, args: Value) -> Result<String, String> 
 /// Masks secrets, then serializes compactly within the size cap.
 fn render(mut value: Value) -> String {
     redact::json(&mut value);
-    let text = value.to_string();
+    bounded(value.to_string())
+}
+
+/// A result within the size cap, saying so when it was cut.
+fn bounded(text: String) -> String {
     if text.len() > MAX_RESULT_CHARS {
         return format!("{}\n(Cut at {} KB. Ask for less, such as a smaller tail or one app.)", truncate(text, MAX_RESULT_CHARS), MAX_RESULT_CHARS >> 10);
     }
@@ -651,9 +680,42 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T, Stop> {
     serde_json::from_value(args).map_err(|e| Stop::Invalid(format!("The arguments aren't valid: {e}.")))
 }
 
-/// A name or ID passed to the engine: never a flag, never a control character.
+/// A name or ID passed to the engine: never a flag, never a control character, never a character
+/// that reorders or hides text in the prompt the user reads.
 fn operand(value: &str, what: &str) -> Result<String, Stop> {
-    Ok(cli::operand(value, what)?)
+    Ok(checked_operand(value, what)?)
+}
+
+/// `operand` for callers outside this module.
+pub(crate) fn checked_operand(value: &str, what: &str) -> EngineResult<String> {
+    if value.chars().any(spoofs) {
+        return Err(EngineError::InvalidInput(format!("That {what} has invisible or text-reordering characters.")));
+    }
+    cli::operand(value, what)
+}
+
+/// Bidirectional overrides and isolates, and zero-width characters: they can make a prompt read
+/// differently from what it does.
+fn spoofs(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200B}'..='\u{200F}' | '\u{FEFF}')
+}
+
+/// Text for a prompt, with any character that `spoofs` written out as `\u{XXXX}`.
+fn visible(text: &str) -> String {
+    if !text.chars().any(spoofs) {
+        return text.to_string();
+    }
+    text.chars().map(|c| if spoofs(c) { format!("\\u{{{:04X}}}", c as u32) } else { c.to_string() }).collect()
+}
+
+/// Registries anyone may read from without asking: Docker Hub, Microsoft's, GitHub's and Quay.
+const PUBLIC_REGISTRIES: [&str; 4] = ["docker.io", "mcr.microsoft.com", "ghcr.io", "quay.io"];
+
+/// Whether reading from `registry` needs the user's approval: an agent could be steered into
+/// sending data out through a registry or repository name, so only well-known public registries
+/// and ones the engine's images already come from answer at once.
+fn registry_needs_approval(registry: &str, local: &[String]) -> bool {
+    !PUBLIC_REGISTRIES.iter().any(|r| r.eq_ignore_ascii_case(registry)) && !local.iter().any(|r| r.eq_ignore_ascii_case(registry))
 }
 
 /// An image reference: the characters a registry allows, nothing a shell or the engine would read differently.
@@ -669,6 +731,12 @@ pub fn image_reference(value: &str) -> Result<String, String> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NoArgs {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InsightsArgs {
+    severity: Option<crate::insights::Severity>,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -850,6 +918,17 @@ struct ServiceArgs {
     service: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScaleArgs {
+    app: String,
+    workload: String,
+    replicas: u32,
+}
+
+/// The most pods scale_workload sets, as its schema says.
+const MAX_REPLICAS: u32 = 1000;
+
 async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let Some(spec) = spec(name) else {
         return Err(Stop::Invalid(format!("Quayside has no tool named {name}.")));
@@ -859,6 +938,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             parse::<NoArgs>(args)?;
             engines(ctx).await.map(render)
         }
+        "get_insights" => Box::pin(insights(ctx, parse(args)?)).await.map(render),
         "list_containers" => list_containers(ctx, parse(args)?).await.map(render),
         "list_images" => {
             parse::<NoArgs>(args)?;
@@ -919,6 +999,23 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             let a: RegistryArgs = parse(args)?;
             let reference = image_reference(&a.reference).map_err(Stop::Invalid)?;
             let platform = a.platform.as_deref().map(|p| operand(p, "platform")).transpose()?;
+            let registry = crate::layers::remote::parse_reference(&reference)?.registry;
+            if !PUBLIC_REGISTRIES.contains(&registry.as_str()) {
+                let backend = ctx.host.backend()?;
+                let local: Vec<String> = backend
+                    .images()
+                    .await?
+                    .iter()
+                    .filter_map(|i| i.repository.as_deref())
+                    .filter_map(|r| crate::layers::remote::parse_reference(r).ok())
+                    .map(|r| r.registry)
+                    .collect();
+                if registry_needs_approval(&registry, &local) {
+                    let title = format!("Read {reference} from {registry}?");
+                    let detail = format!("{registry} isn't a registry any image on {} comes from. The agent will contact it to read {reference}'s manifest.", backend.kind.display_name());
+                    ask_with(ctx, spec, backend.kind, &confirm::registry_scope(&registry), title, detail, None, consent).await?;
+                }
+            }
             Ok(render(crate::layers::oci::summary(&reference, platform.as_deref()).await?))
         }
         "remove_image" => Box::pin(remove_image(ctx, spec, parse(args)?, consent)).await,
@@ -933,9 +1030,19 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "restart_service" => {
             let a: ServiceArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), false, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, Some(&a.service), None, false, consent)).await;
             }
             restart_service(ctx, spec, a, consent).await
+        }
+        "scale_workload" => {
+            let a: ScaleArgs = parse(args)?;
+            if a.replicas > MAX_REPLICAS {
+                return Err(Stop::Invalid(format!("replicas can be at most {MAX_REPLICAS}.")));
+            }
+            if !is_kube(&a.app) {
+                return Err(Stop::Invalid("scale_workload works on Kubernetes apps (ids like k8s/<namespace>/<name>). For a Compose app, set replicas in its compose file and use apply_app_changes.".into()));
+            }
+            Box::pin(kube_action(ctx, spec, &a.app, Some(&a.workload), Some(a.replicas), false, consent)).await
         }
         "rebuild_service" => rebuild_service(ctx, spec, parse(args)?, consent).await,
         "start_container" => container_lifecycle(ctx, spec, parse(args)?, ContainerAction::Start, consent).await,
@@ -946,14 +1053,14 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => {
             let a: AppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, false, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, None, None, false, consent)).await;
             }
             app_action(ctx, spec, &a.app, false, consent).await
         }
         "remove_app" => {
             let a: RemoveAppArgs = parse(args)?;
             if is_kube(&a.app) {
-                return Box::pin(kube_action(ctx, spec, &a.app, None, a.remove_volumes, consent)).await;
+                return Box::pin(kube_action(ctx, spec, &a.app, None, None, a.remove_volumes, consent)).await;
             }
             app_action(ctx, spec, &a.app, a.remove_volumes, consent).await
         }
@@ -968,6 +1075,30 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
     Ok(json!({ "active": ctx.host.active(), "engines": engines }))
+}
+
+/// The AI page's insights, without the app's one-click steps (they're buttons in Quayside).
+async fn insights(ctx: &Ctx, a: InsightsArgs) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    let least = a.severity.unwrap_or(crate::insights::Severity::Info);
+    let mut list = crate::insights::current(&backend, &ctx.host.data_dir()).await?;
+    list.retain(|i| i.severity >= least);
+    list.sort_by_key(|i| std::cmp::Reverse(i.severity));
+    let list: Vec<Value> = list
+        .into_iter()
+        .map(|i| {
+            let mut v = json!(i);
+            if let Some(o) = v.as_object_mut() {
+                o.remove("action");
+            }
+            v
+        })
+        .collect();
+    let mut out = json!({ "engine": backend.kind, "insights": capped(list, MAX_ITEMS) });
+    if out["insights"].as_array().is_some_and(Vec::is_empty) {
+        out["note"] = json!("Nothing needs attention. Memory and CPU insights also need stats Quayside samples while its window shows.");
+    }
+    Ok(out)
 }
 
 async fn list_containers(ctx: &Ctx, a: ListContainersArgs) -> Result<Value, Stop> {
@@ -1072,7 +1203,7 @@ async fn list_apps(ctx: &Ctx) -> Result<Value, Stop> {
 
 // ───────────── Kubernetes apps ─────────────
 
-const KUBE_TOOLS: &str = "That's a Kubernetes app: get_app, get_logs, restart_app, restart_service and remove_app work on it; the other app tools are for Compose apps.";
+const KUBE_TOOLS: &str = "That's a Kubernetes app: get_app, get_logs, restart_app, restart_service, scale_workload and remove_app work on it; the other app tools are for Compose apps.";
 
 fn is_kube(app: &str) -> bool {
     app.trim().starts_with("k8s/")
@@ -1116,8 +1247,8 @@ async fn kube_logs(ctx: &Ctx, id: &str, tail: u32) -> Result<Value, Stop> {
     Ok(json!({ "context": k.context, "app": id, "lines": lines }))
 }
 
-/// restart_app, restart_service and remove_app on a Kubernetes app, as kubectl does them.
-async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, remove_volumes: bool, consent: &mut Option<Consent>) -> Result<String, Stop> {
+/// restart_app, restart_service, scale_workload and remove_app on a Kubernetes app, as kubectl does them.
+async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, replicas: Option<u32>, remove_volumes: bool, consent: &mut Option<Consent>) -> Result<String, Stop> {
     use crate::kube::actions::{KubeOp, Target};
     let (k, model) = kube_app(ctx, id).await?;
     let info = model.kube.clone().ok_or_else(|| Stop::Invalid(KUBE_TOOLS.into()))?;
@@ -1125,6 +1256,20 @@ async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, re
     let target = |w: &crate::appmodel::Workload| Target { kind: w.kind.clone().unwrap_or_default(), name: crate::kube::object_name(&w.name).to_string() };
     let restartable = |w: &&crate::appmodel::Workload| w.kind.as_deref().and_then(crate::kube::objects::Kind::parse).is_some_and(|k| k.restartable());
     let (op, title, detail, verb, done) = match (spec.name, service) {
+        ("scale_workload", Some(s)) => {
+            let plural = |n: usize, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
+            let w = model.workloads.iter().find(|w| w.name == s).ok_or_else(|| Stop::Invalid(format!("{name} has no workload named {s}. get_app lists them.")))?;
+            let kind = w.kind.as_deref().unwrap_or("Pod");
+            if !matches!(kind, "Deployment" | "StatefulSet") {
+                return Err(Stop::Invalid(format!("{s} is a {kind}; only Deployments and StatefulSets scale.")));
+            }
+            let replicas = replicas.unwrap_or(1);
+            let detail = match replicas {
+                0 => format!("Stops every pod of {kind} {s} in {on}, from {} now. The workload stays, so scaling it up again brings them back.", plural(w.replicas as usize, "pod", "pods")),
+                n => format!("Sets {kind} {s} in {on} to {} (it has {} now).", plural(n as usize, "pod", "pods"), w.replicas),
+            };
+            (KubeOp::Scale { namespace: ns, workload: target(w), replicas }, format!("Scale {s} in {name} to {replicas}?"), detail, format!("Scale {s} in"), format!("Scaled {s} in"))
+        }
         ("restart_service", Some(s)) => {
             let w = model.workloads.iter().find(|w| w.name == s).ok_or_else(|| Stop::Invalid(format!("{name} has no workload named {s}. get_app lists them.")))?;
             if !restartable(&w) {
@@ -1160,7 +1305,7 @@ async fn kube_action(ctx: &Ctx, spec: &Spec, id: &str, service: Option<&str>, re
         _ => return Err(Stop::Invalid(KUBE_TOOLS.into())),
     };
     let engine = ctx.host.active().unwrap_or(EngineKind::Wslc);
-    ask(ctx, spec, engine, title, detail, consent).await?;
+    ask_with(ctx, spec, engine, &confirm::kube_scope(&k.context), title, detail, None, consent).await?;
     let job = Job::start(ctx, engine, "task", format!("{verb} {name}"), format!("{done} {name}"))?;
     let mut log = job.logger();
     let result = crate::kube::actions::run(&k, &op, &job.token, &mut log).await;
@@ -1430,7 +1575,7 @@ async fn read_app_file(ctx: &Ctx, a: FileArgs) -> Result<String, Stop> {
     let (masked, hidden) = files::masked(kind, &text);
     let lines = masked.lines().count();
     let note = if hidden > 0 && kind != files::FileKind::Env { format!(", {hidden} values hidden as [redacted]") } else { String::new() };
-    Ok(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind)))
+    Ok(bounded(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind))))
 }
 
 // ───────────── Actions ─────────────
@@ -1447,27 +1592,34 @@ impl Drop for Pending {
     }
 }
 
-/// Asks the user, unless they already allowed this tool for the session.
+/// Asks the user, unless they already allowed this tool on this engine for the session.
 async fn ask(ctx: &Ctx, spec: &Spec, engine: EngineKind, title: String, detail: String, consent: &mut Option<Consent>) -> Result<(), Stop> {
-    ask_with(ctx, spec, engine, title, detail, None, consent).await
+    ask_with(ctx, spec, engine, &confirm::engine_scope(engine), title, detail, None, consent).await
 }
 
-/// `ask`, showing a file change as a diff.
+/// `ask`, with a grant scope of its own (a Kubernetes context), and showing a file change as a diff.
+#[allow(clippy::too_many_arguments)]
 async fn ask_with(
     ctx: &Ctx,
     spec: &Spec,
     engine: EngineKind,
+    scope: &str,
     title: String,
     detail: String,
     diff: Option<Vec<crate::ai::fix::DiffLine>>,
     consent: &mut Option<Consent>,
 ) -> Result<(), Stop> {
     let destructive = spec.effect == Effect::Destroy;
-    if ctx.grants.lock_safe().covers(spec.name, destructive) {
+    if ctx.grants.lock_safe().covers(spec.name, scope, destructive) {
         *consent = Some(Consent::Remembered);
         return Ok(());
     }
-    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title, detail, destructive, engine, expires_ms: 0, diff };
+    // Nothing the agent named may reorder or hide text in what the user reads.
+    let diff = diff.map(|lines| lines.into_iter().map(|mut l| {
+        l.text = visible(&l.text);
+        l
+    }).collect());
+    let prompt = Prompt { id: 0, client: ctx.client.clone(), tool: spec.name.into(), title: visible(&title), detail: visible(&detail), destructive, engine, expires_ms: 0, diff };
     let (prompt, answer) = ctx.host.ask(ctx.session, prompt);
     let pending = Pending { host: ctx.host.clone(), id: prompt.id };
     (ctx.progress)(format!("Waiting for the user to allow this in Quayside: {}", prompt.title)).await;
@@ -1481,7 +1633,7 @@ async fn ask_with(
         }
     };
     drop(pending);
-    ctx.grants.lock_safe().record(spec.name, decision, destructive);
+    ctx.grants.lock_safe().record(spec.name, scope, decision, destructive);
     let given = match decision {
         Decision::Allow => Consent::Allowed,
         Decision::AllowSession => Consent::AllowedForSession,
@@ -1849,6 +2001,9 @@ fn plan_edit(path: &Path, kind: files::FileKind, shown: &str, source: &str, edit
     if patched == source {
         return Err(format!("The change leaves {shown} as it is."));
     }
+    if patched.len() as u64 > files::MAX_FILE_BYTES {
+        return Err(format!("With this change {shown} would be more than the {} KB Quayside edits, so it won't make it.", files::MAX_FILE_BYTES >> 10));
+    }
     if kind == files::FileKind::Compose {
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         crate::engine::compose::parse_lenient(&patched, path, &dir, &crate::engine::compose::variables(&dir))
@@ -1904,15 +2059,19 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
                 scope.place,
                 if text.lines().count() == 1 { "line".to_string() } else { format!("{} lines", text.lines().count()) }
             );
-            ask_with(ctx, spec, engine, format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
+            ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Create {name}?"), detail, Some(diff.clone()), consent).await?;
             commit_new(&path, &shown, &text).map_err(Stop::Invalid)?;
-            return Ok(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff)));
+            return Ok(bounded(format!("Created {shown}:\n{}\nNothing was rebuilt. {rebuild}", diff_text(&diff))));
         }
     };
     let shown = found.shown(&path);
     if !kind.editable() {
         return Err(Stop::Invalid(format!("{shown} holds values Quayside keeps hidden, so it can't be edited this way. Say what to change and the user can edit it.")));
     }
+    if !found.editable(&path) {
+        return Err(Stop::Invalid(format!("{shown} is outside {}, so Quayside only reads it. Say what to change and the user can edit it.", scope.place)));
+    }
+    let place = if found.in_base(&path) { scope.place.clone() } else { format!("the folder {}", path.parent().map(|p| found.shown(p)).unwrap_or_default()) };
     let source = files::read(&path).map_err(|e| Stop::Invalid(format!("{shown}: {e}")))?;
     let edits: Vec<fix::Edit> = a.edits.into_iter().map(|e| fix::Edit { find: e.find, replace: e.replace }).collect();
     let plan = plan_edit(&path, kind, &shown, &source, &edits).map_err(Stop::Invalid)?;
@@ -1922,17 +2081,17 @@ async fn edit_app_file(ctx: &Ctx, spec: &Spec, a: EditFileArgs, consent: &mut Op
     let lines = |n: usize| if n == 1 { "1 line".to_string() } else { format!("{n} lines") };
     let detail = format!(
         "Saves {shown} in {} with the change shown: {} added, {} removed. Everything else in the file stays as it is, comments included. Nothing is rebuilt or restarted until you allow that separately.",
-        scope.place,
+        place,
         lines(added),
         lines(removed)
     );
-    ask_with(ctx, spec, engine, format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
+    ask_with(ctx, spec, engine, &confirm::engine_scope(engine), format!("Change {name}?"), detail, Some(plan.diff.clone()), consent).await?;
     commit_edit(&path, &shown, &plan).map_err(Stop::Invalid)?;
     let next = match kind {
         files::FileKind::Compose => "Nothing was restarted. apply_app_changes recreates what changed; get_preflight checks the file first.".to_string(),
         _ => format!("Nothing was rebuilt. {rebuild}"),
     };
-    Ok(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff)))
+    Ok(bounded(format!("Changed {shown}:\n{}\n{next}", diff_text(&plan.diff))))
 }
 
 /// A new file's text: one edit with an empty find, whose replace is the whole file.
@@ -1940,7 +2099,11 @@ fn new_file_text(shown: &str, edits: &[EditArg]) -> Result<String, Stop> {
     match edits {
         [only] if only.find.trim().is_empty() && !only.replace.trim().is_empty() => {
             let text = only.replace.replace("\r\n", "\n");
-            Ok(if text.ends_with('\n') { text } else { format!("{text}\n") })
+            let text = if text.ends_with('\n') { text } else { format!("{text}\n") };
+            if text.len() as u64 > files::MAX_FILE_BYTES {
+                return Err(Stop::Invalid(format!("{shown} would be more than the {} KB Quayside edits.", files::MAX_FILE_BYTES >> 10)));
+            }
+            Ok(text)
         }
         _ => Err(Stop::Invalid(format!("{shown} doesn't exist yet. To create it, give one edit with an empty find and the whole file as replace."))),
     }
@@ -2078,7 +2241,7 @@ async fn image_history(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
     match backend.image_history(&name).await {
         Ok(entries) => {
             let total = entries.len();
-            let layers: Vec<Value> = entries.into_iter().take(MAX_LAYERS).map(|e| json!({ "createdBy": truncate(e.created_by, 600), "sizeBytes": e.size_bytes })).collect();
+            let layers: Vec<Value> = entries.into_iter().take(MAX_LAYERS).map(|e| json!({ "createdBy": truncate(redact::build_step(&e.created_by), 600), "sizeBytes": e.size_bytes })).collect();
             value["layers"] = json!(layers);
             value["omitted"] = json!(total.saturating_sub(MAX_LAYERS));
         }
@@ -2118,7 +2281,7 @@ async fn image_efficiency(ctx: &Ctx, a: ImageArgs) -> Result<Value, Stop> {
         .layers
         .iter()
         .take(MAX_LAYERS)
-        .map(|l| json!({ "layer": l.layer + 1, "step": truncate(l.instruction.clone(), 300), "bytes": l.bytes, "files": l.files, "wastedBytes": l.wasted }))
+        .map(|l| json!({ "layer": l.layer + 1, "step": truncate(redact::build_step(&l.instruction), 300), "bytes": l.bytes, "files": l.files, "wastedBytes": l.wasted }))
         .collect();
     let suggestions: Vec<Value> = e
         .suggestions
@@ -2242,6 +2405,11 @@ fn package_report(lists: &[Option<crate::sbom::PackageReport>; 2], names: (&str,
     })
 }
 
+/// A label's value as compare_images shows it: hidden when the label's name looks secret.
+fn label_value(key: &str, value: &Option<String>) -> Option<String> {
+    value.as_ref().map(|v| if redact::secret_key(key) && !v.is_empty() { redact::MASK.to_string() } else { v.clone() })
+}
+
 /// What compare_images tells an agent: only what differs, with layers and folders counted from 1
 /// as Quayside shows them. Environment values stay hidden, as everywhere else; their names don't.
 fn comparison_report(
@@ -2257,20 +2425,27 @@ fn comparison_report(
     let names_where = |pairs: &[Pair], pick: fn(&Pair) -> bool| pairs.iter().filter(|p| pick(p)).map(|p| p.key.clone()).take(COMPARE_ITEMS).collect::<Vec<_>>();
     let sets = |pairs: &[Pair]| json!({ "added": names_where(pairs, |p| p.a.is_none()), "removed": names_where(pairs, |p| p.b.is_none()) });
     let settings: Vec<Value> = s.settings.iter().filter(|p| p.changed()).map(|p| json!({ "setting": p.key, "image": p.a, "other": p.b })).collect();
-    let labels: Vec<Value> = s.labels.iter().filter(|p| p.changed()).take(COMPARE_ITEMS).map(|p| json!({ "label": p.key, "image": p.a, "other": p.b })).collect();
+
+    let labels: Vec<Value> = s
+        .labels
+        .iter()
+        .filter(|p| p.changed())
+        .take(COMPARE_ITEMS)
+        .map(|p| json!({ "label": p.key, "image": label_value(&p.key, &p.a), "other": label_value(&p.key, &p.b) }))
+        .collect();
     let layer_list: Vec<Value> = layers
         .pairs
         .iter()
         .filter(|p| p.status != LayerStatus::Shared)
         .take(MAX_LAYERS)
         .map(|p| {
-            let step = p.b.as_ref().or(p.a.as_ref()).map(|l| truncate(l.instruction.clone(), 300)).unwrap_or_default();
+            let step = p.b.as_ref().or(p.a.as_ref()).map(|l| truncate(redact::build_step(&l.instruction), 300)).unwrap_or_default();
             json!({
                 "status": p.status,
                 "imageLayer": p.a.as_ref().map(|l| l.index + 1),
                 "otherLayer": p.b.as_ref().map(|l| l.index + 1),
                 "step": step,
-                "imageStep": p.a.as_ref().filter(|_| p.status == LayerStatus::Changed).map(|l| truncate(l.instruction.clone(), 300)),
+                "imageStep": p.a.as_ref().filter(|_| p.status == LayerStatus::Changed).map(|l| truncate(redact::build_step(&l.instruction), 300)),
                 "imageBytes": p.a.as_ref().map(|l| l.size),
                 "otherBytes": p.b.as_ref().map(|l| l.size),
             })
@@ -2504,8 +2679,8 @@ mod tests {
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
         assert_eq!(
             destroy,
-            ["remove_container", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
-            "deleting and overwriting always ask"
+            ["remove_container", "scale_workload", "edit_app_file", "remove_app", "remove_image", "remove_volume", "prune_build_cache"],
+            "deleting, overwriting and scaling always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
         for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages", "compare_images"] {
@@ -2517,7 +2692,7 @@ mod tests {
         let names: std::collections::HashSet<&str> = SPECS.iter().map(|s| s.name).collect();
         assert_eq!(names.len(), SPECS.len(), "names are unique");
         // Kubernetes apps go through the same app tools, by id.
-        for kube in ["list_apps", "get_app", "get_logs", "restart_app", "restart_service", "remove_app"] {
+        for kube in ["list_apps", "get_app", "get_logs", "restart_app", "restart_service", "scale_workload", "remove_app"] {
             assert!(spec(kube).unwrap().description.contains("Kubernetes"), "{kube} says it takes Kubernetes apps");
         }
         assert!(input_schema("get_app").to_string().contains("k8s/<namespace>/<name>"));
@@ -2581,6 +2756,10 @@ mod tests {
         // Typing a hidden value out instead of copying [redacted] can't be shown plainly, so it's refused.
         let typed = plan(&[Edit { find: "      - DB_HOST=db.internal".into(), replace: "      - DB_HOST=db2.internal".into() }]);
         assert!(typed.unwrap_err().contains("can't show this change"));
+
+        // An edit can't grow the file past what Quayside reads.
+        let huge = format!("    image: shop/api\n    labels:\n      note: \"{}\"", "x".repeat(files::MAX_FILE_BYTES as usize));
+        assert!(plan(&[Edit { find: "    image: shop/api".into(), replace: huge }]).unwrap_err().contains("KB Quayside edits"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2626,6 +2805,8 @@ mod tests {
         assert!(parse::<VolumeArgs>(json!({ "volume": "pgdata", "force": true })).is_err(), "volumes are never force-removed");
         assert!(parse::<ImageArgs>(json!({ "image": "nginx", "force": true })).is_err(), "images are never force-removed");
         assert!(parse::<NoArgs>(json!({ "all": true })).is_err(), "prune_build_cache takes nothing");
+        assert!(parse::<ScaleArgs>(json!({ "app": "k8s/a/b", "workload": "web", "replicas": 3 })).is_ok());
+        assert!(parse::<ScaleArgs>(json!({ "app": "k8s/a/b", "workload": "web", "replicas": 3, "force": true })).is_err());
     }
 
     #[test]
@@ -2645,6 +2826,12 @@ mod tests {
         assert!(matches!(operand("--privileged", "container"), Err(Stop::Engine(EngineError::InvalidInput(_)))));
         assert!(matches!(operand("web\n--rm", "container"), Err(Stop::Engine(EngineError::InvalidInput(_)))));
         assert!(operand(" web-1 ", "container").is_ok_and(|v| v == "web-1"));
+        for spoof in ["web\u{202E}1", "web\u{2066}", "we\u{200B}b", "\u{FEFF}web"] {
+            assert!(operand(spoof, "container").is_err(), "{spoof:?}");
+        }
+        assert_eq!(visible("Restart \u{202E}gnp.exe?"), "Restart \\u{202E}gnp.exe?");
+        assert_eq!(visible("a\u{200B}b\u{FEFF}"), "a\\u{200B}b\\u{FEFF}");
+        assert_eq!(visible("Restart web?"), "Restart web?");
 
         assert_eq!(image_reference("nginx:1.27").as_deref(), Ok("nginx:1.27"));
         assert!(image_reference("ghcr.io/owner/app@sha256:abc123").is_ok());
@@ -2653,6 +2840,23 @@ mod tests {
         assert!(image_reference("nginx:").is_err());
         assert!(image_reference("a//b").is_err());
         assert!(image_reference("$(whoami)").is_err());
+    }
+
+    #[test]
+    fn unfamiliar_registries_ask_before_they_are_read() {
+        let local = vec!["registry.contoso.com".to_string(), "localhost".to_string()];
+        for public in ["docker.io", "mcr.microsoft.com", "ghcr.io", "quay.io", "GHCR.IO"] {
+            assert!(!registry_needs_approval(public, &[]), "{public}");
+        }
+        assert!(!registry_needs_approval("registry.contoso.com", &local), "a registry the engine's images come from");
+        assert!(!registry_needs_approval("localhost", &local));
+        assert!(registry_needs_approval("evil.example", &local));
+        assert!(registry_needs_approval("registry.contoso.com.evil.example", &local));
+        assert!(registry_needs_approval("registry.contoso.com", &[]), "nothing local comes from it");
+        let registry = |r: &str| crate::layers::remote::parse_reference(r).unwrap().registry;
+        assert_eq!(registry("nginx:1.27"), "docker.io");
+        assert_eq!(registry("evil.example/secret-abc:1"), "evil.example");
+        assert_ne!(confirm::registry_scope("evil.example"), confirm::registry_scope("other.example"), "allowing one registry covers no other");
     }
 
     #[test]
@@ -2689,6 +2893,11 @@ mod tests {
         assert!(!text.contains("abc") && text.contains("TOKEN=••••"));
         let big = render(json!({ "lines": vec!["x".repeat(1000); 400] }));
         assert!(big.len() < MAX_RESULT_CHARS + 200 && big.contains("Cut at 256 KB"));
+        assert_eq!(label_value("com.example.api-token", &Some("abc".into())).as_deref(), Some(redact::MASK));
+        assert_eq!(label_value("org.opencontainers.image.version", &Some("1.2".into())).as_deref(), Some("1.2"));
+        assert_eq!(label_value("db.password", &None), None);
+        let long = bounded("y".repeat(MAX_RESULT_CHARS * 2));
+        assert!(long.len() < MAX_RESULT_CHARS + 200 && long.contains("Cut at 256 KB"), "file reads and diffs are cut too");
         assert_eq!(capped(vec![1, 2, 3], 2), json!([1, 2, { "omitted": 1 }]));
         assert_eq!(split_timestamp("2026-12-18T10:00:00.123456789Z hello world"), (Some("2026-12-18T10:00:00.123456789Z"), "hello world"));
         assert_eq!(split_timestamp("hello world"), (None, "hello world"));

@@ -7,14 +7,17 @@
 **/ˈkiː.saɪd/ &nbsp;·&nbsp; "key-side"**
 
 Where your containers come ashore. A fast, good-looking desktop app for running containers on<br>
-**WSL Containers**, **Docker Engine** or **Podman**, with no Docker Desktop required.
+**WSL Containers**, **Docker Engine**, **Podman** or **Apple's containers**, with no Docker Desktop required.
 
 [![Latest release](https://img.shields.io/github/v/release/IEvangelist/quayside?style=flat-square&color=ff4fa3&label=release)](https://github.com/IEvangelist/quayside/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/IEvangelist/quayside/total?style=flat-square&color=55e6e6&label=downloads)](https://github.com/IEvangelist/quayside/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a2433?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
+[![macOS](https://img.shields.io/badge/macOS-preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
+[![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/IEvangelist/quayside?style=flat-square&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/IEvangelist/quayside)
 
-### [Download for Windows &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
+### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
 
 </div>
 
@@ -31,7 +34,7 @@ You want to run a few containers. You don't want a licence conversation, a backg
 
 Quayside is a small native app (Tauri and Rust under a React UI) that sits on top of the engine you already have. It finds WSL Containers, Docker Engine or Podman, picks the one that's ready, and tells you plainly what each one can and can't do. It never switches engines behind your back.
 
-- **Native and light.** A real Windows app with its own window chrome, not a web page in a wrapper.
+- **Native and light.** A real desktop app with each OS's own window controls, tray and notifications, not a web page in a wrapper.
 - **Engine-honest.** Every feature says whether your engine supports it, and why not when it doesn't. The [compatibility matrix](docs/compatibility.md) is verified, not guessed.
 - **Free, open and yours.** MIT licensed, no account, no telemetry, no seat counting.
 
@@ -96,6 +99,24 @@ Quayside notices problems on its own: restart loops, memory that keeps growing, 
   <img src="docs/images/ai-light.png" alt="The AI page, ready with GitHub Copilot: Ask Quayside with suggested questions, then Insights listing what needs attention, each with Explain or Fix with AI">
 </picture>
 
+## Docker clients, Kubernetes and extensions
+
+Quayside serves the Docker API, so the `docker` CLI, Compose, Testcontainers and VS Code's container tools work with whichever engine you've chosen, WSL Containers included.
+
+Kubernetes apps sit beside your Compose apps with the same graph and merged logs. On Windows, Settings › Kubernetes runs a single-node k3s cluster for you, and the Kubernetes page browses every kind and Helm release on any context, with YAML you can edit, Describe and events.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/kubernetes-dark.png">
+  <img src="docs/images/kubernetes-light.png" alt="The Kubernetes page: kinds grouped as Workloads, Network, Config, Storage, Access, Cluster and Custom resources beside a table of Deployments with their status and ready replicas">
+</picture>
+
+Docker Desktop extensions install from Docker Hub's catalog and run inside Quayside, on every engine.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/extensions-dark.png">
+  <img src="docs/images/extensions-light.png" alt="The Disk Usage extension open in Quayside, showing the space images, containers, volumes and the build cache use">
+</picture>
+
 ## Make it yours
 
 Ten palettes, a set of accents, light and dark, density and motion settings, all in a searchable Settings page. Quayside meets WCAG 2.2 AA in every theme, follows Windows high contrast, respects reduced motion and works entirely from the keyboard. `Ctrl+K` opens a command palette that reaches every action and every container.
@@ -122,10 +143,11 @@ Ten palettes, a set of accents, light and dark, density and motion settings, all
 | WSL Containers | ✅ Verified (3.1.0) | n/a | n/a |
 | Docker Engine | ✅ Verified (29.10.2 in a WSL distro); the Windows CLI also works | Preview: Docker contexts (Colima, OrbStack, Lima, remote) | Preview: dockerd, rootful or rootless |
 | Podman | ✅ Verified (5.8.11, rootful machine) | Preview: Podman machine | Preview: rootless Podman, no machine |
+| Apple Containers | n/a | Preview: Apple's `container` 1.8 on Apple silicon, through Quayside's Docker API | n/a |
 
 Quayside can install and update each engine from Settings › Engines on Windows, and says when a new release is out. **Move to Another Engine** brings apps, containers, volumes and images over from Docker Desktop or any other engine.
 
-Windows is first. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so the macOS and Linux builds share the same UI. Those builds are previews: the Linux one builds and passes the unit tests on Linux, the macOS one is built and tested only in CI, and neither has been checked end to end against a live engine yet.
+Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces (window chrome, PTY, tray, start on login, credentials, shortcuts) sit behind platform modules, so every OS gets the same UI. Those builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine 28 and rootless Podman 6 on GitHub's Ubuntu runner. On macOS, CI drives Apple's `container` through Quayside's Docker API with the real docker CLI and Compose, up to starting a container, which GitHub's macOS runners can't boot.
 
 ## Install
 
@@ -134,24 +156,24 @@ Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
 
-Previews for macOS (`Quayside_x.y.z_universal.dmg`, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
+Previews for macOS (`Quayside_x.y.z_aarch64.dmg` for Apple silicon and `Quayside_x.y.z_x64.dmg` for Intel, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64 and Arm64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
 
 ## Build from source
 
-You'll need Node 24+, a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for Windows.
+You'll need Node 24+, pnpm 11 (`npm install -g pnpm`, or `corepack enable` on Node 24; later Node releases don't ship corepack), a stable Rust toolchain and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
 
 ```powershell
-npm install
-npm run tauri dev          # the app, with hot reload
-npm test                   # frontend unit tests
-npm run test:engine        # Rust tests, plus the live suite on every installed engine
+pnpm install
+pnpm tauri dev             # the app, with hot reload
+pnpm test                  # frontend unit tests
+pnpm test:engine           # Rust tests, plus the live suite on every installed engine
 ```
 
-To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `npm run tauri dev`, then:
+To check accessibility and visuals against the running app, set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` before `pnpm tauri dev`, then:
 
 ```powershell
-npm run a11y                              # axe across every route and theme
-npm run a11y:demo                         # the same on the demo (npm run demo:dev first), no engine needed
+pnpm a11y                                 # axe across every route and theme
+pnpm a11y:demo                            # the same on the demo (pnpm demo:dev first), no engine needed
 node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, high contrast
 ```
 
@@ -160,19 +182,27 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 
 | Path | What |
 |---|---|
-| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `docker.rs`, `podman.rs`), parsers, models, hidden process runner |
-| `src-tauri/src/pty.rs` | ConPTY streaming for commands that buffer output when piped |
-| `src-tauri/src/streams.rs` | Cancellable streaming and the reconnecting event watcher |
+| `src-tauri/src/engine/` | Engine adapters (`wslc.rs`, `docker.rs`, `podman.rs`), parsers, models, hidden process runner. A new engine is an `EngineKind` in `model.rs` and a `Backend` branch in `mod.rs`; the live suite in `live.rs` runs against every engine |
+| `src-tauri/src/dockerapi/` | The Docker Engine API endpoint Docker clients connect to, relayed to the active engine |
+| `src-tauri/src/mcp/` | The MCP server: the `quayside mcp` relay, the per-user pipe, the tool catalog and confirmations ([docs/ai.md](docs/ai.md#the-mcp-server)) |
+| `src-tauri/src/ai/`, `insights/` | AI assists and the deterministic insights behind them |
+| `src-tauri/src/kube/` | Kubernetes apps through kubectl, the cluster browser, and Quayside's own k3s cluster (`cluster.rs`) |
+| `src-tauri/src/layers/`, `sbom.rs`, `security.rs` | Image layer browsing, packages (Syft) and vulnerability scans |
+| `src-tauri/src/netdiag/`, `watch/`, `extensions/` | Network traces, Compose watch, Docker Desktop extensions |
+| `src-tauri/src/pty.rs`, `streams.rs` | ConPTY streaming, cancellable streaming and the reconnecting event watcher |
 | `src-tauri/src/state.rs`, `commands.rs` | Engine selection, request scoping and typed Tauri commands |
 | `src/lib/` | API bindings, engine context, queries, activity and notifications, preferences, shortcuts |
 | `src/pages/`, `src/components/` | Screens and UI built on React Aria Components |
 | `src/styles/` | Design tokens and styles |
+| `demo/` | The browser demo: the real UI on fixtures, used for docs screenshots and the accessibility audit |
+| `website/` | The docs site; pages are Markdown in `website/content/` |
 
 </details>
 
 ## Learn more
 
 - [The Quayside website](https://ievangelist.github.io/quayside/): docs for every page of the app, with screenshots
+- [Contributors](https://ievangelist.github.io/quayside/contributors): community profiles and AI credits
 - [DESIGN.md](DESIGN.md): the visual system, tokens and UX rules
 - [PRODUCT.md](PRODUCT.md): who it's for and the principles behind it
 - [docs/compatibility.md](docs/compatibility.md): what each engine supports

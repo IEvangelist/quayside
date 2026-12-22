@@ -1202,4 +1202,3 @@ export function compareFile(path: string): TextDiff {
   return { binary: !/\.(m?js|ts|json|ya?ml|conf|txt|md|py|sh|cfg|ini|toml|html|css)$/.test(name), truncated: false, lines };
 }
 
-export const IMAGE_SIZES = () => built.map((b) => [b.reference, b.size] as const);

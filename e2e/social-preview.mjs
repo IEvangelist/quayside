@@ -1,5 +1,5 @@
 // Draws the repository's social preview (docs/images/social-preview.png, 1280×640) from the logo
-// and the README's dark app graph, in the share cards' look. Run after `npm run site:shots -- --readme`.
+// and the README's dark app graph, in the share cards' look. Run after `pnpm site:shots --readme`.
 // GitHub has no API for it: upload the file in the repository's Settings › Social preview.
 // CHROME_PATH overrides the browser; otherwise the installed Chrome (or Edge) is used.
 import { readFileSync, writeFileSync } from "node:fs";

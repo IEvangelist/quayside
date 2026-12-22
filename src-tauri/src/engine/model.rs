@@ -6,19 +6,29 @@ pub enum EngineKind {
     Wslc,
     Docker,
     Podman,
+    /// Apple's `container`, which runs each Linux container in its own lightweight VM.
+    Apple,
 }
 
 impl EngineKind {
-    pub const ALL: [EngineKind; 3] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman];
+    pub const ALL: [EngineKind; 4] = [EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman, EngineKind::Apple];
 
-    /// The engines this OS can run: WSL Containers is Windows only.
-    pub const HERE: &[EngineKind] = if cfg!(windows) { &Self::ALL } else { &[EngineKind::Docker, EngineKind::Podman] };
+    /// The engines this OS can run: WSL Containers is Windows only, and Apple containers need a
+    /// Mac with Apple silicon.
+    pub const HERE: &[EngineKind] = if cfg!(windows) {
+        &[EngineKind::Wslc, EngineKind::Docker, EngineKind::Podman]
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        &[EngineKind::Docker, EngineKind::Podman, EngineKind::Apple]
+    } else {
+        &[EngineKind::Docker, EngineKind::Podman]
+    };
 
     pub fn display_name(self) -> &'static str {
         match self {
             EngineKind::Wslc => "WSL Containers",
             EngineKind::Docker => "Docker Engine",
             EngineKind::Podman => "Podman",
+            EngineKind::Apple => "Apple Containers",
         }
     }
 }

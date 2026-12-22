@@ -2,7 +2,7 @@
 // and Quayside's own rules, in light, dark, forced colors, reduced motion, 200% text and the minimum
 // window (960x640, compact density). See docs/accessibility.md.
 //
-// Usage: npm run demo:build && npm run a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
+// Usage: pnpm demo:build && pnpm a11y:demo [-- --url http://127.0.0.1:4600/] [--only ai,layers]
 //        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Exits 1 when anything fails; --report-only always exits 0.
@@ -37,7 +37,7 @@ let server = null;
 if (!base) {
   const dist = join(repo, "dist-demo");
   if (!existsSync(join(dist, "index.html"))) {
-    console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first, or pass --url.`);
+    console.error(`No demo build at ${dist}. Run \`pnpm demo:build\` first, or pass --url.`);
     process.exit(1);
   }
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
@@ -62,7 +62,7 @@ if (!base.endsWith("/")) base += "/";
 const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
 const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
 const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
-const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "startup", "notifications", "logs", "keyboard", "backup"];
+const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "kubernetes", "startup", "notifications", "logs", "keyboard", "backup"];
 
 /**
  * Each entry: `id`, the `route` (hash, optionally with a ?scenario= search before it) and `steps` that
@@ -77,6 +77,13 @@ const ROUTES = [
   { id: "container-logs-f8", route: "#/containers/shop-api-1?tab=logs", steps: [{ wait: 900 }, { focus: ".logs-scroller" }, { press: "F8" }, { wait: 200 }], probe: ".logs" },
   { id: "apps", route: "#/apps" },
   ...["graph", "services", "logs", "watch", "network", "storage", "checks", "file"].map((tab) => ({ id: `app-${tab}`, route: `#/apps/shop?tab=${tab}` })),
+  ...["workloads", "services", "events"].map((tab) => ({ id: `kube-app-${tab}`, route: `#/apps/k8s/shop/shop?tab=${tab}` })),
+  { id: "kube-browser", route: "#/kubernetes?kind=deployments.apps" },
+  { id: "kube-browser-object", route: "#/kubernetes?kind=deployments.apps&name=web&ns=shop" },
+  { id: "kube-browser-helm", route: "#/kubernetes?kind=helm-releases" },
+  { id: "extensions", route: "#/extensions" },
+  { id: "extensions-marketplace", route: "#/extensions?tab=marketplace" },
+  { id: "extension-view", route: "#/extensions/docker-disk-usage-extension" },
   { id: "images", route: "#/images" },
   ...["layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),
   { id: "image-layer-files", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), probe: "[role=tree]" },
@@ -125,6 +132,8 @@ const ROUTES = [
   { id: "engine-switcher", route: "#/containers", steps: [{ click: { role: "button", name: /^Engine/ } }] },
   { id: "shortcuts", route: "#/containers", steps: [{ press: "?" }] },
   { id: "welcome", route: "?scenario=welcome#/" },
+  { id: "kube-setup", route: "?scenario=kube-setup#/kubernetes" },
+  { id: "kube-setup-popover", route: "?scenario=kube-setup#/apps", steps: [{ click: { role: "button", name: "Kubernetes", exact: true } }, { wait: 400 }] },
   { id: "update-dialog", route: "#/settings?section=updates", steps: [{ click: { role: "button", name: "Check Now" } }, { wait: 700 }, { click: { role: "button", name: /^Get / } }] },
 ];
 
@@ -444,7 +453,7 @@ function locate(page, target) {
  * Entrances and exits (rows fading in, popovers closing) would otherwise be measured mid-fade, and a
  * smooth scroll to a section mid-scroll.
  */
-async function settle(page) {
+async function settle(page, { quiet = false } = {}) {
   await page.waitForFunction(
     async () => {
       const offsets = () => [...document.querySelectorAll("main, main *")].reduce((n, e) => n + e.scrollTop, 0);
@@ -455,6 +464,30 @@ async function settle(page) {
     null,
     { timeout: 3000 },
   ).catch(() => {});
+  // Pages with live content (Diagnostics' call log, the keyboard list as it measures) keep
+  // changing for a moment after load; checking mid-update made results flaky. Wait for 300 ms
+  // without DOM changes, or 3 s at most for content that never stops.
+  if (quiet)
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const root = document.querySelector("main") ?? document.body;
+          let timer;
+          const observer = new MutationObserver(() => {
+            clearTimeout(timer);
+            timer = setTimeout(done, 300);
+          });
+          const deadline = setTimeout(done, 3000);
+          function done() {
+            observer.disconnect();
+            clearTimeout(timer);
+            clearTimeout(deadline);
+            resolve();
+          }
+          observer.observe(root, { subtree: true, childList: true, characterData: true });
+          timer = setTimeout(done, 300);
+        }),
+    );
   await page.evaluate(() => {
     for (const a of document.getAnimations()) {
       try {
@@ -466,12 +499,19 @@ async function settle(page) {
   });
 }
 
-/** Whether a target is partly behind a sticky header (scrolled content, not a small target). */
+/** Whether a target is partly behind a sticky header, or partly scrolled out of its scroll area
+ * (scrolled content, not a small target). */
 function underStickyHeader(page, selector) {
   return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (!el) return false;
     const r = el.getBoundingClientRect();
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+      const c = p.getBoundingClientRect();
+      if (r.top < c.top || r.bottom > c.bottom) return true;
+      break;
+    }
     return [...document.querySelectorAll("main *")].some((s) => {
       if (getComputedStyle(s).position !== "sticky" || s.contains(el)) return false;
       const h = s.getBoundingClientRect();
@@ -528,7 +568,7 @@ for (const modeName of modes) {
       continue;
     }
 
-    if (!mode.reduced) await settle(page);
+    await settle(page, { quiet: true });
 
     if (mode.checks.includes("axe")) {
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

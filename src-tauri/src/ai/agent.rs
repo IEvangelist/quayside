@@ -383,6 +383,7 @@ fn record(name: &str, args: String, started: (u64, std::time::Instant), result: 
         outcome,
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
+        output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| telemetry::output_text(e)),
     });
 }
 
@@ -399,6 +400,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
     let verb = |ing: &str, ed: &str, what: &str| pair(format!("{ing} {what}"), format!("{ed} {what}"));
     match name {
         "get_engines" => verb("Checking", "Checked", "the engines"),
+        "get_insights" => verb("Reading", "Read", "what Quayside noticed"),
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),
@@ -464,6 +466,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "restart_app" => verb("Restarting", "Restarted", &app),
         "remove_app" => verb("Removing", "Removed", &app),
         "restart_service" => verb("Restarting", "Restarted", &format!("{service} in {app}")),
+        "scale_workload" => {
+            let workload = arg("workload").unwrap_or_else(|| "a workload".into());
+            let replicas = args.get("replicas").and_then(Value::as_u64).map(|r| format!(" to {r}")).unwrap_or_default();
+            verb("Scaling", "Scaled", &format!("{workload} in {app}{replicas}"))
+        }
         "rebuild_service" => verb("Rebuilding", "Rebuilt", &format!("{service} in {app}")),
         "run_network_trace" => {
             let (from, to) = (arg("from").unwrap_or_else(|| "a container".into()), arg("to").unwrap_or_else(|| "its target".into()));

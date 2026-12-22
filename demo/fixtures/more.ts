@@ -297,6 +297,13 @@ export const registries = (engine: EngineKind): Registry[] => [
   { engine, server: "docker.io", username: "contosodev", source: "docker-config" },
 ];
 
+/** What a private registry lists at `/v2/_catalog`; registries without one say so. */
+export function registryCatalog(server: string): string[] {
+  if (server === "contosoregistry.azurecr.io") return ["contoso/api", "contoso/web", "contoso/worker", "contoso/migrations", "tools/dotnet-dump", "base/aspnet"];
+  if (server.includes(".dkr.ecr.")) throw { code: "unsupported", message: `${server} doesn't list its repositories. Open one by name instead.`, detail: null };
+  throw { code: "invalidInput", message: `${server} wouldn't share its repositories without a sign-in. Sign in to it from Explore or Settings, or with \`docker login\`.`, detail: null };
+}
+
 export function diskUsage(): DiskUsage {
   const imageBytes = images.reduce((n, i) => n + i.size, 0);
   const shared = Math.round(imageBytes * 0.36);
@@ -489,8 +496,15 @@ export const healthChecks = (engine: EngineKind | null): HealthCheck[] => [
   { id: "logs", label: "Quayside logs", status: "info", summary: "7 files · 3.8 MB · keeping 7 days, up to 100.0 MB", detail: "C:\\Users\\dev\\AppData\\Local\\dev.quayside.app\\logs", durationMs: null },
 ];
 
+const PULL_DENIED = [
+  "Pulling shop/api:1.4 from registry-1.docker.io",
+  "Trying to pull registry-1.docker.io/shop/api:1.4...",
+  "Error: initializing source docker://shop/api:1.4: reading manifest 1.4 in registry-1.docker.io/shop/api: requested access to the resource is denied",
+  "Error response from daemon: pull access denied for shop/api, repository does not exist or may require 'docker login'",
+].join("\n");
+
 let callSeq = 0;
-const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, string?][] = [
+const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, string?, string?][] = [
   ["command", "wslc container list", "wslc.exe container list --all --format json", 96],
   ["command", "wslc image list", "wslc.exe image list --format json", 71],
   ["command", "wslc volume list", "wslc.exe volume list --format json", 54],
@@ -504,6 +518,7 @@ const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, s
   ["http", "GET hub.docker.com", "GET https://hub.docker.com/v2/search/repositories?query=redis&page_size=25", 268],
   ["command", "wslc compose ps", `wslc.exe compose --project-name shop --file ${SHOP_FILE} ps --format json`, 211],
   ["command", "wslc image inspect", "wslc.exe image inspect mysql:8.4", 33, "rejected", "Error: No such image: mysql:8.4"],
+  ["command", "wslc image pull", "wslc.exe image pull shop/api:1.4", 2_140, "error", "Pull access denied for shop/api, repository does not exist or may require 'docker login'", PULL_DENIED],
   ["command", "wslc container exec", `wslc.exe container exec ${containerId("shop-db-1").slice(0, 12)} pg_isready -U shop`, 128],
   ["http", "GET ghcr.io", "GET https://ghcr.io/v2/", 133],
   ["command", "trivy image", "trivy.exe image --format json --quiet shop-api:latest", 14_820],
@@ -516,11 +531,12 @@ const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, s
 ];
 
 function makeCall(at: number, template = CALL_TEMPLATES[callSeq % CALL_TEMPLATES.length]): Call {
-  const [kind, operation, detail, ms, outcome, error] = template;
+  const [kind, operation, detail, ms, outcome, error, output] = template;
   const jitter = rng(`call${callSeq}`)();
   const durationMs = Math.round(ms * (0.7 + jitter * 0.6));
   if (kind === "mcp") return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: error ?? null, error: null };
-  return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: kind === "http" ? (outcome ? null : "200") : outcome ? null : "0", error: error ?? null };
+  const status = kind === "http" ? (outcome ? null : "200") : outcome === "error" ? "1" : outcome ? null : "0";
+  return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status, error: error ?? null, output: output ?? null };
 }
 
 const history: Call[] = [];

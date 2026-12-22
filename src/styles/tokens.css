@@ -248,6 +248,14 @@
   font-size: 120%;
 }
 
+:root[data-scale="150"] {
+  font-size: 150%;
+}
+
+:root[data-scale="200"] {
+  font-size: 200%;
+}
+
 :root[data-accent="orange"] {
   --accent: light-dark(#bf3f0b, #f2793c);
   --accent-hover: light-dark(#a63609, #f78c55);
@@ -473,9 +481,11 @@
   --sheen-strong: rgb(255 255 255 / 0.5);
   --mask-solid: #000000;
   --mask-half: rgb(0 0 0 / 0.55);
-  --art-shade-1: rgb(0 0 0 / 0.32);
-  --art-shade-2: rgb(0 0 0 / 0.5);
-  --art-shade-3: rgb(0 0 0 / 0.64);
+  --art-groove: rgb(0 0 0 / 0.1);
+  --art-crease: rgb(0 0 0 / 0.2);
+  --art-depth-near: rgb(0 0 0 / 0.25);
+  --art-depth-far: rgb(0 0 0 / 0.72);
+  --art-depth-end: rgb(0 0 0 / 0.8);
   --swatch-check: #ffffff;
   --swatch-edge: rgb(0 0 0 / 0.15);
   --swatch-pinkink: linear-gradient(135deg, #ff4fa3 0 50%, #55e6e6 50% 100%);

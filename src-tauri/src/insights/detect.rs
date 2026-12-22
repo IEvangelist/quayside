@@ -483,6 +483,50 @@ fn usage_row<'a>(o: &'a Observed, kind: &str) -> Option<&'a super::ObservedUsage
     o.disk.as_ref()?.iter().find(|u| u.kind == kind)
 }
 
+/// Below this, a drive is nearly out of room whatever its size.
+pub const DISK_LOW: u64 = 5 * GB;
+pub const DISK_CRITICAL: u64 = 2 * GB;
+/// A big drive under 5% free is low too, up to this much free.
+const DISK_LOW_PERCENT_CAP: u64 = 15 * GB;
+
+/// A drive holding the engine's data or Quayside's that's nearly full. Engines' VM disks can't grow
+/// on a full drive, and their file systems go read-only, which the engine reports only as write
+/// errors from inside the VM.
+fn low_disk(g: &Gathered, out: &mut Vec<Insight>) {
+    for d in &g.drives {
+        let percent = if d.total_bytes > 0 { d.free_bytes as f64 * 100.0 / d.total_bytes as f64 } else { 100.0 };
+        let low = d.free_bytes < DISK_LOW || (percent < 5.0 && d.free_bytes < DISK_LOW_PERCENT_CAP);
+        if !low {
+            continue;
+        }
+        let severity = if d.free_bytes < DISK_CRITICAL { Severity::Problem } else { Severity::Warning };
+        let consequence = match d.engine {
+            Some(engine) => format!(
+                "When it fills, {}'s disk can't grow: its file system turns read-only, and containers, pulls and builds fail with write errors until there's room again.",
+                engine.display_name()
+            ),
+            None => "When it fills, builds, scans and downloads fail.".to_string(),
+        };
+        let what = match d.engine {
+            Some(engine) => format!("{}'s data", engine.display_name()),
+            None => "Quayside's data".to_string(),
+        };
+        let mut i = insight(
+            InsightKind::LowDisk,
+            &d.root,
+            severity,
+            Subject { kind: SubjectKind::Engine, id: d.root.clone(), name: d.root.clone() },
+            format!("{} has {} free", d.root, bytes(d.free_bytes)),
+            format!("{} has {} free of {}. {consequence}", d.root, bytes(d.free_bytes), bytes(d.total_bytes)),
+            &format!("Free space on {} or move {what} to a drive with more room. Storage shows what takes the space and does both.", d.root),
+        );
+        i.evidence.push(format!("{}: {} free of {} ({percent:.1}%)", d.root, bytes(d.free_bytes), bytes(d.total_bytes)));
+        i.evidence.extend(d.holds.iter().cloned());
+        i.action = open("/storage".into(), "Open Storage");
+        out.push(i);
+    }
+}
+
 fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
     if let Some(images) = &o.images {
         let mut seen = HashSet::new();
@@ -818,9 +862,82 @@ fn port_conflicts(o: &Observed, out: &mut Vec<Insight>) {
 
 // ───────────── All of them ─────────────
 
-const ORDER: [InsightKind; 16] = [
+/// A Kubernetes app's page, on a tab.
+fn kube_href(id: &str, tab: &str) -> String {
+    let path = id.split('/').map(encode).collect::<Vec<_>>().join("/");
+    format!("/apps/{path}?tab={tab}")
+}
+
+/// Containers on a Kubernetes cluster that keep crashing, run out of memory, can't pull their
+/// image or can't be scheduled, from the reasons the Apps page already read and the Warning
+/// events the cluster reported.
+fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
+    let Some(apps) = &o.apps else { return };
+    for app in apps {
+        let Some(k) = &app.kube else { continue };
+        let mut seen = HashSet::new();
+        for c in &k.containers {
+            let Some(reason) = c.reason.as_deref() else { continue };
+            let (kind, severity) = match reason {
+                "CrashLoopBackOff" => (InsightKind::RestartLoop, Severity::Problem),
+                "OOMKilled" => (InsightKind::OomKilled, Severity::Problem),
+                "ImagePullBackOff" | "ErrImagePull" | "ErrImageNeverPull" | "InvalidImageName" => (InsightKind::ImagePull, Severity::Problem),
+                "Unschedulable" => (InsightKind::Unschedulable, Severity::Problem),
+                _ => continue,
+            };
+            if !seen.insert((kind, c.workload.clone())) {
+                continue;
+            }
+            let who = if c.name == c.workload { c.workload.clone() } else { format!("{} in {}", c.name, c.workload) };
+            let restarts = c.restarts.filter(|r| *r > 0).map(|r| format!(" It has restarted {}.", plural(r as usize, "time", "times"))).unwrap_or_default();
+            let (title, detail, recommendation, reasons): (String, String, &str, &[&str]) = match kind {
+                InsightKind::RestartLoop => (
+                    format!("{who} keeps crashing"),
+                    format!(
+                        "Kubernetes reports CrashLoopBackOff: the container exits{} and the kubelet waits longer before each restart.{restarts}",
+                        c.exit_code.map(|e| format!(" with code {e} ({})", exit_meaning(e))).unwrap_or_default()
+                    ),
+                    "Read its logs from before the last restart (kubectl logs --previous) to see why it exits, then fix the command, configuration or what it depends on.",
+                    &["BackOff", "Failed"],
+                ),
+                InsightKind::OomKilled => (
+                    format!("{who} ran out of memory"),
+                    format!("Kubernetes killed it at its memory limit (OOMKilled).{restarts}"),
+                    "Raise resources.limits.memory, or find what in the app uses more memory than expected.",
+                    &["OOMKilling", "BackOff"],
+                ),
+                InsightKind::ImagePull => (
+                    format!("{who} can't pull its image"),
+                    format!("Kubernetes reports {reason}, so the container never starts."),
+                    "Check the image name and tag, sign the cluster in to a private registry with an imagePullSecret, or load a local image into the cluster.",
+                    &["Failed", "BackOff", "ErrImageNeverPull", "InspectFailed"],
+                ),
+                _ => (
+                    format!("{who} can't be scheduled"),
+                    "No node can take its pod, so it stays Pending.".to_string(),
+                    "Read the scheduler's reason: lower the pod's resource requests, remove a nodeSelector or affinity no node meets, add a toleration, or add capacity.",
+                    &["FailedScheduling"],
+                ),
+            };
+            let mut i = insight(kind, &format!("{}:{}", k.id, c.workload), severity, Subject { kind: SubjectKind::App, id: k.id.clone(), name: app.name.clone() }, title, detail, recommendation);
+            i.evidence.push(format!("{} reported {reason} for {who} on context {}", k.id, k.context));
+            let prefix = format!("{}-", c.workload);
+            for e in k.events.iter().filter(|e| reasons.contains(&e.reason.as_str()) && (e.object_name == c.workload || e.object_name.starts_with(&prefix))).take(3) {
+                let times = if e.count > 1 { format!(" ({}x)", e.count) } else { String::new() };
+                i.evidence.push(clip(&format!("{} {} {}{times}: {}", e.object_kind, e.object_name, e.reason, e.message), 400));
+            }
+            i.action = open(kube_href(&k.id, "events"), "View Events");
+            out.push(i);
+        }
+    }
+}
+
+const ORDER: [InsightKind; 19] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
+    InsightKind::ImagePull,
+    InsightKind::Unschedulable,
+    InsightKind::LowDisk,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::MemoryNearLimit,
@@ -840,9 +957,11 @@ const ORDER: [InsightKind; 16] = [
 /// Everything worth saying now, most serious first.
 pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<Insight> {
     let mut out = Vec::new();
+    low_disk(g, &mut out);
     containers(o, g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);
+    kubernetes(o, &mut out);
     port_conflicts(o, &mut out);
     vulnerabilities(o, g, now, &mut out);
     reclaimable(engine, o, &mut out);

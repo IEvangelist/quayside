@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
-import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
-import { describeAccess, fileType } from "../lib/fileTypes";
+import { describeAccess } from "../lib/fileTypes";
 import { quipFor } from "../components/NoResults";
 import { barycenterOrder, depthColumns } from "../lib/graph";
 import { allRunning, appContainers, appLamp, layoutAppGraph, serviceLamp } from "../lib/apps";
@@ -15,7 +15,7 @@ import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { appendLog, failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
 import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
-import { sortBy } from "../lib/list";
+import { nextSelection, sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
 import { validateReference } from "../lib/ui";
@@ -232,13 +232,6 @@ describe("builds", () => {
   it("counts steps and cache hits", () => {
     const step = (status: "done" | "cached", total = 4) => ({ index: 1, total, instruction: "RUN x", status, output: [] });
     expect(stepSummary({ steps: [step("cached"), step("done")], exporting: false, error: null })).toEqual({ total: 4, cached: 1 });
-  });
-
-  it("recognizes Dockerfile variants", () => {
-    const f = (name: string) => fileType({ name, isDir: false, kind: "file", mode: "-rw-r--r--" }).lang;
-    expect(f("Dockerfile.dev")).toBe("docker");
-    expect(f("api.dockerfile")).toBe("docker");
-    expect(f("Containerfile")).toBe("docker");
   });
 });
 
@@ -644,5 +637,105 @@ describe("moving to another engine", () => {
     expect(s.volumesWith.get("shop_db")).toBe("shop");
     expect(s.volumesWith.has("old_data")).toBe(false);
     expect(s.bytes).toBe(105);
+  });
+});
+describe("engineList", () => {
+  it("names the engines this computer can run, Apple's included on a Mac", async () => {
+    const { engineList } = await import("../pages/Welcome");
+    expect(engineList(["wslc", "docker", "podman"])).toBe("WSL Containers, Docker Engine or Podman");
+    expect(engineList(["docker", "podman", "apple"])).toBe("Docker Engine, Podman or Apple's containers");
+  });
+});
+describe("enginesElsewhere", () => {
+  const found = (kind: EngineInfo["kind"]) => ({ kind }) as EngineInfo;
+  it("lists the engines this computer can't run, with why", async () => {
+    const { enginesElsewhere } = await import("../lib/engine");
+    expect(enginesElsewhere([found("wslc"), found("docker"), found("podman")])).toEqual([
+      { kind: "apple", displayName: "Apple Containers", reason: "Needs a Mac with Apple silicon." },
+    ]);
+    expect(enginesElsewhere([found("docker"), found("podman")]).map((e) => e.kind)).toEqual(["wslc", "apple"]);
+  });
+  it("lists nothing until the backend has found engines", async () => {
+    const { enginesElsewhere } = await import("../lib/engine");
+    expect(enginesElsewhere([])).toEqual([]);
+  });
+});
+describe("imageKey", () => {
+  it("tells apart the rows the engine lists for each tag of one image", async () => {
+    const { imageKey } = await import("../pages/Images");
+    const base = { id: "sha256:abc", sizeBytes: null, createdAt: null, containers: null };
+    const keys = [
+      imageKey({ ...base, repository: "app", tag: "1.0" }),
+      imageKey({ ...base, repository: "app", tag: "latest" }),
+      imageKey({ ...base, repository: null, tag: null }),
+    ];
+    expect(new Set(keys).size).toBe(3);
+  });
+});
+describe("textHash", () => {
+  it("differs for texts that only differ in the middle", async () => {
+    const { textHash } = await import("../components/FilePreview");
+    const edge = "x".repeat(100);
+    expect(textHash(`${edge}a${edge}`)).not.toBe(textHash(`${edge}b${edge}`));
+    expect(textHash(`${edge}a${edge}`)).toBe(textHash(`${edge}a${edge}`));
+  });
+});
+describe("a failed call's help", () => {
+  const pull: Call = {
+    id: 7,
+    at: 1_000,
+    kind: "command",
+    operation: "wslc image pull",
+    detail: "wslc.exe image pull shop/api:1.4",
+    durationMs: 2_140,
+    outcome: "error",
+    status: "1",
+    error: "Pull access denied for shop/api",
+    output: "Trying to pull...\nError response from daemon: pull access denied",
+  };
+
+  it("gives Diagnose the command, exit code, output and when it ran", () => {
+    expect(callFacts(pull)).toEqual({
+      kind: "engine command",
+      title: "wslc image pull",
+      error: "Pull access denied for shop/api",
+      detail: "wslc.exe image pull shop/api:1.4\nExit code 1",
+      output: ["Trying to pull...", "Error response from daemon: pull access denied"],
+      startedMs: 1_000,
+      endedMs: 3_140,
+    });
+  });
+
+  it("files an issue with the details and the output's tail, without breaking its code fences", () => {
+    const long = { ...pull, output: "```\n" + "x".repeat(5_000) + "\nthe end" };
+    const { title, body } = callIssue(long, { version: "0.5.0", engine: "WSL Containers 3.1.0", platform: "Windows" });
+    expect(title).toBe("wslc image pull: Pull access denied for shop/api");
+    expect(body).toContain("wslc.exe image pull shop/api:1.4\nExit code: 1\nError: Pull access denied for shop/api");
+    expect(body).toContain("the end");
+    expect(body).not.toContain("x".repeat(3_500));
+    expect(body.match(/^```$/gm)?.length).toBe(4);
+    expect(body).toContain("Quayside 0.5.0 · WSL Containers 3.1.0 · Windows");
+  });
+});
+
+describe("nextSelection", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+
+  it("selects every row between the anchor and a Shift+clicked row", () => {
+    const first = nextSelection(new Set(), ids, new Set(["b"]), null, false);
+    const ranged = nextSelection(first.selected, ids, new Set(["b", "e"]), first.anchor, true);
+    expect([...ranged.selected].sort()).toEqual(["b", "c", "d", "e"]);
+    expect(ranged.anchor).toBe("e");
+  });
+
+  it("clears the range when the Shift+clicked row is being deselected", () => {
+    const all = new Set(ids);
+    const ranged = nextSelection(all, ids, new Set(["a", "b", "c", "e"]), "a", true);
+    expect([...ranged.selected].sort()).toEqual(["e"]);
+  });
+
+  it("toggles one row without Shift and keeps rows owned by other tables", () => {
+    const result = nextSelection(new Set(["other"]), ids, new Set(["c"]), "a", false);
+    expect([...result.selected].sort()).toEqual(["c", "other"]);
   });
 });

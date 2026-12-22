@@ -3,10 +3,11 @@
 // build.mjs; the page-actions menu on each doc links to and copies these files.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { docExists, stripTags } from "./markdown.mjs";
+import { htmlText } from "./html-text.mjs";
+import { docExists } from "./markdown.mjs";
 
-// &amp; decodes last so "&amp;lt;" stays "&lt;" instead of turning into "<".
-const strip = (html) => stripTags(html).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").trim();
+const markdownText = (text) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+const tableCell = (text) => markdownText(text).replace(/[\\|]/g, "\\$&");
 
 function frontmatter(raw) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
@@ -30,9 +31,9 @@ function portable(body, { site, shots, compat }) {
       if (eng) {
         const row = compat.rows.find((r) => r.key.toLowerCase().includes(eng[1].toLowerCase()));
         if (!row) return "";
-        const names = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman" };
+        const names = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
         const cells = Object.entries(row.engines).map(([k, v]) => `${names[k]}: ${v.label}${v.note ? ` (${v.note})` : ""}`);
-        return `> Engine support for ${strip(row.workflow)}: ${cells.join("; ")}.`;
+        return `> Engine support for ${markdownText(row.workflowText)}: ${cells.join("; ")}.`;
       }
       return line.replace(/\[([^\]]+)\]\(\/docs\/([\w-]+)[^)]*\)/g, (m, text, slug) => (docExists(slug) ? m : text)).replace(/\]\(\/(?!\/)/g, `](${site}`).replace(/<kbd>([^<]*)<\/kbd>/g, "$1");
     })
@@ -42,10 +43,12 @@ function portable(body, { site, shots, compat }) {
 }
 
 function compatibilityMd(compat) {
-  const names = ["WSL Containers", "Docker Engine", "Podman"];
+  const names = ["WSL Containers", "Docker Engine", "Podman", "Apple Containers"];
   const cell = (v) => `${v.label}${v.note ? ` (${v.note})` : ""}`;
-  const rows = compat.rows.map((r) => `| ${strip(r.workflow)} | ${cell(r.engines.wslc)} | ${cell(r.engines.docker)} | ${cell(r.engines.podman)} | ${strip(r.evidence).replace(/[\\|]/g, "\\$&")} |`);
-  return [strip(compat.intro).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|", ...rows].join("\n");
+  const rows = compat.rows.map(
+    (r) => `| ${tableCell(r.workflowText)} | ${tableCell(cell(r.engines.wslc))} | ${tableCell(cell(r.engines.docker))} | ${tableCell(cell(r.engines.podman))} | ${tableCell(cell(r.engines.apple))} | ${tableCell(r.evidenceText)} |`,
+  );
+  return [markdownText(htmlText(compat.intro)).replace(/\n(?=Legend)/, "\n\n"), "", `| Workflow | ${names.join(" | ")} | How it was checked |`, "|---|---|---|---|---|---|", ...rows].join("\n");
 }
 
 function shortcutsMd(shortcutList, groups) {
@@ -86,7 +89,7 @@ export function writeMarkdown({ dist, repo, site, siteUrl, pages, shortcutList, 
   const index = [
     "# Quayside",
     "",
-    "> Quayside is a native Windows desktop app for running Linux containers on WSL Containers, Docker Engine or Podman, without Docker Desktop, an account or telemetry. It's free and open source (MIT).",
+    "> Quayside is a native Windows desktop app for running Linux containers on WSL Containers, Docker Engine, Podman or Apple's containers, without Docker Desktop, an account or telemetry. It's free and open source (MIT).",
     "",
     `The latest release is ${release.version}. Every feature says whether the active engine supports it; the engine compatibility page has the evidence for each one. Each page below is plain Markdown.`,
     "",

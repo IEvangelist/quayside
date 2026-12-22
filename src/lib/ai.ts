@@ -26,7 +26,21 @@ export interface AiSettings {
   /** Empty uses the preset's usual address. */
   localEndpoint: string;
   localModel: string;
+  /** Which speech-to-text the mic in Ask Quayside uses. */
+  dictation: Dictation;
 }
+
+export type Dictation = "auto" | "system" | "model" | "off";
+
+/** What this computer offers for dictation (docs/ai.md). */
+export interface VoiceStatus {
+  /** The system's recognizer that Quayside drives itself: Windows speech recognition on Windows. */
+  system: { kind: "windows" | null; available: boolean; note: string | null };
+  /** The on-device model Quayside downloads on first use. */
+  model: { installed: boolean; supported: boolean; name: string; downloadBytes: number | null };
+}
+
+export type VoiceEvent = { kind: "partial"; text: string } | { kind: "final"; text: string };
 
 export interface RuntimeStatus {
   installed: boolean;
@@ -113,6 +127,7 @@ export interface TraceFacts {
   target: string;
   host: string;
   port: number | null;
+  protocol: "tcp" | "udp";
   url: string | null;
   targetContainer: string | null;
   steps: { title: string; status: string; summary: string; explanation: string | null; evidence: { command: string; output: string }[] }[];
@@ -272,7 +287,7 @@ export interface AnswerUsage {
   credits: number | null;
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function call<T>(command: string, args?: Record<string, unknown> | Uint8Array): Promise<T> {
   const at = Date.now();
   const started = performance.now();
   try {
@@ -318,7 +333,29 @@ export const aiApi = {
   /** Ends a conversation when its panel closes. */
   end: (conversation: string) => call<void>("ai_assist_end", { conversation }),
   applyFix: (file: string, hash: string, patched: string) => call<void>("ai_fix_apply", { file, hash, patched }),
+  voiceStatus: () => call<VoiceStatus>("ai_voice_status"),
+  installVoiceModel: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<VoiceStatus>("ai_voice_model_install", { jobId, onOutput: channel });
+  },
+  removeVoiceModel: () => call<VoiceStatus>("ai_voice_model_remove"),
+  /** 16 kHz mono 16-bit PCM in, text out, on this computer. */
+  transcribe: (pcm: Uint8Array) => call<string>("ai_voice_transcribe", pcm),
+  /** Listens with the system recognizer until the job is cancelled. */
+  listen: (jobId: string, onEvent: (event: VoiceEvent) => void) => {
+    const channel = new Channel<VoiceEvent>();
+    channel.onmessage = onEvent;
+    return call<void>("ai_voice_listen", { jobId, onEvent: channel });
+  },
 };
+
+export const VOICE_KEY = ["ai", "voice"] as const;
+
+/** What this computer offers for dictation. */
+export function useVoice(enabled = true) {
+  return useQuery({ queryKey: VOICE_KEY, queryFn: aiApi.voiceStatus, staleTime: 5 * 60_000, enabled });
+}
 
 export const AI_KEY = ["ai", "settings"] as const;
 
@@ -370,6 +407,7 @@ export function traceFacts(report: TraceReport): TraceFacts {
     target: report.target,
     host: report.host,
     port: report.port,
+    protocol: report.protocol,
     url: report.url,
     targetContainer: report.targetContainer,
     steps: report.steps.map((s) => ({ title: s.title, status: s.status, summary: s.summary, explanation: s.explanation, evidence: s.evidence })),

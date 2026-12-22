@@ -44,7 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     this.setState({ componentStack: info.componentStack ?? null });
-    recordUiError(`${this.props.scope} crashed`, error, currentRoute());
+    recordUiError(`${this.props.scope} crashed`, error, currentRoute(), info.componentStack);
   }
 
   componentDidUpdate(prevProps: Props, prevState: State) {

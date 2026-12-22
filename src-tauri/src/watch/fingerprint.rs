@@ -65,7 +65,16 @@ impl<'a> Probe<'a> {
     fn hash(&mut self) -> Option<u64> {
         let path = self.path;
         let len = self.stat().map_or(u64::MAX, |(len, _)| len);
-        *self.hash.get_or_insert_with(|| (len <= MAX_HASHED).then(|| std::fs::read(path).ok().map(|b| xxhash_rust::xxh3::xxh3_64(&b))).flatten())
+        *self.hash.get_or_insert_with(|| (len <= MAX_HASHED).then(|| blocking(|| std::fs::read(path).ok().map(|b| xxhash_rust::xxh3::xxh3_64(&b)))).flatten())
+    }
+}
+
+/// Runs file reading that can take a while (up to `MAX_HASHED` bytes) without stalling the other
+/// tasks on a multi-threaded runtime's worker. Elsewhere it just runs.
+fn blocking<T>(work: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => tokio::task::block_in_place(work),
+        _ => work(),
     }
 }
 

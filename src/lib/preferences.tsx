@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
 import { isRecord, readJson, writeJson } from "./storage";
@@ -9,7 +10,7 @@ export type Accent = "orange" | "blue" | "maroon" | "green" | "teal" | "violet" 
 export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | "dusk" | "ink" | "mondrian" | "midnight" | "contrast";
 /** How far the accent reaches: controls only, a tint through the chrome, or a filled status bar too. */
 export type AccentReach = "subtle" | "tinted" | "vivid";
-export type TextScale = 90 | 100 | 110 | 120;
+export type TextScale = 90 | 100 | 110 | 120 | 150 | 200;
 /** The scanner to use when more than one is installed. */
 export type PreferredScanner = "trivy" | "grype";
 /** Automatic downloads in the background and asks for a restart; Notify only says one is out; Manual never checks on its own. */
@@ -36,6 +37,8 @@ export interface Preferences {
   sidebarCollapsed: boolean;
   /** Closing the window keeps Quayside running in the notification area. */
   closeToTray: boolean;
+  /** Linux: the desktop's own title bar and window buttons instead of Quayside's. */
+  nativeTitleBar: boolean;
   /** Container logs keep this many of the newest lines; older ones are trimmed as new ones arrive. */
   logMaxLines: number;
   /** Days of Quayside's own call logs to keep on disk. */
@@ -69,6 +72,7 @@ export const defaultPreferences: Preferences = {
   logWrap: true,
   sidebarCollapsed: false,
   closeToTray: true,
+  nativeTitleBar: false,
   logMaxLines: 50_000,
   diagnosticsDays: 7,
   diagnosticsMaxMb: 100,
@@ -114,7 +118,7 @@ const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
   accentReach: ["subtle", "tinted", "vivid"],
   density: ["comfortable", "compact"],
   motion: ["system", "reduced"],
-  textScale: [90, 100, 110, 120],
+  textScale: [90, 100, 110, 120, 150, 200],
   scanner: ["trivy", "grype"],
   updateMode: ["auto", "notify", "manual"],
   updateChannel: ["stable", "preview"],
@@ -157,6 +161,16 @@ export function applyAppearance(p: Preferences) {
   // Cascadia sets heavy, so the default mono runs lighter; other fonts use their regular weight.
   font("--mono-weight", p.fontMono ? "400" : "");
   font("--font-prose", p.fontProse ? fontStack("prose", p.fontProse) : "");
+  syncWindowTheme(p.theme);
+}
+
+/**
+ * Tells the webview which scheme to prefer, so pages Quayside frames (extensions) see the theme
+ * chosen here through `prefers-color-scheme` rather than Windows' setting.
+ */
+function syncWindowTheme(theme: Preferences["theme"]) {
+  if (!("__TAURI_INTERNALS__" in window)) return;
+  invoke("window_color_scheme", { scheme: theme }).catch(() => undefined);
 }
 
 function load(): Preferences {

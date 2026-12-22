@@ -1205,6 +1205,12 @@ mod tests {
         assert_eq!(local.steps.iter().find(|s| s.id == StepId::Listen).unwrap().status, StepStatus::Fail);
         assert!(local.verdict.unwrap().summary.contains("127.0.0.1:9000 only"));
 
+        // A real DNS query over UDP to a DNS server on the same network.
+        let dns = trace("quayside-nd-src", "quayside-nd-dns:53/udp").await;
+        show(&dns);
+        assert_eq!((dns.protocol, verdict(&dns)), ("udp", Some(StepStatus::Pass)));
+        assert!(dns.verdict.unwrap().summary.contains("DNS server answered"));
+
         let localhost = trace("storefront-web-1", "localhost:18080").await;
         show(&localhost);
         assert!(localhost.verdict.unwrap().fix.unwrap().starts_with("Use api:8080 instead."));

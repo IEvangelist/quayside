@@ -2,6 +2,29 @@ name: Bug report
 description: Something in Quayside doesn't work the way it should.
 labels: [bug]
 body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where in the app?
+      options:
+        - Containers
+        - Apps
+        - Images
+        - Builds
+        - Volumes
+        - Networks
+        - Explore
+        - Deploy
+        - Kubernetes
+        - Security
+        - Storage
+        - Extensions
+        - AI
+        - Diagnostics
+        - Settings
+        - Somewhere else
+    validations:
+      required: true
   - type: textarea
     id: what-happened
     attributes:
@@ -32,6 +55,7 @@ body:
         - WSL Containers
         - Docker Engine
         - Podman
+        - Apple Containers
         - No engine / not sure
     validations:
       required: true

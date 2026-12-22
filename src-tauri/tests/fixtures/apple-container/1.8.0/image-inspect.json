@@ -1,0 +1,526 @@
+[
+  {
+    "configuration" : {
+      "creationDate" : "2026-11-05T17:59:35Z",
+      "descriptor" : {
+        "digest" : "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+        "mediaType" : "application/vnd.oci.image.index.v1+json",
+        "size" : 9226
+      },
+      "name" : "docker.io/library/alpine:3.21"
+    },
+    "id" : "bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+    "variants" : [
+      {
+        "config" : {
+          "architecture" : "amd64",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T18:00:43.181675658Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:00:43.181675658Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-x86_64.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:00:43.181675658Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:42cc7504d9d5f918d6ca52d96706e7b602c8ffca5b80b1cad44e004e1c69fb70"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:2d8a11041a92082ba21e364dec73559ce44f1de69b60fa68315f6d3774e59117",
+        "platform" : {
+          "architecture" : "amd64",
+          "os" : "linux"
+        },
+        "size" : 3627037
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:0607f6b197f187dc7f74ce657f050010f3c580d9e2d562c9bac002578dc2a478",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "arm",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T18:01:33.099402771Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:33.099402771Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-armhf.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:33.099402771Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:e83d650bbfe3cfc8c9899fb74a4c39486b22fbbddc15c929699f93a800882bc9"
+            ],
+            "type" : "layers"
+          },
+          "variant" : "v6"
+        },
+        "digest" : "sha256:d856fc949e41297738add58cff8e7d0f9f782c5907a2f942901a0452c8e0afc4",
+        "platform" : {
+          "architecture" : "arm",
+          "os" : "linux",
+          "variant" : "v6"
+        },
+        "size" : 3355853
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:d35a5063a5548e8949e5bb42510fe1b80fada83966da1009de45139467906303",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85468
+      },
+      {
+        "config" : {
+          "architecture" : "arm",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T18:01:40.696927711Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:40.696927711Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-armv7.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:40.696927711Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:6d09da78534c920f8324d735aa01bd71c2850256edc916b7d232230a29131b9d"
+            ],
+            "type" : "layers"
+          },
+          "variant" : "v7"
+        },
+        "digest" : "sha256:b85f3f905a8354927a036d3d08a3dfd2f88719431290c88d5ab15f14b299451a",
+        "platform" : {
+          "architecture" : "arm",
+          "os" : "linux",
+          "variant" : "v7"
+        },
+        "size" : 3085460
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:a3dd8200e8cc2dab7714956a288cef1d346fcceb16706ca6034269638280524b",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "arm64",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T18:00:48.569798936Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:00:48.569798936Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-aarch64.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:00:48.569798936Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:c414b70900bff0fc663162f3cff355e6efe10fd87a218fbb99cec3bc8fb1ffa2"
+            ],
+            "type" : "layers"
+          },
+          "variant" : "v8"
+        },
+        "digest" : "sha256:e77b401c86e6d0651b12ca45dea812bdf6ffca3b6e16662b7c116180e56ec9f7",
+        "platform" : {
+          "architecture" : "arm64",
+          "os" : "linux",
+          "variant" : "v8"
+        },
+        "size" : 3976077
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:c12ba4557f0573bf76d50a3026785722d1ac76e12c58f8db0088e8ff3348efaf",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "386",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T18:01:35.153782976Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:35.153782976Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-x86.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T18:01:35.153782976Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:ffba9a6c293fe9838b6eaa3ef944404a37d9617a66c589b3403195a67431ab3b"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:fdade7ad49193d2d47e6c569a490d784d743e21801977fa2554f95ce14d18523",
+        "platform" : {
+          "architecture" : "386",
+          "os" : "linux"
+        },
+        "size" : 3450609
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:fc7381ae960f548cd2276dc84361fb76c9987430466c7bf42ead43de7e052c29",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "ppc64le",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T20:44:14.698912998Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T20:44:14.698912998Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-ppc64le.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T20:44:14.698912998Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:df55635264b96f3707c8d72f3da068c9f22097ea62cf330d66daf8c7267aa27a"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:b41eedf38b08cb667065efb7252b926d7e26beaab9934709ad33f33766842300",
+        "platform" : {
+          "architecture" : "ppc64le",
+          "os" : "linux"
+        },
+        "size" : 3559664
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:54115f0f72f9c52a1c9dccc18f9457aa7ee6f102f40efe3277df7be9bb4e009e",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "riscv64",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-08T12:40:44.074924986Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-08T12:40:44.074924986Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-riscv64.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-08T12:40:44.074924986Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:60728e6884140af3e40f9e601d9cc62d6526eb65f8cb2702e3ed01c0ac3bb67a"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:de1c975c32524ffd447ffcf4ab1da0005d337f06d153fe531e7d01969e64d421",
+        "platform" : {
+          "architecture" : "riscv64",
+          "os" : "linux"
+        },
+        "size" : 3339185
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:ac18ad42e44544cb448b48a5751db1bd4c7e43d5d59a096b6a6d257b8b36e215",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      },
+      {
+        "config" : {
+          "architecture" : "s390x",
+          "config" : {
+            "Cmd" : [
+              "/bin/sh"
+            ],
+            "Env" : [
+              "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "WorkingDir" : "/"
+          },
+          "created" : "2026-11-05T17:59:35.63325656Z",
+          "history" : [
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T17:59:35.63325656Z",
+              "created_by" : "ADD alpine-minirootfs-3.21.10-s390x.tar.gz / # buildkit"
+            },
+            {
+              "comment" : "buildkit.dockerfile.v0",
+              "created" : "2026-11-05T17:59:35.63325656Z",
+              "created_by" : "CMD [\"/bin/sh\"]",
+              "empty_layer" : true
+            }
+          ],
+          "os" : "linux",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:8c2b87395d47634ffe3020ec81885685989db5da8f634cd3081fcc9b0c9c79df"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:780496d338a4f9c50537fd5efd84316866f581e0758a5dad811687a5a1ead15a",
+        "platform" : {
+          "architecture" : "s390x",
+          "os" : "linux"
+        },
+        "size" : 3454790
+      },
+      {
+        "config" : {
+          "architecture" : "unknown",
+          "config" : {
+
+          },
+          "os" : "unknown",
+          "rootfs" : {
+            "diff_ids" : [
+              "sha256:3544a6103257f6a6faf34072458279c94f7e74e176afe8c12cba2420ca523b3c",
+              "sha256:55971c3da804e4e7ee4d336556c18bd06811732874469e1583616d3528e1b104"
+            ],
+            "type" : "layers"
+          }
+        },
+        "digest" : "sha256:8643e6ff3e702af6b4f7bb26741d571e7beb04438ce22faf4235daaca3bec0b1",
+        "platform" : {
+          "architecture" : "unknown",
+          "os" : "unknown"
+        },
+        "size" : 85740
+      }
+    ]
+  }
+]

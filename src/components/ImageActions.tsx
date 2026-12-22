@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Download, FileArchive, FolderInput, Tag, TriangleExclamationPoint, Upload } from "lucide-react";
+import { Download, FileArchive, FolderInput, ShipWheel, Tag, TriangleExclamationPoint, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { FieldError, Input, Label, Text, TextField } from "react-aria-components";
 import { api, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
+import { kubeApi, useKubeCluster } from "../lib/kube";
 import { registryOf } from "../lib/registry";
 import { useUi } from "../lib/ui";
 import { Banner, FormDialog, type MenuAction } from "./ui";
@@ -34,6 +35,7 @@ export function useImageActions() {
   const queryClient = useQueryClient();
   const { push, runTask, notify } = useActivity();
   const { setActivityOpen } = useUi();
+  const cluster = useKubeCluster();
   const [tagging, setTagging] = useState<string | null>(null);
   const [importing, setImporting] = useState<string | null>(null);
 
@@ -71,12 +73,20 @@ export function useImageActions() {
       const path = await open({ title: "Import a filesystem tarball", filters: [{ name: "Filesystem tarball", extensions: ["tar", "gz", "tgz"] }] });
       if (path && !Array.isArray(path)) setImporting(path);
     },
+    /** Copies the image into Quayside's cluster, so pods use it without a registry. */
+    loadIntoCluster: (reference: string) => {
+      runTask(engine, `Load ${reference} into Quayside's cluster`, (id, onOutput) => kubeApi.clusterLoadImage(engine, reference, id, onOutput), {
+        title: `${reference} is in Quayside's cluster`,
+      });
+      setActivityOpen(true);
+    },
   };
 
   const menuFor = (reference: string | null): MenuAction[] => [
     { id: "tag", label: "Tag…", icon: Tag, disabled: !reference },
     { id: "push", label: "Push", icon: Upload, disabled: !reference, hint: reference ? undefined : "Tag it first" },
     { id: "save", label: "Save to File…", icon: Download, disabled: !reference },
+    ...(cluster.data?.state === "running" ? [{ id: "kube", label: "Load into Quayside's Cluster", icon: ShipWheel, disabled: !reference } satisfies MenuAction] : []),
   ];
 
   const handle = (id: string, reference: string | null) => {
@@ -84,6 +94,7 @@ export function useImageActions() {
     if (id === "tag") actions.tag(reference);
     else if (id === "push") actions.push(reference);
     else if (id === "save") void actions.save(reference);
+    else if (id === "kube") actions.loadIntoCluster(reference);
     else return false;
     return true;
   };

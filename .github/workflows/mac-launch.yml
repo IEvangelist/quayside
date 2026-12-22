@@ -1,0 +1,63 @@
+name: macOS launch
+
+# Opens a released macOS build on GitHub's macOS runner and keeps it running for a while, printing
+# what it wrote and any crash report, to check it starts. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to open, like v0.4.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    name: Open ${{ inputs.tag }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download the DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_aarch64.dmg' --pattern '*_universal.dmg' --dir dmg
+      - name: Install
+        run: |
+          sw_vers
+          hdiutil attach dmg/*.dmg -nobrowse -mountpoint /Volumes/Quayside
+          cp -R /Volumes/Quayside/*.app /Applications/
+          hdiutil detach /Volumes/Quayside
+          xattr -cr /Applications/Quayside.app
+          ls /Applications/Quayside.app/Contents/MacOS
+      - name: Run for 60 seconds
+        run: |
+          export RUST_BACKTRACE=1
+          app=$(find /Applications/Quayside.app/Contents/MacOS -type f -perm -u+x | head -n 1)
+          "$app" > run.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              code=0; wait "$pid" || code=$?
+              echo "Quayside exited after ${i}s with code $code"
+              echo "exited=$code" >> "$GITHUB_ENV"
+              break
+            fi
+            sleep 1
+          done
+          if kill -0 "$pid" 2>/dev/null; then echo "Still running after 60s"; kill "$pid"; fi
+          echo "----- output"
+          cat run.log
+      - name: Crash reports
+        if: always()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/*uayside* /Library/Logs/DiagnosticReports/*uayside*; do
+            [ -f "$f" ] || continue
+            echo "===== $f"
+            head -c 20000 "$f"
+          done
+      - name: Fail when it exited
+        if: env.exited != ''
+        run: exit 1

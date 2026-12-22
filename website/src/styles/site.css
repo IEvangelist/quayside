@@ -624,6 +624,14 @@ html:has(.lightbox[open]) {
 }
 
 @media (max-width: 30rem) {
+  .site-header-inner {
+    gap: var(--s2);
+  }
+
+  .site-tools {
+    gap: var(--s1);
+  }
+
   .site-tools .button {
     display: none;
   }
@@ -862,9 +870,11 @@ html:has(.lightbox[open]) {
   font-size: var(--type-body-lg);
 }
 
+/* One row of four when there's room, a 2×2 block in between, one column on phones; never three and
+   an orphan. */
 .engine-picker {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s4);
   margin-top: var(--s10);
 }
@@ -872,12 +882,15 @@ html:has(.lightbox[open]) {
 .engine-card {
   position: relative;
   display: grid;
+  grid-template-rows: auto 1fr auto;
   gap: var(--s2);
+  min-width: 0;
   padding: var(--s5) var(--s5) var(--s4);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
   background: var(--surface-2);
   box-shadow: var(--shadow-raised);
+  cursor: pointer;
   transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 
@@ -926,10 +939,13 @@ html:has(.lightbox[open]) {
 }
 
 .engine-card-name {
+  min-width: 0;
   font-family: var(--font-display);
   font-size: var(--type-h3);
   font-weight: var(--weight-display);
   letter-spacing: var(--tracking-tight);
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .engine-card-where {
@@ -989,6 +1005,7 @@ html:has(.lightbox[open]) {
 .legend .lamp {
   display: grid;
   grid-template-columns: auto 1fr;
+  align-content: start;
   align-items: center;
   gap: 0 var(--s2);
   white-space: normal;
@@ -1005,9 +1022,54 @@ html:has(.lightbox[open]) {
   color: var(--ink-2);
   font-size: var(--type-xs);
 }
-@media (max-width: 52rem) {
+@media (max-width: 72rem) {
+  .engine-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phones: one column, each card a compact row so all four fit without a long scroll. */
+@media (max-width: 40rem) {
   .engine-picker {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+    margin-top: var(--s8);
+  }
+
+  .engine-card {
+    gap: var(--s1);
+    padding: var(--s4) var(--s4) var(--s3);
+  }
+
+  .engine-card::after {
+    top: var(--s3);
+    right: var(--s3);
+  }
+
+  .engine-card .lamp {
+    margin-top: var(--s1);
+    padding-top: var(--s2);
+  }
+
+  .tally {
+    margin-top: var(--s6);
+  }
+
+  /* Two even columns instead of a ragged wrap, whether an engine has three counts or four. */
+  .tally ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2) var(--s4);
+    width: 100%;
+  }
+
+  .tally li {
+    font-size: var(--type-body);
+  }
+
+  .legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: var(--s6);
   }
 }
 
@@ -1231,8 +1293,51 @@ html:has(.lightbox[open]) {
 }
 
 .feature-bleed {
-  width: 150%;
-  mask-image: linear-gradient(to right, var(--mask-solid) 38%, transparent 68%);
+  /* The mask hides anything outside this box, so padding (cancelled by the margin) leaves room for
+     the screenshot to slide and tilt without its edges being cut off. */
+  --room: var(--s10);
+  width: calc(150% + 2 * var(--room));
+  margin: calc(-1 * var(--room));
+  padding: var(--room);
+  mask-image: linear-gradient(to right, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
+  perspective: 1600px;
+  transition: --reveal 1100ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Hovering a bleed pulls its fade back so more of the screenshot slides into frame, and tilts the
+   screenshot toward the pointer (Bleed in Landing.tsx sets --tilt-x and --tilt-y). Touch screens get
+   the same reveal and tilt from scrolling instead (see "Screenshots come ashore"). */
+@property --reveal {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --pull {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .feature-bleed:hover {
+    --reveal: 28%;
+  }
+
+  /* The tilt is sprung in JS so it eases in and out; only the slide transitions here. */
+  .feature-bleed .shot-frame {
+    transform: translateX(var(--pull)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: --pull 900ms cubic-bezier(0.65, 0, 0.35, 1);
+    will-change: transform;
+  }
+
+  .feature-bleed:hover .shot-frame {
+    --pull: -3%;
+  }
+
+  .feature[data-side="left"] .feature-bleed:hover .shot-frame {
+    --pull: 3%;
+  }
 }
 
 .feature[data-side="left"] .feature-copy {
@@ -1244,7 +1349,7 @@ html:has(.lightbox[open]) {
 
 .feature[data-side="left"] .feature-bleed {
   justify-self: end;
-  mask-image: linear-gradient(to left, var(--mask-solid) 38%, transparent 68%);
+  mask-image: linear-gradient(to left, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
 }
 
 .feature-bleed .shot-frame,
@@ -1428,14 +1533,14 @@ html:has(.lightbox[open]) {
   }
 
   .feature-bleed {
-    width: 130%;
-    margin-top: var(--s8);
-    padding-left: var(--gutter);
+    width: calc(130% + 2 * var(--room));
+    margin: calc(var(--s8) - var(--room)) calc(-1 * var(--room)) calc(-1 * var(--room));
+    padding-left: calc(var(--gutter) + var(--room));
   }
 
   .feature[data-side="left"] .feature-bleed {
     justify-self: start;
-    mask-image: linear-gradient(to right, var(--mask-solid) 38%, transparent 68%);
+    mask-image: linear-gradient(to right, var(--mask-solid) calc(38% + var(--reveal)), transparent calc(68% + var(--reveal)));
   }
 
   .feature-wide {
@@ -1508,6 +1613,21 @@ html:has(.lightbox[open]) {
 
 .table-wrap tbody th {
   font-weight: var(--weight-regular);
+}
+
+/* Prose code may break anywhere, which lets a table squeeze a file name to a few letters a line.
+   In tables, code breaks only between its words (markdown.mjs wraps each in .nobr), and cells keep a
+   readable width; a table wider than the column scrolls instead. */
+.prose .table-wrap :not(pre) > code {
+  overflow-wrap: normal;
+}
+
+.prose .table-wrap .nobr {
+  white-space: nowrap;
+}
+
+.prose .table-wrap td {
+  min-width: 9rem;
 }
 
 .th-engine {
@@ -1722,6 +1842,14 @@ html:has(.lightbox[open]) {
   padding-block: var(--s5);
 }
 
+.site-footer-bar a {
+  color: inherit;
+}
+
+.site-footer-bar a:hover {
+  color: var(--ink);
+}
+
 .site-footer-bar::before {
   content: "";
   position: absolute;
@@ -1731,13 +1859,33 @@ html:has(.lightbox[open]) {
   border-top: var(--hairline) solid var(--line);
 }
 
-/* The name set huge and cut off at the bottom, fading into the footer. */
+/* The name set huge and cut off at the bottom, fading into the footer. Under a mouse, a glow in the
+   theme's colors follows the pointer through the letters (SiteFooter sets --x and --y). */
+@property --glow {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 .site-footer-word {
+  --x: 50%;
+  --y: 40%;
   margin: 0;
   overflow: hidden;
   height: 0.62em;
-  color: color-mix(in oklab, var(--ink), transparent 90%);
-  mask-image: linear-gradient(to bottom, var(--mask-solid), transparent 85%);
+  color: transparent;
+  background:
+    radial-gradient(
+      circle 1.3em at var(--x) var(--y),
+      color-mix(in oklab, var(--accent) calc(var(--glow) * 100%), transparent),
+      color-mix(in oklab, var(--link) calc(var(--glow) * 90%), transparent) 40%,
+      transparent 75%
+    ),
+    linear-gradient(color-mix(in oklab, var(--ink), transparent 90%) 0 0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 calc(var(--glow) * 0.08em) color-mix(in oklab, var(--accent) calc(var(--glow) * 70%), transparent));
+  mask-image: linear-gradient(to bottom, var(--mask-solid) calc(var(--glow) * 30%), transparent calc(85% + var(--glow) * 15%));
   font-family: var(--font-display);
   font-size: var(--type-footer-word);
   font-weight: var(--weight-bold);
@@ -1745,6 +1893,16 @@ html:has(.lightbox[open]) {
   letter-spacing: -0.05em;
   text-align: center;
   user-select: none;
+}
+
+.site-footer-word[data-glow] {
+  --glow: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-footer-word {
+    transition: --glow var(--dur-3) var(--ease-out);
+  }
 }
 
 @media (max-width: 52rem) {
@@ -1773,12 +1931,21 @@ html:has(.lightbox[open]) {
   padding: 0 var(--gutter);
 }
 
+.docs-rail {
+  /* The article determines the rail's height, even when the sidebar is taller than a short doc. */
+  contain: size;
+}
+
 .docs-sidebar {
   position: sticky;
   top: var(--header-h);
-  align-self: start;
-  max-height: calc(100dvh - var(--header-h));
+  max-height: max(0px, calc(min(100dvh, var(--docs-rail-bottom, 100dvh)) - var(--header-h) - var(--s5)));
   overflow-y: auto;
+  scroll-padding-block: var(--s4);
+  mask-image: linear-gradient(var(--mask-solid) calc(100% - var(--s4)), transparent);
+}
+
+.docs-nav {
   padding: var(--s8) var(--s2) var(--s10) 0;
 }
 
@@ -1999,17 +2166,21 @@ html:has(.lightbox[open]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .docs-rail {
+    display: contents;
+  }
+
   .docs-sidebar {
     position: fixed;
     top: var(--header-h);
     bottom: 0;
     left: 0;
     z-index: var(--z-drawer);
-    /* `start` from the desktop rule would size the drawer to its content, so it could never scroll. */
-    align-self: stretch;
     width: min(20rem, 85vw);
     max-height: none;
     overscroll-behavior: contain;
+    scroll-padding-block: 0;
+    mask-image: none;
     padding: var(--s5);
     border-right: var(--hairline) solid var(--line);
     background: var(--surface-1);
@@ -2017,6 +2188,10 @@ html:has(.lightbox[open]) {
     visibility: hidden;
     transform: translateX(-100%);
     transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
+  }
+
+  .docs-nav {
+    padding: 0;
   }
 
   .docs[data-menu] .docs-sidebar {
@@ -2059,6 +2234,12 @@ html:has(.lightbox[open]) {
 
   .doc-pager {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .docs-sidebar {
+    mask-image: none;
   }
 }
 
@@ -2193,6 +2374,16 @@ html:has(.lightbox[open]) {
   margin: var(--s5) 0;
 }
 
+/* File names and commands in a table stay whole; long commands break at their spaces, and the
+   table scrolls sideways when a column can't fit. */
+.prose .table-wrap :not(pre) > code {
+  overflow-wrap: normal;
+}
+
+.prose .table-wrap td:first-child > div > code:only-child {
+  white-space: nowrap;
+}
+
 .callout {
   margin: var(--s6) 0;
   padding: var(--s4) var(--s5);
@@ -2260,8 +2451,32 @@ html:has(.lightbox[open]) {
   color: var(--ink-3);
 }
 
+/* The matrix fits the column: evidence folds under each workflow, and the engine header stays in
+   view while the page scrolls (the wrap doesn't clip, so the header can stick to the page). */
+.compat-wrap {
+  overflow: visible;
+}
+
+.compat-wrap thead th {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 1;
+}
+
+.compat-wrap thead th:first-child {
+  border-top-left-radius: var(--r3);
+}
+
+.compat-wrap thead th:last-child {
+  border-top-right-radius: var(--r3);
+}
+
+.compat-table tbody th {
+  min-width: 11rem;
+}
+
 .compat-table td {
-  white-space: nowrap;
+  min-width: 8rem;
 }
 
 .compat-table .lamp {
@@ -2270,17 +2485,191 @@ html:has(.lightbox[open]) {
 
 .compat-table .lamp-note {
   display: block;
-  white-space: normal;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
 }
 
 .compat-table .evidence {
-  min-width: 22rem;
+  margin-top: var(--s1);
   color: var(--ink-2);
-  white-space: normal;
+  font-size: var(--type-xs);
+}
+
+.compat-table .evidence summary {
+  width: fit-content;
+  color: var(--ink-3);
+}
+
+.compat-table .evidence summary:hover {
+  color: var(--accent);
+}
+
+.compat-table .evidence > div {
+  margin-top: var(--s1);
+  overflow-wrap: anywhere;
+}
+
+/* Phones: rows stack into cards, each cell labelled with its column, so nothing scrolls sideways. */
+@media (max-width: 40rem) {
+  .table-wrap:has(> .stack-table) {
+    overflow: visible;
+  }
+
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table :is(th, td) {
+    display: block;
+  }
+
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stack-table tr {
+    padding: var(--s3) var(--s4);
+    border-bottom: var(--hairline) solid var(--line);
+  }
+
+  .stack-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-wrap .stack-table :is(th, td) {
+    min-width: 0;
+    padding: var(--s1) 0;
+    border-bottom: 0;
+    text-align: left !important;
+  }
+
+  .stack-table tbody th {
+    font-weight: var(--weight-semibold);
+  }
+
+  .stack-table td[data-label]:not([data-label=""]) {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 35%) minmax(0, 1fr);
+    gap: var(--s3);
+  }
+
+  .stack-table td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-weight: var(--weight-semibold);
+  }
+
+  /* The first cell names the row, so it reads as the card's title rather than a labelled value. */
+  .prose .stack-table td:first-child {
+    display: block;
+    font-weight: var(--weight-semibold);
+  }
+
+  .prose .stack-table td:first-child::before {
+    content: none;
+  }
+
+  .prose .stack-table .nobr {
+    white-space: normal;
+  }
+
+  .prose .stack-table :not(pre) > code {
+    overflow-wrap: anywhere;
+  }
+
+  /* The matrix keeps its three engines side by side in each card, so 62 workflows stay scannable. */
+  .compat-table.stack-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s1) var(--s3);
+  }
+
+  .compat-table.stack-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .compat-table.stack-table td[data-label]:not([data-label=""]) {
+    display: block;
+  }
+
+  .compat-table.stack-table td[data-label]:not([data-label=""])::before {
+    display: block;
+    margin-bottom: var(--s0-5);
+    font-size: var(--type-xs);
+  }
 }
 
 .shortcut-table td:last-child {
   text-align: right;
+}
+
+/* Contributors */
+
+.contributors-page {
+  max-width: 64rem;
+  min-height: 60dvh;
+  margin: 0 auto;
+  padding: clamp(var(--s8), 5vw, var(--s16)) var(--gutter) var(--s16);
+}
+
+.contributors-page h1 {
+  margin: 0;
+  font-size: var(--type-closer);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+.contributor-roster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s8);
+  margin: var(--s6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contributor-profile {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.contributor-profile img {
+  flex: none;
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  object-fit: cover;
+}
+
+.contributor-handle {
+  display: block;
+  color: var(--link);
+  font: var(--type-small) var(--font-mono);
+  text-decoration: underline;
+}
+
+.contributor-profile:is(:hover, :focus-visible) .contributor-handle {
+  text-decoration-thickness: 2px;
+}
+
+.contributor-assistance {
+  margin-top: var(--s10);
+  padding-top: var(--s6);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.contributor-assistance h2 {
+  margin: 0;
+  font-size: var(--type-h2-doc);
+  line-height: var(--leading-tight);
 }
 
 /* ───────────── Not found ───────────── */
@@ -2397,6 +2786,21 @@ html:has(.lightbox[open]) {
       animation-name: ashore-left;
     }
 
+    /* No hover on touch screens: the screenshot comes in tilted and settles flat as it reaches the
+       middle of the screen, while its fade pulls back. */
+    @media (hover: none) {
+      .feature-bleed {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 50%;
+      }
+
+      .feature-bleed .shot-frame {
+        animation-name: ashore-tilt;
+        animation-range: entry 0% cover 50%;
+      }
+    }
+
     .feature-wide .shot-frame {
       animation: rise linear both;
       animation-timeline: view();
@@ -2416,6 +2820,19 @@ html:has(.lightbox[open]) {
   from {
     opacity: var(--opacity-faint);
     transform: translateX(-6%);
+  }
+}
+
+@keyframes ashore-tilt {
+  from {
+    opacity: var(--opacity-faint);
+    transform: translateX(6%) rotateX(8deg) rotateY(-14deg);
+  }
+}
+
+@keyframes reveal {
+  to {
+    --reveal: 28%;
   }
 }
 
@@ -2738,6 +3155,185 @@ html:has(.lightbox[open]) {
   background: var(--line);
 }
 
+/* ───────────── Downloads ───────────── */
+
+/* OS-specific copy and download links: index.html marks <html data-os> before first paint, and
+   only the matching variant shows. Without the mark (scripts off), visitors get the Windows one. */
+html:not([data-os]) [data-os-only]:not([data-os-only~="windows"]),
+html[data-os="windows"] [data-os-only]:not([data-os-only~="windows"]),
+html[data-os="windows-arm"] [data-os-only]:not([data-os-only~="windows-arm"]),
+html[data-os="mac"] [data-os-only]:not([data-os-only~="mac"]),
+html[data-os="linux"] [data-os-only]:not([data-os-only~="linux"]) {
+  display: none !important;
+}
+
+/* The visitor's build, with a chevron that lists every other platform. */
+a.page-menu-item,
+a.page-menu-item:hover {
+  text-decoration: none;
+}
+
+.download-split {
+  display: inline-flex;
+}
+
+.download-split .download-main {
+  flex: 1 1 auto;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.download-split .download-more {
+  flex: none;
+  width: 2.25rem;
+  padding: 0;
+  border-left: var(--hairline) solid color-mix(in oklab, var(--accent-ink), transparent 70%);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.download-split .download-more[data-size="lg"] {
+  width: 3rem;
+}
+
+.download-split .download-more[aria-expanded="true"] {
+  background: var(--accent-hover);
+}
+
+.download-split .download-more[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.hero-actions .download-split {
+  flex: 0 1 auto;
+}
+
+@media (max-width: 60rem) {
+  .hero-actions .download-split {
+    flex: 1 1 14rem;
+  }
+
+  .hero-actions .download-split .download-more {
+    flex: none;
+  }
+}
+
+.downloads {
+  margin-bottom: var(--s8);
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.downloads-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.downloads-tabs {
+  display: flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-0);
+}
+
+.downloads-tab {
+  padding: var(--s1-5) var(--s4);
+  border-radius: var(--r2);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+
+.downloads-tab[data-hovered] {
+  color: var(--ink);
+}
+
+.downloads-tab[data-selected] {
+  background: var(--surface-2);
+  box-shadow: var(--shadow-segment);
+  color: var(--ink);
+}
+
+.downloads-tab[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.downloads-version {
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.downloads-panel {
+  margin-top: var(--s3);
+  outline: none;
+}
+
+.downloads-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.downloads-panel li {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3);
+  border-radius: var(--r2);
+}
+
+.downloads-panel li + li {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.downloads-panel li[data-best] {
+  background: var(--surface-2);
+}
+
+.downloads-file {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--s0-5);
+  min-width: 0;
+}
+
+.downloads-file strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+
+.downloads-file small {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.downloads-badge {
+  padding: var(--s0-5) var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--type-xs);
+}
+
+.downloads-panel .button {
+  flex: none;
+}
+
 @media (max-width: 40rem) {
   .doc-header {
     grid-template-columns: minmax(0, 1fr);
@@ -2866,26 +3462,73 @@ html:has(.lightbox[open]) {
   display: none;
 }
 
-.search-results {
-  flex: 1;
-  margin: 0;
-  padding: var(--s1-5);
-  overflow-y: auto;
-  list-style: none;
-}
-
-.search-result {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s2-5) var(--s3);
+.search-clear {
+  flex: none;
+  padding: var(--s1) var(--s2);
+  border: 0;
   border-radius: var(--r2);
+  background: none;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--type-xs);
   cursor: pointer;
 }
 
-.search-result[aria-selected="true"] {
+.search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.search-clear:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.search-results {
+  flex: 1;
+  min-height: 0;
+  padding: var(--s1-5) var(--s1-5) var(--s3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 2.25rem var(--s2);
+}
+
+.search-group + .search-group {
+  margin-top: var(--s2);
+}
+
+/* Sticks while its page's sections scroll under it, so a run of "Logs" rows never loses its page. */
+.search-group-label {
+  position: sticky;
+  top: calc(-1 * var(--s1-5));
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s1);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.search-group-page {
+  color: var(--ink-2);
+  font-weight: var(--weight-semibold);
+}
+
+.search-result-link {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r2);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.search-result[aria-selected="true"] .search-result-link {
   background: var(--accent-soft);
-  box-shadow: inset var(--ring) 0 0 var(--accent);
 }
 
 .search-result-icon {
@@ -2905,13 +3548,10 @@ html:has(.lightbox[open]) {
 }
 
 .search-result-title {
+  overflow: hidden;
   color: var(--ink);
   font-weight: var(--weight-semibold);
-}
-
-.search-result-where {
-  color: var(--ink-3);
-  font-size: var(--type-xs);
+  text-overflow: ellipsis;
 }
 
 .search-result-excerpt {
@@ -2919,6 +3559,7 @@ html:has(.lightbox[open]) {
   overflow: hidden;
   color: var(--ink-2);
   font-size: var(--type-small);
+  overflow-wrap: anywhere;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
@@ -2940,37 +3581,43 @@ html:has(.lightbox[open]) {
   opacity: 1;
 }
 
-.search-empty {
-  padding: var(--s6) var(--s5);
+.search-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s1);
   color: var(--ink-2);
   font-size: var(--type-small);
 }
 
-.search-empty p {
-  margin: 0 0 var(--s3);
+.search-none {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s6) var(--s3) var(--s4);
+  text-wrap: pretty;
 }
 
-.search-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.search-suggestions button {
-  padding: var(--s1) var(--s3);
-  border: var(--hairline) solid var(--line-strong);
-  border-radius: var(--r-pill);
-  background: var(--surface-1);
+.search-none strong {
   color: var(--ink);
-  font: inherit;
-  font-size: var(--type-small);
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
 }
 
-.search-suggestions button:hover {
-  border-color: var(--accent);
+.search-spin {
+  animation: search-spin 0.9s linear infinite;
+}
+
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-spin {
+    animation: none;
+  }
 }
 
 .search-foot {
@@ -3009,15 +3656,37 @@ html:has(.lightbox[open]) {
   }
 
   .search-button-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: clip;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .search-foot {
     display: none;
   }
 
+  /* A full-height sheet on phones: every result gets the screen, and the keyboard can't hide the field. */
   .search-overlay {
-    padding: var(--s2);
+    padding: 0;
+  }
+
+  .search-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .search-field input {
+    font-size: max(1rem, var(--type-body-lg));
+  }
+
+  .search-result-link {
+    padding-block: var(--s2-5);
   }
 }
 
@@ -3094,5 +3763,651 @@ html:has(.lightbox[open]) {
   .to-top,
   .search-button {
     display: none;
+  }
+}
+/* ───────────── Blog ───────────── */
+
+/*
+  Every blog page hangs off one centered axis: a reading column for text, and a wide measure
+  that screenshots, the cover and the index's cards break out to, evenly on both sides.
+*/
+.blog,
+.post {
+  --post-col: 40rem;
+  --post-wide: min(64rem, 100vw - 2 * var(--gutter));
+  padding: var(--s16) var(--gutter) var(--s16);
+  outline: none;
+}
+
+.blog > *,
+.post article > * {
+  width: min(var(--post-col), 100%);
+  margin-inline: auto;
+}
+
+.blog > *,
+.post .post-cover {
+  width: var(--post-wide);
+}
+
+/* ───── The index ───── */
+
+.blog-head {
+  margin-bottom: var(--s10);
+}
+
+.blog-head h1,
+.post-head h1 {
+  margin: 0;
+  font-size: var(--type-closer);
+  font-weight: var(--weight-display);
+  line-height: 1.08;
+  letter-spacing: var(--tracking-display);
+}
+
+.blog-head .lede {
+  max-width: 36rem;
+  margin: var(--s4) 0 var(--s5);
+}
+
+/* A whole card is one link: the title's link stretches over it. */
+.post-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.post-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.post-link:focus-visible {
+  outline: none;
+}
+
+.post-link:focus-visible::after {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.post-feature {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: var(--s10);
+  overflow: clip;
+  padding: var(--s10) 0 var(--s10) var(--s10);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-plate);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+
+.post-feature:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-raised);
+}
+
+.post-feature h2 {
+  margin: 0;
+  font-size: var(--type-h2);
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  letter-spacing: var(--tracking-tight);
+}
+
+.post-feature:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.post-feature-desc {
+  margin: var(--s4) 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-body-lg);
+}
+
+.post-feature .byline {
+  margin-top: var(--s6);
+}
+
+/* The cover runs off the card's right edge. */
+.post-feature-art {
+  margin-right: calc(-1 * var(--s16));
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.post-feature-art .shot-frame {
+  box-shadow: var(--shadow-float);
+}
+
+.post-feature-art .shot-zoom {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .post-feature:hover .post-feature-art {
+    transform: translateX(calc(-1 * var(--s2)));
+  }
+}
+
+.post-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-tags li {
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+}
+
+.post-tags li:not(:last-child)::after {
+  content: "·";
+  margin-left: var(--s2);
+  color: var(--ink-3);
+}
+
+.byline {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--type-small);
+}
+
+.byline > div {
+  display: grid;
+}
+
+.avatar {
+  flex: none;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.byline-name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.byline-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1-5);
+  color: var(--ink-3);
+}
+
+.byline-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.post-list {
+  margin-top: var(--s16);
+}
+
+.post-list > h2 {
+  margin: 0 0 var(--s4);
+  font-size: var(--type-h2-doc);
+}
+
+.post-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-list li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--s6);
+  padding: var(--s6) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  cursor: pointer;
+}
+
+.post-list li:hover {
+  background: var(--surface-hover);
+}
+
+.post-list time {
+  padding-top: 0.2em;
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.post-list h3 {
+  margin: 0;
+  font-size: var(--type-h3);
+}
+
+.post-list p {
+  margin: var(--s1-5) 0 0;
+  color: var(--ink-2);
+}
+
+/* ───── A post ───── */
+
+.reading-progress {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  z-index: var(--z-float);
+  width: 100%;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+/* The header centers on the axis, so a long title gets a wider measure than the text below it. */
+.post .post-head {
+  width: min(52rem, 100%);
+  text-align: center;
+}
+
+.post-head h1 {
+  text-wrap: balance;
+}
+
+.post-head .post-lede {
+  max-width: var(--post-col);
+  margin-inline: auto;
+}
+
+.post-head .post-head-bar {
+  justify-content: center;
+  gap: var(--s4) var(--s8);
+  text-align: left;
+}
+.post-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin-bottom: var(--s6);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.post-back:hover {
+  color: var(--ink);
+}
+
+.post-back svg {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.post-back:hover svg {
+  transform: translateX(-3px);
+}
+
+.post-lede {
+  margin: var(--s5) 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-lede);
+  line-height: 1.55;
+}
+
+.post-head-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-top: var(--s8);
+}
+
+.post-cover {
+  margin-block: var(--s10) 0;
+}
+
+.post-cover .shot-frame {
+  box-shadow: var(--shadow-float);
+}
+
+.post-contents {
+  margin-top: var(--s10);
+  border-block: var(--hairline) solid var(--line);
+}
+
+.post-contents summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  font-weight: var(--weight-semibold);
+  list-style-position: inside;
+}
+
+.post-contents summary span {
+  color: var(--ink-3);
+  font-size: var(--type-small);
+  font-weight: var(--weight-regular);
+}
+
+.post-contents ol {
+  margin: 0 0 var(--s4);
+  padding-left: 1.4em;
+  columns: 2;
+  column-gap: var(--s8);
+  font-size: var(--type-small);
+}
+
+.post-contents li {
+  break-inside: avoid;
+  padding: var(--s1) 0;
+}
+
+.post-contents li::marker {
+  color: var(--ink-3);
+}
+
+.post-contents a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.post-contents a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.post-body {
+  position: relative;
+}
+
+.post-prose {
+  margin-top: var(--s10);
+  font-size: var(--type-ui-lg);
+  line-height: 1.75;
+}
+
+.post-prose > p:first-child {
+  color: var(--ink);
+  font-size: var(--type-lede);
+  line-height: 1.6;
+}
+
+.post-prose h2 {
+  margin-top: var(--s16);
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--type-h2-doc);
+}
+
+/* Screenshots break out of the reading column to the wide measure, evenly on both sides. */
+.post-prose > :is(.shot, .shot-group),
+.post-prose > p:has(> .shot) {
+  width: var(--post-wide);
+  margin: var(--s10) 0 var(--s10) calc((100% - var(--post-wide)) / 2);
+}
+
+.post-prose .shot-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s5);
+  align-items: start;
+}
+
+.post-prose .shot-group .shot {
+  margin: 0;
+}
+
+.post-prose figcaption {
+  max-width: var(--post-col);
+  margin: var(--s3) auto 0;
+  text-align: left;
+}
+
+.post-prose .shot-group figcaption {
+  max-width: none;
+}
+
+.post-prose blockquote {
+  margin: var(--s8) 0;
+  padding: var(--s1) 0 var(--s1) var(--s6);
+  border-left: var(--hairline) solid var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--type-lede);
+}
+
+/* The contents rail sits in the left margin once the margin outside the wide measure fits it. */
+.post-toc {
+  display: none;
+}
+
+@media (min-width: 100rem) {
+  .post-contents {
+    display: none;
+  }
+
+  .post-toc {
+    display: block;
+    position: absolute;
+    top: var(--s10);
+    bottom: 0;
+    right: calc(100% + (var(--post-wide) - 100%) / 2 + var(--s8));
+    width: 13rem;
+  }
+
+  .post-toc > div {
+    position: sticky;
+    top: calc(var(--header-h) + var(--s8));
+  }
+}
+
+.post-toc h2 {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-ui);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.post-toc ol {
+  margin: 0;
+  padding: 0;
+  border-left: var(--hairline) solid var(--line);
+  list-style: none;
+}
+
+.post-toc a {
+  display: block;
+  margin-left: calc(-1 * var(--hairline));
+  padding: var(--s1) var(--s3);
+  border-left: var(--hairline) solid transparent;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+}
+
+.post-toc a:hover {
+  color: var(--ink);
+}
+
+.post-toc a[aria-current] {
+  box-shadow: inset var(--ring) 0 0 var(--accent);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* ───── The end of a post: where it's filed, sharing, the author, then what to do next ───── */
+
+.post-foot {
+  margin-top: var(--s16);
+}
+
+.post-foot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4) var(--s6);
+  padding-block: var(--s5);
+  border-block: var(--hairline) solid var(--line);
+}
+
+.post-filed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.post-filed .post-tags {
+  margin: 0;
+}
+
+.post-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.author-card {
+  display: flex;
+  gap: var(--s5);
+  margin-top: var(--s10);
+}
+
+.author-card p {
+  margin: 0;
+}
+
+.author-card-name {
+  font-family: var(--font-display);
+  font-size: var(--type-h3);
+  font-weight: var(--weight-display);
+}
+
+.author-card-name + p {
+  margin-top: var(--s1-5);
+  color: var(--ink-2);
+}
+
+.author-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+}
+
+.post-cta {
+  margin-top: var(--s10);
+  padding: var(--s8);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-plate);
+}
+
+.post-cta h2 {
+  margin: 0;
+  font-size: var(--type-h2-doc);
+}
+
+.post-cta p {
+  margin: var(--s2) 0 var(--s5);
+  color: var(--ink-2);
+}
+
+.post-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.post-foot .doc-pager {
+  margin-top: var(--s10);
+}
+
+@media (max-width: 52rem) {
+  .blog,
+  .post {
+    --post-wide: calc(100vw - 2 * var(--gutter));
+    padding-top: var(--s8);
+  }
+
+  .post-feature {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s6) 0 0 var(--s6);
+  }
+
+  .post-feature-copy {
+    padding-right: var(--s6);
+  }
+
+  .post-feature-art {
+    margin-right: calc(-1 * var(--s10));
+  }
+
+  .post-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s1);
+    padding-inline: 0;
+  }
+
+  .post-prose {
+    font-size: var(--type-body-lg);
+  }
+
+  .post-contents ol {
+    columns: 1;
+  }
+
+  /* On a phone, screenshots run edge to edge; their captions keep the text's margins. */
+  .post .post-cover,
+  .post-prose > :is(.shot, .shot-group),
+  .post-prose > p:has(> .shot) {
+    width: 100vw;
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .post .post-cover .shot-frame,
+  .post-prose .shot-frame {
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .post-prose .shot-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .post-prose figcaption {
+    padding-inline: var(--gutter);
+  }
+
+  .author-card {
+    flex-direction: column;
+  }
+}
+
+@media (forced-colors: active) {
+  .reading-progress {
+    background: Highlight;
   }
 }

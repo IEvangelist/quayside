@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { toEngineError, type AppModel, type Container, type DiskUsage, type EngineKind, type EngineResources, type Image, type Preflight } from "./api";
+import { toEngineError, type AppModel, type Container, type DiskUsage, type EngineKind, type EngineResources, type Image, type KubeApps, type Preflight } from "./api";
 import { recordIpc } from "./diagnostics";
 import { useActiveKind } from "./engine";
 import { setInsights } from "./insights";
@@ -19,6 +19,7 @@ export function observe(engine: EngineKind, queryClient: QueryClient, containers
   const disk = queryClient.getQueryData<DiskUsage>([engine, "disk"]);
   const apps = queryClient.getQueryData<AppModel[]>([engine, "apps"]);
   const resources = queryClient.getQueryData<EngineResources>(["engine", "resources", engine]);
+  const kube = observeKube(engine, queryClient);
   const live = new Set(containers.filter((c) => c.state === "running").map((c) => c.id));
   return {
     containers: containers.map((c) => ({
@@ -39,15 +40,43 @@ export function observe(engine: EngineKind, queryClient: QueryClient, containers
       .map((s) => ({ id: s.id, memoryLimit: s.memoryLimit, recent: s.recent.map(({ t, cpu, memory }) => ({ t, cpu, memory })), trend: s.trend.map(({ t, cpu, memory }) => ({ t, cpu, memory })) })),
     cpus: resources?.values.cpus ?? null,
     apps:
-      apps?.map((a) => ({
-        name: a.name,
-        file: a.file,
-        phase: a.status.phase,
-        endpoints: a.endpoints,
-        checks: (a.file ? queryClient.getQueryData<Preflight>([engine, "preflight", a.file])?.findings : undefined) ?? [],
-        network: queryClient.getQueryData<NetOverview>([engine, "netdiag", "app", a.name])?.findings ?? [],
-      })) ?? null,
+      apps || kube.length
+        ? [
+            ...(apps ?? []).map((a) => ({
+              name: a.name,
+              file: a.file,
+              phase: a.status.phase,
+              endpoints: a.endpoints,
+              checks: (a.file ? queryClient.getQueryData<Preflight>([engine, "preflight", a.file])?.findings : undefined) ?? [],
+              network: queryClient.getQueryData<NetOverview>([engine, "netdiag", "app", a.name])?.findings ?? [],
+            })),
+            ...kube,
+          ]
+        : null,
   };
+}
+
+/** Kubernetes apps the Apps page has listed, with what their containers and events say. */
+function observeKube(engine: EngineKind, queryClient: QueryClient) {
+  const seen = new Set<string>();
+  return queryClient
+    .getQueriesData<KubeApps>({ queryKey: [engine, "kubeApps"] })
+    .flatMap(([, data]) => data?.apps ?? [])
+    .filter((a) => a.kube && !seen.has(a.kube.id) && seen.add(a.kube.id))
+    .map((a) => ({
+      name: a.name,
+      file: null,
+      phase: a.status.phase,
+      endpoints: [],
+      checks: [],
+      network: [],
+      kube: {
+        id: a.kube!.id,
+        context: a.kube!.context,
+        containers: a.workloads.flatMap((w) => w.containers.map((c) => ({ workload: w.name, name: c.name, reason: c.reason ?? null, restarts: c.restarts ?? null, exitCode: c.exitCode }))),
+        events: a.kube!.events.filter((e) => e.warning).map((e) => ({ objectKind: e.objectKind, objectName: e.objectName, reason: e.reason, message: e.message, count: e.count })),
+      },
+    }));
 }
 
 export type Observed = ReturnType<typeof observe>;
@@ -67,7 +96,7 @@ async function detect(engine: EngineKind, observed: Observed): Promise<unknown> 
 }
 
 /** Caches whose new data can change an insight; reading them never fetches. */
-const WATCHED = new Set(["disk", "apps", "preflight", "netdiag", "resources"]);
+const WATCHED = new Set(["disk", "apps", "preflight", "netdiag", "resources", "kubeApps"]);
 
 /**
  * Keeps insights current: re-runs the detectors when what they read changes, only while the window

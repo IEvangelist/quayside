@@ -112,6 +112,7 @@ pub async fn run(data_dir: &Path, detection: &Detection, action: InstallAction, 
         }
         EngineKind::Podman => podman(data_dir, detection, action, version, token, log).await,
         EngineKind::Docker => docker_in_wsl(detection, action, token, log).await,
+        EngineKind::Apple => Err(EngineError::Unsupported(format!("Install Apple's container from {}.", super::apple::INSTALL_URL))),
     }
 }
 
@@ -125,16 +126,45 @@ pub fn installer_asset(release: &Release, arch: &str, bundle_installed: bool) ->
 /// An installed Podman EXE bundle, from Windows' uninstall entries: a WiX bundle (it has a
 /// `BundleUpgradeCode`) at the detected CLI's version. Podman 5.7 and later's MSI refuses to
 /// install over one, so it's removed first; Podman keeps machines, images and containers.
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct InstalledBundle {
-    #[serde(rename = "DisplayVersion")]
+    pub name: String,
     pub version: String,
-    #[serde(rename = "QuietUninstallString")]
+    pub publisher: String,
+    pub upgrade_codes: Vec<String>,
     pub quiet_uninstall: String,
 }
 
+/// The `UpgradeCode` of Podman's WiX bundle (`contrib/win-installer/burn.wxs`).
+const PODMAN_BUNDLE_UPGRADE_CODE: &str = "f3e1f40a-a791-49b7-9bc6-050975293353";
+
 const UNINSTALL_ENTRIES: &str = r#"$roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
-@(foreach ($r in $roots) { Get-ChildItem $r -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.BundleUpgradeCode -and $_.QuietUninstallString } | Select-Object DisplayVersion, QuietUninstallString }) | ConvertTo-Json -Compress"#;
+@(foreach ($r in $roots) { Get-ChildItem $r -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.BundleUpgradeCode -and $_.QuietUninstallString } | Select-Object DisplayName, DisplayVersion, Publisher, BundleUpgradeCode, QuietUninstallString }) | ConvertTo-Json -Compress"#;
+
+fn bundle_from(value: &serde_json::Value) -> Option<InstalledBundle> {
+    let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+    let upgrade_codes = match value.get("BundleUpgradeCode") {
+        Some(serde_json::Value::String(s)) => vec![s.clone()],
+        Some(serde_json::Value::Array(items)) => items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        // Windows PowerShell 5.1 can write a registry string list as `{"value":[…],"Count":n}`.
+        Some(serde_json::Value::Object(map)) => map.get("value").and_then(|v| v.as_array()).map(|items| items.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let bundle = InstalledBundle { name: text("DisplayName"), version: text("DisplayVersion"), publisher: text("Publisher"), upgrade_codes, quiet_uninstall: text("QuietUninstallString") };
+    (!bundle.quiet_uninstall.is_empty()).then_some(bundle)
+}
+
+/// Podman's own bundle at `version`: named "Podman…", and from Red Hat or with Podman's upgrade
+/// code when the entry says. Any other bundle at the same version is left alone.
+pub fn select_bundle<'a>(bundles: &'a [InstalledBundle], version: &str) -> Option<&'a InstalledBundle> {
+    bundles.iter().find(|b| {
+        let named = b.name.trim().to_ascii_lowercase().starts_with("podman");
+        let known_code = b.upgrade_codes.iter().any(|c| c.trim_matches(['{', '}', ' ']).eq_ignore_ascii_case(PODMAN_BUNDLE_UPGRADE_CODE));
+        let publisher = b.publisher.trim().to_ascii_lowercase();
+        let from_red_hat = publisher.is_empty() || publisher.starts_with("red hat");
+        b.version == version && named && (known_code || from_red_hat)
+    })
+}
 
 pub fn parse_bundles(json: &str, version: &str) -> Option<InstalledBundle> {
     let value: serde_json::Value = serde_json::from_str(json.trim()).ok()?;
@@ -142,7 +172,34 @@ pub fn parse_bundles(json: &str, version: &str) -> Option<InstalledBundle> {
         serde_json::Value::Array(items) => items,
         other => vec![other],
     };
-    items.into_iter().filter_map(|v| serde_json::from_value::<InstalledBundle>(v).ok()).find(|b| b.version == version)
+    let bundles: Vec<InstalledBundle> = items.iter().filter_map(bundle_from).collect();
+    select_bundle(&bundles, version).cloned()
+}
+
+/// Opens the downloaded installer so nothing else can change or delete it, and checks its hash
+/// again: it was verified in memory, but sat in a user-writable folder after being written. Keep
+/// the file open until the installer has finished reading it.
+fn open_verified(path: &Path, expected: &str) -> EngineResult<std::fs::File> {
+    use std::io::Read;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 0x1;
+        options.share_mode(FILE_SHARE_READ);
+    }
+    let mut file = options.open(path).map_err(|e| EngineError::Io(e.to_string()))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|e| EngineError::Io(e.to_string()))?;
+    let actual: String = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    if !actual.eq_ignore_ascii_case(expected) {
+        return Err(EngineError::Command {
+            message: "The Podman installer changed on disk after it was checked, so Quayside won't run it.".into(),
+            detail: Some(format!("expected {expected}, got {actual}")),
+        });
+    }
+    Ok(file)
 }
 
 async fn installed_bundle(version: &str) -> Option<InstalledBundle> {
@@ -223,8 +280,16 @@ async fn podman(data_dir: &Path, detection: &Detection, action: InstallAction, v
         stream(Path::new(exe), args, token, log).await?;
     }
     log("Running the Podman installer. Windows may ask for permission.".into());
+    let held = match open_verified(&file, &expected) {
+        Ok(held) => held,
+        Err(e) => {
+            let _ = std::fs::remove_file(&file);
+            return Err(e);
+        }
+    };
     let (exe, args) = installer_command(&file);
     let result = stream(&exe, &args, token, log).await;
+    drop(held);
     let _ = std::fs::remove_file(&file);
     // Installers also exit non-zero for "installed, restart later"; what's installed now decides.
     let now_installed = versions::installed(&super::detect(EngineKind::Podman).await).await.0;
@@ -299,13 +364,58 @@ mod tests {
 
     #[test]
     fn finds_the_bundle_at_the_installed_version() {
-        let one = r#"{"DisplayVersion":"5.8.10","QuietUninstallString":"\"C:\\ProgramData\\Package Cache\\{A1}\\podman-setup.exe\" /uninstall /quiet"}"#;
+        let one = r#"{"DisplayName":"Podman","Publisher":"Red Hat","DisplayVersion":"5.8.10","QuietUninstallString":"\"C:\\ProgramData\\Package Cache\\{A1}\\podman-setup.exe\" /uninstall /quiet"}"#;
         let bundle = parse_bundles(one, "5.8.10").unwrap();
         assert_eq!(super::super::split_command(&bundle.quiet_uninstall).unwrap(), [r"C:\ProgramData\Package Cache\{A1}\podman-setup.exe", "/uninstall", "/quiet"]);
-        let many = r#"[{"DisplayVersion":"1.2.3","QuietUninstallString":"x"},{"DisplayVersion":"5.8.10","QuietUninstallString":"y"}]"#;
+        let many = r#"[{"DisplayName":"Podman 1.2.3","DisplayVersion":"1.2.3","QuietUninstallString":"x"},{"DisplayName":"Podman","DisplayVersion":"5.8.10","BundleUpgradeCode":["{F3E1F40A-A791-49B7-9BC6-050975293353}"],"QuietUninstallString":"y"}]"#;
         assert_eq!(parse_bundles(many, "5.8.10").unwrap().quiet_uninstall, "y");
         assert!(parse_bundles(many, "6.2.1").is_none());
         assert!(parse_bundles("", "5.8.10").is_none());
+        let ps51 = r#"{"DisplayName":"Podman","Publisher":"Someone","DisplayVersion":"5.8.10","BundleUpgradeCode":{"value":["{f3e1f40a-a791-49b7-9bc6-050975293353}"],"Count":1},"QuietUninstallString":"z"}"#;
+        assert_eq!(parse_bundles(ps51, "5.8.10").unwrap().quiet_uninstall, "z");
+    }
+
+    #[test]
+    fn only_podmans_own_bundle_is_removed() {
+        let entry = |name: &str, version: &str, publisher: &str, uninstall: &str| InstalledBundle {
+            name: name.into(),
+            version: version.into(),
+            publisher: publisher.into(),
+            upgrade_codes: vec!["{00000000-0000-0000-0000-000000000000}".into()],
+            quiet_uninstall: uninstall.into(),
+        };
+        let installed = [
+            entry("Some VPN Client", "5.8.10", "Contoso", "vpn.exe /uninstall /quiet"),
+            entry("Podman Desktop helper", "5.8.10", "Contoso", "fake.exe /uninstall /quiet"),
+            entry("podman", "5.8.10", "Red Hat Inc.", "podman-setup.exe /uninstall /quiet"),
+        ];
+        assert_eq!(select_bundle(&installed, "5.8.10").unwrap().quiet_uninstall, "podman-setup.exe /uninstall /quiet");
+        assert!(select_bundle(&installed[..2], "5.8.10").is_none(), "another product at the same version is never uninstalled");
+        assert!(select_bundle(&installed, "5.8.9").is_none());
+        assert!(select_bundle(&[entry("Podman", "5.8.10", "", "p.exe")], "5.8.10").is_some(), "no publisher listed: the name decides");
+        let mut known = entry("Podman", "5.8.10", "Someone", "p.exe");
+        assert!(select_bundle(std::slice::from_ref(&known), "5.8.10").is_none());
+        known.upgrade_codes = vec![format!("{{{}}}", PODMAN_BUNDLE_UPGRADE_CODE.to_uppercase())];
+        assert!(select_bundle(std::slice::from_ref(&known), "5.8.10").is_some(), "Podman's upgrade code vouches for it");
+    }
+
+    #[test]
+    fn the_installer_is_checked_again_and_held_while_it_runs() {
+        let dir = std::env::temp_dir().join(format!("quayside-install-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("podman-installer-windows-amd64.msi");
+        std::fs::write(&file, b"installer").unwrap();
+        let expected: String = Sha256::digest(b"installer").iter().map(|b| format!("{b:02x}")).collect();
+        let held = open_verified(&file, &expected).unwrap();
+        #[cfg(windows)]
+        {
+            assert!(std::fs::OpenOptions::new().write(true).open(&file).is_err(), "nothing can rewrite it while it's held");
+            assert!(std::fs::remove_file(&file).is_err(), "nor delete it");
+        }
+        drop(held);
+        std::fs::write(&file, b"swapped").unwrap();
+        assert!(matches!(open_verified(&file, &expected), Err(EngineError::Command { .. })), "a swapped file isn't run");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

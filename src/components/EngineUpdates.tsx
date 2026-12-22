@@ -18,7 +18,7 @@ export function versionsOf(all: EngineVersions[] | undefined, kind: EngineKind) 
   return all?.find((v) => v.kind === kind);
 }
 
-const serverName: Record<EngineKind, string> = { wslc: "", docker: "engine", podman: "machine" };
+const serverName: Record<EngineKind, string> = { wslc: "", docker: "engine", podman: "machine", apple: "services" };
 
 /** "CLI 5.8.10, machine 5.8.11. Version 6.2.1 is out." Facts only; the button says what to do. */
 export function versionSentence(v: EngineVersions): string {

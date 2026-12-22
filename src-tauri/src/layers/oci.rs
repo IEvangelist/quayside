@@ -203,18 +203,19 @@ pub fn verify(bytes: &[u8], digest: &str) -> bool {
 
 /// The size to show for an image: its layers as downloaded. The date: when its config says it was\r
 /// built, unless that's a placeholder (reproducible builds often stamp the Unix epoch).
-pub fn size_and_created(manifest: &[u8], config: Option<&[u8]>) -> (Option<u64>, Option<String>) {
+/// Also whether the date is a reproducible build's placeholder: the Unix epoch, which
+/// `SOURCE_DATE_EPOCH=0` and tools like ko and Bazel stamp on purpose.
+pub fn size_created_reproducible(manifest: &[u8], config: Option<&[u8]>) -> (Option<u64>, Option<String>, bool) {
     #[derive(Deserialize)]
     struct Created {
         #[serde(default)]
         created: Option<String>,
     }
     let size = serde_json::from_slice::<archive::Manifest>(manifest).ok().and_then(|m| m.layers).map(|l| l.iter().map(|d| d.size).sum());
-    let created = config
-        .and_then(|c| serde_json::from_slice::<Created>(c).ok())
-        .and_then(|c| c.created)
-        .filter(|c| !c.is_empty() && !c.starts_with("0001-") && !c.starts_with("1970-01-01T00:00:00"));
-    (size, created)
+    let stamp = config.and_then(|c| serde_json::from_slice::<Created>(c).ok()).and_then(|c| c.created).unwrap_or_default();
+    let reproducible = stamp.starts_with("1970-01-01T00:00:00");
+    let created = Some(stamp).filter(|c| !c.is_empty() && !c.starts_with("0001-") && !reproducible);
+    (size, created, reproducible)
 }
 
 // ───────────── Fetching, verified and cached ─────────────
@@ -561,12 +562,52 @@ pub fn referrers_unsupported(status: StatusCode) -> bool {
     matches!(status, StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED | StatusCode::NOT_IMPLEMENTED | StatusCode::BAD_REQUEST)
 }
 
+/// The next page of a paginated registry list, from its `Link` header, as a path under the
+/// repository (`referrers/sha256:…?n=100&last=…`). Only links back into the same repository on
+/// the same registry are followed.
+pub fn next_page(link: &str, api: &str, repository: &str) -> Option<String> {
+    let is_next = |params: &str| {
+        params.split(';').any(|p| {
+            let p = p.trim().to_ascii_lowercase();
+            p == "rel=\"next\"" || p == "rel=next"
+        })
+    };
+    let entry = link.split(',').find(|part| part.split_once(';').is_some_and(|(_, params)| is_next(params)))?;
+    let target = entry.split(';').next()?.trim().trim_start_matches('<').trim_end_matches('>');
+    let path = match target.split_once("://") {
+        Some((_, rest)) => {
+            let (host, path) = rest.split_once('/')?;
+            if !host.eq_ignore_ascii_case(api) {
+                return None;
+            }
+            format!("/{path}")
+        }
+        None => target.to_string(),
+    };
+    let prefix = format!("/v2/{repository}/");
+    path.strip_prefix(&prefix).filter(|p| !p.is_empty() && !p.contains("..")).map(str::to_string)
+}
+
+/// Pages of the referrers API read before stopping, in case a registry keeps linking.
+const MAX_REFERRER_PAGES: usize = 20;
+
 async fn listed(registry: &mut Registry, digest: &str) -> EngineResult<(Option<Found>, Vec<Referrer>)> {
     let response = registry.request(Method::GET, &format!("referrers/{digest}"), Some(ACCEPT_INDEX)).await?;
     if response.status().is_success() {
         let name = registry.image().registry.clone();
+        let (api, repository) = (registry.image().api.clone(), registry.image().repository.clone());
+        let mut next = response.headers().get(header::LINK).and_then(|l| l.to_str().ok()).and_then(|l| next_page(l, &api, &repository));
         let bytes = read_capped(response, MAX_MANIFEST).await.map_err(|e| unreachable(&name, e))?;
-        return Ok((Some(Found::Api), referrers_in(&bytes, Found::Api)?));
+        let mut items = referrers_in(&bytes, Found::Api)?;
+        for _ in 1..MAX_REFERRER_PAGES {
+            let Some(path) = next.take() else { break };
+            let page = registry.request(Method::GET, &path, Some(ACCEPT_INDEX)).await?;
+            registry.check(page.status(), "referrers")?;
+            next = page.headers().get(header::LINK).and_then(|l| l.to_str().ok()).and_then(|l| next_page(l, &api, &repository));
+            let bytes = read_capped(page, MAX_MANIFEST).await.map_err(|e| unreachable(&name, e))?;
+            items.extend(referrers_in(&bytes, Found::Api)?);
+        }
+        return Ok((Some(Found::Api), items));
     }
     if !referrers_unsupported(response.status()) {
         registry.check(response.status(), "referrers")?;
@@ -628,6 +669,54 @@ pub async fn referrers(input: &str, index: Option<&str>) -> EngineResult<Referre
 
 // ───────────── Tag details ─────────────
 
+/// The SBOM a registry holds for an image, as found.
+pub struct AttachedSbom {
+    pub document: Vec<u8>,
+}
+
+/// SBOMs run to a few megabytes; Quayside reads up to this much of one.
+const MAX_SBOM: u64 = 64 << 20;
+
+/// Whether a layer of an attestation or referrer holds an SBOM, by its predicate type or media type.
+fn holds_sbom(entry: &Entry) -> bool {
+    let predicate = entry.annotations.get("in-toto.io/predicate-type").map(|p| p.to_ascii_lowercase()).unwrap_or_default();
+    let media = entry.media_type.to_ascii_lowercase();
+    predicate.contains("spdx") || predicate.contains("cyclonedx") || media.contains("spdx") || media.contains("cyclonedx")
+}
+
+/// The SBOM the registry holds for `input` on this computer's platform: BuildKit's attestation in
+/// the image's index, an SBOM referrer, or cosign's `.sbom` tag. `None` when there isn't one.
+pub async fn attached_sbom(input: &str) -> EngineResult<Option<AttachedSbom>> {
+    let image = parse_reference(input)?;
+    let name = format!("{}/{}", image.registry, image.repository);
+    let mut registry = Registry::new(image.clone())?;
+    let top = fetch_manifest(&mut registry, &image.reference).await?;
+    let listed: archive::Manifest = serde_json::from_slice(&top.bytes).map_err(unreadable)?;
+    let (digest, index) = match &listed.manifests {
+        Some(list) => {
+            let pick = choose_platform(list, None).ok_or_else(|| EngineError::InvalidInput("This image lists no platforms Quayside can read.".into()))?;
+            (pick.digest.clone(), Some(top.digest.clone()))
+        }
+        None => (top.digest.clone(), None),
+    };
+    let found = referrers(&format!("{name}@{digest}"), index.as_deref()).await?;
+    // BuildKit's attestation first: Docker's own images carry one, with the SBOM as a layer.
+    let mut candidates: Vec<&Referrer> = found.items.iter().filter(|r| r.found == Found::Index).collect();
+    candidates.extend(found.items.iter().filter(|r| r.found != Found::Index && r.category == Category::Sbom));
+    candidates.extend(found.items.iter().filter(|r| r.found != Found::Index && r.category == Category::Attestation));
+    for referrer in candidates {
+        let manifest = by_digest(&mut registry, &referrer.entry.digest).await?;
+        let Ok(described) = describe(&manifest.bytes, manifest.media_type.as_deref()) else { continue };
+        let whole_artifact = referrer.category == Category::Sbom;
+        let Some(layer) = described.layers.iter().find(|l| holds_sbom(l) || (whole_artifact && described.layers.len() == 1)) else { continue };
+        let blob = fetch_blob(&mut registry, &layer.digest, MAX_SBOM).await?;
+        return Ok(Some(AttachedSbom { document: blob.bytes.to_vec() }));
+    }
+    Ok(None)
+}
+
+// ───────────── Tag details ─────────────
+
 /// What the tag list shows for a tag the registry's own API didn't describe.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -639,6 +728,8 @@ pub struct TagDetails {
     pub platform_digest: String,
     pub size: Option<u64>,
     pub created: Option<String>,
+    /// The config's date is the Unix epoch on purpose (a reproducible build), not missing.
+    pub reproducible: bool,
     pub platforms: Vec<String>,
 }
 
@@ -667,9 +758,9 @@ pub async fn tag_details(input: &str) -> EngineResult<TagDetails> {
         Some(c) => Some(fetch_blob(&mut registry, &c.digest, MAX_BLOB).await?),
         None => None,
     };
-    let (size, created) = size_and_created(&manifest.bytes, config.as_ref().map(|c| c.bytes.as_slice()));
+    let (size, created, reproducible) = size_created_reproducible(&manifest.bytes, config.as_ref().map(|c| c.bytes.as_slice()));
     let platform = platform.or_else(|| config.as_ref().and_then(|c| serde_json::from_slice::<archive::ImageConfig>(&c.bytes).ok()).and_then(|c| c.platform()));
-    let details = TagDetails { digest: top_digest.clone(), platform, platform_digest: manifest.digest, size, created, platforms };
+    let details = TagDetails { digest: top_digest.clone(), platform, platform_digest: manifest.digest, size, created, reproducible, platforms };
     let mut known = DETAILS.lock_safe();
     if known.len() > 2048 {
         known.clear();

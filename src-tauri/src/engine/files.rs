@@ -7,7 +7,7 @@ use super::{
     ACTION_TIMEOUT, Backend, QUERY_TIMEOUT,
     cli::operand,
     error::{EngineError, EngineResult},
-    strings, wsl_path,
+    strings,
 };
 
 /// Prints one `isDir/contents/type/size/mtime/mode/name` record per entry. `/` can't appear in a
@@ -133,8 +133,7 @@ pub fn container_path(path: &str) -> EngineResult<String> {
 
 impl Backend {
     fn local_path(&self, path: &str) -> EngineResult<String> {
-        let path = operand(path, "file location")?;
-        Ok(if !self.in_wsl() { path } else { wsl_path(&path) })
+        self.engine_path(operand(path, "file location")?)
     }
 
     pub async fn list_files(&self, id: &str, path: &str) -> EngineResult<Vec<FileEntry>> {

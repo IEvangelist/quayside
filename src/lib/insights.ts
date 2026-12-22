@@ -28,7 +28,10 @@ export type InsightKind =
   | "fixableVulnerabilities"
   | "appChecks"
   | "unpinnedImage"
-  | "portConflict";
+  | "portConflict"
+  | "imagePull"
+  | "unschedulable"
+  | "lowDisk";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -66,6 +69,9 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   appChecks: "Checks failing",
   unpinnedImage: "Unpinned image",
   portConflict: "Port conflict",
+  imagePull: "Image pull failing",
+  unschedulable: "Can't be scheduled",
+  lowDisk: "Drive almost full",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };
@@ -222,7 +228,8 @@ export function subjectHref(i: Insight): string | null {
     case "container":
       return `/containers/${encodeURIComponent(s.id)}`;
     case "app":
-      return `/apps/${encodeURIComponent(s.id)}`;
+      // Kubernetes apps' ids are `k8s/<namespace>/<name>`, which are their route too.
+      return s.id.startsWith("k8s/") ? `/apps/${s.id.split("/").map(encodeURIComponent).join("/")}` : `/apps/${encodeURIComponent(s.id)}`;
     case "image":
       return `/images/${encodeURIComponent(s.id)}`;
     case "volume":

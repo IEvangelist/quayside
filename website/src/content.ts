@@ -39,8 +39,8 @@ const metaBySlug = new Map(Object.entries(metas).map(([path, m]) => [slugOf(path
 export const reactDocs: Record<string, { title: string; description: string; share: string }> = {
   compatibility: {
     title: "Engine compatibility",
-    description: "What every workflow does on WSL Containers, Docker Engine and Podman, and how each was verified.",
-    share: "What works on WSL Containers, Docker Engine and Podman",
+    description: "What every workflow does on WSL Containers, Docker Engine, Podman and Apple's containers, and how each was verified.",
+    share: "What works on each engine Quayside runs",
   },
   "keyboard-shortcuts": {
     title: "Keyboard shortcuts",

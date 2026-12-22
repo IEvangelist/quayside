@@ -35,6 +35,7 @@ pub fn source(kind: EngineKind) -> Source {
         // Docker Engine (docker-ce) versions follow moby's `docker-v*` release tags.
         EngineKind::Docker => Source { repo: "moby/moby", tag_prefix: "docker-v", notes_url: "https://docs.docker.com/engine/release-notes/" },
         EngineKind::Podman => Source { repo: "podman-container-tools/podman", tag_prefix: "v", notes_url: "https://github.com/podman-container-tools/podman/releases" },
+        EngineKind::Apple => Source { repo: "apple/container", tag_prefix: "", notes_url: "https://github.com/apple/container/releases" },
     }
 }
 
@@ -193,7 +194,7 @@ fn cache_path(data_dir: &Path) -> PathBuf {
 /// Releases for `kind`, from the cache when it's fresh, otherwise from GitHub.
 pub async fn releases(data_dir: &Path, kind: EngineKind, refresh: bool) -> EngineResult<(Vec<Release>, i64)> {
     let src = source(kind);
-    let mut cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
+    let cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
     if !refresh && let Some(e) = cache.entries.iter().find(|e| e.repo == src.repo && now() - e.fetched_at < CACHE_SECONDS) {
         return Ok((e.releases.clone(), e.fetched_at));
     }
@@ -210,6 +211,10 @@ pub async fn releases(data_dir: &Path, kind: EngineKind, refresh: bool) -> Engin
         .map_err(|e| EngineError::Command { message: "Couldn't check for engine updates.".into(), detail: Some(e.to_string()) })?;
     let releases = parse_releases(&text, src.tag_prefix);
     let fetched_at = now();
+    // Engines are checked at once; re-reading under the lock keeps the others' fresh entries.
+    static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = WRITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut cache: Cache = crate::persist::load_json(&cache_path(data_dir)).unwrap_or_default();
     cache.entries.retain(|e| e.repo != src.repo);
     cache.entries.push(CacheEntry { repo: src.repo.into(), fetched_at, releases: releases.clone() });
     let _ = crate::persist::write_json(&cache_path(data_dir), &cache);
@@ -234,19 +239,31 @@ pub async fn installed(detection: &Detection) -> (Option<String>, Option<String>
         EngineState::Missing { .. } => None,
     };
     let Some(backend) = detection.backend() else { return (None, None) };
+    // Any command in a stopped WSL distro starts it, and dockerd with it.
+    if matches!(detection.state, EngineState::Stopped { .. }) && backend.in_wsl() {
+        return (state_version, None);
+    }
     let format = match backend.kind {
-        EngineKind::Wslc => return (state_version, None),
+        // Quayside's docker CLI would report its own version; Apple's comes from detection.
+        EngineKind::Wslc | EngineKind::Apple => return (state_version, None),
         EngineKind::Docker => "{{json .}}",
         EngineKind::Podman => "json",
     };
     match cli::capture(&backend.exe, &backend.argv(strings(&["version", "--format", format])), Duration::from_secs(20)).await {
-        Ok(out) => {
-            let json = out.stdout.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).unwrap_or_default();
-            let read = |p: &str| json.pointer(p).and_then(Value::as_str).and_then(parse_version);
-            (read("/Client/Version").or(state_version), read("/Server/Version"))
-        }
+        Ok(out) => read_installed(backend.kind, &out.stdout, state_version),
         Err(_) => (state_version, None),
     }
+}
+
+/// The CLI and server versions in `version --format json` output.
+fn read_installed(kind: EngineKind, stdout: &str, state_version: Option<String>) -> (Option<String>, Option<String>) {
+    let json = stdout.lines().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).unwrap_or_default();
+    let read = |p: &str| json.pointer(p).and_then(Value::as_str).and_then(parse_version);
+    let client = read("/Client/Version").or(state_version);
+    // Podman without a machine (Linux) runs containers itself, so it reports no server.
+    let local = kind == EngineKind::Podman && json.get("Server").is_none() && json.get("Client").is_some();
+    let server = read("/Server/Version").or_else(|| if local { client.clone() } else { None });
+    (client, server)
 }
 
 /// What Quayside can do for this engine on this PC.
@@ -262,6 +279,8 @@ pub fn actions(detection: &Detection) -> Vec<InstallAction> {
         EngineKind::Docker if missing => vec![InstallAction::Install],
         EngineKind::Docker if !detection.prefix.is_empty() => vec![InstallAction::Update],
         EngineKind::Docker => Vec::new(),
+        // Apple's installer is a signed macOS package; Quayside links to it.
+        EngineKind::Apple => Vec::new(),
     }
 }
 
@@ -283,6 +302,16 @@ mod tests {
 
     fn release(v: &str) -> Release {
         Release { version: v.into(), url: String::new(), published_at: None, assets: Vec::new() }
+    }
+
+    #[test]
+    fn a_podman_without_a_machine_is_its_own_server() {
+        let machine = r#"{"Client":{"Version":"5.8.11"},"Server":{"Version":"5.8.10"}}"#;
+        assert_eq!(read_installed(EngineKind::Podman, machine, None), (Some("5.8.11".into()), Some("5.8.10".into())));
+        let local = r#"{"Client":{"APIVersion":"6.2.1","Version":"6.2.1","OsArch":"linux/amd64"}}"#;
+        assert_eq!(read_installed(EngineKind::Podman, local, None), (Some("6.2.1".into()), Some("6.2.1".into())));
+        let docker_down = r#"{"Client":{"Version":"29.1.0"},"Server":null}"#;
+        assert_eq!(read_installed(EngineKind::Docker, docker_down, None), (Some("29.1.0".into()), None), "a Docker daemon that didn't answer has no version");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
+import { Ban, Circle, CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle, Pause, TriangleExclamationPoint, Unplug, type LucideIcon } from "lucide-react";
 import type { Container, EngineState, PortBinding } from "../lib/api";
 import { shortId } from "../lib/format";
 
@@ -59,6 +59,9 @@ export function engineLamp(state: EngineState | undefined, connected = true): La
       return { tone: "danger", label: "Not responding", icon: CircleX };
   }
 }
+
+/** An engine Quayside supports that this computer can't run. */
+export const elsewhereLamp: LampSpec = { tone: "idle", label: "Not available", icon: Ban };
 
 export function Lamp({ spec, hideLabel = false, size = 14 }: { spec: LampSpec; hideLabel?: boolean; size?: number }) {
   const Icon = spec.icon;

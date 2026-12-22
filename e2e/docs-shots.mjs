@@ -1,11 +1,14 @@
 // Captures every panel of the demo build (dist-demo/) for the docs website, in light and dark.
-// Usage: npm run demo:build && npm run site:shots [-- --only containers,images] [-- --readme]
+// Usage: pnpm demo:build && pnpm site:shots [-- --only containers,images] [-- --readme] [-- --force]
 // Reads website/shots.json; writes website/public/shots/<id>-<theme>.webp and index.json.
+// A shot is skipped when its file exists and its fingerprint (the demo build, this script and its
+// manifest entry) matches the one recorded in fingerprints.json; --force recaptures everything.
 // CHROME_PATH overrides the browser; otherwise the installed Chrome (or Edge) is used.
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize, resolve, sep } from "node:path";
+import { extname, join, normalize, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -13,6 +16,7 @@ const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const dist = join(repo, "dist-demo");
 const manifestPath = join(repo, "website", "shots.json");
 const outDir = join(repo, "website", "public", "shots");
+const fingerprintsPath = join(outDir, "fingerprints.json");
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -27,6 +31,8 @@ const keepPng = argv.includes("--png");
 // Writes the README's light and dark pairs to docs/images from the same captures, at 1800×1125.
 // Alone, it captures only the shots the README uses.
 const readme = argv.includes("--readme");
+// PNG and README outputs aren't fingerprinted, so asking for them captures every selected shot.
+const force = argv.includes("--force") || keepPng || readme;
 /** Docs shot id → README image name (docs/images/<name>-<theme>.png). */
 const README_IMAGES = {
   containers: "containers",
@@ -37,11 +43,13 @@ const README_IMAGES = {
   "image-layers": "layers",
   security: "security",
   ai: "ai",
+  "kube-browser": "kubernetes",
+  "extensions-view": "extensions",
   "settings-appearance": "appearance",
 };
 
 if (!existsSync(join(dist, "index.html"))) {
-  console.error(`No demo build at ${dist}. Run \`npm run demo:build\` first.`);
+  console.error(`No demo build at ${dist}. Run \`pnpm demo:build\` first.`);
   process.exit(1);
 }
 
@@ -61,6 +69,51 @@ if (only) {
   }
 }
 const shots = only ? manifest.filter((s) => only.includes(s.id)) : readme ? manifest.filter((s) => s.id in README_IMAGES) : manifest;
+
+// ───────────── Fingerprints ─────────────
+
+/** Every file of the demo build and this script: any change to the UI or the capture recaptures. */
+function inputsHash() {
+  const hash = createHash("sha256");
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  for (const file of walk(dist)) hash.update(relative(dist, file).replaceAll(sep, "/")).update("\0").update(readFileSync(file)).update("\0");
+  hash.update(readFileSync(fileURLToPath(import.meta.url)));
+  return hash.digest("hex");
+}
+const inputs = inputsHash();
+const fingerprint = (shot, theme) => createHash("sha256").update(inputs).update(JSON.stringify(shot)).update(theme).digest("hex");
+
+function readFingerprints() {
+  try {
+    return JSON.parse(readFileSync(fingerprintsPath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return {};
+  }
+}
+
+const recorded = readFingerprints();
+
+const themesOf = (s) => (!s.theme || s.theme === "both" ? ["light", "dark"] : [s.theme]);
+const jobs = shots.flatMap((shot) => themesOf(shot).map((theme) => ({ shot, theme, key: `${shot.id}-${theme}`, print: fingerprint(shot, theme) })));
+const pending = force ? jobs : jobs.filter((j) => recorded[j.key] !== j.print || !existsSync(join(outDir, `${j.key}.webp`)));
+
+function writeIndex() {
+  const index = manifest
+    .filter((s) => themesOf(s).every((t) => existsSync(join(outDir, `${s.id}-${t}.webp`))))
+    .map((s) => ({ id: s.id, alt: s.alt, width: s.width ?? 1280, height: s.height ?? 800, ...(s.theme && s.theme !== "both" ? { themes: [s.theme] } : {}) }));
+  writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
+}
+
+mkdirSync(outDir, { recursive: true });
+if (pending.length < jobs.length) console.log(`  ${jobs.length - pending.length} of ${jobs.length} captures unchanged, reusing them (--force recaptures).`);
+if (!pending.length) {
+  writeIndex();
+  process.exit(0);
+}
 
 // ───────────── A tiny static server for the SPA ─────────────
 
@@ -219,33 +272,37 @@ async function capture(shot, theme) {
   }
 }
 
-mkdirSync(outDir, { recursive: true });
 const failures = [];
 const unhandled = new Set();
 const started = Date.now();
-for (const shot of shots) {
-  const themes = !shot.theme || shot.theme === "both" ? ["light", "dark"] : [shot.theme];
-  for (const theme of themes) {
+// Each capture has its own browser context, so several run at once (SHOTS_CONCURRENCY, default 4).
+const concurrency = Math.max(1, Number(process.env.SHOTS_CONCURRENCY) || 4);
+const queue = [...pending];
+async function worker() {
+  for (let job = queue.shift(); job; job = queue.shift()) {
+    const { shot, theme, key, print } = job;
     const t = Date.now();
+    // Dropped first, so a failed capture never keeps an old fingerprint beside a half-written file.
+    delete recorded[key];
     try {
       await capture(shot, theme);
-      console.log(`  ✓ ${shot.id}-${theme} (${Date.now() - t} ms)`);
+      recorded[key] = print;
+      console.log(`  ✓ ${key} (${Date.now() - t} ms)`);
     } catch (error) {
-      failures.push({ id: `${shot.id}-${theme}`, error: String(error?.message ?? error).split("\n")[0] });
-      console.log(`  ✗ ${shot.id}-${theme}: ${failures.at(-1).error}`);
+      failures.push({ id: key, error: String(error?.message ?? error).split("\n")[0] });
+      console.log(`  ✗ ${key}: ${failures.at(-1).error}`);
     }
   }
 }
+await Promise.all(Array.from({ length: Math.min(concurrency, pending.length) }, worker));
 
-const index = manifest
-  .filter((s) => (!s.theme || s.theme === "both" ? ["light", "dark"] : [s.theme]).every((t) => existsSync(join(outDir, `${s.id}-${t}.webp`))))
-  .map((s) => ({ id: s.id, alt: s.alt, width: s.width ?? 1280, height: s.height ?? 800, ...(s.theme && s.theme !== "both" ? { themes: [s.theme] } : {}) }));
-writeFileSync(join(outDir, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
+writeIndex();
+writeFileSync(fingerprintsPath, `${JSON.stringify(recorded, null, 2)}\n`);
 
 await browser.close();
 server.close();
 if (unhandled.size) console.warn(`\nCommands with no demo fixture (answered null): ${[...unhandled].join(", ")}`);
-console.log(`\n${shots.length} shots in ${((Date.now() - started) / 1000).toFixed(0)} s → ${outDir}`);
+console.log(`\n${pending.length} captures in ${((Date.now() - started) / 1000).toFixed(0)} s → ${outDir}`);
 if (failures.length) {
   console.error(`\n${failures.length} capture${failures.length === 1 ? "" : "s"} failed:\n${failures.map((f) => `  - ${f.id}: ${f.error}`).join("\n")}`);
   process.exit(1);

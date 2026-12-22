@@ -1,0 +1,54 @@
+name: Kubernetes problem
+description: Something is wrong with the Kubernetes page, a cluster, or deploying an app to one.
+labels: [bug, kubernetes]
+body:
+  - type: input
+    id: cluster
+    attributes:
+      label: Cluster
+      description: The distribution and version.
+      placeholder: kind 0.27, minikube 1.35, AKS 1.31, ...
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Kubernetes
+        2. Select ...
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: kubectl
+    attributes:
+      label: Does kubectl agree?
+      description: Output of the matching `kubectl` command, such as `kubectl get pods -n <namespace>`. Remove anything private.
+      render: text
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - WSL Containers
+        - Docker Engine
+        - Podman
+        - Apple Containers
+        - No engine / not sure
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: In Quayside, open Settings › About and select Copy, then paste here.
+      render: text
+    validations:
+      required: true

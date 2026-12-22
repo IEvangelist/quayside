@@ -1,10 +1,10 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a universal `.dmg`) and Linux (x64 `.AppImage`, `.deb` and `.rpm`), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. Stable releases then go to WinGet.
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. Stable releases then go to WinGet.
 
 ## Cut a release
 
-1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes and the "What's new" text in the update dialog, so write it for people using the app.
+1. Rename the `## [Unreleased]` section of [`CHANGELOG.md`](../CHANGELOG.md) to `## [x.y.z] - yyyy-mm-dd` (or add one). Changes land under Unreleased as they're merged. It becomes the GitHub release notes, the "What's new" text in the update dialog and a section of the website's release notes, so write it for people using the app, in the shape below. Preview what the release will get with `node scripts/release-notes.mjs x.y.z` once the tag exists locally.
 2. Set the version everywhere it's written:
    ```powershell
    node scripts/version.mjs 0.2.0
@@ -16,7 +16,19 @@ Releases are built by [`.github/workflows/release.yml`](../.github/workflows/rel
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release. For a Stable release it then submits the new version to WinGet.
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds both architectures, smoke-tests the x64 build, attaches the SBOMs, and publishes the release.
+
+## Write the release notes
+
+Each release's section reads as a short story of the release:
+
+1. A lead paragraph of two or three sentences: what the release is about and who it's for. Skip it only for a one-line fix release.
+2. Themes as `###` headings, in sentence case, biggest first (like "Kubernetes apps beside your Compose apps" or "Accessibility"). Each theme opens with a sentence when it needs one, then bullets for the specifics. End with "Other fixes" for what doesn't fit a theme. The website's share card shows the first four theme headings, so make them read well on their own.
+3. Links to the work. End a theme's opening sentence or a bullet with its issue and commits, as full links so they work in the app and on the website too (a bare `#12` only links on GitHub): `([#9](https://github.com/IEvangelist/quayside/issues/9), [982064e](https://github.com/IEvangelist/quayside/commit/982064e))`. Link a pull request instead of the commits when the change came in through one. `git log --format="%h %s%n%b" v0.2.1..HEAD` lists the commits with their `Fixes #` lines.
+
+Write plain sentences with straight ASCII punctuation; bold only the names of buttons and commands, never the start of every bullet. The website's prose rules in [`.github/skills/writing-whip/SKILL.md`](../.github/skills/writing-whip/SKILL.md) apply.
+
+Don't write a compare link, a contributor list or the pull requests: [`scripts/release-notes.mjs`](../scripts/release-notes.mjs), run by the workflow's `check` job, appends them below the section. It compares a Stable release with the previous Stable one (so the link covers every preview in between) and a preview with the tag before it, takes the contributors from GitHub's compare API (bots left out) and the pull requests from commit subjects ending in `(#n)`. The website adds its own compare link next to each release.
 
 ## Smoke test
 
@@ -26,8 +38,8 @@ To run it locally, build with an identifier of its own. The single-instance plug
 
 ```powershell
 '{"identifier":"dev.quayside.smoke"}' | Set-Content smoke.json
-npx tauri build --no-bundle --config smoke.json
-npm run smoke -- --exe src-tauri/target/release/quayside.exe --identifier dev.quayside.smoke
+pnpm tauri build --no-bundle --config smoke.json
+pnpm smoke --exe src-tauri/target/release/quayside.exe --identifier dev.quayside.smoke
 ```
 
 The script refuses to start when another copy with that identifier is running, uses a fresh WebView2 profile next to the exe, and closes the app when it's done. Settings for that identifier stay in `%APPDATA%\dev.quayside.smoke`. Pass `--stub-engine` to stand in an engine even when one is ready; it picks one that isn't when it can, so engine calls fail the way they do on the runner. Pass `--port` if 9556 is taken.
@@ -36,7 +48,7 @@ The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_AR
 
 ## macOS and Linux
 
-Each runs in its own build job: `universal-apple-darwin` on `macos-latest`, and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc). tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`) to `latest.json`, signed with the same updater key. The smoke test, SignPath and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
+Each runs in its own build job: `aarch64-apple-darwin` and `x86_64-apple-darwin` side by side on `macos-latest` (two builds in parallel finish far sooner than one universal build, which compiles both in a row), and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` and `aarch64-unknown-linux-gnu` on `ubuntu-22.04-arm` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc; the Arm runner builds natively, with no cross-compiling). tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, `linux-aarch64`) to `latest.json`, signed with the same updater key. Macs that installed a universal build update to the build for their own architecture. The smoke test, SignPath and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
 
 The DMG isn't signed or notarized yet, so Gatekeeper blocks it until the user opens it from the context menu. Signing it needs an Apple Developer Program membership (99 USD a year) and these repository secrets, which tauri-action passes to the bundler:
 
@@ -124,29 +136,9 @@ The release is a draft until that last step, so the unsigned files are never pub
 
 ## SBOM
 
-Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `@cyclonedx/cyclonedx-npm --omit dev`, reading `package-lock.json`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job.
+Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
 
 To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
-
-## WinGet
-
-Quayside's WinGet package is `IEvangelist.Quayside`. The manifest lists all four installers, setup.exe first: it's `nullsoft`, installs per user with no admin prompt, and is what the README recommends. The MSI (`wix`, per machine) is there for `winget install IEvangelist.Quayside --scope machine`. Both install silently, and both keep updating themselves afterwards.
-
-### First submission
-
-The workflow can only update a package that's already in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs), so the first version goes in by hand. [`packaging/winget/`](../packaging/winget/) holds a validated manifest for 0.2.0, laid out as winget-pkgs expects:
-
-```powershell
-winget install Microsoft.WingetCreate
-winget validate --manifest packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
-wingetcreate submit packaging\winget\manifests\i\IEvangelist\Quayside\0.2.0
-```
-
-`wingetcreate submit` signs in to GitHub, forks winget-pkgs and opens the pull request. To submit a newer version instead, copy the folder, then update the version, URLs, `InstallerSha256` (from `Get-FileHash`) and each MSI's `ProductCode`. The package shows up in `winget search quayside` once the pull request merges.
-
-### Later releases
-
-After a Stable release is published, the `winget` job runs `wingetcreate update` with the four installer URLs and opens the pull request. It skips with a notice when the `WINGET_TOKEN` secret isn't set or the package isn't in winget-pkgs yet; Preview releases never go to WinGet. `WINGET_TOKEN` is a classic personal access token with the `public_repo` scope (fine-grained tokens don't work with wingetcreate), from an account that can fork winget-pkgs.
 
 ## Testing an update locally
 
@@ -155,7 +147,7 @@ Point a release build at a local manifest with `QUAYSIDE_UPDATE_ENDPOINT`. Plain
 ```powershell
 '{"plugins":{"updater":{"dangerousInsecureTransportProtocol":true}}}' | Set-Content insecure.json
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw $env:USERPROFILE\.quayside\updater.key
-npx tauri build --bundles nsis --config insecure.json
+pnpm tauri build --bundles nsis --config insecure.json
 ```
 
 Build and install the old version, then build the new one and write a `latest.json` next to its setup file:

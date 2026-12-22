@@ -1,18 +1,34 @@
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
-import { BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink } from "../components/ui";
-import { compatibility, formatSize, release, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
+import { assetFor, BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, OsOnly, Shot, SupportLamp, TextLink, useOs, type Os } from "../components/ui";
+import { compatibility, formatSize, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
+import { useRelease } from "../release";
 import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
 
 const where: Record<EngineKind, string> = {
-  wslc: "Built into WSL on Windows",
-  docker: "The Windows CLI, or docker in a WSL distro",
-  podman: "Podman Machine on Windows",
+  wslc: "Built into WSL, on Windows",
+  docker: "The docker CLI and its context, or docker in a WSL distro",
+  podman: "A Podman machine, or Podman itself on Linux",
+  apple: "Apple's container, on a Mac with Apple silicon",
 };
+
+/** Engines in the order that matters on each OS: the ones it can run first, its likeliest leading. */
+const ENGINE_ORDER: Record<Os, EngineKind[]> = {
+  windows: ["wslc", "docker", "podman", "apple"],
+  "windows-arm": ["wslc", "docker", "podman", "apple"],
+  mac: ["apple", "podman", "docker", "wslc"],
+  linux: ["docker", "podman", "wslc", "apple"],
+};
+const DEFAULT_ENGINE: Record<Os, EngineKind> = { windows: "wslc", "windows-arm": "wslc", mac: "apple", linux: "docker" };
+
+function useEngines() {
+  const order = ENGINE_ORDER[useOs()];
+  return [...engines].sort((a, b) => order.indexOf(a.kind as EngineKind) - order.indexOf(b.kind as EngineKind));
+}
 
 const statusOrder: SupportStatus[] = ["yes", "built", "unverified", "no", "planned"];
 const statusWord: Record<SupportStatus, string> = {
@@ -57,6 +73,7 @@ function engineStanding(engine: EngineKind): { status: SupportStatus; text: stri
 }
 
 function EnginePicker({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  const engines = useEngines();
   return (
     <RadioGroup className="engine-picker" aria-label="Engine" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
       {engines.map((e) => {
@@ -80,6 +97,7 @@ function EnginePicker({ value, onChange }: { value: EngineKind; onChange: (e: En
 }
 
 function EngineTabs({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  const engines = useEngines();
   return (
     <RadioGroup className="engine-tabs" aria-label="Show engine support for" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
       {engines.map((e) => (
@@ -237,11 +255,60 @@ function Bleed({ feature, engine, side }: { feature: Feature; engine: EngineKind
         <SupportList rows={feature.rows} engine={engine} />
         <TextLink to={feature.doc}>Read about {feature.docLabel}</TextLink>
       </div>
-      <div className="feature-bleed">
+      <div className="feature-bleed" onPointerMove={tilt} onPointerLeave={untilt}>
         <Shot id={feature.shot} />
       </div>
     </section>
   );
+}
+
+type Spring = { x: number; y: number; vx: number; vy: number; tx: number; ty: number; last: number; frame: number };
+const springs = new WeakMap<HTMLElement, Spring>();
+// Critically damped: eases in and out with no overshoot, settling in roughly 0.7s.
+const OMEGA = 9;
+
+/** Tilts a bleed's screenshot a few degrees toward a mouse pointer; the CSS ignores it for touch and reduced motion. */
+function tilt(e: PointerEvent<HTMLDivElement>) {
+  if (e.pointerType !== "mouse") return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  aim(el, -y * 6, x * 8);
+}
+
+function untilt(e: PointerEvent<HTMLDivElement>) {
+  aim(e.currentTarget, 0, 0);
+}
+
+function aim(el: HTMLElement, tx: number, ty: number) {
+  let s = springs.get(el);
+  if (!s) {
+    s = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, last: 0, frame: 0 };
+    springs.set(el, s);
+  }
+  s.tx = tx;
+  s.ty = ty;
+  if (s.frame) return;
+  s.last = performance.now();
+  const step = (now: number) => {
+    const dt = Math.min((now - s.last) / 1000, 1 / 30);
+    s.last = now;
+    s.vx += (OMEGA * OMEGA * (s.tx - s.x) - 2 * OMEGA * s.vx) * dt;
+    s.vy += (OMEGA * OMEGA * (s.ty - s.y) - 2 * OMEGA * s.vy) * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    const settled = Math.abs(s.tx - s.x) + Math.abs(s.ty - s.y) + Math.abs(s.vx) + Math.abs(s.vy) < 0.01;
+    if (settled) {
+      s.x = s.tx;
+      s.y = s.ty;
+      s.vx = s.vy = 0;
+    }
+    el.style.setProperty("--tilt-x", `${s.x.toFixed(3)}deg`);
+    el.style.setProperty("--tilt-y", `${s.y.toFixed(3)}deg`);
+    s.frame = settled ? 0 : requestAnimationFrame(step);
+  };
+  s.frame = requestAnimationFrame(step);
 }
 
 function Tiles({ items }: { items: Feature[] }) {
@@ -289,6 +356,7 @@ function FeatureRun({ engine }: { engine: EngineKind }) {
   );
 }
 function Matrix({ engine }: { engine: EngineKind }) {
+  const engines = useEngines();
   const [all, setAll] = useState(false);
   const rows = all ? compatibility.rows : compatibility.rows.slice(0, 10);
   return (
@@ -361,39 +429,76 @@ function useLanded<T extends HTMLElement>() {
   return ref;
 }
 
+const WINDOWS_NOTE = {
+  summary: "Windows warns about the installer?",
+  body: "The installers aren't code-signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway. Updates are signed and checked by the app.",
+};
+const INSTALL_NOTE: Record<Os, { summary: string; body: string }> = {
+  windows: WINDOWS_NOTE,
+  "windows-arm": WINDOWS_NOTE,
+  mac: {
+    summary: "macOS won't open the app?",
+    body: "The preview isn't notarized yet. Control-click Quayside in Applications and choose Open, then Open again. macOS remembers your choice.",
+  },
+  linux: {
+    summary: "How do I run the AppImage?",
+    body: "Make it executable with chmod +x, then run it. Prefer a package? The .deb and .rpm install with apt or dnf.",
+  },
+};
+
 function Closer() {
+  const release = useRelease();
   const a = release.assets;
+  const os = useOs();
+  const mine = assetFor(release, os);
+  const note = INSTALL_NOTE[os];
   const ref = useLanded<HTMLElement>();
   return (
     <section ref={ref} className="closer" aria-labelledby="closer-title">
       <BrandMark size={88} />
       <h2 id="closer-title">Download Quayside</h2>
-      <p>It's free and open source. The setup installs per user without an admin prompt, and Quayside keeps itself up to date after that.</p>
+      <p>It's free and open source for Windows, macOS and Linux. Quayside keeps itself up to date after you install it.</p>
       <div className="closer-actions">
-        <DownloadButton size="lg">Download for Windows x64</DownloadButton>
-        <a className="button" data-size="lg" href={a.arm64?.url ?? release.url}>
-          Windows on Arm
-        </a>
+        <DownloadButton size="lg" menu />
+        <Link className="button" data-size="lg" to="/docs/install">
+          All downloads
+        </Link>
       </div>
       <ul className="closer-meta">
         <li>Version {release.version}</li>
-        {a.x64 && <li>{formatSize(a.x64.size)}</li>}
-        <li>
-          <a href={a.x64Msi?.url ?? release.url}>.msi for managed installs</a>
-        </li>
+        {mine && <li>{formatSize(mine.size)}</li>}
+        {os.startsWith("windows") && (
+          <li>
+            <a href={(os === "windows-arm" ? a.arm64Msi : a.x64Msi)?.url ?? release.url}>.msi for managed installs</a>
+          </li>
+        )}
+        {os === "linux" && (
+          <>
+            <li>
+              <a href={a.deb?.url ?? release.url}>.deb</a>
+            </li>
+            <li>
+              <a href={a.rpm?.url ?? release.url}>.rpm</a>
+            </li>
+          </>
+        )}
         <li>
           <Link to="/docs/release-notes">What's new</Link>
         </li>
       </ul>
       <details className="closer-note">
-        <summary>Windows warns about the installer?</summary>
-        <p>The installers aren't code-signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway. Updates are signed and checked by the app.</p>
+        <summary>{note.summary}</summary>
+        <p>{note.body}</p>
       </details>
     </section>
   );
 }
 export function Landing() {
-  const [engine, setEngine] = useState<EngineKind>("wslc");
+  const release = useRelease();
+  const os = useOs();
+  // Until the visitor picks one, the engine shown is the one their OS most likely runs.
+  const [picked, setEngine] = useState<EngineKind | null>(null);
+  const engine = picked ?? DEFAULT_ENGINE[os];
   const [pinned, setPinned] = useState(false);
   const board = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -429,16 +534,24 @@ export function Landing() {
           <h1 id="hero-title">Where your containers come ashore.</h1>
           <div className="hero-side">
             <p className="lede">
-              A native Windows app for running containers on WSL Containers, Docker Engine or Podman. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              <OsOnly os={["windows", "windows-arm"]}>
+                A native desktop app for running containers on WSL Containers, Docker Engine, Podman or Apple's containers, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
+              <OsOnly os="mac">
+                A native desktop app for running containers on Apple's containers, Podman or Docker Engine. The macOS build is a preview for Apple silicon. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
+              <OsOnly os="linux">
+                A native desktop app for running containers on Docker Engine or Podman. The Linux build is a preview, as an AppImage, .deb or .rpm. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
             </p>
             <div className="hero-actions">
-              <DownloadButton size="lg" />
+              <DownloadButton size="lg" menu />
               <Link className="button" data-size="lg" to="/docs/introduction">
                 Read the docs
               </Link>
             </div>
             <p className="hero-meta">
-              Version {release.version} · x64 and Arm64 · <a href={REPO_URL}>MIT licensed on GitHub</a>
+              Version {release.version} · Windows, macOS and Linux · <a href={REPO_URL} target="_blank" rel="noopener">MIT licensed on GitHub</a>
             </p>
           </div>
         </div>

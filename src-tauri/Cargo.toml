@@ -1,6 +1,6 @@
 [package]
 name = "quayside"
-version = "0.3.0"
+version = "0.6.1"
 description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
 authors = ["David Pine"]
 license = "MIT"
@@ -26,17 +26,20 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "net", "io-std"] }
 tokio-util = { version = "0.7.20", default-features = false }
+time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
 thiserror = "2.0.21"
 tauri-plugin-notification = "2.8.1"
 portable-pty = "0.9.0"
 tauri-plugin-dialog = "2"
 reqwest = { version = "0.13", features = ["json", "query"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
-serde_yaml_ng = "0.10"
+oneyaml = "1.3"
 sha2 = "0.11"
 tar = { version = "0.4.47", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = { version = "0.14", default-features = false }
+# Dictation's on-device speech model and its runner ship as .tar.bz2 (pure-Rust bzip2).
+bzip2 = "0.6"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Native file events (FSEvents on macOS), never polling.
 notify = "9"
@@ -48,13 +51,17 @@ copilot-sdk = { version = "=2.0.15", default-features = false, features = ["runt
 # The SDK's tool handler trait is an async trait; Quayside's tools implement it for the assistant.
 async-trait = "0.1"
 regex = "1"
-jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+# The Docker Engine API endpoint (src/dockerapi): HTTP/1.1 with upgrades, proxied to the engine.
+hyper = { version = "1.13", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
+http-body-util = "0.1.5"
+http = "1"
+bytes = "1"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
-codegen-units = 1
-lto = true
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
@@ -65,7 +72,12 @@ http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com"] }
+# Windows speech recognition for dictation (docs/ai.md). Same version wry uses.
+windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Media_SpeechRecognition"] }
+# WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [target.'cfg(unix)'.dependencies]
 # Unix system calls: the MCP socket's peer check, free disk space and total memory.

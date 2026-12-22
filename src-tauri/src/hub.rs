@@ -2,7 +2,7 @@
 //! search), so every source is its own command and the UI queries them side by side:
 //! Docker Hub's search API, Quay's v1 search, and Microsoft Artifact Registry's catalog, which is
 //! cached and matched here. Tags work for any registry: Docker Hub, Quay and MCR through their own
-//! APIs (with dates and sizes), anything else through the standard `tags/list` with an anonymous token.
+//! APIs (with dates and sizes), anything else through the standard `tags/list`, signed in when the registry asks.
 
 use std::{
     sync::Mutex,
@@ -212,7 +212,9 @@ pub fn quay_tags(page: &str) -> Vec<HubTag> {
                 .map(|t| HubTag {
                     name: t.name,
                     // Quay dates are RFC 2822; the UI reads RFC 3339.
-                    updated: t.last_modified.and_then(|d| jiff::fmt::rfc2822::parse(&d).ok()).map(|z| z.timestamp().display_with_offset(z.offset()).to_string()),
+                    updated: t.last_modified
+                        .and_then(|d| time::OffsetDateTime::parse(&d, &time::format_description::well_known::Rfc2822).ok())
+                        .and_then(|d| d.format(time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]:[second][offset_hour sign:mandatory]:[offset_minute]")).ok()),
                     size_bytes: t.size,
                     platforms: Vec::new(),
                 })
@@ -347,14 +349,6 @@ struct TagList {
     tags: Option<Vec<String>>,
 }
 
-#[derive(Deserialize)]
-struct Token {
-    #[serde(default)]
-    token: Option<String>,
-    #[serde(default)]
-    access_token: Option<String>,
-}
-
 /// Registries list tags oldest first, so show `latest` and then the newest pushes.
 pub fn oci_tags(page: &str) -> Vec<HubTag> {
     let tags = serde_json::from_str::<TagList>(page).ok().and_then(|l| l.tags).unwrap_or_default();
@@ -388,25 +382,22 @@ pub fn token_url(challenge: &str) -> Option<String> {
 }
 
 async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
+    use crate::layers::remote::{Registry, parse_reference};
+    let mut registry = Registry::new(parse_reference(&format!("{host}/{path}"))?)?;
+    // Signs in with Docker's saved sign-ins or the provider's CLI when the registry asks.
+    let response = registry.request(reqwest::Method::GET, "tags/list", None).await?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Vec::new());
+    }
+    registry.check(response.status(), "tag list")?;
     let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't reach {host}."), detail: Some(e.to_string()) };
-    let http = client()?;
-    let url = format!("https://{host}/v2/{path}/tags/list");
-    let mut response = http.get(&url).send_timed().await.map_err(|e| unreachable(&e))?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        let challenge = response.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|h| h.to_str().ok()).and_then(token_url);
-        if let Some(token_url) = challenge {
-            let reply = http.get(&token_url).send_timed().await.map_err(|e| unreachable(&e))?;
-            let token = json_capped::<Token>(reply, MAX_BODY).await.ok().and_then(|t| t.token.or(t.access_token));
-            if let Some(token) = token {
-                response = http.get(&url).bearer_auth(token).send_timed().await.map_err(|e| unreachable(&e))?;
-            }
-        }
-    }
-    match response.status() {
-        s if s.is_success() => Ok(oci_tags(&text_capped(response, MAX_BODY).await.map_err(|e| unreachable(&e))?)),
-        reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::NOT_FOUND => Ok(Vec::new()),
-        s => Err(EngineError::Command { message: format!("{host} couldn't list tags ({s})."), detail: None }),
-    }
+    Ok(oci_tags(&text_capped(response, MAX_BODY).await.map_err(|e| unreachable(&e))?))
+}
+
+/// The repositories a private or self-hosted registry lists, for its tab in Explore.
+#[tauri::command]
+pub async fn registry_catalog(server: String) -> EngineResult<Vec<String>> {
+    crate::layers::remote::catalog(&server).await
 }
 
 // ───────────── GitHub Container Registry ─────────────
@@ -463,6 +454,9 @@ fn unavailable(reason: &str, fix: Option<&str>) -> GhcrListing {
 }
 
 pub(crate) async fn github_token() -> Option<String> {
+    if let Some(token) = crate::engine::registry::github_packages_token().await {
+        return Some(token);
+    }
     let gh = crate::engine::cli::find_executable("gh", &[])?;
     let args = ["auth", "token", "--hostname", "github.com"].map(String::from);
     let token = crate::engine::cli::run(&gh, &args, Duration::from_secs(5)).await.ok()?;
@@ -658,8 +652,12 @@ pub async fn repository_info(repository: String) -> EngineResult<RepoInfo> {
 // ───────────── Commands ─────────────
 
 fn client() -> EngineResult<reqwest::Client> {
+    client_with(Duration::from_secs(8))
+}
+
+pub(crate) fn client_with(timeout: Duration) -> EngineResult<reqwest::Client> {
     reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
+        .timeout(timeout)
         .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| EngineError::Io(e.to_string()))

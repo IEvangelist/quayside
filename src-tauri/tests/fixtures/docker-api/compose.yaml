@@ -1,0 +1,33 @@
+# Docker Compose against Quayside's Docker API endpoint (dockerapi::live). Small images only:
+# busybox serves both services, so the test pulls about 2 MB.
+name: qs-api-live
+services:
+  db:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /data && echo ready > /data/state && exec httpd -f -p 5000 -h /data"]
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:5000/state | grep -q ready"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+    networks: [back]
+  web:
+    image: busybox:1.37
+    command: ["sh", "-c", "exec httpd -f -p 80 -h /site"]
+    volumes:
+      - ./site:/site:ro
+    ports:
+      - "127.0.0.1:18991:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [back, front]
+    extra_hosts:
+      - "gw.local:host-gateway"
+networks:
+  back: {}
+  front: {}
+volumes:
+  data: {}

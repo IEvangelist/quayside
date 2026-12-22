@@ -448,8 +448,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
   };
 
   function focusEntry(index: number) {
-    const row = scroller.current?.querySelector<HTMLElement>(`.log-entry[data-index="${index}"]`);
-    (row?.querySelector<HTMLElement>("button.log-disclose") ?? row)?.focus({ preventScroll: true });
+    scroller.current?.querySelector<HTMLElement>(`.log-entry[data-index="${index}"]`)?.focus({ preventScroll: true });
   }
   const onScroll = () => {
     const el = scroller.current;
@@ -677,8 +676,10 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
             window.addEventListener("pointercancel", release, { once: true });
           }}
           tabIndex={0}
-          role="log"
+          role={shown.length > 0 ? "treegrid" : "log"}
           aria-label={`Logs for ${label}`}
+          aria-rowcount={shown.length > 0 ? shown.length : undefined}
+          aria-readonly={shown.length > 0 ? true : undefined}
           aria-live="off"
         >
           {shown.length === 0 ? (
@@ -697,7 +698,7 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
               </p>
             )
           ) : (
-            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+            <div role="rowgroup" style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
               {virtualizer.getVirtualItems().map((item) => {
                 const entry = shown[item.index];
                 const { line, more } = entry;
@@ -717,18 +718,24 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                     data-open={isOpen || undefined}
                     data-current={entry.id === current || undefined}
                     tabIndex={-1}
-                    role={expandable ? undefined : "article"}
-                    aria-labelledby={expandable ? undefined : named}
+                    role="row"
+                    aria-rowindex={item.index + 1}
+                    aria-level={1}
+                    aria-expanded={expandable ? isOpen : undefined}
+                    aria-labelledby={named}
                     onKeyDown={(e) => {
-                      if (expandable && e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                        e.preventDefault();
-                        toggle(entry.id);
-                      }
+                      if (!expandable || e.target !== e.currentTarget) return;
+                      // As in any tree: Enter or Space toggles, → opens and ← closes.
+                      const want = e.key === "Enter" || e.key === " " ? !isOpen : e.key === "ArrowRight" ? true : e.key === "ArrowLeft" ? false : null;
+                      if (want === null) return;
+                      e.preventDefault();
+                      if (want !== isOpen) toggle(entry.id);
                     }}
                     style={{ position: "absolute", top: 0, left: 0, right: wrap ? 0 : undefined, minWidth: "100%", transform: `translateY(${item.start}px)` }}
                   >
                     <div
                       className="log-line"
+                      role="gridcell"
                       data-stream={line.stream}
                       data-expandable={expandable || undefined}
                       onClick={
@@ -741,22 +748,12 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                           : undefined
                       }
                     >
-                      {anyOpenable &&
-                        (expandable ? (
-                          <button
-                            type="button"
-                            className="log-disclose"
-                            tabIndex={-1}
-                            aria-expanded={isOpen}
-                            aria-labelledby={named}
-                            title={isOpen ? "Hide details" : "Show details"}
-                            onClick={() => toggle(entry.id)}
-                          >
-                            <ChevronRight size={12} aria-hidden="true" />
-                          </button>
-                        ) : (
-                          <span className="log-disclose" aria-hidden="true" />
-                        ))}
+                      {anyOpenable && (
+                        // The row says whether it's open; this marker is for the eye and the mouse.
+                        <span className="log-disclose" aria-hidden="true" title={expandable ? (isOpen ? "Hide details" : "Show details") : undefined}>
+                          {expandable && <ChevronRight size={12} aria-hidden="true" />}
+                        </span>
+                      )}
                       {showTime && <span className="log-time">{formatLogTime(line.timestamp)}</span>}
                       {source && (
                         <span className="log-source" id={`${uid}-${entry.id}-source`} data-color={source.color} translate="no">
@@ -774,16 +771,18 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
                       </span>
                     </div>
                     {isOpen && (
-                      <LogDetail
-                        entry={entry}
-                        query={query}
-                        onFilter={addField}
-                        explainInput={explainable(entry) ? explainInput(entry) : undefined}
-                        subject={`${sourceName(entry)}: ${line.message ?? line.text}`.slice(0, 160)}
-                        onCopy={(what) =>
-                          what === "json" ? void copy(entryJson(entry), "entry as JSON") : void copyEntries([entry], more.length ? "log entry" : "log line")
-                        }
-                      />
+                      <div role="gridcell">
+                        <LogDetail
+                          entry={entry}
+                          query={query}
+                          onFilter={addField}
+                          explainInput={explainable(entry) ? explainInput(entry) : undefined}
+                          subject={`${sourceName(entry)}: ${line.message ?? line.text}`.slice(0, 160)}
+                          onCopy={(what) =>
+                            what === "json" ? void copy(entryJson(entry), "entry as JSON") : void copyEntries([entry], more.length ? "log entry" : "log line")
+                          }
+                        />
+                      </div>
                     )}
                   </div>
                 );

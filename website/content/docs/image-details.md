@@ -38,7 +38,7 @@ On the right are the files for the selected layer:
 
 A line above the tree counts the files and bytes and what the layer changed. Folders you open stay open as you move between layers. The tree takes the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Page Up</kbd> or <kbd>Page Down</kbd>; <kbd>←</kbd> and <kbd>→</kbd> fold and unfold folders.
 
-Opening a file previews it in place: text and code with highlighting, Markdown, images, audio, video, or a hex view for binary data. **Download…** saves the file to your PC, and **Open** opens it in its Windows app. <kbd>Esc</kbd> goes back to the tree. A symbolic link offers **Go to Target**.
+Opening a file previews it in place: text and code with highlighting, Markdown, images, audio, video, or a hex view for binary data. **Download…** saves the file to your PC, and **Open** opens it in the app your OS uses for that type. <kbd>Esc</kbd> goes back to the tree. A symbolic link offers **Go to Target**.
 
 > [!NOTE]
 > Deleting a file in a later step doesn't make the image smaller. Open a removed file and **Show in Layer** takes you to the layer that still carries it.
@@ -103,11 +103,11 @@ Comparing needs every layer of both images, read the same way as the Layers tab:
 
 | Tab | Shows |
 |---|---|
-| Summary | The base OS (from `/etc/os-release`), platform, size, layer and file counts, entrypoint, command, user, working folder, stop signal and health check side by side; then the packages added, removed or at another version, grouped by type with **All**, **Added**, **Removed** or **Changed** and a filter; then the environment variables, exposed ports, volumes and labels that differ. **Show Unchanged** adds the rest, and values whose names look like secrets stay hidden until **Show Secrets** |
+| Summary | The base OS (from `/etc/os-release`), platform, size, layer and file counts, entrypoint, command, user, working folder, stop signal and health check side by side; then the packages added, removed or at another version (a registry image's come from the SBOM its registry holds, such as the one Docker's official images carry), grouped by type with **All**, **Added**, **Removed** or **Changed** and a filter; then the environment variables, exposed ports, volumes and labels that differ. **Show Unchanged** adds the rest, and values whose names look like secrets stay hidden until **Show Secrets** |
 | Layers | Both images' layers, base first, lined up: *Shared* layers are identical (nothing in them differs), *Changed* ones sit in the same place with different contents, and *Added* or *Removed* ones are in only one image. Each shows the step that made it and its size, and opens that layer in its image's Layers tab |
 | Files | Every file added, removed or changed between the two images' final filesystems, grouped by folder, with **All**, **Added**, **Removed** or **Changed** and a path filter. A changed file says what changed: its contents, size, permissions, owner, type or link target |
 
-Files are compared after each image's layers are merged, the way containers see them, so files a later step deleted don't count, and a file rewritten with the same bytes isn't a change. Open a file to see it: a changed text file shows a line-by-line diff (the first megabyte of each version), and **Open in VS Code** shows the two versions side by side in VS Code's diff view when VS Code is on your `PATH`. An added or removed file opens in the usual preview. **Save** keeps either version.
+Files are compared after each image's layers are merged, the way containers see them, so files a later step deleted don't count, and a file rewritten with the same bytes isn't a change. Open a file to see it: a changed text file shows a line-by-line diff (the first megabyte of each version), and **Open in** shows the two versions side by side in the diff tool you set for `git difftool` (`git config --global diff.tool`), or in VS Code when that's on your `PATH`. Long files changed in several places still diff line by line. An added or removed file opens in the usual preview. **Save** keeps either version.
 
 The file list takes the arrow keys, <kbd>Home</kbd>, <kbd>End</kbd> and <kbd>Page Up</kbd> or <kbd>Page Down</kbd>; <kbd>←</kbd> and <kbd>→</kbd> fold and unfold a folder, and <kbd>Enter</kbd> opens a file. <kbd>Esc</kbd> goes back to the list.
 
@@ -132,7 +132,7 @@ Packages are grouped by type, OS packages first. Each shows its name, version, l
 **Export SBOM** saves the image's software bill of materials as **CycloneDX JSON** or **SPDX JSON**, wherever you choose. Both come from the same Syft run as the list, so exporting is instant.
 
 > [!TIP]
-> Once an image's packages are listed, a Grype scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities.
+> Once an image's packages are listed, a scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy gets a copy with each OS package's source package added, which it matches Debian and Alpine advisories by; Red Hat-based images are still exported for Trivy.
 
 ## Containers
 

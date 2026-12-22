@@ -1,7 +1,7 @@
 /** A pretend shell inside a container: a prompt, a few commands that answer from the container's files, and echo. */
 import type { TerminalEvent } from "../../src/lib/api";
 import { containerFs, listDir } from "./fs";
-import { containerId, defOf, runningDefs } from "./world";
+import { containerId, defOf } from "./world";
 import { findImage } from "./images";
 
 const ESC = "\x1b[";
@@ -148,4 +148,3 @@ export function openTerminal(id: string, send: (event: TerminalEvent) => void) {
   };
 }
 
-export const terminalTargets = runningDefs;

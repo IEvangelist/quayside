@@ -1,10 +1,10 @@
 ---
 title: Explore
-description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, read a repository's README and tags, and look at an image's files, manifests and signatures before pulling.
+description: Search Docker Hub, Quay and Microsoft's registry, list GitHub packages, browse your own signed-in registries, read a repository's README and tags, and look at an image's files, manifests and signatures before pulling.
 share: Look inside an image before you pull it
 ---
 
-Explore searches public registries from inside Quayside, so you can read about a repository, compare its tags and look at its files before you pull anything. Open it from **Explore** in the sidebar or with **Explore Registries** in the command palette. For a quick pull when you already know the name, the Pull an Image dialog on the [Images](/docs/images) page is faster.
+Explore searches public registries, and the private ones you sign in to, from inside Quayside, so you can read about a repository, compare its tags and look at its files before you pull anything. Open it from **Explore** in the sidebar or with **Explore Registries** in the command palette. For a quick pull when you already know the name, the Pull an Image dialog on the [Images](/docs/images) page is faster.
 
 ::shot explore | Searching Docker Hub for redis, with the official image marked
 
@@ -20,6 +20,16 @@ Results are cards with the repository's name, its description, and its stars and
 
 GitHub's registry, `ghcr.io`, has no search, so the **GitHub** tab takes a user or organization name, or one of the examples like `dotnet`, and lists its container packages. Quayside borrows the GitHub CLI's token for this and doesn't store it. If the CLI isn't signed in, or its sign-in lacks the `read:packages` scope, the tab says so and gives the command to run, such as `gh auth login -s read:packages` or `gh auth refresh -s read:packages`.
 
+### Your own registries
+
+The **+** after the tabs adds a registry of your own, such as an Azure container registry, Amazon ECR, Google Artifact Registry, Harbor or a `registry:2` on `localhost:5000`. Pick the provider, type the host, and choose **Add and Sign In** (or **Add Registry** for **Other**, which may not need a sign-in). The new tab stays between runs. Every registry the engine is signed in to also gets a tab, so a sign-in made in Settings shows up here too.
+
+The right end of the tab bar shows the sign-in for the selected tab: **Signed in** with how, plus **Sign In Again** for cloud tokens and **Sign Out**, or **Sign In…** when there's none. Microsoft's registry is public and has no sign-in.
+
+A registry's own tab lists its repositories when it shares them (the `/v2/_catalog` list, which ACR, Artifact Registry, Harbor and `registry:2` have). Type to filter, or type a repository such as `team/app` and choose **Open**. ECR and some others don't share a list, so the tab says so and **Open** is the way in. When the registry wants a sign-in first, the tab says so with a **Sign In…** button. **Remove Tab** takes away a tab you added; tabs that come from a sign-in go away when you sign out.
+
+Reading tags, manifests and files from a registry uses the engine's saved sign-in from Docker's config or credential helper, then the provider's CLI (`gh`, `az`, `aws` or `gcloud`) for registries that have one. Quayside borrows the token for the request and doesn't store it.
+
 ## A repository
 
 Open a card to see the repository. The header shows the publisher, stars, pulls and last update when the registry shares them, and whether you've already pulled it, with a link to the local image. Its actions are **View on Docker Hub** (or whichever registry it's on), **Browse Files**, **Run…** and **Pull**. **Browse Files** and **Run…** use the `latest` tag; for another tag, use the Tags tab.
@@ -30,7 +40,7 @@ The **Overview** tab renders the repository's README. When the registry doesn't 
 
 ## Tags
 
-The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these. Other registries often list only the names, so Quayside reads the size and date of each tag you can see from the registry itself: the size of the layers for this PC's platform (or `linux/amd64`), and the date the image's config says it was built. It reads four tags at a time, only as rows scroll into view, and remembers each by digest. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files**, **View Manifest** and **Copy Reference**.
+The **Tags** tab lists the repository's tags with when each was updated, its size and the platforms it's built for, such as `linux/amd64`. Docker Hub reports all of these. Other registries often list only the names, so Quayside reads the size and date of each tag you can see from the registry itself: the size of the layers for this PC's platform (or `linux/amd64`), and the date the image's config says it was built. Reproducible builds stamp 1970-01-01 on purpose, which shows as *Not recorded*. It reads four tags at a time, only as rows scroll into view, and remembers each by digest. Filter the list by tag name. Opening a row pulls that tag, and a row's menu has **Pull**, **Run…**, **Browse Files**, **View Manifest** and **Copy Reference**.
 
 ::shot explore-tags | The tags of nginx with their sizes and platforms
 
@@ -60,7 +70,7 @@ Private images use the sign-ins Docker already saved (with `docker login` or a c
 
 The **Platforms** tab (for an index or manifest list) resolves the tag to a digest for each platform, each with a copy button. A platform with BuildKit attestations (its SBOM and provenance) says how many. For a single manifest, the **Layers** tab lists the config and each layer with its digest, type and size; the config opens as JSON, and a layer opens in Browse Files.
 
-The **Referrers** tab lists the signatures, SBOMs and attestations that point at the document, with their artifact type and date. Quayside asks the registry's referrers API (OCI 1.1) and, when the registry has none, reads the `sha256-<digest>` tag the OCI spec uses instead. It also finds cosign's `.sig`, `.att` and `.sbom` tags and BuildKit's attestations in the image's index. Open one to read its manifest, then its payload: in-toto attestations and sigstore bundles also show their decoded statement.
+The **Referrers** tab lists the signatures, SBOMs and attestations that point at the document, with their artifact type and date. Quayside asks the registry's referrers API (OCI 1.1), following every page of its answer, and, when the registry has none, reads the `sha256-<digest>` tag the OCI spec uses instead. It also finds cosign's `.sig`, `.att` and `.sbom` tags and BuildKit's attestations in the image's index. Open one to read its manifest, then its payload: in-toto attestations and sigstore bundles also show their decoded statement. Quayside lists signatures but doesn't check them against a key or identity; `cosign verify` and `notation verify` do that.
 
 The **JSON** tab shows the document as the registry sent it, indented and highlighted. Every digest in it is a link: a platform's to its manifest, the config's to the config, and a layer's to its files.
 

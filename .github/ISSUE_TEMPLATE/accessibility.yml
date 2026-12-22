@@ -1,0 +1,31 @@
+name: Accessibility barrier
+description: Something in Quayside is hard or impossible to use with a keyboard, screen reader, zoom, high contrast or other assistive setup.
+labels: [bug, accessibility]
+body:
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What's in the way?
+      description: The page or control, and what you couldn't do.
+    validations:
+      required: true
+  - type: input
+    id: assistive
+    attributes:
+      label: Assistive technology
+      placeholder: NVDA 2025.1, VoiceOver, keyboard only, 200% zoom, Windows contrast theme, ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have been announced, focused or reachable.
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: In Quayside, open Settings › About and select Copy, then paste here.
+      render: text
+    validations:
+      required: true

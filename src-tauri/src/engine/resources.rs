@@ -166,16 +166,22 @@ pub fn read_wslc_storage_path(text: &str) -> Option<String> {
             continue;
         }
         if in_session && let Some(("storagePath", value)) = trimmed.split_once(':').map(|(k, v)| (k.trim(), v)) {
-            let value = value.split(" #").next().unwrap_or_default().trim().trim_matches('"');
-            return (!value.is_empty() && !value.eq_ignore_ascii_case("default")).then(|| value.to_string());
+            let value = value.split(" #").next().unwrap_or_default().trim();
+            let value = match value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
+                Some(quoted) => quoted.replace("''", "'"),
+                None => value.trim_matches('"').to_string(),
+            };
+            return (!value.is_empty() && !value.eq_ignore_ascii_case("default")).then_some(value);
         }
     }
     None
 }
 
-/// Sets (or, with `None`, removes) `session.storagePath`, keeping everything else in the file.
+/// Sets (or, with `None`, removes) `session.storagePath`, keeping everything else in the file. The
+/// path is single-quoted: in a double-quoted YAML string, `\` starts an escape, and WSL Containers
+/// can't read `"D:\WSLC"`.
 pub fn write_wslc_storage_path(existing: &str, path: Option<&str>) -> String {
-    let line = path.map(|p| format!("  storagePath: \"{}\"", p.replace('"', "")));
+    let line = path.map(|p| format!("  storagePath: '{}'", p.replace('\'', "''")));
     let mut out: Vec<String> = Vec::new();
     let mut in_session = false;
     let mut found_session = false;
@@ -213,7 +219,7 @@ pub fn wslc_settings_file() -> Option<PathBuf> {
     wslc_settings_path()
 }
 
-fn host_memory() -> Option<u64> {
+pub(crate) fn host_memory() -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -300,6 +306,10 @@ impl Backend {
                 }),
                 ..base
             }),
+            EngineKind::Apple => Ok(EngineResources {
+                reason: Some("Each Apple container runs in its own VM, sized when the container is created. Give it CPUs and memory there.".into()),
+                ..base
+            }),
         }
     }
 
@@ -347,6 +357,7 @@ impl Backend {
                 result
             }
             EngineKind::Docker => Err(EngineError::Unsupported("Docker Engine's resources are set where it's hosted.".into())),
+            EngineKind::Apple => Err(EngineError::Unsupported("Each Apple container gets its CPUs and memory when it's created.".into())),
         }
     }
 
@@ -394,6 +405,7 @@ impl Backend {
                 super::cli::run(&self.exe, &args, ACTION_TIMEOUT).await.map(drop)
             }
             EngineKind::Docker => Err(EngineError::Unsupported("This Docker Engine runs elsewhere; restart it where it's hosted.".into())),
+            EngineKind::Apple => super::apple::restart().await,
         }
     }
 }
@@ -414,10 +426,13 @@ mod tests {
         let text = "# mine\nsession:\n  cpuCount: 4\n  storagePath: \"D:\\data\" # moved\n";
         assert_eq!(read_wslc_storage_path(text).as_deref(), Some(r"D:\data"));
         let moved = write_wslc_storage_path(text, Some(r"E:\wslc"));
-        assert_eq!(moved, "# mine\nsession:\n  storagePath: \"E:\\wslc\"\n  cpuCount: 4\n");
+        assert_eq!(moved, "# mine\nsession:\n  storagePath: 'E:\\wslc'\n  cpuCount: 4\n");
         assert_eq!(read_wslc_storage_path(&moved).as_deref(), Some(r"E:\wslc"));
         assert_eq!(read_wslc_storage_path(&write_wslc_storage_path(&moved, None)), None);
-        assert_eq!(write_wslc_storage_path("", Some(r"E:\w")), "session:\n  storagePath: \"E:\\w\"\n");
+        assert_eq!(write_wslc_storage_path("", Some(r"E:\w")), "session:\n  storagePath: 'E:\\w'\n");
+        assert_eq!(read_wslc_storage_path(&write_wslc_storage_path("", Some(r"E:\it's"))).as_deref(), Some(r"E:\it's"));
+        let yaml: oneyaml::Value = oneyaml::from_str(&moved).unwrap();
+        assert_eq!(yaml["session"]["storagePath"].as_str(), Some(r"E:\wslc"), "WSL Containers reads it as written");
         assert_eq!(read_wslc_settings(&moved).cpus, Some(4), "other settings stay");
     }
 

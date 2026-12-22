@@ -67,14 +67,22 @@ pub fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> io::Result<(
 }
 
 /// Reads a JSON state file. Missing is `None`; a file that doesn't parse is renamed to
-/// `<name>.corrupt-<unix-seconds>`, logged, and also reads as `None` so defaults take over.
+/// `<name>.corrupt-<unix-seconds>`, logged, and also reads as `None` so defaults take over. A read
+/// that fails for another reason (antivirus or a sync client holding it) is retried briefly first.
 pub fn load_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            crate::telemetry::warn("read state", path.display(), &format!("Couldn't read {}: {e}", path.display()));
-            return None;
+    let mut attempt = 0;
+    let bytes = loop {
+        match fs::read(path) {
+            Ok(bytes) => break bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return None,
+            Err(_) if attempt < 5 => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(20 * attempt));
+            }
+            Err(e) => {
+                crate::telemetry::warn("read state", path.display(), &format!("Couldn't read {}: {e}", path.display()));
+                return None;
+            }
         }
     };
     match serde_json::from_slice(&bytes) {

@@ -1,0 +1,145 @@
+name: Live engines
+
+# The live suite (src-tauri/src/live.rs and the other ignored live tests) against the engines a
+# GitHub runner has: Docker Engine and rootless Podman on Ubuntu. Run it from the Actions tab; it
+# pulls small public images and takes a while.
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: Engine to test
+        type: choice
+        options: [docker, podman]
+        default: docker
+      cluster:
+        description: Kubernetes cluster to make on that engine for the Kubernetes live tests
+        type: choice
+        options: [none, kind, minikube]
+        default: none
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: ${{ inputs.engine }}${{ inputs.cluster != 'none' && format(' with {0}', inputs.cluster) || '' }} on Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: false
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      # Tauri embeds the built frontend at compile time, so it has to exist first.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Testcontainers' clients, which the live suite runs through Quayside's endpoint
+      # (src-tauri/src/dockerapi/testcontainers.rs). Node.js is set up above.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: inputs.cluster == 'none'
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: inputs.cluster == 'none'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: inputs.cluster == 'none'
+        with:
+          go-version-file: samples/testcontainers/go/go.mod
+          cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: inputs.cluster == 'none'
+        with:
+          enable-cache: false
+      # Ubuntu 24.04 has Podman 4.9; Quayside needs 5.0 or later, which Homebrew has. Ubuntu's AppArmor
+      # only lets its own /usr/bin/podman make the user namespaces rootless Podman needs.
+      - name: Podman 5
+        if: inputs.engine == 'podman' && inputs.cluster == 'none'
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install podman crun
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Ubuntu's crun is too old for the OCI spec Homebrew's Podman writes.
+          mkdir -p ~/.config/containers
+          printf '[engine]\nruntime = "crun"\n[engine.runtimes]\ncrun = ["%s/bin/crun"]\n' "$(brew --prefix)" > ~/.config/containers/containers.conf
+          echo "$(brew --prefix)/bin" >> "$GITHUB_PATH"
+          # `podman compose` hands off to docker-compose, which talks to Podman's API socket.
+          mkdir -p "$XDG_RUNTIME_DIR/podman"
+          nohup "$(brew --prefix)/bin/podman" system service --time=0 "unix://$XDG_RUNTIME_DIR/podman/podman.sock" > /dev/null 2>&1 &
+      - name: Engine versions
+        run: |
+          docker version
+          docker compose version
+          podman version
+      - name: Live suite
+        if: inputs.cluster == 'none'
+        env:
+          ENGINE: ${{ inputs.engine }}
+          QUAYSIDE_LIVE_STRICT: "1"
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored "::$ENGINE" --test-threads=1 2>&1 | tee live.log
+      # kind and minikube come with the runner image.
+      - name: Make the cluster
+        if: inputs.cluster != 'none'
+        env:
+          ENGINE: ${{ inputs.engine }}
+          CLUSTER: ${{ inputs.cluster }}
+        shell: bash
+        run: |
+          kind version || true
+          minikube version || true
+          if [ "$CLUSTER" = kind ]; then
+            if [ "$ENGINE" = podman ]; then export KIND_EXPERIMENTAL_PROVIDER=podman; fi
+            kind create cluster --name quayside-live --wait 180s
+            echo "QUAYSIDE_TEST_CONTEXT=kind-quayside-live" >> "$GITHUB_ENV"
+          else
+            minikube start --driver="$ENGINE" --wait=all
+            echo "QUAYSIDE_TEST_CONTEXT=minikube" >> "$GITHUB_ENV"
+          fi
+          echo "QUAYSIDE_TEST_KUBECTL=$(command -v kubectl)" >> "$GITHUB_ENV"
+          echo "QUAYSIDE_TEST_KUBECONFIG=$HOME/.kube/config" >> "$GITHUB_ENV"
+          kubectl get nodes -o wide
+      - name: Kubernetes live tests
+        if: inputs.cluster != 'none'
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored kube::tests::live kube::browse::tests::live_browse --test-threads=1 2>&1 | tee live.log
+      # Containers a failed test left behind, with why they stopped.
+      - name: Containers left behind
+        if: failure() && inputs.cluster == 'none'
+        env:
+          ENGINE: ${{ inputs.engine }}
+        shell: bash
+        run: |
+          "$ENGINE" ps -a
+          for c in $("$ENGINE" ps -aq --filter name=quayside-live); do
+            "$ENGINE" inspect --format '{{.Name}} exit={{.State.ExitCode}} error={{.State.Error}}' "$c" || true
+            "$ENGINE" logs --tail 20 "$c" 2>&1 || true
+          done
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### Live suite"
+            echo
+            echo '```'
+            grep -E '^test .*(FAILED|ok)$|^test result|panicked' live.log | tail -n 200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,6 @@
 // Builds the site for GitHub Pages: the client bundle, a server bundle, then static HTML for every
 // route (plus 404.html, sitemap.xml and robots.txt) so every page works without JavaScript.
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,7 +31,7 @@ await Promise.all([
   }),
 ]);
 
-const { render, routes, shares, markdownInput } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
+const { render, routes, shares, markdownInput, feed } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
 const template = readFileSync(join(dist, "index.html"), "utf8");
 
 async function page(path, file) {
@@ -66,21 +67,57 @@ const redirect = `<!doctype html>
 writeFileSync(join(dist, "docs.html"), redirect);
 writeFileSync(join(dist, "docs", "index.html"), redirect);
 
-const today = new Date().toISOString().slice(0, 10);
+// Each page's lastmod is its source's last commit; shallow clones leave it out rather than guess.
+// One git log over every source is far faster than a git process per page. Combined diffs list a
+// merge's files only when the merge itself changed them, which is what git log -1 -- <file> picks.
+const repoRoot = join(site, "..");
+const git = (...args) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true, maxBuffer: 64 * 1024 * 1024 }).trim();
+let shallow = true;
+try {
+  shallow = git("rev-parse", "--is-shallow-repository") !== "false";
+} catch {
+  // Not a git checkout.
+}
+function sourceOf(path) {
+  if (path === "/") return "website/src/pages/Landing.tsx";
+  if (path === "/contributors") return "website/src/pages/Contributors.tsx";
+  const slug = path.slice("/docs/".length);
+  if (slug === "compatibility") return "docs/compatibility.md";
+  if (slug === "keyboard-shortcuts") return "src/lib/shortcuts.ts";
+  if (slug === "release-notes") return "CHANGELOG.md";
+  return `website/content/docs/${slug}.md`;
+}
+const lastCommit = new Map();
+if (!shallow) {
+  try {
+    let date = "";
+    for (const line of git("log", "--diff-merges=combined", "--format=@%cI", "--name-only", "--", ...new Set(paths.map(sourceOf))).split("\n")) {
+      if (line.startsWith("@")) date = line.slice(1);
+      else if (line && !lastCommit.has(line)) lastCommit.set(line, date);
+    }
+  } catch {
+    // Leave every lastmod out.
+  }
+}
+function lastmod(path) {
+  const date = lastCommit.get(sourceOf(path));
+  return date ? `<lastmod>${date}</lastmod>` : "";
+}
 writeFileSync(
   join(dist, "sitemap.xml"),
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths
-    .map((p) => `  <url><loc>${SITE}${p.slice(1)}</loc><lastmod>${today}</lastmod></url>`)
+    .map((p) => `  <url><loc>${SITE}${p.slice(1)}</loc>${lastmod(p)}</url>`)
     .join("\n")}\n</urlset>\n`,
 );
 writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n# Plain-text docs for language models: ${SITE}llms.txt\n`);
+writeFileSync(join(dist, "blog", "rss.xml"), feed());
 writeFileSync(join(dist, ".nojekyll"), "");
 rmSync(ssr, { recursive: true, force: true });
 
 // Every page a link can land on must unfurl: title, description, image (that exists) and alt text.
 const required = ["og:title", "og:description", "og:image", "og:image:alt", "og:url", "twitter:card", "twitter:image"];
 const missing = [];
-const htmlFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlFiles(join(dir, e.name)) : e.name.endsWith(".html") && !dir.endsWith("og") ? [join(dir, e.name)] : []));
+const htmlFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlFiles(join(dir, e.name)) : e.name.endsWith(".html") ? [join(dir, e.name)] : []));
 for (const file of htmlFiles(dist)) {
   const html = readFileSync(file, "utf8");
   const tag = (k) => new RegExp(`<meta (?:property|name)="${k}" content="([^"]+)"`).exec(html)?.[1];

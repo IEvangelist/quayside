@@ -201,7 +201,7 @@ mod windows {
             // positively someone else. An elevated agent's token can't always be read from here,
             // and that isn't a reason to refuse it.
             if !ok || sid_of_pid(pid).is_ok_and(|sid| sid != self.sid) {
-                crate::telemetry::warn("MCP · connect", &self.name, "Turned away a client running as a different user.");
+                crate::telemetry::warn("Pipe · connect", &self.name, "Turned away a client running as a different user.");
                 return Ok(None);
             }
             Ok(Some(connected))
@@ -280,6 +280,11 @@ mod unix {
         dir().join(if cfg!(debug_assertions) { "mcp-debug.sock" } else { "mcp.sock" })
     }
 
+    /// Another socket in the same private folder, such as the Docker API's.
+    pub fn private_path(name: &str) -> PathBuf {
+        dir().join(name)
+    }
+
     pub fn address() -> io::Result<String> {
         Ok(socket().display().to_string())
     }
@@ -338,13 +343,21 @@ mod unix {
         /// The next client, or `None` when one connected but was turned away.
         pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
             loop {
-                let Ok((stream, _)) = self.inner.accept().await else { return Ok(None) };
+                let (stream, _) = match self.inner.accept().await {
+                    Ok(accepted) => accepted,
+                    Err(_) => {
+                        // Out of file descriptors fails every accept at once; pausing keeps that
+                        // from spinning a core until some close.
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        return Ok(None);
+                    }
+                };
                 // The folder and the socket's mode already keep other users out; this turns away
                 // anything that's positively someone else, such as root's processes.
                 match stream.peer_cred() {
                     Ok(peer) if peer.uid() == uid() => return Ok(Some(stream)),
                     Ok(_) => {
-                        crate::telemetry::warn("MCP · connect", self.path.display().to_string(), "Turned away a client running as a different user.");
+                        crate::telemetry::warn("Pipe · connect", self.path.display().to_string(), "Turned away a client running as a different user.");
                         return Ok(None);
                     }
                     // Gone already, like another Quayside checking whether this one listens: macOS

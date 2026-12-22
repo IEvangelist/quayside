@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getVersion } from "@tauri-apps/api/app";
-import { ArrowLeft, ArrowRight, Bug, Copy, Minus, Monitor, Moon, Search, Sparkles, Square, Sun, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Bug, Copy, Minus, Monitor, Moon, Search, Sparkles, Square, Sun, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import { flushSync } from "react-dom";
@@ -12,6 +12,7 @@ import { useEngine } from "../lib/engine";
 import { useAiOn } from "../lib/ai";
 import { toggleAsk, useAsk } from "../lib/ask";
 import { bindListener } from "../lib/listen";
+import { docsUrl } from "../lib/docs";
 import { ariaShortcut, isMac, platform, shortcutText } from "../lib/platform";
 import { useUi } from "../lib/ui";
 import { BrandMark, GitHubMark } from "./art";
@@ -48,6 +49,12 @@ function ReportBug() {
       }}
     />
   );
+}
+
+/** Opens the docs page for the screen you're on. */
+function DocsButton() {
+  const { pathname } = useLocation();
+  return <IconButton label="Documentation" tooltip="Docs for this page" icon={BookOpen} onPress={() => void openUrl(docsUrl(pathname))} />;
 }
 
 const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = {
@@ -132,10 +139,11 @@ function CaptionGlyph({ name }: { name: keyof typeof glyphs }) {
 
 /**
  * Minimize, maximize (with the Snap Layouts flyout on hover on Windows) and close. macOS has its
- * own traffic lights over the title bar instead.
+ * own traffic lights over the title bar instead, and Linux the desktop's when 
+ative is set.
  */
-function CaptionButtons() {
-  if (isMac) return null;
+function CaptionButtons({ native = false }: { native?: boolean }) {
+  if (isMac || native) return null;
   return <CaptionButtonRow />;
 }
 
@@ -243,8 +251,13 @@ export function TitleBar() {
   const appWindow = useMemo(getCurrentWindow, []);
   const { setPaletteOpen } = useUi();
   const [focused, setFocused] = useState(true);
+  const { preferences } = usePreferences();
+  const native = platform === "linux" && preferences.nativeTitleBar;
 
   useEffect(() => bindListener(appWindow.onFocusChanged(({ payload }) => setFocused(payload)), "window focus"), [appWindow]);
+  useEffect(() => {
+    if (platform === "linux") void appWindow.setDecorations(native).catch(() => undefined);
+  }, [appWindow, native]);
 
   return (
     <header className="titlebar" data-tauri-drag-region data-inactive={!focused || undefined}>
@@ -268,6 +281,7 @@ export function TitleBar() {
       <div className="titlebar-end">
         <div className="titlebar-tools">
           <ReportBug />
+          <DocsButton />
           <TooltipTrigger delay={500}>
             <AriaButton className="btn btn-icon btn-quiet" aria-label="Quayside on GitHub" onPress={() => void openUrl(REPO_URL)}>
               <GitHubMark size={16} />
@@ -278,7 +292,7 @@ export function TitleBar() {
           </TooltipTrigger>
           <ThemeToggle />
         </div>
-        <CaptionButtons />
+        <CaptionButtons native={native} />
       </div>
     </header>
   );

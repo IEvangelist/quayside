@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import { Button } from "./ui";
 
 /** Friendly lines from the shipping yard. The plain fact always follows; these never replace it. */
@@ -21,33 +21,216 @@ export function quipFor(seed: string) {
   return LINES[Math.abs(h) % LINES.length];
 }
 
-/** Corrugation ribs along the container's side, following its top edge back into the yard. */
-const RIBS = [78, 84, 90, 96, 102, 108, 114].map((x) => {
-  const top = 30 - ((x - 58) * 14) / 60;
-  return `M${x} ${top.toFixed(2)}v36`;
-}).join("");
+/*
+ * The empty container is a real 3D model, not hand-placed shapes: a 20ft box in feet (x along its
+ * length from the door end, y up, z across), seen through one orthographic camera. Every edge
+ * recedes the same way, hidden faces are culled, and each face is lit from one light.
+ */
+type Vec = readonly [number, number, number];
+
+const LEN = 20;
+const WIDE = 8;
+const TALL = 8.5;
+const SCALE = 5;
+const YAW = (55 * Math.PI) / 180;
+const PITCH = (24 * Math.PI) / 180;
+const [sinY, cosY, sinP, cosP] = [Math.sin(YAW), Math.cos(YAW), Math.sin(PITCH), Math.cos(PITCH)];
+const TO_VIEWER: Vec = [-sinY * cosP, sinP, -cosY * cosP];
+const LIGHT: Vec = (() => {
+  const v: Vec = [-0.55, 1, -0.35];
+  const m = Math.hypot(...v);
+  return [v[0] / m, v[1] / m, v[2] / m];
+})();
+
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const round = (n: number) => +n.toFixed(2);
+const project = ([x, y, z]: Vec) => {
+  const across = x * cosY - z * sinY;
+  const away = x * sinY + z * cosY;
+  return [round(across * SCALE), round(-(y * cosP + away * sinP) * SCALE)] as const;
+};
+/** Distance from the camera, for painting far things first. */
+const depth = ([x, y, z]: Vec) => (x * sinY + z * cosY) * cosP - y * sinP;
+const faces = (n: Vec) => dot(n, TO_VIEWER) > 0.001;
+const line = (ps: Vec[]) => "M" + ps.map((p) => project(p).join(" ")).join("L");
+const poly = (ps: Vec[]) => line(ps) + "z";
+/** Accent paint, brighter the more squarely a face catches the light. */
+const tone = (n: Vec, base = 86, range = 26) =>
+  `color-mix(in oklab, var(--accent), var(--surface-2) ${round(base - range * Math.max(0, dot(n, LIGHT)))}%)`;
+
+const UP: Vec = [0, 1, 0];
+const NEAR_SIDE: Vec = [0, 0, -1];
+const DOOR_END: Vec = [-1, 0, 0];
+
+const ART = (() => {
+  const skin = 0.22;
+  const header = 0.7;
+  const post = 0.42;
+  const sill = 0.3;
+  const rail = 0.45;
+  const opening: Vec[] = [[0, sill, post], [0, sill, WIDE - post], [0, TALL - header, WIDE - post], [0, TALL - header, post]];
+
+  const floor: Vec[] = [[0, skin, skin], [LEN - skin, skin, skin], [LEN - skin, skin, WIDE - skin], [0, skin, WIDE - skin]];
+  const wall: Vec[] = [[0, skin, WIDE - skin], [LEN - skin, skin, WIDE - skin], [LEN - skin, TALL - header, WIDE - skin], [0, TALL - header, WIDE - skin]];
+  const back: Vec[] = [[LEN - skin, skin, skin], [LEN - skin, skin, WIDE - skin], [LEN - skin, TALL, WIDE - skin], [LEN - skin, TALL, skin]];
+  let planks = "";
+  for (let z = skin + 0.9; z < WIDE - skin; z += 0.9) planks += line([[0, skin, z], [LEN - skin, skin, z]]);
+
+  let corrugation = "";
+  for (let x = post + 0.25; x + 0.46 < LEN - post; x += 0.92) {
+    corrugation += poly([[x, rail, 0], [x + 0.46, rail, 0], [x + 0.46, TALL - rail, 0], [x, TALL - rail, 0]]);
+  }
+  let roof = "";
+  for (let x = 1.4; x < LEN - 0.8; x += 1.4) roof += line([[x, TALL, 0.25], [x, TALL, WIDE - 0.25]]);
+  const rails = ([
+    [[0, rail, 0], [LEN, rail, 0]],
+    [[0, TALL - rail, 0], [LEN, TALL - rail, 0]],
+    [[post, 0, 0], [post, TALL, 0]],
+    [[LEN - post, 0, 0], [LEN - post, TALL, 0]],
+  ] as Vec[][]).map(line).join("") + poly(opening);
+  const edges = ([
+    [[0, 0, 0], [LEN, 0, 0], [LEN, TALL, 0], [LEN, TALL, WIDE], [0, TALL, WIDE], [0, 0, WIDE], [0, 0, 0], [0, TALL, 0], [LEN, TALL, 0]],
+    [[0, TALL, 0], [0, TALL, WIDE]],
+  ] as Vec[][]).map(line).join("");
+
+  // Corner castings: a small square on every visible face that meets each corner.
+  const cast = 0.62;
+  let castings = "";
+  for (const x of [0, LEN]) for (const y of [0, TALL]) for (const z of [0, WIDE]) {
+    const [dx, dy, dz] = [x ? -cast : cast, y ? -cast : cast, z ? -cast : cast];
+    const sides: [Vec, Vec[]][] = [
+      [[-Math.sign(dx), 0, 0], [[x, y, z], [x, y + dy, z], [x, y + dy, z + dz], [x, y, z + dz]]],
+      [[0, -Math.sign(dy), 0], [[x, y, z], [x + dx, y, z], [x + dx, y, z + dz], [x, y, z + dz]]],
+      [[0, 0, -Math.sign(dz)], [[x, y, z], [x + dx, y, z], [x + dx, y + dy, z], [x, y + dy, z]]],
+    ];
+    for (const [n, q] of sides) if (faces(n)) castings += poly(q);
+  }
+
+  // Two door leaves, hinged on the corner posts and swung out by `angle` degrees.
+  type Part = { key: string; d: string; fill: string; depth: number; className?: string; detail?: { className: string; d: string }[] };
+  const leaf = (key: string, hingeZ: number, closes: 1 | -1, angle: number): Part[] => {
+    const a = (angle * Math.PI) / 180;
+    const span = WIDE / 2;
+    const thick = 0.16;
+    const along: Vec = [-Math.sin(a), 0, closes * Math.cos(a)];
+    const out: Vec = [-Math.cos(a), 0, -closes * Math.sin(a)];
+    const at = (k: number, y: number, d = 0): Vec => [along[0] * k + out[0] * d, y, hingeZ + along[2] * k + out[2] * d];
+    const parts: Part[] = [];
+    const add = (id: string, q: Vec[], n: Vec, fill: string, detail?: Part["detail"]) => {
+      if (!faces(n)) return;
+      const mid = q.reduce<Vec>((m, p) => [m[0] + p[0] / q.length, m[1] + p[1] / q.length, m[2] + p[2] / q.length], [0, 0, 0]);
+      parts.push({ key: `${key}-${id}`, d: poly(q), fill, depth: depth(mid), detail });
+    };
+    let rods = "";
+    for (const k of [span * 0.3, span * 0.72]) {
+      const lift = thick + 0.06;
+      rods += line([at(k, 0.3, lift), at(k, TALL - 0.3, lift)]) + line([at(k, TALL * 0.42, lift), at(k + span * 0.16, TALL * 0.42, lift)]);
+    }
+    let ribs = "";
+    for (const y of [0.2, 0.5, 0.8]) {
+      ribs += poly([at(0.25, TALL * y, thick), at(span - 0.25, TALL * y, thick), at(span - 0.25, TALL * y + 0.5, thick), at(0.25, TALL * y + 0.5, thick)]);
+    }
+    const inset = poly([at(0.35, 0.4), at(span - 0.35, 0.4), at(span - 0.35, TALL - 0.4), at(0.35, TALL - 0.4)]);
+    const inside: Vec = [-out[0], 0, -out[2]];
+    add("out", [at(0, 0, thick), at(span, 0, thick), at(span, TALL, thick), at(0, TALL, thick)], out, tone(out), [
+      { className: "nr-groove", d: ribs },
+      { className: "nr-rod", d: rods },
+    ]);
+    add("in", [at(0, 0), at(span, 0), at(span, TALL), at(0, TALL)], inside, `color-mix(in oklab, ${tone(inside)}, var(--shade) 12%)`, [
+      { className: "nr-inset", d: inset },
+    ]);
+    add("edge", [at(span, 0), at(span, 0, thick), at(span, TALL, thick), at(span, TALL)], along, tone(along));
+    add("top", [at(0, TALL), at(span, TALL), at(span, TALL, thick), at(0, TALL, thick)], UP, tone(UP));
+    return parts;
+  };
+  const doors = [...leaf("far", WIDE, -1, 105), ...leaf("near", 0, 1, 160)].sort((a, b) => b.depth - a.depth);
+
+  // The tumbleweed rolls on the ground from the doorway out past the near corner.
+  const weedRadius = 1.1;
+  const weedFrom = project([-2.6, weedRadius, WIDE / 2]);
+  const weedTo = project([-4.4, weedRadius, -11]);
+
+  const outline: Vec[] = [
+    [0, 0, 0], [LEN, 0, 0], [LEN, TALL, 0], [LEN, TALL, WIDE], [0, TALL, WIDE], [0, 0, WIDE],
+    [-4, 0, -2], [-4, TALL, -2], [-2, 0, WIDE + 2], [LEN + 2.2, 0, -0.6],
+  ];
+  const pts = [...outline.map(project), weedTo];
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const pad = 6;
+  const left = Math.min(...xs) - pad;
+  const top = Math.min(...ys) - pad;
+
+  return {
+    viewBox: [left, top, Math.max(...xs) + pad - left, Math.max(...ys) + pad - top].map(round).join(" "),
+    shadow: poly([[-0.6, 0, -0.6], [LEN + 2.2, 0, -0.6], [LEN + 2.2, 0, WIDE + 0.6], [-0.6, 0, WIDE + 0.6]]),
+    deep: [project([0, 0, WIDE / 2]), project([LEN * 0.6, 0, WIDE / 2])] as const,
+    floor: { d: poly(floor), fill: tone(UP, 90, 20) },
+    wall: { d: poly(wall), fill: tone(NEAR_SIDE, 90, 20) },
+    back: poly(back),
+    planks,
+    shell: [
+      { key: "top", d: poly([[0, TALL, 0], [LEN, TALL, 0], [LEN, TALL, WIDE], [0, TALL, WIDE]]), fill: tone(UP) },
+      { key: "side", d: poly([[0, 0, 0], [LEN, 0, 0], [LEN, TALL, 0], [0, TALL, 0]]), fill: tone(NEAR_SIDE) },
+      { key: "end", d: poly([[0, 0, 0], [0, TALL, 0], [0, TALL, WIDE], [0, 0, WIDE]]) + poly(opening), fill: tone(DOOR_END) },
+    ],
+    corrugation,
+    roof,
+    rails,
+    edges,
+    castings,
+    doors,
+    weed: {
+      "--weed-x": `${weedFrom[0]}px`,
+      "--weed-y": `${weedFrom[1]}px`,
+      "--weed-dx": `${round(weedTo[0] - weedFrom[0])}px`,
+      "--weed-dy": `${round(weedTo[1] - weedFrom[1])}px`,
+    } as CSSProperties,
+  };
+})();
 
 /** A shipping container, doors swung wide on nothing at all, and a tumbleweed rolling out of it. */
 function EmptyContainer() {
+  const id = useId().replace(/:/g, "");
+  const [[x1, y1], [x2, y2]] = ART.deep;
   return (
-    <svg className="no-results-art" viewBox="2 10 136 66" width="136" height="66" aria-hidden="true" focusable="false">
-      <ellipse className="nr-shadow" cx="70" cy="71" rx="58" ry="4" />
+    <svg className="no-results-art" viewBox={ART.viewBox} aria-hidden="true" focusable="false">
+      <defs>
+        <filter id={`${id}-soft`} x="-10%" y="-50%" width="120%" height="200%">
+          <feGaussianBlur stdDeviation="1.5" />
+        </filter>
+        {/* Light falls off with distance into the box. */}
+        <linearGradient id={`${id}-deep`} gradientUnits="userSpaceOnUse" x1={x1} y1={y1} x2={x2} y2={y2}>
+          <stop offset="0" className="nr-deep-mouth" />
+          <stop offset="1" className="nr-deep-far" />
+        </linearGradient>
+      </defs>
+      <path className="nr-shadow" d={ART.shadow} filter={`url(#${id}-soft)`} />
       <g className="nr-box" strokeLinejoin="round" strokeLinecap="round">
-        <path className="nr-top" d="M22 30h36l60-14H82z" />
-        <path className="nr-side" d="M58 30l60-14v36l-60 14z" />
-        <path className="nr-rib" d={RIBS} />
-        <path className="nr-door nr-door-back" d="M58 30l14-3.27v36l-14 3.27z" />
-        <path className="nr-rod" d="M62 29.07v36M67 27.9v36" />
-        <path className="nr-front" d="M22 30h36v36H22z" />
-        <path className="nr-wall" d="M24.5 32.5h19v26.5l-19 4.5z" />
-        <path className="nr-back" d="M43.5 32.5h12v26.5h-12z" />
-        <path className="nr-floor" d="M24.5 63.5l19-4.5h12v4.5z" />
-        <path className="nr-door nr-door-open" d="M22 30l-14 3v36l14-3z" />
-        <path className="nr-rod" d="M12.5 32.04v36M17.5 30.96v36" />
-        <path className="nr-corner" d="M22 30h3v3h-3zM55 30h3v3h-3zM22 63h3v3h-3zM55 63h3v3h-3zM115 16h3v3h-3z" />
+        <path d={ART.floor.d} style={{ fill: ART.floor.fill }} />
+        <path d={ART.floor.d} fill={`url(#${id}-deep)`} />
+        <path className="nr-plank" d={ART.planks} />
+        <path d={ART.wall.d} style={{ fill: ART.wall.fill }} />
+        <path d={ART.wall.d} fill={`url(#${id}-deep)`} />
+        <path className="nr-wall" d={ART.wall.d} />
+        <path className="nr-back" d={ART.back} />
+        {ART.shell.map((s) => (
+          <path key={s.key} className="nr-face" d={s.d} fillRule="evenodd" style={{ fill: s.fill }} />
+        ))}
+        <path className="nr-groove" d={ART.corrugation} />
+        <path className="nr-roof" d={ART.roof} />
+        <path className="nr-rail" d={ART.rails} />
+        <path className="nr-edge" d={ART.edges} />
+        <path className="nr-corner" d={ART.castings} />
+        {ART.doors.map((p) => (
+          <g key={p.key}>
+            <path className="nr-face" d={p.d} style={{ fill: p.fill }} />
+            {p.detail?.map((d) => <path key={d.className} className={d.className} d={d.d} />)}
+          </g>
+        ))}
       </g>
-      <g className="nr-weed">
-        <path transform="scale(1.25)" d="M-5.8 1.6c-.9-3.4 1.2-6.6 4.6-7.4M1.2-6.2c3.2.2 5.6 2.8 5.4 6.2M6.2 1.8c-.8 2.8-3.4 4.8-6.4 4.8M-1.6 6.4c-2.2-.4-3.8-1.8-4.6-3.6M-4.2-2.8c2.6-.4 6.2.6 7.8 3.4M-3.6 3.6c1.2-2.4 4-4.6 7.4-4.8M-1-4.4c-.8 2.6.2 6.2 2.6 8M-2.2-1.2c1.6-1.6 4.2-.8 4.4 1.2s-2 3.2-3.6 2.2M4.4-3.6c1 1.4 1.2 3.2.6 4.8" />
+      <g className="nr-weed" style={ART.weed}>
+        <path transform="scale(0.95)" d="M-5.8 1.6c-.9-3.4 1.2-6.6 4.6-7.4M1.2-6.2c3.2.2 5.6 2.8 5.4 6.2M6.2 1.8c-.8 2.8-3.4 4.8-6.4 4.8M-1.6 6.4c-2.2-.4-3.8-1.8-4.6-3.6M-4.2-2.8c2.6-.4 6.2.6 7.8 3.4M-3.6 3.6c1.2-2.4 4-4.6 7.4-4.8M-1-4.4c-.8 2.6.2 6.2 2.6 8M-2.2-1.2c1.6-1.6 4.2-.8 4.4 1.2s-2 3.2-3.6 2.2M4.4-3.6c1 1.4 1.2 3.2.6 4.8" />
       </g>
     </svg>
   );

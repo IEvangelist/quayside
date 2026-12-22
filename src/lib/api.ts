@@ -2,12 +2,12 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
-export type EngineKind = "wslc" | "docker" | "podman";
+export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
-export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman" };
+export const engineNames: Record<EngineKind, string> = { wslc: "WSL Containers", docker: "Docker Engine", podman: "Podman", apple: "Apple Containers" };
 
-/** The engine's own CLI, for hints like `"docker run`". */
-export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman" };
+/** The engine's own CLI, for hints like `"docker run`". Apple's containers answer the docker CLI through Quayside. */
+export const engineCli: Record<EngineKind, string> = { wslc: "wslc", docker: "docker", podman: "podman", apple: "docker" };
 
 export type EngineState =
   | { kind: "missing"; installUrl: string }
@@ -287,6 +287,7 @@ export const api = {
   volumeSize: (engine: EngineKind, name: string) => call<number>("volume_size", { engine, name }),
   appOpen: (engine: EngineKind, path: string) => call<ComposeProject>("app_open", { engine, path }),
   appLoad: (path: string) => call<ComposeProject>("app_load", { path }),
+  appProfilesSet: (path: string, profiles: string[]) => call<ComposeProject>("app_profiles_set", { path, profiles }),
   appForget: (engine: EngineKind, name: string) => call<void>("app_forget", { engine, name }),
   watchList: (engine: EngineKind) => call<WatchStatus[]>("watch_list", { engine }),
   watchStart: (engine: EngineKind, name: string, file: string) => call<WatchStatus>("watch_start", { engine, name, file }),
@@ -347,7 +348,8 @@ export const api = {
   },
   sbomUninstall: () => call<void>("sbom_uninstall"),
   imagePackages: (engine: EngineKind, imageId: string) => call<PackageReport | null>("image_packages", { engine, imageId }),
-  imagePackagesCompare: (engine: EngineKind, a: string | null, b: string | null) => call<PackageComparison>("image_packages_compare", { engine, a, b }),
+  imagePackagesCompare: (engine: EngineKind, a: string | null, b: string | null, remoteA: string | null, remoteB: string | null) =>
+    call<PackageComparison>("image_packages_compare", { engine, a, b, remoteA, remoteB }),
   imagePackagesGenerate: (engine: EngineKind, image: string, imageId: string, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -369,6 +371,7 @@ export const api = {
   },
   updateInstall: () => call<void>("update_install"),  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
+  registryCatalog: (server: string) => call<string[]>("registry_catalog", { server }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
   engineRestart: (engine: EngineKind) => call<void>("engine_restart", { engine }),
@@ -382,6 +385,11 @@ export const api = {
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
   registryLoginWithCli: (engine: EngineKind, server: string) => call<string>("registry_login_with_cli", { engine, server }),
+  registryLoginGithub: (engine: EngineKind, jobId: string, onStep: (step: GithubStep) => void) => {
+    const channel = new Channel<GithubStep>();
+    channel.onmessage = onStep;
+    return call<string>("registry_login_github", { engine, jobId, onStep: channel });
+  },
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
   imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
   networkMembers: (engine: EngineKind, name: string) => call<NetworkMember[]>("network_members", { engine, name }),
@@ -435,7 +443,8 @@ export const api = {
     return call<void>("layers_compare", { a, b, jobId, onEvent: channel });
   },
   layersCompareFile: (a: string, b: string, path: string) => call<TextDiff>("layers_compare_file", { a, b, path }),
-  layersDiffTool: () => call<boolean>("layers_diff_tool"),
+  /** The external diff tool a changed file opens in ("VS Code", "Beyond Compare"…), or null. */
+  layersDiffTool: () => call<string | null>("layers_diff_tool"),
   layersDiffOpen: (a: string, b: string, path: string, names: [string, string]) => call<void>("layers_diff_open", { a, b, path, names }),
   layerFileSave: (diffId: string, path: string, destination: string) => call<void>("layer_file_save", { diffId, path, destination }),
   layerFileHistory: (chain: string[], path: string) => call<FileHistory>("layer_file_history", { chain, path }),
@@ -467,6 +476,19 @@ export const api = {
   mcpSetEnabled: (enabled: boolean) => call<McpStatus>("mcp_set_enabled", { enabled }),
   mcpPrompts: () => call<McpPrompt[]>("mcp_prompts"),
   mcpRespond: (id: number, decision: McpDecision) => call<void>("mcp_respond", { id, decision }),
+  mcpAgentSetups: () => call<McpAgentSetup[]>("mcp_agent_setups"),
+  mcpAddToAgent: (agent: "cli" | "claude") => call<McpAgentSetup>("mcp_add_to_agent", { agent }),
+  dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
+  dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
+  dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
+  dockerToolsStatus: () => call<DockerToolsStatus>("docker_tools_status"),
+  dockerToolsInstall: (jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<DockerToolsStatus>("docker_tools_install", { jobId, onOutput: channel });
+  },
+  dockerToolsUninstall: () => call<DockerToolsStatus>("docker_tools_uninstall"),
+  dockerToolsPath: (add: boolean) => call<DockerToolsStatus>("docker_tools_path", { add }),
 };
 
 export type SearchSource = "hub" | "quay" | "mcr";
@@ -668,10 +690,20 @@ export interface PackageChange {
   b: string | null;
 }
 
-/** Two images' saved package lists and, once both exist, how they differ. */
+/** One image's package list, as the Compare page sums it up. */
+export interface PackageListInfo {
+  packages: number;
+  generatedMs: number;
+  /** Read from the SBOM the image's registry holds, not listed by Syft here. */
+  fromRegistry: boolean;
+}
+
+/** Two images' package lists and, once both exist, how they differ. */
 export interface PackageComparison {
-  lists: [{ packages: number; generatedMs: number } | null, { packages: number; generatedMs: number } | null];
+  lists: [PackageListInfo | null, PackageListInfo | null];
   diff: { changes: PackageChange[]; unchanged: number } | null;
+  /** Why a registry image has no list. */
+  notes: [string | null, string | null];
 }
 
 /** What a registry says about a repository. */
@@ -906,6 +938,65 @@ export interface KubeStatus {
   problem: string | null;
 }
 
+export type KubeClusterState = "notInstalled" | "stopped" | "starting" | "running" | "failed";
+
+/** A kind the API server serves, as the cluster browser lists it. */
+export interface KubeResourceKind {
+  /** What kubectl takes: `deployments.apps`, or `pods`. */
+  resource: string;
+  kind: string;
+  apiVersion: string;
+  namespaced: boolean;
+  shortNames: string[];
+  category: string;
+  canDelete: boolean;
+  canUpdate: boolean;
+}
+
+export interface KubeObjectRow {
+  name: string;
+  namespace: string | null;
+  created: string | null;
+  status: string | null;
+  healthy: boolean | null;
+  detail: string | null;
+}
+
+export interface KubeObjectList {
+  rows: KubeObjectRow[];
+  warnings: string[];
+}
+
+export interface HelmRelease {
+  name: string;
+  namespace: string;
+  revision: number;
+  status: string;
+  chart: string | null;
+  chartVersion: string | null;
+  appVersion: string | null;
+  updated: string | null;
+}
+
+/** Quayside's own cluster: k3s in its own WSL distro. */
+export type KubeClusterStatus = ({ support: "available" } | { support: "unsupported"; reason: string }) & {
+  state: KubeClusterState;
+  version: string;
+  location: string | null;
+  /** Where setting up puts the disk when no folder is chosen. */
+  defaultLocation: string;
+  diskBytes: number | null;
+  port: number;
+  context: string;
+  inKubeconfig: boolean;
+  addContext: boolean;
+  startWithQuayside: boolean;
+  kubectl: string | null;
+  kubectlDownloaded: boolean;
+  kubectlVersion: string;
+  error: string | null;
+};
+
 export interface KubeApps {
   context: string;
   namespace: string | null;
@@ -1077,6 +1168,11 @@ export interface ComposeProject {
   networks: { key: string; name: string; external: boolean }[];
   volumes: { key: string; name: string; external: boolean }[];
   skipped: string[];
+  /** Every profile a service names, and the ones turned on. */
+  profiles: string[];
+  activeProfiles: string[];
+  /** The compose file, then the files merged onto it. */
+  files: string[];
   warnings: string[];
   source: string;
 }
@@ -1130,6 +1226,9 @@ export type ImageFileOp =
   | { op: "save"; references: string[]; path: string }
   | { op: "load"; path: string }
   | { op: "import"; path: string; reference?: string };
+
+/** A step of the GitHub sign-in (GithubStep in registry.rs). */
+export type GithubStep = { step: "code"; code: string; url: string } | { step: "approved" };
 
 export interface Registry {
   engine: EngineKind;
@@ -1276,6 +1375,8 @@ export interface TagDetails {
   platformDigest: string;
   size: number | null;
   created: string | null;
+  /** The config's date is the Unix epoch on purpose: a reproducible build. */
+  reproducible: boolean;
   platforms: string[];
 }
 
@@ -1467,6 +1568,45 @@ export interface UpdateInfo {
 }
 
 /** Quayside's MCP server, as Settings shows it. */
+export type DockerEndpointState = "off" | "listening" | "taken" | "skipped" | "failed";
+
+/** One pipe or socket Docker clients can use. */
+export interface DockerEndpoint {
+  address: string;
+  /** The `DOCKER_HOST` value for it. */
+  dockerHost: string;
+  state: DockerEndpointState;
+  reason: string | null;
+}
+
+/** Quayside's Docker Engine API endpoint (Settings › Docker API). */
+export interface DockerApiStatus {
+  enabled: boolean;
+  /** Serve Windows' default `docker_engine` pipe when nothing else does. */
+  claimDefault: boolean;
+  /** Quayside's own pipe first, then the default pipe on Windows. */
+  endpoints: DockerEndpoint[];
+  engine: EngineKind | null;
+  /** How connections reach the engine's daemon. */
+  route: string | null;
+  connections: number;
+  requests: number;
+  context: { name: string; exists: boolean; current: boolean; configDir: string | null };
+}
+
+export type DockerTool = "cli" | "compose" | "buildx";
+
+/** The docker CLI, Compose and Buildx Quayside can install. */
+export interface DockerToolsStatus {
+  tools: { tool: DockerTool; installed: boolean; pinned: string | null }[];
+  dir: string;
+  pluginsLinked: boolean;
+  onPath: boolean;
+  canEditPath: boolean;
+  /** A docker CLI that isn't Quayside's, already on PATH. */
+  otherDocker: string | null;
+}
+
 export interface McpStatus {
   enabled: boolean;
   listening: boolean;
@@ -1480,6 +1620,18 @@ export interface McpStatus {
 }
 
 export type McpDecision = "allow" | "allowSession" | "deny";
+
+/** Whether an agent looks installed and whether Quayside is in its configuration. */
+export interface McpAgentSetup {
+  agent: "vscode" | "cli" | "claude";
+  /** Its settings folder exists. Nothing is run to check. */
+  installed: boolean;
+  /** For VS Code: VS Code Insiders' settings folder exists too. */
+  insiders: boolean;
+  path: string | null;
+  /** yes runs this copy of Quayside; outdated runs another path; unreadable isn't valid JSON. */
+  added: "no" | "yes" | "outdated" | "unreadable";
+}
 
 /** An agent's request waiting for the user's OK. */
 export interface McpPrompt {

@@ -509,24 +509,28 @@ mod tests {
 
     #[test]
     fn an_oci_layout_follows_the_index_to_the_manifest() {
+        let raw = layer(&[("app/main", "bin")]);
         let gz = {
             let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-            e.write_all(&layer(&[("app/main", "bin")])).unwrap();
+            e.write_all(&raw).unwrap();
             e.finish().unwrap()
         };
-        let config_digest = digest(CONFIG.as_bytes());
-        let layer_digest = digest(&gz);
-        let manifest = format!(r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"digest":"{config_digest}","size":1}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{layer_digest}","size":{}}}]}}"#, gz.len());
-        let manifest_digest = digest(manifest.as_bytes());
-        let index = format!(r#"{{"schemaVersion":2,"manifests":[{{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:{}","size":1,"annotations":{{"vnd.docker.reference.type":"attestation-manifest"}}}},{{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"{manifest_digest}","size":1,"platform":{{"os":"linux","architecture":"amd64"}}}}]}}"#, "0".repeat(64));
-        let name = |d: &str| blob_path(d).unwrap();
-        let bytes = archive(&[(&name(&layer_digest), &gz), (&name(&config_digest), CONFIG.as_bytes()), (&name(&manifest_digest), manifest.as_bytes()), ("index.json", index.as_bytes()), ("oci-layout", b"{}")]);
-        let cache = temp("oci");
-        let found = read_archive(&bytes[..], &cache, |_| {}).unwrap();
-        let (_, layers) = found.image().unwrap();
-        assert_eq!(layers.len(), 1);
-        assert_ne!(layers[0].diff_id, layer_digest, "a compressed blob's diff_id is its uncompressed digest");
-        assert!(cache.has(&layers[0].diff_id));
+        // `podman save --uncompressed` stores layers as plain tars.
+        for (blob, media_type) in [(&gz, "application/vnd.oci.image.layer.v1.tar+gzip"), (&raw, "application/vnd.oci.image.layer.v1.tar")] {
+            let config_digest = digest(CONFIG.as_bytes());
+            let layer_digest = digest(blob);
+            let manifest = format!(r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"digest":"{config_digest}","size":1}},"layers":[{{"mediaType":"{media_type}","digest":"{layer_digest}","size":{}}}]}}"#, blob.len());
+            let manifest_digest = digest(manifest.as_bytes());
+            let index = format!(r#"{{"schemaVersion":2,"manifests":[{{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:{}","size":1,"annotations":{{"vnd.docker.reference.type":"attestation-manifest"}}}},{{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"{manifest_digest}","size":1,"platform":{{"os":"linux","architecture":"amd64"}}}}]}}"#, "0".repeat(64));
+            let name = |d: &str| blob_path(d).unwrap();
+            let bytes = archive(&[(&name(&layer_digest), blob), (&name(&config_digest), CONFIG.as_bytes()), (&name(&manifest_digest), manifest.as_bytes()), ("index.json", index.as_bytes()), ("oci-layout", b"{}")]);
+            let cache = temp("oci");
+            let found = read_archive(&bytes[..], &cache, |_| {}).unwrap();
+            let (_, layers) = found.image().unwrap();
+            assert_eq!(layers.len(), 1);
+            assert_eq!(layers[0].diff_id, digest(&raw), "the diff_id is the uncompressed digest, whatever the blob");
+            assert!(cache.has(&layers[0].diff_id));
+        }
     }
 
     #[test]

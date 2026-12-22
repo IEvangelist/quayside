@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Download, KeyRound, PlugZap, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import {
@@ -17,8 +17,10 @@ import {
   type Key,
 } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
-import { aiApi, useAi, useAiUpdate, type AiSettings, type AiView, type ConnectionTest, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
+import { credentialStore, isMac, platform } from "../../lib/platform";
+import { aiApi, useAi, useAiUpdate, useVoice, VOICE_KEY, type AiSettings, type AiView, type ConnectionTest, type Dictation, type LocalPreset, type ProviderKind, type WireApi } from "../../lib/ai";
 import type { EngineErrorPayload } from "../../lib/api";
+import { hasWebkitSpeech } from "../../lib/dictation";
 import { useEngine } from "../../lib/engine";
 import { formatBytes } from "../../lib/format";
 import { readString, writeString } from "../../lib/storage";
@@ -63,7 +65,7 @@ const PRESET_ADDRESS: Record<LocalPreset, string> = {
 const SUGGESTED: Record<"openAi" | LocalPreset, string[]> = {
   openAi: ["gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4o-mini"],
   ollama: ["llama3.2", "qwen2.5-coder", "mistral", "phi4-mini"],
-  foundryLocal: ["phi-4-mini", "qwen2.5-coder-7b", "mistral-7b-v0.2"],
+  foundryLocal: ["Phi-4-mini-instruct-generic-cpu:5", "qwen2.5-coder-7b-instruct-generic-cpu:4", "qwen2.5-0.5b-instruct-generic-cpu:4"],
   other: [],
 };
 
@@ -181,6 +183,8 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     retry: false,
   });
   useEffect(() => setTest(null), [provider, settings?.endpoint, settings?.localEndpoint, settings?.localPreset]);
+  const voice = useVoice(provider !== "off" && settings?.dictation !== "off");
+  const queryClient = useQueryClient();
 
   const fail = (title: string) => (e: unknown) => notify({ tone: "danger", title, description: (e as EngineErrorPayload).message }, "failure");
   const save = (patch: Partial<AiSettings>) => {
@@ -294,7 +298,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     rows.push({
       id: "ai-github",
       label: "GitHub sign-in",
-      hint: "Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in Windows Credential Manager.",
+      hint: `Quayside uses your Copilot CLI sign-in, then GitHub CLI's. If neither is signed in, use a token with Copilot access; it's kept in ${credentialStore}.`,
       keywords: "github sign in login token copilot cli gh auth account",
       preview: () => (
         <span className="setting-hint ai-status" data-tone={status?.signedIn ? "ok" : copilot.error || status ? "warn" : undefined} aria-live="polite">
@@ -346,7 +350,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
               <Label className="field-label">Token</Label>
               <Input className="input mono" spellCheck={false} autoComplete="off" />
               <span className="field-description" id={`${tokenId}-hint`}>
-                A GitHub token for an account with Copilot. Quayside keeps it in Windows Credential Manager and uses it only to sign in to Copilot.
+                A GitHub token for an account with Copilot. Quayside keeps it in {credentialStore} and uses it only to sign in to Copilot.
               </span>
             </TextField>
           </FormDialog>
@@ -413,7 +417,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
       label: "API key",
       tag: view.hasProviderKey ? "Saved" : undefined,
       hint: view.credentialStore
-        ? "Kept in Windows Credential Manager, never in Quayside's settings or logs, and sent only to the endpoint above."
+        ? `Kept in ${credentialStore}, never in Quayside's settings or logs, and sent only to the endpoint above.`
         : "Quayside can't keep keys on this system yet.",
       keywords: "api key secret credential token azure openai",
       render: () =>
@@ -505,7 +509,7 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     rows.push({
       id: "ai-local-model",
       label: "Model",
-      hint: preset === "ollama" ? "A model you've pulled with ollama pull." : preset === "foundryLocal" ? "A model you've downloaded with foundry model run." : "A model the server has loaded.",
+      hint: preset === "ollama" ? "A model you've pulled with ollama pull." : preset === "foundryLocal" ? "A downloaded model's id (not its alias), from foundry cache ls." : "A model the server has loaded.",
       keywords: "model llama phi qwen mistral",
       render: () => <ModelField label="Model" value={settings.localModel} suggestions={test?.models.length ? test.models : SUGGESTED[preset]} onCommit={(localModel) => save({ localModel })} />,
     });
@@ -519,6 +523,75 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
     keywords: "preview privacy confirm request redact secrets show before sending",
     render: () => <SwitchControl label="Show each request before sending" isSelected={settings.preview} onChange={(preview) => save({ preview })} />,
   });
+
+  const dictation = settings.dictation ?? "auto";
+  const systemName = isMac ? "macOS Speech" : platform === "windows" ? "Windows Speech" : null;
+  const sys = voice.data?.system;
+  const systemReady = !!sys?.available || (isMac && hasWebkitSpeech());
+  const voiceModel = voice.data?.model;
+  const dictationOptions: { id: Dictation; label: string }[] = [
+    { id: "auto", label: "Auto" },
+    ...(systemName ? [{ id: "system" as const, label: systemName }] : []),
+    { id: "model", label: "On-Device Model" },
+    { id: "off", label: "Off" },
+  ];
+  rows.push({
+    id: "ai-dictation",
+    label: "Dictation",
+    hint: [
+      "The mic in Ask Quayside turns what you say into text in the question field; nothing is asked until you press Ask.",
+      dictation === "off"
+        ? ""
+        : dictation === "model" || (dictation === "auto" && !systemReady)
+          ? "It uses the on-device model, so audio never leaves this computer."
+          : isMac
+            ? "It uses macOS speech recognition, which may send audio to Apple."
+            : (sys?.note ?? ""),
+      dictation !== "model" && systemName && !systemReady && sys?.note ? sys.note : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    keywords: "dictation voice speech microphone mic talk speak transcribe whisper nemotron",
+    render: () => <Choice label="Dictation" value={dictation} options={dictationOptions} onChange={(next) => save({ dictation: next })} />,
+  });
+  if (dictation !== "off" && voiceModel?.supported) {
+    rows.push({
+      id: "ai-dictation-model",
+      label: "Speech model",
+      tag: voiceModel.installed ? "Installed" : undefined,
+      hint: voiceModel.installed
+        ? `${voiceModel.name}, run by sherpa-onnx on this computer. It understands English and many other languages.`
+        : `${voiceModel.name}, the kind of model the Copilot CLI and VS Code dictate with: a one-time ${voiceModel.downloadBytes ? formatBytes(voiceModel.downloadBytes) : "500 MB"} download from GitHub, checked against its published checksum. It runs on this computer, so audio never leaves it.`,
+      keywords: "speech model download dictation voice nemotron sherpa onnx remove",
+      render: () =>
+        voiceModel.installed ? (
+          <Button
+            size="sm"
+            variant="quiet"
+            icon={Trash2}
+            onPress={async () => {
+              const ok = await confirm({ title: "Remove the speech model?", body: "Quayside deletes its copy. Dictation asks to download it again when it needs it.", confirmLabel: "Remove Model" });
+              if (ok) void aiApi.removeVoiceModel().then((s) => queryClient.setQueryData(VOICE_KEY, s), fail("Couldn't remove the speech model"));
+            }}
+          >
+            Remove
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            icon={Download}
+            onPress={() =>
+              runTask(active?.kind ?? "wslc", "Download the speech model", (jobId, onOutput) => aiApi.installVoiceModel(jobId, onOutput).then((s) => void queryClient.setQueryData(VOICE_KEY, s)), {
+                title: "Dictation is ready",
+                invalidate: [],
+              })
+            }
+          >
+            Download Model
+          </Button>
+        ),
+    });
+  }
   return section;
 }
 
@@ -529,7 +602,7 @@ const ASSIST_PLACES: { name: string; where: string; what: string }[] = [
   { name: "Harden This App", where: "An app's page", what: "Adds health checks, restart policies, limits, pinned images and safer mounts to the compose file as diffs, then checks the app again." },
   { name: "Free Up Space", where: "The Storage page", what: "Lists what's safe to delete with the evidence for each, and removes it one item at a time once you approve." },
   { name: "Why Is It Slow?", where: "A running container's Stats tab", what: "Compares its CPU and memory with its limits, reads its logs, and recommends or makes the change." },
-  { name: "Diagnose (failures)", where: "Failed pulls, builds and app actions in Activity, and a failed build's page", what: "Finds out why the job failed, from its error, the command and its output, and looks further when that isn't enough." },
+  { name: "Diagnose (failures)", where: "Failed pulls, builds and app actions in Activity, a failed build's page, and a failed call in Diagnostics' call log", what: "Finds out why it failed, from its error, the command and its output, and looks further when that isn't enough." },
   { name: "Diagnose (containers)", where: "A container that exited with an error, ran out of memory, keeps restarting or fails its health check: its page and its row's menu", what: "Reads its state, health checks, logs and stats to find the cause, and offers the fix." },
   { name: "Diagnose (apps)", where: "An app that's unhealthy, partly running, or whose init step failed: next to its status", what: "Works out which service is at fault and why, from its logs, files and checks." },
   { name: "Diagnose (traces)", where: "A network trace that ends in a warning or failure", what: "Why the request didn't get through, from each step's evidence, and what to change." },

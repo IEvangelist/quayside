@@ -211,17 +211,47 @@ pub struct Watches {
 }
 
 impl Watches {
-    /// Stops watching an app. `reason` is shown with the Stopped event; none stops quietly, as when
-    /// a new session takes over.
+    /// Stops watching an app. `reason` is shown with the Stopped event; none stops quietly.
     fn stop(&self, engine: EngineKind, app: &str, reason: Option<String>) -> bool {
         let Some(session) = self.sessions.lock_safe().remove(&(engine, app.to_string())) else { return false };
-        session.shared.lock_safe().stopped_reason = reason;
-        session.token.cancel();
+        session.end(reason);
         true
+    }
+
+    /// Stops the session that owns `shared`, if it's still the app's: a session replaced by a
+    /// newer one leaves the newer one running.
+    fn stop_own(&self, engine: EngineKind, app: &str, shared: &Arc<Mutex<Shared>>, reason: Option<String>) -> bool {
+        let session = {
+            let mut sessions = self.sessions.lock_safe();
+            let key = (engine, app.to_string());
+            if !sessions.get(&key).is_some_and(|s| Arc::ptr_eq(&s.shared, shared)) {
+                return false;
+            }
+            sessions.remove(&key)
+        };
+        session.is_some_and(|s| {
+            s.end(reason);
+            true
+        })
+    }
+
+    /// Makes `session` the app's, stopping the one it replaces quietly.
+    fn replace(&self, engine: EngineKind, app: &str, session: Session) {
+        let old = self.sessions.lock_safe().insert((engine, app.to_string()), session);
+        if let Some(old) = old {
+            old.end(None);
+        }
     }
 
     fn active(&self, engine: EngineKind, app: &str) -> bool {
         self.sessions.lock_safe().contains_key(&(engine, app.to_string()))
+    }
+}
+
+impl Session {
+    fn end(self, reason: Option<String>) {
+        self.shared.lock_safe().stopped_reason = reason;
+        self.token.cancel();
     }
 }
 
@@ -561,6 +591,15 @@ impl<H: Host> Runner<H> {
         for (path, change, removed) in classify(&event) {
             match self.is_root(&path).cloned() {
                 Some((root, RecursiveMode::Recursive)) if removed => self.lose(root, "isn't there anymore".into()),
+                // A file watched on its own: its watch went with it (inotify watches the file, not
+                // its name), so after a rename-over save or a checkout it has to be watched again.
+                Some((root, mode)) if removed => {
+                    self.route(&path, change);
+                    let _ = self.watcher.unwatch(&root);
+                    if self.watch(&root, mode).is_err() {
+                        self.lose(root, "isn't there anymore".into());
+                    }
+                }
                 _ => self.route(&path, change),
             }
         }
@@ -690,7 +729,7 @@ impl<H: Host> Runner<H> {
                     if self.check_at.is_some_and(|at| at <= Self::now()) && !self.app_still_runs().await {
                         let reason = format!("{} isn't running anymore", self.env.name);
                         if let Some(w) = self.env.host.watches() {
-                            w.stop(self.env.engine, &self.env.name, Some(reason));
+                            w.stop_own(self.env.engine, &self.env.name, &self.env.shared, Some(reason));
                         }
                         break;
                     }
@@ -786,7 +825,7 @@ async fn update<H: Host>(env: &Env<H>, backend: &H::Engine, rules: &[Compiled], 
             if paths.get(&filter.root) == Some(&Change::Tree)
                 && let Some(before) = synced.lock_safe().get(&i)
             {
-                plan.deletes.extend(before.vanished(&plan));
+                plan.deletes.extend(before.vanished(&plan, &target));
                 sync::tidy(&mut plan.deletes);
             }
             if !plan.is_empty() {
@@ -1029,7 +1068,6 @@ pub async fn start(app: &AppHandle, engine: EngineKind, name: &str, file: &str) 
     .map_err(|e| EngineError::Io(format!("Quayside couldn't start watching files: {e}")))?;
 
     let watches = app.state::<Watches>();
-    watches.stop(engine, name, None);
     let shared = Arc::new(Mutex::new(Shared {
         engine,
         app: name.to_string(),
@@ -1044,7 +1082,7 @@ pub async fn start(app: &AppHandle, engine: EngineKind, name: &str, file: &str) 
     let token = CancellationToken::new();
     let (control_tx, control_rx) = mpsc::unbounded_channel();
     let (done_tx, done_rx) = mpsc::unbounded_channel();
-    watches.sessions.lock_safe().insert((engine, name.to_string()), Session { shared: shared.clone(), token: token.clone(), control: control_tx });
+    watches.replace(engine, name, Session { shared: shared.clone(), token: token.clone(), control: control_tx });
     watches.ended.lock_safe().remove(&(engine, name.to_string()));
     set_remembered(&data_dir, engine, name, Some(&project.file));
 

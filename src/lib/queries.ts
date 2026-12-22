@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, type ContainerAction, type ContainerStats, type EngineErrorPayload, type EngineKind, type ObjectType, type PruneTarget } from "./api";
 import { useActivity } from "./activity";
@@ -235,12 +235,13 @@ export function useStatsHistory(id: string): StatsSample[] {
 
 function useEngineMutation<TVars>(
   run: (engine: ReturnType<typeof useActiveKind>, vars: TVars) => Promise<unknown>,
-  options: { invalidate: string[]; failure: (vars: TVars) => string; success?: (vars: TVars, result: unknown) => string | null },
+  options: { invalidate: string[]; failure: (vars: TVars) => string; success?: (vars: TVars, result: unknown) => string | null; key?: readonly unknown[] },
 ) {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   return useMutation({
+    mutationKey: options.key ? [engine, ...options.key] : undefined,
     mutationFn: (vars: TVars) => run(engine, vars),
     onSuccess: (result, vars) => {
       const message = options.success?.(vars, result);
@@ -265,20 +266,39 @@ const actionVerb: Record<ContainerAction, string> = {
   unpause: "resume",
 };
 
+type ContainerActionVars = { id: string; name: string; action: ContainerAction };
+type RemoveVars = { id: string; name: string; force?: boolean };
+
 export function useContainerAction() {
-  return useEngineMutation((engine, v: { id: string; name: string; action: ContainerAction }) => api.containerAction(engine, v.id, v.action), {
+  return useEngineMutation((engine, v: ContainerActionVars) => api.containerAction(engine, v.id, v.action), {
     invalidate: ["containers", "stats"],
     failure: (v) => `Couldn't ${actionVerb[v.action]} ${v.name}`,
+    key: ["containerAction"],
   });
 }
 
 export function useRemove(object: ObjectType) {
   const plural = `${object}s`;
-  return useEngineMutation((engine, v: { id: string; name: string; force?: boolean }) => api.remove(engine, object, v.id, v.force ?? false), {
+  return useEngineMutation((engine, v: RemoveVars) => api.remove(engine, object, v.id, v.force ?? false), {
     invalidate: [plural, ...(object === "container" ? ["images", "volumes"] : [])],
     failure: (v) => `Couldn't remove ${v.name}`,
     success: (v) => `Removed ${v.name}`,
+    key: ["remove", object],
   });
+}
+
+/**
+ * What's in flight for each container on the active engine: its id → the action, or "remove".
+ * Read from the mutation cache, so every row and group sees actions started anywhere, several at once.
+ */
+export function useContainerPending(): Map<string, ContainerAction | "remove"> {
+  const engine = useActiveKind();
+  const actions = useMutationState({ filters: { mutationKey: [engine, "containerAction"], status: "pending" }, select: (m) => m.state.variables as ContainerActionVars });
+  const removes = useMutationState({ filters: { mutationKey: [engine, "remove", "container"], status: "pending" }, select: (m) => m.state.variables as RemoveVars });
+  const pending = new Map<string, ContainerAction | "remove">();
+  for (const v of actions) pending.set(v.id, v.action);
+  for (const v of removes) pending.set(v.id, "remove");
+  return pending;
 }
 
 export function useCreateVolume() {

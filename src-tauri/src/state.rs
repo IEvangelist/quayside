@@ -39,6 +39,9 @@ struct Settings {
 pub struct AppState {
     active: RwLock<Option<(Backend, u64)>>,
     generation: AtomicU64,
+    /// Held for all of `activate`, so two switches at once can't leave the newest generation on one
+    /// engine and the event watcher or Docker API on another.
+    switching: Mutex<()>,
     jobs: Mutex<HashMap<String, CancellationToken>>,
     events: Mutex<Option<CancellationToken>>,
     settings_path: PathBuf,
@@ -59,6 +62,7 @@ impl AppState {
         Self {
             active: RwLock::new(None),
             generation: AtomicU64::new(0),
+            switching: Mutex::new(()),
             jobs: Mutex::new(HashMap::new()),
             events: Mutex::new(None),
             settings_path,
@@ -93,6 +97,7 @@ impl AppState {
     }
 
     pub fn activate(&self, app: &AppHandle, backend: Backend) -> ActiveEngine {
+        let _switching = self.switching.lock_safe();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let kind = backend.kind;
         // Watching follows one engine's containers, so switching ends it (each app's choice is kept).
@@ -102,8 +107,8 @@ impl AppState {
             crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
         }
         let replaced = self.active.write_safe().replace((backend.clone(), generation)).map(|(b, _)| b);
-        // A WSL distro held up for Docker Engine may go idle once another engine is in use.
-        if let Some(old) = replaced.filter(|b| b.kind != kind)
+        // A WSL distro held up for Docker Engine may go idle once another engine or distro is in use.
+        if let Some(old) = replaced.filter(|b| b.kind != kind || crate::engine::wsl::distro_of(&b.prefix) != crate::engine::wsl::distro_of(&backend.prefix))
             && let Some(distro) = crate::engine::wsl::distro_of(&old.prefix).map(str::to_string)
         {
             tauri::async_runtime::spawn(async move { crate::engine::wsl::release(&old.exe, &distro).await });
@@ -119,6 +124,7 @@ impl AppState {
 
         let active = ActiveEngine { kind, generation };
         let _ = app.emit(EVENT_ACTIVE, active);
+        crate::dockerapi::engine_changed(app);
         active
     }
 

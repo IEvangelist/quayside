@@ -506,6 +506,7 @@ fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
         EngineKind::Wslc => "wslc",
         EngineKind::Docker => "docker",
         EngineKind::Podman => "podman",
+        EngineKind::Apple => "apple",
     };
     reports_dir(data_dir).join(format!("{engine}-{safe}.json"))
 }
@@ -576,7 +577,9 @@ pub async fn scan(
     token: &CancellationToken,
     log: &mut (dyn FnMut(String) + Send),
 ) -> EngineResult<ScanReport> {
-    let work = std::env::temp_dir().join(format!("quayside-scan-{}", now_ms()));
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let work = std::env::temp_dir().join(format!("quayside-scan-{}-{}-{seq}", std::process::id(), now_ms()));
     fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
     let tar = work.join("image.tar");
     let sbom = image_id.as_deref().and_then(|id| crate::sbom::scan_input(data_dir, backend.kind, id, scanner.kind));

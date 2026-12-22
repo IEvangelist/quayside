@@ -115,14 +115,16 @@ fn digests_are_verified_against_the_exact_bytes() {
 
 #[test]
 fn sizes_sum_the_layers_and_dates_come_from_the_config() {
-    let (size, created) = size_and_created(fixture!("alpine-amd64-manifest.json"), Some(fixture!("alpine-amd64-config.json")));
+    let (size, created, _) = size_created_reproducible(fixture!("alpine-amd64-manifest.json"), Some(fixture!("alpine-amd64-config.json")));
     assert_eq!((size, created.as_deref()), (Some(3_630_321), Some("2026-04-16T23:53:26.803599608Z")));
-    let (size, created) = size_and_created(fixture!("dotnet-runtime-amd64-manifest.json"), None);
+    let (size, created, _) = size_created_reproducible(fixture!("dotnet-runtime-amd64-manifest.json"), None);
     assert_eq!((size, created), (Some(82_925_961), None));
     for placeholder in ["0001-01-01T00:00:00Z", "1970-01-01T00:00:00Z"] {
         let config = format!(r#"{{"created":"{placeholder}"}}"#);
-        assert_eq!(size_and_created(br#"{"layers":[]}"#, Some(config.as_bytes())), (Some(0), None), "{placeholder} means unknown");
+        assert_eq!(size_created_reproducible(br#"{"layers":[]}"#, Some(config.as_bytes())).1, None, "{placeholder} means unknown");
     }
+    assert!(size_created_reproducible(br#"{"layers":[]}"#, Some(br#"{"created":"1970-01-01T00:00:00Z"}"#)).2, "the epoch is a reproducible build's date");
+    assert!(!size_created_reproducible(br#"{"layers":[]}"#, Some(br#"{"created":"0001-01-01T00:00:00Z"}"#)).2, "Go's zero time is just missing");
 }
 
 #[test]
@@ -340,4 +342,16 @@ async fn live_registries_serve_verified_manifests_and_referrers() {
     );
     assert_eq!(notary.source, Some(Found::Api));
     assert!(notary.items.iter().any(|r| r.category == Category::Signature));
+}
+
+#[test]
+fn referrer_pages_follow_the_link_header_within_the_repository() {
+    let digest = "sha256:abc";
+    let relative = format!("</v2/me/app/referrers/{digest}?n=2&last=sha256:def>; rel=\"next\"");
+    assert_eq!(next_page(&relative, "ghcr.io", "me/app").as_deref(), Some("referrers/sha256:abc?n=2&last=sha256:def"));
+    let absolute = format!("<https://GHCR.io/v2/me/app/referrers/{digest}?last=x>; rel=next, <https://ghcr.io/v2/me/app/referrers/{digest}>; rel=\"first\"");
+    assert_eq!(next_page(&absolute, "ghcr.io", "me/app").as_deref(), Some("referrers/sha256:abc?last=x"));
+    assert_eq!(next_page("<https://evil.example/v2/me/app/referrers/x>; rel=\"next\"", "ghcr.io", "me/app"), None, "another host");
+    assert_eq!(next_page("</v2/other/repo/referrers/x>; rel=\"next\"", "ghcr.io", "me/app"), None, "another repository");
+    assert_eq!(next_page("</v2/me/app/referrers/x>; rel=\"prev\"", "ghcr.io", "me/app"), None);
 }

@@ -127,10 +127,28 @@ pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: Eng
 pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id: String, on_output: Channel<String>) -> EngineResult<EngineInfo> {
     let detection = engine::detect(kind).await;
     let backend = detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })?;
-    let args = match &detection.state {
-        EngineState::Stopped { machine, .. } => backend.args_start(machine)?,
-        EngineState::SetupRequired { .. } => backend.args_setup()?,
-        EngineState::Ready { .. } => return Ok(detection.info()),
+    // Colima or a desktop app behind a Docker context on macOS, started with its own command.
+    let starter = match &detection.state {
+        EngineState::Stopped { machine, .. } if cfg!(target_os = "macos") && kind == EngineKind::Docker => engine::docker::Starter::from_label(machine),
+        _ => None,
+    };
+    let (exe, args) = match (&detection.state, &starter) {
+        (EngineState::Stopped { .. }, _) if kind == EngineKind::Apple => engine::apple::start_command()?,
+        (EngineState::SetupRequired { .. }, _) if kind == EngineKind::Apple => {
+            // Apple's containers need only Quayside's docker CLI, which drives them.
+            let token = state.start_job(&job_id)?;
+            let result = crate::dockertools::download_cli(&state.data_dir(), &token, &mut |line| {
+                let _ = on_output.send(line);
+            })
+            .await;
+            state.finish_job(&job_id);
+            result?;
+            return Ok(engine::detect(kind).await.info());
+        }
+        (EngineState::Stopped { .. }, Some(starter)) => starter.command()?,
+        (EngineState::Stopped { machine, .. }, None) => (backend.exe.clone(), backend.args_start(machine)?),
+        (EngineState::SetupRequired { .. }, _) => (backend.exe.clone(), backend.args_setup()?),
+        (EngineState::Ready { .. }, _) => return Ok(detection.info()),
         _ => {
             return Err(EngineError::Unsupported(format!("{} can't be prepared from here.", kind.display_name())));
         }
@@ -138,7 +156,7 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
     let token = state.start_job(&job_id)?;
     // A started WSL distro stops again seconds after this command exits unless something holds it.
     backend.keep_alive();
-    let result = stream_lines(&backend.exe, &args, token, |signal| {
+    let mut result = stream_lines(&exe, &args, token.clone(), |signal| {
         if let Signal::Line { text, .. } = signal {
             let line = strip_ansi(&text);
             if !line.trim().is_empty() {
@@ -147,9 +165,30 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
         }
     })
     .await;
+    if result.is_ok()
+        && let Some(starter) = starter.filter(|s| !s.returns_when_ready())
+    {
+        let _ = on_output.send(format!("Waiting for {} to start its engine…", starter.label()));
+        result = wait_until_ready(kind, &token).await;
+    }
     state.finish_job(&job_id);
     result?;
     Ok(engine::detect(kind).await.info())
+}
+
+/// Polls until an engine a desktop app is starting answers, for up to three minutes.
+async fn wait_until_ready(kind: EngineKind, token: &tokio_util::sync::CancellationToken) -> EngineResult<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    while std::time::Instant::now() < deadline {
+        if token.is_cancelled() {
+            return Err(EngineError::Cancelled);
+        }
+        if engine::detect(kind).await.state.is_ready() {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    Err(EngineError::NotReady { engine: kind.display_name().into(), detail: "It didn't answer within three minutes. Check the app, then try again.".into() })
 }
 
 /// Installed and released versions of every engine, with Quayside's advice. Releases are cached
@@ -472,7 +511,28 @@ pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineK
     let server = engine::registry::normalize_server(&server)?;
     let (cli, username, secret) = engine::registry::cli_credentials(&server).await?;
     let server = backend.login(&server, &username, &secret).await?;
+    crate::layers::remote::forget_cli_credentials(&server);
     engine::registry::remember(&state.data_dir(), engine::registry::Registry { engine, server: server.clone(), username, source: cli.program().into() })?;
+    Ok(server)
+}
+
+/// Signs in to ghcr.io with the GitHub CLI's account, running its browser sign-in first when it
+/// isn't signed in or can't use packages. `on_step` reports the code to enter; `job_cancel` stops it.
+#[tauri::command]
+pub async fn registry_login_github(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    job_id: String,
+    on_step: Channel<engine::registry::GithubStep>,
+) -> EngineResult<String> {
+    let backend = state.backend_for(engine)?;
+    let token = state.start_job(&job_id)?;
+    let found = engine::registry::github_credentials_signing_in(&token, |step| drop(on_step.send(step))).await;
+    state.finish_job(&job_id);
+    let (username, secret) = found?;
+    let server = backend.login("ghcr.io", &username, &secret).await?;
+    crate::layers::remote::forget_cli_credentials(&server);
+    engine::registry::remember(&state.data_dir(), engine::registry::Registry { engine, server: server.clone(), username, source: "gh".into() })?;
     Ok(server)
 }
 
@@ -716,30 +776,74 @@ pub fn image_packages(state: State<'_, AppState>, engine: EngineKind, image_id: 
 pub struct PackageListInfo {
     pub packages: usize,
     pub generated_ms: u64,
+    /// Read from the SBOM the image's registry holds, rather than listed by Syft here.
+    pub from_registry: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageComparison {
-    /// Each image's saved list, or `None` where packages haven't been listed (or it isn't local).
+    /// Each image's list, or `None` where packages haven't been listed.
     pub lists: [Option<PackageListInfo>; 2],
     /// The differences, once both lists exist.
     pub diff: Option<crate::layers::PackageDiff>,
+    /// Why a registry image has no list: it has no SBOM there, or reading it failed.
+    pub notes: [Option<String>; 2],
 }
 
-/// Compares two local images' saved package lists, paired by type and name. A side without a
-/// local image ID, or without a saved list, has none.
+/// The packages in the SBOM a registry holds for `reference`, or why there are none.
+async fn registry_packages(reference: &str) -> Result<Vec<crate::sbom::Package>, String> {
+    match crate::layers::oci::attached_sbom(reference).await {
+        Ok(Some(found)) => crate::sbom::parse_document(&found.document).map(|p| p.packages).map_err(|e| e.to_string()),
+        Ok(None) => Err("Its registry holds no SBOM for it, so pull it to list its packages.".into()),
+        Err(e) => Err(format!("Quayside couldn't read its SBOM from the registry: {e}")),
+    }
+}
+
+/// Compares two images' package lists, paired by type and name: a local image's saved list, or
+/// the SBOM a registry image's registry holds for it.
 #[tauri::command]
-pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>) -> EngineResult<PackageComparison> {
+pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>, remote_a: Option<String>, remote_b: Option<String>) -> EngineResult<PackageComparison> {
     let data_dir = state.data_dir();
-    tauri::async_runtime::spawn_blocking(move || {
-        let [ra, rb] = [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id)));
-        let info = |r: &Option<crate::sbom::PackageReport>| r.as_ref().map(|r| PackageListInfo { packages: r.packages.len(), generated_ms: r.generated_ms });
-        let diff = ra.as_ref().zip(rb.as_ref()).map(|(x, y)| crate::layers::diff_packages(&x.packages, &y.packages));
-        PackageComparison { lists: [info(&ra), info(&rb)], diff }
-    })
-    .await
-    .map_err(|e| EngineError::Io(e.to_string()))
+    let local = tauri::async_runtime::spawn_blocking(move || [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id))))
+        .await
+        .map_err(|e| EngineError::Io(e.to_string()))?;
+    let (ra, rb) = tokio::join!(
+        async {
+            match &remote_a {
+                Some(r) => Some(registry_packages(r).await),
+                None => None,
+            }
+        },
+        async {
+            match &remote_b {
+                Some(r) => Some(registry_packages(r).await),
+                None => None,
+            }
+        }
+    );
+    let mut lists: [Option<PackageListInfo>; 2] = [None, None];
+    let mut notes: [Option<String>; 2] = [None, None];
+    let mut packages: [Option<Vec<crate::sbom::Package>>; 2] = [None, None];
+    for (i, (saved, remote)) in local.into_iter().zip([ra, rb]).enumerate() {
+        if let Some(r) = saved {
+            lists[i] = Some(PackageListInfo { packages: r.packages.len(), generated_ms: r.generated_ms, from_registry: false });
+            packages[i] = Some(r.packages);
+        } else if let Some(remote) = remote {
+            match remote {
+                Ok(list) => {
+                    lists[i] = Some(PackageListInfo { packages: list.len(), generated_ms: 0, from_registry: true });
+                    packages[i] = Some(list);
+                }
+                Err(note) => notes[i] = Some(note),
+            }
+        }
+    }
+    let diff = match &packages {
+        [Some(x), Some(y)] => Some(crate::layers::diff_packages(x, y)),
+        _ => None,
+    };
+    Ok(PackageComparison { lists, diff, notes })
 }
 
 /// Lists an image's packages with Syft and saves them with its SBOMs.
@@ -782,6 +886,14 @@ pub fn app_open(state: State<'_, AppState>, engine: EngineKind, path: String) ->
 #[tauri::command]
 pub fn app_load(path: String) -> EngineResult<engine::compose::Project> {
     engine::compose::load(std::path::Path::new(&path))
+}
+
+/// Turns on these Compose profiles for an app (on top of `COMPOSE_PROFILES`), and reads it again.
+#[tauri::command]
+pub fn app_profiles_set(path: String, profiles: Vec<String>) -> EngineResult<engine::compose::Project> {
+    let file = engine::compose::find_file(std::path::Path::new(&path))?;
+    engine::compose::choose_profiles(&file, profiles).map_err(|e| EngineError::InvalidInput(format!("Couldn't save the profiles: {e}")))?;
+    engine::compose::load(&file)
 }
 
 #[tauri::command]

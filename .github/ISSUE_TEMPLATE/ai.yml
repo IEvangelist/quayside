@@ -1,0 +1,48 @@
+name: AI or MCP server problem
+description: An AI assist gives a wrong or broken answer, or an agent can't use Quayside's MCP server.
+labels: [bug, ai]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - An AI assist inside Quayside
+        - The MCP server, used from an agent
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and model, or agent
+      description: For assists, the provider and model shown on the AI page. For MCP, the agent and its version.
+      placeholder: GitHub Copilot, Claude Code 2.1, ...
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: The prompt or tool call, and what came back.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: calls
+    attributes:
+      label: Recent calls
+      description: Relevant entries from the AI page's call log. Remove anything private.
+      render: text
+  - type: textarea
+    id: system
+    attributes:
+      label: System details
+      description: In Quayside, open Settings › About and select Copy, then paste here.
+      render: text
+    validations:
+      required: true

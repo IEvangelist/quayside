@@ -1,0 +1,14 @@
+[project]
+name = "quayside-testcontainers-python"
+version = "0.0.0"
+description = "Testcontainers for Python against Quayside's Docker API; see ../README.md."
+requires-python = ">=3.10"
+dependencies = [
+    "psycopg[binary]==3.3.10",
+    # docker-py reaches named pipes (npipe://) with it.
+    "pywin32==312; sys_platform == 'win32'",
+    "testcontainers[redis]==4.15.0",
+]
+
+[tool.uv]
+package = false

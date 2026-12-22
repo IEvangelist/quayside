@@ -8,6 +8,7 @@ use std::{
     sync::{
         Mutex,
         atomic::{AtomicU64, Ordering},
+        mpsc::{self, SyncSender, TrySendError},
     },
 };
 
@@ -31,7 +32,9 @@ pub(crate) const SHELL_PICKER: &str = "if command -v bash >/dev/null 2>&1; then 
 struct Session {
     /// Tells this session apart from a later one that reused its id.
     serial: u64,
-    writer: Box<dyn Write + Send>,
+    /// Feeds the session's writer thread, so a pseudo-console that stops reading input never
+    /// blocks the caller, the other sessions or closing this one.
+    input: SyncSender<Vec<u8>>,
     master: Box<dyn MasterPty + Send>,
     killer: Box<dyn ChildKiller + Send + Sync>,
 }
@@ -44,11 +47,25 @@ static NEXT_SERIAL: AtomicU64 = AtomicU64::new(1);
 impl Terminals {
     /// Ends every session's process. Used on exit, so no shell outlives Quayside.
     pub fn kill_all(&self) {
-        for (_, mut session) in self.0.lock_safe().drain() {
+        let sessions: Vec<Session> = self.0.lock_safe().drain().map(|(_, s)| s).collect();
+        for mut session in sessions {
+            let _ = session.killer.kill();
+        }
+    }
+
+    /// Ends the session registered as `session_id` if it's still the one numbered `serial`.
+    fn end(&self, session_id: &str, serial: u64) {
+        let mut sessions = self.0.lock_safe();
+        let session = if sessions.get(session_id).is_some_and(|s| s.serial == serial) { sessions.remove(session_id) } else { None };
+        drop(sessions);
+        if let Some(mut session) = session {
             let _ = session.killer.kill();
         }
     }
 }
+
+/// Inputs queued for a session before it counts as not accepting input.
+const INPUT_QUEUE: usize = 256;
 
 #[derive(Serialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -139,7 +156,19 @@ pub(crate) fn open_session(
         }
     };
 
+    let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
+    let (input, queued) = mpsc::sync_channel::<Vec<u8>>(INPUT_QUEUE);
+    std::thread::spawn(move || {
+        let mut writer = writer;
+        for bytes in queued {
+            if writer.write_all(&bytes).and_then(|_| writer.flush()).is_err() {
+                break;
+            }
+        }
+    });
+
     let output = on_event.clone();
+    let (reader_app, reader_session) = (app.clone(), session_id.clone());
     std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
         let mut decoder = Utf8Stream::default();
@@ -149,6 +178,10 @@ pub(crate) fn open_session(
                 Ok(n) => {
                     let data = decoder.push(&buf[..n]);
                     if !data.is_empty() && output.send(TerminalEvent::Data { data }).is_err() {
+                        // The page that opened this terminal is gone: nobody will close it, and
+                        // unread output would leave the process stuck on a full pseudo-console.
+                        let _ = reader_killer.kill();
+                        reader_app.state::<Terminals>().end(&reader_session, serial);
                         break;
                     }
                 }
@@ -165,8 +198,7 @@ pub(crate) fn open_session(
         }
     });
 
-    let serial = NEXT_SERIAL.fetch_add(1, Ordering::Relaxed);
-    let replaced = terminals.0.lock_safe().insert(session_id.clone(), Session { serial, writer, master: pty.master, killer });
+    let replaced = terminals.0.lock_safe().insert(session_id.clone(), Session { serial, input, master: pty.master, killer });
     if let Some(mut previous) = replaced {
         let _ = previous.killer.kill();
     }
@@ -176,10 +208,9 @@ pub(crate) fn open_session(
         // Dropping the session closes the pseudo-console, which lets the reader thread finish.
         let terminals = app.state::<Terminals>();
         let mut sessions = terminals.0.lock_safe();
-        if sessions.get(&session_id).is_some_and(|s| s.serial == serial) {
-            sessions.remove(&session_id);
-        }
+        let ended = if sessions.get(&session_id).is_some_and(|s| s.serial == serial) { sessions.remove(&session_id) } else { None };
         drop(sessions);
+        drop(ended);
         on_exit();
         let _ = on_event.send(TerminalEvent::Exit { code });
     });
@@ -188,11 +219,13 @@ pub(crate) fn open_session(
 
 #[tauri::command]
 pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data: String) -> EngineResult<()> {
-    let mut sessions = terminals.0.lock_safe();
-    let session = sessions.get_mut(&session_id).ok_or_else(|| EngineError::InvalidInput("That terminal has closed.".into()))?;
-    session.writer.write_all(data.as_bytes())?;
-    session.writer.flush()?;
-    Ok(())
+    let closed = || EngineError::InvalidInput("That terminal has closed.".into());
+    let input = terminals.0.lock_safe().get(&session_id).map(|s| s.input.clone()).ok_or_else(closed)?;
+    match input.try_send(data.into_bytes()) {
+        Ok(()) => Ok(()),
+        Err(TrySendError::Full(_)) => Err(EngineError::Io("This terminal isn't accepting input right now.".into())),
+        Err(TrySendError::Disconnected(_)) => Err(closed()),
+    }
 }
 
 #[tauri::command]
@@ -205,7 +238,8 @@ pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols
 
 #[tauri::command]
 pub fn terminal_close(terminals: State<'_, Terminals>, session_id: String) {
-    if let Some(mut session) = terminals.0.lock_safe().remove(&session_id) {
+    let session = terminals.0.lock_safe().remove(&session_id);
+    if let Some(mut session) = session {
         let _ = session.killer.kill();
     }
 }

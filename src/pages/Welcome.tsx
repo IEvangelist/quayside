@@ -1,11 +1,12 @@
 import { RefreshCw, TriangleExclamationPoint } from "lucide-react";
 import { useState } from "react";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
-import { engineLamp, Lamp } from "../components/status";
+import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
 import { Banner, Button } from "../components/ui";
-import { useEngine } from "../lib/engine";
+import { enginesElsewhere, useEngine } from "../lib/engine";
 import { EngineGlyph } from "../components/art";
 import { platform } from "../lib/platform";
+import { engineNames, type EngineKind } from "../lib/api";
 
 const about: Record<string, string> = {
   wslc: "Microsoft's container runtime, included with WSL. Runs Linux containers without a separate engine to install.",
@@ -18,7 +19,14 @@ const about: Record<string, string> = {
     platform === "linux"
       ? "The open-source, daemonless engine. Runs containers right on this computer, rootless."
       : "The open-source, daemonless engine. Runs Linux containers inside a Podman machine.",
+  apple: "Apple's open-source container runtime. Runs each Linux container in its own lightweight VM on Apple silicon.",
 };
+
+/** "WSL Containers, Docker Engine or Podman": the engines this computer can run, as the backend lists them. */
+export function engineList(kinds: EngineKind[]) {
+  const names = kinds.map((k) => (k === "apple" ? "Apple's containers" : engineNames[k]));
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
 
 export function WelcomePage() {
   const { engines, phase, bootError, retryBoot, refresh } = useEngine();
@@ -31,7 +39,7 @@ export function WelcomePage() {
         <div style={{ display: "grid", gap: "var(--s3)" }}>
           <h1>{phase === "loading" ? "Looking for container engines…" : anyReady ? "Choose a container engine" : "Set up a container engine"}</h1>
           <p className="welcome-lede">
-            Quayside runs Linux containers on {platform === "windows" ? "WSL Containers, Docker Engine or Podman" : "Docker Engine or Podman"}. You can switch any time; each engine keeps its own containers, images and volumes.
+            Quayside runs Linux containers on {engineList(engines.length ? engines.map((e) => e.kind) : platform === "windows" ? ["wslc", "docker", "podman"] : ["docker", "podman"])}. You can switch any time; each engine keeps its own containers, images and volumes.
           </p>
         </div>
 
@@ -68,6 +76,22 @@ export function WelcomePage() {
                   </div>
                 </section>
               ))}
+          {phase === "ready" &&
+            enginesElsewhere(engines).map((e) => (
+              <section key={e.kind} className="engine-card" data-elsewhere="" aria-disabled="true" aria-labelledby={`engine-${e.kind}`}>
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--s3)" }}>
+                  <EngineGlyph kind={e.kind} size={32} />
+                  <h2 id={`engine-${e.kind}`} style={{ marginRight: "auto" }}>
+                    {e.displayName}
+                  </h2>
+                  <Lamp spec={elsewhereLamp} />
+                </div>
+                <p className="engine-card-body">{about[e.kind]}</p>
+                <p className="subtle" style={{ fontSize: "var(--text-sm)" }}>
+                  {e.reason}
+                </p>
+              </section>
+            ))}
         </div>
 
         {phase === "ready" && (

@@ -1,20 +1,24 @@
 import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
-import { ArrowRight, Download, Menu, Monitor, Moon, Sun, X } from "lucide-react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronDown, Download, ListChecks, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
-import { REPO_URL, release, shots, type EngineKind, type Support } from "../data";
+import { REPO_URL, shots, type EngineKind, type Release, type Support } from "../data";
+import { useRelease } from "../release";
 import { Search } from "./Search";
 
 export const BASE = import.meta.env.BASE_URL;
 
 export { BrandMark, GitHubMark };
 
+const BRAND_FILE: Record<Exclude<EngineKind, "docker">, string> = { wslc: "wsl", podman: "podman", apple: "apple-container" };
+
 export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
-  if (kind === "docker") return <EngineGlyph kind="docker" size={size} />;
+  if (kind === "docker") return <EngineGlyph kind={kind} size={size} />;
   return (
     <span className="engine-logo" data-engine={kind} style={{ width: size, height: size }} aria-hidden="true">
-      <img src={`${BASE}brands/${kind === "wslc" ? "wsl" : "podman"}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
+      <img src={`${BASE}brands/${BRAND_FILE[kind]}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
     </span>
   );
 }
@@ -171,41 +175,120 @@ export function ThemeSwitch() {
     </button>
   );
 }
-/** Resolves to "arm64" on Windows on Arm, where the browser can tell; x64 otherwise. */
-function useArch(): "x64" | "arm64" {
-  const [arch, setArch] = useState<"x64" | "arm64">("x64");
-  useEffect(() => {
-    const data = (navigator as Navigator & { userAgentData?: { getHighEntropyValues(h: string[]): Promise<{ architecture?: string; platform?: string }> } }).userAgentData;
-    void data
-      ?.getHighEntropyValues(["architecture"])
-      .then((v) => v.platform === "Windows" && v.architecture === "arm" && setArch("arm64"))
-      .catch(() => undefined);
-  }, []);
-  return arch;
+export type Os = "windows" | "windows-arm" | "mac" | "linux";
+
+export const OSES: Os[] = ["windows", "windows-arm", "mac", "linux"];
+
+const subscribeOs = (onChange: () => void) => {
+  addEventListener("quayside:os", onChange);
+  return () => removeEventListener("quayside:os", onChange);
+};
+const readOs = (): Os => {
+  const os = document.documentElement.dataset.os as Os | undefined;
+  return os && OSES.includes(os) ? os : "windows";
+};
+
+/**
+ * The visitor's OS, which index.html's head script detects before first paint; Windows when it
+ * can't tell. Prerendered HTML is Windows, so copy that's visible before hydration renders every
+ * OS's variant and CSS shows the right one (see OsOnly).
+ */
+export function useOs(): Os {
+  return useSyncExternalStore(subscribeOs, readOs, () => "windows");
 }
 
-export function DownloadButton({ size = "md", children }: { size?: "sm" | "md" | "lg"; children?: ReactNode }) {
-  const arch = useArch();
-  const asset = arch === "arm64" ? (release.assets.arm64 ?? release.assets.x64) : release.assets.x64;
-  return (
-    <a className="button button-primary" data-size={size} href={asset?.url ?? release.url} data-arch={arch}>
+/** Shown only to visitors on these systems; the rest of the page hides it with CSS, from first paint. */
+export function OsOnly({ os, children }: { os: Os | Os[]; children: ReactNode }) {
+  return <span data-os-only={([] as Os[]).concat(os).join(" ")}>{children}</span>;
+}
+
+/** The detected OS's entry first; the rest keep their order. */
+export function byOs<T>(items: T[], os: Os, key: (item: T) => Os | Os[]) {
+  const rank = (item: T) => {
+    const k = ([] as Os[]).concat(key(item));
+    return k.includes(os) ? 0 : os === "windows-arm" && k.includes("windows") ? 1 : 2;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b));
+}
+
+/** The release file for each OS. */
+export function assetFor(release: Release, os: Os) {
+  const a = release.assets;
+  return { windows: a.x64, "windows-arm": a.arm64 ?? a.x64, mac: a.mac, linux: a.appImage }[os] ?? null;
+}
+
+export const DOWNLOAD_LABEL: Record<Os, string> = {
+  windows: "Download for Windows",
+  "windows-arm": "Download for Windows on Arm",
+  mac: "Download for macOS (preview)",
+  linux: "Download for Linux (preview)",
+};
+
+export const PLATFORMS: { os: Os; label: string; note: string }[] = [
+  { os: "windows", label: "Windows", note: "x64 setup" },
+  { os: "windows-arm", label: "Windows on Arm", note: "Arm64 setup" },
+  { os: "mac", label: "macOS", note: "Preview, Apple silicon" },
+  { os: "linux", label: "Linux", note: "Preview, x64 AppImage" },
+];
+
+/**
+ * Downloads the build for the visitor's OS. With `menu`, a chevron beside it lists the other
+ * platforms and the install page.
+ */
+export function DownloadButton({ size = "md", menu = false, children }: { size?: "sm" | "md" | "lg"; menu?: boolean; children?: ReactNode }) {
+  const os = useOs();
+  const release = useRelease();
+  const main = OSES.map((o) => (
+    <a key={o} className="button button-primary download-main" data-size={size} href={assetFor(release, o)?.url ?? release.url} data-os={o} data-os-only={o}>
       <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
-      {children ?? (arch === "arm64" ? "Download for Windows on Arm" : "Download for Windows")}
+      {children ?? DOWNLOAD_LABEL[o]}
     </a>
+  ));
+  if (!menu) return <>{main}</>;
+  return (
+    <div className="download-split" data-size={size}>
+      {main}
+      <MenuTrigger>
+        <Button className="button button-primary download-more" data-size={size} aria-label="Other platforms">
+          <ChevronDown size={size === "lg" ? 18 : 16} aria-hidden="true" />
+        </Button>
+        <Popover className="page-menu-popover" placement="bottom end" offset={6}>
+          <AriaMenu className="page-menu" aria-label="Download for another platform">
+            {byOs(PLATFORMS, os, (p) => p.os).map((p) => (
+              <MenuItem key={p.os} id={p.os} className="page-menu-item" href={assetFor(release, p.os)?.url ?? release.url} textValue={p.label}>
+                {p.os === os ? <Check size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+                <span>
+                  {p.label}
+                  <small>{p.os === os ? `Detected · ${p.note}` : p.note}</small>
+                </span>
+              </MenuItem>
+            ))}
+            <Separator className="page-menu-sep" />
+            <MenuItem id="all" className="page-menu-item" href={`${BASE}docs/install`} textValue="All downloads and install steps">
+              <ListChecks size={16} aria-hidden="true" />
+              <span>All downloads and install steps</span>
+            </MenuItem>
+          </AriaMenu>
+        </Popover>
+      </MenuTrigger>
+    </div>
   );
 }
 export const headerLinks = [
   { to: "/#features", label: "Features" },
   { to: "/docs/compatibility", label: "Compatibility" },
   { to: "/docs/introduction", label: "Docs" },
+  { to: "/contributors", label: "Contributors" },
+  { to: "/blog", label: "Blog" },
 ];
 
-/** Docs owns every /docs page except the ones with their own header link. */
+/** Docs owns every /docs page except the ones with their own header link; Blog owns every post. */
 function isCurrent(to: string, pathname: string) {
   if (to.includes("#")) return false;
   const path = pathname.replace(/\/$/, "");
   const own = headerLinks.some((l) => l.label !== "Docs" && path === l.to);
   if (to === "/docs/introduction") return path.startsWith("/docs") && !own;
+  if (to === "/blog") return path === "/blog" || path.startsWith("/blog/");
   return path === to;
 }
 export function SiteHeader() {
@@ -232,7 +315,7 @@ export function SiteHeader() {
         </nav>
         <div className="site-tools">
           <Search />
-          <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+          <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">
             <GitHubMark size={18} />
           </a>
           <ThemeSwitch />
@@ -247,11 +330,12 @@ export function SiteHeader() {
 }
 
 export function SiteFooter() {
+  const release = useRelease();
   const columns: [string, [string, string][]][] = [
     [
       "Product",
       [
-        ["Download", release.url],
+        ["Download", "/docs/install"],
         ["Release notes", "/docs/release-notes"],
         ["Engine compatibility", "/docs/compatibility"],
       ],
@@ -270,6 +354,8 @@ export function SiteFooter() {
       "Project",
       [
         ["Source on GitHub", REPO_URL],
+        ["Contributors", "/contributors"],
+        ["Blog", "/blog"],
         ["Report a bug", `${REPO_URL}/issues/new`],
         ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
       ],
@@ -283,10 +369,10 @@ export function SiteFooter() {
             <BrandMark size={32} />
             <span>Quayside</span>
           </Link>
-          <p>A native Windows app for containers on WSL Containers, Docker Engine or Podman.</p>
+          <p>A native desktop app for containers on WSL Containers, Docker Engine, Podman or Apple's containers, for Windows, macOS and Linux.</p>
           <div className="site-footer-actions">
             <DownloadButton size="sm">Download {release.version}</DownloadButton>
-            <a className="icon-button" href={REPO_URL} aria-label="Quayside on GitHub" title="Quayside on GitHub">
+            <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">
               <GitHubMark size={18} />
             </a>
           </div>
@@ -296,7 +382,7 @@ export function SiteFooter() {
             <h2>{title}</h2>
             <ul>
               {links.map(([label, href]) => (
-                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href}>{label}</a>}</li>
+                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href} {...(href.startsWith("https://github.com/") ? { target: "_blank", rel: "noopener" } : {})}>{label}</a>}</li>
               ))}
             </ul>
           </nav>
@@ -304,9 +390,23 @@ export function SiteFooter() {
       </div>
       <div className="site-footer-bar">
         <p>© 2026-Present David Pine. MIT licensed.</p>
+        <p>
+          <Link to="/docs/privacy">Privacy</Link> · <Link to="/docs/terms">Terms of use</Link>
+        </p>
         <p>Docker, Podman and WSL marks belong to their owners.</p>
       </div>
-      <p className="site-footer-word" aria-hidden="true">
+      <p
+        className="site-footer-word"
+        aria-hidden="true"
+        onPointerMove={(e) => {
+          if (e.pointerType === "touch") return;
+          const box = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.style.setProperty("--x", `${e.clientX - box.left}px`);
+          e.currentTarget.style.setProperty("--y", `${e.clientY - box.top}px`);
+          e.currentTarget.dataset.glow = "";
+        }}
+        onPointerLeave={(e) => delete e.currentTarget.dataset.glow}
+      >
         Quayside
       </p>
     </footer>

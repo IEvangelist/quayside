@@ -2,7 +2,7 @@
 import type { FileEntry } from "../../src/lib/api";
 import { modeString } from "../../src/lib/layers";
 import { findImage, mergedFs } from "./images";
-import { SHOP_COMPOSE, allDefs, defOf } from "./world";
+import { SHOP_COMPOSE, defOf } from "./world";
 import { DAY, HOUR, MIN, ago, encode, hex, rng } from "./util";
 
 interface Node {
@@ -158,8 +158,6 @@ export function listDir(fs: Fs, path: string): FileEntry[] | null {
   return out;
 }
 
-export const findDef = defOf;
-export const anyDefs = allDefs;
 
 // ───────────── Contents ─────────────
 

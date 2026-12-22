@@ -1,10 +1,10 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine and Podman, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
-share: One app over WSL Containers, Docker Engine and Podman
+description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
+share: One app over WSL Containers, Docker Engine, Podman and Apple's containers
 ---
 
-Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
+Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
 
 ::shot welcome | The welcome screen, with a card for each engine and whether it's ready
 
@@ -19,6 +19,8 @@ Quayside runs Linux containers on an engine you already have: WSL Containers, Do
 ### WSL Containers
 
 WSL Containers starts on demand, so it never needs a **Start** button. If `wslc` isn't on your PC, **Get WSL Containers** runs `wsl --install --no-distribution`, and **Update** runs `wsl --update`. Windows asks for permission for both.
+
+Restart policies depend on the WSL version. WSL 3.1 supports all of them. WSL 3.0.5 supports only `always`, so Quayside runs `on-failure` and `unless-stopped` containers with `always` instead. Versions before 3.0.5 can't restart containers, so Quayside leaves the policy off. In both cases the app's log, the move results and Docker API warnings say what changed.
 
 ### Docker Engine
 
@@ -36,7 +38,7 @@ Quayside sets machines up rootful because WSL gives a rootless machine no cgroup
 
 ### macOS and Linux (preview)
 
-The macOS and Linux builds are previews: the Linux build passes Quayside's tests, but neither has been checked end to end against each engine yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman.
+The macOS and Linux builds are previews. On Linux, Quayside's live engine tests pass against Docker Engine and rootless Podman on Ubuntu 24.04; the macOS build hasn't run against a live Docker Engine or Podman yet. WSL Containers is part of Windows, so they offer Docker Engine and Podman, and Macs with Apple silicon also offer Apple's containers.
 
 | Engine | macOS | Linux |
 |---|---|---|
@@ -45,19 +47,34 @@ The macOS and Linux builds are previews: the Linux build passes Quayside's tests
 
 - Quayside doesn't install, update or move engines there, or change their CPUs and memory. Use your package manager and the engine's own settings.
 - When `docker` is Podman's stand-in (`podman-docker`), Docker Engine shows as not installed, and Podman is listed as itself.
+- On macOS, when the current context belongs to Colima, Docker Desktop, OrbStack or Rancher Desktop and it isn't running, Docker Engine reads as stopped. **Start** runs `colima start` for Colima, or opens the app and waits up to three minutes for its engine to answer.
 - On Linux, a socket you may not open (`permission denied`) comes with the fix: join the `docker` group or use rootless Docker.
 - Rootless Podman on Linux needs memory and CPU cgroup controllers delegated to it for container limits. Without them, the Run dialog turns the limit fields off and says why.
 - Apps opened from the Dock or a desktop launcher get a short `PATH`, so Quayside also looks where Homebrew, Podman's installer, OrbStack and Rancher Desktop put their commands.
 
+### Apple containers
+
+On a Mac with Apple silicon, Quayside also runs containers with Apple's [`container`](https://github.com/apple/container), which boots each Linux container in its own lightweight VM. It needs `container` 1.8.0 or later; **Get Apple Containers** opens Apple's releases, which have its signed installer.
+
+Apple's containers have no Docker daemon, so Quayside answers Docker's API for them and turns each request into `container` commands; [Docker API and CLI](/docs/docker-api#on-apple-containers) has the details. Quayside's screens reach them through its own copy of the docker CLI, and **Set Up** downloads that copy (about 40 MB) the first time. When Apple's services are stopped, **Start** runs `container system start --enable-kernel-install`, which also downloads the Linux kernel the VMs boot, once.
+
+What Apple's containers can't do is turned off with the reason:
+
+- Pausing, and changing a container in place: Quayside recreates it with the new settings instead.
+- Restart policies and health checks, which Apple doesn't keep. They're dropped with a warning.
+- Privileged containers, devices and host networking, which kind, k3d and minikube need.
+- Joining or leaving a network after a container is created.
+- Moving Apple's data, or giving the whole engine CPUs and memory: each container gets its own when it's created.
+
 ## Detection and readiness
 
-Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, or `podman --version`, `podman machine list` and `podman info`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
+Quayside asks each engine for its version and whether it answers: `wslc version` and `wslc info`, `docker version`, `podman --version`, `podman machine list` and `podman info`, or `container system status`. It checks every engine at startup, when you press **Check Again**, and after you start or switch one. Each state comes with the button for its next step:
 
 | Lamp | Meaning | Button |
 |---|---|---|
 | Ready | The engine answered | **Use** and the engine's name |
-| Stopped | The Podman machine, or Docker Engine's WSL distro, is stopped | **Start** |
-| Setup needed | Podman has no machine | **Set Up** |
+| Stopped | The Podman machine, Docker Engine's WSL distro, Apple's container services, or on macOS the Colima VM or desktop app behind the current context, is stopped | **Start** |
+| Setup needed | Podman has no machine, or Quayside doesn't have its docker CLI for Apple's containers yet | **Set Up** |
 | Update needed | The installed version is older than Quayside needs | **Update** |
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |
 | Not responding | The engine was found but didn't answer; the card shows why | **Check Again** |
@@ -91,15 +108,17 @@ Pick the engine to move from and the one to move to, then tick what to bring. Th
 - starts each Compose app on the target from the compose file it was started with;
 - recreates each standalone container from its settings: ports, environment, mounts, command, restart policy, limits, labels, health check and networks.
 
-Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. The move runs in [Activity](/docs/activity) and you can cancel it.
+Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. A volume whose copy fails is removed from the target, so moving again copies it afresh, and the apps and containers that use it aren't started there; the move says which volumes held them back. The move runs in [Activity](/docs/activity) and you can cancel it.
 
 ## Engine data on disk
 
 **Storage** > **Where data lives** lists the folder and drive Quayside and each installed engine keep their data on, how much each takes and how much room each drive has left. **Move…** moves one of them to a folder you choose, so a full system drive isn't the limit:
 
-- WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it answers from the new place. If it doesn't, the setting goes back and nothing is lost.
+- WSL Containers copies its session disks to the new folder, points its `session.storagePath` setting there and removes the old copy once it runs from the new place. If it doesn't, the setting goes back and nothing is lost.
 - Docker Engine's WSL distro and Podman's machine move with `wsl --manage <distro> --move`. The engine stops first and starts again after.
-- Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back.
+- Quayside's own build history, scanners, AI runtime, downloads, layer cache and SBOMs move to the folder too. **Use Default Folder** brings them back. If you got the docker CLI from Quayside, its `PATH` entry and `cliPluginsExtraDirs` follow it to the new folder.
+
+Before copying, Quayside checks the drive has room for the data plus a margin, and refuses the move if it doesn't. A move that fails or is cancelled removes what it had copied to the new folder and starts the engine again where it was.
 
 WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops, so moving Docker Engine or Podman waits for that. If other WSL distros are running, the move stops and names them; stop them, or run `wsl --shutdown`, and move again. Docker Desktop keeps its own disk, so Quayside shows it without a **Move…** button.
 

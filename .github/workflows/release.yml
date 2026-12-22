@@ -19,10 +19,13 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Every tag, so the release notes can find the previous release to compare with.
+          fetch-depth: 0
       - id: version
         name: Tag matches the app version
         shell: bash
@@ -36,6 +39,22 @@ jobs:
           grep -qF "## [$tag]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$tag] section."; exit 1; }
           echo "version=$tag" >> "$GITHUB_OUTPUT"
           if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+      # The changelog section plus a compare link, the contributors and the merged pull requests.
+      - id: notes
+        name: Release notes from CHANGELOG.md
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "$VERSION" > release-notes.md
+          cat release-notes.md
+          {
+            echo "notes<<__END__"
+            cat release-notes.md
+            echo "__END__"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -47,14 +66,18 @@ jobs:
             os: windows-latest
           - target: aarch64-pc-windows-msvc
             os: windows-latest
-          # One universal app for Apple silicon and Intel. Unsigned and not notarized until the
-          # project has an Apple Developer ID (docs/releasing.md, "macOS").
-          - target: universal-apple-darwin
+          # One app per Mac architecture, built in parallel; a universal app compiles both in a row
+          # and was the slowest job by far. Unsigned and not notarized until the project has an
+          # Apple Developer ID (docs/releasing.md, "macOS").
+          - target: aarch64-apple-darwin
             os: macos-latest
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - target: x86_64-apple-darwin
+            os: macos-latest
           # The oldest supported Ubuntu, so the AppImage and packages run on older glibc too.
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
@@ -64,7 +87,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No npm or Rust caches here: a poisoned cache would end up inside signed installers.
+      # No pnpm or Rust caches here: a poisoned cache would end up inside signed installers.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -72,29 +96,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          targets: ${{ matrix.rust-targets || matrix.target }}
+          targets: ${{ matrix.target }}
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - run: npm ci
-      - run: npm test
-      - name: Release notes from CHANGELOG.md
-        shell: bash
-        env:
-          VERSION: ${{ needs.check.outputs.version }}
-        run: |
-          awk -v v="## [$VERSION]" '
-            index($0, v) == 1 { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > release-notes.md
-          {
-            echo "NOTES<<__END__"
-            cat release-notes.md
-            echo "__END__"
-          } >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,7 +115,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Quayside ${{ needs.check.outputs.version }}
-          releaseBody: ${{ env.NOTES }}
+          releaseBody: ${{ needs.check.outputs.notes }}
           releaseDraft: true
           prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
           args: --target ${{ matrix.target }}
@@ -121,7 +130,15 @@ jobs:
         run: |
           # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
-          node e2e/smoke.mjs --exe src-tauri/target/${{ matrix.target }}/release/quayside.exe
+          node e2e/smoke.mjs --exe src-tauri/target/${{ matrix.target }}/release/quayside.exe --shots smoke-shots
+      - name: Keep the smoke-test screenshots
+        if: always() && matrix.target == 'x86_64-pc-windows-msvc'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-screenshots
+          path: smoke-shots/
+          retention-days: 30
+          if-no-files-found: ignore
       # Authenticode signing through SignPath stays off until the project is approved; set the
       # SIGNPATH_ENABLED variable to turn it on (docs/releasing.md, "Code signing"). tauri-action has
       # already put the unsigned installers in the draft, and each .sig covers the exact bytes it
@@ -165,7 +182,7 @@ jobs:
           foreach ($file in $installers) {
             $signature = Get-AuthenticodeSignature $file.FullName
             if ($signature.Status -ne 'Valid') { throw "$($file.Name) isn't signed: $($signature.StatusMessage)" }
-            npx tauri signer sign --app-version $env:VERSION $file.FullName
+            pnpm tauri signer sign --app-version $env:VERSION $file.FullName
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Hand the signed installers to publish
@@ -189,6 +206,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -204,8 +222,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p sbom
-          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --package-lock-only --flatten-components \
-            --short-PURLs --spec-version 1.6 --output-file sbom/web.json
+          pnpm sbom --sbom-format cyclonedx --sbom-spec-version 1.6 --prod --lockfile-only --out sbom/web.json
           for arch in x64 arm64; do
             case "$arch" in
               x64) target=x86_64-pc-windows-msvc ;;
@@ -297,47 +314,34 @@ jobs:
       # rebuild directly; it picks up the new version and download links.
       - name: Rebuild the website
         run: gh workflow run pages.yml --ref main
-
-  # WinGet takes Stable releases only. The first version goes to microsoft/winget-pkgs by hand
-  # (docs/releasing.md, "WinGet"); after that, wingetcreate opens the pull request for each release.
-  winget:
-    needs: [check, publish]
-    if: needs.check.outputs.prerelease == 'false'
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
-      PACKAGE: IEvangelist.Quayside
-      VERSION: ${{ needs.check.outputs.version }}
-      WINGETCREATE_URL: https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe
-      WINGETCREATE_SHA256: 63D980BA79E97042395BD6EB5992C2DB9E01E9E7A8A22958A95C288F27310413
-      # wingetcreate targets .NET 9; let it run on whichever newer runtime the runner has.
-      DOTNET_ROLL_FORWARD: Major
-    steps:
-      - name: Submit the new version to WinGet
+      - name: Summary
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+          SIGNED: ${{ vars.SIGNPATH_ENABLED == 'true' }}
         run: |
-          if (-not $env:WINGET_CREATE_GITHUB_TOKEN) {
-            "::notice title=WinGet::Skipped: the WINGET_TOKEN secret isn't set."
-            exit 0
-          }
-          $found = gh api "repos/microsoft/winget-pkgs/contents/manifests/i/$($env:PACKAGE -replace '\.', '/')" --silent 2>&1
-          if ($LASTEXITCODE) {
-            if ("$found" -match 'HTTP 404') {
-              "::notice title=WinGet::Skipped: $env:PACKAGE isn't in winget-pkgs yet. Submit the first version by hand (docs/releasing.md)."
-              exit 0
-            }
-            throw "Couldn't check winget-pkgs for ${env:PACKAGE}: $found"
-          }
-          Invoke-WebRequest $env:WINGETCREATE_URL -OutFile wingetcreate.exe
-          if ((Get-FileHash wingetcreate.exe -Algorithm SHA256).Hash -ne $env:WINGETCREATE_SHA256) { throw "wingetcreate.exe doesn't match its pinned hash." }
-          $tag = "v$env:VERSION"
-          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/Quayside_$env:VERSION"
-          # setup.exe's NSIS stub is a 32-bit program whatever it installs, so name each architecture.
-          .\wingetcreate.exe update $env:PACKAGE --version $env:VERSION --submit --no-open `
-            --release-notes-url "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/$tag" `
-            --release-date (Get-Date -AsUTC -Format yyyy-MM-dd) `
-            --urls "${base}_x64-setup.exe|x64|user" "${base}_arm64-setup.exe|arm64|user" `
-                   "${base}_x64_en-US.msi|x64|machine" "${base}_arm64_en-US.msi|arm64|machine"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME" > release.json
+          {
+            echo "## 🚢 Quayside $VERSION is out"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Channel | $( [ "$PRERELEASE" = true ] && echo Preview || echo "Stable (and Preview)" ) |"
+            echo "| Windows signing | $( [ "$SIGNED" = true ] && echo "Authenticode via SignPath" || echo "Unsigned (SignPath isn't enabled)" ) |"
+            echo "| Updater manifest | Signed \`latest.json\` |"
+            echo "| Release page | $(jq -r .html_url release.json) |"
+            echo
+            echo "### Assets"
+            echo
+            echo "| File | Size | SHA-256 |"
+            echo "|---|---|---|"
+            jq -r '.assets | sort_by(.name)[] |
+              "| [\(.name)](\(.browser_download_url)) | \(if .size >= 1048576 then "\((.size / 1048576 * 10 | round) / 10) MB" else "\((.size / 1024 | round)) KB" end) | `\(.digest // "n/a" | sub("^sha256:"; ""))` |"' release.json
+            echo
+            echo "### SBOMs"
+            echo
+            for f in sbom/*.cdx.json; do
+              echo "- \`$(basename "$f")\`: $(jq '.components | length' "$f") components"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
