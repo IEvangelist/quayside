@@ -1,8 +1,9 @@
 import { NoResults } from "../components/NoResults";
 import { useQuery } from "@tanstack/react-query";
 import { save } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir, openUrl } from "@tauri-apps/plugin-opener";
 import {
+  Bug,
   ChevronRight,
   Eraser,
   CircleCheck,
@@ -24,7 +25,11 @@ import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "r
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
 import { api } from "../lib/api";
-import { formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { useAssist } from "../components/ai/Assist";
+import { useAppVersion } from "../components/Splash";
+import { REPO_URL } from "../components/TitleBar";
+import { osName } from "../lib/platform";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { usePreferences } from "../lib/preferences";
@@ -395,6 +400,33 @@ function outputLabel(c: Call) {
   return /^\s+at\s|@\S+:\d+:\d+$|^Component stack:/m.test(c.output ?? "") ? "Stack trace" : "Details";
 }
 
+/**
+ * What to do about a failed call: Diagnose hands its facts to the assistant (while AI is on), and
+ * Report Bug opens a GitHub issue with the masked details filled in.
+ */
+function CallHelp({ call: c }: { call: Call }) {
+  const { active, activeInfo } = useEngine();
+  const version = useAppVersion();
+  const diagnose = useAssist({ label: "Diagnose", subject: c.operation, enabled: !!active, input: () => ({ assist: "failure", engine: active!.kind, job: callFacts(c) }) });
+  const report = () => {
+    const engineVersion = activeInfo && "version" in activeInfo.state ? activeInfo.state.version : null;
+    const engine = activeInfo ? `${activeInfo.displayName}${engineVersion ? ` ${engineVersion}` : ""}` : "no engine selected";
+    const { title, body } = callIssue(c, { version, engine, platform: osName });
+    void openUrl(`${REPO_URL}/issues/new?${new URLSearchParams({ title, body })}`);
+  };
+  return (
+    <div className="diag-help">
+      <div className="diag-help-actions">
+        {diagnose.button}
+        <Button size="sm" variant="quiet" icon={Bug} onPress={report}>
+          Report Bug
+        </Button>
+      </div>
+      {diagnose.panel}
+    </div>
+  );
+}
+
 function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call; longest: number; expanded: boolean; focused: boolean; onToggle: () => void }) {
   const k = KIND[c.kind];
   const Icon = k.icon;
@@ -472,6 +504,7 @@ function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call;
                 {c.durationMs.toLocaleString()} ms{c.kind === "stream" ? ", the whole time the stream was open" : ""}
               </dd>
             </dl>
+            {failed(c) && <CallHelp call={c} />}
           </td>
         </tr>
       )}

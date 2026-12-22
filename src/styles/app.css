@@ -6406,6 +6406,19 @@ button.files-crumb[data-focus-visible] {
   white-space: pre-wrap;
 }
 
+/* A failed call's next steps sit under its facts, lined up with the values. */
+.diag-help {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.diag-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
 /* A failure's full output or stack trace: kept as printed, scrolling inside a bounded height. */
 .diag-output {
   flex: 1;

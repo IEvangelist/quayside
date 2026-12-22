@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
-import { formatDuration, operationStats, type Call } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
 import { describeAccess } from "../lib/fileTypes";
@@ -678,5 +678,42 @@ describe("textHash", () => {
     const edge = "x".repeat(100);
     expect(textHash(`${edge}a${edge}`)).not.toBe(textHash(`${edge}b${edge}`));
     expect(textHash(`${edge}a${edge}`)).toBe(textHash(`${edge}a${edge}`));
+  });
+});
+describe("a failed call's help", () => {
+  const pull: Call = {
+    id: 7,
+    at: 1_000,
+    kind: "command",
+    operation: "wslc image pull",
+    detail: "wslc.exe image pull shop/api:1.4",
+    durationMs: 2_140,
+    outcome: "error",
+    status: "1",
+    error: "Pull access denied for shop/api",
+    output: "Trying to pull...\nError response from daemon: pull access denied",
+  };
+
+  it("gives Diagnose the command, exit code, output and when it ran", () => {
+    expect(callFacts(pull)).toEqual({
+      kind: "engine command",
+      title: "wslc image pull",
+      error: "Pull access denied for shop/api",
+      detail: "wslc.exe image pull shop/api:1.4\nExit code 1",
+      output: ["Trying to pull...", "Error response from daemon: pull access denied"],
+      startedMs: 1_000,
+      endedMs: 3_140,
+    });
+  });
+
+  it("files an issue with the details and the output's tail, without breaking its code fences", () => {
+    const long = { ...pull, output: "```\n" + "x".repeat(5_000) + "\nthe end" };
+    const { title, body } = callIssue(long, { version: "0.5.0", engine: "WSL Containers 3.1.0", platform: "Windows" });
+    expect(title).toBe("wslc image pull: Pull access denied for shop/api");
+    expect(body).toContain("wslc.exe image pull shop/api:1.4\nExit code: 1\nError: Pull access denied for shop/api");
+    expect(body).toContain("the end");
+    expect(body).not.toContain("x".repeat(3_500));
+    expect(body.match(/^```$/gm)?.length).toBe(4);
+    expect(body).toContain("Quayside 0.5.0 · WSL Containers 3.1.0 · Windows");
   });
 });

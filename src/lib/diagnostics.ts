@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { JobFacts } from "./ai";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
  * plus every IPC call the UI makes, timed here. Nothing leaves the machine. */
@@ -224,4 +225,55 @@ export function formatDuration(ms: number) {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+const CALL_KIND_NAME: Record<CallKind, string> = {
+  command: "engine command",
+  stream: "engine stream",
+  http: "network request",
+  ipc: "app call",
+  mcp: "agent request",
+  dockerApi: "Docker client request",
+};
+
+/** A failed call as Diagnose's facts: what ran, how it ended and what it printed. */
+export function callFacts(c: Call): JobFacts {
+  const status = c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"} ${c.status}` : null;
+  return {
+    kind: CALL_KIND_NAME[c.kind],
+    title: c.operation,
+    error: c.error ?? "It failed without a message.",
+    detail: [c.detail !== c.operation ? c.detail : null, status].filter(Boolean).join("\n") || null,
+    output: (c.output ?? "").split("\n").slice(-60),
+    startedMs: c.at,
+    endedMs: c.at + c.durationMs,
+  };
+}
+
+/** GitHub refuses very long new-issue links, so the report carries the output's tail. */
+const ISSUE_OUTPUT_CHARS = 3000;
+
+/** The title and body for a GitHub issue about a failed call, details already masked. */
+export function callIssue(c: Call, about: { version: string | null; engine: string; platform: string }) {
+  const firstLine = (c.error ?? "failed").split("\n")[0];
+  const title = `${c.operation}: ${firstLine}`.slice(0, 120);
+  const output = c.output ? (c.output.length > ISSUE_OUTPUT_CHARS ? `…${c.output.slice(-ISSUE_OUTPUT_CHARS)}` : c.output) : null;
+  const fence = (text: string) => ["```", text.replaceAll("```", "`\u200b``"), "```"];
+  const body = [
+    "**What were you doing?**",
+    "",
+    "",
+    "**What did you expect to happen?**",
+    "",
+    "",
+    `**The ${CALL_KIND_NAME[c.kind]} that failed**`,
+    ...fence([c.detail, c.status ? `${c.kind === "command" || c.kind === "stream" ? "Exit code" : "Status"}: ${c.status}` : null, `Error: ${c.error ?? "none"}`, `Took: ${c.durationMs} ms`].filter(Boolean).join("\n")),
+    ...(output ? ["", "**Output**", ...fence(output)] : []),
+    "",
+    "---",
+    `Quayside ${about.version || "(unknown version)"} · ${about.engine} · ${about.platform}`,
+    "",
+    "Secrets are masked in the command and output. A diagnostics bundle (Diagnostics > Troubleshoot > Export) has more, if a maintainer asks.",
+  ].join("\n");
+  return { title, body };
 }
