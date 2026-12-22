@@ -275,19 +275,26 @@ async function capture(shot, theme) {
 const failures = [];
 const unhandled = new Set();
 const started = Date.now();
-for (const { shot, theme, key, print } of pending) {
-  const t = Date.now();
-  // Dropped first, so a failed capture never keeps an old fingerprint beside a half-written file.
-  delete recorded[key];
-  try {
-    await capture(shot, theme);
-    recorded[key] = print;
-    console.log(`  ✓ ${key} (${Date.now() - t} ms)`);
-  } catch (error) {
-    failures.push({ id: key, error: String(error?.message ?? error).split("\n")[0] });
-    console.log(`  ✗ ${key}: ${failures.at(-1).error}`);
+// Each capture has its own browser context, so several run at once (SHOTS_CONCURRENCY, default 4).
+const concurrency = Math.max(1, Number(process.env.SHOTS_CONCURRENCY) || 4);
+const queue = [...pending];
+async function worker() {
+  for (let job = queue.shift(); job; job = queue.shift()) {
+    const { shot, theme, key, print } = job;
+    const t = Date.now();
+    // Dropped first, so a failed capture never keeps an old fingerprint beside a half-written file.
+    delete recorded[key];
+    try {
+      await capture(shot, theme);
+      recorded[key] = print;
+      console.log(`  ✓ ${key} (${Date.now() - t} ms)`);
+    } catch (error) {
+      failures.push({ id: key, error: String(error?.message ?? error).split("\n")[0] });
+      console.log(`  ✗ ${key}: ${failures.at(-1).error}`);
+    }
   }
 }
+await Promise.all(Array.from({ length: Math.min(concurrency, pending.length) }, worker));
 
 writeIndex();
 writeFileSync(fingerprintsPath, `${JSON.stringify(recorded, null, 2)}\n`);
