@@ -3741,3 +3741,649 @@ a.page-menu-item:hover {
     display: none;
   }
 }
+/* ───────────── Blog ───────────── */
+
+/*
+  Every blog page hangs off one centered axis: a reading column for text, and a wide measure
+  that screenshots, the cover and the index's cards break out to, evenly on both sides.
+*/
+.blog,
+.post {
+  --post-col: 40rem;
+  --post-wide: min(64rem, 100vw - 2 * var(--gutter));
+  padding: var(--s16) var(--gutter) var(--s16);
+  outline: none;
+}
+
+.blog > *,
+.post article > * {
+  width: min(var(--post-col), 100%);
+  margin-inline: auto;
+}
+
+.blog > *,
+.post .post-cover {
+  width: var(--post-wide);
+}
+
+/* ───── The index ───── */
+
+.blog-head {
+  margin-bottom: var(--s10);
+}
+
+.blog-head h1,
+.post-head h1 {
+  margin: 0;
+  font-size: var(--type-closer);
+  font-weight: var(--weight-display);
+  line-height: 1.08;
+  letter-spacing: var(--tracking-display);
+}
+
+.blog-head .lede {
+  max-width: 36rem;
+  margin: var(--s4) 0 var(--s5);
+}
+
+/* A whole card is one link: the title's link stretches over it. */
+.post-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.post-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.post-link:focus-visible {
+  outline: none;
+}
+
+.post-link:focus-visible::after {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.post-feature {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: var(--s10);
+  overflow: clip;
+  padding: var(--s10) 0 var(--s10) var(--s10);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-plate);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+
+.post-feature:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-raised);
+}
+
+.post-feature h2 {
+  margin: 0;
+  font-size: var(--type-h2);
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+  letter-spacing: var(--tracking-tight);
+}
+
+.post-feature:hover h2 {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+
+.post-feature-desc {
+  margin: var(--s4) 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-body-lg);
+}
+
+.post-feature .byline {
+  margin-top: var(--s6);
+}
+
+/* The cover runs off the card's right edge. */
+.post-feature-art {
+  margin-right: calc(-1 * var(--s16));
+  transition: transform var(--dur-3) var(--ease-out);
+}
+
+.post-feature-art .shot-frame {
+  box-shadow: var(--shadow-float);
+}
+
+.post-feature-art .shot-zoom {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .post-feature:hover .post-feature-art {
+    transform: translateX(calc(-1 * var(--s2)));
+  }
+}
+
+.post-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-tags li {
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+}
+
+.post-tags li:not(:last-child)::after {
+  content: "·";
+  margin-left: var(--s2);
+  color: var(--ink-3);
+}
+
+.byline {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--type-small);
+}
+
+.byline > div {
+  display: grid;
+}
+
+.avatar {
+  flex: none;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.byline-name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.byline-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1-5);
+  color: var(--ink-3);
+}
+
+.byline-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.post-list {
+  margin-top: var(--s16);
+}
+
+.post-list > h2 {
+  margin: 0 0 var(--s4);
+  font-size: var(--type-h2-doc);
+}
+
+.post-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-list li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--s6);
+  padding: var(--s6) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  cursor: pointer;
+}
+
+.post-list li:hover {
+  background: var(--surface-hover);
+}
+
+.post-list time {
+  padding-top: 0.2em;
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.post-list h3 {
+  margin: 0;
+  font-size: var(--type-h3);
+}
+
+.post-list p {
+  margin: var(--s1-5) 0 0;
+  color: var(--ink-2);
+}
+
+/* ───── A post ───── */
+
+.reading-progress {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  z-index: var(--z-float);
+  width: 100%;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+/* The header centers on the axis, so a long title gets a wider measure than the text below it. */
+.post .post-head {
+  width: min(52rem, 100%);
+  text-align: center;
+}
+
+.post-head h1 {
+  text-wrap: balance;
+}
+
+.post-head .post-lede {
+  max-width: var(--post-col);
+  margin-inline: auto;
+}
+
+.post-head .post-head-bar {
+  justify-content: center;
+  gap: var(--s4) var(--s8);
+  text-align: left;
+}
+.post-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1-5);
+  margin-bottom: var(--s6);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.post-back:hover {
+  color: var(--ink);
+}
+
+.post-back svg {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.post-back:hover svg {
+  transform: translateX(-3px);
+}
+
+.post-lede {
+  margin: var(--s5) 0 0;
+  color: var(--ink-2);
+  font-size: var(--type-lede);
+  line-height: 1.55;
+}
+
+.post-head-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-top: var(--s8);
+}
+
+.post-cover {
+  margin-block: var(--s10) 0;
+}
+
+.post-cover .shot-frame {
+  box-shadow: var(--shadow-float);
+}
+
+.post-contents {
+  margin-top: var(--s10);
+  border-block: var(--hairline) solid var(--line);
+}
+
+.post-contents summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  padding: var(--s3) 0;
+  font-weight: var(--weight-semibold);
+  list-style-position: inside;
+}
+
+.post-contents summary span {
+  color: var(--ink-3);
+  font-size: var(--type-small);
+  font-weight: var(--weight-regular);
+}
+
+.post-contents ol {
+  margin: 0 0 var(--s4);
+  padding-left: 1.4em;
+  columns: 2;
+  column-gap: var(--s8);
+  font-size: var(--type-small);
+}
+
+.post-contents li {
+  break-inside: avoid;
+  padding: var(--s1) 0;
+}
+
+.post-contents li::marker {
+  color: var(--ink-3);
+}
+
+.post-contents a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.post-contents a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.post-body {
+  position: relative;
+}
+
+.post-prose {
+  margin-top: var(--s10);
+  font-size: var(--type-ui-lg);
+  line-height: 1.75;
+}
+
+.post-prose > p:first-child {
+  color: var(--ink);
+  font-size: var(--type-lede);
+  line-height: 1.6;
+}
+
+.post-prose h2 {
+  margin-top: var(--s16);
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--type-h2-doc);
+}
+
+/* Screenshots break out of the reading column to the wide measure, evenly on both sides. */
+.post-prose > :is(.shot, .shot-group),
+.post-prose > p:has(> .shot) {
+  width: var(--post-wide);
+  margin: var(--s10) 0 var(--s10) calc((100% - var(--post-wide)) / 2);
+}
+
+.post-prose .shot-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s5);
+  align-items: start;
+}
+
+.post-prose .shot-group .shot {
+  margin: 0;
+}
+
+.post-prose figcaption {
+  max-width: var(--post-col);
+  margin: var(--s3) auto 0;
+  text-align: left;
+}
+
+.post-prose .shot-group figcaption {
+  max-width: none;
+}
+
+.post-prose blockquote {
+  margin: var(--s8) 0;
+  padding: var(--s1) 0 var(--s1) var(--s6);
+  border-left: var(--hairline) solid var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--type-lede);
+}
+
+/* The contents rail sits in the left margin once the margin outside the wide measure fits it. */
+.post-toc {
+  display: none;
+}
+
+@media (min-width: 100rem) {
+  .post-contents {
+    display: none;
+  }
+
+  .post-toc {
+    display: block;
+    position: absolute;
+    top: var(--s10);
+    bottom: 0;
+    right: calc(100% + (var(--post-wide) - 100%) / 2 + var(--s8));
+    width: 13rem;
+  }
+
+  .post-toc > div {
+    position: sticky;
+    top: calc(var(--header-h) + var(--s8));
+  }
+}
+
+.post-toc h2 {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-ui);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.post-toc ol {
+  margin: 0;
+  padding: 0;
+  border-left: var(--hairline) solid var(--line);
+  list-style: none;
+}
+
+.post-toc a {
+  display: block;
+  margin-left: calc(-1 * var(--hairline));
+  padding: var(--s1) var(--s3);
+  border-left: var(--hairline) solid transparent;
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+  line-height: var(--leading-snug);
+  text-decoration: none;
+}
+
+.post-toc a:hover {
+  color: var(--ink);
+}
+
+.post-toc a[aria-current] {
+  box-shadow: inset var(--ring) 0 0 var(--accent);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+}
+
+/* ───── The end of a post: where it's filed, sharing, the author, then what to do next ───── */
+
+.post-foot {
+  margin-top: var(--s16);
+}
+
+.post-foot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4) var(--s6);
+  padding-block: var(--s5);
+  border-block: var(--hairline) solid var(--line);
+}
+
+.post-filed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s2);
+  color: var(--ink-3);
+  font-size: var(--type-small);
+}
+
+.post-filed .post-tags {
+  margin: 0;
+}
+
+.post-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.author-card {
+  display: flex;
+  gap: var(--s5);
+  margin-top: var(--s10);
+}
+
+.author-card p {
+  margin: 0;
+}
+
+.author-card-name {
+  font-family: var(--font-display);
+  font-size: var(--type-h3);
+  font-weight: var(--weight-display);
+}
+
+.author-card-name + p {
+  margin-top: var(--s1-5);
+  color: var(--ink-2);
+}
+
+.author-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+}
+
+.post-cta {
+  margin-top: var(--s10);
+  padding: var(--s8);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-plate);
+}
+
+.post-cta h2 {
+  margin: 0;
+  font-size: var(--type-h2-doc);
+}
+
+.post-cta p {
+  margin: var(--s2) 0 var(--s5);
+  color: var(--ink-2);
+}
+
+.post-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.post-foot .doc-pager {
+  margin-top: var(--s10);
+}
+
+@media (max-width: 52rem) {
+  .blog,
+  .post {
+    --post-wide: calc(100vw - 2 * var(--gutter));
+    padding-top: var(--s8);
+  }
+
+  .post-feature {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s6) 0 0 var(--s6);
+  }
+
+  .post-feature-copy {
+    padding-right: var(--s6);
+  }
+
+  .post-feature-art {
+    margin-right: calc(-1 * var(--s10));
+  }
+
+  .post-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s1);
+    padding-inline: 0;
+  }
+
+  .post-prose {
+    font-size: var(--type-body-lg);
+  }
+
+  .post-contents ol {
+    columns: 1;
+  }
+
+  /* On a phone, screenshots run edge to edge; their captions keep the text's margins. */
+  .post .post-cover,
+  .post-prose > :is(.shot, .shot-group),
+  .post-prose > p:has(> .shot) {
+    width: 100vw;
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .post .post-cover .shot-frame,
+  .post-prose .shot-frame {
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .post-prose .shot-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .post-prose figcaption {
+    padding-inline: var(--gutter);
+  }
+
+  .author-card {
+    flex-direction: column;
+  }
+}
+
+@media (forced-colors: active) {
+  .reading-progress {
+    background: Highlight;
+  }
+}

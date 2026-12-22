@@ -31,7 +31,7 @@ await Promise.all([
   }),
 ]);
 
-const { render, routes, shares, markdownInput } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
+const { render, routes, shares, markdownInput, feed } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
 const template = readFileSync(join(dist, "index.html"), "utf8");
 
 async function page(path, file) {
@@ -101,6 +101,7 @@ writeFileSync(
     .join("\n")}\n</urlset>\n`,
 );
 writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n# Plain-text docs for language models: ${SITE}llms.txt\n`);
+writeFileSync(join(dist, "blog", "rss.xml"), feed());
 writeFileSync(join(dist, ".nojekyll"), "");
 rmSync(ssr, { recursive: true, force: true });
 

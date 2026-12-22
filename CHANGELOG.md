@@ -4,45 +4,70 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-- The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip.
-- The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows.
-- Explore shows your registry sign-ins. The right end of the tab bar says whether you're signed in to the selected registry, with **Sign In…**, **Sign In Again** and **Sign Out**. The **+** after the tabs adds a private registry, such as Azure, AWS, Google or your own, as a tab that stays; it lists the registry's repositories or opens one by name. Every registry you're signed in to gets a tab too.
-- Private tags, manifests and files in Explore read with your sign-in, including tokens from the Azure, AWS and Google Cloud CLIs. Signing in starts with a choice of provider, and Registries now sits second in Settings with **Browse** to open each one in Explore.
-- The sidebar groups its pages: **Engine** for what's on the engine in use (Containers, Apps, Images, Builds, Volumes, Networks), **Workflows** for Explore, Deploy, Kubernetes, Security and Storage, and Extensions, AI, Diagnostics and Settings pinned at the bottom. In the collapsed sidebar the groups are split by a line.
-- A failed call in Diagnostics shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace (and component stack) of an error in Quayside's window. Secrets are masked and the last 16 KB is kept.
-- Under a failed call, **Diagnose** asks the assistant why it failed (while AI is on), and **Report Bug** opens a GitHub issue with the masked command, exit code, error and output filled in.
 - Open **Contributors** from the Quayside website's header or footer for GitHub profiles and AI credits.
 
-### Fixed
+## [0.6.0] - 2026-12-21
 
-- On Linux, Quayside no longer stops at "Quayside hit a problem" after you pick an engine.
-- Starting or stopping a container while its Files tab is open no longer crashes the page.
-- An image with two tags lists both, and selecting or removing one leaves the other.
-- Code views no longer show another file's text when two files are the same length, such as two builds' Dockerfiles.
-- Build, Kubernetes app and cluster-browser pages start fresh when they show another item, so logs don't mix between builds and a shell doesn't stay on the previous app's pod.
-- A kubeconfig Quayside can't read (UTF-16, or locked by another program) is left alone instead of replaced, every kubeconfig write is atomic and keeps a symlinked file a link, and with several `KUBECONFIG` files the current context changes only when none sets one.
-- Setting up Quayside's cluster can't delete an existing one when WSL is slow to answer, and starting or quitting can't leave a second k3s running.
-- Secrets in the cluster browser hide kubectl's `last-applied-configuration` annotation, which held their values.
-- Watch keeps watching a file that git or an editor replaced, and doesn't copy files from outside the app through symlinked folders.
-- The MCP server hides multi-line `.env` values, mount options, build arguments and `ENV` values in image history, and secret-looking label values. **Allow for This Session** covers one engine or Kubernetes context, and scaling a workload always asks. Files outside the app's folder are read-only to agents.
-- Extensions: an extension can't read files on this PC through its UI page or slip settings into its backend bridge. The install confirmation lists every way a backend reaches the host, compose files that read from this PC are refused, and the docker CLI an extension runs can't copy or build from local paths.
-- Browsing a remote image's files stops a layer that unpacks to far more than its download, and stops on cancel.
-- Apple containers: temp files from saves, loads, builds and copies go when a client disconnects partway.
-- Starting an app no longer force-removes another container that has the same name; it says which container holds the name.
-- Moving an app to another engine removes a volume whose copy failed and doesn't start what needs it. Moving engine or Quayside data checks for room first, removes what it copied when it fails or is cancelled, and starts the engine again. The docker CLI's `PATH` entry follows Quayside's data folder.
-- Updating Podman can no longer uninstall another program that happens to have the same version, and an engine installer is checked again right before it runs.
-- More passwords are hidden from AI providers and agents: `--requirepass`, `--password=`, `redis-cli -a`, MySQL's `-p<password>`, and settings ending in `PASS`, `PWD`, `SECRET`, `TOKEN` or `KEY`.
-- Agents ask before reading a manifest from a registry that isn't a well-known public one or one your images come from.
-- Clearing build history removes logs left without a record.
-- Compose apps that mount `/var/run/docker.sock` or another absolute Linux path start on Windows. Before, the path got backslashes and the engine refused it.
-- Running an image from Explore that isn't pulled yet pulls it first, so large images no longer time out.
-- Folders inside Docker Engine's own WSL distro (`\\wsl.localhost\Ubuntu\...`) work for bind mounts, copies and builds.
-- Docker Engine in WSL is found on Windows in languages other than English, and checking engine versions no longer starts a stopped distro.
-- Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals.
-- Diagnostics masks every environment variable and build argument value in the call log, plus passwords in URLs and connection strings.
-- Viewing an app never opens files on a network share named in its compose file or labels.
-- An extension's backend is no longer reachable on a port on this PC. Calls from its UI reach it through the engine instead, so other programs and web pages can't call it. Extensions installed earlier switch over the first time their UI calls the backend.
+Quayside 0.6.0 brings your private registries into Explore, with sign-in for Azure, AWS, Google Cloud and any other host. You can speak your questions to Ask Quayside, and a failed call in Diagnostics now shows everything it printed and can ask the assistant why or open a bug report. It also fixes a startup crash on Linux and closes security and data-loss bugs found in a second review of the whole app.
 
+### Private registries in Explore
+
+Explore shows your registry sign-ins and lists the repositories in registries you add. ([#43](https://github.com/IEvangelist/quayside/pull/43))
+
+- The right end of the tab bar says whether you're signed in to the selected registry, with **Sign In**, **Sign In Again** and **Sign Out**. Every registry you're signed in to gets a tab.
+- The **+** after the tabs adds a private registry, such as Azure, AWS, Google or your own, as a tab that stays. It lists the registry's repositories or opens one by name.
+- Private tags, manifests and files read with your sign-in, including tokens from the Azure, AWS and Google Cloud CLIs.
+- Signing in starts with a choice of provider, and Registries now sits second in Settings with **Browse** to open each one in Explore.
+
+### Dictation and a model picker in Ask Quayside
+
+The question field stays at the bottom of the Ask Quayside panel while the conversation scrolls above it, with a model picker and a microphone beside it. ([31307d1](https://github.com/IEvangelist/quayside/commit/31307d1))
+
+- Select the microphone to say your question. What you say appears in the field, and nothing is asked until you press **Ask**, and Esc throws away what it heard.
+- The **Dictation** setting on the AI page picks Windows or macOS speech recognition, or NVIDIA's Nemotron 3.5 ASR on your computer so the audio never leaves it. Quayside asks before downloading the model, about 500 MB.
+- The model picker switches models for the conversation: with GitHub Copilot the next follow-up uses the new one, and with other providers the next conversation does.
+
+### Diagnostics for failed calls
+
+A failed call in Diagnostics shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace (and component stack) of an error in Quayside's window. Secrets are masked and the last 16 KB is kept. Under a failed call, **Diagnose** asks the assistant why it failed (while AI is on), and **Report Bug** opens a GitHub issue with the masked command, exit code, error and output filled in. ([#48](https://github.com/IEvangelist/quayside/pull/48))
+
+### Sidebar and engines
+
+- The sidebar groups its pages: **Engine** for what's on the engine in use (Containers, Apps, Images, Builds, Volumes, Networks), **Workflows** for Explore, Deploy, Kubernetes, Security and Storage, and Extensions, AI, Diagnostics and Settings pinned at the bottom. In the collapsed sidebar a line splits the groups. ([#42](https://github.com/IEvangelist/quayside/pull/42))
+- The engine picker, the welcome page and Settings list the engines this computer can't run, dimmed, with the reason: Apple Containers needs a Mac with Apple silicon, and WSL Containers runs only on Windows. ([fb5f72d](https://github.com/IEvangelist/quayside/commit/fb5f72d))
+- The macOS preview now comes as two disk images, one for Apple silicon and one for Intel, in place of the universal one. Macs with the universal app update to the build for their own chip. ([#39](https://github.com/IEvangelist/quayside/pull/39))
+
+### Security
+
+- An extension's backend no longer listens on a port on this PC, where any local program or web page could call it. Calls go through the engine instead, and extensions installed earlier drop the old port on their first call. ([9f525c7](https://github.com/IEvangelist/quayside/commit/9f525c7))
+- An extension can't read files on this PC through its UI page or slip settings into its backend bridge. The install confirmation lists every way a backend reaches the host, compose files that read from this PC are refused, and the docker CLI an extension runs can't copy or build from local paths. ([c9282a2](https://github.com/IEvangelist/quayside/commit/c9282a2))
+- The MCP server hides multi-line `.env` values, mount options, build arguments and `ENV` values in image history, and secret-looking label values. **Allow for This Session** covers one engine or Kubernetes context, and scaling a workload always asks. Files outside the app's folder are read-only to agents. ([7cdfb70](https://github.com/IEvangelist/quayside/commit/7cdfb70))
+- More passwords are hidden from AI providers and agents: `--requirepass`, `--password=`, `redis-cli -a`, MySQL's `-p<password>`, and settings ending in `PASS`, `PWD`, `SECRET`, `TOKEN` or `KEY`. Agents ask before reading a manifest from a registry that isn't a well-known public one or one your images come from. ([09dd809](https://github.com/IEvangelist/quayside/commit/09dd809))
+- Secrets in the cluster browser hide kubectl's `last-applied-configuration` annotation, which held their values. Watch doesn't copy files from outside the app through symlinked folders. ([ed12e99](https://github.com/IEvangelist/quayside/commit/ed12e99))
+
+### Clusters, apps and data kept safe
+
+- A kubeconfig Quayside can't read (UTF-16, or locked by another program) is left alone instead of replaced, every kubeconfig write is atomic and keeps a symlinked file a link, and with several `KUBECONFIG` files the current context changes only when none sets one. ([ed12e99](https://github.com/IEvangelist/quayside/commit/ed12e99))
+- Setting up Quayside's cluster can't delete an existing one when WSL is slow to answer, and starting or quitting can't leave a second k3s running. Watch keeps watching a file that git or an editor replaced. ([ed12e99](https://github.com/IEvangelist/quayside/commit/ed12e99))
+- Starting an app no longer force-removes another container that has the same name; it says which container holds the name. ([3e35349](https://github.com/IEvangelist/quayside/commit/3e35349))
+- Moving an app to another engine removes a volume whose copy failed and doesn't start what needs it. Moving engine or Quayside data checks for room first, removes what it copied when it fails or is cancelled, and starts the engine again. The docker CLI's `PATH` entry follows Quayside's data folder. ([3e35349](https://github.com/IEvangelist/quayside/commit/3e35349))
+- Clearing build history removes logs left without a record. ([3e35349](https://github.com/IEvangelist/quayside/commit/3e35349))
+- Updating Podman can no longer uninstall another program that happens to have the same version, and an engine installer is checked again right before it runs. ([09dd809](https://github.com/IEvangelist/quayside/commit/09dd809))
+- Apple containers: temp files from saves, loads, builds and copies go when a client disconnects partway. ([21e4c8f](https://github.com/IEvangelist/quayside/commit/21e4c8f))
+
+### Other fixes
+
+- On Linux, Quayside no longer stops at "Quayside hit a problem" after you pick an engine. ([#45](https://github.com/IEvangelist/quayside/issues/45), [a8aac0a](https://github.com/IEvangelist/quayside/commit/a8aac0a))
+- Starting or stopping a container while its Files tab is open no longer crashes the page. ([c9efbab](https://github.com/IEvangelist/quayside/commit/c9efbab))
+- An image with two tags lists both, and selecting or removing one leaves the other. ([c9efbab](https://github.com/IEvangelist/quayside/commit/c9efbab))
+- Code views no longer show another file's text when two files are the same length, such as two builds' Dockerfiles. ([c9efbab](https://github.com/IEvangelist/quayside/commit/c9efbab))
+- Build, Kubernetes app and cluster-browser pages start fresh when they show another item, so logs don't mix between builds and a shell doesn't stay on the previous app's pod. ([c9efbab](https://github.com/IEvangelist/quayside/commit/c9efbab))
+- Browsing a remote image's files stops a layer that unpacks to far more than its download, and stops on cancel. ([c9282a2](https://github.com/IEvangelist/quayside/commit/c9282a2))
+- Compose apps that mount `/var/run/docker.sock` or another absolute Linux path start on Windows. Before, the path got backslashes and the engine refused it. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
+- Running an image from Explore that isn't pulled yet pulls it first, so large images no longer time out. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
+- Folders inside Docker Engine's own WSL distro (`\\wsl.localhost\Ubuntu\...`) work for bind mounts, copies and builds. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
+- Docker Engine in WSL is found on Windows in languages other than English, and checking engine versions no longer starts a stopped distro. ([70593f8](https://github.com/IEvangelist/quayside/commit/70593f8))
+- Pasting into a terminal whose program isn't reading input no longer freezes Quayside, and reloading the window ends its terminals. ([329df27](https://github.com/IEvangelist/quayside/commit/329df27))
 ## [0.5.0] - 2026-12-21
 
 Quayside 0.5.0 runs containers with Apple's `container` on Macs with Apple silicon, so the docker CLI, Compose and Testcontainers work there too. Testcontainers now works on WSL Containers, and the Kubernetes page sets up kubectl and a cluster for you. It also fixes bugs found in a review of the whole app, including piped input through the Docker API.

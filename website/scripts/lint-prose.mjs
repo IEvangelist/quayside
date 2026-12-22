@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const docs = join(site, "content", "docs");
-const copy = ["src/features.ts", "src/pages/Landing.tsx", "src/pages/NotFound.tsx", "src/components/ui.tsx", "src/components/DocsLayout.tsx", "src/pages/Doc.tsx"].map((f) => join(site, f));
+const blog = join(site, "content", "blog");
+const copy = ["src/features.ts", "src/pages/Landing.tsx", "src/pages/NotFound.tsx", "src/components/ui.tsx", "src/components/DocsLayout.tsx", "src/pages/Doc.tsx", "src/pages/Blog.tsx", "src/blog.ts"].map((f) => join(site, f));
 
 const words = [
   "delve", "tapestry", "landscape", "paradigm", "synergy", "ecosystem", "seamless", "seamlessly", "robust", "leverage", "leverages", "utilize", "utilizes",
@@ -49,7 +50,7 @@ function check(file, { markdown }) {
     });
 }
 
-for (const f of readdirSync(docs).filter((f) => f.endsWith(".md"))) check(join(docs, f), { markdown: true });
+for (const dir of [docs, blog]) for (const f of readdirSync(dir).filter((f) => f.endsWith(".md"))) check(join(dir, f), { markdown: true });
 for (const f of copy) check(f, { markdown: false });
 
 if (problems.length) {

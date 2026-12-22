@@ -17,8 +17,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pull requests only analyze the languages they touch (Rust alone takes about 10 minutes); pushes to
+  # main and the weekly run analyze everything.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      languages: ${{ steps.pick.outputs.languages }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            actions:
+              - ".github/**"
+            javascript-typescript:
+              - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,html,vue}"
+              - "package.json"
+              - "pnpm-lock.yaml"
+            rust:
+              - "src-tauri/**"
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ steps.filter.outputs.changes }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            echo "languages=${CHANGED:-[]}" >> "$GITHUB_OUTPUT"
+          else
+            echo 'languages=["actions","javascript-typescript","rust"]' >> "$GITHUB_OUTPUT"
+          fi
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, javascript-typescript, rust]
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

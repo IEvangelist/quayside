@@ -7,7 +7,7 @@ import type { NavItem } from "../nav";
 import { PageActions } from "./PageActions";
 import { headerLinks } from "./ui";
 
-function useActiveHeading(headings: Heading[]) {
+export function useActiveHeading(headings: Heading[]) {
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     const els = headings.map((h) => document.getElementById(h.id)).filter((e): e is HTMLElement => !!e);

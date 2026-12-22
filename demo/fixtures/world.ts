@@ -24,9 +24,15 @@ import { findImage, imageUse } from "./images";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, upFor } from "./util";
 
 export const scenario = typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("scenario") ?? "");
+/** ?os=mac shows the app as it runs on a Mac with Apple silicon, with Apple's containers in use. */
+export const onMac = typeof location !== "undefined" && new URLSearchParams(location.search).get("os") === "mac";
 
 const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
-  kind === "wslc" ? { feature: "containers.pause", support: "unsupported", reason: "WSL Containers can't pause containers yet." } : { feature: "containers.pause", support: "available" },
+  kind === "wslc"
+    ? { feature: "containers.pause", support: "unsupported", reason: "WSL Containers can't pause containers yet." }
+    : kind === "apple"
+      ? { feature: "containers.pause", support: "unsupported", reason: "Apple's containers can't pause containers." }
+      : { feature: "containers.pause", support: "available" },
   { feature: "images.history", support: "available" },
   kind === "podman" ? { feature: "containers.update", support: "available" } : { feature: "containers.update", support: kind === "docker" ? "available" : "unsupported", reason: "Changes apply by recreating the container." } as EngineInfo["capabilities"][number],
   kind === "podman"
@@ -37,7 +43,13 @@ const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
     : { feature: "builds.platforms", support: "available" },
 ];
 
-export const engines: EngineInfo[] = [
+export const engines: EngineInfo[] = onMac
+  ? [
+      { kind: "apple", displayName: "Apple Containers", state: { kind: "ready", version: "1.8.0" }, executable: "/usr/local/bin/container", capabilities: capabilities("apple") },
+      { kind: "docker", displayName: "Docker Engine", state: { kind: "ready", version: "28.5.1" }, executable: "/opt/homebrew/bin/docker", capabilities: capabilities("docker") },
+      { kind: "podman", displayName: "Podman", state: { kind: "stopped", version: "5.6.2", machine: "podman-machine-default" }, executable: "/opt/homebrew/bin/podman", capabilities: capabilities("podman") },
+    ]
+  : [
   // ?scenario=blocked shows WSL Containers stopped by a WSL plug-in that fails on the PC's name.
   scenario === "blocked"
     ? {

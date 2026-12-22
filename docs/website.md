@@ -58,3 +58,18 @@ Docs are Markdown in `website/content/docs/`, with a `title`, `description` and 
 Edit `website/src/pages/Contributors.tsx` to add a contributor's GitHub profile. Keep disclosed AI credits in the separate acknowledgment.
 
 Prose follows `.github/skills/writing-whip/SKILL.md`. `site:build` runs `website/scripts/lint-prose.mjs` and fails on the mechanical tropes: dashes as pauses, smart quotes, filler phrases, bold-first bullets, title case and Wh-word headings.
+
+## Writing a blog post
+
+Posts are Markdown in `website/content/blog/`, one file per post, and the file name is the slug (`/blog/<slug>`). The index at `/blog` features the newest post and lists the rest by date. Front matter:
+
+| Key | What it's for |
+|---|---|
+| `title`, `description` | The post's heading, lede, card text and metadata |
+| `date` | `YYYY-MM-DD`; posts sort newest first |
+| `author` | A name in `authors` in `website/src/blog.ts`, which holds the avatar, bio and links for the byline and author card |
+| `tags` | Comma-separated topics |
+| `cover` | A shot id from `website/shots.json`, shown at the top of the post, on its index card and on its share card |
+| `share` | The share card headline, falling back to the title |
+
+Posts use the same directives and prose rules as docs pages. `site:build` prerenders each post, draws its share card at `og/blog-<slug>.png`, adds it to search and writes `blog/rss.xml`.

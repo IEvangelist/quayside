@@ -76,6 +76,7 @@ import {
   networkMembers,
   networks,
   scenario,
+  onMac,
   setState,
   shopApp,
   shopProject,
@@ -147,7 +148,7 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : "wslc";
 
 const GB = 1024 ** 3;
 const dataPlaces: DataPlace[] = [

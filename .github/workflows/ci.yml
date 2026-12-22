@@ -138,8 +138,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Share cards are cached by their HTML (website/scripts/og.mjs), so only changed ones are redrawn.
-      # Restored after the install, so it lands in the fresh node_modules.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored after the install, so it lands in the fresh node_modules. Only main saves.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/quayside-og
           key: og-cards-ci-${{ github.run_id }}
@@ -152,6 +152,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Type check the docs site
         run: pnpm exec tsc -p website/tsconfig.json --noEmit
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/quayside-og
+          key: og-cards-ci-${{ github.run_id }}
       # Zipped under quayside/, the base path the site is built for, so it serves as is.
       - name: Stage the site preview
         run: mkdir -p site-preview && cp -r website/dist site-preview/quayside
@@ -186,22 +191,29 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Line numbers for panics and backtraces without full debug info, which is most of the link
+      # time and cache size.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Only for the summary script. Debug builds load the frontend from devUrl and embed nothing,
+      # so there's no pnpm install or frontend build here (the web job covers those).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: pnpm
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
           components: clippy
+      # Only main saves, so pull requests restore its warm cache instead of evicting it with their own
+      # (the repo's 10 GB cache limit holds about two sets).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # WebKitGTK, the tray's AppIndicator and the rest of what Tauri links on Linux.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -212,10 +224,6 @@ jobs:
         if: runner.os == 'Linux'
         with:
           tool: cargo-audit
-      # Tauri embeds the built frontend at compile time, so it has to exist first.
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-      - run: pnpm build
       - name: Clippy
         id: clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -258,65 +266,9 @@ jobs:
           fi
           node scripts/ci-summary.mjs native
 
-  # An installer built from the pull request, to try a native change before it merges.
-  installer:
-    name: PR installer
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.native == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: installer
-      - run: pnpm install --frozen-lockfile
-      # Pull requests from forks get no secrets, so skip the updater signature that needs one.
-      - name: Build the installer
-        shell: bash
-        env:
-          COPILOT_SKIP_CLI_DOWNLOAD: "1"
-        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
-      - id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: quayside-pr-${{ github.event.pull_request.number }}-windows-x64
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
-          retention-days: 14
-          if-no-files-found: error
-      - name: Summary
-        shell: bash
-        env:
-          URL: ${{ steps.upload.outputs.artifact-url }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          file=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe)
-          size=$(du -h "$file" | cut -f1)
-          sha=$(sha256sum "$file" | cut -d' ' -f1)
-          {
-            echo "## Installer for #$PR"
-            echo
-            echo "**[Download $(basename "$file")]($URL)** ($size, Windows x64)"
-            echo
-            echo "SHA-256 \`$sha\`"
-            echo
-            echo "> [!NOTE]"
-            echo "> Unsigned, so SmartScreen warns on first run. It installs over the Quayside you have and doesn't update itself; reinstall a release to go back."
-          } >> "$GITHUB_STEP_SUMMARY"
-
   ci:
     name: CI passed
-    needs: [changes, web, site, native, installer]
+    needs: [changes, web, site, native]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -326,7 +278,6 @@ jobs:
           WEB: ${{ needs.web.result }}
           SITE: ${{ needs.site.result }}
           NATIVE: ${{ needs.native.result }}
-          INSTALLER: ${{ needs.installer.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
@@ -345,9 +296,6 @@ jobs:
             echo "| Web | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
             echo "| Docs site | $(icon "$SITE") | $(why "$SITE_COUNT" "in the site, docs or app UI") |"
             echo "| Native (Windows, Linux, macOS) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
-            if [ "$EVENT" = pull_request ]; then
-              echo "| PR installer | $(icon "$INSTALLER") | $(why "$NATIVE_COUNT" "in src-tauri") |"
-            fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:
