@@ -341,7 +341,6 @@ export function SiteFooter() {
         ["Blog", "/blog"],
         ["Report a bug", `${REPO_URL}/issues/new`],
         ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
-        ["Code signing policy", "/docs/install#code-signing-policy"],
       ],
     ],
   ];

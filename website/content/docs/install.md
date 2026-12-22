@@ -62,17 +62,6 @@ Containers, images and volumes belong to the engine, so installing, updating or 
 
 Only one copy of Quayside runs at a time. Opening it again brings the running window to the front, including when it's hidden in the notification area. To start it when you sign in, turn on **Start Quayside when you sign in** in [Settings](/docs/settings) under Startup.
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Windows installers will carry this signature once SignPath Foundation approves the project; until then they're unsigned, as described above.
-
-| Role | Members |
-|---|---|
-| Committers and reviewers | [David Pine](https://github.com/IEvangelist) |
-| Approvers | [David Pine](https://github.com/IEvangelist) |
-
-Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. [Privacy](/docs/privacy) lists everything Quayside keeps on your PC and every service it contacts, each under its own privacy policy.
-
 ## Uninstall
 
 Quit Quayside first: right-click its icon in the notification area and choose **Quit Quayside**, or close the window if it isn't set to keep running there. Then open Windows **Settings** > **Apps** > **Installed apps**, find Quayside and choose **Uninstall**.

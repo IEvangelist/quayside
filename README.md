@@ -211,15 +211,6 @@ node e2e/review.mjs screens r1            # screenshots: wide, narrow, dark, hig
 - [docs/backlog.md](docs/backlog.md): what's next
 - [CHANGELOG.md](CHANGELOG.md): release notes
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Windows installers will carry this signature once SignPath Foundation approves the project.
-
-- Committers and reviewers: [David Pine](https://github.com/IEvangelist)
-- Approvers: [David Pine](https://github.com/IEvangelist)
-
-Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See the [privacy policy](https://ievangelist.github.io/quayside/docs/privacy) for what Quayside keeps and every service it contacts.
-
 ## License
 
 [MIT](LICENSE) © 2026-Present David Pine

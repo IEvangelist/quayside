@@ -47,4 +47,4 @@ Issues, discussions and pull requests on [GitHub](https://github.com/IEvangelist
 
 ## Changes and contact
 
-Every change to this policy is in the [page's history](https://github.com/IEvangelist/quayside/commits/main/website/content/docs/privacy.md) on GitHub. Ask questions about it in a [GitHub issue](https://github.com/IEvangelist/quayside/issues). How Quayside's Windows installers are signed is in its [code signing policy](/docs/install#code-signing-policy).
+Every change to this policy is in the [page's history](https://github.com/IEvangelist/quayside/commits/main/website/content/docs/privacy.md) on GitHub. Ask questions about it in a [GitHub issue](https://github.com/IEvangelist/quayside/issues).
