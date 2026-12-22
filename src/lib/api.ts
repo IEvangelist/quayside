@@ -385,6 +385,11 @@ export const api = {
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),
   registryLoginWithCli: (engine: EngineKind, server: string) => call<string>("registry_login_with_cli", { engine, server }),
+  registryLoginGithub: (engine: EngineKind, jobId: string, onStep: (step: GithubStep) => void) => {
+    const channel = new Channel<GithubStep>();
+    channel.onmessage = onStep;
+    return call<string>("registry_login_github", { engine, jobId, onStep: channel });
+  },
   registryLogout: (engine: EngineKind, server: string) => call<void>("registry_logout", { engine, server }),
   imageHistory: (engine: EngineKind, reference: string) => call<HistoryEntry[]>("image_history", { engine, reference }),
   networkMembers: (engine: EngineKind, name: string) => call<NetworkMember[]>("network_members", { engine, name }),
@@ -1221,6 +1226,9 @@ export type ImageFileOp =
   | { op: "save"; references: string[]; path: string }
   | { op: "load"; path: string }
   | { op: "import"; path: string; reference?: string };
+
+/** A step of the GitHub sign-in (GithubStep in registry.rs). */
+export type GithubStep = { step: "code"; code: string; url: string } | { step: "approved" };
 
 export interface Registry {
   engine: EngineKind;

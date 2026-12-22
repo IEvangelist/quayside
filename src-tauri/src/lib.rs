@@ -287,6 +287,7 @@ pub fn run() {
             commands::registries_list,
             commands::registry_login,
             commands::registry_login_with_cli,
+            commands::registry_login_github,
             commands::registry_logout,
             commands::container_update_restart,
             commands::container_recreate,

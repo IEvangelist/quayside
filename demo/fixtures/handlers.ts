@@ -1085,6 +1085,11 @@ export const handlers: Record<string, Handler> = {
   registries_list: (a) => registries(a.engine),
   registry_login: (a) => a.username,
   registry_login_with_cli: (a) => a.server,
+  registry_login_github: (a) => {
+    const send = sender<{ step: string; code?: string; url?: string }>(a.onStep);
+    const wait = Array.from({ length: 20 }, () => () => {});
+    return timeline(a.jobId, 1000, [() => send({ step: "code", code: "5C46-AE4D", url: "https://github.com/login/device" }), ...wait, () => send({ step: "approved" })], () => "ghcr.io");
+  },
   registry_logout: noop,
   image_search: (a) => new Promise((r) => setTimeout(() => r(search(a.source, a.query)), 120)),
   image_tags: (a) => hubTags(a.repository),

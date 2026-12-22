@@ -454,6 +454,9 @@ fn unavailable(reason: &str, fix: Option<&str>) -> GhcrListing {
 }
 
 pub(crate) async fn github_token() -> Option<String> {
+    if let Some(token) = crate::engine::registry::github_packages_token().await {
+        return Some(token);
+    }
     let gh = crate::engine::cli::find_executable("gh", &[])?;
     let args = ["auth", "token", "--hostname", "github.com"].map(String::from);
     let token = crate::engine::cli::run(&gh, &args, Duration::from_secs(5)).await.ok()?;

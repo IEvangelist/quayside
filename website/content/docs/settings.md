@@ -16,9 +16,15 @@ About shows the Quayside version with **Release Notes** and **View on GitHub**, 
 
 ## Registries
 
-Registries comes right after About, since private images, pushes and private tabs in [Explore](/docs/explore) all need a sign-in. Each registry you're signed in to has **Browse**, which opens its tab in Explore, and **Sign Out**. **Sign In…** starts with a row of providers: Docker Hub, GitHub, Azure, AWS, Google Cloud, Quay and Other. Docker Hub, GitHub and Quay fill in the host; the others show an example to follow, such as `myregistry.azurecr.io`. Each engine keeps its own sign-ins, and the engine stores the token. Quayside only remembers which registries you used.
+Registries comes right after About, since private images, pushes and private tabs in [Explore](/docs/explore) all need a sign-in. Each registry you're signed in to has **Browse**, which opens its tab in Explore, and **Sign Out**. **Sign In…** starts with a row of providers: Docker Hub, GitHub, Azure, AWS, Google Cloud, Quay and Other. Docker Hub, GitHub and Quay need no host; the others ask for one, such as `myregistry.azurecr.io`. Each engine keeps its own sign-ins, and the engine stores the token. Quayside only remembers which registries you used.
 
-For GitHub, Azure, AWS and Google registries, Quayside asks the provider's CLI for a token from the account it's signed in to, so the dialog has no user name or password to fill in. The button names the CLI, such as **Sign In with GitHub CLI**.
+For GitHub, Azure, AWS and Google registries, Quayside asks the provider's CLI for a token from the account it's signed in to, so the dialog has no user name or password to fill in.
+
+For GitHub, **Continue with GitHub** uses the GitHub CLI's sign-in. When the CLI isn't signed in, or its sign-in can't use packages, Quayside starts the CLI's browser sign-in for you: the dialog shows a one-time code, **Copy Code and Open GitHub** opens github.com, and the dialog finishes on its own once you approve. There's no terminal command to run. A `GH_TOKEN` or `GITHUB_TOKEN` variable that can't use packages doesn't get in the way: Quayside falls back to the CLI's own sign-in.
+
+::shot registry-device-code | The one-time code to enter on GitHub, while Quayside waits for approval
+
+The other CLIs need to be signed in first:
 
 | Registry | CLI | Sign the CLI in first with |
 |---|---|---|
@@ -27,11 +33,11 @@ For GitHub, Azure, AWS and Google registries, Quayside asks the provider's CLI f
 | `<account>.dkr.ecr.<region>.amazonaws.com`, `public.ecr.aws` | AWS CLI | `aws configure sso` or `aws configure` |
 | `*-docker.pkg.dev`, `gcr.io` and `*.gcr.io` | Google Cloud CLI | `gcloud auth login` |
 
-::shot registry-sign-in | Signing in to ghcr.io with the GitHub CLI
+::shot registry-sign-in | Signing in to ghcr.io with your GitHub account
 
 Azure, AWS and Google tokens expire after a few hours, so their rows in Settings have **Sign In Again** to get a fresh one. A GitHub CLI token lasts until you revoke it.
 
-Other registries, and anyone who prefers to paste a token, use **Use a password or access token instead**. For Docker Hub and GitHub the dialog links to the page that creates a token.
+Other registries, and anyone who prefers to paste a token, use **Use an access token instead**. For Docker Hub, GitHub and Quay the dialog links to the page that creates a token.
 
 ::shot settings-registries | Sign-ins for ghcr.io, an Azure container registry and Docker Hub
 

@@ -516,6 +516,26 @@ pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineK
     Ok(server)
 }
 
+/// Signs in to ghcr.io with the GitHub CLI's account, running its browser sign-in first when it
+/// isn't signed in or can't use packages. `on_step` reports the code to enter; `job_cancel` stops it.
+#[tauri::command]
+pub async fn registry_login_github(
+    state: State<'_, AppState>,
+    engine: EngineKind,
+    job_id: String,
+    on_step: Channel<engine::registry::GithubStep>,
+) -> EngineResult<String> {
+    let backend = state.backend_for(engine)?;
+    let token = state.start_job(&job_id)?;
+    let found = engine::registry::github_credentials_signing_in(&token, |step| drop(on_step.send(step))).await;
+    state.finish_job(&job_id);
+    let (username, secret) = found?;
+    let server = backend.login("ghcr.io", &username, &secret).await?;
+    crate::layers::remote::forget_cli_credentials(&server);
+    engine::registry::remember(&state.data_dir(), engine::registry::Registry { engine, server: server.clone(), username, source: "gh".into() })?;
+    Ok(server)
+}
+
 #[tauri::command]
 pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
     let server = state.backend_for(engine)?.logout(&server).await?;

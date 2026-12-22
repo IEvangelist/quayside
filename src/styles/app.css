@@ -14076,3 +14076,98 @@ tr[data-expanded] .compat-chevron {
     outline-color: Highlight;
   }
 }
+/* Registry sign-in dialog */
+.modal .provider-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.modal .provider-picker .provider-option {
+  white-space: nowrap;
+}
+
+.signin-method {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.signin-method-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--control);
+  height: var(--control);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.signin-method-title {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.signin-method-body {
+  margin: var(--s1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+}
+
+.signin-switch {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+}
+
+.device-code {
+  display: grid;
+  justify-items: center;
+  gap: var(--s3);
+  padding: var(--s5) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  text-align: center;
+}
+
+.device-code-label {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.device-code-value {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-wide);
+  user-select: all;
+}
+
+.device-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+}
+
+.device-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.device-code-char {
+  color: var(--ink-3);
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.device-code-char[data-settled] {
+  color: var(--ink);
+}

@@ -15,6 +15,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - When an agent asks to change something while you're in another window, the notification names the agent and what it wants to do.
 - Testcontainers for Go, Java and Python work on WSL Containers, as Testcontainers for .NET already did. Random ports asked for as port 0 (Go and Node.js), Ryuk mounting the pipe in `DOCKER_HOST` (Go and Java), and the extra volume Python's Docker client asks for with each bind no longer fail container creation.
 - Testcontainers' Ryuk starts through Quayside's Docker API on Docker Engine, where it runs as root and Quayside's socket turned it away, and Testcontainers for Go starts containers on Podman, which only knows its default network as `podman`.
+- Signing in to GitHub's registry no longer needs a terminal. When the GitHub CLI isn't signed in, or its sign-in can't use packages, **Continue with GitHub** starts its browser sign-in from the dialog: copy the one-time code, approve Quayside on github.com, and the dialog finishes on its own. A `GH_TOKEN` or `GITHUB_TOKEN` without package access no longer hides the CLI's own sign-in. The sign-in dialog is also tidier: providers sit in an even grid, the host field only shows when a registry needs one, and each way of signing in is one short panel.
 
 ## [0.6.0] - 2026-12-21
 
