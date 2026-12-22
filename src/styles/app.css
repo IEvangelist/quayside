@@ -9669,69 +9669,72 @@ button.step-row[data-focus-visible] {
 }
 
 .no-results-art {
-  width: 11.5rem;
+  width: 10rem;
   height: auto;
   margin-bottom: var(--s1);
   overflow: visible;
 }
 
 .nr-shadow {
-  fill: color-mix(in oklab, var(--ink), transparent 88%);
+  fill: color-mix(in oklab, var(--ink), transparent 84%);
 }
 
-.nr-box path {
+/* Faces get their paint from the model's lighting; the stroke is shared. */
+.nr-box .nr-face {
   stroke: color-mix(in oklab, var(--accent), var(--ink-3) 35%);
-  stroke-width: 1.25;
+  stroke-width: 0.6;
 }
 
-.nr-top {
-  fill: color-mix(in oklab, var(--accent), var(--surface-2) 72%);
-}
-
-.nr-side {
-  fill: color-mix(in oklab, var(--accent), var(--surface-2) 80%);
-}
-
-.nr-front {
-  fill: color-mix(in oklab, var(--accent), var(--surface-2) 76%);
-}
-
-.nr-box .nr-rib {
+.nr-box .nr-edge,
+.nr-box .nr-rail,
+.nr-box .nr-rod {
   fill: none;
+  stroke: color-mix(in oklab, var(--accent), var(--ink-3) 35%);
+}
+
+.nr-box .nr-edge {
   stroke-width: 1;
+}
+
+.nr-box .nr-rail {
+  stroke-width: 0.55;
   opacity: var(--opacity-muted);
 }
 
-.nr-door {
-  fill: color-mix(in oklab, var(--accent), var(--surface-2) 66%);
-}
-
 .nr-box .nr-rod {
-  fill: none;
-  stroke-width: 1;
-  opacity: var(--opacity-quiet);
-}
-
-/* The inside: three planes of shade so the empty reads as depth, not a flat hole. */
-.nr-box :is(.nr-wall, .nr-back, .nr-floor) {
-  stroke: none;
-}
-
-.nr-wall {
-  fill: var(--art-shade-2);
-}
-
-.nr-back {
-  fill: var(--art-shade-3);
-}
-
-.nr-floor {
-  fill: var(--art-shade-1);
+  stroke-width: 0.6;
 }
 
 .nr-box .nr-corner {
   fill: color-mix(in oklab, var(--accent), var(--ink-3) 35%);
-  stroke: none;
+}
+
+/* Pressed steel: corrugation on the side, ribs on the doors and roof. */
+.nr-box .nr-groove {
+  fill: var(--art-groove);
+}
+
+.nr-box :is(.nr-roof, .nr-plank, .nr-inset) {
+  fill: none;
+  stroke: var(--art-crease);
+  stroke-width: 0.5;
+}
+
+/* The inside: walls tinted like the outside, darkening with depth, the back wall barely lit. */
+.nr-deep-mouth {
+  stop-color: var(--art-depth-near);
+}
+
+.nr-deep-far {
+  stop-color: var(--art-depth-far);
+}
+
+.nr-box .nr-wall {
+  fill: var(--art-crease);
+}
+
+.nr-box .nr-back {
+  fill: var(--art-depth-end);
 }
 
 .nr-weed {
@@ -9739,36 +9742,39 @@ button.step-row[data-focus-visible] {
   stroke: color-mix(in oklab, var(--warn), var(--ink-3) 45%);
   stroke-width: 0.9;
   stroke-linecap: round;
-  transform: translate(40px, 64px);
+  transform: translate(var(--weed-x), var(--weed-y));
   animation: tumble var(--loop-ambient) linear infinite;
 }
 
-/* Out of the doors, across the yard, and gone; then a long pause before the next one. */
+/*
+ * Out of the doors and across the yard toward the viewer, hopping as it goes; then a long pause.
+ * The model sets where it starts (--weed-x/y) and how far it travels (--weed-dx/dy).
+ */
 @keyframes tumble {
   0% {
     opacity: 0;
-    transform: translate(40px, 64px) rotate(0deg);
+    transform: translate(var(--weed-x), var(--weed-y)) rotate(0deg);
   }
   8% {
     opacity: 1;
   }
   20% {
-    transform: translate(62px, 61px) rotate(220deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.28), calc(var(--weed-y) + var(--weed-dy) * 0.28 - 3px)) rotate(240deg);
   }
   30% {
-    transform: translate(80px, 64px) rotate(400deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.48), calc(var(--weed-y) + var(--weed-dy) * 0.48)) rotate(400deg);
   }
   40% {
-    transform: translate(96px, 62px) rotate(560deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.66), calc(var(--weed-y) + var(--weed-dy) * 0.66 - 2px)) rotate(560deg);
   }
   52% {
     opacity: 1;
-    transform: translate(124px, 64px) rotate(800deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.9), calc(var(--weed-y) + var(--weed-dy) * 0.9)) rotate(760deg);
   }
   58%,
   100% {
     opacity: 0;
-    transform: translate(134px, 64px) rotate(880deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx)), calc(var(--weed-y) + var(--weed-dy))) rotate(840deg);
   }
 }
 .no-results-copy {
@@ -9850,12 +9856,12 @@ button.step-row[data-focus-visible] {
 
 /* Without motion, the tumbleweed simply sits outside the doors. */
 :root[data-motion="reduced"] .nr-weed {
-  transform: translate(92px, 64px) rotate(30deg);
+  transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.45), calc(var(--weed-y) + var(--weed-dy) * 0.45)) rotate(30deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .nr-weed {
-    transform: translate(92px, 64px) rotate(30deg);
+    transform: translate(calc(var(--weed-x) + var(--weed-dx) * 0.45), calc(var(--weed-y) + var(--weed-dy) * 0.45)) rotate(30deg);
   }
 }
 
