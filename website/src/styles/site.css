@@ -3157,6 +3157,16 @@ html:has(.lightbox[open]) {
 
 /* ───────────── Downloads ───────────── */
 
+/* OS-specific copy and download links: index.html marks <html data-os> before first paint, and
+   only the matching variant shows. Without the mark (scripts off), visitors get the Windows one. */
+html:not([data-os]) [data-os-only]:not([data-os-only~="windows"]),
+html[data-os="windows"] [data-os-only]:not([data-os-only~="windows"]),
+html[data-os="windows-arm"] [data-os-only]:not([data-os-only~="windows-arm"]),
+html[data-os="mac"] [data-os-only]:not([data-os-only~="mac"]),
+html[data-os="linux"] [data-os-only]:not([data-os-only~="linux"]) {
+  display: none !important;
+}
+
 /* The visitor's build, with a chevron that lists every other platform. */
 a.page-menu-item,
 a.page-menu-item:hover {

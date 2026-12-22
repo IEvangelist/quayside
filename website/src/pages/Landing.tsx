@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
-import { assetFor, BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, Shot, SupportLamp, TextLink, useOs, type Os } from "../components/ui";
+import { assetFor, BrandMark, DownloadButton, EngineLogo, Kbd, LampIcon, OsOnly, Shot, SupportLamp, TextLink, useOs, type Os } from "../components/ui";
 import { compatibility, formatSize, REPO_URL, type CompatRow, type EngineKind, type SupportStatus } from "../data";
 import { useRelease } from "../release";
 import { announcement, features, type Feature } from "../features";
@@ -15,6 +15,20 @@ const where: Record<EngineKind, string> = {
   podman: "A Podman machine, or Podman itself on Linux",
   apple: "Apple's container, on a Mac with Apple silicon",
 };
+
+/** Engines in the order that matters on each OS: the ones it can run first, its likeliest leading. */
+const ENGINE_ORDER: Record<Os, EngineKind[]> = {
+  windows: ["wslc", "docker", "podman", "apple"],
+  "windows-arm": ["wslc", "docker", "podman", "apple"],
+  mac: ["apple", "podman", "docker", "wslc"],
+  linux: ["docker", "podman", "wslc", "apple"],
+};
+const DEFAULT_ENGINE: Record<Os, EngineKind> = { windows: "wslc", "windows-arm": "wslc", mac: "apple", linux: "docker" };
+
+function useEngines() {
+  const order = ENGINE_ORDER[useOs()];
+  return [...engines].sort((a, b) => order.indexOf(a.kind as EngineKind) - order.indexOf(b.kind as EngineKind));
+}
 
 const statusOrder: SupportStatus[] = ["yes", "built", "unverified", "no", "planned"];
 const statusWord: Record<SupportStatus, string> = {
@@ -59,6 +73,7 @@ function engineStanding(engine: EngineKind): { status: SupportStatus; text: stri
 }
 
 function EnginePicker({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  const engines = useEngines();
   return (
     <RadioGroup className="engine-picker" aria-label="Engine" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
       {engines.map((e) => {
@@ -82,6 +97,7 @@ function EnginePicker({ value, onChange }: { value: EngineKind; onChange: (e: En
 }
 
 function EngineTabs({ value, onChange }: { value: EngineKind; onChange: (e: EngineKind) => void }) {
+  const engines = useEngines();
   return (
     <RadioGroup className="engine-tabs" aria-label="Show engine support for" value={value} onChange={(v) => onChange(v as EngineKind)} orientation="horizontal">
       {engines.map((e) => (
@@ -340,6 +356,7 @@ function FeatureRun({ engine }: { engine: EngineKind }) {
   );
 }
 function Matrix({ engine }: { engine: EngineKind }) {
+  const engines = useEngines();
   const [all, setAll] = useState(false);
   const rows = all ? compatibility.rows : compatibility.rows.slice(0, 10);
   return (
@@ -478,7 +495,10 @@ function Closer() {
 }
 export function Landing() {
   const release = useRelease();
-  const [engine, setEngine] = useState<EngineKind>("wslc");
+  const os = useOs();
+  // Until the visitor picks one, the engine shown is the one their OS most likely runs.
+  const [picked, setEngine] = useState<EngineKind | null>(null);
+  const engine = picked ?? DEFAULT_ENGINE[os];
   const [pinned, setPinned] = useState(false);
   const board = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -514,7 +534,15 @@ export function Landing() {
           <h1 id="hero-title">Where your containers come ashore.</h1>
           <div className="hero-side">
             <p className="lede">
-              A native desktop app for running containers on WSL Containers, Docker Engine, Podman or Apple's containers, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              <OsOnly os={["windows", "windows-arm"]}>
+                A native desktop app for running containers on WSL Containers, Docker Engine, Podman or Apple's containers, on Windows, with previews for macOS and Linux. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
+              <OsOnly os="mac">
+                A native desktop app for running containers on Apple's containers, Podman or Docker Engine. The macOS build is a preview for Apple silicon. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
+              <OsOnly os="linux">
+                A native desktop app for running containers on Docker Engine or Podman. The Linux build is a preview, as an AppImage, .deb or .rpm. It doesn't need Docker Desktop or an account, and it sends no telemetry.
+              </OsOnly>
             </p>
             <div className="hero-actions">
               <DownloadButton size="lg" menu />

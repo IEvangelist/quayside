@@ -3,7 +3,7 @@ import { useEffect, useState, type Key } from "react";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { formatSize, type Asset, type Release } from "../data";
 import { useRelease } from "../release";
-import { useOs, type Os } from "./ui";
+import { byOs, useOs, type Os } from "./ui";
 
 type Family = "windows" | "mac" | "linux";
 
@@ -55,7 +55,10 @@ const familyOf = (os: Os): Family => (os === "windows-arm" ? "windows" : os);
 export function DownloadPicker() {
   const os = useOs();
   const release = useRelease();
-  const FAMILIES = families(release.assets);
+  const FAMILIES = byOs(families(release.assets), os, (f) => (f.id === "windows" ? ["windows", "windows-arm"] : f.id)).map((f) => ({
+    ...f,
+    files: byOs(f.files, os, (file) => file.bestFor ?? []),
+  }));
   const [family, setFamily] = useState<Family>("windows");
   useEffect(() => setFamily(familyOf(os)), [os]);
   return (

@@ -1,6 +1,6 @@
 import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
 import { ArrowRight, Check, ChevronDown, Download, ListChecks, Menu, Monitor, Moon, Sun, X } from "lucide-react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
 import { lampIcons, lampTone } from "../lamps.mjs";
@@ -177,20 +177,38 @@ export function ThemeSwitch() {
 }
 export type Os = "windows" | "windows-arm" | "mac" | "linux";
 
-/** The visitor's OS (and Windows on Arm, where the browser can tell); Windows otherwise. */
+export const OSES: Os[] = ["windows", "windows-arm", "mac", "linux"];
+
+const subscribeOs = (onChange: () => void) => {
+  addEventListener("quayside:os", onChange);
+  return () => removeEventListener("quayside:os", onChange);
+};
+const readOs = (): Os => {
+  const os = document.documentElement.dataset.os as Os | undefined;
+  return os && OSES.includes(os) ? os : "windows";
+};
+
+/**
+ * The visitor's OS, which index.html's head script detects before first paint; Windows when it
+ * can't tell. Prerendered HTML is Windows, so copy that's visible before hydration renders every
+ * OS's variant and CSS shows the right one (see OsOnly).
+ */
 export function useOs(): Os {
-  const [os, setOs] = useState<Os>("windows");
-  useEffect(() => {
-    const ua = navigator.userAgent;
-    if (/Mac OS X|Macintosh/.test(ua) && !/iPhone|iPad/.test(ua)) return setOs("mac");
-    if (/Linux/.test(ua) && !/Android/.test(ua)) return setOs("linux");
-    const data = (navigator as Navigator & { userAgentData?: { getHighEntropyValues(h: string[]): Promise<{ architecture?: string; platform?: string }> } }).userAgentData;
-    void data
-      ?.getHighEntropyValues(["architecture"])
-      .then((v) => v.platform === "Windows" && v.architecture === "arm" && setOs("windows-arm"))
-      .catch(() => undefined);
-  }, []);
-  return os;
+  return useSyncExternalStore(subscribeOs, readOs, () => "windows");
+}
+
+/** Shown only to visitors on these systems; the rest of the page hides it with CSS, from first paint. */
+export function OsOnly({ os, children }: { os: Os | Os[]; children: ReactNode }) {
+  return <span data-os-only={([] as Os[]).concat(os).join(" ")}>{children}</span>;
+}
+
+/** The detected OS's entry first; the rest keep their order. */
+export function byOs<T>(items: T[], os: Os, key: (item: T) => Os | Os[]) {
+  const rank = (item: T) => {
+    const k = ([] as Os[]).concat(key(item));
+    return k.includes(os) ? 0 : os === "windows-arm" && k.includes("windows") ? 1 : 2;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b));
 }
 
 /** The release file for each OS. */
@@ -220,14 +238,13 @@ export const PLATFORMS: { os: Os; label: string; note: string }[] = [
 export function DownloadButton({ size = "md", menu = false, children }: { size?: "sm" | "md" | "lg"; menu?: boolean; children?: ReactNode }) {
   const os = useOs();
   const release = useRelease();
-  const asset = assetFor(release, os);
-  const main = (
-    <a className="button button-primary download-main" data-size={size} href={asset?.url ?? release.url} data-os={os}>
+  const main = OSES.map((o) => (
+    <a key={o} className="button button-primary download-main" data-size={size} href={assetFor(release, o)?.url ?? release.url} data-os={o} data-os-only={o}>
       <Download size={size === "lg" ? 18 : 16} aria-hidden="true" />
-      {children ?? DOWNLOAD_LABEL[os]}
+      {children ?? DOWNLOAD_LABEL[o]}
     </a>
-  );
-  if (!menu) return main;
+  ));
+  if (!menu) return <>{main}</>;
   return (
     <div className="download-split" data-size={size}>
       {main}
@@ -237,7 +254,7 @@ export function DownloadButton({ size = "md", menu = false, children }: { size?:
         </Button>
         <Popover className="page-menu-popover" placement="bottom end" offset={6}>
           <AriaMenu className="page-menu" aria-label="Download for another platform">
-            {PLATFORMS.map((p) => (
+            {byOs(PLATFORMS, os, (p) => p.os).map((p) => (
               <MenuItem key={p.os} id={p.os} className="page-menu-item" href={assetFor(release, p.os)?.url ?? release.url} textValue={p.label}>
                 {p.os === os ? <Check size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
                 <span>
