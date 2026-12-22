@@ -248,7 +248,7 @@ export function ImagesPage() {
           query={list.query}
           empty={
             <EmptyState
-              art={<ContainerArt stacked />}
+              art={<ContainerArt />}
               title="No images yet"
               actions={
                 <Button variant="primary" icon={Download} onPress={() => openPull()}>

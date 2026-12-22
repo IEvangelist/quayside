@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, CircleCheck, Copy, ExternalLink, KeyRound, LoaderCircle, LogOut, RefreshCw, Terminal, TriangleExclamationPoint } from "lucide-react";
+import { Check, CircleCheck, Copy, ExternalLink, KeyRound, LoaderCircle, LogOut, RefreshCw, Settings, Terminal, TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { FieldError, Input, Label, Link, Text, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { Button as AriaButton, FieldError, Input, Label, Link, Menu, MenuItem, MenuTrigger, Popover, Separator, Text, TextField, ToggleButton, ToggleButtonGroup, type Key } from "react-aria-components";
+import { useNavigate } from "react-router";
 import { api, engineNames, type EngineErrorPayload, type Registry } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
@@ -75,36 +76,102 @@ export function describeSignIn(r: Registry): string {
 /** GitHub CLI tokens last until revoked; the cloud ones expire within hours. */
 export const signInExpires = (r: Registry) => r.source in SIGN_IN_CLIS && r.source !== "gh";
 
-/** Whether the active engine is signed in to `server`, with the actions to change that. */
+/** A face for a sign-in: the GitHub avatar for GitHub accounts, otherwise initials. */
+function AccountAvatar({ entry, size }: { entry: Registry; size: number }) {
+  const [failed, setFailed] = useState(false);
+  const github = entry.server === "ghcr.io" && /^[a-z\d](?:[a-z\d-]{0,38})$/i.test(entry.username);
+  const human = entry.username && !/^(AWS|oauth2accesstoken|0{8}-)/.test(entry.username);
+  const letter = (human ? entry.username : entry.server).replace(/[^a-z\d]/gi, "").charAt(0).toUpperCase() || "?";
+  return (
+    <span className="account-avatar" style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden="true">
+      {github && !failed ? <img src={`https://avatars.githubusercontent.com/${entry.username}?s=${size * 2}`} alt="" width={size} height={size} onError={() => setFailed(true)} /> : letter}
+    </span>
+  );
+}
+
+/** The active engine's sign-in to `server`: an avatar that opens the account's details and actions. */
 export function RegistryAccount({ server }: { server: string }) {
   const { active } = useEngine();
   const registries = useRegistries();
+  const signOut = useSignOut();
+  const again = useSignInAgain(server);
+  const navigate = useNavigate();
   if (!active || registries.isPending) return null;
   const entry = registries.data?.find((r) => r.server === server);
   if (!entry) {
     return (
-      <div className="registry-account">
-        <span className="subtle">Not signed in</span>
-        <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
-          Sign In…
-        </Button>
-      </div>
+      <Button size="sm" variant="primary" icon={KeyRound} onPress={() => requestSignIn(server)}>
+        Sign In…
+      </Button>
     );
   }
-  const how = describeSignIn(entry);
+  const cli = entry.source in SIGN_IN_CLIS ? SIGN_IN_CLIS[entry.source as keyof typeof SIGN_IN_CLIS].name : entry.source === "docker-config" ? "the docker CLI" : null;
+  const human = entry.username && !/^(AWS|oauth2accesstoken|0{8}-)/.test(entry.username);
+  const name = human ? entry.username : server;
+  const busy = again.isPending || (signOut.isPending && signOut.variables === server);
   return (
-    <div className="registry-account">
-      <span className="registry-account-status" title={`${engineNames[active.kind]} is signed in to ${server}${how ? ` ${how}` : ""}.`}>
-        <CircleCheck size={14} aria-hidden="true" />
-        Signed in{how ? ` ${how}` : ""}
-      </span>
-      {signInExpires(entry) && <SignInAgainButton server={server} />}
-      <SignOutButton server={server} />
-    </div>
+    <MenuTrigger>
+      <AriaButton className="account-trigger" aria-label={`Signed in to ${server}${human ? ` as ${entry.username}` : ""}. Account`}>
+        <AccountAvatar entry={entry} size={28} />
+        {busy && <LoaderCircle className="account-busy lamp-spin" size={12} aria-hidden="true" />}
+      </AriaButton>
+      <Popover className="popover account-popover" placement="bottom end" offset={6}>
+        <div className="account-card">
+          <AccountAvatar entry={entry} size={40} />
+          <div className="account-card-text">
+            <p className="account-card-name truncate">{name}</p>
+            <p className="account-card-meta">
+              <CircleCheck size={12} aria-hidden="true" /> Signed in to <span className="mono">{server}</span>
+            </p>
+          </div>
+        </div>
+        <dl className="account-facts">
+          {cli && (
+            <div>
+              <dt>Signed in with</dt>
+              <dd>{cli.replace(/^the /, "")}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Token kept by</dt>
+            <dd>{engineNames[active.kind]}</dd>
+          </div>
+          {signInExpires(entry) && (
+            <div>
+              <dt>Expires</dt>
+              <dd>After a few hours</dd>
+            </div>
+          )}
+        </dl>
+        <Menu
+          className="menu account-menu"
+          aria-label={`${server} account`}
+          onAction={(key: Key) => {
+            if (key === "again") again.mutate();
+            else if (key === "settings") navigate("/settings?section=registries");
+            else if (key === "signout") signOut.mutate(server);
+          }}
+        >
+          {signInExpires(entry) && (
+            <MenuItem id="again" className="menu-item" textValue="Sign In Again">
+              <RefreshCw size={16} aria-hidden="true" />
+              <span className="menu-item-label">Sign In Again</span>
+            </MenuItem>
+          )}
+          <MenuItem id="settings" className="menu-item" textValue="Registry Settings">
+            <Settings size={16} aria-hidden="true" />
+            <span className="menu-item-label">Registry Settings</span>
+          </MenuItem>
+          <Separator className="menu-separator" />
+          <MenuItem id="signout" className="menu-item" data-danger textValue="Sign Out">
+            <LogOut size={16} aria-hidden="true" />
+            <span className="menu-item-label">Sign Out</span>
+          </MenuItem>
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   );
 }
-
-
 export function useRegistries() {
   const engine = useActiveKind();
   const { active } = useEngine();
@@ -151,12 +218,11 @@ export function signInCli(server: string): (typeof SIGN_IN_CLIS)[keyof typeof SI
   return null;
 }
 
-/** Cloud tokens from a CLI expire after hours; this gets a fresh one without opening the dialog. */
-export function SignInAgainButton({ server }: { server: string }) {
+function useSignInAgain(server: string) {
   const engine = useActiveKind();
   const queryClient = useQueryClient();
   const { notify } = useActivity();
-  const again = useMutation({
+  return useMutation({
     mutationFn: () => api.registryLoginWithCli(engine, server),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [engine, "registries"] });
@@ -165,13 +231,17 @@ export function SignInAgainButton({ server }: { server: string }) {
     },
     onError: (e: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't sign in to ${server}`, description: e.message }, "failure"),
   });
+}
+
+/** Cloud tokens from a CLI expire after hours; this gets a fresh one without opening the dialog. */
+export function SignInAgainButton({ server }: { server: string }) {
+  const again = useSignInAgain(server);
   return (
     <Button size="sm" variant="quiet" icon={RefreshCw} isPending={again.isPending} onPress={() => again.mutate()}>
       Sign In Again
     </Button>
   );
 }
-
 const TOKEN_PAGES: Record<string, { label: string; url: string }> = {
   "docker.io": { label: "Create a Docker Hub token", url: "https://app.docker.com/settings/personal-access-tokens" },
   "ghcr.io": { label: "Create a GitHub token", url: "https://github.com/settings/tokens/new?scopes=write:packages&description=Quayside" },

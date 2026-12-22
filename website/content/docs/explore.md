@@ -24,7 +24,9 @@ GitHub's registry, `ghcr.io`, has no search, so the **GitHub** tab takes a user 
 
 The **+** after the tabs adds a registry of your own, such as an Azure container registry, Amazon ECR, Google Artifact Registry, Harbor or a `registry:2` on `localhost:5000`. Pick the provider, type the host, and choose **Add and Sign In** (or **Add Registry** for **Other**, which may not need a sign-in). The new tab stays between runs. Every registry the engine is signed in to also gets a tab, so a sign-in made in Settings shows up here too.
 
-The right end of the tab bar shows the sign-in for the selected tab: **Signed in** with how, plus **Sign In Again** for cloud tokens and **Sign Out**, or **Sign In…** when there's none. Microsoft's registry is public and has no sign-in.
+The right end of the tab bar shows the account the selected tab is signed in with: your GitHub picture for GitHub, or the account's initial. Selecting it shows the registry, how you signed in, which engine keeps the token and when a cloud token expires, with **Sign In Again** for cloud tokens, **Registry Settings** and **Sign Out**. With no sign-in, the tab bar has **Sign In…** instead. Microsoft's registry is public and has no sign-in.
+
+::shot explore-account | The account menu on the GitHub tab, with how the sign-in was made and Sign Out
 
 A registry's own tab lists its repositories when it shares them (the `/v2/_catalog` list, which ACR, Artifact Registry, Harbor and `registry:2` have). Type to filter, or type a repository such as `team/app` and choose **Open**. ECR and some others don't share a list, so the tab says so and **Open** is the way in. When the registry wants a sign-in first, the tab says so with a **Sign In…** button. **Remove Tab** takes away a tab you added; tabs that come from a sign-in go away when you sign out.
 

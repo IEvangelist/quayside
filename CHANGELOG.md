@@ -5,6 +5,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ## [Unreleased]
 
 - On macOS and Linux, Quayside installs and updates Podman and Docker Engine for you. A Mac uses Homebrew, with Docker Engine running in Colima, or Podman's installer package on Apple silicon. Linux uses apt or dnf and asks for your password first. An engine installed some other way is left alone. ([#56](https://github.com/IEvangelist/quayside/issues/56))
+- Explore's tab bar shows the selected registry's account as an avatar (your GitHub picture for GitHub) that opens how you signed in, which engine keeps the token, and **Sign In Again**, **Registry Settings** and **Sign Out**. The tabs no longer show a scrollbar.
+- The Images page's empty state uses the same container drawing as every other page.
 
 ## [0.6.1] - 2026-12-22
 

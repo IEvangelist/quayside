@@ -8572,9 +8572,22 @@ button.step-row[data-focus-visible] {
 }
 
 /* Tabs keep their own width so + sits right after them; the sign-in takes the far right. */
+/* Scrolls sideways when the tabs outgrow the bar, without a scrollbar. The list overlaps the bar's
+   border so the selected tab's underline sits on it, inside the list's clipped box. */
 .explore-tabs-bar .tab-list {
   flex: 0 1 auto;
+  margin-bottom: calc(-1 * var(--hairline));
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.explore-tabs-bar .tab-list::-webkit-scrollbar {
+  display: none;
+}
+
+.explore-tabs-bar .tab::after {
+  bottom: 0;
 }
 
 .explore-account {
@@ -8584,20 +8597,116 @@ button.step-row[data-focus-visible] {
   padding-bottom: var(--s1);
 }
 
-.registry-account {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  font-size: var(--text-sm);
+.account-trigger {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: var(--s0-5);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
 }
 
-.registry-account-status {
-  display: inline-flex;
+.account-trigger[data-hovered] .account-avatar,
+.account-trigger[data-pressed] .account-avatar {
+  box-shadow: 0 0 0 var(--ring) var(--line-strong);
+}
+
+.account-trigger[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--ring);
+}
+
+.account-busy {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border-radius: 50%;
+  background: var(--surface-0);
+  color: var(--accent);
+}
+
+.account-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+}
+
+.account-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-popover {
+  width: 18rem;
+  padding: 0;
+}
+
+.account-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s3) var(--s2);
+}
+
+.account-card-text {
+  min-width: 0;
+}
+
+.account-card-name {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.account-card-meta {
+  display: flex;
   align-items: center;
   gap: var(--s1);
+  margin: var(--s0-5) 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.account-card-meta svg {
   color: var(--ok);
-  font-weight: var(--weight-medium);
-  white-space: nowrap;
+}
+
+.account-facts {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border-top: var(--hairline) solid var(--line);
+  font-size: var(--text-xs);
+}
+
+.account-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.account-facts dt {
+  color: var(--ink-3);
+}
+
+.account-facts dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+}
+
+.account-menu {
+  border-top: var(--hairline) solid var(--line);
 }
 
 .provider-picker {
