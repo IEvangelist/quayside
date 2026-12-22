@@ -29,6 +29,7 @@ import { ContainersPage } from "./pages/Containers";
 import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
+import { useOtelBridge } from "./lib/otel";
 import { Splash } from "./components/Splash";
 
 /** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
@@ -368,6 +369,7 @@ function Workspace() {
   }, [location.pathname]);
 
   useTrayBridge();
+  useOtelBridge();
   usePreloadPages();
   useShortcuts({
     palette: () => setPaletteOpen(true),

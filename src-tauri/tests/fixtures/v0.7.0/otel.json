@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "endpoint": "http://localhost:18890",
+  "traces": true,
+  "metrics": false,
+  "logs": true,
+  "sources": [
+    "command",
+    "http",
+    "dockerApi"
+  ],
+  "details": true
+}

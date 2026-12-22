@@ -101,8 +101,8 @@ fn shown_args(args: Option<&JsonObject>) -> String {
     text
 }
 
-fn record(operation: String, detail: String, started: (u64, std::time::Instant), result: &Result<String, String>, consent: Option<Consent>) {
-    telemetry::record(audit(operation, detail, started, result, consent));
+fn record(operation: String, detail: String, scope: &telemetry::Scope, result: &Result<String, String>, consent: Option<Consent>) {
+    scope.record(audit(operation, detail, scope.started, result, consent));
 }
 
 /// One call as the Diagnostics call log shows it: a denial is the user's answer, not a failure.
@@ -124,6 +124,7 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
         output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| crate::telemetry::output_text(e)),
+        trace: None,
     }
 }
 
@@ -151,9 +152,9 @@ impl ServerHandler for Session {
         }
         let ctx = self.ctx(&context);
         let detail = format!("{} · {name} {}", ctx.client, shown_args(request.arguments.as_ref()));
-        let started = telemetry::start();
-        let outcome = tools::call(&ctx, &name, request.arguments).await;
-        record(format!("MCP · {name}"), detail, started, &outcome.result, outcome.consent);
+        let scope = telemetry::Scope::begin();
+        let outcome = scope.run(tools::call(&ctx, &name, request.arguments)).await;
+        record(format!("MCP · {name}"), detail, &scope, &outcome.result, outcome.consent);
         Ok(match outcome.result {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
@@ -176,9 +177,9 @@ impl ServerHandler for Session {
         };
         let ctx = self.ctx(&context);
         let shown: String = uri.chars().take(200).collect();
-        let started = telemetry::start();
-        let result = tools::read(&ctx, tool, args).await;
-        record(format!("MCP · {tool}"), format!("{} · read {shown}", ctx.client), started, &result, None);
+        let scope = telemetry::Scope::begin();
+        let result = scope.run(tools::read(&ctx, tool, args)).await;
+        record(format!("MCP · {tool}"), format!("{} · read {shown}", ctx.client), &scope, &result, None);
         match result {
             Ok(text) => Ok(ReadResourceResult::new(vec![ResourceContents::text(text, uri).with_mime_type("application/json")]).into()),
             Err(message) => Err(McpError::internal_error(message, None)),
@@ -217,11 +218,11 @@ impl ServerHandler for Session {
         let name = request.name.clone();
         let shown = if prompts::spec(&name).is_some() { name.as_str() } else { "(unknown)" };
         let detail = format!("{} · prompt {shown} {}", ctx.client, shown_args(request.arguments.as_ref()));
-        let started = telemetry::start();
+        let scope = telemetry::Scope::begin();
         // Boxed: gathering a prompt's facts is a large future, too large for a runtime thread's stack in debug builds.
-        let result = Box::pin(prompts::get(ctx.host.as_ref(), &name, request.arguments)).await.map_err(|e| redact::line(&e.to_string()));
+        let result = scope.run(Box::pin(prompts::get(ctx.host.as_ref(), &name, request.arguments))).await.map_err(|e| redact::line(&e.to_string()));
         let logged = result.as_ref().map(|_| String::new()).map_err(|e| e.clone());
-        record(format!("MCP · prompt {shown}"), detail, started, &logged, None);
+        record(format!("MCP · prompt {shown}"), detail, &scope, &logged, None);
         match result {
             Ok((description, message)) => Ok(GetPromptResult::new(vec![message]).with_description(description).into()),
             Err(message) => Err(McpError::invalid_params(message, None)),

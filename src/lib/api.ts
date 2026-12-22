@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { recordIpc, type Call, type HealthCheck } from "./diagnostics";
+import { recordIpc, type Call, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
@@ -381,6 +381,10 @@ export const api = {
   diagnosticsExport: (path: string, engine: EngineKind | null, client: unknown) => call<string>("diagnostics_export", { path, engine, client }),
   diagnosticsClearLogs: () => call<void>("diagnostics_clear_logs"),
   resetQuayside: () => call<void>("quayside_reset"),
+  otelStatus: () => call<OtelStatus>("otel_status"),
+  otelSave: (settings: OtelSettings) => call<OtelStatus>("otel_save", { settings }),
+  otelHeadersSave: (headers: string) => call<OtelStatus>("otel_headers_save", { headers }),
+  otelTest: () => call<string>("otel_test"),
   diskUsage: (engine: EngineKind) => call<DiskUsage>("disk_usage", { engine }),
   registries: (engine: EngineKind) => call<Registry[]>("registries_list", { engine }),
   registryLogin: (engine: EngineKind, server: string, username: string, secret: string) => call<string>("registry_login", { engine, server, username, secret }),

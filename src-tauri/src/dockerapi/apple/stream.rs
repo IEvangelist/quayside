@@ -488,7 +488,7 @@ pub(super) async fn logs(target: &Arc<Target>, reference: &str, q: &Query) -> Re
     let cli = target.cli.clone();
     let content_type = if options.raw { RAW } else { MULTIPLEXED };
     let (tx, body) = channel();
-    tokio::spawn(async move { send_logs(&exe, &*cli, &id, &options, &tx).await });
+    tokio::spawn(crate::telemetry::propagate(async move { send_logs(&exe, &*cli, &id, &options, &tx).await }));
     Ok(streaming(content_type, body))
 }
 
@@ -1346,7 +1346,7 @@ pub(super) async fn get_archive(target: &Arc<Target>, reference: &str, q: &Query
     // `--` so a name starting with `-` isn't read as an option.
     let args = strings(&["exec", &id, "tar", "-c", "-f", "-", "-C", &parent, "--", &name]);
     let (tx, body) = channel();
-    tokio::spawn(async move { send_stdout(&exe, &args, &tx).await });
+    tokio::spawn(crate::telemetry::propagate(async move { send_stdout(&exe, &args, &tx).await }));
     let mut response = streaming("application/x-tar", body);
     response.headers_mut().insert("X-Docker-Container-Path-Stat", header_value);
     Ok(response)
@@ -1357,7 +1357,7 @@ pub(super) async fn export(target: &Arc<Target>, reference: &str) -> Reply {
     let exe = program(target)?;
     let args = strings(&["export", id_of(&c)]);
     let (tx, body) = channel();
-    tokio::spawn(async move { send_stdout(&exe, &args, &tx).await });
+    tokio::spawn(crate::telemetry::propagate(async move { send_stdout(&exe, &args, &tx).await }));
     Ok(streaming("application/x-tar", body))
 }
 

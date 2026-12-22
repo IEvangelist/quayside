@@ -6748,6 +6748,76 @@ button.files-crumb[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+/* OpenTelemetry: a field with its buttons, and wrapping groups of checkboxes, under each row's text. */
+.otel-row {
+  display: flex;
+  flex: 1 1 28rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.otel-field {
+  display: flex;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.otel-field .input {
+  width: 100%;
+}
+
+.otel-choices {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  font-size: var(--text-sm);
+}
+
+/* Sized so both groups' first checkboxes line up. */
+.otel-choices-label {
+  min-width: 4.5rem;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.otel-problem {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* A call's place in its trace: the call that made it and the calls it made, each a link to open. */
+.diag-trace {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diag-trace-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+}
+
+.diag-trace-link:hover {
+  text-decoration: underline;
+}
+
+.diag-trace-link[data-failed] {
+  color: var(--danger);
+}
+
 /* ───────────── Collapsible sections ───────────── */
 
 /* The whole header row folds its section: it tints on hover, and the chevron reads as the handle. */

@@ -11,6 +11,8 @@ pub enum Secret {
     ProviderKey,
     /// A GitHub token pasted for Copilot, when neither the Copilot CLI nor GitHub CLI is signed in.
     GitHubToken,
+    /// Headers for the OpenTelemetry collector, such as its API key (`src/otel.rs`).
+    OtlpHeaders,
 }
 
 impl Secret {
@@ -18,6 +20,7 @@ impl Secret {
         match self {
             Secret::ProviderKey => "Quayside/ai/provider-key",
             Secret::GitHubToken => "Quayside/ai/github-token",
+            Secret::OtlpHeaders => "Quayside/otel/headers",
         }
     }
 }

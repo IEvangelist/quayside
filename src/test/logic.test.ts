@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
-import { callFacts, callIssue, formatDuration, operationStats, type Call } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, traceFamily, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
 import { describeAccess } from "../lib/fileTypes";
@@ -190,6 +190,23 @@ describe("operationStats", () => {
   });
   it("formats durations for scanning", () => {
     expect([formatDuration(68), formatDuration(2054), formatDuration(12_340), formatDuration(125_000)]).toEqual(["68 ms", "2.05 s", "12.3 s", "2m 05s"]);
+  });
+});
+describe("traceFamily", () => {
+  const call = (id: number, spanId: string, parentId?: string, traceId = "t1", at = id): Call => ({ id, at, kind: "command", operation: `op${id}`, detail: "", durationMs: 1, outcome: "ok", status: null, error: null, traceId, spanId, parentId });
+  it("finds the call that made this one and the calls it made, in order", () => {
+    const request = call(1, "a");
+    const later = call(3, "c", "a", "t1", 30);
+    const earlier = call(2, "b", "a", "t1", 20);
+    const otherTrace = call(4, "d", "a", "t2");
+    const calls = [request, later, earlier, otherTrace];
+    expect(traceFamily(calls, request)).toEqual({ parent: null, children: [earlier, later] });
+    expect(traceFamily(calls, earlier)).toEqual({ parent: request, children: [] });
+  });
+  it("treats a parent that's no longer in the log, or a call without ids, as standing alone", () => {
+    expect(traceFamily([call(2, "b", "gone")], call(2, "b", "gone"))).toEqual({ parent: null, children: [] });
+    const bare: Call = { id: "ipc-1", at: 0, kind: "ipc", operation: "x", detail: "x", durationMs: 0, outcome: "ok", status: null, error: null };
+    expect(traceFamily([bare], bare)).toEqual({ parent: null, children: [] });
   });
 });
 describe("balancedSlots", () => {

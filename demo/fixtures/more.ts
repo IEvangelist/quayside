@@ -535,17 +535,37 @@ const CALL_TEMPLATES: [Call["kind"], string, string, number, Call["outcome"]?, s
   ["mcp", "MCP · restart_container", 'Visual Studio Code · restart_container {"container":"shop-api-1"}', 6_240, "ok", "Allowed by you"],
 ];
 
+function hexId(seed: string, length: number) {
+  const next = rng(seed);
+  return Array.from({ length }, () => Math.floor(next() * 16).toString(16)).join("");
+}
+
 function makeCall(at: number, template = CALL_TEMPLATES[callSeq % CALL_TEMPLATES.length]): Call {
   const [kind, operation, detail, ms, outcome, error, output] = template;
   const jitter = rng(`call${callSeq}`)();
   const durationMs = Math.round(ms * (0.7 + jitter * 0.6));
-  if (kind === "mcp") return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: error ?? null, error: null };
+  const ids = { traceId: hexId(`trace${callSeq}`, 32), spanId: hexId(`span${callSeq}`, 16) };
+  if (kind === "mcp") return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status: error ?? null, error: null, ...ids };
   const status = kind === "http" ? (outcome ? null : "200") : outcome === "error" ? "1" : outcome ? null : "0";
-  return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status, error: error ?? null, output: output ?? null };
+  return { id: ++callSeq, at, kind, operation, detail, durationMs, outcome: outcome ?? "ok", status, error: error ?? null, output: output ?? null, ...ids };
+}
+
+/** A Docker client's request and the engine commands Quayside ran to answer it, as one trace. */
+function dockerApiTrace(at: number): Call[] {
+  const parent = makeCall(at, ["dockerApi", "Docker API · POST /containers/{id}/start", `POST /containers/${containerId("shop-api-1").slice(0, 12)}/start`, 640]);
+  parent.status = "204";
+  const child = (offset: number, template: (typeof CALL_TEMPLATES)[number]) => ({ ...makeCall(at + offset, template), traceId: parent.traceId, parentId: parent.spanId });
+  const id = containerId("shop-api-1").slice(0, 12);
+  return [
+    parent,
+    child(4, ["command", "wslc container inspect", `wslc.exe container inspect ${id}`, 38]),
+    child(48, ["command", "wslc container start", `wslc.exe container start ${id}`, 512]),
+  ];
 }
 
 const history: Call[] = [];
 for (let i = 0; i < 140; i++) history.push(makeCall(NOW - (140 - i) * 4_100));
+history.push(...dockerApiTrace(NOW - 2_000));
 
 export function calls(since: number): Call[] {
   const fresh = history.filter((c) => Number(c.id) > since);

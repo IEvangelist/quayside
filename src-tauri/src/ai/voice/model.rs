@@ -3,6 +3,7 @@
 //! against pinned SHA-256s, and unpacked into Quayside's own folder. Audio is transcribed on this
 //! computer and never leaves it.
 
+use crate::telemetry::TimedSend;
 use std::{
     fs,
     io::{Read, Write},
@@ -112,7 +113,7 @@ async fn download(
 ) -> EngineResult<()> {
     let limit = size + (size >> 4);
     let fetch = async {
-        let mut response = client.get(url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+        let mut response = client.get(url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
         let total = response.content_length().unwrap_or(size);
         if total > limit {
             return Err(net(&"The download is far larger than expected."));

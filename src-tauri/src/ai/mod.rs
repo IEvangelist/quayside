@@ -11,7 +11,7 @@ pub(crate) mod fix;
 mod provider;
 pub mod redact;
 mod runtime;
-mod secrets;
+pub(crate) mod secrets;
 mod usage;
 pub mod voice;
 
@@ -1074,6 +1074,7 @@ fn record_turn(plan: &Plan, kind: AssistKind, sent: usize, hidden: usize, runner
         status: None,
         error,
         output,
+        trace: None,
     });
 }
 

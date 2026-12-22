@@ -4,6 +4,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- Quayside can send its Diagnostics call log to an OpenTelemetry collector such as the Aspire dashboard, Jaeger or an OpenTelemetry Collector: every engine command, stream, network request, Docker client request, agent tool call and app call as a trace span, call counts and durations as metrics, and failures as logs. Turn it on, set the endpoint and headers, and pick what to send in the new OpenTelemetry section of Diagnostics, or set `OTEL_EXPORTER_OTLP_ENDPOINT`. Headers such as an API key are kept in the credential store.
+- In the Diagnostics call log, an engine command run for a Docker client's request or an agent's tool call shows **Called by** with a link to that request, and the request lists **Calls it made**. Each call shows its trace ID. Downloads of engines, tools, the AI runtime and updates now show in the call log too.
+
 - On macOS and Linux, Quayside installs and updates Podman and Docker Engine for you. A Mac uses Homebrew, with Docker Engine running in Colima, or Podman's installer package on Apple silicon. Linux uses apt or dnf and asks for your password first. An engine installed some other way is left alone. ([#56](https://github.com/IEvangelist/quayside/issues/56))
 - Explore's tab bar shows the selected registry's account as an avatar (your GitHub picture for GitHub) that opens how you signed in, which engine keeps the token, and **Sign In Again**, **Registry Settings** and **Sign Out**. The tabs no longer show a scrollbar.
 - The Images page's empty state uses the same container drawing as every other page.

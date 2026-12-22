@@ -300,20 +300,24 @@ where
 }
 
 async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
-    let started = crate::telemetry::start();
+    let scope = crate::telemetry::Scope::begin();
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
-    let response = match conn.target.clone() {
-        Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
-        Ok(target) => match target.handler {
-            super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
-            super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
-            super::Handler::Apple => super::apple::handle(&target, req).await,
-            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
-            super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
-            super::Handler::Pass => conn.forward(req).await,
-        },
-    };
-    super::record(started, &method, &path, response.status());
+    let response = scope
+        .run(async {
+            match conn.target.clone() {
+                Err(reason) => error(StatusCode::SERVICE_UNAVAILABLE, reason),
+                Ok(target) => match target.handler {
+                    super::Handler::Wslc => super::wslc::handle(&conn, &target, req).await,
+                    super::Handler::DockerInWsl => super::wsl::handle(&conn, req, true).await,
+                    super::Handler::Apple => super::apple::handle(&target, req).await,
+                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Docker => super::wsl::handle(&conn, req, false).await,
+                    super::Handler::Pass if target.kind == crate::engine::model::EngineKind::Podman => super::podman::handle(&conn, req).await,
+                    super::Handler::Pass => conn.forward(req).await,
+                },
+            }
+        })
+        .await;
+    super::record(&scope, &method, &path, response.status());
     response
 }
 

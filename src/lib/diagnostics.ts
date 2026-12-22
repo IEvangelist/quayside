@@ -1,8 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JobFacts } from "./ai";
 
 /** What Quayside itself is doing: engine commands, streams and registry requests from the backend,
- * plus every IPC call the UI makes, timed here. Nothing leaves the machine. */
+ * plus every IPC call the UI makes, timed here. It leaves the machine only when OpenTelemetry
+ * export is on (`src-tauri/src/otel.rs`). */
 export type CallKind = "command" | "stream" | "http" | "ipc" | "mcp" | "dockerApi";
 export type Outcome = "ok" | "rejected" | "error" | "cancelled" | "timedOut";
 
@@ -19,9 +21,47 @@ export interface Call {
   error: string | null;
   /** What a failure printed in full: a command's stderr, an error's details, or a stack trace. */
   output?: string | null;
+  /** W3C trace context from the backend. Calls made for a Docker client's request or an agent's
+   * tool call point at it with `parentId`. The same ids show in an OpenTelemetry collector. */
+  traceId?: string;
+  spanId?: string;
+  parentId?: string;
 }
 
 export type HealthStatus = "ok" | "warn" | "error" | "info";
+
+/** What the OpenTelemetry exporter may send: the call log's kinds, plus the UI's own calls. */
+export type OtelSource = CallKind | "ui";
+
+/** `otel.json`, saved by the backend. */
+export interface OtelSettings {
+  enabled: boolean;
+  /** The collector's OTLP/HTTP base address, such as http://localhost:4318. */
+  endpoint: string;
+  traces: boolean;
+  metrics: boolean;
+  logs: boolean;
+  sources: OtelSource[];
+  /** Command lines, URLs, arguments and failure output (masked), not only operation names. */
+  details: boolean;
+}
+
+export interface OtelStatus {
+  settings: OtelSettings;
+  /** Calls are going out now: turned on here or by `OTEL_EXPORTER_OTLP_ENDPOINT`. */
+  active: boolean;
+  endpoint: string;
+  fromEnvironment: boolean;
+  hasHeaders: boolean;
+  credentialStore: boolean;
+  spans: number;
+  logs: number;
+  metricExports: number;
+  dropped: number;
+  failures: number;
+  lastError: string | null;
+  lastSuccess: number | null;
+}
 
 export interface HealthCheck {
   id: string;
@@ -34,7 +74,7 @@ export interface HealthCheck {
 
 const IPC_CAPACITY = 1000;
 /** Polling and keystroke traffic would drown out everything else. */
-const QUIET = new Set(["diagnostics_calls", "terminal_write", "terminal_resize"]);
+const QUIET = new Set(["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize"]);
 const ipc: Call[] = [];
 let ipcSeq = 0;
 
@@ -56,6 +96,35 @@ export function recordIpc(command: string, at: number, durationMs: number, error
     output: cancelled ? null : e?.detail || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
+  forward(ipc[ipc.length - 1]);
+}
+
+/** UI calls waiting for the backend's OpenTelemetry exporter, while it wants them. */
+const outbox: Call[] = [];
+const OUTBOX_CAPACITY = 1000;
+const FORWARD_MS = 2000;
+let forwarding: ReturnType<typeof setInterval> | undefined;
+
+function forward(c: Call) {
+  if (forwarding === undefined) return;
+  outbox.push(c);
+  if (outbox.length > OUTBOX_CAPACITY) outbox.splice(0, outbox.length - OUTBOX_CAPACITY);
+}
+
+/** Starts or stops handing the UI's own calls to the backend's OpenTelemetry exporter. */
+export function setUiExport(on: boolean) {
+  if (on === (forwarding !== undefined)) return;
+  if (!on) {
+    clearInterval(forwarding);
+    forwarding = undefined;
+    outbox.length = 0;
+    return;
+  }
+  forwarding = setInterval(() => {
+    if (!outbox.length) return;
+    const calls = outbox.splice(0).map(({ at, operation, detail, durationMs, outcome, error, output }) => ({ at, operation, detail, durationMs, outcome, error, output }));
+    void invoke("diagnostics_ui_calls", { calls }).catch(() => undefined);
+  }, FORWARD_MS);
 }
 
 /** Forgets the UI's own call records, alongside clearing the backend's. */
@@ -106,6 +175,7 @@ export function recordUiError(operation: string, error: unknown, detail?: string
     output: trace || null,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
+  forward(ipc[ipc.length - 1]);
 }
 
 let reporting = false;
@@ -179,6 +249,13 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
   }, []);
 
   return { calls, clear };
+}
+
+/** Where a call sits in its trace: the call that made it, and the calls it made, oldest first. */
+export function traceFamily(calls: Call[], c: Call): { parent: Call | null; children: Call[] } {
+  const parent = c.parentId ? (calls.find((p) => p.spanId === c.parentId && p.traceId === c.traceId) ?? null) : null;
+  const children = c.spanId ? calls.filter((k) => k.parentId === c.spanId && k.traceId === c.traceId).sort((a, b) => a.at - b.at) : [];
+  return { parent, children };
 }
 
 /** Nearest-rank percentile of already-sorted values. */

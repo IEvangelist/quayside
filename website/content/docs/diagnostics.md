@@ -4,7 +4,7 @@ description: Health checks for your engine and registries, timings for everythin
 share: See every command Quayside runs, and how long it took
 ---
 
-The Diagnostics page shows every engine command, registry request and app call Quayside makes, how long each took and how it ended. It also runs health checks and has the tools for reporting a bug. Open it from **Diagnostics** in the sidebar, from **Open Diagnostics** in the command palette or the status bar's recent log, or from **Diagnostics** in Settings > About. Nothing on this page leaves your PC.
+The Diagnostics page shows every engine command, registry request and app call Quayside makes, how long each took and how it ended. It also runs health checks and has the tools for reporting a bug. Open it from **Diagnostics** in the sidebar, from **Open Diagnostics** in the command palette or the status bar's recent log, or from **Diagnostics** in Settings > About. Nothing on this page leaves your PC unless you turn on [OpenTelemetry](#opentelemetry) export.
 
 ::shot diagnostics | Health checks for the engine, four registries, the data folder, disk space and logs, with one registry slow
 
@@ -41,13 +41,43 @@ When a registry can't be reached, its tile tells you to check your connection, p
 
 ::engines Troubleshooting: diagnostics bundle
 
+## OpenTelemetry
+
+Quayside can send everything in the call log to an OpenTelemetry collector, such as the [Aspire dashboard](https://aspire.dev/dashboard/standalone/), Jaeger or an OpenTelemetry Collector, using OTLP over HTTP with JSON. Turn on **Send to a collector** in the OpenTelemetry section. It's off until you do.
+
+| Signal | What the collector gets |
+|---|---|
+| Traces | A span for each call, with its duration and result. Engine commands carry their program, command line and exit code, and requests carry their method, URL and status, under the OpenTelemetry names (`process.command_line`, `url.full`, `http.response.status_code`). A request from a Docker client or an agent is the parent of the engine commands Quayside ran to answer it |
+| Metrics | `quayside.calls`, a count of calls by operation and result, and `quayside.call.duration`, a histogram of how long they took in seconds. Both are totals since Quayside started |
+| Logs of failures | A log record for each failed or timed-out call, linked to its span, with the error and everything the call printed |
+
+The section has these settings:
+
+| Setting | What it does |
+|---|---|
+| **Endpoint** | The collector's OTLP/HTTP address, such as `http://localhost:4318`. Quayside adds `/v1/traces`, `/v1/metrics` and `/v1/logs`. **Test Connection** sends one span and says whether the collector took it |
+| **Headers** | Headers sent with every request, written as `name=value` and separated by commas, such as the Aspire dashboard's `x-otlp-api-key=your-key`. They're kept in Windows Credential Manager, the macOS Keychain or the Linux Secret Service, never in a settings file |
+| **What to send** | Which signals to send, whether to include details (command lines, URLs, tool arguments and failure output), and which kinds of call: engine commands, streams, network requests, Docker clients, agents, Quayside's own work and the app's calls |
+
+Details are masked the same way as in the call log. Leave out details to send only operation names, timings and results. While the collector can't be reached, the section says so, shows the error and counts what was dropped. Quayside holds up to 4,096 spans while it waits.
+
+Quayside also reads the standard `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` environment variables. When the endpoint variable is set, export is on and uses that address and those headers, so an Aspire AppHost that starts Quayside can point it at its dashboard. `OTEL_SDK_DISABLED=true` turns export off.
+
+To watch Quayside in a standalone Aspire dashboard, start it:
+
+```sh
+docker run --rm -it -p 18888:18888 -p 18890:18890 mcr.microsoft.com/dotnet/aspire-dashboard
+```
+
+Set **Endpoint** to `http://localhost:18890`, put the API key from the dashboard's output under **Headers** as `x-otlp-api-key=<key>`, and open `http://localhost:18888`. Quayside shows up as the `quayside` resource.
+
 ## Performance
 
 The Performance table groups calls by operation, such as `wslc container list` or `GET hub.docker.com`, and shows the number of calls, how many failed, and the median, 95th percentile and slowest durations. It sorts by the 95th percentile, slowest first, and you can sort by any column. Times of a second or more are highlighted. Streams such as followed logs are left out, because they run for as long as you watch them.
 
 ## Call log
 
-The call log lists each call as it happens, newest first, with its time, operation, duration and result. The result reads OK, an exit code, an HTTP status, Rejected, Failed, Cancelled or Timed out. Select a row to see the full command line or request with a copy button, the error if there was one, when it started and how long it took in milliseconds. A failed call also shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace of an error in Quayside's own window (with the component stack when a view crashed). Long output scrolls in place and has its own copy button, and Quayside keeps the last 16 KB of it. Under a failed call, **Diagnose** asks the [assistant](/docs/ai) why it failed and what to do (while AI is on), and **Report Bug** opens a new GitHub issue with the command, exit code, error and the end of the output already filled in, masked the same way, for you to add what you were doing.
+The call log lists each call as it happens, newest first, with its time, operation, duration and result. The result reads OK, an exit code, an HTTP status, Rejected, Failed, Cancelled or Timed out. Select a row to see the full command line or request with a copy button, the error if there was one, when it started and how long it took in milliseconds. A call made for another one, such as an engine command run for a Docker client's request, shows **Called by** with a link to that request, and the request lists **Calls it made**. **Trace ID** is the id to search for in an OpenTelemetry collector. A failed call also shows its exit code and everything it printed: a command's full error output, an app call's details, or the stack trace of an error in Quayside's own window (with the component stack when a view crashed). Long output scrolls in place and has its own copy button, and Quayside keeps the last 16 KB of it. Under a failed call, **Diagnose** asks the [assistant](/docs/ai) why it failed and what to do (while AI is on), and **Report Bug** opens a new GitHub issue with the command, exit code, error and the end of the output already filled in, masked the same way, for you to add what you were doing.
 
 Narrow the list with the toolbar:
 

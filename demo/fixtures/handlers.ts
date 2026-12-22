@@ -27,6 +27,7 @@ import type {
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import type { AssistEvent } from "../../src/lib/ai";
+import type { OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
@@ -291,6 +292,28 @@ let mcpFileEdits: McpFileEditView[] = [
 
 // Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
 let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
+
+/** The OpenTelemetry exporter, on and sending to a standalone Aspire dashboard. */
+let otel: OtelStatus = {
+  settings: { enabled: true, endpoint: "http://localhost:18890", traces: true, metrics: true, logs: true, sources: ["command", "stream", "http", "dockerApi", "mcp", "ipc", "ui"], details: true },
+  active: true,
+  endpoint: "http://localhost:18890",
+  fromEnvironment: false,
+  hasHeaders: true,
+  credentialStore: true,
+  spans: 1_284,
+  logs: 3,
+  metricExports: 42,
+  dropped: 0,
+  failures: 0,
+  lastError: null,
+  lastSuccess: Date.now() - 1_500,
+};
+
+function otelStatus(): OtelStatus {
+  const active = otel.settings.enabled;
+  return { ...otel, active, endpoint: otel.settings.endpoint, lastSuccess: active ? Date.now() - 1_500 : otel.lastSuccess };
+}
 let dockerTools = { installed: false, onPath: false };
 
 function dockerApiStatus() {
@@ -1183,6 +1206,17 @@ export const handlers: Record<string, Handler> = {
   diagnostics_export: (a) => a.path,
   diagnostics_clear_logs: noop,
   diagnostics_set_retention: noop,
+  diagnostics_ui_calls: noop,
+  otel_status: () => otelStatus(),
+  otel_save: (a) => {
+    otel = { ...otel, settings: { ...(a.settings as OtelSettings) } };
+    return otelStatus();
+  },
+  otel_headers_save: (a) => {
+    otel = { ...otel, hasHeaders: String(a.headers ?? "").trim() !== "" };
+    return otelStatus();
+  },
+  otel_test: () => new Promise((r) => setTimeout(() => r('The collector at http://localhost:18890 accepted a test span named "Quayside connection test" from service quayside.'), 300)),
   quayside_reset: noop,
 
   // Updates

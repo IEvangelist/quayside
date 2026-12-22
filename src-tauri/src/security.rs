@@ -7,6 +7,7 @@
 //! its own data folder (nothing system-wide), verifies the SHA-256 from the release's checksum
 //! file, and uses it from there.
 
+use crate::telemetry::TimedSend;
 use std::{
     fs,
     io::Read,
@@ -408,7 +409,7 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
             let response = client
                 .get(format!("https://api.github.com/repos/{}/releases/latest", spec.repo))
                 .header("Accept", "application/vnd.github+json")
-                .send()
+                .send_timed()
                 .await
                 .and_then(reqwest::Response::error_for_status)
                 .map_err(|e| net(&e))?;
@@ -420,7 +421,7 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
             let (Some(zip_url), Some(sums_url)) = (url(&zip_name), url(&sums_name)) else {
                 return Err(EngineError::Command { message: format!("{name} {version} has no Windows download."), detail: None });
             };
-            let response = client.get(sums_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+            let response = client.get(sums_url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
             let sums = text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
             let expected = expected_sha256(&sums, &zip_name).ok_or_else(|| EngineError::Command { message: format!("{name}'s checksum file doesn't list the download."), detail: None })?;
             (version, zip_url, expected)
@@ -428,7 +429,7 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
     };
 
     log(format!("Downloading {name} {version}…"));
-    let response = client.get(zip_url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = client.get(zip_url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last_tenth = 0;
     let download = read_capped_with(response, MAX_ARCHIVE, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {

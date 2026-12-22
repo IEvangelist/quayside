@@ -4,6 +4,7 @@
 //! `cliPluginsExtraDirs` in Docker's `config.json` (nothing goes into Docker's own folders). On
 //! Windows it can also add the folder to your user `PATH`.
 
+use crate::telemetry::TimedSend;
 use std::{
     fs,
     io::Read,
@@ -445,7 +446,7 @@ async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationTok
         };
         let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
         log(format!("Downloading {name} {}…", pin.version));
-        let response = http()?.get(&pin.url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+        let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
         let mut last_tenth = 0;
         let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
             if let Some(total) = total.filter(|t| *t > 0) {

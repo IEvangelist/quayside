@@ -6,6 +6,7 @@
 //! - Docker Engine: Docker's own packages inside a WSL distro, as root, through Docker's apt or dnf
 //!   repository. A PC without a distro gets Ubuntu first.
 
+use crate::telemetry::TimedSend;
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -304,13 +305,13 @@ async fn download_verified(
 
     let client = versions::http()?;
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: "Couldn't download Podman.".into(), detail: Some(e.to_string()) };
-    let response = client.get(&sums.url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = client.get(&sums.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let sums = crate::http::text_capped(response, MAX_CHECKSUMS).await.map_err(|e| net(&e))?;
     let expected = crate::security::expected_sha256(&sums, &asset.name)
         .ok_or_else(|| EngineError::Command { message: format!("Podman's checksums don't list {}.", asset.name), detail: None })?;
 
     log(format!("Downloading Podman {} ({})…", release.version, asset.name));
-    let response = client.get(&asset.url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = client.get(&asset.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last_tenth = 0;
     let download = crate::http::read_capped_with(response, MAX_INSTALLER, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {

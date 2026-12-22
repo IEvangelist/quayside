@@ -1,7 +1,8 @@
 //! Quayside's own diagnostics: every engine command, stream and registry request is recorded with
 //! its duration and outcome, secrets redacted. Records live in a bounded in-memory buffer for the
 //! Diagnostics page and in a daily JSONL file in Quayside's log folder (the last week is kept).
-//! Nothing leaves the machine.
+//! Each record carries W3C trace ids; work done inside a `Scope` records as that scope's children.
+//! Nothing leaves the machine unless OpenTelemetry export is on (`crate::otel`).
 
 use std::{
     collections::VecDeque,
@@ -34,7 +35,7 @@ const MAX_DETAIL: usize = 600;
 /// A failure's output keeps its last 16 KB: the end is where the error is.
 const MAX_OUTPUT: usize = 16 << 10;
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum CallKind {
     /// A short engine or tool command.
@@ -51,7 +52,7 @@ pub enum CallKind {
     DockerApi,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Outcome {
     Ok,
@@ -82,6 +83,99 @@ pub struct Call {
     /// so the log shows more than its one-line summary.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// Where the call sits in a trace. `record` fills it in from the enclosing `Scope`, if any.
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<TraceIds>,
+}
+
+/// W3C trace context ids, as lowercase hex: the same ids an OpenTelemetry backend shows.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TraceIds {
+    pub trace_id: String,
+    pub span_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+}
+
+// ───────────── Trace context ─────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SpanContext {
+    trace: u128,
+    span: u64,
+}
+
+tokio::task_local! {
+    static CURRENT: SpanContext;
+}
+
+fn current() -> Option<SpanContext> {
+    CURRENT.try_with(|c| *c).ok()
+}
+
+/// A random non-zero id; the standard library's hasher keys are random per process and per thread.
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(SEQ.fetch_add(1, Ordering::Relaxed));
+    h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default());
+    h.finish().max(1)
+}
+
+fn new_trace() -> u128 {
+    (u128::from(random_u64()) << 64) | u128::from(random_u64())
+}
+
+fn ids(ctx: SpanContext, parent: Option<u64>) -> TraceIds {
+    TraceIds { trace_id: format!("{:032x}", ctx.trace), span_id: format!("{:016x}", ctx.span), parent_id: parent.map(|p| format!("{p:016x}")) }
+}
+
+/// Ids for a call made inside whatever scope is current: a child of it, or a trace of its own.
+fn child_ids() -> TraceIds {
+    let parent = current();
+    ids(SpanContext { trace: parent.map_or_else(new_trace, |p| p.trace), span: random_u64() }, parent.map(|p| p.span))
+}
+
+/// A call that makes other calls: a Docker client's request, an agent's tool call. Work run through
+/// `run` records as its children, so a trace shows which engine commands each request caused.
+pub struct Scope {
+    ctx: SpanContext,
+    parent: Option<u64>,
+    pub started: (u64, Instant),
+}
+
+impl Scope {
+    pub fn begin() -> Self {
+        let parent = current();
+        Scope { ctx: SpanContext { trace: parent.map_or_else(new_trace, |p| p.trace), span: random_u64() }, parent: parent.map(|p| p.span), started: start() }
+    }
+
+    pub fn run<F: Future>(&self, fut: F) -> impl Future<Output = F::Output> {
+        CURRENT.scope(self.ctx, fut)
+    }
+
+    pub fn ids(&self) -> TraceIds {
+        ids(self.ctx, self.parent)
+    }
+
+    /// Records the scope's own call, under the ids its children already point at.
+    pub fn record(&self, mut call: Call) {
+        call.trace = Some(self.ids());
+        record(call);
+    }
+}
+
+/// Carries the current scope into a spawned task, which would otherwise start a trace of its own.
+pub fn propagate<F: Future>(fut: F) -> impl Future<Output = F::Output> {
+    let ctx = current();
+    async move {
+        match ctx {
+            Some(c) => CURRENT.scope(c, fut).await,
+            None => fut.await,
+        }
+    }
 }
 
 static CALLS: Mutex<VecDeque<Call>> = Mutex::new(VecDeque::new());
@@ -188,6 +282,10 @@ pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
 }
 
 pub fn record(mut call: Call) {
+    if call.trace.is_none() {
+        call.trace = Some(child_ids());
+    }
+    crate::otel::export(&call);
     // The id is taken under the lock so the buffer stays sorted for `since`'s binary search.
     let mut calls = CALLS.lock_safe();
     call.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -213,6 +311,7 @@ pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
         status: None,
         error: Some(error.to_string()),
         output: None,
+        trace: None,
     });
 }
 
@@ -393,6 +492,7 @@ fn call_for(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant)
         status,
         error,
         output,
+        trace: None,
     }
 }
 
@@ -471,6 +571,7 @@ impl TimedSend for reqwest::RequestBuilder {
             status,
             error,
             output: None,
+            trace: None,
         });
         result
     }
@@ -793,6 +894,27 @@ mod tests {
         args.iter().map(|a| a.to_string()).collect()
     }
 
+    #[tokio::test]
+    async fn calls_inside_a_scope_are_its_children_even_in_spawned_tasks() {
+        let scope = Scope::begin();
+        let ids = scope.ids();
+        assert_eq!((ids.trace_id.len(), ids.span_id.len()), (32, 16));
+        let child = scope.run(async { child_ids() }).await;
+        assert_eq!(child.trace_id, ids.trace_id);
+        assert_eq!(child.parent_id.as_deref(), Some(ids.span_id.as_str()));
+        assert_ne!(child.span_id, ids.span_id);
+
+        let nested = scope.run(async { Scope::begin().ids() }).await;
+        assert_eq!((nested.trace_id.as_str(), nested.parent_id.as_deref()), (ids.trace_id.as_str(), Some(ids.span_id.as_str())));
+
+        let spawned = scope.run(async { tokio::spawn(propagate(async { child_ids() })).await.unwrap() }).await;
+        assert_eq!(spawned.parent_id.as_deref(), Some(ids.span_id.as_str()));
+
+        let outside = child_ids();
+        assert_ne!(outside.trace_id, ids.trace_id);
+        assert_eq!(outside.parent_id, None);
+    }
+
     #[test]
     fn operations_group_by_program_and_subcommands() {
         assert_eq!(operation(Path::new(&crate::engine::native(r"C:\bin\wslc.exe")), &s(&["container", "list", "--format", "json"])), "wslc container list");
@@ -901,6 +1023,7 @@ mod tests {
                 status: None,
                 error: None,
                 output: None,
+                trace: None,
             });
         }
         assert!(since(0).len() <= CAPACITY);

@@ -25,7 +25,8 @@ import { Cell, Row, Table, TableBody, TableHeader, type SortDescriptor } from "r
 import { CopyButton } from "../components/DetailLayout";
 import { Banner, Button, SearchFilter, Segmented } from "../components/ui";
 import { api } from "../lib/api";
-import { callFacts, callIssue, formatDuration, operationStats, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationStats, traceFamily, useCalls, type Call, type CallKind, type HealthCheck, type HealthStatus } from "../lib/diagnostics";
+import { OtelSection } from "../components/OtelSection";
 import { useAssist } from "../components/ai/Assist";
 import { useAppVersion } from "../components/Splash";
 import { REPO_URL } from "../components/TitleBar";
@@ -110,7 +111,7 @@ export function DiagnosticsPage() {
           </Button>
         </div>
       </header>
-      <p className="diag-intro">What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It all stays on this computer.</p>
+      <p className="diag-intro">What Quayside is doing under the hood: every engine command, registry request and app call, how long it took and how it ended. It stays on this computer unless you send it to an OpenTelemetry collector.</p>
 
       <Section className="diag-section" id="health" titleId="diag-health" title="Health">
         {health.error ? (
@@ -137,6 +138,8 @@ export function DiagnosticsPage() {
           void health.refetch();
         }}
       />
+
+      <OtelSection />
 
       <Performance calls={calls} />
 
@@ -302,6 +305,14 @@ function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Ca
   );
   const shown = matching.slice(-LOG_LIMIT).reverse();
   const longest = Math.max(SLOW_MS * 2, ...shown.filter((c) => c.kind !== "stream").map((c) => c.durationMs));
+  // Opening a related call clears the filters so its row is on screen, then scrolls to it.
+  const openCall = (target: Call) => {
+    setQuery("");
+    setKind("all");
+    setShow("all");
+    setOpen(target.id);
+    setFocused(String(target.id));
+  };
 
   return (
     <Section
@@ -379,7 +390,16 @@ function CallLog({ calls, paused, onPause, initialKind, focusCall }: { calls: Ca
             </thead>
             <tbody>
               {shown.map((c) => (
-                <LogRow key={c.id} call={c} longest={longest} expanded={open === c.id} focused={focused === String(c.id)} onToggle={() => setOpen(open === c.id ? null : c.id)} />
+                <LogRow
+                  key={c.id}
+                  call={c}
+                  calls={calls}
+                  longest={longest}
+                  expanded={open === c.id}
+                  focused={focused === String(c.id)}
+                  onToggle={() => setOpen(open === c.id ? null : c.id)}
+                  onOpen={openCall}
+                />
               ))}
             </tbody>
           </table>
@@ -427,12 +447,43 @@ function CallHelp({ call: c }: { call: Call }) {
   );
 }
 
-function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call; longest: number; expanded: boolean; focused: boolean; onToggle: () => void }) {
+function TraceLink({ call: c, onOpen }: { call: Call; onOpen: (c: Call) => void }) {
+  const Icon = KIND[c.kind].icon;
+  return (
+    <button type="button" className="diag-trace-link" data-failed={failed(c) || undefined} onClick={() => onOpen(c)}>
+      <Icon size={14} aria-label={KIND[c.kind].label} />
+      <span className="mono truncate">{c.operation}</span>
+      <span className="num subtle">
+        {formatDuration(c.durationMs)}
+        {failed(c) ? `, ${outcomeLabel(c).text.toLowerCase()}` : ""}
+      </span>
+    </button>
+  );
+}
+
+function LogRow({
+  call: c,
+  calls,
+  longest,
+  expanded,
+  focused,
+  onToggle,
+  onOpen,
+}: {
+  call: Call;
+  calls: Call[];
+  longest: number;
+  expanded: boolean;
+  focused: boolean;
+  onToggle: () => void;
+  onOpen: (c: Call) => void;
+}) {
   const k = KIND[c.kind];
   const Icon = k.icon;
   const result = outcomeLabel(c);
   const ResultIcon = result.icon;
   const detailId = `call-${c.id}`;
+  const family = expanded ? traceFamily(calls, c) : null;
   return (
     <>
       <tr id={`call-row-${c.id}`} className="diag-row" data-outcome={c.outcome} data-expanded={expanded || undefined} data-focused={focused || undefined}>
@@ -503,6 +554,37 @@ function LogRow({ call: c, longest, expanded, focused, onToggle }: { call: Call;
               <dd className="num">
                 {c.durationMs.toLocaleString()} ms{c.kind === "stream" ? ", the whole time the stream was open" : ""}
               </dd>
+              {family?.parent && (
+                <>
+                  <dt>Called by</dt>
+                  <dd>
+                    <TraceLink call={family.parent} onOpen={onOpen} />
+                  </dd>
+                </>
+              )}
+              {family && family.children.length > 0 && (
+                <>
+                  <dt>Calls it made</dt>
+                  <dd>
+                    <ul className="diag-trace">
+                      {family.children.map((child) => (
+                        <li key={child.id}>
+                          <TraceLink call={child} onOpen={onOpen} />
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </>
+              )}
+              {c.traceId && (
+                <>
+                  <dt>Trace ID</dt>
+                  <dd className="diag-detail-code">
+                    <code className="mono">{c.traceId}</code>
+                    <CopyButton value={c.traceId} label="Copy" />
+                  </dd>
+                </>
+              )}
             </dl>
             {failed(c) && <CallHelp call={c} />}
           </td>

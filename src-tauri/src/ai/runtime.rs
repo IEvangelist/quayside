@@ -4,6 +4,7 @@
 //! release, verified against the SHA-256 the SDK pins, then unpacked into Quayside's own folder the
 //! same way the SDK's build script unpacks it.
 
+use crate::telemetry::TimedSend;
 use std::{
     fs,
     io::{Read, Write},
@@ -189,7 +190,7 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
         .build()
         .map_err(io_err)?;
     let fetch = async {
-        let mut response = client.get(&url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+        let mut response = client.get(&url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
         let total = response.content_length().unwrap_or(size);
         if total > MAX_DOWNLOAD {
             return Err(net(&"The download is far larger than expected."));

@@ -2,6 +2,7 @@
 //! engine's own credential store; Quayside only remembers which servers you signed in to. For
 //! GitHub, Azure, AWS and Google registries, the token can come from the provider's own CLI instead.
 
+use crate::telemetry::TimedSend;
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
@@ -82,15 +83,15 @@ pub fn api_base(server: &str) -> String {
 pub async fn credentials_rejected(server: &str, username: &str, secret: &str) -> Option<bool> {
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build().ok()?;
     let base = api_base(server);
-    let probe = http.get(&base).send().await.ok()?;
+    let probe = http.get(&base).send_timed().await.ok()?;
     if probe.status() != reqwest::StatusCode::UNAUTHORIZED {
         return None;
     }
     let challenge = probe.headers().get(reqwest::header::WWW_AUTHENTICATE)?.to_str().ok()?.to_string();
     let reply = if challenge.trim_start().to_ascii_lowercase().starts_with("basic") {
-        http.get(&base).basic_auth(username, Some(secret)).send().await.ok()?
+        http.get(&base).basic_auth(username, Some(secret)).send_timed().await.ok()?
     } else {
-        http.get(crate::hub::token_url(&challenge)?).basic_auth(username, Some(secret)).send().await.ok()?
+        http.get(crate::hub::token_url(&challenge)?).basic_auth(username, Some(secret)).send_timed().await.ok()?
     };
     Some(matches!(reply.status(), reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN))
 }
@@ -209,7 +210,7 @@ async fn github_access(token: &str) -> EngineResult<GithubAccess> {
         .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| unreachable(&e))?;
-    let reply = http.get("https://api.github.com/user").bearer_auth(token).header("Accept", "application/vnd.github+json").send().await.map_err(|e| unreachable(&e))?;
+    let reply = http.get("https://api.github.com/user").bearer_auth(token).header("Accept", "application/vnd.github+json").send_timed().await.map_err(|e| unreachable(&e))?;
     if !reply.status().is_success() {
         return Ok(GithubAccess::Rejected);
     }

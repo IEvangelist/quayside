@@ -22,6 +22,7 @@ mod locks;
 pub mod mcp;
 mod netdiag;
 mod migrate;
+mod otel;
 mod mounts;
 mod host;
 mod persist;
@@ -123,6 +124,7 @@ pub fn run() {
         .setup(|app| {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
+            otel::init(&app.path().app_config_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             engine::apple::set_data_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
@@ -216,6 +218,11 @@ pub fn run() {
             tray::launched_minimized,
             telemetry::diagnostics_health,
             telemetry::diagnostics_open_logs,
+            otel::otel_status,
+            otel::otel_save,
+            otel::otel_headers_save,
+            otel::otel_test,
+            otel::diagnostics_ui_calls,
             commands::image_push,
             commands::image_build,
             commands::aspire_info,

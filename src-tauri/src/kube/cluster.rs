@@ -7,6 +7,7 @@
 //! process in its job object; stopping terminates the distro, and it stops with Quayside. Its
 //! context, `quayside`, goes into your kubeconfig only when you say so.
 
+use crate::telemetry::TimedSend;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -96,7 +97,7 @@ pub fn kubectl(os: &str, arch: &str) -> Option<Pinned> {
 async fn fetch(name: &str, pin: &Pinned, token: &CancellationToken, log: Log<'_>) -> EngineResult<Vec<u8>> {
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: format!("Couldn't download {name}."), detail: Some(e.to_string()) };
     log(format!("Downloading {name}…"));
-    let response = http()?.get(&pin.url).send().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
+    let response = http()?.get(&pin.url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
     let mut last = 0;
     let download = read_capped_with(response, MAX_DOWNLOAD, |received, total| {
         if let Some(total) = total.filter(|t| *t > 0) {

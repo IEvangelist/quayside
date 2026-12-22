@@ -22,7 +22,6 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
-    time::Instant,
 };
 
 use bytes::Bytes;
@@ -462,13 +461,12 @@ async fn listen(app: AppHandle, address: String, default: bool, cancel: Cancella
 }
 
 /// Records a request in Diagnostics.
-pub(crate) fn record(started: (u64, Instant), method: &Method, path: &str, status: StatusCode) {
+pub(crate) fn record(scope: &crate::telemetry::Scope, method: &Method, path: &str, status: StatusCode) {
     REQUESTS.fetch_add(1, Ordering::Relaxed);
     let api_path = proxy::api_path(path);
-    if api_path == "/_ping" || (api_path.ends_with("/json") && status.is_success() && *method == Method::GET) {
-        // Clients poll these constantly (Compose checks health every second); they'd bury the rest.
-        return;
-    }
+    // Clients poll these constantly (Compose checks health every second); they'd bury the rest of
+    // the call log, so only an OpenTelemetry collector, which can filter, gets them.
+    let poll = api_path == "/_ping" || (api_path.ends_with("/json") && status.is_success() && *method == Method::GET);
     use crate::telemetry::{Call, CallKind, Outcome};
     let outcome = if status.is_success() || status.is_informational() || status == StatusCode::NOT_MODIFIED {
         Outcome::Ok
@@ -477,18 +475,24 @@ pub(crate) fn record(started: (u64, Instant), method: &Method, path: &str, statu
     } else {
         Outcome::Error
     };
-    crate::telemetry::record(Call {
+    let call = Call {
         id: 0,
-        at: started.0,
+        at: scope.started.0,
         kind: CallKind::DockerApi,
         operation: format!("Docker API · {}", proxy::operation(method, path)),
         detail: format!("{method} {api_path}"),
-        duration_ms: started.1.elapsed().as_millis() as u64,
+        duration_ms: scope.started.1.elapsed().as_millis() as u64,
         outcome,
         status: Some(status.as_u16().to_string()),
         error: None,
         output: None,
-    });
+        trace: Some(scope.ids()),
+    };
+    if poll {
+        crate::otel::export(&call);
+    } else {
+        crate::telemetry::record(call);
+    }
 }
 
 // ───────────── Docker context ─────────────

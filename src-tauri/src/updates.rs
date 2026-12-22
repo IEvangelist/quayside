@@ -2,6 +2,7 @@
 //! install it. Every update is verified against the public key in tauri.conf.json, so whatever
 //! the endpoint serves, only a build signed with Quayside's private key can install.
 
+use crate::telemetry::TimedSend;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{AppHandle, State, ipc::Channel};
@@ -87,7 +88,7 @@ async fn explain(address: &str) -> Unreachable {
         Ok(c) => c,
         Err(e) => return Unreachable::Offline(e.to_string()),
     };
-    match client.get(address).send().await {
+    match client.get(address).send_timed().await {
         Ok(r) => classify(r.status().as_u16()),
         Err(e) => Unreachable::Offline(e.to_string()),
     }

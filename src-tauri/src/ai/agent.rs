@@ -321,18 +321,18 @@ impl Runner {
             }
         };
         let ctx = Ctx { host: self.host.clone(), session: id, client: CLIENT.into(), grants: self.grants.clone(), progress: Arc::new(|_| Box::pin(async {})) };
-        let started = telemetry::start();
+        let scope = telemetry::Scope::begin();
         #[cfg(test)]
         let outcome = match &self.script {
             Some(script) => {
                 let (text, ok) = script(name, &Value::Object(object.clone().unwrap_or_default()));
                 tools::Outcome { result: if ok { Ok(text) } else { Err(text) }, consent: None }
             }
-            None => tools::call(&ctx, name, object).await,
+            None => scope.run(tools::call(&ctx, name, object)).await,
         };
         #[cfg(not(test))]
-        let outcome = tools::call(&ctx, name, object).await;
-        record(name, shown, started, &outcome.result, outcome.consent);
+        let outcome = scope.run(tools::call(&ctx, name, object)).await;
+        record(name, shown, &scope, &outcome.result, outcome.consent);
 
         let ok = outcome.result.is_ok();
         let raw = match outcome.result {
@@ -396,24 +396,25 @@ fn shown_args(args: &Value) -> String {
 }
 
 /// Each call in the Diagnostics call log, as Quayside's own work.
-fn record(name: &str, args: String, started: (u64, std::time::Instant), result: &Result<String, String>, consent: Option<Consent>) {
+fn record(name: &str, args: String, scope: &telemetry::Scope, result: &Result<String, String>, consent: Option<Consent>) {
     let outcome = match (result, consent) {
         (Ok(_), _) => Outcome::Ok,
         (Err(_), Some(Consent::Denied)) => Outcome::Rejected,
         (Err(_), Some(Consent::TimedOut)) => Outcome::TimedOut,
         (Err(_), _) => Outcome::Error,
     };
-    telemetry::record(Call {
+    scope.record(Call {
         id: 0,
-        at: started.0,
+        at: scope.started.0,
         kind: CallKind::Ipc,
         operation: format!("AI · {name}"),
         detail: format!("{CLIENT} · {name} {args}"),
-        duration_ms: started.1.elapsed().as_millis() as u64,
+        duration_ms: scope.started.1.elapsed().as_millis() as u64,
         outcome,
         status: consent.map(|c| c.label().to_string()),
         error: result.as_ref().err().map(|e| e.chars().take(300).collect()),
         output: result.as_ref().err().filter(|e| e.chars().count() > 300).and_then(|e| telemetry::output_text(e)),
+        trace: None,
     });
 }
 
