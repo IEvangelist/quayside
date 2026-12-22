@@ -8,9 +8,12 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "!src/test/**"
       - "demo/**"
       - "website/**"
-      - "docs/**"
+      # The site reads only the compatibility matrix and the README images from docs/.
+      - "docs/compatibility.md"
+      - "docs/images/**"
       - "public/**"
       - "e2e/docs-shots.mjs"
       - "CHANGELOG.md"
@@ -21,7 +24,9 @@ on:
   # release.yml dispatches this after publishing, so download links update right away.
   workflow_dispatch:
   # New issues add their authors to the Contributors page. This runs the workflow on main, never
-  # anything from the issue, and the issue text is only matched against fixed patterns.
+  # anything from the issue, and the issue text is only matched against fixed patterns. Issues from
+  # the owner, members and collaborators skip it (see the build job's if); the next push or the
+  # daily rebuild counts them.
   issues:
     types: [opened]
   # A daily rebuild catches anything that changed outside the repo, like release assets and
@@ -38,6 +43,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'issues' || !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
     # Windows, so screenshots render with the app's real fonts (Segoe UI Variable, Cascadia Mono).
     runs-on: windows-latest
     # Read-only: the build reads releases, issues and pull requests for the site data.
