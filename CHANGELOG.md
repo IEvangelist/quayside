@@ -27,6 +27,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Before a sandbox first starts, Quayside shows everything it can reach and change, and starts it only when you approve that.
 - **Hand to Agent** gives one agent a key to one sandbox. Its MCP server then offers only that sandbox: read it, start it, stop it and run commands in it. Changes inside it run without a dialog unless you choose Ask First, and **Revoke Access** ends it. Other agents get the same sandbox tools, which ask first under the sandbox's own policy on the AI page.
 - The Run dialog has a Kernel choice when the engine has a checked runtime, and container details say whose kernel a container runs on.
+### Engine data on a disk of its own
+
+- Storage has an **Engine disks** section for Docker Engine in a WSL distro and Quayside's Kubernetes cluster. It shows how full each one's disk is and how large it can grow.
+- **Move to Its Own Disk** moves the engine's images, containers, volumes, build cache and settings onto a data disk next to its distro: a dynamic virtual disk whose file takes only the space its data needs. Updating or resetting the distro no longer touches that data. The engine stops while its data is copied, and the old copy goes only once the engine shows the same images, containers and volumes from the new disk. If anything fails, the data stays where it was.
+- **Raise Limit…** lets a data disk grow larger, up to 64 TiB. The engine stops for a moment while the limit goes up. A limit can't be lowered.
+- A new Kubernetes cluster gets a data disk from the start.
+- A data disk close to its limit shows up on the AI page as **Data disk almost full**, next to the existing warning for a nearly full drive.
+- Moving Docker Engine's data to another folder takes its data disk along.
+- Docker Engine whose daemon isn't running in a running distro now reads as stopped, with **Start**, instead of unreachable.
 
 ### Ask Quayside
 

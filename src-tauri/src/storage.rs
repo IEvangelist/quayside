@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::{
-        self, cli,
+        self, cli, datadisk,
         error::{EngineError, EngineResult},
         location::{copy_folder, dir_size, ensure_room, vacant},
         model::{EngineKind, EngineState, Support},
@@ -217,6 +217,83 @@ pub async fn storage_overview(app: tauri::AppHandle) -> EngineResult<StorageOver
     let config = app.path().app_config_dir().map_err(|e| EngineError::Io(e.to_string()))?;
     let cache = app.path().app_cache_dir().map_err(|e| EngineError::Io(e.to_string()))?;
     Ok(overview(&config, &cache).await)
+}
+
+// ───────────── Data disks ─────────────
+
+/// Docker Engine's distro and folder, when it runs in a WSL distro Quayside manages.
+async fn docker_target() -> Option<datadisk::Target> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let backend = installed(EngineKind::Docker).await?;
+    let distro = backend.distro().await?;
+    let base = engine::location::wsl_distros().await.ok()?.remove(&distro)?;
+    Some(datadisk::Target { owner: datadisk::Owner::Docker, distro, base })
+}
+
+async fn target(state: &AppState, owner: datadisk::Owner) -> EngineResult<datadisk::Target> {
+    let found = match owner {
+        datadisk::Owner::Docker => docker_target().await,
+        datadisk::Owner::Kubernetes => crate::kube::cluster::data_disk_target(&state.data_dir()),
+    };
+    found.ok_or_else(|| EngineError::Unsupported(format!("{} isn't set up in a WSL distro Quayside manages.", owner.label())))
+}
+
+/// The data disks of Docker Engine in WSL and Quayside's cluster, or the system disks their data is
+/// on until it moves.
+#[crate::telemetry::command]
+pub async fn data_disks(state: State<'_, AppState>) -> EngineResult<Vec<datadisk::DataDisk>> {
+    let mut out = Vec::new();
+    if let Some(t) = docker_target().await {
+        out.push(datadisk::status(&t).await);
+    }
+    if let Some(t) = crate::kube::cluster::data_disk_target(&state.data_dir()) {
+        out.push(datadisk::status(&t).await);
+    }
+    Ok(out)
+}
+
+async fn disk_job(state: &AppState, job_id: &str, on_output: Channel<String>, owner: datadisk::Owner, limit: Option<u64>) -> EngineResult<()> {
+    let t = target(state, owner).await?;
+    let token: CancellationToken = state.start_job(job_id)?;
+    let mut log = |line: String| drop(on_output.send(line));
+    let data_dir = state.data_dir();
+    let work = async {
+        match (owner, limit) {
+            (datadisk::Owner::Docker, None) => datadisk::separate(&t, datadisk::Docker::new(&t.distro)?, &mut log).await,
+            (datadisk::Owner::Docker, Some(l)) => datadisk::raise(&t, datadisk::Docker::new(&t.distro)?, l, &mut log).await,
+            (datadisk::Owner::Kubernetes, None) => datadisk::separate(&t, crate::kube::cluster::Cluster { data_dir }, &mut log).await,
+            (datadisk::Owner::Kubernetes, Some(l)) => datadisk::raise(&t, crate::kube::cluster::Cluster { data_dir }, l, &mut log).await,
+        }
+    };
+    let result = tokio::select! {
+        r = work => r,
+        () = token.cancelled() => Err(EngineError::Cancelled),
+    };
+    state.finish_job(job_id);
+    result
+}
+
+/// Moves an engine's data onto a data disk of its own. Only ever run from an explicit user action.
+#[crate::telemetry::command]
+pub async fn data_disk_separate(state: State<'_, AppState>, owner: datadisk::Owner, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    disk_job(&state, &job_id, on_output, owner, None).await
+}
+
+/// Raises a data disk's size limit to `limit_bytes`. Only ever run from an explicit user action.
+#[crate::telemetry::command]
+pub async fn data_disk_raise(
+    state: State<'_, AppState>,
+    owner: datadisk::Owner,
+    limit_bytes: u64,
+    job_id: String,
+    on_output: Channel<String>,
+) -> EngineResult<()> {
+    if !(1 << 30..=datadisk::MAX_LIMIT).contains(&limit_bytes) {
+        return Err(EngineError::InvalidInput("Choose a limit between 1 GiB and 64 TiB.".into()));
+    }
+    disk_job(&state, &job_id, on_output, owner, Some(limit_bytes)).await
 }
 
 /// Moves Quayside's data (no `engine`) or an engine's data to `to`. `None` puts Quayside's back in

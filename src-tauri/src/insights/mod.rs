@@ -69,6 +69,8 @@ pub enum InsightKind {
     Unschedulable,
     /// The drive holding an engine's data, or Quayside's, is almost full.
     LowDisk,
+    /// An engine's data disk is close to its size limit.
+    DataDiskFull,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -324,6 +326,17 @@ pub struct Gathered {
     pub reports: Vec<ReportFacts>,
     /// The drives holding the engine's data and Quayside's, with what's on each.
     pub drives: Vec<DriveUse>,
+    /// The engine's data disk, when its data is on one of its own (`engine::datadisk`).
+    pub data_disk: Option<DataDiskUse>,
+}
+
+/// How full an engine's data disk is.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DataDiskUse {
+    pub label: String,
+    pub used_bytes: u64,
+    pub free_bytes: u64,
+    pub limit_bytes: u64,
 }
 
 /// A drive and whose data is on it.
@@ -593,6 +606,34 @@ async fn drives(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path) 
 
 // ───────────── The command, and the MCP server's way in ─────────────
 
+/// How long a data disk's use is remembered: reading it runs a command in the engine's distro.
+const DATA_DISK_TTL: std::time::Duration = std::time::Duration::from_secs(120);
+
+type RememberedDisk = (std::time::Instant, Option<DataDiskUse>);
+
+static DATA_DISK: LazyLock<Mutex<Option<RememberedDisk>>> = LazyLock::new(Default::default);
+
+/// Docker Engine's data disk while its distro runs. Other engines don't have one.
+async fn data_disk(backend: Option<&Backend>, engine: EngineKind) -> Option<DataDiskUse> {
+    if engine != EngineKind::Docker || !cfg!(windows) {
+        return None;
+    }
+    if let Some((at, used)) = DATA_DISK.lock_safe().as_ref()
+        && at.elapsed() < DATA_DISK_TTL
+    {
+        return used.clone();
+    }
+    let distro = backend?.distro().await?;
+    let base = crate::engine::location::wsl_distros().await.ok()?.remove(&distro)?;
+    let disk = crate::engine::datadisk::status(&crate::engine::datadisk::Target { owner: crate::engine::datadisk::Owner::Docker, distro, base }).await;
+    let used = match (disk.separate, disk.used_bytes, disk.free_bytes, disk.limit_bytes) {
+        (true, Some(used_bytes), Some(free_bytes), Some(limit_bytes)) => Some(DataDiskUse { label: disk.label, used_bytes, free_bytes, limit_bytes }),
+        _ => None,
+    };
+    *DATA_DISK.lock_safe() = Some((std::time::Instant::now(), used.clone()));
+    used
+}
+
 /// What the UI last sent, by engine: stats it sampled and apps with their cached checks are only
 /// known there, so an agent's read borrows them.
 static FROM_UI: LazyLock<Mutex<HashMap<EngineKind, Observed>>> = LazyLock::new(Default::default);
@@ -601,7 +642,13 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
     let now = now_ms();
     let exits = recorded(engine);
     let inspected = inspect_candidates(backend, engine, observed, &exits).await;
-    let gathered = Gathered { inspected, exits, reports: reports(data_dir, engine), drives: drives(backend, engine, data_dir).await };
+    let gathered = Gathered {
+        inspected,
+        exits,
+        reports: reports(data_dir, engine),
+        drives: drives(backend, engine, data_dir).await,
+        data_disk: data_disk(backend, engine).await,
+    };
     detect::detect(engine, observed, &gathered, now)
 }
 

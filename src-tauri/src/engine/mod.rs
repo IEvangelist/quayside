@@ -4,6 +4,7 @@ pub mod builders;
 pub mod cli;
 pub mod compose;
 pub mod compose_merge;
+pub mod datadisk;
 pub mod disk;
 pub mod docker;
 pub mod error;
@@ -1011,6 +1012,15 @@ impl Backend {
     pub fn keep_alive(&self) {
         if self.kind == EngineKind::Docker && let Some(distro) = wsl::distro_of(&self.prefix) {
             wsl::keep_alive(&self.exe, distro);
+        }
+    }
+
+    /// What has to happen before `args_start` runs: Docker Engine's data disk, when it has one, is
+    /// attached to WSL.
+    pub async fn before_start(&self) -> EngineResult<()> {
+        match wsl::distro_of(&self.prefix) {
+            Some(distro) if self.kind == EngineKind::Docker && cfg!(windows) => datadisk::attach_for(distro).await,
+            _ => Ok(()),
         }
     }
 

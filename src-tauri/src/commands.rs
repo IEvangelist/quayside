@@ -146,7 +146,10 @@ pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id
             return Ok(engine::detect(kind).await.info());
         }
         (EngineState::Stopped { .. }, Some(starter)) => starter.command()?,
-        (EngineState::Stopped { machine, .. }, None) => (backend.exe.clone(), backend.args_start(machine)?),
+        (EngineState::Stopped { machine, .. }, None) => {
+            backend.before_start().await?;
+            (backend.exe.clone(), backend.args_start(machine)?)
+        }
         (EngineState::SetupRequired { .. }, _) => (backend.exe.clone(), backend.args_setup()?),
         (EngineState::Ready { .. }, _) => return Ok(detection.info()),
         _ => {

@@ -24,8 +24,10 @@ pub const START_HINT: &str = if cfg!(windows) {
 } else {
     "Start the Docker service (`sudo systemctl start docker`, or `systemctl --user start docker` for rootless Docker), then check again."
 };
-/// Starts dockerd in a distro, whether it runs systemd or SysV init.
-pub const START_SCRIPT: &str = "systemctl start docker 2>/dev/null || service docker start";
+/// Starts dockerd in a distro, whether it runs systemd or SysV init, after mounting its data disk
+/// when it has one (`engine::datadisk`). Until then systemd may have tried and given up on dockerd
+/// (each `docker` call starts it through its socket), so that's forgotten first.
+pub const START_SCRIPT: &str = "if [ -f /etc/quayside/data-disk ]; then /usr/local/sbin/quayside-data-mount || exit 1; systemctl reset-failed quayside-data.service containerd.service docker.service docker.socket >/dev/null 2>&1; fi; systemctl start docker 2>/dev/null || service docker start";
 
 static STATE_DIR: OnceLock<PathBuf> = OnceLock::new();
 const REMEMBERED_FILE: &str = "docker-wsl.json";
@@ -81,7 +83,7 @@ pub async fn detect() -> Detection {
                 if let (EngineState::Ready { .. }, Some(server)) = (&state, server) {
                     remember(distro, &server);
                 }
-                let state = with_location(state, distro);
+                let state = with_location(daemon_stopped(state, distro, remembered().as_ref()), distro);
                 let detection = Detection { kind, exe: Some(wsl.clone()), prefix, state, notes: Vec::new() };
                 if detection.state.is_ready() {
                     return detection;
@@ -379,6 +381,18 @@ fn with_location(state: EngineState, distro: &str) -> EngineState {
     }
 }
 
+/// A running distro whose dockerd isn't up, in the distro Docker Engine was last found in, reads as
+/// stopped so Start brings it up. That's what happens after Windows restarts when Docker Engine's
+/// data is on a data disk: dockerd waits until Quayside attaches the disk.
+pub fn daemon_stopped(state: EngineState, distro: &str, remembered: Option<&Remembered>) -> EngineState {
+    match (state, remembered) {
+        (EngineState::Unreachable { version, reason }, Some(r)) if r.distro == distro && reason.contains("Is the docker daemon running") => {
+            EngineState::Stopped { version: version.unwrap_or_else(|| r.version.clone()), machine: distro.into() }
+        }
+        (state, _) => state,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,5 +494,19 @@ mod tests {
         assert!(stopped_remembered(wsl, &[("Ubuntu-24.04".into(), true)], known.clone()).is_none(), "running distros are probed instead");
         assert!(stopped_remembered(wsl, &[("Debian".into(), false)], known).is_none(), "a removed distro is forgotten");
         assert_eq!(start_args("Ubuntu-24.04")[..4], ["-d", "Ubuntu-24.04", "-u", "root"]);
+    }
+
+    #[test]
+    fn a_daemon_waiting_for_its_data_disk_reads_as_stopped() {
+        let known = Remembered { distro: "Ubuntu-24.04".into(), version: "29.1.0".into() };
+        let down = || EngineState::Unreachable {
+            version: Some("29.1.0".into()),
+            reason: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?".into(),
+        };
+        assert_eq!(daemon_stopped(down(), "Ubuntu-24.04", Some(&known)), EngineState::Stopped { version: "29.1.0".into(), machine: "Ubuntu-24.04".into() });
+        assert_eq!(daemon_stopped(down(), "Debian", Some(&known)), down(), "only the distro Docker Engine was found in");
+        assert_eq!(daemon_stopped(down(), "Ubuntu-24.04", None), down());
+        let denied = EngineState::Unreachable { version: None, reason: "permission denied while trying to connect to the Docker daemon socket".into() };
+        assert_eq!(daemon_stopped(denied.clone(), "Ubuntu-24.04", Some(&known)), denied, "starting dockerd wouldn't fix that");
     }
 }

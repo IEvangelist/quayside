@@ -254,6 +254,17 @@ export const api = {
     channel.onmessage = onOutput;
     return call<void>("storage_move", { engine, to, jobId, onOutput: channel });
   },
+  dataDisks: () => call<DataDisk[]>("data_disks"),
+  dataDiskSeparate: (owner: DataDiskOwner, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("data_disk_separate", { owner, jobId, onOutput: channel });
+  },
+  dataDiskRaise: (owner: DataDiskOwner, limitBytes: number, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("data_disk_raise", { owner, limitBytes, jobId, onOutput: channel });
+  },
   engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
@@ -583,6 +594,24 @@ export interface StorageOverview {
   places: DataPlace[];
   drives: { root: string; freeBytes: number; totalBytes: number }[];
 }
+
+/** An engine's data disk, or the distro's system disk its data is on until it moves (`src-tauri/src/engine/datadisk.rs`). */
+export type DataDiskOwner = "docker" | "kubernetes";
+
+export type DataDisk = {
+  owner: DataDiskOwner;
+  label: string;
+  distro: string;
+  /** Its data is on a data disk of its own. */
+  separate: boolean;
+  path: string | null;
+  fileBytes: number | null;
+  /** Read from inside the distro, only while it runs. */
+  usedBytes: number | null;
+  freeBytes: number | null;
+  limitBytes: number | null;
+  running: boolean;
+} & ({ support: "available" } | { support: "unsupported"; reason: string });
 
 /** Something on an engine that can move to another one (`src-tauri/src/migrate.rs`). */
 export interface MovePlan {

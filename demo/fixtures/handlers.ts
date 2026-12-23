@@ -10,6 +10,7 @@ import type {
   BuildProgress,
   BuildSpec,
   CompareEvent,
+  DataDisk,
   DataPlace,
   EngineErrorPayload,
   EngineInfo,
@@ -176,6 +177,14 @@ const dataPlaces: DataPlace[] = onLinux
   { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
   { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
 ];
+// Docker Engine's data on its own disk, near its limit; the cluster's still on its system disk.
+const dataDisks: DataDisk[] =
+  onLinux || onMac
+    ? []
+    : [
+        { owner: "docker", label: "Docker Engine", distro: "Ubuntu-24.04", separate: true, path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}\\quayside-data.vhdx", fileBytes: 29.4 * GB, usedBytes: 28.7 * GB, freeBytes: 3.3 * GB, limitBytes: 32 * GB, running: true, support: "available" },
+        { owner: "kubernetes", label: "Kubernetes", distro: "quayside-k3s", separate: false, path: null, fileBytes: null, usedBytes: 1.2 * GB, freeBytes: 950 * GB, limitBytes: 1007 * GB, running: true, support: "available" },
+      ];
 
 function emit(event: string, payload: unknown) {
   void internals().invoke("plugin:event|emit", { event, payload });
@@ -734,6 +743,25 @@ export const handlers: Record<string, Handler> = {
     const to = a.to as string | null;
     return timeline(a.jobId, 500, lines(send, [`Moving ${place.label}'s data to ${to ?? "its app folders"}…`, "Copied 256 MB", "Done"]), () => {
       Object.assign(place, { path: to ?? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", custom: to != null });
+      return null;
+    });
+  },
+  data_disks: () => dataDisks,
+  data_disk_separate: (a) => {
+    const send = sender<string>(a.onOutput);
+    const disk = dataDisks.find((d) => d.owner === a.owner)!;
+    const steps = [`Creating a data disk that can grow to 32 GiB…`, "Formatting it…", `Stopping ${disk.label}…`, "Copying 1.2 GiB of data…", `Starting ${disk.label} from the data disk…`];
+    return timeline(a.jobId, 500, lines(send, steps), () => {
+      Object.assign(disk, { separate: true, path: "C:\\Users\\you\\Quayside\\k3s\\quayside-data.vhdx", fileBytes: 1.3 * GB, freeBytes: 30.8 * GB, limitBytes: 32 * GB });
+      return null;
+    });
+  },
+  data_disk_raise: (a) => {
+    const send = sender<string>(a.onOutput);
+    const disk = dataDisks.find((d) => d.owner === a.owner)!;
+    const limit = a.limitBytes as number;
+    return timeline(a.jobId, 500, lines(send, [`Stopping ${disk.label}…`, "Raising the limit…", "Growing its file system…", `Starting ${disk.label}…`]), () => {
+      Object.assign(disk, { freeBytes: (disk.freeBytes ?? 0) + limit - (disk.limitBytes ?? 0), limitBytes: limit });
       return null;
     });
   },
