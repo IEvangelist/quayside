@@ -9,6 +9,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.
 - **Full Screen** in the dock's header gives the conversation the whole window. Quayside remembers that too, until you exit full screen.
 
+### Fixes
+
+- Removing an image that has a repository but no tag now works. Quayside used to ask the engine for the bare repository name, which the engine reads as `:latest`, so it failed with "No such image." It now removes the image by its ID.
+
 ## [0.7.1] - 2026-12-23
 
 Quayside 0.7.1 is a fixes release. When an engine, kubectl or a tool fails, Quayside now shows the line that says why, where before it showed an empty list or "reported an error without details." Installing Docker Engine on Windows works on a PC that has WSL but no Linux distro.

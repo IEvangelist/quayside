@@ -2,7 +2,8 @@ import type { CompareRow, Image, PackageChange } from "./api";
 import { shortId } from "./format";
 import { compareTypes } from "./packages";
 
-export const imageReference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
+/** `repository:tag`, or null when the image has no tag: a bare repository means `:latest` to the engine, which may be a different image. */
+export const imageReference = (i: Image) => (i.repository && i.tag ? `${i.repository}:${i.tag}` : null);
 
 /** Whether `key` names a local image: its reference, its ID (full or short), or `name` for `name:latest`. */
 export function matchesImage(i: Image, key: string) {

@@ -17,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useImages, usePrune, useRemove } from "../lib/queries";
+import { imageReference } from "../lib/compare";
 import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -33,10 +34,13 @@ const IMAGE_COLUMNS: (ColumnSpec & { id: string; label: string; className: strin
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
 
-const reference = (i: Image) => (i.repository ? `${i.repository}${i.tag ? `:${i.tag}` : ""}` : null);
+const reference = imageReference;
 /** One row per tag: the engine lists each tag of an image separately under the same ID. */
 export const imageKey = (i: Image) => `${i.id}|${reference(i) ?? ""}`;
-const displayName = (i: Image) => reference(i) ?? `Untagged ${i.id.replace(/^sha256:/, "").slice(0, 12)}`;
+const displayName = (i: Image) => {
+  const short = i.id.replace(/^sha256:/, "").slice(0, 12);
+  return reference(i) ?? (i.repository ? `${i.repository} (untagged ${short})` : `Untagged ${short}`);
+};
 
 type ColumnId = "select" | "name" | "tag" | "id" | "size" | "created" | "used" | "actions";
 

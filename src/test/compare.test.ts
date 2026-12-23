@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { CompareRow, PackageChange } from "../lib/api";
-import { compareHref, describeWhat, listItems, packageGroups, parseCompareRef, sizeChange, WHAT } from "../lib/compare";
+import { compareHref, describeWhat, imageReference, listItems, packageGroups, parseCompareRef, sizeChange, WHAT } from "../lib/compare";
 
 const row = (path: string, change: number, what = 0): CompareRow => [path, change, 0, 1, 2, 0o644, 0o644, 0, 0, what, "", ""];
+
+describe("image references", () => {
+  it("never names an untagged image by its bare repository, which the engine reads as :latest", () => {
+    const image = { id: "sha256:20e7ae1d17c7", repository: "mcr.microsoft.com/azurelinux/base/core", sizeBytes: null, createdAt: null, containers: null };
+    expect(imageReference({ ...image, tag: null })).toBeNull();
+    expect(imageReference({ ...image, tag: "3.0" })).toBe("mcr.microsoft.com/azurelinux/base/core:3.0");
+  });
+});
 
 describe("comparing images", () => {
   it("names local and registry images in the URL and reads them back", () => {
