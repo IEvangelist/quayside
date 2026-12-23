@@ -91,8 +91,9 @@ async fn detect_state(exe: &std::path::Path) -> (EngineState, Option<String>) {
             Err(e) => (EngineState::Unreachable { version: Some(version), reason: e.to_string() }, None),
         };
     }
-    let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await {
-        Ok(out) => machines(&out),
+    let machines = match cli::run(exe, &strings(&["machine", "list", "--format", "json"]), Duration::from_secs(30)).await.map(|out| machines(&out)) {
+        Ok(Ok(machines)) => machines,
+        Ok(Err(reason)) => return (EngineState::Unreachable { version: Some(version), reason }, None),
         Err(e) => {
             return (EngineState::Unreachable { version: Some(version), reason: e.to_string() }, None);
         }
@@ -116,17 +117,30 @@ pub struct Machine {
     pub default: bool,
 }
 
-pub fn machines(out: &str) -> Vec<Machine> {
-    json_records(out)
-        .into_iter()
-        .filter_map(|r| {
+/// `podman machine list --format json`. Output it can't read is an error: read as no machines,
+/// Quayside would offer to create one when there already is one.
+pub fn machines(out: &str) -> Result<Vec<Machine>, String> {
+    let out = out.trim();
+    if out.is_empty() || out == "[]" {
+        return Ok(Vec::new());
+    }
+    let unreadable = || format!("Podman listed its machines in a form Quayside can't read: {}", out.chars().take(200).collect::<String>());
+    let records = json_records(out);
+    if records.is_empty() {
+        return Err(unreadable());
+    }
+    let yes = |r: &serde_json::Map<String, Value>, key: &str| field(r, key).map(|v| v.eq_ignore_ascii_case("true"));
+    records
+        .iter()
+        .map(|r| {
             Some(Machine {
-                name: field(&r, "Name")?.trim_end_matches('*').to_string(),
-                running: field(&r, "Running").as_deref() == Some("true"),
-                default: field(&r, "Default").as_deref() == Some("true"),
+                name: field(r, "Name")?.trim_end_matches('*').to_string(),
+                running: yes(r, "Running")?,
+                default: yes(r, "Default").unwrap_or(false),
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(unreadable)
 }
 
 fn strings_of(value: Option<&Value>) -> Vec<String> {
@@ -343,7 +357,7 @@ mod tests {
 
     #[test]
     fn parses_machines_networks_stats_and_events() {
-        let m = machines(r#"[{"Name":"podman-machine-default*","Default":true,"Running":false}]"#);
+        let m = machines(r#"[{"Name":"podman-machine-default*","Default":true,"Running":false}]"#).unwrap();
         assert_eq!(m, vec![Machine { name: "podman-machine-default".into(), running: false, default: true }]);
 
         let n = networks(r#"[{"name":"podman","id":"2f25","driver":"bridge","created":"2026-12-16T19:52:05Z","ipv6_enabled":false,"internal":false}]"#);
@@ -354,5 +368,17 @@ mod tests {
 
         let e = event(r#"{"ID":"abc","Image":"alpine","Name":"web","Status":"start","Time":"2026-12-17T04:09:20Z","Type":"container"}"#, 2).unwrap();
         assert_eq!((e.action.as_str(), e.time), ("start", Some(1797480560)));
+    }
+
+    #[test]
+    fn machines_quayside_cant_read_are_not_taken_as_none() {
+        assert_eq!(machines("").unwrap(), vec![]);
+        assert_eq!(machines("[]\n").unwrap(), vec![], "no machines is a real answer");
+        let capital = machines(r#"[{"name":"dev","running":"True"}]"#).unwrap();
+        assert_eq!(capital, vec![Machine { name: "dev".into(), running: true, default: false }]);
+        // Each of these would otherwise offer `machine init` beside a machine that exists.
+        assert!(machines("NAME  VM TYPE  LAST UP\npodman-machine-default  wsl  Currently running").is_err(), "a table");
+        assert!(machines(r#"[{"Name":"dev","State":"running"}]"#).is_err(), "no Running field");
+        assert!(machines(r#"[{"Running":true}]"#).is_err(), "no name");
     }
 }
