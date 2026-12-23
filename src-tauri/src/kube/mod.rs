@@ -209,9 +209,12 @@ fn is_klog(line: &str) -> bool {
     b.len() > 5 && matches!(b[0], b'I' | b'W' | b'E') && b[1..5].iter().all(u8::is_ascii_digit)
 }
 
-/// kubectl's error, readable: the first meaningful line, everything in the detail.
+/// kubectl's error, readable: the first meaningful line, everything in the detail. `Warning:`
+/// lines are left out unless they're all kubectl printed.
 pub fn kube_error(stderr: &str, stdout: &str) -> EngineError {
-    let all: Vec<&str> = stderr.lines().chain(stdout.lines()).map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("Warning:")).collect();
+    let lines: Vec<&str> = stderr.lines().chain(stdout.lines()).map(str::trim).filter(|l| !l.is_empty()).collect();
+    let errors: Vec<&str> = lines.iter().copied().filter(|l| !l.starts_with("Warning:")).collect();
+    let all = if errors.is_empty() { lines } else { errors };
     let first = all.iter().find(|l| !is_klog(l)).or(all.first());
     let Some(first) = first else {
         return EngineError::Command { message: "kubectl reported an error without details.".into(), detail: None };

@@ -17,6 +17,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - A container whose CPU reading the engine didn't have (`--` or `N/A`) shows "—" for CPU instead of 0%.
 - On Docker Engine and WSL Containers, a Compose app in a folder whose name has a comma keeps its whole folder and file path. Before, the path was cut at the comma.
 - If Podman lists its machines in a form Quayside can't read, Quayside shows that as the reason it can't reach Podman. Before, it took that output as "no machine" and offered Set Up, which runs `podman machine init` and fails beside the machine that's already there. A running state written `"True"` also reads as running now.
+- The Kubernetes browser says why when kubectl's list of resource kinds can't be read, instead of showing an empty catalog. A partial object list shows the error that cut it short, not only "forbidden" errors. A kubectl failure that printed only `Warning:` lines shows those warnings instead of "kubectl reported an error without details."
 - Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
 - A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
 - MCP app pages only run handlers they registered, whatever method name a host message carries.
