@@ -243,9 +243,16 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
     if lines.is_empty() {
         lines = meaningful(stdout);
     }
+    // A failure that printed only warnings: they're better than nothing.
+    if lines.is_empty() {
+        lines = stderr.lines().map(str::trim).filter(|l| l.to_lowercase().starts_with("warning")).collect();
+    }
+    // Progress often comes first (`#0 building with "default" instance`); the error says so.
     let message = lines
-        .first()
-        .map(|l| plain_error(l.trim_start_matches("Error:").trim_start_matches("Error").trim()))
+        .iter()
+        .find(|l| reads_as_error(l))
+        .or(lines.first())
+        .map(|l| plain_error(l.trim_start_matches("ERROR:").trim_start_matches("Error:").trim_start_matches("Error").trim()))
         .filter(|l| !l.is_empty())
         .unwrap_or_else(|| "The engine reported an error without details.".to_string());
     let detail = (lines.len() > 1).then(|| lines.join("\n"));
@@ -255,6 +262,13 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
 /// The code WSL prints on its own `Error code: <code>` line.
 pub fn wsl_error_code(text: &str) -> Option<&str> {
     text.lines().find_map(|l| l.trim().strip_prefix("Error code:")).map(str::trim).filter(|c| !c.is_empty())
+}
+
+/// A line that starts the way CLIs start their errors: `Error:`, `ERROR:`, `error:`, `fatal:`,
+/// apt's `E:`, or a `failed to …` chain.
+fn reads_as_error(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    ["error", "fatal", "e: ", "failed", "unable to", "cannot "].iter().any(|p| lower.starts_with(p))
 }
 
 /// Banners, warnings and footers that engines print around the actual error.
@@ -431,5 +445,24 @@ mod tests {
         assert_eq!(command_error(stderr, "").to_string(), "The command \"nope\" wasn't found in the image.");
         let mount = "Error response from daemon: failed to create task: error during container init: error mounting \"/x\" to rootfs: no such file: unknown";
         assert_eq!(command_error(mount, "").to_string(), "Error mounting \"/x\" to rootfs: no such file");
+    }
+
+    #[test]
+    fn the_error_line_wins_over_progress_before_it() {
+        let build = "#0 building with \"default\" instance using docker driver\n#1 [internal] load build definition from Dockerfile\nERROR: failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory";
+        assert_eq!(command_error(build, "").to_string(), "Failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory");
+        let apt = "Reading package lists...\nE: Unable to locate package docker-ce";
+        assert_eq!(command_error(apt, "").to_string(), "E: Unable to locate package docker-ce");
+        assert_eq!(
+            command_error("The group or resource is busy.\nTry again.", "").to_string(),
+            "The group or resource is busy.",
+            "no error marker: the first line"
+        );
+    }
+
+    #[test]
+    fn a_failure_that_printed_only_warnings_shows_them() {
+        let e = command_error("WARNING: The requested image's platform (linux/arm64) does not match the detected host platform (linux/amd64)", "");
+        assert!(e.to_string().contains("does not match the detected host platform"), "{e}");
     }
 }

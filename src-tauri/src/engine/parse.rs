@@ -149,11 +149,17 @@ pub fn health_from_status(status: &str) -> Option<super::model::Health> {
     super::model::Health::parse(status[open + 1..].trim_end_matches(')'))
 }
 
-/// Extracts the first dotted version number from text like `wslc 3.1.0.0` or `podman version 5.4.2`.
+/// Extracts the first version number from text like `wslc 3.1.0.0`, `podman version 5.4.2` or
+/// `podman version 5.0.0-rc1`: a word's leading digits and dots, with at least one dot.
+/// Pre-release and build suffixes (`-rc1`, `+dev`, `~ubuntu`) are left off.
 pub fn parse_version(text: &str) -> Option<String> {
     text.split_whitespace()
-        .map(|t| t.trim_start_matches('v'))
-        .find(|t| t.contains('.') && t.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())))
+        .map(|t| {
+            let t = t.trim_start_matches('v');
+            let end = t.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(t.len());
+            t[..end].trim_end_matches('.')
+        })
+        .find(|t| t.contains('.') && t.split('.').all(|p| !p.is_empty()))
         .map(str::to_string)
 }
 
@@ -183,7 +189,13 @@ pub fn is_loopback_registry(host: &str) -> bool {
 }
 
 pub fn version_at_least(version: &str, minimum: &str) -> bool {
-    let parse = |v: &str| v.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    // Each part's leading digits, so `1-rc1` compares as 1 rather than 0.
+    let parse = |v: &str| {
+        v.trim_start_matches('v')
+            .split('.')
+            .map(|p| p.chars().take_while(char::is_ascii_digit).collect::<String>().parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     let (v, m) = (parse(version), parse(minimum));
     for i in 0..v.len().max(m.len()) {
         let (a, b) = (v.get(i).copied().unwrap_or(0), m.get(i).copied().unwrap_or(0));
@@ -354,9 +366,18 @@ mod tests {
     fn versions_compare_numerically() {
         assert_eq!(parse_version("wslc 3.1.0.0").as_deref(), Some("3.1.0.0"));
         assert_eq!(parse_version("podman version 5.4.2").as_deref(), Some("5.4.2"));
+        // Pre-releases and dev builds once read as "didn't report its version".
+        assert_eq!(parse_version("podman version 5.0.0-rc1").as_deref(), Some("5.0.0"));
+        assert_eq!(parse_version("Version:      6.0.0+dev").as_deref(), Some("6.0.0"));
+        assert_eq!(parse_version("Docker version 27.0.1, build 7fafd33").as_deref(), Some("27.0.1"));
+        assert_eq!(parse_version("v1.8.0.").as_deref(), Some("1.8.0"));
+        assert_eq!(parse_version("podman version unknown"), None);
+        assert_eq!(parse_version("built 2026-12-22"), None, "a date isn't a version");
         assert!(version_at_least("3.1.0.0", "2.9.3"));
         assert!(version_at_least("2.10.0", "2.9.3"));
         assert!(!version_at_least("2.9.2", "2.9.3"));
+        assert!(version_at_least("5.8.1-rc1", "5.8.1"), "a suffix doesn't make 1 read as 0");
+        assert!(version_at_least("v1.8.0", "1.8.0"));
     }
 
     #[test]
