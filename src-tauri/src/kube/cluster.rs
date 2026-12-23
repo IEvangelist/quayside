@@ -223,8 +223,9 @@ fn in_distro(args: &[&str]) -> Vec<String> {
 /// Whether WSL has the distro. An error means WSL couldn't be listed (it can take a while to wake),
 /// which says nothing either way.
 async fn registered(wsl: &Path) -> EngineResult<bool> {
-    let out = cli::capture(wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await?;
-    Ok(docker::parse_wsl_list(&out.stdout).iter().any(|(name, _)| name == DISTRO))
+    let out = cli::capture(wsl, &strings(&["--list", "--quiet"]), Duration::from_secs(15)).await?;
+    // With no distros at all, WSL fails and prints a sentence, which holds no names.
+    Ok(docker::parse_wsl_names(&out.stdout).iter().any(|name| name == DISTRO))
 }
 
 fn port_open(port: u16) -> bool {

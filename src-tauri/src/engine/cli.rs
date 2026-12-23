@@ -231,11 +231,17 @@ pub async fn run(exe: &Path, args: &[String], timeout: Duration) -> EngineResult
     if out.success { Ok(out.stdout) } else { Err(command_error(&out.stderr, &out.stdout)) }
 }
 
+/// What `command_error` says when a command printed nothing it could use.
+pub const NO_DETAILS: &str = "The engine reported an error without details.";
+
+/// Output lines worth showing: not blank, not a banner or footer.
+pub fn meaningful_lines(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).filter(|l| !is_noise(l)).collect()
+}
+
 /// Picks the most useful line from CLI error output, skipping banners and boilerplate.
 pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
-    fn meaningful(text: &str) -> Vec<&str> {
-        text.lines().map(str::trim).filter(|l| !l.is_empty()).filter(|l| !is_noise(l)).collect()
-    }
+    let meaningful = meaningful_lines;
     if wsl_error_code(stderr) == Some("ERROR_INVALID_STATE") {
         return EngineError::SessionStuck;
     }
@@ -247,7 +253,7 @@ pub fn command_error(stderr: &str, stdout: &str) -> EngineError {
         .first()
         .map(|l| plain_error(l.trim_start_matches("Error:").trim_start_matches("Error").trim()))
         .filter(|l| !l.is_empty())
-        .unwrap_or_else(|| "The engine reported an error without details.".to_string());
+        .unwrap_or_else(|| NO_DETAILS.to_string());
     let detail = (lines.len() > 1).then(|| lines.join("\n"));
     EngineError::Command { message: capitalize(&message), detail }
 }

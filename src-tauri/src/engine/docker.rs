@@ -330,21 +330,6 @@ pub fn parse_wsl_names(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Parses `wsl --list --verbose`, which Windows writes as UTF-16 (seen here with interleaved NULs).
-pub fn parse_wsl_list(text: &str) -> Vec<(String, bool)> {
-    text.replace('\0', "")
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut cols = line.trim_start_matches(['*', ' ']).split_whitespace();
-            let name = cols.next()?.to_string();
-            let state = cols.next()?;
-            // Docker Desktop's own utility distros aren't a standalone Docker Engine.
-            (!name.starts_with("docker-desktop")).then(|| (name, state.eq_ignore_ascii_case("Running")))
-        })
-        .collect()
-}
-
 /// Asks the Docker CLI for client and server versions. Returns `None` when there's no Docker CLI
 /// at all (for example, a WSL distro without Docker installed); otherwise the state and the
 /// server's own version number, when it answered.
@@ -429,13 +414,6 @@ mod tests {
             }
         }
         assert_eq!(Starter::from_label("Ubuntu-24.04"), None, "a WSL distro isn't one");
-    }
-
-    #[test]
-    fn lists_running_distros_and_skips_docker_desktop() {
-        let raw = "  NAME                   STATE           VERSION\r\n* Ubuntu                 Running         2\r\n  Debian                 Stopped         2\r\n  docker-desktop         Running         2\r\n";
-        let utf16_like: String = raw.chars().flat_map(|c| [c, '\0']).collect();
-        assert_eq!(parse_wsl_list(&utf16_like), vec![("Ubuntu".to_string(), true), ("Debian".to_string(), false)]);
     }
 
     #[test]
