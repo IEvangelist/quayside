@@ -49,7 +49,7 @@ Narrator can't be scripted here, so its review is the ARIA snapshots above plus 
 - **Layer tree:** `role="tree"` with `aria-activedescendant`, levels, set sizes and expanded state; each item reads its name, change and size. H opens the history; its rows read "Layer 8: Added. … RUN …".
 - **AI answers:** the answer streams into a polite region that's `aria-busy` until it's complete, then a status says "the answer is ready". Steps read their state in words ("done", "waiting for you").
 - **Approval cards:** a labelled, described group that takes focus when it appears; Deny comes first and Approve is disabled for 800 ms. A status says the assistant is waiting.
-- **Ask dock:** a labelled `complementary` region; focus moves to its field on open and back on close, and Esc closes it.
+- **Ask dock:** a labelled `complementary` region; focus moves to its field on open and back on close, and Esc closes it. Its resize edge is a focusable `separator` with its width as the value, and the arrow keys resize it. In full screen the sidebar and the page are `inert`.
 
 ## Results: 0.2.x surfaces, December 2026
 

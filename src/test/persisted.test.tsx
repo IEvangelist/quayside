@@ -1,11 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { explanationsNow, HISTORY_KEY, reloadExplanations } from "../lib/aiHistory";
+import { ASK_DOCK_KEY, savedDockLayout } from "../lib/askDock";
 import { DISMISSED_KEY, reloadDismissed, useDismissed } from "../lib/insights";
 import { EXPLORE_REGISTRIES_KEY, savedExploreRegistries } from "../lib/registry";
 import aiHistory from "./fixtures/v0.1.2/ai-history.json";
 import dismissed from "./fixtures/v0.2.0/insights-dismissed.json";
 import exploreRegistries from "./fixtures/v0.6.0/explore-registries.json";
+import askDock from "./fixtures/v0.8.0/ask-dock.json";
 
 /**
  * What released versions of Quayside left in localStorage (`fixtures/<version>/`), read back the way
@@ -35,5 +37,10 @@ describe("state saved by earlier versions", () => {
   it("keeps the registries 0.6.0 added to Explore as tabs", () => {
     store.set(EXPLORE_REGISTRIES_KEY, JSON.stringify(exploreRegistries));
     expect(savedExploreRegistries()).toEqual(exploreRegistries);
+  });
+
+  it("keeps the Ask Quayside dock's width and full screen from 0.8.0", () => {
+    store.set(ASK_DOCK_KEY, JSON.stringify(askDock));
+    expect(savedDockLayout()).toEqual(askDock);
   });
 });

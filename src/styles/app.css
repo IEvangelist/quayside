@@ -13430,6 +13430,7 @@ a.btn {
 }
 
 .ask-dock {
+  position: relative;
   grid-column: 3;
   grid-row: 1 / 2;
   display: flex;
@@ -13447,6 +13448,44 @@ a.btn {
 
 .ask-dock:focus {
   outline: none;
+}
+
+/* A wide, invisible grab strip on the dock's leading edge; its rule shows on hover, drag and focus. */
+.ask-dock-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -5px; /* token-exempt: centers the 10px resize grip on the dock edge */
+  z-index: var(--z-raised-2);
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.ask-dock-resize::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px; /* token-exempt: centers the 2px rule in the grip */
+  width: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+
+.ask-dock-resize:is(:hover, [data-resizing], :focus-visible)::after {
+  opacity: 1;
+}
+
+.ask-dock-resize:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+  border-radius: var(--r0);
+}
+
+.shell:has(.ask-dock-resize[data-resizing]) {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .ask-dock-head {
@@ -13673,8 +13712,28 @@ a.btn {
   inset-block: 0 var(--statusbar-h);
   inset-inline-end: 0;
   z-index: var(--z-drawer);
-  inline-size: min(100%, 24rem);
+  inline-size: min(100%, var(--ask-dock-w, 24rem));
   box-shadow: var(--shadow-pop);
+}
+
+/* Full screen: the dock covers the sidebar and the page, and its conversation keeps a readable measure. */
+.shell:has(> .ask-dock[data-full]:not([hidden])) {
+  position: relative;
+}
+
+.ask-dock[data-full] {
+  position: absolute;
+  grid-area: auto;
+  inset-block: 0 var(--statusbar-h);
+  inset-inline: 0;
+  z-index: var(--z-drawer);
+  inline-size: auto;
+  border-left: 0;
+}
+
+.ask-dock[data-full] :is(.ask-dock-body, .ask-dock-composer) > * {
+  max-inline-size: 72ch;
+  margin-inline: auto;
 }
 /* Move to another engine */
 .move-engines {

@@ -128,6 +128,7 @@ const ROUTES = [
   { id: "mcp-confirm", route: "?scenario=mcp-confirm#/ai?section=agents", steps: [{ wait: 1000 }] },
   { id: "ask-dock", route: "#/containers", steps: [{ press: "Control+j" }, { wait: 500 }], probe: ".ask-dock" },
   { id: "ask-answer", route: "#/containers", steps: [{ press: "Control+j" }, { wait: 500 }, { type: "What needs attention?" }, { press: "Enter" }, { wait: 4500 }], probe: ".ask-dock" },
+  { id: "ask-dock-full", route: "#/containers", steps: [{ press: "Control+j" }, { wait: 500 }, { click: { role: "button", name: "Full screen" } }, { wait: 300 }], probe: ".ask-dock[data-full]" },
   { id: "palette", route: "#/containers", steps: [{ press: "Control+k" }, { wait: 300 }, { type: "watch" }, { wait: 400 }] },
   { id: "engine-switcher", route: "#/containers", steps: [{ click: { role: "button", name: /^Engine/ } }] },
   { id: "shortcuts", route: "#/containers", steps: [{ press: "?" }] },
