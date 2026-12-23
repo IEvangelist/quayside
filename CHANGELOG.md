@@ -5,6 +5,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ## [Unreleased]
 
 ## [0.8.1] - 2026-12-23
+### Install with WinGet
+
+- `winget install IEvangelist.Quayside` installs Quayside per user, and `--scope machine` installs the `.msi` for every account. Quayside keeps updating itself afterwards, and `winget upgrade --all` leaves it alone.
+
+### Ask Quayside
 
 Quayside 0.8.1 runs the Aspire dashboard on your engine with one button, so every engine command, Docker client request and agent tool call shows up as a trace without setting up a collector. Diagnostics gets tabs, and you can pin images so Quayside never deletes them.
 

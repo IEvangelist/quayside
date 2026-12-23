@@ -3,7 +3,8 @@ name: release
 description: >-
   Cut a Quayside release, start to finish and in order: check CI on main, account for new
   contributors, write the CHANGELOG section, set the version, optionally add a blog post, push
-  main, tag, watch the release workflow and confirm the website picked it up. Use whenever someone
+  main, tag, watch the release workflow, confirm the website picked it up and optionally submit
+  it to WinGet. Use whenever someone
   asks to release, ship, tag or publish a new version, or to write release notes.
 ---
 
@@ -128,6 +129,19 @@ gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft
 - `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
 
-## 12. Report back
+## 12. Submit to WinGet (Stable releases, ask first)
 
-Give the maintainer the release URL, the version, first-time contributors by name, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.
+Ask the maintainer whether this release goes to WinGet. The listing is install-only, so skipping a release only means new installs start on an older version. If yes, the `WINGET_TOKEN` secret needs a token from the last 7 days ([docs/releasing.md](../../../docs/releasing.md#winget)); only the maintainer can create it.
+
+```powershell
+gh workflow run winget.yml                     # dry run first
+gh run watch (gh run list --workflow winget.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+gh workflow run winget.yml -f dry_run=false
+gh run watch (gh run list --workflow winget.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+```
+
+The run submits the release marked Latest, so wait until step 11 shows this release as Latest. Its log links the winget-pkgs pull request. Never run it for a Preview.
+
+## 13. Report back
+
+Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.
