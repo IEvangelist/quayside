@@ -1,5 +1,31 @@
 import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
-import { ArrowRight, Check, ChevronDown, Download, ListChecks, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Box,
+  Bug,
+  Check,
+  ChevronDown,
+  Download,
+  Files,
+  FileText,
+  Globe,
+  Grid3x3,
+  Keyboard,
+  ListChecks,
+  Menu,
+  Monitor,
+  Moon,
+  Newspaper,
+  Rss,
+  Scale,
+  ScrollText,
+  Sun,
+  Tag,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Button, Menu as AriaMenu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { Link, useLocation } from "react-router";
@@ -344,38 +370,68 @@ export function SiteHeader() {
   );
 }
 
+type FooterIcon = (props: { size?: number; "aria-hidden"?: boolean | "true" }) => ReactNode;
+
+const footerColumns: [string, [string, string, FooterIcon][]][] = [
+  [
+    "Product",
+    [
+      ["Download", "/docs/install", Download],
+      ["Release notes", "/docs/release-notes", ScrollText],
+      ["Engine compatibility", "/docs/compatibility", Grid3x3],
+    ],
+  ],
+  [
+    "Docs",
+    [
+      ["Introduction", "/docs/introduction", BookOpen],
+      ["Container details", "/docs/container-details", Box],
+      ["Keyboard shortcuts", "/docs/keyboard-shortcuts", Keyboard],
+      ["llms.txt", `${BASE}llms.txt`, FileText],
+      ["All docs as one file", `${BASE}llms-full.txt`, Files],
+    ],
+  ],
+  [
+    "Project",
+    [
+      ["Source on GitHub", REPO_URL, GitHubMark],
+      ["Contributors", "/contributors", Users],
+      ["Blog", "/blog", Newspaper],
+      ["Report a bug", `${REPO_URL}/issues/new`, Bug],
+      ["MIT license", `${REPO_URL}/blob/main/LICENSE`, Scale],
+    ],
+  ],
+];
+
+const ENGINES: { kind: EngineKind; name: string }[] = [
+  { kind: "wslc", name: "WSL Containers" },
+  { kind: "docker", name: "Docker Engine" },
+  { kind: "podman", name: "Podman" },
+  { kind: "apple", name: "Apple's containers" },
+];
+
+function FooterLink({ href, children }: { href: string; children: ReactNode }) {
+  if (href.startsWith("/") && !href.startsWith(BASE)) return <Link to={href}>{children}</Link>;
+  const external = href.startsWith("https://");
+  return (
+    <a href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})}>
+      {children}
+      {external && (
+        <>
+          <ArrowUpRight className="site-footer-external" size={13} aria-hidden="true" />
+          <span className="sr-only"> (opens in a new tab)</span>
+        </>
+      )}
+    </a>
+  );
+}
+
+const releaseDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : null;
+
 export function SiteFooter() {
   const release = useRelease();
-  const columns: [string, [string, string][]][] = [
-    [
-      "Product",
-      [
-        ["Download", "/docs/install"],
-        ["Release notes", "/docs/release-notes"],
-        ["Engine compatibility", "/docs/compatibility"],
-      ],
-    ],
-    [
-      "Docs",
-      [
-        ["Introduction", "/docs/introduction"],
-        ["Container details", "/docs/container-details"],
-        ["Keyboard shortcuts", "/docs/keyboard-shortcuts"],
-        ["llms.txt", `${BASE}llms.txt`],
-        ["All docs as one file", `${BASE}llms-full.txt`],
-      ],
-    ],
-    [
-      "Project",
-      [
-        ["Source on GitHub", REPO_URL],
-        ["Contributors", "/contributors"],
-        ["Blog", "/blog"],
-        ["Report a bug", `${REPO_URL}/issues/new`],
-        ["MIT license", `${REPO_URL}/blob/main/LICENSE`],
-      ],
-    ],
-  ];
+  const published = releaseDate(release.publishedAt);
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -385,30 +441,76 @@ export function SiteFooter() {
             <span>Quayside</span>
           </Link>
           <p>A native desktop app for containers on WSL Containers, Docker Engine, Podman or Apple's containers, for Windows, macOS and Linux.</p>
+          <ul className="site-footer-engines" aria-label="Works with">
+            {ENGINES.map((e) => (
+              <li key={e.kind} title={e.name}>
+                <EngineLogo kind={e.kind} size={22} />
+                <span className="sr-only">{e.name}</span>
+              </li>
+            ))}
+          </ul>
           <div className="site-footer-actions">
             <DownloadButton size="sm">Download {release.version}</DownloadButton>
-            <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="Quayside on GitHub">
-              <GitHubMark size={18} />
-            </a>
+            <Link className="site-footer-release" to="/docs/release-notes">
+              <Tag size={14} aria-hidden="true" />
+              <span>
+                What's new in {release.version}
+                {published && <small>{published}</small>}
+              </span>
+            </Link>
           </div>
         </div>
-        {columns.map(([title, links]) => (
+        {footerColumns.map(([title, links]) => (
           <nav key={title} aria-label={title}>
             <h2>{title}</h2>
             <ul>
-              {links.map(([label, href]) => (
-                <li key={label}>{href.startsWith("/") && !href.startsWith(BASE) ? <Link to={href}>{label}</Link> : <a href={href} {...(href.startsWith("https://github.com/") ? { target: "_blank", rel: "noopener" } : {})}>{label}</a>}</li>
+              {links.map(([label, href, Icon]) => (
+                <li key={label}>
+                  <FooterLink href={href}>
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </FooterLink>
+                </li>
               ))}
             </ul>
           </nav>
         ))}
       </div>
       <div className="site-footer-bar">
-        <p>© 2026-Present David Pine. MIT licensed.</p>
         <p>
-          <Link to="/docs/privacy">Privacy</Link> · <Link to="/docs/terms">Terms of use</Link>
+          © 2026-Present{" "}
+          <a href="https://davidpine.dev" target="_blank" rel="noopener">
+            David Pine<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          . MIT licensed.
         </p>
-        <p>Docker, Podman and WSL marks belong to their owners.</p>
+        <p className="site-footer-legal">
+          <Link to="/docs/privacy">Privacy</Link>
+          <Link to="/docs/terms">Terms of use</Link>
+          <span>Docker, Podman, WSL and Apple marks belong to their owners.</span>
+        </p>
+        <ul className="site-footer-social" aria-label="Elsewhere on the web">
+          <li>
+            <a className="icon-button" href={REPO_URL} target="_blank" rel="noopener" aria-label="Quayside on GitHub (opens in a new tab)" title="GitHub">
+              <GitHubMark size={18} />
+            </a>
+          </li>
+          <li>
+            <a className="icon-button" href={`${REPO_URL}/releases`} target="_blank" rel="noopener" aria-label="Releases on GitHub (opens in a new tab)" title="Releases">
+              <Tag size={18} aria-hidden="true" />
+            </a>
+          </li>
+          <li>
+            <a className="icon-button" href={`${BASE}blog/rss.xml`} aria-label="Blog RSS feed" title="RSS feed">
+              <Rss size={18} aria-hidden="true" />
+            </a>
+          </li>
+          <li>
+            <a className="icon-button" href="https://davidpine.dev" target="_blank" rel="noopener" aria-label="David Pine's website (opens in a new tab)" title="davidpine.dev">
+              <Globe size={18} aria-hidden="true" />
+            </a>
+          </li>
+        </ul>
       </div>
       <p
         className="site-footer-word"

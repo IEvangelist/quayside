@@ -19,6 +19,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it.
 - Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation.
 
+### Website
+
+- The website's footer has an icon beside every link, the logos of the engines Quayside works with, a link to the latest release notes with its date, and buttons for GitHub, releases, the blog's RSS feed and [davidpine.dev](https://davidpine.dev).
+
 ## [0.8.0] - 2026-12-23
 
 Quayside 0.8.0 lets you size the Ask Quayside dock or give it the whole window, and moves dictation to its own section on the AI page, where you can download, cancel and remove the speech model. It also fixes removing untagged images.
