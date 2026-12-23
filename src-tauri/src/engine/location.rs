@@ -215,12 +215,15 @@ impl Drop for Restart {
     }
 }
 
-/// WSL's distros and the folders their disks live in, from its registry entries.
-async fn wsl_distros() -> BTreeMap<String, PathBuf> {
+/// WSL's distros and the folders their disks live in, from its registry entries. An error when
+/// PowerShell couldn't read them, which says nothing about whether a distro is there.
+async fn wsl_distros() -> Result<BTreeMap<String, PathBuf>, String> {
     const SCRIPT: &str = r"@(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DistributionName -and $_.BasePath } | Select-Object DistributionName, BasePath) | ConvertTo-Json -Compress";
-    let Some(powershell) = cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]) else { return BTreeMap::new() };
-    let out = cli::run(&powershell, &strings(&["-NoProfile", "-NonInteractive", "-Command", SCRIPT]), Duration::from_secs(30)).await.unwrap_or_default();
-    parse_distros(&out)
+    let powershell =
+        cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]).ok_or("Windows PowerShell isn't available.")?;
+    let out =
+        cli::run(&powershell, &strings(&["-NoProfile", "-NonInteractive", "-Command", SCRIPT]), Duration::from_secs(30)).await.map_err(|e| e.to_string())?;
+    Ok(parse_distros(&out))
 }
 
 pub fn parse_distros(json: &str) -> BTreeMap<String, PathBuf> {
@@ -292,7 +295,17 @@ pub(crate) async fn move_distro(distro: &str, to: &Path, log: &mut (dyn FnMut(St
 
 async fn running_distros(wsl: &Path) -> Vec<String> {
     let out = cli::run(wsl, &strings(&["--list", "--running", "--quiet"]), QUERY_TIMEOUT).await.unwrap_or_default();
-    out.lines().map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string()).filter(|l| !l.is_empty()).collect()
+    running_names(&out)
+}
+
+/// Distro names from `wsl --list --running --quiet`. Names have no spaces, so a sentence in their
+/// place ("There are no running distributions.") holds none.
+pub fn running_names(out: &str) -> Vec<String> {
+    out.lines()
+        .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\0' || c == '\u{feff}'))
+        .filter(|l| !l.is_empty() && !l.contains(char::is_whitespace))
+        .map(str::to_string)
+        .collect()
 }
 
 impl Backend {
@@ -337,15 +350,12 @@ impl Backend {
             };
         };
         let detail = if self.kind == EngineKind::Podman { format!("Machine {distro}") } else { format!("WSL distro {distro}") };
-        match wsl_distros().await.remove(&distro) {
-            Some(path) => DataLocation { detail, size_bytes: Some(size_of(&path).await), path: Some(path), support: Support::Available, custom: false },
-            None => DataLocation {
-                detail,
-                path: None,
-                size_bytes: None,
-                support: Support::Unsupported { reason: format!("WSL doesn't list where {distro} is kept, so it may not be a WSL distro.") },
-                custom: false,
-            },
+        let unsupported =
+            |reason: String| DataLocation { detail: detail.clone(), path: None, size_bytes: None, support: Support::Unsupported { reason }, custom: false };
+        match wsl_distros().await.map(|mut d| d.remove(&distro)) {
+            Ok(Some(path)) => DataLocation { detail, size_bytes: Some(size_of(&path).await), path: Some(path), support: Support::Available, custom: false },
+            Ok(None) => unsupported(format!("WSL doesn't list where {distro} is kept, so it may not be a WSL distro.")),
+            Err(e) => unsupported(format!("Quayside couldn't read where WSL keeps {distro}: {e}")),
         }
     }
 
@@ -475,6 +485,13 @@ mod tests {
         assert_eq!(d["docker-desktop"], PathBuf::from(r"C:\Users\me\AppData\Local\Docker\wsl\main"), "the long-path prefix goes");
         assert_eq!(parse_distros(r#"{"DistributionName":"One","BasePath":"D:\\one"}"#).len(), 1, "one distro arrives as an object");
         assert!(parse_distros("").is_empty());
+    }
+
+    #[test]
+    fn running_distros_are_names_not_sentences() {
+        assert_eq!(running_names("Ubuntu\r\ndocker-desktop\r\n"), ["Ubuntu", "docker-desktop"], "Docker Desktop's distro holds the VM too");
+        assert!(running_names("There are no running distributions.\r\n").is_empty());
+        assert_eq!(running_names("\u{feff}Ubuntu\n"), ["Ubuntu"]);
     }
 
     #[cfg(windows)]
