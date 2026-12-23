@@ -253,7 +253,8 @@ async fn listen(app: &AppHandle, generation: u64, cancel: CancellationToken) {
 /// Serves one agent until it disconnects or the server is turned off.
 async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerStream, session: u64, cancel: CancellationToken) {
     let mcp = app.state::<Mcp>();
-    mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: "Connecting…".into(), connected_ms: now_ms() });
+    // The name stays empty until the agent's handshake says who it is.
+    mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: String::new(), connected_ms: now_ms() });
     emit_status(&app);
     let named = {
         let app = app.clone();

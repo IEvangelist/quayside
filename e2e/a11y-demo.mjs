@@ -123,6 +123,12 @@ const ROUTES = [
   ...SETTINGS.map((section) => ({ id: `settings-${section}`, route: `#/settings?section=${section}` })),
   { id: "ai", route: "#/ai" },
   { id: "ai-agents", route: "#/ai?section=agents" },
+  {
+    id: "ai-dictation-download",
+    route: "#/ai",
+    steps: [{ click: { role: "button", name: "Remove Nemotron 3.5 ASR" } }, { click: { role: "button", name: "Remove Model" } }, { wait: 300 }, { click: { role: "button", name: "Download" } }, { wait: 1200 }],
+    probe: ".voice-model[data-busy]",
+  },
   { id: "ai-preview", route: "?scenario=ai-preview#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 700 }] },
   { id: "ai-answer", route: "#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 4200 }], probe: ".assist" },
   { id: "ai-approval", route: "?scenario=approval#/ai", steps: [{ click: { role: "button", name: /^Explain/ } }, { wait: 1600 }], probe: ".assist" },

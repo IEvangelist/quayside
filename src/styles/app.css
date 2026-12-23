@@ -12315,6 +12315,56 @@ a.btn {
   color: var(--danger);
 }
 
+.mcp-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.mcp-clients {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.mcp-client,
+.mcp-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  max-width: 100%;
+  padding: var(--hairline) var(--s2);
+  border-radius: var(--r1);
+  background: color-mix(in oklab, var(--ink), transparent 92%);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.mcp-client::before {
+  width: var(--s1);
+  height: var(--s1);
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+  content: "";
+}
+
+.mcp-client-count,
+.mcp-tools-count {
+  color: var(--ink-2);
+  font-weight: var(--weight-regular);
+}
+
+.mcp-client-pending {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
 .mcp-setup,
 .mcp-tools {
   display: grid;
@@ -12389,7 +12439,11 @@ a.btn {
 
 .mcp-tools-group {
   display: grid;
-  gap: var(--s0);
+  gap: var(--s1);
+}
+
+.mcp-tools {
+  gap: var(--s3);
 }
 
 .mcp-tools-title {
@@ -12401,8 +12455,24 @@ a.btn {
 
 .mcp-tools-list {
   margin: 0;
+}
+
+.mcp-tools-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-tools-group[data-effect="destroy"] .mcp-tool {
+  background: color-mix(in oklab, var(--danger), transparent 88%);
+  color: var(--danger);
+}
+
+.mcp-tools-group[data-effect="read"] .mcp-tool {
   color: var(--ink-2);
-  font-size: var(--text-sm);
 }
 
 .mcp-policies {
@@ -13292,6 +13362,81 @@ a.btn {
   margin: 0;
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
+}
+
+/* Dictation: the recognizer choice, then the on-device model as one card with its size and actions. */
+.voice {
+  display: grid;
+  gap: var(--s3);
+}
+
+.voice-model {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-plate);
+}
+
+.voice-model-icon {
+  align-self: start;
+  margin-top: var(--s0);
+  color: var(--accent);
+}
+
+.voice-model-text {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.voice-model-text > .setting-hint {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.voice-model-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.voice-model-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.voice-model-size {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.voice-model-progress {
+  inline-size: 10rem;
+}
+
+/* Narrow pages put the size and actions under the description. */
+@container (max-width: 40rem) {
+  .voice-model {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .voice-model-state {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
 }
 
 .ai-agent-list {

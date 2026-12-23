@@ -111,22 +111,94 @@ async function record() {
 
 export type DictationState = "idle" | "listening" | "transcribing";
 
+/** The Activity title of the speech model's download, so every place that shows it finds the same job. */
+export const VOICE_JOB_TITLE = "Download the speech model";
+
+/** How far a download is, in MB, from its latest "Downloaded 120 of 485 MB" line (`progress_line` in `ai/voice/model.rs`). */
+export function voiceProgress(output: readonly string[]): { done: number; of: number } | null {
+  for (let i = output.length - 1; i >= 0; i--) {
+    const m = /^Downloaded (\d+) of (\d+) MB$/.exec(output[i]);
+    if (m && Number(m[2]) > 0) return { done: Number(m[1]), of: Number(m[2]) };
+  }
+  return null;
+}
+
+/** The on-device speech model: what's installed, a download in progress, and asking before downloading or removing it. */
+export function useVoiceModel(enabled = true) {
+  const voice = useVoice(enabled);
+  const { jobs, runTask, cancel, notify } = useActivity();
+  const { confirm } = useUi();
+  const { active } = useEngine();
+  const queryClient = useQueryClient();
+  const model = voice.data?.model;
+  const job = jobs.find((j) => j.kind === "task" && j.title === VOICE_JOB_TITLE && j.status === "running");
+
+  const download = useCallback(
+    async (ask = true) => {
+      if (job) return;
+      if (ask) {
+        const size = model?.downloadBytes ? formatBytes(model.downloadBytes) : "about 500 MB";
+        const ok = await confirm({
+          title: `Download ${model?.name ?? "the speech model"} for dictation?`,
+          body: `A one-time ${size} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.`,
+          confirmLabel: "Download Model",
+          tone: "primary",
+        });
+        if (!ok) return;
+      }
+      runTask(
+        active?.kind ?? "wslc",
+        VOICE_JOB_TITLE,
+        (jobId, onOutput) =>
+          aiApi.installVoiceModel(jobId, onOutput).then((status) => {
+            queryClient.setQueryData(VOICE_KEY, status);
+          }),
+        { title: "Dictation is ready", invalidate: [] },
+      );
+    },
+    [job, model, confirm, runTask, active, queryClient],
+  );
+
+  const remove = useCallback(async () => {
+    const ok = await confirm({
+      title: `Remove ${model?.name ?? "the speech model"}?`,
+      body: `Quayside deletes its copy${model?.diskBytes ? `, freeing ${formatBytes(model.diskBytes)}` : ""}. Dictation with the on-device model asks to download it again the next time you use it.`,
+      confirmLabel: "Remove Model",
+    });
+    if (!ok) return;
+    try {
+      queryClient.setQueryData(VOICE_KEY, await aiApi.removeVoiceModel());
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't remove the speech model", description: (e as EngineErrorPayload).message }, "failure");
+    }
+  }, [model, confirm, queryClient, notify]);
+
+  return {
+    voice,
+    model,
+    downloading: !!job,
+    progress: job ? voiceProgress(job.output) : null,
+    /** The downloads are done and checked, and the files are being unpacked. */
+    unpacking: !!job && /Unpacking/.test(job.output.at(-1) ?? ""),
+    download,
+    remove,
+    cancelDownload: () => job && cancel(job.id),
+  };
+}
+
 /** The mic in a question field: `onText` gets each finished piece of what was said. */
 export function useDictation(onText: (text: string) => void) {
   const ai = useAi();
   const on = !!ai.data && ai.data.settings.provider !== "off";
   const choice = ai.data?.settings.dictation ?? "auto";
-  const voice = useVoice(on && choice !== "off");
+  const { voice, download: downloadModel, downloading } = useVoiceModel(on && choice !== "off");
   const plan = on ? pickEngine(choice, voice.data, !!webkitRecognition()) : { engine: null, needsModel: false };
   const [state, setState] = useState<DictationState>("idle");
   const [partial, setPartial] = useState("");
   const stopRef = useRef<((keep: boolean) => void) | null>(null);
   const textRef = useRef(onText);
   textRef.current = onText;
-  const { notify, runTask } = useActivity();
-  const { confirm } = useUi();
-  const { active } = useEngine();
-  const queryClient = useQueryClient();
+  const { notify } = useActivity();
 
   const fail = useCallback(
     (e: unknown) => {
@@ -148,29 +220,9 @@ export function useDictation(onText: (text: string) => void) {
     setState("idle");
   }, []);
 
-  const downloadModel = useCallback(async () => {
-    const size = voice.data?.model.downloadBytes ? formatBytes(voice.data.model.downloadBytes) : "about 500 MB";
-    const ok = await confirm({
-      title: `Download ${voice.data?.model.name ?? "the speech model"} for dictation?`,
-      body: `A one-time ${size} download from GitHub, checked against its published checksum. Dictation then runs on this computer: what you say never leaves it.`,
-      confirmLabel: "Download Model",
-      tone: "primary",
-    });
-    if (!ok) return;
-    runTask(
-      active?.kind ?? "wslc",
-      "Download the speech model",
-      (jobId, onOutput) =>
-        aiApi.installVoiceModel(jobId, onOutput).then((status) => {
-          queryClient.setQueryData(VOICE_KEY, status);
-        }),
-      { title: "Dictation is ready", invalidate: [] },
-    );
-  }, [voice.data, confirm, runTask, active, queryClient]);
-
   const start = useCallback(async () => {
     if (state !== "idle") return;
-    if (plan.needsModel) return void downloadModel();
+    if (plan.needsModel) return void (downloading ? undefined : downloadModel());
     const engine = plan.engine;
     if (!engine) return;
     const timer = window.setTimeout(() => stopRef.current?.(true), MAX_MS);
@@ -256,7 +308,7 @@ export function useDictation(onText: (text: string) => void) {
       finish();
       fail(e);
     }
-  }, [state, plan.needsModel, plan.engine, downloadModel, fail, finish]);
+  }, [state, plan.needsModel, plan.engine, downloading, downloadModel, fail, finish]);
 
   /** Stops listening; `keep` false throws away what was said. */
   const stop = useCallback((keep = true) => stopRef.current?.(keep), []);
@@ -264,5 +316,5 @@ export function useDictation(onText: (text: string) => void) {
   // Leaving the field (closing the dock, a new conversation) stops listening and keeps nothing.
   useEffect(() => () => stopRef.current?.(false), []);
 
-  return { available: !!plan.engine, needsModel: plan.needsModel, engine: plan.engine, state, partial, start, stop };
+  return { available: !!plan.engine, needsModel: plan.needsModel, downloading, engine: plan.engine, state, partial, start, stop };
 }

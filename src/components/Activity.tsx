@@ -399,7 +399,10 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
       </span>
       <span className="statusbar-divider" aria-hidden="true" />
       <DialogTrigger isOpen={activityOpen} onOpenChange={onActivityOpenChange}>
-        <AriaButton className="statusbar-button" aria-label={runningCount > 0 ? `Activity, ${pluralize(runningCount, "job")} running` : "Activity and notifications"}>
+        <AriaButton
+          className="statusbar-button"
+          aria-label={current ? `${current.title} · ${jobSummary(current)}${runningCount > 1 ? ` +${runningCount - 1}` : ""}, Activity` : "Activity and notifications"}
+        >
           {current ? (
             <>
               <LoaderCircle className="lamp-spin" size={12} aria-hidden="true" />

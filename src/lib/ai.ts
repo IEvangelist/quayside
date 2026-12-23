@@ -38,8 +38,8 @@ export type Dictation = "auto" | "system" | "model" | "off";
 export interface VoiceStatus {
   /** The system's recognizer that Quayside drives itself: Windows speech recognition on Windows. */
   system: { kind: "windows" | null; available: boolean; note: string | null };
-  /** The on-device model Quayside downloads on first use. */
-  model: { installed: boolean; supported: boolean; name: string; downloadBytes: number | null };
+  /** The on-device model Quayside downloads on first use; `diskBytes` and `folder` once it's installed. */
+  model: { installed: boolean; supported: boolean; name: string; runtime: string; downloadBytes: number | null; diskBytes: number | null; folder: string | null };
 }
 
 export type VoiceEvent = { kind: "partial"; text: string } | { kind: "final"; text: string };

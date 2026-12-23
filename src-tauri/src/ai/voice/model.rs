@@ -40,6 +40,8 @@ const MODEL_FILES: &[&str] = &["tokens.txt", "encoder.int8.onnx", "decoder.int8.
 /// Written last, so a folder without it is an interrupted install.
 const MARKER: &str = ".quayside-voice";
 const MAX_UNPACKED: u64 = 2 << 30;
+/// Sizes in progress lines are decimal megabytes, as the AI page shows them (`formatBytes`).
+const MB: u64 = 1_000_000;
 /// The longest a transcription may take; the model reads several times faster than real time.
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(90);
 
@@ -57,8 +59,14 @@ pub struct ModelStatus {
     pub installed: bool,
     pub supported: bool,
     pub name: &'static str,
+    /// What runs it, for the AI page.
+    pub runtime: String,
     /// The runner and model together, in bytes.
     pub download_bytes: Option<u64>,
+    /// What the installed copy takes on disk, in bytes.
+    pub disk_bytes: Option<u64>,
+    /// Where the installed copy is.
+    pub folder: Option<String>,
 }
 
 fn own_dir(data_dir: &Path) -> PathBuf {
@@ -69,9 +77,32 @@ fn installed(dir: &Path) -> bool {
     dir.join(MARKER).is_file() && dir.join("bin").join(RUNNER).is_file() && MODEL_FILES.iter().all(|f| dir.join("model").join(f).is_file())
 }
 
+/// The bytes the files under `dir` take, without following links.
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
 pub fn status(data_dir: &Path) -> ModelStatus {
     let runner = runner_package();
-    ModelStatus { installed: installed(&own_dir(data_dir)), supported: runner.is_some(), name: MODEL_NAME, download_bytes: runner.map(|r| r.2 + MODEL.2) }
+    let dir = own_dir(data_dir);
+    let installed = installed(&dir);
+    ModelStatus {
+        installed,
+        supported: runner.is_some(),
+        name: MODEL_NAME,
+        runtime: format!("sherpa-onnx {SHERPA_VERSION}"),
+        download_bytes: runner.map(|r| r.2 + MODEL.2),
+        disk_bytes: installed.then(|| dir_size(&dir)),
+        folder: installed.then(|| dir.to_string_lossy().into_owned()),
+    }
 }
 
 /// Where a file from the runner archive goes: the recognizer and the libraries it loads, nothing else.
@@ -101,13 +132,21 @@ fn net(e: &dyn std::fmt::Display) -> EngineError {
     EngineError::Command { message: "Couldn't download the speech model.".into(), detail: Some(e.to_string()) }
 }
 
-/// Downloads `url` to `dest`, checking its size and SHA-256 as it goes.
+/// "Downloaded 120 of 485 MB": a line people read in Activity and the AI page reads for its bar (`voiceProgress` in `lib/dictation.ts`).
+fn progress_line(done: u64, of: u64) -> String {
+    format!("Downloaded {} of {} MB", done / MB, of / MB)
+}
+
+/// Downloads `url` to `dest`, checking its size and SHA-256 as it goes. Progress counts from `done`
+/// toward `of`, the bytes of every download in this install, so the AI page can show one bar.
+#[allow(clippy::too_many_arguments)]
 async fn download(
     client: &reqwest::Client,
     url: &str,
     dest: &Path,
     expected: &str,
     size: u64,
+    (done, of): (u64, u64),
     token: &CancellationToken,
     log: &mut (dyn FnMut(String) + Send),
 ) -> EngineResult<()> {
@@ -120,7 +159,7 @@ async fn download(
         }
         let mut file = fs::File::create(dest).map_err(io_err)?;
         let mut hasher = Sha256::new();
-        let (mut received, mut last_tenth) = (0u64, 0u64);
+        let (mut received, mut last_step) = (0u64, 0u64);
         while let Some(chunk) = response.chunk().await.map_err(|e| net(&e))? {
             received += chunk.len() as u64;
             if received > limit {
@@ -128,10 +167,12 @@ async fn download(
             }
             hasher.update(&chunk);
             file.write_all(&chunk).map_err(io_err)?;
-            let tenth = received * 10 / total.max(1);
-            if tenth > last_tenth && tenth < 10 {
-                last_tenth = tenth;
-                log(format!("Downloaded {} of {} MB", received >> 20, total >> 20));
+            // Every 2% of the whole install: enough for a smooth bar, few enough lines for Activity.
+            let so_far = (done + received.min(total)).min(of);
+            let step = so_far * 50 / of.max(1);
+            if step > last_step && so_far < of {
+                last_step = step;
+                log(progress_line(so_far, of));
             }
         }
         file.sync_all().map_err(io_err)?;
@@ -214,12 +255,13 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
 
     let runner_file = parent.join(format!("sherpa-onnx-v{SHERPA_VERSION}-{runner}.tar.bz2.download"));
     let model_file = parent.join(format!("{}.tar.bz2.download", MODEL.0));
-    log(format!("Downloading the speech recognizer ({} MB)…", runner_size >> 20));
+    let whole = (0, runner_size + MODEL.2);
+    log(format!("Downloading the speech recognizer ({} MB)…", runner_size / MB));
     let url = format!("https://github.com/k2-fsa/sherpa-onnx/releases/download/v{SHERPA_VERSION}/sherpa-onnx-v{SHERPA_VERSION}-{runner}.tar.bz2");
-    download(&client, &url, &runner_file, runner_hash, runner_size, token, log).await?;
-    log(format!("Downloading {MODEL_NAME} ({} MB)…", MODEL.2 >> 20));
+    download(&client, &url, &runner_file, runner_hash, runner_size, whole, token, log).await?;
+    log(format!("Downloading {MODEL_NAME} ({} MB)…", MODEL.2 / MB));
     let url = format!("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{}.tar.bz2", MODEL.0);
-    if let Err(e) = download(&client, &url, &model_file, MODEL.1, MODEL.2, token, log).await {
+    if let Err(e) = download(&client, &url, &model_file, MODEL.1, MODEL.2, (runner_size, whole.1), token, log).await {
         let _ = fs::remove_file(&runner_file);
         return Err(e);
     }
@@ -346,6 +388,34 @@ fn recognized(success: bool, code: Option<i32>, stdout: &str, stderr: &str) -> E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_the_installed_copy_with_its_size_and_folder() {
+        let data = std::env::temp_dir().join(format!("quayside-voice-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        let missing = status(&data);
+        assert!(!missing.installed);
+        assert_eq!((missing.disk_bytes, missing.folder), (None, None));
+
+        let dir = own_dir(&data);
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::create_dir_all(dir.join("model")).unwrap();
+        fs::write(dir.join("bin").join(RUNNER), vec![0u8; 1000]).unwrap();
+        for f in MODEL_FILES {
+            fs::write(dir.join("model").join(f), vec![0u8; 250]).unwrap();
+        }
+        // Without the marker it's an interrupted install, not a model.
+        assert!(!status(&data).installed);
+        fs::write(dir.join(MARKER), "").unwrap();
+        let found = status(&data);
+        assert!(found.installed);
+        assert_eq!(found.disk_bytes, Some(2000));
+        assert_eq!(found.folder.as_deref(), Some(dir.to_string_lossy().as_ref()));
+
+        remove(&data).unwrap();
+        assert!(!status(&data).installed);
+        let _ = fs::remove_dir_all(&data);
+    }
 
     #[test]
     fn keeps_only_the_recognizer_and_its_libraries() {

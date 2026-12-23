@@ -3,7 +3,21 @@ import { outcomeLabel } from "../components/calls";
 import type { Call } from "../lib/diagnostics";
 import type { EngineInfo, McpPolicy } from "../lib/api";
 import { copilotCliCommand, handoffPrompt, LINK_LIMIT, vscodeHandoff, type Handoff } from "../lib/handoff";
-import { mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
+import { mcpAgents, mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
+
+describe("connected agents", () => {
+  it("groups agents by name and counts the ones still connecting instead of naming them", () => {
+    const at = (id: number, name: string) => ({ id, name, connectedMs: 0 });
+    expect(mcpAgents([at(1, ""), at(2, "GitHub Copilot"), at(3, "Claude"), at(4, "GitHub Copilot"), at(5, " ")])).toEqual({
+      agents: [
+        { name: "GitHub Copilot", count: 2 },
+        { name: "Claude", count: 1 },
+      ],
+      connecting: 2,
+    });
+    expect(mcpAgents([])).toEqual({ agents: [], connecting: 0 });
+  });
+});
 
 describe("MCP server setup", () => {
   const exe = String.raw`C:\Users\Ana\AppData\Local\Quayside\quayside.exe`;

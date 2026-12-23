@@ -10,6 +10,7 @@ import {
   MCP_POLICY_LEVELS,
   MCP_SKILL_SETUPS_KEY,
   MCP_STATUS_KEY as KEY,
+  mcpAgents,
   mcpPolicyLevel,
   mcpPolicyTargets,
   mcpSnippet,
@@ -48,23 +49,38 @@ export function McpSwitch() {
   );
 }
 
-/** Off, listening, or how many agents are connected, in one line under the label. */
+/** Off, listening, or which agents are connected, under the label. */
 export function McpStatusLine() {
   const { data } = useMcpStatus();
   if (!data) return null;
-  const names = data.clients.map((c) => c.name);
+  const { agents, connecting } = mcpAgents(data.clients);
+  const on = data.enabled && data.listening && !data.error;
   const line = data.error
     ? data.error
     : !data.enabled
       ? "Off. Agents that try to connect are told to turn it on here."
       : !data.listening
         ? "Starting…"
-        : names.length === 0
+        : agents.length === 0 && connecting === 0
           ? "Listening. No agents connected."
-          : `Listening. ${names.length === 1 ? "1 agent" : `${names.length} agents`} connected: ${names.join(", ")}.`;
+          : agents.length === 0
+            ? `Listening. ${connecting === 1 ? "An agent is" : `${connecting} agents are`} connecting…`
+            : "Listening.";
   return (
-    <span className="setting-hint mcp-status" data-tone={data.error ? "danger" : data.enabled && data.listening ? "ok" : undefined} aria-live="polite">
-      {line}
+    <span className="setting-hint mcp-status" data-tone={data.error ? "danger" : on ? "ok" : undefined} aria-live="polite">
+      <span>{line}</span>
+      {on && agents.length > 0 && (
+        <span className="mcp-clients">
+          <span className="visually-hidden">Connected: </span>
+          {agents.map((a) => (
+            <span key={a.name} className="mcp-client" translate="no">
+              {a.name}
+              {a.count > 1 && <span className="mcp-client-count num" aria-label={`, ${a.count} connections`}>×{a.count}</span>}
+            </span>
+          ))}
+          {connecting > 0 && <span className="mcp-client-pending">{connecting} more connecting…</span>}
+        </span>
+      )}
     </span>
   );
 }
@@ -217,17 +233,25 @@ export function McpTools() {
   ];
   return (
     <dl className="mcp-tools">
-      {groups.map((g) => (
-        <div key={g.effect} className="mcp-tools-group">
-          <dt className="mcp-tools-title">{g.title}</dt>
-          <dd className="mcp-tools-list">
-            {data.tools
-              .filter((t) => t.effect === g.effect)
-              .map((t) => t.title)
-              .join(", ")}
-          </dd>
-        </div>
-      ))}
+      {groups.map((g) => {
+        const tools = data.tools.filter((t) => t.effect === g.effect);
+        return (
+          <div key={g.effect} className="mcp-tools-group" data-effect={g.effect}>
+            <dt className="mcp-tools-title">
+              {g.title} <span className="mcp-tools-count num">{tools.length}</span>
+            </dt>
+            <dd className="mcp-tools-list">
+              <ul aria-label={g.title}>
+                {tools.map((t) => (
+                  <li key={t.name} className="mcp-tool">
+                    {t.title}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }

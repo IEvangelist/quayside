@@ -22,9 +22,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.
 - **Full Screen** in the dock's header gives the conversation the whole window. Quayside remembers that too, until you exit full screen.
+- Dictation has its own section on the AI page, out from under Provider. It shows the on-device speech model, Nemotron 3.5 ASR, with how much space it takes or how big the download is. **Download** shows a progress bar with **Cancel**; once it's installed, **Show in Folder** and **Remove** sit beside it. The mic shows the download is running instead of asking again.
 
 ### Fixes
 
+- The MCP server card on the AI page lists connected agents by name, grouped when one agent connects more than once (GitHub Copilot CLI ×2). Agents that haven't finished connecting are counted instead of each showing up as "Connecting…". What agents can do is now a set of labels per group instead of long comma-separated lists.
 - Removing an image that has a repository but no tag now works. Quayside used to ask the engine for the bare repository name, which the engine reads as `:latest`, so it failed with "No such image." It now removes the image by its ID.
 
 ## [0.7.1] - 2026-12-23
