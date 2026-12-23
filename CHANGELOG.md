@@ -4,16 +4,24 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-### Ask Quayside
+## [0.8.0] - 2026-12-23
 
-- Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.
-- **Full Screen** in the dock's header gives the conversation the whole window. Quayside remembers that too, until you exit full screen.
-- Dictation has its own section on the AI page, out from under Provider. It shows the on-device speech model, Nemotron 3.5 ASR, with how much space it takes or how big the download is. **Download** shows a progress bar with **Cancel**; once it's installed, **Show in Folder** and **Remove** sit beside it. The mic shows the download is running instead of asking again.
+Quayside 0.8.0 lets you size the Ask Quayside dock or give it the whole window, and moves dictation to its own section on the AI page, where you can download, cancel and remove the speech model. It also fixes removing untagged images.
 
-### Fixes
+### Ask Quayside's dock
 
-- The MCP server card on the AI page lists connected agents by name, grouped when one agent connects more than once (GitHub Copilot CLI ×2). Agents that haven't finished connecting are counted instead of each showing up as "Connecting…". What agents can do is now a set of labels per group instead of long comma-separated lists.
-- Removing an image that has a repository but no tag now works. Quayside used to ask the engine for the bare repository name, which the engine reads as `:latest`, so it failed with "No such image." It now removes the image by its ID.
+- Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width. ([7c179e0](https://github.com/IEvangelist/quayside/commit/7c179e0))
+- **Full Screen** in the dock's header gives the conversation the whole window. Quayside remembers that too, until you exit full screen. ([7c179e0](https://github.com/IEvangelist/quayside/commit/7c179e0))
+
+### Dictation on the AI page
+
+Dictation has its own section on the AI page, out from under Provider. It shows the on-device speech model, Nemotron 3.5 ASR, with how much space it takes or how big the download is. **Download** shows a progress bar with **Cancel**; once it's installed, **Show in Folder** and **Remove** sit beside it. The mic shows the download is running instead of asking again. ([79048f6](https://github.com/IEvangelist/quayside/commit/79048f6))
+
+### Other fixes
+
+- The MCP server card on the AI page lists connected agents by name, grouped when one agent connects more than once (GitHub Copilot CLI ×2). Agents that haven't finished connecting are counted instead of each showing up as "Connecting…". What agents can do is now a set of labels per group instead of long comma-separated lists. ([a0e7cdc](https://github.com/IEvangelist/quayside/commit/a0e7cdc))
+- Removing an image that has a repository but no tag now works. Quayside used to ask the engine for the bare repository name, which the engine reads as `:latest`, so it failed with "No such image." It now removes the image by its ID. ([a8245c9](https://github.com/IEvangelist/quayside/commit/a8245c9))
+- The status bar's Activity button names the job that's running, and screen readers hear the same name. ([79048f6](https://github.com/IEvangelist/quayside/commit/79048f6))
 
 ## [0.7.1] - 2026-12-23
 
