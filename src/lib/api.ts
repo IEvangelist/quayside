@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { newSpan, recordIpc, traceparent, type Call, type DashboardStatus, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
+import type { CloudLink, CloudNetworks, ConnectOutcome, LinkDraft, MemberResult } from "./cloudnet";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
@@ -376,6 +377,12 @@ export const api = {
     return call<{ output: string; compose: string | null }>("aspire_publish", { apphost, jobId, onOutput: channel });
   },
   exportSave: (path: string, contents: Uint8Array) => call<void>("export_save", { path, contents: Array.from(contents) }),
+  cloudNetworks: (engine: EngineKind) => call<CloudNetworks>("cloudnet_list", { engine }),
+  cloudLinkSave: (engine: EngineKind, draft: LinkDraft) => call<CloudLink>("cloudnet_save", { engine, draft }),
+  cloudLinkConnect: (engine: EngineKind, id: string) => call<ConnectOutcome>("cloudnet_connect", { engine, id }),
+  cloudLinkDisconnect: (engine: EngineKind, id: string) => call<void>("cloudnet_disconnect", { engine, id }),
+  cloudLinkApply: (engine: EngineKind, id: string) => call<MemberResult[]>("cloudnet_apply", { engine, id }),
+  cloudLinkDelete: (engine: EngineKind, id: string) => call<void>("cloudnet_delete", { engine, id }),
   updateCheck: (channel: UpdateChannel) => call<UpdateInfo | null>("update_check", { channel }),
   updateDownload: (jobId: string, onProgress: (p: { downloaded: number; total: number | null }) => void) => {
     const channel = new Channel<{ downloaded: number; total: number | null }>();

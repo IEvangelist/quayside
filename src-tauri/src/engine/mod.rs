@@ -430,6 +430,11 @@ impl Backend {
         cli::run(&self.exe, &self.argv(args), timeout).await
     }
 
+    /// `run` with `input` on the command's stdin, for content that mustn't appear in its arguments.
+    pub(crate) async fn run_input(&self, args: Vec<String>, input: &[u8], timeout: Duration) -> EngineResult<String> {
+        cli::run_with_input(&self.exe, &self.argv(args), input, timeout).await
+    }
+
     /// Whether commands run inside a WSL distro, where Windows paths need translating. A prefix
     /// can also just pick a Docker context or host.
     pub fn in_wsl(&self) -> bool {

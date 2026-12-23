@@ -17,6 +17,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The Builds page lists the engine's BuildKit builders, from `docker buildx ls`, with each one's driver, status, BuildKit version and platforms, and the build cache's size with **Clear Cache**.
 - WSL Containers now shows its build cache on the Storage page and can clear it, as Docker Engine could. Quayside reaches it through the Docker Engine that WSL Containers' session runs.
 - `get_disk_usage` gives agents the engine's BuildKit builders too, and `prune_build_cache` works on WSL Containers.
+### Cloud networks
+
+- Reach private resources in Azure, AWS, Google Cloud or your own network from your containers. **Cloud networks** on the Deploy page connects a container network to a cloud network over IPsec (Azure VPN Gateway, AWS Site-to-Site VPN, Google Cloud VPN) or WireGuard. Quayside runs a gateway container on the network, routes that network's running containers through it, including ones that start later, and can send private DNS zones such as `privatelink.database.windows.net` to a DNS server in the cloud. Keys and shared keys stay in your system's credential store. It works on WSL Containers, Docker Engine and Podman; Apple containers can't share a network, so the page says it isn't available there. The docs have setup guides for each cloud.
 
 ### Ask Quayside
 

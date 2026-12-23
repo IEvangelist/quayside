@@ -27,6 +27,7 @@ import type {
   TerminalEvent,
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
+import type { LinkDraft, LinkStatus, LinkView } from "../../src/lib/cloudnet";
 import type { AssistEvent } from "../../src/lib/ai";
 import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
@@ -362,6 +363,31 @@ function otelStatus(): OtelStatus {
   };
 }
 let dockerTools = { installed: false, onPath: false };
+
+/** One Azure link, connected, so the Deploy page shows a cloud network with its routed containers. */
+const stoppedLink: LinkStatus = { state: "stopped", message: null, gatewayIp: null, handshakeSecsAgo: null, rxBytes: null, txBytes: null };
+let cloudLinks: LinkView[] = [
+  {
+    id: "link18f0a1",
+    name: "Azure dev",
+    engine: "wslc",
+    network: "shop_backend",
+    provider: "azure",
+    protocol: "ipsec",
+    endpoint: "20.31.144.10",
+    remoteCidrs: ["10.40.0.0/16"],
+    dnsServers: ["10.40.0.4"],
+    dnsDomains: ["privatelink.database.windows.net"],
+    localId: "203.0.113.7",
+    createdMs: Date.now() - 2 * 86_400_000,
+    hasPresharedKey: false,
+    status: { state: "connected", message: null, gatewayIp: "172.21.0.9", handshakeSecsAgo: null, rxBytes: 1_482_752, txBytes: 402_116 },
+    members: [
+      { name: "shop-api-1", routed: true, dns: true, note: null },
+      { name: "shop-db-1", routed: true, dns: false, note: "It has no shell Quayside can use, so its DNS still goes to the engine. Recreate it with 172.21.0.9 as its DNS server to resolve private names." },
+    ],
+  },
+];
 
 function dockerApiStatus() {
   const endpoint = (address: string, state: string, reason: string | null) => ({ address, dockerHost: `npipe://${address.replace(/\\/g, "/")}`, state, reason });
@@ -1323,6 +1349,38 @@ export const handlers: Record<string, Handler> = {
   aspire_publish: (a) => {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 350, lines(send, ["🛠  Generating artifacts...", "✅  Generating artifacts completed.", "👀  Successfully published artifacts to: C:\\Users\\dev\\src\\shop\\aspire-output"]), () => ({ output: "C:\\Users\\dev\\src\\shop\\aspire-output", compose: "C:\\Users\\dev\\src\\shop\\aspire-output\\docker-compose.yaml" }));
+  },
+  cloudnet_list: (a) => ({ support: a.engine === "apple" ? "unsupported" : "available", reason: a.engine === "apple" ? "Each Apple container is its own small VM and can't share another container's network, so Quayside can't route containers through a gateway. Use Docker Engine or Podman on this Mac for cloud networks." : undefined, links: cloudLinks }),
+  cloudnet_save: (a) => {
+    const { presharedKey: _k, psk: _p, ...draft } = a.draft as LinkDraft;
+    const existing = cloudLinks.find((l) => l.id === draft.id);
+    const saved: LinkView = {
+      ...(existing ?? { status: stoppedLink, hasPresharedKey: false, members: [], createdMs: Date.now(), engine: String(a.engine) }),
+      ...draft,
+      id: draft.id ?? `link${Date.now().toString(16)}`,
+      publicKey: draft.protocol === "wireguard" ? "C6cij6gNH1aABY+I7yhtkZLk263AR8yDCUCFiSlqgA0=" : undefined,
+    } as LinkView;
+    cloudLinks = existing ? cloudLinks.map((l) => (l.id === saved.id ? saved : l)) : [...cloudLinks, saved];
+    return saved;
+  },
+  cloudnet_connect: (a) =>
+    new Promise((resolve) =>
+      setTimeout(() => {
+        const members = [
+          { name: "shop-api-1", routed: true, dns: true, note: null },
+          { name: "shop-worker-1", routed: true, dns: true, note: null },
+        ];
+        const status = { state: "connected", message: null, gatewayIp: "172.21.0.9", handshakeSecsAgo: 3, rxBytes: 18_432, txBytes: 9_216 } as const;
+        cloudLinks = cloudLinks.map((l) => (l.id === a.id ? { ...l, status, members } : l));
+        resolve({ status, members });
+      }, 1200),
+    ),
+  cloudnet_disconnect: (a) => {
+    cloudLinks = cloudLinks.map((l) => (l.id === a.id ? { ...l, status: stoppedLink, members: [] } : l));
+  },
+  cloudnet_apply: (a) => cloudLinks.find((l) => l.id === a.id)?.members ?? [],
+  cloudnet_delete: (a) => {
+    cloudLinks = cloudLinks.filter((l) => l.id !== a.id);
   },
 
   // Diagnostics

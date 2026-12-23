@@ -221,6 +221,7 @@ pub fn watch_events(app: AppHandle, backend: Backend, generation: u64, cancel: C
                 Signal::Line { stderr: false, text } => {
                     if let Some(event) = backend.parse_event(&text, generation) {
                         crate::watch::on_engine_event(&app, &event);
+                        crate::cloudnet::on_engine_event(&app, &event);
                         crate::insights::record(&event);
                         crate::mcp::events::publish(&event);
                         let _ = app.emit(EVENT_ENGINE, event);

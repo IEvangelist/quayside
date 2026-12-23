@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Cloud,
   Bot,
   Blocks,
   Boxes,
@@ -83,6 +84,7 @@ export const docsNav: NavGroup[] = [
     items: [
       { slug: "explore", title: "Explore", icon: Telescope },
       { slug: "deploy", title: "Deploy", icon: Rocket },
+      { slug: "cloud-networks", title: "Cloud networks", icon: Cloud, parent: "deploy" },
       { slug: "extensions", title: "Extensions", icon: Puzzle },
       { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
       { slug: "ai", title: "AI and agents", icon: Sparkles },

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "18f0a1b2c3d40001",
+    "name": "Azure dev",
+    "engine": "wslc",
+    "network": "shop_default",
+    "provider": "selfHosted",
+    "protocol": "wireguard",
+    "endpoint": "relay.example.com:51820",
+    "remoteCidrs": ["10.1.0.0/16"],
+    "dnsServers": ["10.1.0.4"],
+    "dnsDomains": ["privatelink.database.windows.net"],
+    "tunnelAddress": "10.99.0.2/32",
+    "peerPublicKey": "/LkxjUCXo8nxp34eWmuWjewJ8vyMmWnZlqPVSThhx1A=",
+    "publicKey": "C6cij6gNH1aABY+I7yhtkZLk263AR8yDCUCFiSlqgA0=",
+    "createdMs": 1798054729000
+  },
+  {
+    "id": "18f0a1b2c3d40002",
+    "name": "AWS staging",
+    "engine": "docker",
+    "network": "backend",
+    "provider": "aws",
+    "protocol": "ipsec",
+    "endpoint": "3.120.10.20",
+    "remoteCidrs": ["10.20.0.0/16"],
+    "dnsServers": [],
+    "dnsDomains": [],
+    "localId": "203.0.113.7",
+    "createdMs": 1798054730000
+  }
+]

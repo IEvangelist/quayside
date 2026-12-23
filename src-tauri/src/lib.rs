@@ -3,6 +3,7 @@ mod ai;
 mod apps;
 mod appmodel;
 mod builds;
+mod cloudnet;
 mod security;
 mod commands;
 mod crash;
@@ -253,6 +254,12 @@ pub fn run() {
             commands::image_build,
             commands::aspire_info,
             commands::aspire_publish,
+            cloudnet::cloudnet_list,
+            cloudnet::cloudnet_save,
+            cloudnet::cloudnet_connect,
+            cloudnet::cloudnet_disconnect,
+            cloudnet::cloudnet_apply,
+            cloudnet::cloudnet_delete,
             commands::export_save,
             updates::update_check,
             updates::update_download,

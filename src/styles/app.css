@@ -9679,7 +9679,129 @@ button.step-row[data-focus-visible] {
   gap: var(--s1);
   font-size: var(--text-xs);
 }
-/* ───────────── Security ───────────── */
+
+/* Cloud networks: one card per site-to-site link, under the publish flow. */
+.cloudnet .deploy-lede {
+  margin: 0;
+}
+
+.cloudnet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.cloudnet-links {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cloudnet-link {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-0);
+}
+
+.cloudnet-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.cloudnet-title h3,
+.cloudnet-routed h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+}
+
+.cloudnet-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.cloudnet-route {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cloudnet-key {
+  display: grid;
+  gap: var(--s1);
+}
+
+.cloudnet-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.cloudnet-facts dt {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.cloudnet-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cloudnet-routed {
+  display: grid;
+  gap: var(--s1);
+}
+
+.cloudnet-routed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.cloudnet-members {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.cloudnet-members li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.cloudnet-members-empty {
+  font-size: var(--text-sm);
+}
+
+.cloudnet-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin-top: var(--s1);
+  font-size: var(--text-sm);
+}/* ───────────── Security ───────────── */
 
 /* One hue per severity, used for pills, chips and counts alike. */
 

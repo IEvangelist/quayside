@@ -76,3 +76,7 @@ Beside the steps, or below them in a narrow window, the page links to Aspire's d
 | Azure Container Apps | Serverless containers that Aspire provisions for you |
 | Azure Kubernetes Service | A managed cluster, set up end to end |
 | Azure App Service | Web apps with slots and CI/CD |
+
+## Cloud networks
+
+Below the steps, **Cloud networks** connects a container network to a private network in Azure, AWS, Google Cloud or your own data center over IPsec or WireGuard, so containers can reach private databases and endpoints while you develop. See [Cloud networks](/docs/cloud-networks) for setup guides.
