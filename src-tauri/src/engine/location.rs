@@ -299,7 +299,7 @@ impl Backend {
     /// The Podman machine this backend runs, named like its WSL distro.
     async fn podman_machine(&self) -> Option<String> {
         let out = self.run(strings(&["machine", "list", "--format", "json"]), QUERY_TIMEOUT).await.ok()?;
-        let machines = super::podman::machines(&out);
+        let machines = super::podman::machines(&out).ok()?;
         machines.iter().find(|m| m.default).or(machines.first()).map(|m| m.name.clone())
     }
 
