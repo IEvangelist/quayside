@@ -10,6 +10,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - A failed install, pull or build shows the reason even when the tool printed it on standard output, as WSL does. When a tool prints nothing, the message names the tool and its exit code instead of "The engine reported an error without details."
 - The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side".
 - Switching the Quayside website between light and dark no longer shifts the page.
+- Dictation reports a speech recognizer that crashed as a failure, with its last output, instead of using whatever text it printed before it stopped.
+- When Quayside can't read where WSL keeps an engine's distro, the data location says why. Before, it said the distro "may not be a WSL distro".
 - When a command fails after printing progress, as `docker build` does, the error message is the line that reports the error, not the first progress line. A failure that printed only warnings shows them instead of "The engine reported an error without details."
 - Pre-release and development builds of an engine, such as Podman `5.0.0-rc1` or `6.0.0+dev`, report their version instead of reading as unreachable, and they compare correctly against the minimum version.
 - If Podman lists its machines in a form Quayside can't read, Quayside shows that as the reason it can't reach Podman. Before, it took that output as "no machine" and offered Set Up, which runs `podman machine init` and fails beside the machine that's already there. A running state written `"True"` also reads as running now.

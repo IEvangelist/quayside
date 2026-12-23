@@ -327,10 +327,20 @@ pub async fn transcribe(data_dir: &Path, pcm: &[u8], token: &CancellationToken) 
     let _ = fs::remove_file(&scratch);
     let output = result?;
     let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    transcript(&stdout).or_else(|| transcript(&stderr)).ok_or_else(|| EngineError::Command {
-        message: "The speech recognizer didn't return any text.".into(),
-        detail: Some(stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")),
-    })
+    recognized(output.status.success(), output.status.code(), &stdout, &stderr)
+}
+
+/// The transcript from a finished recognizer. One that failed isn't trusted, even if it printed
+/// some text first.
+fn recognized(success: bool, code: Option<i32>, stdout: &str, stderr: &str) -> EngineResult<String> {
+    let tail = || stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+    if !success {
+        let code = code.map_or_else(|| "it was stopped".to_string(), |c| format!("exit code {c}"));
+        return Err(EngineError::Command { message: format!("The speech recognizer failed ({code})."), detail: Some(tail()).filter(|t| !t.is_empty()) });
+    }
+    transcript(stdout)
+        .or_else(|| transcript(stderr))
+        .ok_or_else(|| EngineError::Command { message: "The speech recognizer didn't return any text.".into(), detail: Some(tail()) })
 }
 
 #[cfg(test)]
@@ -372,5 +382,15 @@ mod tests {
         let output = "path/fr.wav\nNumber of threads: 4\nNe vous demandez pas\n{ \"text\": \"Ne vous  demandez pas\", \"tokens\": [] }\n";
         assert_eq!(transcript(output).as_deref(), Some("Ne vous demandez pas"));
         assert_eq!(transcript("Recognizer created\n"), None);
+    }
+
+    #[test]
+    fn a_recognizer_that_failed_isnt_trusted_for_its_text() {
+        let partial = "{ \"text\": \"start the\", \"tokens\": [] }\n";
+        assert_eq!(recognized(true, Some(0), partial, "").unwrap(), "start the");
+        let e = recognized(false, Some(-1073741819), partial, "Loading model\nonnxruntime: access violation").unwrap_err();
+        assert_eq!(e.to_string(), "The speech recognizer failed (exit code -1073741819).");
+        assert!(matches!(&e, EngineError::Command { detail: Some(d), .. } if d.contains("access violation")));
+        assert!(recognized(false, None, "", "").unwrap_err().to_string().contains("it was stopped"));
     }
 }
