@@ -11,6 +11,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Fixes
 
+- The MCP server card on the AI page lists connected agents by name, grouped when one agent connects more than once (GitHub Copilot CLI ×2). Agents that haven't finished connecting are counted instead of each showing up as "Connecting…". What agents can do is now a set of labels per group instead of long comma-separated lists.
 - Removing an image that has a repository but no tag now works. Quayside used to ask the engine for the bare repository name, which the engine reads as `:latest`, so it failed with "No such image." It now removes the image by its ID.
 
 ## [0.7.1] - 2026-12-23

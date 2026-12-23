@@ -23,6 +23,19 @@ export function mcpStateLine(status: McpStatus | undefined): string | null {
   return n ? `MCP server on, ${pluralize(n, "agent")} connected` : "MCP server on, no agents connected";
 }
 
+/** Connected agents grouped by name, most connections first, and how many haven't said who they are yet. */
+export function mcpAgents(clients: McpStatus["clients"]): { agents: { name: string; count: number }[]; connecting: number } {
+  const counts = new Map<string, number>();
+  let connecting = 0;
+  for (const c of clients) {
+    const name = c.name.trim();
+    if (!name) connecting++;
+    else counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const agents = [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { agents, connecting };
+}
+
 /** The agents the AI page shows a configuration for, and where each keeps it. */
 export type McpAgent = "vscode" | "cli" | "claude";
 

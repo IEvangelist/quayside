@@ -12094,6 +12094,56 @@ a.btn {
   color: var(--danger);
 }
 
+.mcp-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+
+.mcp-clients {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.mcp-client,
+.mcp-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  max-width: 100%;
+  padding: var(--hairline) var(--s2);
+  border-radius: var(--r1);
+  background: color-mix(in oklab, var(--ink), transparent 92%);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.mcp-client::before {
+  width: var(--s1);
+  height: var(--s1);
+  flex: none;
+  border-radius: 50%;
+  background: var(--ok);
+  content: "";
+}
+
+.mcp-client-count,
+.mcp-tools-count {
+  color: var(--ink-2);
+  font-weight: var(--weight-regular);
+}
+
+.mcp-client-pending {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
 .mcp-setup,
 .mcp-tools {
   display: grid;
@@ -12168,7 +12218,11 @@ a.btn {
 
 .mcp-tools-group {
   display: grid;
-  gap: var(--s0);
+  gap: var(--s1);
+}
+
+.mcp-tools {
+  gap: var(--s3);
 }
 
 .mcp-tools-title {
@@ -12180,8 +12234,24 @@ a.btn {
 
 .mcp-tools-list {
   margin: 0;
+}
+
+.mcp-tools-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-tools-group[data-effect="destroy"] .mcp-tool {
+  background: color-mix(in oklab, var(--danger), transparent 88%);
+  color: var(--danger);
+}
+
+.mcp-tools-group[data-effect="read"] .mcp-tool {
   color: var(--ink-2);
-  font-size: var(--text-sm);
 }
 
 .mcp-policies {

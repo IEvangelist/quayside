@@ -567,7 +567,14 @@ function mcpStatus() {
     enabled: mcpEnabled,
     listening: mcpEnabled,
     error: null,
-    clients: mcpEnabled ? [{ id: 1, name: "Visual Studio Code", connectedMs: Date.now() - 42 * 60_000 }] : [],
+    clients: mcpEnabled
+      ? [
+          { id: 1, name: "Visual Studio Code", connectedMs: Date.now() - 42 * 60_000 },
+          { id: 2, name: "GitHub Copilot CLI", connectedMs: Date.now() - 9 * 60_000 },
+          { id: 3, name: "GitHub Copilot CLI", connectedMs: Date.now() - 2 * 60_000 },
+          { id: 4, name: "", connectedMs: Date.now() - 2_000 },
+        ]
+      : [],
     command: "C:\\Users\\dev\\AppData\\Local\\Quayside\\quayside.exe",
     address: mcpEnabled ? "\\\\.\\pipe\\quayside-mcp" : null,
     tools: [
