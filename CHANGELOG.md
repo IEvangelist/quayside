@@ -4,24 +4,33 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+Quayside 0.7.1 is a fixes release. When an engine, kubectl or a tool fails, Quayside now shows the line that says why, where before it showed an empty list or "reported an error without details." Installing Docker Engine on Windows works on a PC that has WSL but no Linux distro.
+
+### Errors that say what went wrong
+
+- A failed install, pull or build shows the reason even when the tool printed it on standard output, as WSL does. When a tool prints nothing, the message names the tool and its exit code instead of "The engine reported an error without details." ([#74](https://github.com/IEvangelist/quayside/pull/74))
+- When a command fails after printing progress, as `docker build` does, the error message is the line that reports the error, not the first progress line. A failure that printed only warnings shows them. ([#78](https://github.com/IEvangelist/quayside/pull/78))
+- With Apple's containers, a list that the `container` CLI prints in a form Quayside can't read shows an error that quotes the output. Before, every container, image, network or volume looked gone, and the events stream reported them all removed. A `container` command that fails is no longer read as the engine's status or version, and its error is shown as the reason. ([#75](https://github.com/IEvangelist/quayside/pull/75))
+- If Podman lists its machines in a form Quayside can't read, Quayside shows that as the reason it can't reach Podman. Before, it took that output as "no machine" and offered **Set Up**, which runs `podman machine init` and fails beside the machine that's already there. A running state written `"True"` also reads as running now. ([#76](https://github.com/IEvangelist/quayside/pull/76))
+- The Kubernetes browser says why when kubectl's list of resource kinds can't be read, instead of showing an empty catalog. A partial object list shows the error that cut it short, not only "forbidden" errors. A kubectl failure that printed only `Warning:` lines shows those warnings instead of "kubectl reported an error without details." ([#77](https://github.com/IEvangelist/quayside/pull/77))
+- Dictation reports a speech recognizer that crashed as a failure, with its last output, instead of using whatever text it printed before it stopped. ([#80](https://github.com/IEvangelist/quayside/pull/80))
+- When Quayside can't read where WSL keeps an engine's distro, the data location says why. Before, it said the distro "may not be a WSL distro". ([#80](https://github.com/IEvangelist/quayside/pull/80))
+
+### Docker Engine on Windows without a distro
+
+Installing Docker Engine on a PC with WSL but no Linux distro failed: Quayside misread WSL's "no installed distributions" message as a distro called "You" ([#72](https://github.com/IEvangelist/quayside/issues/72)). It now installs Ubuntu first, picks only an Ubuntu, Debian or Fedora distro, skips Podman's and Rancher Desktop's own VMs, and adds the distro's own user to the `docker` group. ([#74](https://github.com/IEvangelist/quayside/pull/74))
+
 ### Other fixes
 
-- Installing Docker Engine on Windows works on a PC with WSL but no Linux distro. Quayside misread WSL's "no installed distributions" message as a distro called "You", so the install failed ([#72](https://github.com/IEvangelist/quayside/issues/72)). It now installs Ubuntu first, picks only an Ubuntu, Debian or Fedora distro, skips Podman's and Rancher Desktop's own VMs, and adds the distro's own user to the `docker` group.
-- A failed install, pull or build shows the reason even when the tool printed it on standard output, as WSL does. When a tool prints nothing, the message names the tool and its exit code instead of "The engine reported an error without details."
-- The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side".
-- Switching the Quayside website between light and dark no longer shifts the page.
-- Dictation reports a speech recognizer that crashed as a failure, with its last output, instead of using whatever text it printed before it stopped.
-- When Quayside can't read where WSL keeps an engine's distro, the data location says why. Before, it said the distro "may not be a WSL distro".
-- When a command fails after printing progress, as `docker build` does, the error message is the line that reports the error, not the first progress line. A failure that printed only warnings shows them instead of "The engine reported an error without details."
-- Pre-release and development builds of an engine, such as Podman `5.0.0-rc1` or `6.0.0+dev`, report their version instead of reading as unreachable, and they compare correctly against the minimum version.
-- A container whose CPU reading the engine didn't have (`--` or `N/A`) shows "—" for CPU instead of 0%.
-- On Docker Engine and WSL Containers, a Compose app in a folder whose name has a comma keeps its whole folder and file path. Before, the path was cut at the comma.
-- If Podman lists its machines in a form Quayside can't read, Quayside shows that as the reason it can't reach Podman. Before, it took that output as "no machine" and offered Set Up, which runs `podman machine init` and fails beside the machine that's already there. A running state written `"True"` also reads as running now.
-- The Kubernetes browser says why when kubectl's list of resource kinds can't be read, instead of showing an empty catalog. A partial object list shows the error that cut it short, not only "forbidden" errors. A kubectl failure that printed only `Warning:` lines shows those warnings instead of "kubectl reported an error without details."
-- Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
-- A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
-- MCP app pages only run handlers they registered, whatever method name a host message carries.
-- With Apple's containers, a list that Apple's `container` CLI prints in a form Quayside can't read shows an error that quotes the output. Before, every container, image, network or volume looked gone, and the events stream reported them all removed. A `container` command that fails is no longer read as the engine's status or version. Its error is shown as the reason.
+- Pre-release and development builds of an engine, such as Podman `5.0.0-rc1` or `6.0.0+dev`, report their version instead of reading as unreachable, and they compare correctly against the minimum version. ([#78](https://github.com/IEvangelist/quayside/pull/78))
+- A container whose CPU reading the engine didn't have (`--` or `N/A`) shows "—" for CPU instead of 0%. ([#79](https://github.com/IEvangelist/quayside/pull/79))
+- On Docker Engine and WSL Containers, a Compose app in a folder whose name has a comma keeps its whole folder and file path. Before, the path was cut at the comma. ([#79](https://github.com/IEvangelist/quayside/pull/79))
+- Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them. ([aebbb2d](https://github.com/IEvangelist/quayside/commit/aebbb2d))
+- A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once. ([aebbb2d](https://github.com/IEvangelist/quayside/commit/aebbb2d))
+- MCP app pages only run handlers they registered, whatever method name a host message carries. ([178dc08](https://github.com/IEvangelist/quayside/commit/178dc08))
+- The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side". Switching the website between light and dark no longer shifts the page. ([355943b](https://github.com/IEvangelist/quayside/commit/355943b))
 
 ## [0.7.0] - 2026-12-22
 

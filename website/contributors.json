@@ -4,8 +4,8 @@
       "login": "IEvangelist",
       "name": "David Pine",
       "avatarId": 7679720,
-      "pullRequests": 24,
-      "issues": 32
+      "pullRequests": 31,
+      "issues": 36
     },
     {
       "login": "pedrobrown",
@@ -13,6 +13,13 @@
       "avatarId": 63321965,
       "pullRequests": 1,
       "issues": 1
+    },
+    {
+      "login": "sebastienros",
+      "name": "Sébastien Ros",
+      "avatarId": 1165805,
+      "pullRequests": 0,
+      "issues": 2
     },
     {
       "login": "MedAnd",
@@ -34,7 +41,7 @@
       "name": "GitHub Copilot",
       "href": "https://github.com/apps/copilot-swe-agent",
       "avatar": "https://avatars.githubusercontent.com/in/1143301?s=128",
-      "pullRequests": 23,
+      "pullRequests": 30,
       "issues": 0
     },
     {

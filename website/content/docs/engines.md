@@ -28,7 +28,7 @@ Quayside first looks for a `docker` CLI on Windows and uses whichever engine it'
 
 WSL stops an idle distro a few seconds after its last command, which would stop every container in it. While Docker Engine is the engine in use, Quayside keeps its distro running, also while Quayside restarts or updates, and lets it go when you switch engines.
 
-**Get Docker Engine** installs Docker's own packages into a WSL distro as root, from Docker's apt repository (Ubuntu and Debian) or dnf repository (Fedora). A PC without a distro gets Ubuntu first.
+**Get Docker Engine** installs Docker's own packages into a WSL distro as root, from Docker's apt repository (Ubuntu and Debian) or dnf repository (Fedora). It picks only an Ubuntu, Debian or Fedora distro and skips the VMs that Podman and Rancher Desktop keep as distros. A PC without one gets Ubuntu first. The distro's own user is added to the `docker` group.
 
 ### Podman
 
