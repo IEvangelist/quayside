@@ -375,7 +375,7 @@ run get_preflight to confirm the file still checks out, and offer apply_app_chan
 
 const SPACE: &str = "Find what's safe to delete to free disk space on this engine, with the evidence for each. Start from the facts below (get_disk_usage reads them again). \
 Order candidates by space freed and by risk: unnamed images and the build cache first, then containers that stopped long ago, then tagged images nothing uses (one an app's compose file names, or the only copy of a local build, is still worth keeping), and volumes last. \
-A volume holds data: suggest one only if no container mounts it, and say what it seems to belong to. Never suggest anything a running container uses. \
+A volume holds data: suggest one only if no container mounts it, and say what it seems to belong to. Never suggest anything a running container uses, or an image marked pinned. \
 Give a short table (what, size, why it's safe) and the total. If the user asked for an amount, aim for it, and say so if it can't be reached safely. \
 Then offer to remove them one at a time with remove_image, remove_container, remove_volume or prune_build_cache; the user approves each. Afterwards, run get_disk_usage and say how much was freed.";
 
@@ -1116,7 +1116,8 @@ pub fn space(engine: EngineKind, o: &crate::engine::disk::DiskOverview) -> Built
         .iter()
         .map(|i| {
             let used = if i.containers.is_empty() { if i.dangling { "unnamed, unused".to_string() } else { "unused".to_string() } } else { format!("used by {}", i.containers.join(", ")) };
-            format!("{} · {} · {used}", i.reference, i.size_bytes.map(bytes).unwrap_or_else(|| "?".into()))
+            let pinned = if i.pinned { " · pinned" } else { "" };
+            format!("{} · {} · {used}{pinned}", i.reference, i.size_bytes.map(bytes).unwrap_or_else(|| "?".into()))
         })
         .collect();
     d.block(&format!("Largest images ({} of {})", o.images.len(), o.image_count), &images, 25, "text");
@@ -1534,15 +1535,16 @@ mod tests {
         let o = DiskOverview {
             usage: DiskUsage { categories: vec![UsageCategory { kind: UsageKind::Images, count: 5, active: 2, size_bytes: Some(3 << 30), reclaimable_bytes: Some(1 << 30) }], disk_file: None },
             images: vec![
-                ImageUse { reference: "abc123def456".into(), id: "abc123def456".into(), size_bytes: Some(900 << 20), containers: vec![], dangling: true, created_at: None },
-                ImageUse { reference: "nginx:latest".into(), id: "x".into(), size_bytes: Some(200 << 20), containers: vec!["web".into()], dangling: false, created_at: None },
+                ImageUse { reference: "abc123def456".into(), id: "abc123def456".into(), size_bytes: Some(900 << 20), containers: vec![], dangling: true, created_at: None, pinned: false },
+                ImageUse { reference: "nginx:latest".into(), id: "x".into(), size_bytes: Some(200 << 20), containers: vec!["web".into()], dangling: false, created_at: None, pinned: false },
+                ImageUse { reference: "postgres:17".into(), id: "y".into(), size_bytes: Some(400 << 20), containers: vec![], dangling: false, created_at: None, pinned: true },
             ],
             image_count: 5,
             stopped: vec![StoppedContainer { name: "old".into(), image: "alpine".into(), status: "Exited (0) 3 weeks ago".into(), app: Some("shop".into()) }],
             volumes: vec![VolumeUse { name: "cache".into(), used_by: vec![] }, VolumeUse { name: "pgdata".into(), used_by: vec!["db".into()] }],
         };
         let b = space(EngineKind::Docker, &o);
-        for expected in ["Images: 5 (2 in use), 3.0 GB, 1.0 GB reclaimable", "Largest images (2 of 5)", "abc123def456 · 900 MB · unnamed, unused", "nginx:latest · 200 MB · used by web", "old (alpine) · Exited (0) 3 weeks ago · app shop", "cache · unused", "pgdata · used by db"] {
+        for expected in ["Images: 5 (2 in use), 3.0 GB, 1.0 GB reclaimable", "Largest images (3 of 5)", "abc123def456 · 900 MB · unnamed, unused", "nginx:latest · 200 MB · used by web", "postgres:17 · 400 MB · unused · pinned", "old (alpine) · Exited (0) 3 weeks ago · app shop", "cache · unused", "pgdata · used by db"] {
             assert!(b.prompt.contains(expected), "missing {expected:?} in\n{}", b.prompt);
         }
     }

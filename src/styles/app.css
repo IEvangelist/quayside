@@ -187,7 +187,8 @@ textarea {
   flex-direction: column;
   height: 100%;
 }
-
+
+
 /* React Aria hides each radio, checkbox and switch input in an absolutely positioned span. Its
    label must be the containing block, or the input lands far from its control and focusing it
    scrolls the page. :where() keeps this at zero specificity so explicit positions still win. */
@@ -5363,6 +5364,24 @@ button.files-crumb[data-focus-visible] {
 
 .image-registry {
   color: var(--ink-3);
+}
+
+.image-name-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.image-name-cell > .image-name {
+  min-width: 0;
+}
+
+.pin-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--ink-2);
 }
 
 .tag-chip {

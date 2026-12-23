@@ -17,6 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useImages, usePrune, useRemove } from "../lib/queries";
+import { PinMark, pinMenuItem, usePinAction } from "../components/Pins";
 import { useNavigate } from "react-router";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
@@ -54,6 +55,7 @@ export function ImagesPage() {
   const { openPull, confirm, openBuild } = useUi();
   const { pull, notify } = useActivity();
   const remove = useRemove("image");
+  const togglePin = usePinAction();
   const navigate = useNavigate();
   const imageActions = useImageActions();
   const queryClient = useQueryClient();
@@ -65,12 +67,18 @@ export function ImagesPage() {
   const chosen = () => (data ?? []).filter((i) => selection.selected.has(imageKey(i)));
 
   const bulkRemove = async () => {
-    const targets = chosen();
+    const targets = chosen().filter((i) => !i.pin);
+    const pinned = chosen().length - targets.length;
+    const kept = pinned ? ` ${pluralize(pinned, "pinned image")} ${pinned === 1 ? "stays" : "stay"}.` : "";
+    if (targets.length === 0) {
+      notify({ tone: "warn", title: "Pinned images can't be removed", description: "Unpin them first." }, "info");
+      return;
+    }
     const inUse = targets.filter((i) => (i.containers ?? 0) > 0);
     const names = targets.slice(0, 4).map(displayName).join(", ") + (targets.length > 4 ? `, and ${targets.length - 4} more` : "");
     const ok = await confirm({
       title: `Remove ${pluralize(targets.length, "image")}?`,
-      body: `${names}.${inUse.length ? ` ${pluralize(inUse.length, "image")} still in use will be refused by the engine.` : ""} You can pull them again later.`,
+      body: `${names}.${inUse.length ? ` ${pluralize(inUse.length, "image")} still in use will be refused by the engine.` : ""}${kept} You can pull them again later.`,
       confirmLabel: `Remove ${pluralize(targets.length, "Image")}`,
     });
     if (!ok) return;
@@ -123,20 +131,21 @@ export function ImagesPage() {
     { id: "pull", label: "Pull Again", icon: RefreshCw, disabled: !reference(i), hint: reference(i) ? undefined : "Untagged" },
     { id: "copy", label: reference(i) ? "Copy Reference" : "Copy ID", icon: Copy },
     ...imageActions.menuFor(reference(i)).map((a, n) => (n === 0 ? { ...a, separatorBefore: true } : a)),
+    { ...pinMenuItem(i), separatorBefore: true },
     {
       id: "remove",
       label: "Remove…",
       icon: Trash,
       danger: true,
-      separatorBefore: true,
-      disabled: (i.containers ?? 0) > 0,
-      hint: (i.containers ?? 0) > 0 ? "In use" : undefined,
+      disabled: !!i.pin || (i.containers ?? 0) > 0,
+      hint: i.pin ? "Pinned" : (i.containers ?? 0) > 0 ? "In use" : undefined,
     },
   ];
 
   const onAction = async (i: Image, id: string) => {
     if (imageActions.handle(id, reference(i))) return;
     if (id === "run") setRunImage(reference(i) ?? i.id);
+    if (id === "pin") await togglePin(i);
     if (id === "pull" && reference(i)) pull(engine, reference(i)!);
     if (id === "copy") {
       await navigator.clipboard.writeText(reference(i) ?? i.id);
@@ -162,7 +171,7 @@ export function ImagesPage() {
           }
         : {
             title: "Remove every unused image?",
-            body: "Every image that no container uses is deleted, including tagged ones. You'll need to pull them again to use them.",
+            body: "Every image that no container uses is deleted, including tagged ones. Pinned images stay. You'll need to pull the others again to use them.",
             confirmLabel: "Remove Unused Images",
           },
     );
@@ -300,6 +309,7 @@ export function ImagesPage() {
                         case "name":
                           return (
                             <Cell textValue={displayName(i)}>
+                              <span className="image-name-cell">
                               <Link
                                 className={i.repository ? "cell-title cell-link image-name" : "cell-title cell-link subtle"}
                                 href={`/images/${encodeURIComponent(reference(i) ?? i.id)}`}
@@ -315,6 +325,8 @@ export function ImagesPage() {
                                   "Untagged"
                                 )}
                               </Link>
+                              <PinMark image={i} />
+                              </span>
                             </Cell>
                           );
                         case "tag":

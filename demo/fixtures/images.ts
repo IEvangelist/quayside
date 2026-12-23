@@ -3,7 +3,7 @@
  * the files they add, change or remove. Layer trees, sizes, inspect output, history and container
  * filesystems are all derived from these, so every view of an image agrees with the others.
  */
-import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, CompareOs, TextDiff } from "../../src/lib/api";
+import type { ComparePair, CompareEvent, CompareLayers, CompareRow, CompareSemantic, CompareTotals, EfficiencySighting, EfficiencySuggestion, HistoryEntry, Image, ImageEfficiency, ImageLayers, LayerNode, LayerTree, CompareOs, PinOwner, TextDiff } from "../../src/lib/api";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, rng, sha } from "./util";
 
 export interface FileDef {
@@ -764,6 +764,16 @@ export function findImage(ref: string | null | undefined): BuiltImage | undefine
 /** In-use counts, filled in once containers exist. */
 export const imageUse = new Map<string, number>();
 
+/** Pinned repositories, as `pins.rs` keeps them. Quayside pins the Aspire dashboard itself. */
+const APP_PINS = ["mcr.microsoft.com/dotnet/aspire-dashboard"];
+const pins = new Map<string, PinOwner>(APP_PINS.map((r) => [r, "app"]));
+
+export function setPin(reference: string, pinned: boolean) {
+  const repository = reference.replace(/@.*$/, "").replace(/:[^/]*$/, "");
+  if (pinned) pins.set(repository, APP_PINS.includes(repository) ? "app" : "user");
+  else pins.delete(repository);
+}
+
 export function imageList(): Image[] {
   return built.map((i) => ({
     id: i.id,
@@ -772,6 +782,7 @@ export function imageList(): Image[] {
     sizeBytes: i.size,
     createdAt: i.created,
     containers: imageUse.get(i.id) ?? 0,
+    pin: (i.def.repository && pins.get(i.def.repository)) || undefined,
   }));
 }
 

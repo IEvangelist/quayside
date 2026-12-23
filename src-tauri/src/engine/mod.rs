@@ -379,6 +379,35 @@ fn docker_style(kind: EngineKind) -> bool {
     matches!(kind, EngineKind::Wslc | EngineKind::Docker | EngineKind::Apple)
 }
 
+/// What removing every unused image may delete when some are pinned: the references (`repo:tag`)
+/// of each named image no container uses and no pin covers, and, for the message, the pinned
+/// references kept. Untagged images are left to `image prune`.
+fn unpinned_unused(images: &[Image], containers: &[Container]) -> (Vec<String>, Vec<String>) {
+    let named = |s: &Option<String>| s.clone().filter(|v| !v.is_empty() && v != "<none>");
+    let reference = |i: &Image| named(&i.repository).map(|r| named(&i.tag).map_or_else(|| r.clone(), |t| format!("{r}:{t}")));
+    let (mut removable, mut kept) = (Vec::new(), Vec::new());
+    let mut ids: Vec<&str> = images.iter().map(|i| i.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    for id in ids {
+        let rows: Vec<&Image> = images.iter().filter(|i| i.id == id).collect();
+        let refs: Vec<String> = rows.iter().filter_map(|i| reference(i)).collect();
+        if refs.is_empty() {
+            continue;
+        }
+        let used = containers.iter().any(|c| refs.iter().any(|r| disk::uses_image(&c.image, Some(r), id)));
+        if used {
+            continue;
+        }
+        if rows.iter().any(|i| i.pin.is_some()) {
+            kept.extend(refs);
+        } else {
+            removable.extend(refs);
+        }
+    }
+    (removable, kept)
+}
+
 /// Whether an event changes what Quayside lists. Healthchecks alone emit three exec events per
 /// probe, and file browsing emits archive events; refreshing on those re-lists everything every
 /// few seconds for nothing.
@@ -447,7 +476,11 @@ impl Backend {
 
     pub async fn images(&self) -> EngineResult<Vec<Image>> {
         let out = self.run(self.args_list(ObjectType::Image), QUERY_TIMEOUT).await?;
-        Ok(if docker_style(self.kind) { wslc::images(&out) } else { podman::images(&out) })
+        let mut images = if docker_style(self.kind) { wslc::images(&out) } else { podman::images(&out) };
+        for image in &mut images {
+            image.pin = image.repository.as_deref().and_then(crate::pins::owner);
+        }
+        Ok(images)
     }
 
     pub async fn volumes(&self) -> EngineResult<Vec<Volume>> {
@@ -507,8 +540,12 @@ impl Backend {
         Ok(())
     }
 
+    /// Removes an object. An image whose repository is pinned is refused (see `crate::pins`).
     pub async fn remove(&self, object: ObjectType, id: &str, force: bool) -> EngineResult<()> {
         let id = operand(id, "name or ID")?;
+        if object == ObjectType::Image {
+            self.refuse_pinned(&id).await?;
+        }
         let wslc = self.kind == EngineKind::Wslc;
         let mut args: Vec<String> = match object {
             ObjectType::Container => strings(&[if wslc { "remove" } else { "rm" }]),
@@ -521,6 +558,29 @@ impl Backend {
         }
         args.push(id);
         self.run(args, ACTION_TIMEOUT).await.map(drop)
+    }
+
+    /// Fails when removing the image `target` names would delete a pinned image: a reference in a
+    /// pinned repository, or an ID whose image carries one.
+    async fn refuse_pinned(&self, target: &str) -> EngineResult<()> {
+        if let Some(owner) = crate::pins::owner(target) {
+            return Err(EngineError::InvalidInput(crate::pins::refusal(target, owner)));
+        }
+        let bare = target.trim_start_matches("sha256:");
+        if bare.is_empty() || !bare.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Ok(());
+        }
+        let images = self.images().await?;
+        match images.iter().find(|i| i.pin.is_some() && i.id.trim_start_matches("sha256:").starts_with(bare)) {
+            Some(Image { repository: Some(repository), pin: Some(owner), .. }) => Err(EngineError::InvalidInput(crate::pins::refusal(repository, *owner))),
+            _ => Ok(()),
+        }
+    }
+
+    /// Drops one name of an image that has another, without the pin check: the image itself stays.
+    pub async fn untag(&self, reference: &str) -> EngineResult<()> {
+        let reference = operand(reference, "image reference")?;
+        self.run(vec!["rmi".into(), reference], ACTION_TIMEOUT).await.map(drop)
     }
 
     /// Builds `run --detach` arguments from a validated spec.
@@ -850,6 +910,12 @@ impl Backend {
     }
 
     pub async fn prune(&self, target: PruneTarget) -> EngineResult<String> {
+        if target == PruneTarget::UnusedImages {
+            let images = self.images().await?;
+            if images.iter().any(|i| i.pin.is_some()) {
+                return self.prune_unpinned_images(&images).await;
+            }
+        }
         let args = match target {
             PruneTarget::Containers => strings(&["container", "prune", "--force"]),
             PruneTarget::DanglingImages => strings(&["image", "prune", "--force"]),
@@ -862,6 +928,30 @@ impl Backend {
             },
         };
         Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
+    }
+
+    /// `image prune --all`, keeping pinned images: the engine can't be told to skip them, so this
+    /// removes untagged images, then each unused image no pin covers, one at a time.
+    async fn prune_unpinned_images(&self, images: &[Image]) -> EngineResult<String> {
+        self.run(strings(&["image", "prune", "--force"]), ACTION_TIMEOUT).await?;
+        let containers = self.containers().await?;
+        let (removable, kept) = unpinned_unused(images, &containers);
+        let mut removed = 0;
+        let mut failed = Vec::new();
+        for target in &removable {
+            match self.run(vec!["rmi".into(), target.clone()], ACTION_TIMEOUT).await {
+                Ok(_) => removed += 1,
+                Err(e) => failed.push(format!("{target}: {e}")),
+            }
+        }
+        let mut summary = format!("Removed {removed} unused image{}.", if removed == 1 { "" } else { "s" });
+        if !kept.is_empty() {
+            summary.push_str(&format!(" Kept {} pinned: {}.", kept.len(), kept.join(", ")));
+        }
+        if !failed.is_empty() {
+            summary.push_str(&format!(" Couldn't remove {}", failed.join("; ")));
+        }
+        Ok(summary)
     }
 
     pub fn args_logs(&self, id: &str, tail: u32) -> EngineResult<Vec<String>> {
@@ -992,6 +1082,60 @@ pub(crate) fn native(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_unused_images_keeps_pinned_ones_and_anything_a_container_uses() {
+        use crate::pins::PinOwner;
+        let image = |id: &str, repo: &str, tag: &str, pin: Option<PinOwner>| Image {
+            id: id.into(),
+            repository: Some(repo.into()),
+            tag: Some(tag.into()),
+            size_bytes: None,
+            created_at: None,
+            containers: None,
+            pin,
+        };
+        let images = [
+            image("sha256:aaaaaaaaaaaa", "mcr.microsoft.com/dotnet/aspire-dashboard", "9.5", Some(PinOwner::App)),
+            image("sha256:aaaaaaaaaaaa", "dashboard-copy", "1", None),
+            image("sha256:bbbbbbbbbbbb", "postgres", "17", Some(PinOwner::User)),
+            image("sha256:cccccccccccc", "nginx", "latest", None),
+            image("sha256:dddddddddddd", "shop-api", "1.2", None),
+            image("sha256:dddddddddddd", "shop-api", "dev", None),
+            image("sha256:eeeeeeeeeeee", "<none>", "<none>", None),
+        ];
+        let containers = [Container {
+            id: "web-id".into(),
+            name: "web".into(),
+            image: "nginx".into(),
+            command: None,
+            state: ContainerState::Exited,
+            health: None,
+            status: "Exited (0) 3 weeks ago".into(),
+            created_at: None,
+            ports: Vec::new(),
+            compose_project: None,
+            compose_service: None,
+            compose_dir: None,
+            compose_file: None,
+            networks: Vec::new(),
+        }];
+        let (removable, kept) = unpinned_unused(&images, &containers);
+        assert_eq!(removable, ["shop-api:1.2", "shop-api:dev"]);
+        assert_eq!(kept, ["mcr.microsoft.com/dotnet/aspire-dashboard:9.5", "dashboard-copy:1", "postgres:17"]);
+    }
+
+    #[tokio::test]
+    async fn removing_a_pinned_image_is_refused_before_the_engine_is_asked() {
+        let docker = Backend { kind: EngineKind::Docker, exe: "no-such-docker.exe".into(), prefix: Vec::new() };
+        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", false).await;
+        assert!(
+            matches!(&refused, Err(EngineError::InvalidInput(m)) if m.starts_with("Quayside uses mcr.microsoft.com/dotnet/aspire-dashboard")),
+            "{refused:?}"
+        );
+        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard@sha256:0123", false).await;
+        assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
+    }
 
     #[test]
     fn healthcheck_and_copy_events_are_not_state_changes() {

@@ -31,7 +31,7 @@ Each row has its own cleanup button, and its confirmation says what goes:
 
 | Button | Removes | Keeps |
 |---|---|---|
-| Images: **Remove Unused** | Every image no container uses, tagged ones included. You pull or build them again to use them | Images containers use |
+| Images: **Remove Unused** | Every image no container uses, tagged ones included. You pull or build them again to use them | Images containers use, and [pinned images](/docs/images#pin-an-image) |
 | Containers: **Remove Stopped** | Every stopped container and its writable layer | Named volumes and images |
 | Volumes: **Remove Unused** | Every volume no container uses, with all of its data | Volumes containers use |
 | Build cache: **Clear Cache** | Cached build steps, so your next builds run every step again | Images you built |

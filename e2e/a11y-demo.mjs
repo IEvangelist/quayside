@@ -93,6 +93,7 @@ const ROUTES = [
   { id: "pull-dialog", route: "#/images", steps: [{ press: "Control+Shift+D" }, { wait: 300 }, { type: "redis" }, { wait: 900 }] },
   ...["summary", "layers", "files"].map((tab) => ({ id: `compare-${tab}`, route: `#/images/compare?a=shop-api%3Alatest&b=node%3A22-alpine&tab=${tab}` })),
   { id: "compare-dialog", route: img("shop-api:latest"), steps: [{ click: { role: "button", name: "More image actions" } }, { click: { role: "menuitem", name: /^Compare With/ } }] },
+  { id: "image-pinned", route: img("mcr.microsoft.com/dotnet/aspire-dashboard:9.5") },
   { id: "builds", route: "#/builds" },
   ...["steps", "dockerfile"].map((tab) => ({ id: `build-${tab}`, route: `#/builds/${BUILD}?tab=${tab}` })),
   { id: "build-log", route: `#/builds/${BUILD_LOG}?tab=log` },

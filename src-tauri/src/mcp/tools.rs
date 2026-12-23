@@ -2729,6 +2729,9 @@ async fn remove_image(ctx: &Ctx, spec: &Spec, a: ImageArgs, consent: &mut Option
     let (engine, on) = (backend.kind, backend.kind.display_name());
     let found = find_image(&backend, &requested).await?;
     let reference = tagged(&found);
+    if let (Some(owner), Some(repository)) = (found.pin, &found.repository) {
+        return Err(Stop::Invalid(format!("{} Leave it in place.", crate::pins::refusal(repository, owner))));
+    }
     let name = if reference.is_empty() { found.id.trim_start_matches("sha256:").chars().take(12).collect() } else { reference.clone() };
     let users: Vec<String> = backend
         .containers()

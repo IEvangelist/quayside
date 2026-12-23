@@ -18,7 +18,7 @@ const meta: Record<UsageKind, { label: string; noun: string; plural?: string; ac
     icon: Layers,
     prune: "unusedImages",
     pruneLabel: "Remove Unused",
-    confirm: { title: "Remove every unused image?", body: "Images no container uses are deleted, including tagged ones. You'll need to pull or build them again." },
+    confirm: { title: "Remove every unused image?", body: "Images no container uses are deleted, including tagged ones. Pinned images stay. You'll need to pull or build the others again." },
   },
   containers: {
     label: "Containers",

@@ -180,6 +180,9 @@ pub struct Image {
     pub size_bytes: Option<u64>,
     pub created_at: Option<i64>,
     pub containers: Option<u32>,
+    /// Who pinned its repository, so Quayside won't delete it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pin: Option<crate::pins::PinOwner>,
 }
 
 #[derive(Serialize, Clone, Debug)]
