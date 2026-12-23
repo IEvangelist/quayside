@@ -1,7 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
-import { CircleCheck, Circle, Download, FolderOpen, Play, RefreshCw, RotateCcw, Server, Square, Trash } from "lucide-react";
-import type { KubeClusterStatus, KubeStatus } from "../lib/api";
+import { CircleCheck, Circle, Download, FolderOpen, Play, RefreshCw, Server, Square, Trash } from "lucide-react";
+import type { KubeClusterStatus, KubeStatus, ResetLevel } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatBytes, pluralize } from "../lib/format";
@@ -9,6 +9,7 @@ import { KUBE_CLUSTER_KEY, KUBE_STATUS_KEY, kubeApi, useKubeCluster } from "../l
 import { useUi } from "../lib/ui";
 import type { ReactNode } from "react";
 import { CopyButton } from "./DetailLayout";
+import { ResetBody, ResetMenu } from "./EngineReset";
 import { Button, SwitchControl } from "./ui";
 
 /** One line on how Quayside's cluster is, for the setting's preview. */
@@ -124,14 +125,28 @@ export function KubeClusterActions() {
       notify({ tone: "danger", title: "Couldn't stop the cluster", description: (e as { message: string }).message }, "failure");
     }
   };
-  const reset = async () => {
-    const ok = await confirm({
-      title: "Reset Quayside's cluster?",
-      body: "Everything in the cluster goes: workloads, volumes, and images loaded into it. k3s starts again empty.",
-      confirmLabel: "Reset",
-      tone: "danger",
-    });
-    if (ok) run("Reset Quayside's cluster", "Quayside's cluster is running, empty", kubeApi.clusterReset);
+  const reset = async (level: ResetLevel) => {
+    const body =
+      level === "system" ? (
+        <ResetBody
+          name="Quayside's cluster"
+          level="system"
+          restart="The quayside-k3s WSL distro stops, and k3s starts again in it."
+          deleted={[]}
+          keeps="Pods stop and start again with the cluster. Workloads, volumes and images loaded into the cluster stay."
+        />
+      ) : (
+        <>
+          <p>Quayside deletes everything in the cluster, and it can't be brought back: every workload, Service and other object, persistent volumes and their data, and images loaded into it.</p>
+          <p>k3s itself stays and starts again empty.</p>
+        </>
+      );
+    const ok = await confirm(
+      level === "system"
+        ? { title: "Reset the cluster's system?", body, confirmLabel: "Reset System", tone: "danger" }
+        : { title: "Delete everything in Quayside's cluster?", body, confirmLabel: "Delete Everything", tone: "danger" },
+    );
+    if (ok) run(level === "system" ? "Reset Quayside's cluster" : "Delete everything in Quayside's cluster", level === "system" ? "Quayside's cluster is running" : "Quayside's cluster is running, empty", (id, out) => kubeApi.clusterReset(level, id, out));
   };
   const remove = async () => {
     const ok = await confirm({
@@ -168,9 +183,7 @@ export function KubeClusterActions() {
               Start
             </Button>
           )}
-          <Button size="sm" variant="quiet" icon={RotateCcw} isDisabled={busy} onPress={() => void reset()}>
-            Reset…
-          </Button>
+          <ResetMenu name="Quayside's cluster" isDisabled={busy} onReset={(level) => void reset(level)} />
           <Button size="sm" variant="quiet" icon={Trash} isDisabled={busy} onPress={() => void remove()}>
             Remove…
           </Button>

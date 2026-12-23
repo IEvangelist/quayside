@@ -732,6 +732,33 @@ export const handlers: Record<string, Handler> = {
   engine_resources: (a) => engineResources(a.engine),
   engine_set_resources: noop,
   engine_restart: () => new Promise((r) => setTimeout(() => r(null), 1500)),
+  engine_reset_preview: (a) => ({
+    engine: a.engine,
+    restart:
+      a.engine === "wslc"
+        ? "WSL Containers' session stops and starts again."
+        : a.engine === "podman"
+          ? "The Podman machine stops and starts again."
+          : "The Ubuntu-24.04 WSL distro stops and starts again with Docker Engine. Anything else running in Ubuntu-24.04 stops too.",
+    reason: null,
+    usage: diskUsage().categories,
+    networks: networks.filter((n) => !["bridge", "host", "none", "podman"].includes(n.name)).length,
+  }),
+  engine_reset: (a) => {
+    const send = sender<string>(a.onOutput);
+    const steps =
+      a.level === "everything"
+        ? ["Removing 9 containers…", "Deleting images, networks and the build cache…", "Total reclaimed space: 4.6GB", "Deleting volumes…", "Clearing what's left of the build cache…", "Restarting the engine…", "The engine is running"]
+        : ["Restarting the engine…", "The engine is running"];
+    return timeline(a.jobId, 500, lines(send, steps), () => null);
+  },
+  buildx_builders: (a) =>
+    a.engine === "wslc"
+      ? [{ name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.12.5", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3", "linux/386"], nodes: 1, error: null }]
+      : [
+          { name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.35.2", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3"], nodes: 1, error: null },
+          { name: "multiarch", driver: "docker-container", current: false, status: "inactive", buildkit: null, platforms: ["linux/amd64", "linux/arm64", "linux/arm/v7"], nodes: 1, error: null },
+        ],
 
   // Lists
   containers_list: () => containerList(),

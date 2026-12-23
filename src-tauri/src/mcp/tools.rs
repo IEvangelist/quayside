@@ -208,7 +208,7 @@ pub const SPECS: &[Spec] = &[
     reader(
         "get_disk_usage",
         "Get Disk Usage",
-        "Disk use on the active engine by images, containers, volumes and build cache, with what can be reclaimed; the largest images with the containers made from each; stopped containers; and every volume with the containers that mount it.",
+        "Disk use on the active engine by images, containers, volumes and build cache, with what can be reclaimed; the largest images with the containers made from each; stopped containers; every volume with the containers that mount it; and BuildKit builders (docker buildx ls).",
     ),
     reader(
         "get_image_history",
@@ -324,7 +324,7 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "prune_build_cache",
         title: "Clear Build Cache",
-        description: "Deletes the engine's build cache (Docker Engine only), so the next builds run every step again. Quayside always asks the user to allow this first.",
+        description: "Deletes the engine's build cache (Docker Engine and WSL Containers), so the next builds run every step again. Quayside always asks the user to allow this first.",
         effect: Effect::Destroy,
         open_world: false,
     },
@@ -1109,7 +1109,10 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "get_disk_usage" => {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
-            Ok(render(json!({ "engine": backend.kind, "disk": Box::pin(backend.disk_overview()).await? })))
+            let disk = Box::pin(backend.disk_overview()).await?;
+            // Engines without BuildKit, or a Buildx that fails, leave builders out rather than failing the call.
+            let builders = if crate::engine::builders::clears_cache(backend.kind) { backend.builders().await.ok() } else { None };
+            Ok(render(json!({ "engine": backend.kind, "disk": disk, "builders": builders })))
         }
         "get_image_history" => Box::pin(image_history(ctx, parse(args)?)).await.map(render),
         "get_image_packages" => image_packages(ctx, parse(args)?).await.map(render),
@@ -2779,8 +2782,8 @@ async fn remove_volume(ctx: &Ctx, spec: &Spec, a: VolumeArgs, consent: &mut Opti
 async fn prune_build_cache(ctx: &Ctx, spec: &Spec, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
-    if engine != EngineKind::Docker {
-        return Err(Stop::Invalid(format!("{on} doesn't expose its build cache to clean up.")));
+    if !crate::engine::builders::clears_cache(engine) {
+        return Err(Stop::Invalid(format!("{on} has no BuildKit build cache to clear.")));
     }
     let detail = format!("Deletes {on}'s build cache. Images and containers stay; the next build of each image runs every step again, so it takes longer once.");
     ask(ctx, spec, engine, "Clear the build cache?".into(), detail, consent).await?;

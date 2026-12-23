@@ -1,5 +1,6 @@
 //! Disk usage per category. Docker and Podman report it with `system df`; for WSL Containers it's
-//! computed from image sizes, container writable layers and the session's virtual disk.
+//! computed from image sizes, container writable layers and the session's virtual disk, with the
+//! build cache from the `system df` of the Docker Engine its session runs.
 
 use std::path::{Path, PathBuf};
 
@@ -245,27 +246,14 @@ impl Backend {
         let container_size: u64 = rows.iter().filter_map(|r| writable_size(&text(r, "Size"))).sum();
         let stopped_size: u64 = rows.iter().filter(|r| !text(r, "State").eq_ignore_ascii_case("running")).filter_map(|r| writable_size(&text(r, "Size"))).sum();
 
-        Ok(DiskUsage {
-            categories: vec![
-                UsageCategory {
-                    kind: UsageKind::Images,
-                    count: images.len() as u64,
-                    active: used_images,
-                    size_bytes: Some(image_size),
-                    reclaimable_bytes: Some(unused_image_size),
-                },
-                UsageCategory {
-                    kind: UsageKind::Containers,
-                    count: rows.len() as u64,
-                    active: running,
-                    size_bytes: Some(container_size),
-                    reclaimable_bytes: Some(stopped_size),
-                },
-                // WSL Containers doesn't report volume sizes.
-                UsageCategory { kind: UsageKind::Volumes, count: volumes.len() as u64, active: 0, size_bytes: None, reclaimable_bytes: None },
-            ],
-            disk_file: wslc_disk_file(),
-        })
+        let mut categories = vec![
+            UsageCategory { kind: UsageKind::Images, count: images.len() as u64, active: used_images, size_bytes: Some(image_size), reclaimable_bytes: Some(unused_image_size) },
+            UsageCategory { kind: UsageKind::Containers, count: rows.len() as u64, active: running, size_bytes: Some(container_size), reclaimable_bytes: Some(stopped_size) },
+            // WSL Containers doesn't report volume sizes.
+            UsageCategory { kind: UsageKind::Volumes, count: volumes.len() as u64, active: 0, size_bytes: None, reclaimable_bytes: None },
+        ];
+        categories.extend(self.session_build_cache().await);
+        Ok(DiskUsage { categories, disk_file: wslc_disk_file() })
     }
 }
 

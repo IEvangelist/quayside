@@ -1,5 +1,6 @@
 pub mod apple;
 pub mod build;
+pub mod builders;
 pub mod cli;
 pub mod compose;
 pub mod compose_merge;
@@ -18,6 +19,7 @@ pub mod parse;
 mod podman;
 pub mod registry;
 pub mod resources;
+pub mod reset;
 pub mod location;
 pub mod versions;
 pub mod volumes;
@@ -358,6 +360,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "containers.limits", support: Support::Available },
         Capability { feature: "builds.secrets", support: build::secrets_support(kind) },
         Capability { feature: "builds.platforms", support: build::platforms_support(kind) },
+        Capability { feature: "builds.cache", support: builders::cache_support(kind) },
     ]
 }
 
@@ -922,10 +925,7 @@ impl Backend {
             PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
             PruneTarget::Volumes => strings(&["volume", "prune", "--force"]),
             PruneTarget::Networks => strings(&["network", "prune", "--force"]),
-            PruneTarget::BuildCache => match self.kind {
-                EngineKind::Docker => strings(&["builder", "prune", "--force"]),
-                _ => return Err(EngineError::Unsupported(format!("{} doesn't expose its build cache to clean up.", self.kind.display_name()))),
-            },
+            PruneTarget::BuildCache => self.args_prune_build_cache(false)?,
         };
         Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
     }

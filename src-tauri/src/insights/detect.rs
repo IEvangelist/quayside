@@ -564,8 +564,8 @@ fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
             "Clear it if you need the space. The next build of each image takes longer while the cache fills again.",
         );
         i.evidence.push(format!("Build cache: {} reclaimable of {}", bytes(r), cache.size_bytes.map(bytes).unwrap_or_else(|| "unknown".into())));
-        // Only Docker Engine exposes its build cache to clear.
-        if engine == EngineKind::Docker {
+        // Only engines with BuildKit expose their build cache to clear.
+        if crate::engine::builders::clears_cache(engine) {
             i.action = Some(Action::Prune { target: PruneTargetName::BuildCache });
         }
         out.push(i);

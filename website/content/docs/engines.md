@@ -131,6 +131,17 @@ Before copying, Quayside checks the drive has room for the data plus a margin, a
 
 WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops, so moving Docker Engine or Podman waits for that. If other WSL distros are running, the move stops and names them; stop them, or run `wsl --shutdown`, and move again. Docker Desktop keeps its own disk, so Quayside shows it without a **Move…** button.
 
+## Reset an engine
+
+**Settings** > **Engines** has **Reset** on each running engine, with two choices. Each asks first and says what happens.
+
+| Choice | What it does | What stays |
+|---|---|---|
+| **Reset the System…** | Stops the engine and starts it again: WSL Containers' session, the WSL distro Docker Engine runs in, or the Podman machine. Stopping a distro stops anything else running in it, and the confirmation names the distro | Images, containers, volumes and settings. Containers with a restart policy start again |
+| **Delete Everything…** | Removes every container, image, volume, network you created and the build cache, then resets the system. The confirmation counts each of them, with sizes where the engine reports them | The engine itself and its settings |
+
+Deleting everything can't be undone. Quayside resets the system only where it runs the engine. For a Docker Engine reached through another Docker context, or Podman on Linux without a machine, **Reset the System…** says why it can't, and **Delete Everything…** deletes without the restart. Quayside's Kubernetes cluster has the same two choices under **Settings** > **Kubernetes** (see [Kubernetes](/docs/kubernetes)). Apple's containers can't be reset from Quayside yet.
+
 ## The engine Quayside opens with
 
 At startup Quayside opens with the engine you last used, if that engine is ready. If it isn't, Quayside shows the welcome screen instead of picking another engine. When you haven't chosen yet, it opens with the only ready engine, and asks when more than one is ready or none is.

@@ -222,7 +222,9 @@ fn unnamed_images_and_the_build_cache_offer_a_prune_where_the_engine_can() {
     assert_eq!(docker[1].action, Some(Action::Prune { target: PruneTargetName::DanglingImages }));
     assert_eq!(docker[0].action, Some(Action::Prune { target: PruneTargetName::BuildCache }));
     let podman = run(EngineKind::Podman, &o, &Gathered::default());
-    assert_eq!(podman.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, None, "only Docker Engine clears its build cache");
+    assert_eq!(podman.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, None, "Podman has no BuildKit cache to clear");
+    let wslc = run(EngineKind::Wslc, &o, &Gathered::default());
+    assert_eq!(wslc.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, Some(Action::Prune { target: PruneTargetName::BuildCache }), "WSL Containers' session has BuildKit");
 
     o.images = Some(vec![image("sha256:aaaa1111bbbb", None, None, 20 * MB)]);
     o.disk = Some(vec![usage_of("buildCache", 4, 0, Some(200 * MB))]);

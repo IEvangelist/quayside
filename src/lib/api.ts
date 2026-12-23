@@ -388,6 +388,13 @@ export const api = {
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
   engineRestart: (engine: EngineKind) => call<void>("engine_restart", { engine }),
+  engineResetPreview: (engine: EngineKind) => call<ResetPreview>("engine_reset_preview", { engine }),
+  engineReset: (engine: EngineKind, level: ResetLevel, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("engine_reset", { engine, level, jobId, onOutput: channel });
+  },
+  buildxBuilders: (engine: EngineKind) => call<Builder[]>("buildx_builders", { engine }),
   diagnosticsCalls: (since: number) => call<Call[]>("diagnostics_calls", { since }),
   diagnosticsHealth: (engine: EngineKind | null) => call<HealthCheck[]>("diagnostics_health", { engine }),
   diagnosticsOpenLogs: () => call<void>("diagnostics_open_logs"),
@@ -765,6 +772,30 @@ export type UsageKind = "images" | "containers" | "volumes" | "buildCache";
 export interface DiskUsage {
   categories: { kind: UsageKind; count: number; active: number; sizeBytes: number | null; reclaimableBytes: number | null }[];
   diskFile: { path: string; sizeBytes: number } | null;
+}
+
+/** A BuildKit builder, from `docker buildx ls`. */
+export interface Builder {
+  name: string;
+  driver: string | null;
+  current: boolean;
+  status: string;
+  buildkit: string | null;
+  platforms: string[];
+  nodes: number;
+  error: string | null;
+}
+
+export type ResetLevel = "system" | "everything";
+
+/** What resetting an engine would do, counted when it's asked for. */
+export interface ResetPreview {
+  engine: EngineKind;
+  /** What a system reset does here; null when Quayside can't do one, and `reason` says why. */
+  restart: string | null;
+  reason: string | null;
+  usage: DiskUsage["categories"];
+  networks: number;
 }
 
 export interface BuildSpec {

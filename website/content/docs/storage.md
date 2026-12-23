@@ -36,7 +36,7 @@ Each row has its own cleanup button, and its confirmation says what goes:
 | Volumes: **Remove Unused** | Every volume no container uses, with all of its data | Volumes containers use |
 | Build cache: **Clear Cache** | Cached build steps, so your next builds run every step again | Images you built |
 
-A button is disabled when there's nothing for it to remove. **Clear Cache** works on Docker Engine only.
+A button is disabled when there's nothing for it to remove. **Clear Cache** works on Docker Engine and WSL Containers, the engines that build with BuildKit. Podman builds with Buildah, which keeps cached steps as images, so **Remove Unused** on the Images row clears them.
 
 > [!WARNING]
 > Removing unused volumes deletes their data and can't be undone.
@@ -45,7 +45,7 @@ To remove only untagged images, use **Clean Up** on the [Images](/docs/images) p
 
 ## WSL Containers
 
-WSL Containers has no `system df`, so Quayside works the numbers out itself: it adds up the image sizes and each container's writable layer. WSL Containers doesn't report volume sizes, so the Volumes row shows *Size not reported*, and there's no build cache row.
+WSL Containers' own CLI has no `system df`, so Quayside works the numbers out itself: it adds up the image sizes and each container's writable layer. WSL Containers doesn't report volume sizes, so the Volumes row shows *Size not reported*. The build cache row comes from the Docker Engine that WSL Containers' session runs.
 
 WSL Containers keeps everything in one virtual disk file, and a note at the bottom of the page names that file and its size. Cleaning up frees space inside the virtual disk for new images and containers, but the file itself doesn't shrink on its own.
 

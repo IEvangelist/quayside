@@ -8,6 +8,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Install with WinGet
 
 - `winget install IEvangelist.Quayside` installs Quayside per user, and `--scope machine` installs the `.msi` for every account. Quayside keeps updating itself afterwards, and `winget upgrade --all` leaves it alone.
+### Engines
+
+- **Reset** on each running engine in Settings > Engines puts it back to a clean state. **Reset the System…** stops and starts WSL Containers' session, Docker Engine's WSL distro or the Podman machine, and keeps your images, containers and volumes. **Delete Everything…** also removes every container, image, volume, network you created and the build cache. Each asks first and lists exactly what goes, counted from the engine. Quayside's Kubernetes cluster has the same two choices in Settings > Kubernetes.
+
+### Builds
+
+- The Builds page lists the engine's BuildKit builders, from `docker buildx ls`, with each one's driver, status, BuildKit version and platforms, and the build cache's size with **Clear Cache**.
+- WSL Containers now shows its build cache on the Storage page and can clear it, as Docker Engine could. Quayside reaches it through the Docker Engine that WSL Containers' session runs.
+- `get_disk_usage` gives agents the engine's BuildKit builders too, and `prune_build_cache` works on WSL Containers.
 
 ### Ask Quayside
 

@@ -25,7 +25,7 @@ Settings > Kubernetes runs a single-node k3s cluster for you. **Set Up…** asks
 | Add the quayside context to your kubeconfig | On by default. Each start puts a `quayside` cluster, user and context in your kubeconfig, so kubectl, Helm and your editor reach the cluster. It goes into the first file `KUBECONFIG` lists, and kubectl's current context changes only when none of the files sets one. The first change keeps a copy of the file beside it as `config.quayside-backup`. A kubeconfig Quayside can't read, or that isn't UTF-8 or UTF-16 text, is left alone |
 | Start the cluster with Quayside | Starts it in the background when Quayside opens. It stops when Quayside quits either way |
 | **Stop** | Terminates the distro, with everything running in the cluster |
-| **Reset…** | Deletes the cluster's workloads, volumes and loaded images, and starts it empty |
+| **Reset** | A menu with two choices. **Reset the System…** stops the quayside-k3s distro and starts k3s again, keeping workloads, volumes and loaded images. **Delete Everything…** deletes the cluster's workloads, volumes and loaded images, and starts it empty |
 | **Remove…** | Unregisters the distro, which deletes its disk, and takes the context out of your kubeconfig |
 
 To run an image you built without pushing it anywhere, choose **Load into Quayside's Cluster** from the image's actions. Pods find it when their `imagePullPolicy` is `IfNotPresent` or `Never`.

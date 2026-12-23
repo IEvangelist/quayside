@@ -17,6 +17,7 @@ import {
   type KubeResourceKind,
   type KubeStatus,
   type LogLine,
+  type ResetLevel,
   type TerminalEvent,
 } from "./api";
 import type { DiffLine } from "./ai";
@@ -55,7 +56,7 @@ export const kubeApi = {
     call<KubeClusterStatus>("kube_cluster_install", { location, addContext, jobId, onOutput: lines(onOutput) }),
   clusterStart: (jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_start", { jobId, onOutput: lines(onOutput) }),
   clusterStop: () => call<KubeClusterStatus>("kube_cluster_stop"),
-  clusterReset: (jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_reset", { jobId, onOutput: lines(onOutput) }),
+  clusterReset: (level: ResetLevel, jobId: string, onOutput: (line: string) => void) => call<KubeClusterStatus>("kube_cluster_reset", { level, jobId, onOutput: lines(onOutput) }),
   clusterRemove: () => call<KubeClusterStatus>("kube_cluster_remove"),
   clusterSet: (change: { addContext?: boolean; startWithQuayside?: boolean }) => call<KubeClusterStatus>("kube_cluster_set", change),
   clusterLoadImage: (engine: EngineKind, image: string, jobId: string, onOutput: (line: string) => void) =>

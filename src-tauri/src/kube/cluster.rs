@@ -27,6 +27,7 @@ use crate::{
         ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, docker,
         error::{EngineError, EngineResult},
         model::{EngineKind, Support},
+        reset::ResetLevel,
         strings,
     },
     http::read_capped_with,
@@ -510,11 +511,14 @@ pub fn shut_down() {
     }
 }
 
-/// Deletes everything the cluster ran and stored, keeping k3s, then starts it fresh.
-pub async fn reset(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+/// Resets the cluster. `System` stops its distro and starts k3s again, keeping what the cluster
+/// runs and stores; `Everything` deletes all of that first, keeping k3s.
+pub async fn reset(data_dir: &Path, level: ResetLevel, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     stop().await?;
-    log("Deleting the cluster's workloads and data…".into());
-    run_in(&wsl()?, &["sh", "-c", &format!("rm -rf /var/lib/rancher/k3s /etc/rancher/k3s/k3s.yaml /run/k3s {LOG}")], ACTION_TIMEOUT).await?;
+    if level == ResetLevel::Everything {
+        log("Deleting the cluster's workloads and data…".into());
+        run_in(&wsl()?, &["sh", "-c", &format!("rm -rf /var/lib/rancher/k3s /etc/rancher/k3s/k3s.yaml /run/k3s {LOG}")], ACTION_TIMEOUT).await?;
+    }
     start(data_dir, token, log).await
 }
 
@@ -766,10 +770,12 @@ pub async fn kube_cluster_stop(state: State<'_, AppState>) -> EngineResult<Clust
     Ok(status(&state.data_dir()).await)
 }
 
+/// `level` is left out by callers from before there were two; they meant `Everything`.
 #[crate::telemetry::command]
-pub async fn kube_cluster_reset(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
+pub async fn kube_cluster_reset(state: State<'_, AppState>, level: Option<ResetLevel>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
-    job(&state, &job_id, on_output, |token, mut log| async move { reset(&data_dir, &token, &mut log).await }).await?;
+    let level = level.unwrap_or(ResetLevel::Everything);
+    job(&state, &job_id, on_output, |token, mut log| async move { reset(&data_dir, level, &token, &mut log).await }).await?;
     Ok(status(&state.data_dir()).await)
 }
 

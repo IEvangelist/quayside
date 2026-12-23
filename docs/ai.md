@@ -160,7 +160,7 @@ Explanations answer a question someone asked; insights are Quayside noticing pat
 | Memory growing (warning, problem when the limit is under 30 minutes away) | Up to an hour of 30-second samples covering 10+ minutes: grew 25% and 64 MB, rose in 80% of intervals, still at its peak | The same samples, kept sparse |
 | CPU maxed out (warning) | 90 s+ of samples averaging 90% of capacity, none under 70% | Capacity from the container's CPU limit (`inspect`) or the engine's CPUs from the Resources page; neither known, nothing said |
 | Unnamed images (info, warning from 5 GB) | Untagged images no container uses, 100 MB or more | Image list; offers Remove Images |
-| Build cache (info, warning from 10 GB) | 1 GB or more reclaimable | Disk use; Clear Cache only on Docker Engine, the one engine that exposes it |
+| Build cache (info, warning from 10 GB) | 1 GB or more reclaimable | Disk use; Clear Cache on Docker Engine and WSL Containers, the engines with BuildKit |
 | Stopped containers (info) | 10 or more, or 1 GB of writable layers | Container list and disk use; offers Remove Stopped |
 | Unused volumes (info) | 500 MB or more reclaimable | Disk use; WSL Containers reports neither size nor use, so never there. Links to Volumes rather than pruning data |
 | Unused images (info) | 5 GB or more reclaimable | Disk use; links to Storage |
@@ -216,7 +216,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `get_container_stats` | CPU, memory, network and disk for one container, an app, or everything running | No |
 | `list_builds`, `get_build` | Recent builds, and one build's steps, error and log tail (build argument values left out) | No |
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files, only in its folder and build contexts (resolved after symlinks), or a recorded build's folder and Dockerfile (`build`). A build folder that's a drive root or the home folder (or above it) opens nothing up; a named Dockerfile outside those folders isn't offered (a build's may be, only when it's named like a Dockerfile), and one named like `.env` stays masked and read-only. `.env` values and compose environment values are always hidden | No |
-| `get_disk_usage` | Disk use by kind with what's reclaimable, the largest images and the containers made from each, stopped containers, and volumes with what mounts them | No |
+| `get_disk_usage` | Disk use by kind with what's reclaimable, the largest images and the containers made from each, stopped containers, volumes with what mounts them, and the BuildKit builders on Docker Engine and WSL Containers | No |
 | `get_image_history` | An image's size, platform, base image, user and layers with the instruction and size of each | No |
 | `image_efficiency` | How efficiently an image is built, from Quayside's layer index (`layers/efficiency.rs`, reading the layers through `save` the first time): Dive's score and wasted bytes with the files behind them and their layers, files in deleted folders (which Dive doesn't count), the largest files, folders and layers, and suggestions (package caches, build tools in the final image, build-context files for `.dockerignore`), each naming its files and the layer and step that added them | No |
 | `get_registry_manifest` | An image read straight from its registry without pulling it: the digest per platform, one platform's layers, sizes and config, and its signatures, SBOMs and attestations, every document checked against its digest. A registry that isn't Docker Hub, `mcr.microsoft.com`, `ghcr.io`, `quay.io` or one the active engine's images come from asks first (an agent could send data out in a registry or repository name); "Allow for this session" covers that one registry | Unfamiliar registries |
@@ -231,7 +231,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `rebuild_image` | Runs a recorded build again with the same settings, as a new build in the history, and reports the image's size before and after | Yes |
 | `edit_app_file` | Find-and-replace edits to an app's or build's compose file, Dockerfile or `.dockerignore` (never `.env`), or a new `.dockerignore` where there's none; the prompt's diff is the edits applied to the masked file, so every value the model wrote shows literally and only values carried over through `[redacted]` stay hidden (an edit that can't be shown that way is refused), a compose file must still parse, and it's written only if unchanged since | Always |
 | `remove_container`, `remove_app` | Deletes a container, or an app's containers and networks (and volumes when asked) | Always |
-| `remove_image`, `remove_volume`, `prune_build_cache` | Deletes an image or a volume nothing uses, or clears the build cache (Docker Engine) | Always |
+| `remove_image`, `remove_volume`, `prune_build_cache` | Deletes an image or a volume nothing uses, or clears the build cache (Docker Engine and WSL Containers) | Always |
 
 Resources mirror the read tools: `quayside://engines`, `…/containers`, `…/images`, `…/volumes`, `…/networks`, `…/apps`, `…/network/findings`, `…/security/reports`, and the templates `quayside://containers/{container}`, `…/containers/{container}/logs`, `…/apps/{app}`, `…/apps/{app}/logs`, `…/apps/{app}/preflight` and `…/images/{image}/scan`.
 

@@ -1073,6 +1073,37 @@ pub async fn engine_restart(state: State<'_, AppState>, engine: EngineKind) -> E
     state.backend_for(engine)?.restart_engine().await
 }
 
+#[crate::telemetry::command]
+pub async fn buildx_builders(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<engine::builders::Builder>> {
+    state.backend_for(engine)?.builders().await
+}
+
+/// An installed engine that answers, in use or not, for resetting it from Settings.
+async fn ready_backend(kind: EngineKind) -> EngineResult<engine::Backend> {
+    let detection = engine::detect(kind).await;
+    if !detection.state.is_ready() {
+        return Err(EngineError::NotReady { engine: kind.display_name().into(), detail: detection.state.summary() });
+    }
+    detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })
+}
+
+#[crate::telemetry::command]
+pub async fn engine_reset_preview(engine: EngineKind) -> EngineResult<engine::reset::ResetPreview> {
+    ready_backend(engine).await?.reset_preview().await
+}
+
+/// Resets an engine. Only ever invoked from an explicit user action, after a confirmation that
+/// lists what goes.
+#[crate::telemetry::command]
+pub async fn engine_reset(state: State<'_, AppState>, engine: EngineKind, level: engine::reset::ResetLevel, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
+    let backend = ready_backend(engine).await?;
+    let token = state.start_job(&job_id)?;
+    let mut log = |line: String| drop(on_output.send(line));
+    let result = backend.reset(level, &token, &mut log).await;
+    state.finish_job(&job_id);
+    result
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum FileSource {
