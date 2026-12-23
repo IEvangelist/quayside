@@ -131,18 +131,18 @@ pub fn set_status<R: Runtime>(app: &AppHandle<R>, text: &str) {
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn tray_set_close_to_tray(tray: tauri::State<'_, Tray>, enabled: bool) {
     tray.close_to_tray.store(enabled, Ordering::Relaxed);
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn tray_set_status(app: AppHandle, text: String) {
     set_status(&app, &text);
 }
 
 /// Whether this launch came from signing in, so the UI can stay quiet.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn launched_minimized() -> bool {
     std::env::args().any(|a| a == MINIMIZED_FLAG)
 }

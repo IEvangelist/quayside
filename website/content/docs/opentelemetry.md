@@ -22,7 +22,7 @@ The dashboard listens only on this computer, at `http://localhost:18888` for its
 
 ### Traces
 
-Every call is a span. Calls Quayside made for another one are its children: when a Docker client restarts a container through the [Docker API endpoint](/docs/docker-api), the trace shows the request with the `wslc inspect` and `wslc restart` commands under it, on one timeline. The same goes for an agent's tool call through the [MCP server](/docs/mcp-server).
+Every call is a span. Calls Quayside made for another one are its children: when a Docker client restarts a container through the [Docker API endpoint](/docs/docker-api), the trace shows the request with the `wslc inspect` and `wslc restart` commands under it, on one timeline. The same goes for an agent's tool call through the [MCP server](/docs/mcp-server), and for the window's own calls: refreshing the Containers page is a `containers_list` span in `quayside` with the `wslc container list` it ran under it.
 
 ::shot aspire-traces | Traces from Quayside and from the engine CLI it ran, with a failed command highlighted
 

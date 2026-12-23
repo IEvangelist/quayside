@@ -395,7 +395,7 @@ async fn registry_tags(host: &str, path: &str) -> EngineResult<Vec<HubTag>> {
 }
 
 /// The repositories a private or self-hosted registry lists, for its tab in Explore.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_catalog(server: String) -> EngineResult<Vec<String>> {
     crate::layers::remote::catalog(&server).await
 }
@@ -464,7 +464,7 @@ pub(crate) async fn github_token() -> Option<String> {
     (!token.is_empty()).then_some(token)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ghcr_browse(owner: String) -> EngineResult<GhcrListing> {
     let owner = owner.trim();
     if owner.is_empty() || owner.len() > 39 || !owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
@@ -621,7 +621,7 @@ pub fn parse_compact(text: &str) -> Option<u64> {
 
 /// Details for a repository on Docker Hub, Quay, Microsoft's registry or GHCR. Registries without a
 /// details API still get a page: their name, registry and a link.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn repository_info(repository: String) -> EngineResult<RepoInfo> {
     let repository = repository.trim().trim_end_matches('/');
     if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:".contains(c)) {
@@ -678,7 +678,7 @@ pub fn rank(mut list: Vec<SearchHit>, query: &str) -> Vec<SearchHit> {
     list
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_search(source: SearchSource, query: String) -> EngineResult<Vec<SearchHit>> {
     let query = query.trim();
     if query.len() < 2 {
@@ -699,7 +699,7 @@ pub async fn image_search(source: SearchSource, query: String) -> EngineResult<V
 }
 
 /// Recent tags for a repository on any registry, newest first when the registry says.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_tags(repository: String) -> EngineResult<Vec<HubTag>> {
     let repository = repository.trim();
     if repository.is_empty() || !repository.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:".contains(c)) {

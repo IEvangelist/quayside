@@ -869,7 +869,7 @@ pub fn catalog_page(page: &Value) -> (Vec<CatalogEntry>, u64) {
 }
 
 /// Every extension in the catalog, most pulled first.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extensions_catalog() -> EngineResult<Vec<CatalogEntry>> {
     let client = crate::hub::client_with(Duration::from_secs(15))?;
     let mut all = Vec::new();
@@ -911,19 +911,19 @@ where
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn extensions_list(state: State<'_, AppState>) -> Vec<Extension> {
     list(&state.data_dir())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_prepare(state: State<'_, AppState>, engine: EngineKind, image: String, job_id: String, on_output: Channel<String>) -> EngineResult<Prepared> {
     let backend = state.backend_for(engine)?;
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, Duration::from_secs(1800), |token, mut log| async move { prepare(&backend, &data_dir, &image, &token, &mut log).await }).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_install(app: tauri::AppHandle, state: State<'_, AppState>, id: String, job_id: String, on_output: Channel<String>) -> EngineResult<Extension> {
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, Duration::from_secs(1800), |token, mut log| async move {
@@ -936,21 +936,21 @@ pub async fn extension_install(app: tauri::AppHandle, state: State<'_, AppState>
     .await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn extension_discard(state: State<'_, AppState>, id: String) -> EngineResult<()> {
     let id = operand(&id, "extension")?;
     let _ = std::fs::remove_dir_all(staging(&state.data_dir(), &id));
     Ok(())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_remove(app: tauri::AppHandle, state: State<'_, AppState>, engine: EngineKind, id: String, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, ACTION_TIMEOUT * 3, |_token, mut log| async move { remove(DockerCli::new(&app, &data_dir), &backend, &data_dir, &id, &mut log).await }).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_restart(app: tauri::AppHandle, state: State<'_, AppState>, id: String, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let data_dir = state.data_dir();
     let ext = get(&data_dir, &id)?;

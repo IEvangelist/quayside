@@ -430,13 +430,13 @@ pub async fn find_app(data_dir: &Path, id: &str, forwards: &[Forward]) -> Engine
 
 // ───────────── Commands ─────────────
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_status(state: State<'_, AppState>) -> EngineResult<KubeStatus> {
     Ok(status(&state.data_dir()).await)
 }
 
 /// Remembers the context and namespace the Apps page shows.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn kube_select(state: State<'_, AppState>, context: Option<String>, namespace: Option<String>) -> EngineResult<()> {
     let context = context.map(|c| operand(&c, "context")).transpose()?;
     let namespace = namespace.map(|n| operand(&n, "namespace")).transpose()?;
@@ -445,7 +445,7 @@ pub fn kube_select(state: State<'_, AppState>, context: Option<String>, namespac
         .map_err(|e| EngineError::Io(format!("Quayside couldn't save the Kubernetes context: {e}")))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_namespaces(context: String) -> EngineResult<Vec<String>> {
     let k = Kubectl::new(&context)?;
     let out = k.run(args(["get", "namespaces", "-o", "json"]), QUERY_TIMEOUT).await?;
@@ -459,7 +459,7 @@ pub async fn kube_namespaces(context: String) -> EngineResult<Vec<String>> {
     Ok(names)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_apps(forwards: State<'_, Forwards>, context: String, namespace: Option<String>) -> EngineResult<KubeApps> {
     let provider = KubernetesProvider { kubectl: Kubectl::new(&context)?, namespace };
     provider.discover(&forwards.list()).await

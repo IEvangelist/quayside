@@ -99,7 +99,7 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     // Hidden until it's back where it was last time, so it doesn't open centered and then jump.
     let window = builder.visible(false).build()?;
     let _ = window.restore_state(WINDOW_STATE);
-    if !tray::launched_minimized() {
+    if !tray::launched_minimized(telemetry::Caller::default()) {
         window.show()?;
     }
     Ok(())

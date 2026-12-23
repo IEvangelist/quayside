@@ -113,7 +113,7 @@ fn info(update: &Update, downloaded: bool) -> UpdateInfo {
 }
 
 /// Asks the channel for a newer version; `None` means Quayside is up to date.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: UpdateChannel) -> EngineResult<Option<UpdateInfo>> {
     let address = endpoint(channel, std::env::var("QUAYSIDE_UPDATE_ENDPOINT").ok().as_deref());
     let url = address.parse().map_err(|e| failed("read the update address", e))?;
@@ -150,7 +150,7 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: 
 
 /// Downloads the update found by the last check and verifies its signature. It isn't installed
 /// until `update_install`, so a download can finish in the background and wait for a restart.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Updates>, job_id: String, on_progress: Channel<DownloadProgress>) -> EngineResult<()> {
     let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
     if updates.downloaded.lock_safe().as_ref().is_some_and(|(v, _)| *v == update.version) {
@@ -182,7 +182,7 @@ pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Upda
 
 /// Installs the downloaded update and restarts. On Windows the installer closes Quayside, runs
 /// passively and opens the new version; elsewhere Quayside restarts itself.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn update_install(app: AppHandle, updates: State<'_, Updates>) -> EngineResult<()> {
     let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
     let (version, bytes) = updates.downloaded.lock_safe().take().ok_or_else(|| EngineError::InvalidInput("Download the update first.".into()))?;

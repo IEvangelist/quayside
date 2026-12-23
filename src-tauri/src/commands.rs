@@ -68,7 +68,7 @@ async fn try_activate(app: &AppHandle, state: &AppState, detection: &mut engine:
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> EngineResult<Bootstrap> {
     let mut detections = detect_all().await;
     for d in &mut detections {
@@ -91,7 +91,7 @@ pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> En
 
 /// Detects every engine again. An engine that failed when used is tried again, since this is
 /// the user asking to check.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engines_detect(state: State<'_, AppState>) -> EngineResult<Vec<EngineInfo>> {
     let mut detections = detect_all().await;
     for d in &mut detections {
@@ -111,7 +111,7 @@ pub async fn engines_detect(state: State<'_, AppState>) -> EngineResult<Vec<Engi
     Ok(infos(&state, &detections))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> EngineResult<ActiveEngine> {
     let mut detection = engine::detect(kind).await;
     match &detection.state {
@@ -123,7 +123,7 @@ pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: Eng
 }
 
 /// Starts a stopped engine or creates its machine. Only ever invoked from an explicit user action.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_prepare(state: State<'_, AppState>, kind: EngineKind, job_id: String, on_output: Channel<String>) -> EngineResult<EngineInfo> {
     let detection = engine::detect(kind).await;
     let backend = detection.backend().ok_or_else(|| EngineError::NotReady { engine: kind.display_name().into(), detail: "Not installed.".into() })?;
@@ -193,7 +193,7 @@ async fn wait_until_ready(kind: EngineKind, token: &tokio_util::sync::Cancellati
 
 /// Installed and released versions of every engine, with Quayside's advice. Releases are cached
 /// for a day unless `refresh` is set.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engines_versions(state: State<'_, AppState>, refresh: bool) -> EngineResult<Vec<engine::versions::EngineVersions>> {
     let data_dir = state.data_dir();
     let mut checks = tokio::task::JoinSet::new();
@@ -207,7 +207,7 @@ pub async fn engines_versions(state: State<'_, AppState>, refresh: bool) -> Engi
 }
 
 /// Installs or updates an engine. Only ever invoked from an explicit user action.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_install(
     state: State<'_, AppState>,
     kind: EngineKind,
@@ -225,67 +225,67 @@ pub async fn engine_install(
     Ok(engine::detect(kind).await.info())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
     state.backend_for(engine)?.containers().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn images_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Image>> {
     state.backend_for(engine)?.images().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volumes_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Volume>> {
     state.backend_for(engine)?.volumes().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn networks_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Network>> {
     state.backend_for(engine)?.networks().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn containers_stats(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<ContainerStats>> {
     state.backend_for(engine)?.stats().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn object_inspect(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String) -> EngineResult<Value> {
     state.backend_for(engine)?.inspect(object, &id).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id: String, action: ContainerAction) -> EngineResult<()> {
     state.backend_for(engine)?.container_action(&id, action).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, spec: RunSpec) -> EngineResult<String> {
     state.backend_for(engine)?.run_container(&spec).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn object_remove(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String, force: bool) -> EngineResult<()> {
     state.backend_for(engine)?.remove(object, &id, force).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_create(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<String> {
     state.backend_for(engine)?.create_volume(&name).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn network_create(state: State<'_, AppState>, engine: EngineKind, name: String, internal: bool) -> EngineResult<String> {
     state.backend_for(engine)?.create_network(&name, internal).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn prune(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<String> {
     state.backend_for(engine)?.prune(target).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_pull(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -298,7 +298,7 @@ pub async fn image_pull(
     stream_transfer(&state, &backend, args, job_id, on_progress).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_push(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -349,13 +349,13 @@ async fn stream_transfer(
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_tag(state: State<'_, AppState>, engine: EngineKind, source: String, target: String) -> EngineResult<()> {
     state.backend_for(engine)?.tag_image(&source, &target).await
 }
 
 /// Saves, loads or imports image archives, streaming the engine's output lines.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_file_job(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -380,7 +380,7 @@ pub async fn image_file_job(
 }
 const LOG_BATCH: usize = 500;
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn logs_follow(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -422,17 +422,17 @@ pub async fn logs_follow(
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn job_cancel(state: State<'_, AppState>, job_id: String) -> bool {
     state.cancel_job(&job_id)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_files(state: State<'_, AppState>, engine: EngineKind, id: String, path: String) -> EngineResult<Vec<engine::files::FileEntry>> {
     state.backend_for(engine)?.list_files(&id, &path).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_copy_from(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -444,27 +444,27 @@ pub async fn container_copy_from(
     state.backend_for(engine)?.copy_from(&id, &path, &destination, is_dir).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_copy_to(state: State<'_, AppState>, engine: EngineKind, id: String, source: String, directory: String) -> EngineResult<()> {
     state.backend_for(engine)?.copy_to(&id, &source, &directory).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_file_delete(state: State<'_, AppState>, engine: EngineKind, id: String, path: String) -> EngineResult<()> {
     state.backend_for(engine)?.delete_file(&id, &path).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_history(state: State<'_, AppState>, engine: EngineKind, reference: String) -> EngineResult<Vec<engine::images::HistoryEntry>> {
     state.backend_for(engine)?.image_history(&reference).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_update_restart(state: State<'_, AppState>, engine: EngineKind, id: String, restart: String) -> EngineResult<()> {
     state.backend_for(engine)?.update_restart(&id, &restart).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn container_recreate(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -477,7 +477,7 @@ pub async fn container_recreate(
     state.backend_for(engine)?.recreate_container(&id, &next, &previous, start, |phase| drop(on_progress.send(phase.to_string()))).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registries_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<engine::registry::Registry>> {
     let backend = state.backend_for(engine)?;
     let mut list: Vec<_> = engine::registry::load(&state.data_dir()).into_iter().filter(|r| r.engine == engine).collect();
@@ -495,7 +495,7 @@ pub async fn registries_list(state: State<'_, AppState>, engine: EngineKind) -> 
     Ok(list)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, server: String, username: String, secret: String) -> EngineResult<String> {
     let server = state.backend_for(engine)?.login(&server, &username, &secret).await?;
     engine::registry::remember(
@@ -505,7 +505,7 @@ pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, serv
     Ok(server)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<String> {
     let backend = state.backend_for(engine)?;
     let server = engine::registry::normalize_server(&server)?;
@@ -518,7 +518,7 @@ pub async fn registry_login_with_cli(state: State<'_, AppState>, engine: EngineK
 
 /// Signs in to ghcr.io with the GitHub CLI's account, running its browser sign-in first when it
 /// isn't signed in or can't use packages. `on_step` reports the code to enter; `job_cancel` stops it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_login_github(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -536,14 +536,14 @@ pub async fn registry_login_github(
     Ok(server)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
     let server = state.backend_for(engine)?.logout(&server).await?;
     engine::registry::forget(&state.data_dir(), engine, &server)
 }
 
 /// Builds an image, streaming step-by-step progress. Failures report the build's own error.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_build(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -584,7 +584,7 @@ fn aspire_exe() -> Option<std::path::PathBuf> {
 }
 
 /// Whether the Aspire CLI is installed, and which version, for the Deploy page.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn aspire_info() -> AspireInfo {
     let Some(exe) = aspire_exe() else {
         return AspireInfo { path: None, version: None };
@@ -616,7 +616,7 @@ pub fn find_compose(output: &std::path::Path) -> Option<std::path::PathBuf> {
 
 /// Runs `aspire publish` for an AppHost (its file or a folder to search), streaming the output,
 /// and reports the Compose file it produced so Quayside can run it as an app.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn aspire_publish(state: State<'_, AppState>, apphost: String, job_id: String, on_output: Channel<String>) -> EngineResult<AspirePublished> {
     let exe = aspire_exe().ok_or_else(|| EngineError::InvalidInput("Install the Aspire CLI first.".into()))?;
     let path = std::path::PathBuf::from(&apphost);
@@ -673,7 +673,7 @@ pub fn export_allowed(path: &std::path::Path) -> bool {
 }
 
 /// Writes an exported graph (image or Mermaid text) to a path the user picked in a save dialog.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn export_save(path: String, contents: Vec<u8>) -> EngineResult<()> {
     let path = std::path::PathBuf::from(path);
     if !export_allowed(&path) {
@@ -682,13 +682,13 @@ pub async fn export_save(path: String, contents: Vec<u8>) -> EngineResult<()> {
     std::fs::write(&path, contents)?;
     Ok(())
 }
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn security_scanners(state: State<'_, AppState>) -> Result<Vec<crate::security::Scanner>, EngineError> {
     Ok(crate::security::detect(&state.data_dir()).await)
 }
 
 /// Downloads Trivy or Grype into Quayside's own folder, verified against the release checksum.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn security_install(state: State<'_, AppState>, scanner: crate::security::ScannerKind, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -699,13 +699,13 @@ pub async fn security_install(state: State<'_, AppState>, scanner: crate::securi
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn security_uninstall(state: State<'_, AppState>, scanner: crate::security::ScannerKind) -> EngineResult<()> {
     crate::security::uninstall(&state.data_dir(), scanner)
 }
 
 /// Scans an image with the scanner asked for, or the first one installed when that one isn't, and saves the report.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn security_scan(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -732,23 +732,23 @@ pub async fn security_scan(
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn security_report(state: State<'_, AppState>, engine: EngineKind, image: String) -> Option<crate::security::ScanReport> {
     crate::security::report(&state.data_dir(), engine, &image)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn security_reports(state: State<'_, AppState>, engine: EngineKind) -> Vec<crate::security::ScanReport> {
     crate::security::reports(&state.data_dir(), engine)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn sbom_tool(state: State<'_, AppState>) -> Result<Option<crate::sbom::Syft>, EngineError> {
     Ok(crate::sbom::detect(&state.data_dir()).await)
 }
 
 /// Downloads the pinned Syft release into Quayside's own folder, verified against its checksum.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn sbom_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -759,13 +759,13 @@ pub async fn sbom_install(state: State<'_, AppState>, job_id: String, on_output:
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn sbom_uninstall(state: State<'_, AppState>) -> EngineResult<()> {
     crate::sbom::uninstall(&state.data_dir())
 }
 
 /// The package list Syft made for this image ID, if it has.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn image_packages(state: State<'_, AppState>, engine: EngineKind, image_id: String) -> Option<crate::sbom::PackageReport> {
     crate::sbom::report(&state.data_dir(), engine, &image_id)
 }
@@ -802,7 +802,7 @@ async fn registry_packages(reference: &str) -> Result<Vec<crate::sbom::Package>,
 
 /// Compares two images' package lists, paired by type and name: a local image's saved list, or
 /// the SBOM a registry image's registry holds for it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKind, a: Option<String>, b: Option<String>, remote_a: Option<String>, remote_b: Option<String>) -> EngineResult<PackageComparison> {
     let data_dir = state.data_dir();
     let local = tauri::async_runtime::spawn_blocking(move || [a, b].map(|id| id.and_then(|id| crate::sbom::report(&data_dir, engine, &id))))
@@ -847,7 +847,7 @@ pub async fn image_packages_compare(state: State<'_, AppState>, engine: EngineKi
 }
 
 /// Lists an image's packages with Syft and saves them with its SBOMs.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn image_packages_generate(state: State<'_, AppState>, engine: EngineKind, image: String, image_id: String, job_id: String, on_output: Channel<String>) -> EngineResult<crate::sbom::PackageReport> {
     let backend = state.backend_for(engine)?;
     let syft = crate::sbom::detect(&state.data_dir()).await.ok_or_else(|| EngineError::InvalidInput("Get Syft to list an image's packages.".into()))?;
@@ -861,13 +861,13 @@ pub async fn image_packages_generate(state: State<'_, AppState>, engine: EngineK
 }
 
 /// Saves an image's SBOM as CycloneDX or SPDX JSON where the user chose in a save dialog.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn sbom_export(state: State<'_, AppState>, engine: EngineKind, image_id: String, format: crate::sbom::SbomFormat, path: String) -> EngineResult<()> {
     crate::sbom::export(&state.data_dir(), engine, &image_id, format, std::path::Path::new(&path))
 }
 
 /// Every Compose app on the engine: running ones from their labels, plus files you've opened.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<crate::appmodel::AppModel>> {
     let backend = state.backend_for(engine)?;
     let containers = crate::apps::containers(&backend).await?;
@@ -875,7 +875,7 @@ pub async fn apps_list(state: State<'_, AppState>, engine: EngineKind) -> Engine
 }
 
 /// Reads a compose file (or a folder's compose.yaml) and remembers it as an app.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_open(state: State<'_, AppState>, engine: EngineKind, path: String) -> EngineResult<engine::compose::Project> {
     let project = engine::compose::load(std::path::Path::new(&path))?;
     crate::apps::remember(&state.data_dir(), engine, &project);
@@ -883,27 +883,27 @@ pub fn app_open(state: State<'_, AppState>, engine: EngineKind, path: String) ->
 }
 
 /// Reads an app's compose file without changing what Quayside remembers.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_load(path: String) -> EngineResult<engine::compose::Project> {
     engine::compose::load(std::path::Path::new(&path))
 }
 
 /// Turns on these Compose profiles for an app (on top of `COMPOSE_PROFILES`), and reads it again.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_profiles_set(path: String, profiles: Vec<String>) -> EngineResult<engine::compose::Project> {
     let file = engine::compose::find_file(std::path::Path::new(&path))?;
     engine::compose::choose_profiles(&file, profiles).map_err(|e| EngineError::InvalidInput(format!("Couldn't save the profiles: {e}")))?;
     engine::compose::load(&file)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_forget(state: State<'_, AppState>, engine: EngineKind, name: String) {
     crate::apps::forget(&state.data_dir(), engine, &name);
 }
 
 /// Runs an app action (up, down, start, stop, restart, pull, build), streaming what happens.
 /// Stopping or removing the app stops watching it; starting it resumes watching if Watch was on.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn app_job(app: AppHandle, state: State<'_, AppState>, engine: EngineKind, op: crate::apps::AppOp, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let token = state.start_job(&job_id)?;
@@ -920,34 +920,34 @@ pub async fn app_job(app: AppHandle, state: State<'_, AppState>, engine: EngineK
 }
 
 /// Builds Quayside has run on an engine (or all engines), newest first.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn builds_list(state: State<'_, AppState>, engine: Option<EngineKind>) -> Vec<crate::builds::BuildRecord> {
     crate::builds::list(&state.data_dir(), engine, |id| state.job_running(id))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn build_get(state: State<'_, AppState>, id: String) -> EngineResult<crate::builds::BuildRecord> {
     crate::builds::get(&state.data_dir(), &id, |id| state.job_running(id))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn build_dockerfile(state: State<'_, AppState>, id: String) -> EngineResult<crate::builds::Dockerfile> {
     crate::builds::dockerfile(&crate::builds::get(&state.data_dir(), &id, |id| state.job_running(id))?)
 }
 
 /// Resolves a file or folder dropped onto the Builds page into a build's folder and Dockerfile.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn build_resolve_drop(path: String) -> EngineResult<crate::builds::DropTarget> {
     crate::builds::resolve_drop(std::path::Path::new(&path))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn build_log(state: State<'_, AppState>, id: String, from: Option<u64>) -> EngineResult<crate::builds::LogChunk> {
     crate::builds::log(&state.data_dir(), &id, from.unwrap_or(0))
 }
 
 /// Streams a build's log from `from` while it runs; returns when the build ends or the job is cancelled.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn build_log_follow(state: State<'_, AppState>, id: String, from: Option<u64>, job_id: String, on_chunk: Channel<crate::builds::LogChunk>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let result = crate::builds::follow(&state.data_dir(), &id, from.unwrap_or(0), token, |chunk| {
@@ -958,7 +958,7 @@ pub async fn build_log_follow(state: State<'_, AppState>, id: String, from: Opti
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn build_delete(state: State<'_, AppState>, id: String) -> EngineResult<()> {
     if state.job_running(&id) {
         return Err(EngineError::InvalidInput("This build is still running. Cancel it first.".into()));
@@ -966,22 +966,22 @@ pub fn build_delete(state: State<'_, AppState>, id: String) -> EngineResult<()> 
     crate::builds::delete(&state.data_dir(), &id)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn builds_clear(state: State<'_, AppState>, engine: Option<EngineKind>) -> usize {
     crate::builds::clear(&state.data_dir(), engine, |id| state.job_running(id))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn disk_usage(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<engine::disk::DiskUsage> {
     state.backend_for(engine)?.disk_usage().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_files(state: State<'_, AppState>, engine: EngineKind, name: String, path: String) -> EngineResult<Vec<engine::files::FileEntry>> {
     state.backend_for(engine)?.volume_files(&name, &path).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_copy_from(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -993,23 +993,23 @@ pub async fn volume_copy_from(
     state.backend_for(engine)?.volume_copy_from(&name, &path, &destination, is_dir).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_copy_to(state: State<'_, AppState>, engine: EngineKind, name: String, source: String, directory: String) -> EngineResult<()> {
     state.backend_for(engine)?.volume_copy_to(&name, &source, &directory).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_file_delete(state: State<'_, AppState>, engine: EngineKind, name: String, path: String) -> EngineResult<()> {
     state.backend_for(engine)?.volume_delete_file(&name, &path).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_users(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<Vec<engine::volumes::VolumeUser>> {
     state.backend_for(engine)?.volume_users(&name).await
 }
 
 /// Exports, imports or clones a volume as a cancellable job that streams the helper's output.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_job(
     state: State<'_, AppState>,
     engine: EngineKind,
@@ -1043,32 +1043,32 @@ pub async fn volume_job(
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn network_members(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<Vec<engine::networks::NetworkMember>> {
     state.backend_for(engine)?.network_members(&name).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn network_connect(state: State<'_, AppState>, engine: EngineKind, name: String, container: String, alias: Option<String>) -> EngineResult<()> {
     state.backend_for(engine)?.network_connect(&name, &container, alias.as_deref()).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn network_disconnect(state: State<'_, AppState>, engine: EngineKind, name: String, container: String) -> EngineResult<()> {
     state.backend_for(engine)?.network_disconnect(&name, &container).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_resources(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<engine::resources::EngineResources> {
     state.backend_for(engine)?.resources().await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_set_resources(state: State<'_, AppState>, engine: EngineKind, values: engine::resources::ResourceValues) -> EngineResult<()> {
     state.backend_for(engine)?.set_resources(&values).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn engine_restart(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<()> {
     state.backend_for(engine)?.restart_engine().await
 }
@@ -1081,7 +1081,7 @@ pub enum FileSource {
 }
 
 /// A file's first bytes as raw binary, so images and media reach the UI without base64.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn file_read(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String, limit: u64) -> EngineResult<tauri::ipc::Response> {
     let backend = state.backend_for(engine)?;
     let limit = engine::files::preview_limit(limit);
@@ -1174,7 +1174,7 @@ pub fn open_copy(local: &std::path::Path) -> EngineResult<()> {
 }
 
 /// Copies a file out to a temporary folder and opens it: in its usual viewer when that's safe, in Notepad otherwise.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn file_open_external(state: State<'_, AppState>, engine: EngineKind, source: FileSource, path: String) -> EngineResult<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let backend = state.backend_for(engine)?;

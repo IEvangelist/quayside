@@ -544,12 +544,12 @@ pub fn follow_move(old_tools: &Path, new_tools: &Path) -> EngineResult<()> {
     Ok(())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn docker_tools_status(state: State<'_, AppState>) -> Status {
     status(&state.data_dir())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn docker_tools_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<Status> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -560,13 +560,13 @@ pub async fn docker_tools_install(state: State<'_, AppState>, job_id: String, on
     result.map(|()| status(&state.data_dir()))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn docker_tools_uninstall(state: State<'_, AppState>) -> EngineResult<Status> {
     uninstall(&state.data_dir())?;
     Ok(status(&state.data_dir()))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn docker_tools_path(state: State<'_, AppState>, add: bool) -> EngineResult<Status> {
     set_on_path(&state.data_dir(), add)?;
     Ok(status(&state.data_dir()))

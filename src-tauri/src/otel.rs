@@ -452,12 +452,12 @@ fn current_settings() -> Settings {
     CONFIG.lock_safe().as_ref().map(|c| c.settings.clone()).unwrap_or_default()
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn otel_status() -> Status {
     status()
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn otel_save(settings: Settings) -> EngineResult<Status> {
     let mut settings = settings;
     settings.endpoint = normalize_endpoint(&settings.endpoint).map_err(EngineError::Io)?;
@@ -493,7 +493,7 @@ pub(crate) fn dashboard_stopped() -> EngineResult<()> {
 
 /// Opens a trace (or, without one, the home page) in the trace viewer: Quayside's own Aspire
 /// dashboard, signed in, or the viewer link from the settings.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn otel_open(trace_id: Option<String>, span_id: Option<String>) -> EngineResult<()> {
     let hex = |id: &Option<String>, len: usize| match id {
         Some(v) if v.len() == len && v.bytes().all(|b| b.is_ascii_hexdigit()) => Ok(Some(v.to_ascii_lowercase())),
@@ -518,7 +518,7 @@ pub async fn otel_open(trace_id: Option<String>, span_id: Option<String>) -> Eng
 }
 
 /// Saves headers such as an API key to the credential store; an empty value removes them.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn otel_headers_save(headers: String) -> EngineResult<Status> {
     if headers.len() > 8192 {
         return Err(EngineError::Io("Those headers are too long.".into()));
@@ -540,7 +540,7 @@ pub(crate) fn send_to(endpoint: &str, headers: Vec<(String, String)>) {
 }
 
 /// Sends one span now and reports what the collector said.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn otel_test() -> EngineResult<String> {
     let (endpoint, headers) = {
         let config = CONFIG.lock_safe();
@@ -572,6 +572,11 @@ pub struct UiCall {
     pub error: Option<String>,
     #[serde(default)]
     pub output: Option<String>,
+    /// The ids the window sent in the call's `traceparent`, so the backend's work nests under it.
+    #[serde(default)]
+    pub trace_id: Option<String>,
+    #[serde(default)]
+    pub span_id: Option<String>,
 }
 
 fn clip(text: &str, max: usize) -> String {
@@ -586,7 +591,7 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 /// The UI's calls, exported (not logged: the Diagnostics page already holds them).
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn diagnostics_ui_calls(calls: Vec<UiCall>) {
     if !wants(Source::Ui) {
         return;
@@ -611,7 +616,13 @@ pub fn diagnostics_ui_calls(calls: Vec<UiCall>) {
             status: None,
             error: c.error.map(|e| clip(&crate::ai::redact::redact(&e).text, 2000)),
             output: c.output.and_then(|o| crate::telemetry::output_text(&o)),
-            trace: Some(crate::telemetry::Scope::begin().ids()),
+            trace: Some(
+                c.trace_id
+                    .as_deref()
+                    .zip(c.span_id.as_deref())
+                    .and_then(|(t, s)| crate::telemetry::ids_from(t, s))
+                    .unwrap_or_else(|| crate::telemetry::Scope::begin().ids()),
+            ),
         };
         enqueue(&call, Source::Ui);
     }

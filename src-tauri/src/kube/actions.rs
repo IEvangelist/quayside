@@ -246,7 +246,7 @@ pub async fn recent_logs(k: &Kubectl, namespace: &str, pod: &str, container: &st
 }
 
 /// Follows a pod container's logs into the structured log viewer, as `logs_follow` does for engines.
-#[tauri::command]
+#[crate::telemetry::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn kube_logs_follow(
     state: State<'_, AppState>,
@@ -316,7 +316,7 @@ pub(crate) fn terminal_args(namespace: &str, pod: &str, container: &str) -> Engi
 }
 
 /// A shell in a pod's container (`kubectl exec -it`), in the same terminal as engine containers.
-#[tauri::command]
+#[crate::telemetry::command]
 #[allow(clippy::too_many_arguments)]
 pub fn kube_terminal_open(
     app: AppHandle,
@@ -459,7 +459,7 @@ impl Forwards {
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_forward_start(
     forwards: State<'_, Forwards>,
     context: String,
@@ -472,7 +472,7 @@ pub async fn kube_forward_start(
     forwards.start(&k, &namespace, &target, remote_port, local_port).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn kube_forward_stop(forwards: State<'_, Forwards>, id: String) -> bool {
     forwards.stop(&id)
 }
@@ -480,7 +480,7 @@ pub fn kube_forward_stop(forwards: State<'_, Forwards>, id: String) -> bool {
 // ───────────── Jobs ─────────────
 
 /// Runs a Kubernetes action as an Activity job, streaming kubectl's output.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_job(state: State<'_, AppState>, context: String, op: KubeOp, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let provider = super::KubernetesProvider { kubectl: Kubectl::new(&context)?, namespace: None };
     let token = state.start_job(&job_id)?;
@@ -493,7 +493,7 @@ pub async fn kube_job(state: State<'_, AppState>, context: String, op: KubeOp, j
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_can_i(context: String, namespace: String, checks: Vec<CanI>) -> EngineResult<Vec<CanIAnswer>> {
     can_i(&Kubectl::new(&context)?, &namespace, &checks).await
 }

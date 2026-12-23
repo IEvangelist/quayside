@@ -378,13 +378,13 @@ impl tools::Host for AppHost {
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_status(mcp: tauri::State<'_, Mcp>) -> Status {
     mcp.status()
 }
 
 /// Turns the server on or off and remembers the choice. Turning it off disconnects every agent.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_set_enabled(app: AppHandle, mcp: tauri::State<'_, Mcp>, enabled: bool) -> EngineResult<Status> {
     persist::write_json(&mcp.settings, &Settings { enabled }).map_err(|e| EngineError::Io(format!("Couldn't save the MCP setting: {e}")))?;
     mcp.enabled.store(enabled, Ordering::SeqCst);
@@ -398,19 +398,19 @@ pub fn mcp_set_enabled(app: AppHandle, mcp: tauri::State<'_, Mcp>, enabled: bool
 }
 
 /// Prompts still waiting, for a window that reloaded while one was open.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_prompts(mcp: tauri::State<'_, Mcp>) -> Vec<Prompt> {
     mcp.book.open_prompts(now_ms())
 }
 
 /// The saved trust policies for agents; engines and contexts not listed ask first.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_policies(mcp: tauri::State<'_, Mcp>) -> Vec<policy::Entry> {
     mcp.policies.lock_safe().entries()
 }
 
 /// Saves the policy for one engine or Kubernetes context. It applies to agents' next calls.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_set_policy(mcp: tauri::State<'_, Mcp>, target: policy::Target, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
     let scope = target.scope().ok_or_else(|| EngineError::InvalidInput("That isn't a Kubernetes context name.".into()))?;
     let mut policies = mcp.policies.lock_safe();
@@ -422,7 +422,7 @@ pub fn mcp_set_policy(mcp: tauri::State<'_, Mcp>, target: policy::Target, level:
 }
 
 /// The user's answer to a prompt.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_respond(app: AppHandle, mcp: tauri::State<'_, Mcp>, id: u64, decision: Decision) -> EngineResult<()> {
     let result = mcp.book.respond(id, decision, now_ms());
     let _ = app.emit(EVENT_CONFIRM_CLOSED, id);

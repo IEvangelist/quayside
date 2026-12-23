@@ -212,7 +212,7 @@ pub async fn move_place(state: &AppState, engine: Option<EngineKind>, to: Option
 }
 
 /// Where data lives, how big it is and how much room each drive has.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn storage_overview(app: tauri::AppHandle) -> EngineResult<StorageOverview> {
     let config = app.path().app_config_dir().map_err(|e| EngineError::Io(e.to_string()))?;
     let cache = app.path().app_cache_dir().map_err(|e| EngineError::Io(e.to_string()))?;
@@ -221,7 +221,7 @@ pub async fn storage_overview(app: tauri::AppHandle) -> EngineResult<StorageOver
 
 /// Moves Quayside's data (no `engine`) or an engine's data to `to`. `None` puts Quayside's back in
 /// its app folders. Engines stop while they move. Only ever run from an explicit user action.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn storage_move(state: State<'_, AppState>, engine: Option<EngineKind>, to: Option<String>, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     if engine.is_none() && state.running_jobs() > 0 {
         return Err(EngineError::InvalidInput("Wait for running jobs to finish before moving Quayside's data.".into()));

@@ -9,6 +9,12 @@ edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
+# The command attribute lives in its own crate (proc macros must). As a default member, the usual
+# cargo clippy and cargo test cover it too.
+[workspace]
+members = ["macros"]
+default-members = [".", "macros"]
+
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
 # to make the lib name unique and wouldn't conflict with the bin name.
@@ -20,6 +26,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# `#[telemetry::command]`: Tauri commands that run inside the window's trace (macros/src/lib.rs).
+quayside-macros = { path = "macros" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
@@ -67,6 +75,8 @@ panic = "abort"
 strip = true
 
 [dev-dependencies]
+# Tauri's mock runtime, for tests that go through its IPC (telemetry::tests::ipc).
+tauri = { version = "2", features = ["tray-icon", "test"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }

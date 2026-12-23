@@ -255,9 +255,9 @@ async fn suggests_a_fix_as_a_diff_that_only_applies_to_the_file_it_saw() {
     assert!(proposal.patched.contains("API_KEY=abc123") && proposal.patched.contains("# the public port"), "nothing else changes");
 
     std::fs::write(&file, source.replace("nginx", "nginx:1.27")).unwrap();
-    assert!(ai_fix_apply(proposal.file.clone(), proposal.hash.clone(), proposal.patched.clone()).unwrap_err().to_string().contains("changed"));
+    assert!(ai_fix_apply(proposal.file.clone(), proposal.hash.clone(), proposal.patched.clone(), Default::default()).unwrap_err().to_string().contains("changed"));
     std::fs::write(&file, source).unwrap();
-    ai_fix_apply(proposal.file, proposal.hash, proposal.patched).unwrap();
+    ai_fix_apply(proposal.file, proposal.hash, proposal.patched, Default::default()).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), source.replace("8080:80", "8081:80"));
     ai.stop().await;
     let _ = std::fs::remove_dir_all(&dir);

@@ -185,7 +185,7 @@ async fn exit_code(exe: &Path, args: &[String], timeout: Duration) -> EngineResu
 }
 
 /// Renames this PC to `name`, after Windows asks for permission. The new name applies at the next restart.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn host_rename(name: String) -> EngineResult<()> {
     if !valid_name(&name) {
         return Err(EngineError::InvalidInput("Use 1 to 15 letters, digits and hyphens, not only digits.".into()));
@@ -203,7 +203,7 @@ pub async fn host_rename(name: String) -> EngineResult<()> {
 }
 
 /// Restarts Windows now. Only ever run from an explicit, confirmed user action.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn host_restart() -> EngineResult<()> {
     let shutdown = cli::find_executable("shutdown", &[r"C:\Windows\System32\shutdown.exe"]).ok_or_else(|| EngineError::Unsupported("shutdown.exe isn't available.".into()))?;
     cli::run(&shutdown, &strings(&["/r", "/t", "0"]), Duration::from_secs(30)).await.map(drop)
@@ -211,7 +211,7 @@ pub async fn host_restart() -> EngineResult<()> {
 
 /// Repairs a WSL plug-in's Windows Installer product, which reinstalls its files. Windows asks for
 /// permission.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn wsl_plugin_repair(state: tauri::State<'_, AppState>, code: String, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     if !is_product_code(&code) {
         return Err(EngineError::InvalidInput("That isn't a Windows Installer product code.".into()));

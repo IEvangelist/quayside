@@ -681,7 +681,7 @@ pub async fn run(backend: &Backend, file: &Path) -> Preflight {
 }
 
 /// Checks an app's compose file against this PC and the engine before it starts.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn app_preflight(state: State<'_, AppState>, engine: EngineKind, file: String) -> EngineResult<Preflight> {
     let backend = state.backend_for(engine)?;
     Ok(run(&backend, Path::new(&file)).await)

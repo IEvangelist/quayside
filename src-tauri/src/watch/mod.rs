@@ -1176,7 +1176,7 @@ fn starts_after(action: AppAction, active: bool, remembered: bool) -> bool {
 // ───────────── Commands ─────────────
 
 /// Every app being watched on an engine, and the last session of each that stopped.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn watch_list(watches: State<'_, Watches>, state: State<'_, AppState>, engine: EngineKind) -> Vec<WatchStatus> {
     let saved = remembered(&state.data_dir());
     let is_saved = |app: &str| saved.iter().any(|r| r.engine == engine && r.app == app);
@@ -1197,26 +1197,26 @@ pub fn watch_list(watches: State<'_, Watches>, state: State<'_, AppState>, engin
     list
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn watch_start(app: AppHandle, engine: EngineKind, name: String, file: String) -> EngineResult<WatchStatus> {
     start(&app, engine, &name, &file).await
 }
 
 /// Turns Watch off for an app, and forgets that it was on.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn watch_stop(watches: State<'_, Watches>, state: State<'_, AppState>, engine: EngineKind, name: String) {
     watches.stop(engine, &name, Some("you turned Watch off".into()));
     set_remembered(&state.data_dir(), engine, &name, None);
 }
 
 /// Suggested watch rules for an app's services built from source.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn watch_proposal(file: String) -> EngineResult<propose::Proposal> {
     propose::propose(Path::new(&file))
 }
 
 /// Adds the suggested rules to the compose file, if it hasn't changed since they were suggested.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn watch_apply(file: String, hash: String) -> EngineResult<()> {
     propose::apply(Path::new(&file), &hash)
 }

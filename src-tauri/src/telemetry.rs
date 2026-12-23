@@ -184,6 +184,56 @@ pub fn propagate<F: Future>(fut: F) -> impl Future<Output = F::Output> {
     }
 }
 
+pub use quayside_macros::command;
+
+/// The window's call a command runs for, from the W3C `traceparent` header the UI sends with every
+/// call (`src/lib/api.ts`). `#[telemetry::command]` adds it to each command and runs the body in
+/// it, so what the command does records as children of the call. Tauri spawns async commands
+/// itself, so a task-local set around the invoke would never reach them; this is how the trace
+/// crosses that spawn without tokio's unstable spawn hooks.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Caller(Option<SpanContext>);
+
+impl Caller {
+    pub async fn run<F: Future>(self, fut: F) -> F::Output {
+        match self.0 {
+            Some(c) => CURRENT.scope(c, fut).await,
+            None => fut.await,
+        }
+    }
+
+    pub fn sync<T>(self, f: impl FnOnce() -> T) -> T {
+        match self.0 {
+            Some(c) => CURRENT.sync_scope(c, f),
+            None => f(),
+        }
+    }
+}
+
+impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for Caller {
+    fn from_command(command: tauri::ipc::CommandItem<'de, R>) -> Result<Self, tauri::ipc::InvokeError> {
+        Ok(Caller(command.message.headers().get("traceparent").and_then(|v| v.to_str().ok()).and_then(parse_traceparent)))
+    }
+}
+
+/// `00-<32 hex trace id>-<16 hex span id>-<2 hex flags>`. All-zero ids are invalid, as in the spec.
+fn parse_traceparent(value: &str) -> Option<SpanContext> {
+    let mut parts = value.trim().split('-');
+    let (version, trace, span, flags) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let hex = |s: &str, len: usize| s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit());
+    if !hex(version, 2) || version == "ff" || !hex(trace, 32) || !hex(span, 16) || !hex(flags, 2) {
+        return None;
+    }
+    let ctx = SpanContext { trace: u128::from_str_radix(trace, 16).ok()?, span: u64::from_str_radix(span, 16).ok()? };
+    (ctx.trace != 0 && ctx.span != 0).then_some(ctx)
+}
+
+/// Ids for a call the window recorded itself, when it sent valid ones.
+pub fn ids_from(trace_id: &str, span_id: &str) -> Option<TraceIds> {
+    let ctx = parse_traceparent(&format!("00-{trace_id}-{span_id}-01"))?;
+    Some(ids(ctx, None))
+}
+
 static CALLS: Mutex<VecDeque<Call>> = Mutex::new(VecDeque::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static WRITER: OnceLock<mpsc::Sender<String>> = OnceLock::new();
@@ -278,7 +328,7 @@ pub fn plan_prune(files: &[(PathBuf, u64)], days: usize, max_bytes: u64) -> Vec<
     remove
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
     KEEP_DAYS.store(days.clamp(1, 365), Ordering::Relaxed);
     MAX_BYTES.store(max_mb.clamp(10, 10_240) << 20, Ordering::Relaxed);
@@ -337,7 +387,10 @@ pub fn since(since: u64) -> Vec<Call> {
 pub fn operation(exe: &Path, args: &[String]) -> String {
     let mut program = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("process").to_lowercase();
     let mut rest = args;
-    if program == "wsl" && let Some(at) = args.iter().position(|a| a == "--exec" || a == "-e") && let Some(inner) = args.get(at + 1) {
+    if program == "wsl"
+        && let Some(at) = args.iter().position(|a| a == "--exec" || a == "-e")
+        && let Some(inner) = args.get(at + 1)
+    {
         program = format!("{} (WSL)", Path::new(inner).file_stem().and_then(|s| s.to_str()).unwrap_or(inner));
         rest = &args[at + 2..];
     }
@@ -477,11 +530,27 @@ fn failed_call(kind: CallKind, exe: &Path, args: &[String], started: (u64, Insta
     call_for(kind, exe, args, started, Err(&error), code, output_text(printed))
 }
 
-fn finished(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>, failed_code: Option<i32>, output: Option<String>) {
+fn finished(
+    kind: CallKind,
+    exe: &Path,
+    args: &[String],
+    started: (u64, Instant),
+    result: Result<Option<i32>, &EngineError>,
+    failed_code: Option<i32>,
+    output: Option<String>,
+) {
     record(call_for(kind, exe, args, started, result, failed_code, output));
 }
 
-fn call_for(kind: CallKind, exe: &Path, args: &[String], started: (u64, Instant), result: Result<Option<i32>, &EngineError>, failed_code: Option<i32>, output: Option<String>) -> Call {
+fn call_for(
+    kind: CallKind,
+    exe: &Path,
+    args: &[String],
+    started: (u64, Instant),
+    result: Result<Option<i32>, &EngineError>,
+    failed_code: Option<i32>,
+    output: Option<String>,
+) -> Call {
     let (outcome, status, error) = match result {
         Ok(code) => (Outcome::Ok, code.map(|c| c.to_string()), None),
         Err(EngineError::Cancelled) => (Outcome::Cancelled, None, None),
@@ -751,12 +820,12 @@ fn storage_checks(data_dir: &Path) -> Vec<HealthCheck> {
     checks
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn diagnostics_calls(since: u64) -> Vec<Call> {
     self::since(since)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn diagnostics_health(state: tauri::State<'_, crate::state::AppState>, engine: Option<EngineKind>) -> EngineResult<Vec<HealthCheck>> {
     Ok(health(&state.data_dir(), engine).await)
 }
@@ -795,7 +864,7 @@ uploaded: share this file only with people you trust.
 ";
 
 /// Writes a zip with everything needed to understand a problem, secrets already masked.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn diagnostics_export(
     state: tauri::State<'_, crate::state::AppState>,
     path: String,
@@ -851,7 +920,7 @@ pub async fn diagnostics_export(
 }
 
 /// Empties Quayside's call logs and the live buffer.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn diagnostics_clear_logs() -> EngineResult<()> {
     CALLS.lock_safe().clear();
     if let Some(dir) = log_dir() {
@@ -868,7 +937,7 @@ pub fn diagnostics_clear_logs() -> EngineResult<()> {
 
 /// Forgets Quayside's own state: the chosen engine and remembered registries. Engines, containers,
 /// images and volumes are untouched, and so are registry credentials, which the engines keep.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn quayside_reset(state: tauri::State<'_, crate::state::AppState>) -> EngineResult<()> {
     let dir = state.data_dir();
     for name in ["settings.json", "registries.json"] {
@@ -880,7 +949,7 @@ pub fn quayside_reset(state: tauri::State<'_, crate::state::AppState>) -> Engine
     Ok(())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn diagnostics_open_logs() -> EngineResult<()> {
     let dir = log_dir().ok_or_else(|| EngineError::Io("Quayside's log folder isn't set up yet.".into()))?;
     tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
@@ -922,6 +991,111 @@ mod tests {
         let outside = child_ids();
         assert_ne!(outside.trace_id, ids.trace_id);
         assert_eq!(outside.parent_id, None);
+    }
+
+    #[test]
+    fn the_window_s_traceparent_is_read_strictly() {
+        let ctx = parse_traceparent("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01").unwrap();
+        assert_eq!(ids(ctx, None).trace_id, "0af7651916cd43dd8448eb211c80319c");
+        for bad in [
+            "",
+            "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331",
+            "00-00000000000000000000000000000000-b7ad6b7169203331-01",
+            "00-0af7651916cd43dd8448eb211c80319c-0000000000000000-01",
+            "ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+            "00-0af7651916cd43dd8448eb211c80319z-b7ad6b7169203331-01",
+        ] {
+            assert!(parse_traceparent(bad).is_none(), "{bad}");
+        }
+    }
+
+    /// What `#[telemetry::command]` does with a command's body: calls it makes are the window's call's children.
+    #[tokio::test]
+    async fn a_command_s_work_nests_under_the_window_s_call() {
+        let window = parse_traceparent("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01").unwrap();
+        let child = Caller(Some(window))
+            .run(async {
+                tokio::task::yield_now().await;
+                child_ids()
+            })
+            .await;
+        assert_eq!((child.trace_id.as_str(), child.parent_id.as_deref()), ("0af7651916cd43dd8448eb211c80319c", Some("b7ad6b7169203331")));
+        let sync = Caller(Some(window)).sync(child_ids);
+        assert_eq!(sync.parent_id.as_deref(), Some("b7ad6b7169203331"));
+        assert_eq!(Caller::default().sync(child_ids).parent_id, None);
+    }
+
+    /// Tauri spawns async commands itself, so only `#[telemetry::command]` carries the window's trace
+    /// into them. A plain `#[tauri::command]` would quietly start a trace of its own.
+    #[test]
+    fn every_command_runs_inside_its_caller() {
+        fn walk(dir: &Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, found);
+                } else if path.extension().is_some_and(|x| x == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    found.extend(
+                        text.lines()
+                            .enumerate()
+                            .filter(|(_, l)| l.trim_start().starts_with("#[tauri::command"))
+                            .map(|(i, _)| format!("{}:{}", path.display(), i + 1)),
+                    );
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+        assert!(found.is_empty(), "use #[crate::telemetry::command] instead of #[tauri::command]: {found:?}");
+    }
+
+    /// The whole path, through Tauri's own IPC: a `traceparent` header on an invoke reaches the body
+    /// of an async command Tauri spawned, and of a synchronous one.
+    #[cfg(test)]
+    mod ipc {
+        use super::super::*;
+
+        #[crate::telemetry::command]
+        async fn probe_async() -> Result<Option<String>, String> {
+            tokio::task::yield_now().await;
+            Ok(child_ids().parent_id)
+        }
+
+        #[crate::telemetry::command]
+        fn probe_sync() -> Option<String> {
+            child_ids().parent_id
+        }
+
+        fn invoke(webview: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str, traceparent: Option<&str>) -> Option<String> {
+            let mut headers = tauri::http::HeaderMap::new();
+            if let Some(t) = traceparent {
+                headers.insert("traceparent", t.parse().unwrap());
+            }
+            let request = tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) { "http://tauri.localhost" } else { "tauri://localhost" }.parse().unwrap(),
+                body: tauri::ipc::InvokeBody::default(),
+                headers,
+                invoke_key: tauri::test::INVOKE_KEY.to_string(),
+            };
+            tauri::test::get_ipc_response(webview, request).unwrap().deserialize::<Option<String>>().unwrap()
+        }
+
+        #[test]
+        fn a_traceparent_header_reaches_the_command_body() {
+            let app = tauri::test::mock_builder()
+                .invoke_handler(tauri::generate_handler![probe_async, probe_sync])
+                .build(tauri::test::mock_context(tauri::test::noop_assets()))
+                .unwrap();
+            let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+            let header = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+            assert_eq!(invoke(&webview, "probe_async", Some(header)).as_deref(), Some("b7ad6b7169203331"));
+            assert_eq!(invoke(&webview, "probe_sync", Some(header)).as_deref(), Some("b7ad6b7169203331"));
+            assert_eq!(invoke(&webview, "probe_async", None), None, "without the header a command starts its own trace");
+        }
     }
 
     #[test]

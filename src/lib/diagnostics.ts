@@ -101,7 +101,29 @@ const QUIET = new Set(["diagnostics_calls", "diagnostics_ui_calls", "otel_status
 const ipc: Call[] = [];
 let ipcSeq = 0;
 
-export function recordIpc(command: string, at: number, durationMs: number, error: unknown) {
+/** A W3C trace context the window starts for one of its calls. */
+export interface Span {
+  traceId: string;
+  spanId: string;
+}
+
+function randomHex(bytes: number): string {
+  const values = crypto.getRandomValues(new Uint8Array(bytes));
+  const hex = Array.from(values, (b) => b.toString(16).padStart(2, "0")).join("");
+  // All-zero ids are invalid; the odds are nil, but the backend would ignore one.
+  return /^0+$/.test(hex) ? randomHex(bytes) : hex;
+}
+
+export function newSpan(): Span {
+  return { traceId: randomHex(16), spanId: randomHex(8) };
+}
+
+/** The header the backend reads to run a command inside this call (`telemetry::Caller`). */
+export function traceparent(span: Span) {
+  return `00-${span.traceId}-${span.spanId}-01`;
+}
+
+export function recordIpc(command: string, at: number, durationMs: number, error: unknown, span?: Span) {
   if (QUIET.has(command)) return;
   const e = error as { message?: string; detail?: string | null } | null;
   const cancelled = (error as { code?: string } | null)?.code === "cancelled";
@@ -117,6 +139,7 @@ export function recordIpc(command: string, at: number, durationMs: number, error
     error: cancelled || !e ? null : (e.message ?? String(error)),
     // The detail is usually what explains a failure, so the log keeps it in full.
     output: cancelled ? null : e?.detail || null,
+    ...span,
   });
   if (ipc.length > IPC_CAPACITY) ipc.splice(0, ipc.length - IPC_CAPACITY);
   forward(ipc[ipc.length - 1]);
@@ -145,7 +168,9 @@ export function setUiExport(on: boolean) {
   }
   forwarding = setInterval(() => {
     if (!outbox.length) return;
-    const calls = outbox.splice(0).map(({ at, operation, detail, durationMs, outcome, error, output }) => ({ at, operation, detail, durationMs, outcome, error, output }));
+    const calls = outbox
+      .splice(0)
+      .map(({ at, operation, detail, durationMs, outcome, error, output, traceId, spanId }) => ({ at, operation, detail, durationMs, outcome, error, output, traceId, spanId }));
     void invoke("diagnostics_ui_calls", { calls }).catch(() => undefined);
   }, FORWARD_MS);
 }

@@ -177,14 +177,14 @@ fn keep(layers: &[LayerInfo]) -> HashSet<String> {
 // ───────────── Local images ─────────────
 
 /// What Quayside already knows about a local image's layers, or nothing if it hasn't read it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_cached(app: AppHandle, image_id: String) -> EngineResult<Option<ImageLayers>> {
     let cache = cache_of(&app)?;
     joined(tauri::async_runtime::spawn_blocking(move || Ok(cache.load_summary::<ImageLayers>(&image_id).map(|s| s.refreshed(&cache)))).await)
 }
 
 /// Reads a local image's layers through the engine's `save`, as a cancellable job.
-#[tauri::command]
+#[crate::telemetry::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn layers_local(
     app: AppHandle,
@@ -334,7 +334,7 @@ async fn read_local(
 // ───────────── Remote images ─────────────
 
 /// A remote image's layers for one platform, straight from the registry.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_remote(app: AppHandle, reference: String, platform: Option<String>) -> EngineResult<ImageLayers> {
     let cache = cache_of(&app)?;
     let resolved = remote::resolve(&reference, platform.as_deref()).await?;
@@ -365,7 +365,7 @@ pub struct FetchLayer {
 }
 
 /// Downloads and reads remote layers, as a cancellable job.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_fetch(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -473,7 +473,7 @@ async fn fetch(cache: Cache, reference: &str, layers: &[FetchLayer], token: &Can
 
 /// The files of layer `layer` in `chain` (diff_ids, base first): its own changes, or
 /// everything up to it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_tree(app: AppHandle, chain: Vec<String>, layer: usize, merged: bool) -> EngineResult<LayerTree> {
     if layer >= chain.len() || chain.len() > 1024 {
         return Err(EngineError::InvalidInput("That layer isn't in this image.".into()));
@@ -522,7 +522,7 @@ fn efficiency_of(cache: &Cache, chain: &[String], instructions: &[String]) -> En
 
 /// How efficiently an image is built, from every layer in `chain` (diff_ids, base first, all
 /// read). `instructions` holds the step that made each layer, or an empty string.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_efficiency(app: AppHandle, chain: Vec<String>, instructions: Vec<String>) -> EngineResult<Efficiency> {
     if chain.len() > 1024 {
         return Err(EngineError::InvalidInput("That image has too many layers.".into()));
@@ -690,7 +690,7 @@ fn check_side(side: &ImageLayers) -> EngineResult<()> {
 
 /// Compares two images, local or remote, whose layers are read, as a cancellable job. Results
 /// stream over `on_event`: what the images are and their layers first, then the files.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_compare(app: AppHandle, state: State<'_, AppState>, a: CompareSide, b: CompareSide, job_id: String, on_event: Channel<CompareEvent>) -> EngineResult<()> {
     check_side(&a.summary)?;
     check_side(&b.summary)?;
@@ -780,7 +780,7 @@ fn text_diff(cache: &Cache, a: &str, b: &str, path: &str) -> EngineResult<TextDi
 }
 
 /// A line diff of one path's two versions: `a` and `b` are the layers holding each.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_compare_file(app: AppHandle, a: String, b: String, path: String) -> EngineResult<TextDiff> {
     let cache = cache_of(&app)?;
     joined(tauri::async_runtime::spawn_blocking(move || text_diff(&cache, &a, &b, &path)).await)
@@ -868,14 +868,14 @@ pub fn tool_label(tool: &str) -> String {
 }
 
 /// The external diff tool a changed file can open in, by name, if there is one.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_diff_tool() -> Option<String> {
     tauri::async_runtime::spawn_blocking(|| DiffTool::find().map(|t| t.label())).await.ok().flatten()
 }
 
 /// Copies both versions of a file to a temporary folder, each under its image's name, and opens
 /// them side by side in the diff tool set in git, or VS Code.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layers_diff_open(app: AppHandle, a: String, b: String, path: String, names: [String; 2]) -> EngineResult<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let tool = tauri::async_runtime::spawn_blocking(DiffTool::find)
@@ -926,7 +926,7 @@ fn history_of(cache: &Cache, chain: &[String], path: &str) -> EngineResult<FileH
 }
 
 /// Every layer in `chain` (diff_ids, base first, all read) that added, changed or removed `path`.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_file_history(app: AppHandle, chain: Vec<String>, path: String) -> EngineResult<FileHistory> {
     if chain.len() > 1024 {
         return Err(EngineError::InvalidInput("That image has too many layers.".into()));
@@ -958,7 +958,7 @@ fn locate(cache: &Cache, diff_id: &str, path: &str) -> EngineResult<(PathBuf, En
 }
 
 /// The first bytes of a file in a layer, for previews.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_file_read(app: AppHandle, diff_id: String, path: String, limit: u64) -> EngineResult<tauri::ipc::Response> {
     let cache = cache_of(&app)?;
     let limit = preview_limit(limit);
@@ -995,7 +995,7 @@ fn save_to(cache: &Cache, diff_id: &str, path: &str, destination: &Path) -> Engi
 }
 
 /// Saves a file from a layer to a place the person chose.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_file_save(app: AppHandle, diff_id: String, path: String, destination: String) -> EngineResult<()> {
     let cache = cache_of(&app)?;
     joined(tauri::async_runtime::spawn_blocking(move || save_to(&cache, &diff_id, &path, Path::new(&destination)).map(drop)).await)
@@ -1016,7 +1016,7 @@ pub fn safe_file_name(path: &str) -> String {
 }
 
 /// Copies a file out to a temporary folder and opens it with the app the system associates with it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn layer_file_open(app: AppHandle, diff_id: String, path: String) -> EngineResult<()> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let cache = cache_of(&app)?;

@@ -96,7 +96,7 @@ fn status(state: DashboardState) -> DashboardStatus {
     DashboardStatus { state, image: IMAGE, url: UI_URL }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn otel_dashboard_status(state: tauri::State<'_, AppState>, engine: EngineKind) -> EngineResult<DashboardStatus> {
     let backend = state.backend_for(engine)?;
     Ok(status(match find(&backend).await? {
@@ -128,7 +128,7 @@ async fn ready() -> EngineResult<()> {
 
 /// Starts the dashboard, creating it (and pulling its image) the first time, then sends
 /// everything Quayside records to it.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn otel_dashboard_start(state: tauri::State<'_, AppState>, engine: EngineKind) -> EngineResult<DashboardStatus> {
     let api_key = start_on(&state.backend_for(engine)?).await?;
     crate::otel::use_dashboard(&api_key)?;
@@ -159,7 +159,7 @@ pub async fn start_on(backend: &crate::engine::Backend) -> EngineResult<String> 
     Ok(keys.api_key)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn otel_dashboard_stop(state: tauri::State<'_, AppState>, engine: EngineKind) -> EngineResult<DashboardStatus> {
     let backend = state.backend_for(engine)?;
     if let Some((id, true)) = find(&backend).await? {

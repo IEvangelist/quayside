@@ -210,14 +210,14 @@ fn setup(places: &Places, agent: Agent, command: &str) -> AgentSetup {
 }
 
 /// Each agent: whether it looks installed, and whether Quayside is in its configuration.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_agent_setups(app: AppHandle) -> EngineResult<Vec<AgentSetup>> {
     let (places, command) = (Places::of(&app), command()?);
     Ok(Agent::ALL.iter().map(|&a| setup(&places, a, &command)).collect())
 }
 
 /// Adds Quayside to Copilot CLI's or Claude Desktop's configuration, or points it at this copy.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_add_to_agent(app: AppHandle, agent: Agent) -> EngineResult<AgentSetup> {
     if agent == Agent::Vscode {
         return Err(EngineError::InvalidInput("VS Code adds MCP servers itself. Use Add to VS Code instead.".into()));

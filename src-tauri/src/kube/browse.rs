@@ -467,47 +467,47 @@ pub async fn helm_releases(k: &Kubectl, namespace: Option<&str>) -> EngineResult
 
 // ───────────── Commands ─────────────
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_kinds(context: String) -> EngineResult<Vec<ResourceKind>> {
     kinds(&Kubectl::new(&context)?).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_objects(context: String, resource: String, namespace: Option<String>) -> EngineResult<ObjectList> {
     list(&Kubectl::new(&context)?, &resource, namespace.as_deref()).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_yaml(context: String, resource: String, namespace: Option<String>, name: String, reveal: bool) -> EngineResult<String> {
     yaml(&Kubectl::new(&context)?, &resource, namespace.as_deref(), &name, reveal).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_describe(context: String, resource: String, namespace: Option<String>, name: String) -> EngineResult<String> {
     describe(&Kubectl::new(&context)?, &resource, namespace.as_deref(), &name).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_events(context: String, namespace: Option<String>, kind: String, name: String) -> EngineResult<Vec<KubeEvent>> {
     events(&Kubectl::new(&context)?, namespace.as_deref(), &kind, &name).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_preview(context: String, yaml: String) -> EngineResult<Vec<DiffLine>> {
     preview(&Kubectl::new(&context)?, &yaml).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_replace(context: String, yaml: String) -> EngineResult<String> {
     replace(&Kubectl::new(&context)?, &yaml).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_object_delete(context: String, resource: String, namespace: Option<String>, name: String) -> EngineResult<String> {
     delete(&Kubectl::new(&context)?, &resource, namespace.as_deref(), &name).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_helm_releases(context: String, namespace: Option<String>) -> EngineResult<Vec<HelmRelease>> {
     helm_releases(&Kubectl::new(&context)?, namespace.as_deref()).await
 }

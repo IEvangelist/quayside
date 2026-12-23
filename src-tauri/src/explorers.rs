@@ -356,7 +356,7 @@ async fn export(app: &AppHandle, backend: &Backend, reference: &str, token: &Can
 }
 
 /// Opens an image in Dive or Dredge. Saving a local image for Dive is a cancellable job.
-#[tauri::command]
+#[crate::telemetry::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn explorer_open(
     app: AppHandle,
@@ -395,14 +395,14 @@ pub async fn explorer_open(
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn explorers_list(state: State<'_, AppState>, engine: Option<EngineKind>) -> EngineResult<Vec<Explorer>> {
     let backend = engine.and_then(|e| state.backend_for(e).ok());
     Ok(detect(&state.data_dir(), backend.as_ref()).await)
 }
 
 /// Downloads Dive or Dredge into Quayside's own folder, verified against the release checksum.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn explorer_install(state: State<'_, AppState>, explorer: ExplorerKind, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -413,7 +413,7 @@ pub async fn explorer_install(state: State<'_, AppState>, explorer: ExplorerKind
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn explorer_uninstall(state: State<'_, AppState>, explorer: ExplorerKind) -> EngineResult<()> {
     uninstall(&state.data_dir(), explorer)
 }

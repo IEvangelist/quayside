@@ -771,22 +771,22 @@ pub async fn tag_details(input: &str) -> EngineResult<TagDetails> {
 
 // ───────────── Commands ─────────────
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_manifest(reference: String) -> EngineResult<ManifestView> {
     manifest(&reference).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_blob(reference: String) -> EngineResult<BlobView> {
     blob(&reference).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_referrers(reference: String, index: Option<String>) -> EngineResult<Referrers> {
     referrers(&reference, index.as_deref()).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn registry_tag_details(reference: String) -> EngineResult<TagDetails> {
     tag_details(&reference).await
 }

@@ -572,13 +572,13 @@ fn write_context(current: Option<bool>) -> EngineResult<()> {
 
 // ───────────── Commands ─────────────
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn docker_api_status(api: tauri::State<'_, DockerApi>) -> Status {
     api.status()
 }
 
 /// Turns the endpoint, or just the default pipe, on or off, and remembers the choice.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn docker_api_set(app: AppHandle, enabled: bool, claim_default: bool) -> EngineResult<Status> {
     let api = app.state::<DockerApi>();
     let settings = Settings { enabled, claim_default };
@@ -596,7 +596,7 @@ pub async fn docker_api_set(app: AppHandle, enabled: bool, claim_default: bool) 
 }
 
 /// Creates (or updates) the `quayside` Docker context, and makes it current or stops it being so.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn docker_context_set(app: AppHandle, current: Option<bool>) -> EngineResult<Status> {
     write_context(current)?;
     emit_status(&app);

@@ -4,6 +4,7 @@ const invoke = vi.fn((..._args: unknown[]) => Promise.resolve());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 
 const { recordIpc, recordUiError, setUiExport } = await import("../lib/diagnostics");
+const { call } = await import("../lib/api");
 
 describe("forwarding the UI's calls to the OpenTelemetry exporter", () => {
   afterEach(() => {
@@ -45,5 +46,18 @@ describe("forwarding the UI's calls to the OpenTelemetry exporter", () => {
     setUiExport(true);
     vi.advanceTimersByTime(2_000);
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("starts a span for each backend call and hands the backend its traceparent", async () => {
+    vi.useFakeTimers();
+    setUiExport(true);
+    await call("containers_list", { engine: "wslc" });
+    const [command, args, options] = invoke.mock.calls[0] as [string, unknown, { headers: { traceparent: string } }];
+    expect([command, args]).toEqual(["containers_list", { engine: "wslc" }]);
+    const match = /^00-([0-9a-f]{32})-([0-9a-f]{16})-01$/.exec(options.headers.traceparent);
+    expect(match).not.toBeNull();
+    vi.advanceTimersByTime(2_000);
+    const { calls } = invoke.mock.calls[1][1] as { calls: { operation: string; traceId: string; spanId: string }[] };
+    expect(calls[0]).toMatchObject({ operation: "containers_list", traceId: match![1], spanId: match![2] });
   });
 });

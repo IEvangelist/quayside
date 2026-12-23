@@ -166,17 +166,17 @@ pub fn remove(data_dir: &Path, engine: Option<EngineKind>, app: &str, id: &str) 
     Ok(Some(gone))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_notes(state: State<'_, AppState>, engine: EngineKind, app: String) -> Vec<Note> {
     list(&state.data_dir(), Some(engine), &app)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_note_add(state: State<'_, AppState>, engine: EngineKind, app: String, text: String) -> EngineResult<Note> {
     add(&state.data_dir(), Some(engine), &app, &text, None)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn app_note_delete(state: State<'_, AppState>, engine: EngineKind, app: String, id: String) -> EngineResult<()> {
     remove(&state.data_dir(), Some(engine), &app, &id).map(|_| ())
 }

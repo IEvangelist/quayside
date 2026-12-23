@@ -263,13 +263,13 @@ pub fn undo(data: &Path, id: &str) -> Result<FileEdit, String> {
 }
 
 /// The changes agents made to app files, newest first.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_file_edits(state: tauri::State<'_, crate::state::AppState>) -> Vec<FileEditView> {
     list(&state.data_dir())
 }
 
 /// Undoes one change. The user clicked Undo Change, so nothing more is asked.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_undo_file_edit(state: tauri::State<'_, crate::state::AppState>, id: String) -> EngineResult<FileEdit> {
     undo(&state.data_dir(), &id).map_err(EngineError::InvalidInput)
 }

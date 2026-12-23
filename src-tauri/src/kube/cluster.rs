@@ -737,12 +737,12 @@ where
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_status(state: State<'_, AppState>) -> EngineResult<ClusterStatus> {
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_install(state: State<'_, AppState>, location: String, add_context: bool, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     let location = PathBuf::from(location.trim());
@@ -753,33 +753,33 @@ pub async fn kube_cluster_install(state: State<'_, AppState>, location: String, 
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_start(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, |token, mut log| async move { start(&data_dir, &token, &mut log).await }).await?;
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_stop(state: State<'_, AppState>) -> EngineResult<ClusterStatus> {
     stop().await?;
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_reset(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, |token, mut log| async move { reset(&data_dir, &token, &mut log).await }).await?;
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_remove(state: State<'_, AppState>) -> EngineResult<ClusterStatus> {
     remove(&state.data_dir()).await?;
     Ok(status(&state.data_dir()).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_set(state: State<'_, AppState>, add_context: Option<bool>, start_with_quayside: Option<bool>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     let mut s = saved(&data_dir);
@@ -789,13 +789,13 @@ pub async fn kube_cluster_set(state: State<'_, AppState>, add_context: Option<bo
     Ok(status(&data_dir).await)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kube_cluster_load_image(state: State<'_, AppState>, engine: EngineKind, image: String, job_id: String, on_output: Channel<String>) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     job(&state, &job_id, on_output, |token, mut log| async move { load_image(&backend, &image, &token, &mut log).await }).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn kubectl_install(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
     job(&state, &job_id, on_output, |token, mut log| async move { install_kubectl(&data_dir, &token, &mut log).await.map(drop) }).await?;

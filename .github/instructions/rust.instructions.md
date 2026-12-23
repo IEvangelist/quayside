@@ -20,6 +20,12 @@ Live engine tests are generated per engine by `on_every_engine!` in `src-tauri/s
 - Parse functions get tests against real CLI and API output, including the odd shapes older engine versions return.
 - A fix for an engine-specific bug gets a test that pins that engine's output.
 
+## Commands and async
+
+- Declare commands with `#[crate::telemetry::command]`, never `#[tauri::command]`. Tauri spawns async commands onto its runtime itself, so a tokio task-local (the current trace) set around the invoke never reaches the body. The attribute (`src-tauri/macros`) reads the window's `traceparent` header and runs the body inside it, so the engine commands and requests it makes record as children of the window's call. `telemetry::tests::every_command_runs_inside_its_caller` fails on a plain `#[tauri::command]`.
+- Work that spawns its own task loses the trace the same way. Wrap the future in `telemetry::propagate(...)` before `tokio::spawn`, and use `telemetry::Scope` for a request that makes calls of its own.
+- No unstable features: no `--cfg tokio_unstable`, no nightly-only flags or `#![feature]`. Builds, CI and contributors use stable Rust; tokio's spawn hooks and task metadata are unstable, so they're off the table even where they'd be convenient.
+
 ## Safety
 
 - Tauri commands validate every argument. The webview is not trusted.

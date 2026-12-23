@@ -747,13 +747,13 @@ pub async fn run(request: &MoveRequest, state: Option<&AppState>, token: &Cancel
 }
 
 /// What's on an engine that could move to another one. The engine doesn't need to be in use.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn move_plan(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<MovePlan> {
     plan(&ready(engine, Some(&state)).await?).await
 }
 
 /// Moves apps, containers, volumes and images to another engine as a cancellable job.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn move_run(state: State<'_, AppState>, request: MoveRequest, job_id: String, on_progress: Channel<MoveProgress>) -> EngineResult<MoveProgress> {
     let token = state.start_job(&job_id)?;
     let emit = |p: &MoveProgress| drop(on_progress.send(p.clone()));

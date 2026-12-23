@@ -36,7 +36,7 @@ Run rustfmt only on the files you touch (`rustfmt --check --edition 2024 --confi
 - New behavior ships with tests that would fail without it. A bug fix ships with a regression test that reproduces the bug.
 - TypeScript tests go in `src/test/` (`*.test.ts`, or `*.dom.test.tsx` for components). Rust tests go in the module's `#[cfg(test)]` block or `src-tauri/tests/`.
 - A new or changed persisted type (a state file in the data folder or a `localStorage` key) gets a fixture of the shape it shipped with under `src-tauri/tests/fixtures/<version>/` or `src/test/fixtures/<version>/`, plus a test that loads it. Old fixtures are never edited; users still have those files.
-- A new Tauri command needs a handler in `demo/fixtures/handlers.ts`, or the demo, the docs screenshots and `a11y:demo` break.
+- A new Tauri command is declared with `#[crate::telemetry::command]`, not `#[tauri::command]` (see [rust.instructions.md](instructions/rust.instructions.md#commands-and-async)), and needs a handler in `demo/fixtures/handlers.ts`, or the demo, the docs screenshots and `a11y:demo` break.
 - Test the edges: empty, error, long text, an engine that isn't running, a missing CLI, a cancelled operation.
 - Don't write tests that restate the implementation or check constants.
 

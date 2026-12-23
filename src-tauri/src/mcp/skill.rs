@@ -144,14 +144,14 @@ fn record(app: &AppHandle) -> PathBuf {
 }
 
 /// For each agent that reads skills from a folder: where Quayside's skill goes and whether it's there.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_skill_setups(app: AppHandle) -> Vec<SkillSetup> {
     let (places, record) = (Places::of(&app), record(&app));
     AGENTS.iter().map(|&a| setup(&places, &record, a)).collect()
 }
 
 /// Adds Quayside's skill for an agent, or updates it. `replace` lets it overwrite a SKILL.md the user changed.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn mcp_add_skill(app: AppHandle, agent: Agent, replace: bool) -> EngineResult<SkillSetup> {
     let (places, record) = (Places::of(&app), record(&app));
     let dir = skills_dir(&places, agent)

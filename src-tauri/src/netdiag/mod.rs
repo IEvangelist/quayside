@@ -1100,13 +1100,13 @@ fn listen_step<F: Fn(&TraceReport)>(run: &mut Run<'_, F>, netstat: &str, port: &
     listening
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn netdiag_overview(state: State<'_, AppState>, engine: EngineKind, scope: Scope) -> EngineResult<Overview> {
     overview(&state.backend_for(engine)?, &scope).await
 }
 
 /// Runs a trace as a cancellable job, streaming the report as each step changes.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn netdiag_trace(
     state: State<'_, AppState>,
     engine: EngineKind,

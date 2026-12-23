@@ -3434,6 +3434,7 @@ dependencies = [
  "notify",
  "oneyaml",
  "portable-pty",
+ "quayside-macros",
  "regex",
  "reqwest",
  "rmcp",
@@ -3461,6 +3462,15 @@ dependencies = [
  "xxhash-rust",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "quayside-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

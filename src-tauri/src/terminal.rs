@@ -108,7 +108,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
     PtySize { rows: rows.clamp(2, 500), cols: cols.clamp(10, 1000), pixel_width: 0, pixel_height: 0 }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 #[allow(clippy::too_many_arguments)]
 pub fn terminal_open(
     app: AppHandle,
@@ -217,7 +217,7 @@ pub(crate) fn open_session(
     Ok(())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data: String) -> EngineResult<()> {
     let closed = || EngineError::InvalidInput("That terminal has closed.".into());
     let input = terminals.0.lock_safe().get(&session_id).map(|s| s.input.clone()).ok_or_else(closed)?;
@@ -228,7 +228,7 @@ pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data:
     }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols: u16, rows: u16) -> EngineResult<()> {
     if let Some(session) = terminals.0.lock_safe().get(&session_id) {
         session.master.resize(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
@@ -236,7 +236,7 @@ pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols
     Ok(())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn terminal_close(terminals: State<'_, Terminals>, session_id: String) {
     let session = terminals.0.lock_safe().remove(&session_id);
     if let Some(mut session) = session {

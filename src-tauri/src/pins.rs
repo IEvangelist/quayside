@@ -162,12 +162,12 @@ fn change(reference: &str, pinned: bool) -> EngineResult<()> {
 }
 
 /// Pins the repository `reference` names, on every engine.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn image_pin(reference: String) -> EngineResult<()> {
     change(&reference, true)
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn image_unpin(reference: String) -> EngineResult<()> {
     change(&reference, false)
 }

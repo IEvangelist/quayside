@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { recordIpc, type Call, type DashboardStatus, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
+import { newSpan, recordIpc, traceparent, type Call, type DashboardStatus, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
@@ -205,17 +205,19 @@ export function toEngineError(error: unknown): EngineErrorPayload {
   return { code: "io", message: error instanceof Error ? error.message : String(error), detail: null };
 }
 
-/** Every backend call goes through here, so Diagnostics records it. */
+/** Every backend call goes through here, so Diagnostics records it. Each call is a span of its own:
+ * its W3C `traceparent` goes along, so what the backend does for it records as its children. */
 export async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const at = Date.now();
   const started = performance.now();
+  const span = newSpan();
   try {
-    const result = await invoke<T>(command, args);
-    recordIpc(command, at, performance.now() - started, null);
+    const result = await invoke<T>(command, args, { headers: { traceparent: traceparent(span) } });
+    recordIpc(command, at, performance.now() - started, null, span);
     return result;
   } catch (error) {
     const engineError = toEngineError(error);
-    recordIpc(command, at, performance.now() - started, engineError);
+    recordIpc(command, at, performance.now() - started, engineError, span);
     throw engineError;
   }
 }

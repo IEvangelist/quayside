@@ -608,7 +608,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
 /// What Quayside notices right now, from what the UI already has. Inspects only containers already
 /// in trouble (cached until their state changes), reads scan reports from disk and asks how much
 /// room the drives under the engine's data and Quayside's have.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, observed: Observed) -> EngineResult<Vec<Insight>> {
     FROM_UI.lock_safe().insert(engine, observed.clone());
     let backend = state.backend_for(engine).ok();

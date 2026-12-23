@@ -363,14 +363,14 @@ pub async fn service(docker: &DockerCli, ext: &Extension, req: &ServiceRequest) 
 
 // ───────────── Commands ─────────────
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_exec(app: AppHandle, state: State<'_, AppState>, id: String, call: Call) -> EngineResult<ExecResult> {
     let data_dir = state.data_dir();
     let ext = get(&data_dir, &id)?;
     exec(|| DockerCli::new(&app, &data_dir), &data_dir, &ext, &call).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_exec_stream(app: AppHandle, state: State<'_, AppState>, id: String, call: Call, job_id: String, on_event: Channel<StreamEvent>) -> EngineResult<()> {
     let data_dir = state.data_dir();
     let ext = get(&data_dir, &id)?;
@@ -383,13 +383,13 @@ pub async fn extension_exec_stream(app: AppHandle, state: State<'_, AppState>, i
     result
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_list(state: State<'_, AppState>, id: String, what: String, options: Value) -> EngineResult<Value> {
     get(&state.data_dir(), &id)?;
     api_get(&crate::dockerapi::own_address(), &list_path(&what, &options)?).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_service(app: AppHandle, state: State<'_, AppState>, id: String, request: ServiceRequest) -> EngineResult<Value> {
     let data_dir = state.data_dir();
     let mut ext = get(&data_dir, &id)?;
@@ -406,7 +406,7 @@ pub async fn extension_service(app: AppHandle, state: State<'_, AppState>, id: S
     service(&docker, &ext, &request).await
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_ui(state: State<'_, AppState>, id: String) -> EngineResult<Option<String>> {
     let data_dir = state.data_dir();
     let ext = get(&data_dir, &id)?;
@@ -418,7 +418,7 @@ pub async fn extension_ui(state: State<'_, AppState>, id: String) -> EngineResul
     Ok(Some(super::server::url(&ext.id, port, &ui.src)))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_icon_url(state: State<'_, AppState>, id: String) -> EngineResult<Option<String>> {
     let data_dir = state.data_dir();
     let ext = get(&data_dir, &id)?;
@@ -432,7 +432,7 @@ pub async fn extension_icon_url(state: State<'_, AppState>, id: String) -> Engin
 /// Shows an extension whose UI is its backend's own web server in a window of its own, as
 /// Docker Desktop does: servers like Portainer's refuse to be framed. The window gets no access
 /// to Quayside's commands.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn extension_window(app: AppHandle, state: State<'_, AppState>, id: String) -> EngineResult<()> {
     use tauri::Manager;
     let ext = get(&state.data_dir(), &id)?;

@@ -313,12 +313,12 @@ pub struct AiView {
     ready: Option<String>,
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn ai_settings(ai: State<'_, Ai>) -> AiView {
     ai.view()
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_settings_save(ai: State<'_, Ai>, mut settings: AiSettings) -> EngineResult<AiView> {
     settings.version = provider::SETTINGS_VERSION;
     let previous = ai.settings();
@@ -333,7 +333,7 @@ pub async fn ai_settings_save(ai: State<'_, Ai>, mut settings: AiSettings) -> En
     Ok(ai.view())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_secret_save(ai: State<'_, Ai>, secret: Secret, value: String) -> EngineResult<AiView> {
     let value = value.trim();
     if value.is_empty() {
@@ -344,14 +344,14 @@ pub async fn ai_secret_save(ai: State<'_, Ai>, secret: Secret, value: String) ->
     Ok(ai.view())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_secret_forget(ai: State<'_, Ai>, secret: Secret) -> EngineResult<AiView> {
     secrets::delete(secret).map_err(|e| EngineError::Io(format!("Quayside couldn't remove it from the credential store: {e}")))?;
     ai.stop().await;
     Ok(ai.view())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_runtime_install(state: State<'_, AppState>, ai: State<'_, Ai>, job_id: String, on_output: Channel<String>) -> EngineResult<AiView> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -366,7 +366,7 @@ pub async fn ai_runtime_install(state: State<'_, AppState>, ai: State<'_, Ai>, j
     result.map(|()| ai.view())
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_runtime_remove(ai: State<'_, Ai>) -> EngineResult<AiView> {
     ai.stop().await;
     runtime::remove(&ai.0.dir)?;
@@ -397,7 +397,7 @@ fn auth_source(kind: Option<&str>) -> Option<String> {
 }
 
 /// Who Quayside is signed in to GitHub as for Copilot, and how.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_copilot_status(ai: State<'_, Ai>) -> EngineResult<CopilotStatus> {
     let mut settings = ai.settings();
     settings.provider = ProviderKind::Copilot;
@@ -424,7 +424,7 @@ pub struct ModelOption {
 }
 
 /// The models the chosen provider offers: Copilot's list, or the endpoint's `/models`.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_models(ai: State<'_, Ai>) -> EngineResult<Vec<ModelOption>> {
     let settings = ai.settings();
     match settings.provider {
@@ -499,7 +499,7 @@ pub struct ConnectionTest {
 }
 
 /// Test Connection: whether the endpoint answers, and which models it has.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_test(ai: State<'_, Ai>) -> EngineResult<ConnectionTest> {
     let settings = ai.settings();
     if !matches!(settings.provider, ProviderKind::OpenAi | ProviderKind::Local) {
@@ -573,7 +573,7 @@ async fn foundry_downloaded() -> Option<Vec<FoundryModel>> {
 }
 
 /// Foundry Local listens on a port it picks; its CLI says which.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_local_detect(preset: provider::LocalPreset) -> Option<String> {
     if preset != provider::LocalPreset::FoundryLocal {
         return Some(preset.default_endpoint().to_string()).filter(|e| !e.is_empty());
@@ -619,7 +619,7 @@ fn failed_command(job: &JobFacts) -> Option<FailedCommand> {
 }
 
 /// Builds a request: redacted facts, the provider and model, ready for the preview and for Send.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_assist_prepare(state: State<'_, AppState>, ai: State<'_, Ai>, input: AssistInput) -> EngineResult<Preview> {
     let plan = ai.plan()?;
     if runtime::locate(&ai.0.dir).is_none() {
@@ -1112,7 +1112,7 @@ async fn finish_answer(state: &AppState, engine: crate::engine::model::EngineKin
 /// Sends a prepared request as the first turn of a conversation and streams the answer, with the
 /// assistant's tool calls and approval cards as events. Cancelling (job_cancel) stops it.
 /// `background` is a background diagnosis: read-only tools, no cards, and no conversation kept.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_assist_run(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -1226,7 +1226,7 @@ fn unreachable(plan: &Plan) -> String {
 
 /// A follow-up question in an open conversation, answered like the first: with tools, approval
 /// cards and a fresh step budget.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_assist_follow_up(state: State<'_, AppState>, ai: State<'_, Ai>, conversation: String, question: String, job_id: String, on_event: Channel<AssistEvent>) -> EngineResult<AssistAnswer> {
     let question = question.trim();
     if question.is_empty() {
@@ -1278,7 +1278,7 @@ async fn switch_model(ai: &Ai, conversation: &str, session: &Session, plan: Plan
 }
 
 /// Approve or Deny on an approval card in a running turn.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn ai_agent_decide(ai: State<'_, Ai>, job_id: String, prompt_id: u64, approve: bool) -> EngineResult<()> {
     let approvals = ai.0.turns.lock_safe().get(&job_id).cloned().ok_or_else(|| EngineError::InvalidInput("That answer already finished, so nothing is waiting on this.".into()))?;
     approvals.decide(prompt_id, approve).map_err(|e| match e {
@@ -1288,7 +1288,7 @@ pub fn ai_agent_decide(ai: State<'_, Ai>, job_id: String, prompt_id: u64, approv
 }
 
 /// Ends a conversation when its panel closes.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_assist_end(ai: State<'_, Ai>, conversation: String) -> EngineResult<()> {
     let ended = {
         let mut list = ai.0.conversations.lock().await;
@@ -1455,7 +1455,7 @@ async fn propose_fix(state: &AppState, engine: crate::engine::model::EngineKind,
 }
 
 /// Writes a suggested fix, if the compose file is still the one it was suggested for.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn ai_fix_apply(file: String, hash: String, patched: String) -> EngineResult<()> {
     let path = PathBuf::from(&file);
     let current = std::fs::read_to_string(&path).map_err(|e| EngineError::Io(format!("Quayside couldn't read {file}: {e}")))?;

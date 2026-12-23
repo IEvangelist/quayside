@@ -276,14 +276,14 @@ pub async fn view(backend: &Backend, scope: &MountScope) -> EngineResult<MountsV
 }
 
 /// Every mount of a container or an app, grouped by source, with who else uses each.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn mounts_view(state: State<'_, AppState>, engine: EngineKind, scope: MountScope) -> EngineResult<MountsView> {
     let backend = state.backend_for(engine)?;
     view(&backend, &scope).await
 }
 
 /// How much a named volume holds, counted on request because it means reading every file.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn volume_size(state: State<'_, AppState>, engine: EngineKind, name: String) -> EngineResult<u64> {
     let backend = state.backend_for(engine)?;
     backend.volume_size(&name).await

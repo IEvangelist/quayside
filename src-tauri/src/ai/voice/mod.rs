@@ -62,13 +62,13 @@ fn status(ai: &Ai) -> VoiceStatus {
     VoiceStatus { system: system_status(), model: model::status(&ai.0.dir) }
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_voice_status(ai: State<'_, Ai>) -> EngineResult<VoiceStatus> {
     let ai = ai.inner().clone();
     tauri::async_runtime::spawn_blocking(move || status(&ai)).await.map_err(|e| EngineError::Io(e.to_string()))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_voice_model_install(state: State<'_, AppState>, ai: State<'_, Ai>, job_id: String, on_output: Channel<String>) -> EngineResult<VoiceStatus> {
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
@@ -79,14 +79,14 @@ pub async fn ai_voice_model_install(state: State<'_, AppState>, ai: State<'_, Ai
     result.map(|()| status(&ai))
 }
 
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn ai_voice_model_remove(ai: State<'_, Ai>) -> EngineResult<VoiceStatus> {
     model::remove(&ai.0.dir)?;
     Ok(status(&ai))
 }
 
 /// Transcribes the request body, 16 kHz mono 16-bit little-endian PCM, with the on-device model.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_voice_transcribe(ai: State<'_, Ai>, request: tauri::ipc::Request<'_>) -> EngineResult<String> {
     let tauri::ipc::InvokeBody::Raw(pcm) = request.body() else {
         return Err(EngineError::InvalidInput("Dictation sent no audio.".into()));
@@ -98,7 +98,7 @@ pub async fn ai_voice_transcribe(ai: State<'_, Ai>, request: tauri::ipc::Request
 }
 
 /// Listens with the system recognizer until the job is cancelled, streaming what it hears.
-#[tauri::command]
+#[crate::telemetry::command]
 pub async fn ai_voice_listen(state: State<'_, AppState>, job_id: String, on_event: Channel<VoiceEvent>) -> EngineResult<()> {
     let token = state.start_job(&job_id)?;
     let emit: Arc<dyn Fn(VoiceEvent) + Send + Sync> = Arc::new(move |event| {

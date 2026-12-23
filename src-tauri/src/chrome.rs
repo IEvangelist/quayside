@@ -4,7 +4,7 @@
 /// button does. Custom title bars don't get the native flyout, so this sends Win+Z, which shows
 /// it for the foreground window. It's skipped unless this window has focus, so the shortcut can
 /// never act on another app.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn window_snap_layouts(window: tauri::WebviewWindow) {
     #[cfg(not(windows))]
     let _ = window;
@@ -29,7 +29,7 @@ pub fn window_snap_layouts(window: tauri::WebviewWindow) {
 
 /// Sets the scheme the webview prefers (`light`, `dark`, or anything else for Windows' setting),
 /// so pages Quayside frames, like extensions, match the theme chosen in Quayside.
-#[tauri::command]
+#[crate::telemetry::command]
 pub fn window_color_scheme(window: tauri::WebviewWindow, scheme: String) {
     #[cfg(not(windows))]
     let _ = (window, scheme);
