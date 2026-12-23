@@ -240,6 +240,16 @@ fn kubectl_errors_skip_klog_noise() {
 }
 
 #[test]
+fn kubectl_errors_with_only_warnings_keep_them() {
+    let only = "Warning: policy/v1beta1 PodSecurityPolicy is deprecated in v1.21+, unavailable in v1.25+";
+    assert!(kube_error(only, "").to_string().contains("PodSecurityPolicy is deprecated"), "not \"without details\"");
+    assert_eq!(
+        kube_error(&format!("{only}\nerror: the server doesn't have a resource type \"psp\""), "").to_string(),
+        "The server doesn't have a resource type \"psp\""
+    );
+}
+
+#[test]
 fn contexts_come_from_the_config_without_credentials() {
     let (contexts, current) = parse_config(&fixture("config.json"));
     assert_eq!(current.as_deref(), Some("kind-quayside-test"));

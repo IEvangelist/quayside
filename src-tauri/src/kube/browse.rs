@@ -59,13 +59,16 @@ fn category(name: &str, group: &str) -> &'static str {
 }
 
 /// `kubectl api-resources -o wide`, read by its header's columns (SHORTNAMES is often empty).
-/// Only kinds that can be listed are kept.
-pub fn parse_api_resources(text: &str) -> Vec<ResourceKind> {
-    let mut lines = text.lines();
-    let Some(header) = lines.next() else { return Vec::new() };
+/// Only kinds that can be listed are kept. Output without the expected header is an error, not
+/// an empty catalog.
+pub fn parse_api_resources(text: &str) -> Result<Vec<ResourceKind>, String> {
+    let mut lines = text.lines().skip_while(|l| l.trim().is_empty());
+    let Some(header) = lines.next() else { return Ok(Vec::new()) };
     let col = |name: &str| header.find(name);
-    let (Some(short), Some(version), Some(namespaced), Some(kind), Some(verbs_at)) = (col("SHORTNAMES"), col("APIVERSION"), col("NAMESPACED"), col("KIND"), col("VERBS")) else {
-        return Vec::new();
+    let (Some(short), Some(version), Some(namespaced), Some(kind), Some(verbs_at)) =
+        (col("SHORTNAMES"), col("APIVERSION"), col("NAMESPACED"), col("KIND"), col("VERBS"))
+    else {
+        return Err(format!("kubectl listed its API resources in a form Quayside can't read: {}", header.chars().take(200).collect::<String>()));
     };
     let field = |line: &str, from: usize, to: Option<usize>| -> String {
         let end = to.unwrap_or(line.len()).min(line.len());
@@ -96,13 +99,17 @@ pub fn parse_api_resources(text: &str) -> Vec<ResourceKind> {
         })
         .collect();
     out.sort_by(|a, b| a.category.cmp(b.category).then(a.kind.cmp(&b.kind)));
-    out
+    Ok(out)
 }
 
 pub async fn kinds(k: &Kubectl) -> EngineResult<Vec<ResourceKind>> {
     // Partial output still lists what it could reach, when one API group is down.
     let out = k.capture(args(["api-resources", "-o", "wide"]), QUERY_TIMEOUT).await?;
-    let list = parse_api_resources(&out.stdout);
+    let list = match parse_api_resources(&out.stdout) {
+        Ok(list) => list,
+        Err(_) if !out.success => Vec::new(),
+        Err(message) => return Err(EngineError::Command { message, detail: None }),
+    };
     if list.is_empty() && !out.success {
         return Err(kube_error(&out.stderr, &out.stdout));
     }
@@ -237,14 +244,27 @@ pub async fn list(k: &Kubectl, resource: &str, namespace: Option<&str>) -> Engin
     let mut rest = vec!["get".to_string(), operand(resource, "resource")?, "-o".into(), "json".into()];
     rest.extend(scope(namespace)?);
     let out = k.capture(rest, QUERY_TIMEOUT).await?;
-    let v: Value = match serde_json::from_str(&out.stdout) {
+    object_list(&out.stdout, &out.stderr, out.success)
+}
+
+/// `kubectl get -o json`'s list. A failed `get` can still print what it reached; then its error
+/// is kept as a warning, so a partial list never reads as the whole one.
+pub fn object_list(stdout: &str, stderr: &str, success: bool) -> EngineResult<ObjectList> {
+    let v: Value = match serde_json::from_str(stdout) {
         Ok(v) => v,
-        Err(_) if !out.success => return Err(kube_error(&out.stderr, &out.stdout)),
+        Err(_) if !success => return Err(kube_error(stderr, stdout)),
         Err(e) => return Err(EngineError::Io(format!("kubectl's output wasn't JSON: {e}"))),
     };
-    let mut rows: Vec<ObjectRow> = v.get("items").and_then(Value::as_array).map(|items| items.iter().map(row).collect()).unwrap_or_default();
+    let Some(items) = v.get("items").and_then(Value::as_array) else {
+        return Err(if success { EngineError::Io("kubectl's list had no items in it.".into()) } else { kube_error(stderr, "") });
+    };
+    let mut rows: Vec<ObjectRow> = items.iter().map(row).collect();
     rows.sort_by(|a, b| a.namespace.cmp(&b.namespace).then(a.name.cmp(&b.name)));
-    Ok(ObjectList { rows, warnings: super::denials(&out.stderr) })
+    let mut warnings = super::denials(stderr);
+    if !success && warnings.is_empty() {
+        warnings.push(kube_error(stderr, "").to_string());
+    }
+    Ok(ObjectList { rows, warnings })
 }
 
 fn target(resource: &str, namespace: Option<&str>, name: &str) -> EngineResult<Vec<String>> {
@@ -509,7 +529,7 @@ helmcharts                                     helm.cattle.io/v1                
 
     #[test]
     fn api_resources_become_kinds_kubectl_can_list() {
-        let kinds = parse_api_resources(API_RESOURCES);
+        let kinds = parse_api_resources(API_RESOURCES).unwrap();
         let names: Vec<(&str, &str, bool, &str)> = kinds.iter().map(|k| (k.resource.as_str(), k.kind.as_str(), k.namespaced, k.category)).collect();
         assert_eq!(
             names,
@@ -527,7 +547,32 @@ helmcharts                                     helm.cattle.io/v1                
         assert!(kinds.iter().all(|k| k.can_delete && k.can_update));
         // kubectl 1.37 writes verbs with commas and no brackets.
         let newer = "NAME          SHORTNAMES   APIVERSION   NAMESPACED   KIND          VERBS                                CATEGORIES\nbindings                   v1           true         Binding       create                               \nconfigmaps    cm           v1           true         ConfigMap     create,delete,get,list,patch,update   \n";
-        assert_eq!(parse_api_resources(newer).iter().map(|k| k.kind.as_str()).collect::<Vec<_>>(), ["ConfigMap"]);
+        assert_eq!(parse_api_resources(newer).unwrap().iter().map(|k| k.kind.as_str()).collect::<Vec<_>>(), ["ConfigMap"]);
+    }
+
+    #[test]
+    fn api_resources_without_their_header_are_an_error_not_an_empty_catalog() {
+        assert_eq!(parse_api_resources("").unwrap(), vec![]);
+        assert!(parse_api_resources("Usage:\n  kubectl api-resources [flags] [options]\n").is_err());
+        assert!(parse_api_resources("{\"kind\":\"APIResourceList\",\"resources\":[]}").is_err(), "a JSON answer, from a kubectl that changed its default");
+    }
+
+    #[test]
+    fn a_partial_list_keeps_the_reason_it_stopped() {
+        let one = r#"{"items":[{"kind":"Pod","metadata":{"name":"web","namespace":"shop"}}]}"#;
+        let list = object_list(one, "", true).unwrap();
+        assert_eq!((list.rows.len(), list.warnings.len()), (1, 0));
+        let cut = object_list(one, "error: an error on the server (\"\") has prevented the request from succeeding (get pods)", false).unwrap();
+        assert_eq!(cut.rows.len(), 1);
+        assert!(cut.warnings[0].starts_with("An error on the server"), "{:?}", cut.warnings);
+        let denied = object_list(
+            one,
+            "Error from server (Forbidden): pods is forbidden: User \"dev\" cannot list resource \"pods\" in namespace \"kube-system\"",
+            false,
+        )
+        .unwrap();
+        assert_eq!(denied.warnings.len(), 1, "a denial is its own warning, not repeated");
+        assert!(object_list("{}", "", true).is_err(), "no items isn't an empty list");
     }
 
     #[test]
