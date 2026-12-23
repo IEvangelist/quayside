@@ -8,7 +8,8 @@
 //!
 //! The function keeps its signature and stays a `#[tauri::command]`: its body moves to an inner
 //! function with the same parameters and return type, so `?`, `return` and borrowed arguments such
-//! as `State<'_, T>` work as they did.
+//! as `State<'_, T>` work as they did. An async body's future is boxed, so the command's own future
+//! stays small however much state the body holds.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -49,7 +50,14 @@ fn expand(attr: proc_macro2::TokenStream, outer: ItemFn) -> syn::Result<proc_mac
     outer_sig.inputs.push(syn::parse_quote!(__quayside_caller: crate::telemetry::Caller));
     let inner_name = &inner_sig.ident;
     let call = quote!(#inner_name(#(#passed),*));
-    let run = if sig.asyncness.is_some() { quote!(__quayside_caller.run(#call).await) } else { quote!(__quayside_caller.sync(move || #call)) };
+    // Boxed, so the future Tauri builds on the main thread holds a pointer rather than the body's
+    // state. That thread's stack is 1 MB on Windows: wrapping each body by value roughly doubled the
+    // larger commands' futures, and 0.8.1 overflowed it as the window's first calls arrived.
+    let run = if sig.asyncness.is_some() {
+        quote!(__quayside_caller.run(::std::boxed::Box::pin(#call)).await)
+    } else {
+        quote!(__quayside_caller.sync(move || #call))
+    };
     Ok(quote! {
         #[tauri::command(#attr)]
         #(#attrs)*

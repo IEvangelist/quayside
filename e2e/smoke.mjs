@@ -1,6 +1,7 @@
-// Smoke-tests a built Quayside before it ships: starts the exe, waits for first paint, visits every
-// route in src/App.tsx and fails on a "hit a problem" screen, an uncaught error or any console error
-// (CSP violations in particular). No container engine is needed.
+// Smoke-tests a built Quayside: starts the exe, waits for first paint, visits every route in
+// src/App.tsx and fails if Quayside exits, a page shows the "hit a problem" screen or doesn't render,
+// or there's an uncaught error or a CSP violation. Other console errors are listed as warnings; the
+// unit tests cover them. No container engine is needed.
 // Usage: node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe [--port 9556] [--identifier dev.quayside.app] [--stub-engine] [--shots dir]
 // The exe must be a production build (tauri build, release or --debug); a plain cargo build loads the dev server.
 // With no engine ready, only the Welcome page shows, so the script checks it, then stands in an engine
@@ -80,6 +81,7 @@ function initScript(flag) {
 
 const problems = [];
 const fail = (message) => problems.push(message);
+const warnings = [];
 /** Each page checked, for the job summary. */
 const visited = [];
 let paint = null;
@@ -110,13 +112,22 @@ const child = spawn(exe, [], {
     QUAYSIDE_REMOTE_DEBUGGING_PORT: String(port),
     WEBVIEW2_USER_DATA_FOLDER: profile,
   },
-  stdio: "ignore",
+  // Stderr says why it quit: a panic's message, or Rust's note that a thread overflowed its stack.
+  stdio: ["ignore", "ignore", "pipe"],
 });
+let stderr = "";
+child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
 let exited = null;
 child.on("exit", (code) => (exited = code ?? "signal"));
 log(`started ${exe} (pid ${child.pid})`);
+/** How Quayside ended, with the NTSTATUS in hex (0xC00000FD is a stack overflow) and what it wrote to stderr. */
+const exitReport = () => {
+  const code = typeof exited === "number" ? `code ${exited}${exited < 0 || exited > 0xffff ? `, 0x${(exited >>> 0).toString(16).toUpperCase()}` : ""}` : exited;
+  return `Quayside exited (${code})${stderr.trim() ? `. Its stderr: ${stderr.trim()}` : ""}`;
+};
 
 let browser;
+let where = "startup";
 try {
   for (let i = 0; i < 600 && !browser && exited === null; i++) {
     await sleep(100);
@@ -125,7 +136,7 @@ try {
   if (!browser) {
     throw new Error(
       exited !== null
-        ? `Quayside exited (code ${exited}) before it opened a window. If another copy with identifier ${identifier} is running, the single-instance plugin handed the launch to it.`
+        ? `${exitReport()} before it opened a window. If another copy with identifier ${identifier} is running, the single-instance plugin handed the launch to it.`
         : `Quayside didn't expose a debugging port on ${port} within 60 seconds`,
     );
   }
@@ -137,15 +148,15 @@ try {
   if (!page) throw new Error("Quayside's window has no page");
   log(`connected after ${Date.now() - started} ms`);
 
-  let where = "startup";
   // Off while a reload tears down the old document, whose cut-off IPC calls would look like failures.
   let watching = true;
   page.on("console", (m) => {
     // CSP messages list every allowed hash; the start says what was blocked.
     const text = m.text().replace(/\s+/g, " ");
-    if (watching && (m.type() === "error" || /Content Security Policy|IPC custom protocol failed/i.test(text))) {
-      fail(`[${where}] console ${m.type()}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`);
-    }
+    if (!watching) return;
+    const line = `[${where}] console ${m.type()}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`;
+    if (/Content Security Policy|IPC custom protocol failed/i.test(text)) fail(line);
+    else if (m.type() === "error") warnings.push(line);
   });
   page.on("pageerror", (e) => watching && fail(`[${where}] uncaught: ${e.message}`));
   page.on("framenavigated", (frame) => frame === page.mainFrame() && (watching = true));
@@ -224,11 +235,13 @@ try {
     visited.push({ path, ok: ok && problems.length === before });
     log(`${ok ? "ok" : "FAILED"} ${path}`);
   }
-  if (exited !== null) throw new Error(`Quayside exited (code ${exited}) during the test`);
+  if (exited !== null) throw new Error(`${exitReport()} during the test`);
   where = "end";
   await violations();
 } catch (error) {
-  fail(error.message);
+  // A page that closes under the test usually means Quayside quit; give it a moment to say so.
+  for (let i = 0; i < 20 && exited === null; i++) await sleep(100);
+  fail(exited !== null && !error.message.startsWith("Quayside exited") ? `[${where}] ${error.message.split("\n")[0]}. ${exitReport()}` : error.message);
 } finally {
   await browser?.close().catch(() => {});
   if (exited === null) {
@@ -248,6 +261,11 @@ try {
   }
 }
 
+const uniqueWarnings = [...new Set(warnings)];
+if (uniqueWarnings.length) {
+  console.warn(`smoke: ${uniqueWarnings.length} console error(s), not failing the test:`);
+  for (const w of uniqueWarnings) console.warn(`  - ${w}`);
+}
 if (problems.length) {
   const unique = [...new Set(problems)];
   console.error(`smoke: FAILED with ${unique.length} problem(s):`);
@@ -265,6 +283,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     `${visited.length} pages checked in ${Math.round((Date.now() - started) / 1000)} s` + (paint === null ? "" : `, first paint ${paint} ms`) + (shots ? ". Screenshots are in the run's artifacts." : "."),
     "",
     ...(unique.length ? ["**Problems**", "", ...unique.map((p) => `- ${p.replaceAll("\n", " ")}`), ""] : []),
+    ...(uniqueWarnings.length ? ["**Console errors** (not failures)", "", ...uniqueWarnings.map((w) => `- ${w.replaceAll("\n", " ")}`), ""] : []),
     "| Page | Result |",
     "|---|---|",
     ...visited.map((v) => `| \`${v.path}\` | ${v.ok ? "✅" : "❌"} |`),

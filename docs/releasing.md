@@ -18,7 +18,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform, smoke-tests the Windows x64 build, attaches the SBOMs, and publishes the release. Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform, attaches the SBOMs, and publishes the release. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ## Write the release notes
 
@@ -34,7 +34,9 @@ Don't write a compare link, a contributor list or the pull requests: [`scripts/r
 
 ## Smoke test
 
-Release builds have failed in ways debug builds don't, such as the CSP blocking styles. So before publishing, the workflow starts the x64 build on the Windows runner and runs [`e2e/smoke.mjs`](../e2e/smoke.mjs). It connects to the app's WebView2 over the DevTools protocol, waits for first paint, visits every route declared in `src/App.tsx`, and fails on a "hit a problem" screen, an uncaught error, or any console error, CSP violations included. The workflow hides the runner's Docker, which runs Windows containers, so the app finds no engine: after checking the Welcome page, the script stands in an engine for the UI and every page renders against the real backend. If the smoke test fails, the release stays a draft: delete the draft and the tag, fix the problem, and tag again.
+Release builds have failed in ways debug builds and unit tests don't: the CSP blocked styles once, and 0.8.1 overflowed its main thread's stack whenever the page reloaded. So CI's `smoke` job builds the release profile on the Windows runner, for every pull request that touches the app and every push to main, and runs [`e2e/smoke.mjs`](../e2e/smoke.mjs) against it. `CI passed` needs it, so a build that fails it can't merge or be tagged.
+
+The script connects to the app's WebView2 over the DevTools protocol, reloads the page so it sees it from the first byte, waits for first paint and visits every route declared in `src/App.tsx`. It fails if Quayside exits, a page shows the "hit a problem" screen or doesn't render, or there's an uncaught error or a CSP violation. Other console errors are listed as warnings in the job summary. When Quayside exits, the failure gives its exit code (`0xC00000FD` is a stack overflow) and what it wrote to stderr. The job hides the runner's Docker, which runs Windows containers, so the app finds no engine: after checking the Welcome page, the script stands in an engine for the UI and every page renders against the real backend.
 
 To run it locally, build with an identifier of its own. The single-instance plugin keys on the identifier, so a build with Quayside's would hand off to an installed copy and exit:
 

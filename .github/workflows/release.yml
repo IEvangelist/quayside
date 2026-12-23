@@ -119,24 +119,6 @@ jobs:
           args: --target ${{ matrix.target }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
-      # Starts the x64 build and checks every page renders without a crash or console error (CSP in
-      # particular). The release stays a draft if this fails, because publish needs every build job.
-      - name: Smoke-test the release binary
-        if: matrix.target == 'x86_64-pc-windows-msvc'
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
-          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
-          node e2e/smoke.mjs --exe src-tauri/target/${{ matrix.target }}/release/quayside.exe --shots smoke-shots
-      - name: Keep the smoke-test screenshots
-        if: always() && matrix.target == 'x86_64-pc-windows-msvc'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: smoke-screenshots
-          path: smoke-shots/
-          retention-days: 30
-          if-no-files-found: ignore
 
   # A CycloneDX SBOM per architecture: the Rust crates that build compiles in (build-dependencies
   # excluded) plus the npm packages the frontend ships (devDependencies excluded).

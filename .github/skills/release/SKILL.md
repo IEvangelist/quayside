@@ -43,7 +43,7 @@ $head = git rev-parse HEAD
 gh run list --commit $head --json name,status,conclusion --jq '.[] | "\(.name): \(.status) \(.conclusion)"'
 ```
 
-- **CI** (its aggregate job is `CI passed`) and **CodeQL** must be `success`. Wait for `in_progress` runs with `gh run watch <id> --exit-status`.
+- **CI** (its aggregate job is `CI passed`) and **CodeQL** must be `success`. CI includes the smoke test, which starts the Windows release build and visits every page. Wait for `in_progress` runs with `gh run watch <id> --exit-status`.
 - A `cancelled` run doesn't count: a later push cancelled it. Rerun it (`gh run rerun <id>`) or wait for the newer push's run.
 - A failure blocks the release. Fix it on main first, and compare against the previous green run before calling it flaky.
 - Check open pull requests the maintainer may want in this release: `gh pr list --state open`. Ask before leaving out one that looks ready.
@@ -114,9 +114,9 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, smoke-tests Windows x64, attaches the SBOMs and publishes. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, attaches the SBOMs and publishes. Never move a tag after the release is published.
 
-If the smoke test or a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
+If a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
 
 ## 11. Confirm it shipped
 
