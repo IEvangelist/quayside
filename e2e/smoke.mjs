@@ -243,7 +243,7 @@ try {
   for (let i = 0; i < 20 && exited === null; i++) await sleep(100);
   fail(exited !== null && !error.message.startsWith("Quayside exited") ? `[${where}] ${error.message.split("\n")[0]}. ${exitReport()}` : error.message);
 } finally {
-  await browser?.close().catch(() => {});
+  await Promise.race([browser?.close().catch(() => {}), sleep(5000)]);
   if (exited === null) {
     try {
       execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
@@ -251,6 +251,8 @@ try {
       // It may have exited on its own between the check and the kill.
     }
   }
+  // A process Quayside started can outlive it and keep its stderr open, which would keep this script running.
+  child.stderr.destroy();
   for (let i = 0; i < 20; i++) {
     try {
       rmSync(profile, { recursive: true, force: true });
@@ -291,3 +293,5 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   ];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md.join("\n")}\n`);
 }
+// Nothing left to wait for; don't let a stray handle keep the job running.
+process.exit();
