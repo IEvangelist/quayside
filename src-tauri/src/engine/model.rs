@@ -208,7 +208,8 @@ pub struct Network {
 pub struct ContainerStats {
     pub id: String,
     pub name: String,
-    pub cpu_percent: f64,
+    /// `None` when the engine printed no reading (`--`, as Docker shows a container that's starting).
+    pub cpu_percent: Option<f64>,
     pub memory_used_bytes: u64,
     pub memory_limit_bytes: u64,
     pub net_rx_bytes: u64,

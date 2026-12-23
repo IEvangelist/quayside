@@ -96,7 +96,8 @@ export interface Network {
 export interface ContainerStats {
   id: string;
   name: string;
-  cpuPercent: number;
+  /** `null` when the engine had no reading, as Docker shows `--` for a container that's starting. */
+  cpuPercent: number | null;
   memoryUsedBytes: number;
   memoryLimitBytes: number;
   netRxBytes: number;

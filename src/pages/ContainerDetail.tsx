@@ -70,7 +70,7 @@ function StatsPanel({ container }: { container: Container }) {
     current.memoryLimitBytes > 0
       ? `Peak ${formatBytes(memoryPeak)} of ${formatBytes(current.memoryLimitBytes)} available`
       : `Peak ${formatBytes(memoryPeak)}`;
-  const cpuPeak = Math.max(...history.map((s) => s.cpu), current.cpuPercent);
+  const cpuPeak = Math.max(...history.map((s) => s.cpu), current.cpuPercent ?? 0);
   return (
     <div style={{ display: "grid", gap: "var(--s3)" }}>
       <div className="charts">

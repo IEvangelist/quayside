@@ -159,7 +159,7 @@ pub fn plan_from(
             Some(project) => {
                 let app = apps.entry(project.clone()).or_insert_with(|| PlanApp {
                     name: project.clone(),
-                    file: c.compose_file.as_deref().and_then(|f| f.split(',').next()).map(str::to_string),
+                    file: c.compose_file.as_deref().and_then(|f| crate::engine::parse::compose_files(f).into_iter().next()),
                     services: Vec::new(),
                     running: false,
                     volumes: Vec::new(),

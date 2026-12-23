@@ -1145,7 +1145,10 @@ pub fn performance(engine: EngineKind, c: &ContainerFacts, stats: Option<&crate:
     match stats {
         Some(s) => {
             let limit = if s.memory_limit_bytes > 0 { format!(" of {} ({:.0}%)", bytes(s.memory_limit_bytes), s.memory_used_bytes as f64 * 100.0 / s.memory_limit_bytes as f64) } else { String::new() };
-            d.fact("CPU now", &format!("{:.0}% (100% is one full CPU)", s.cpu_percent * 100.0));
+            d.fact(
+                "CPU now",
+                &s.cpu_percent.map(|p| format!("{:.0}% (100% is one full CPU)", p * 100.0)).unwrap_or_else(|| "not reported by the engine".into()),
+            );
             d.fact("Memory now", &format!("{}{limit}", bytes(s.memory_used_bytes)));
             d.fact("Processes", &s.pids.to_string());
             d.fact("Network so far", &format!("{} in, {} out", bytes(s.net_rx_bytes), bytes(s.net_tx_bytes)));
@@ -1550,7 +1553,14 @@ mod tests {
         v[0]["HostConfig"]["NanoCpus"] = serde_json::json!(1_500_000_000i64);
         let c = container_facts(&v);
         assert_eq!(c.nano_cpus, Some(1_500_000_000));
-        let s = crate::engine::model::ContainerStats { name: "shop-api-1".into(), cpu_percent: 1.48, memory_used_bytes: 240 << 20, memory_limit_bytes: 256 << 20, pids: 37, ..Default::default() };
+        let s = crate::engine::model::ContainerStats {
+            name: "shop-api-1".into(),
+            cpu_percent: Some(1.48),
+            memory_used_bytes: 240 << 20,
+            memory_limit_bytes: 256 << 20,
+            pids: 37,
+            ..Default::default()
+        };
         let b = performance(EngineKind::Docker, &c, Some(&s), &["GC overhead limit exceeded".into()], &[]);
         assert_eq!(b.kind, AssistKind::Performance);
         for expected in ["Memory limit: 256 MB", "CPU limit: 1.50 CPUs", "CPU now: 148%", "Memory now: 240 MB of 256 MB (94%)", "Processes: 37", "GC overhead"] {

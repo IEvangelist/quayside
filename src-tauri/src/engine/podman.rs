@@ -364,7 +364,7 @@ mod tests {
         assert!(n[0].builtin);
 
         let s = stats(r#"[{"id":"abc","name":"web","cpu_percent":"1.50%","mem_usage":"1.2MB / 2.06GB","net_io":"1kB / 2kB","block_io":"0B / 0B","pids":"3"}]"#);
-        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids), (1.5, 1_200_000, 3));
+        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids), (Some(1.5), 1_200_000, 3));
 
         let e = event(r#"{"ID":"abc","Image":"alpine","Name":"web","Status":"start","Time":"2026-12-17T04:09:20Z","Type":"container"}"#, 2).unwrap();
         assert_eq!((e.action.as_str(), e.time), ("start", Some(1797480560)));

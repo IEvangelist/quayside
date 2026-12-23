@@ -127,7 +127,9 @@ export function recordStats(engine: EngineKind, stats: ContainerStats[], t: numb
   let trended = false;
   for (const s of stats) {
     seen.add(s.id);
-    const sample = { t, cpu: s.cpuPercent, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes };
+    // Charts need a number; a reading the engine didn't have plots as 0, and the current value
+    // still shows "—" from `cpuPercent` itself.
+    const sample = { t, cpu: s.cpuPercent ?? 0, memory: s.memoryUsedBytes, rx: s.netRxBytes, tx: s.netTxBytes };
     // A new array each sample, so readers holding the last one can tell it changed.
     statsHistory.set(s.id, [...(statsHistory.get(s.id) ?? []), sample].slice(-HISTORY));
     memoryLimits.set(s.id, s.memoryLimitBytes);

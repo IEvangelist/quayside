@@ -433,7 +433,8 @@ impl Backend {
             // Compose inside a WSL distro labels its files with `/mnt/<drive>` paths.
             for c in &mut list {
                 c.compose_dir = c.compose_dir.as_deref().map(windows_path);
-                c.compose_file = c.compose_file.as_deref().map(|files| files.split(',').map(windows_path).collect::<Vec<_>>().join(","));
+                c.compose_file =
+                    c.compose_file.as_deref().map(|files| parse::compose_files(files).iter().map(|f| windows_path(f)).collect::<Vec<_>>().join(","));
             }
         }
         Ok(list)
