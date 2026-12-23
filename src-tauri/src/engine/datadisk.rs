@@ -1038,7 +1038,7 @@ mod tests {
         let grown = status(&target).await;
         assert_eq!((grown.limit_bytes, grown.running), (Some(raised), true), "{grown:?}");
 
-        cluster::reset(&data_dir, &token, &mut log).await.unwrap();
+        cluster::reset(&data_dir, crate::engine::reset::ResetLevel::Everything, &token, &mut log).await.unwrap();
         assert_eq!(cluster::status(&data_dir).await.state, cluster::ClusterState::Running);
         cluster::remove(&data_dir).await.unwrap();
         assert!(!target.vhdx().exists(), "removing the cluster deletes its data disk");

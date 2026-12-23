@@ -4,22 +4,25 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-## [0.8.1] - 2026-12-23
 ### Install with WinGet
 
 - `winget install IEvangelist.Quayside` installs Quayside per user, and `--scope machine` installs the `.msi` for every account. Quayside keeps updating itself afterwards, and `winget upgrade --all` leaves it alone.
+
 ### Engines
 
 - **Reset** on each running engine in Settings > Engines puts it back to a clean state. **Reset the System…** stops and starts WSL Containers' session, Docker Engine's WSL distro or the Podman machine, and keeps your images, containers and volumes. **Delete Everything…** also removes every container, image, volume, network you created and the build cache. Each asks first and lists exactly what goes, counted from the engine. Quayside's Kubernetes cluster has the same two choices in Settings > Kubernetes.
+
 
 ### Builds
 
 - The Builds page lists the engine's BuildKit builders, from `docker buildx ls`, with each one's driver, status, BuildKit version and platforms, and the build cache's size with **Clear Cache**.
 - WSL Containers now shows its build cache on the Storage page and can clear it, as Docker Engine could. Quayside reaches it through the Docker Engine that WSL Containers' session runs.
 - `get_disk_usage` gives agents the engine's BuildKit builders too, and `prune_build_cache` works on WSL Containers.
+
 ### Cloud networks
 
 - Reach private resources in Azure, AWS, Google Cloud or your own network from your containers. **Cloud networks** on the Deploy page connects a container network to a cloud network over IPsec (Azure VPN Gateway, AWS Site-to-Site VPN, Google Cloud VPN) or WireGuard. Quayside runs a gateway container on the network, routes that network's running containers through it, including ones that start later, and can send private DNS zones such as `privatelink.database.windows.net` to a DNS server in the cloud. Keys and shared keys stay in your system's credential store. It works on WSL Containers, Docker Engine and Podman; Apple containers can't share a network, so the page says it isn't available there. The docs have setup guides for each cloud.
+
 ### Sandboxes
 
 - A new Sandboxes page runs a container on its own kernel, through gVisor, Kata Containers or libkrun when Docker Engine or Podman has one, or in its own VM on Apple containers. **Check** starts a small container with the runtime and compares its kernel with the engine's before Quayside offers it. Engines without one (WSL Containers, Docker Desktop) say so.
@@ -27,6 +30,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Before a sandbox first starts, Quayside shows everything it can reach and change, and starts it only when you approve that.
 - **Hand to Agent** gives one agent a key to one sandbox. Its MCP server then offers only that sandbox: read it, start it, stop it and run commands in it. Changes inside it run without a dialog unless you choose Ask First, and **Revoke Access** ends it. Other agents get the same sandbox tools, which ask first under the sandbox's own policy on the AI page.
 - The Run dialog has a Kernel choice when the engine has a checked runtime, and container details say whose kernel a container runs on.
+
 ### Engine data on a disk of its own
 
 - Storage has an **Engine disks** section for Docker Engine in a WSL distro and Quayside's Kubernetes cluster. It shows how full each one's disk is and how large it can grow.
@@ -37,7 +41,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Moving Docker Engine's data to another folder takes its data disk along.
 - Docker Engine whose daemon isn't running in a running distro now reads as stopped, with **Start**, instead of unreachable.
 
-### Ask Quayside
+## [0.8.1] - 2026-12-23
 
 Quayside 0.8.1 runs the Aspire dashboard on your engine with one button, so every engine command, Docker client request and agent tool call shows up as a trace without setting up a collector. Diagnostics gets tabs, and you can pin images so Quayside never deletes them.
 

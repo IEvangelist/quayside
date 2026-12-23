@@ -162,6 +162,7 @@ impl Backend {
                 log(format!("Stopping the {distro} WSL distro…"));
                 cli::run(&self.exe, &strings(&["--terminate", distro]), ACTION_TIMEOUT).await?;
                 log("Starting Docker Engine…".into());
+                self.before_start().await?;
                 cli::run(&self.exe, &docker::start_args(distro), ACTION_TIMEOUT).await?;
                 self.keep_alive();
                 self.answers_within(Duration::from_secs(60)).await?;
