@@ -95,3 +95,31 @@ describe("an item missing from a cached list", () => {
     expect(missingState(false, false, 5, 10)).toBe("checking");
   });
 });
+
+describe("engine events invalidating lists", () => {
+  it("doesn't start a second fetch beside one in flight, and refetches once it ends", async () => {
+    const { invalidateIdle } = await import("../lib/engine");
+    const client = new QueryClient();
+    let finish = () => {};
+    const containers = vi.fn(() => (containers.mock.calls.length === 1 ? Promise.resolve([]) : new Promise<string[]>((resolve) => (finish = () => resolve([])))));
+    const images = vi.fn(async () => []);
+    const stop = [
+      new QueryObserver(client, { queryKey: ["docker", "containers"], queryFn: containers }).subscribe(() => {}),
+      new QueryObserver(client, { queryKey: ["docker", "images"], queryFn: images }).subscribe(() => {}),
+    ];
+    await vi.waitFor(() => expect(client.getQueryState(["docker", "images"])?.status).toBe("success"));
+    await vi.waitFor(() => expect(client.getQueryState(["docker", "containers"])?.status).toBe("success"));
+    // A refresh of the loaded list is under way when the event lands.
+    void client.refetchQueries({ queryKey: ["docker", "containers"] });
+
+    expect(invalidateIdle(client, "docker", ["containers", "images"])).toEqual(["containers"]);
+    await vi.waitFor(() => expect(images).toHaveBeenCalledTimes(2));
+    expect(containers).toHaveBeenCalledTimes(2);
+
+    finish();
+    await vi.waitFor(() => expect(client.isFetching({ queryKey: ["docker", "containers"] })).toBe(0));
+    expect(invalidateIdle(client, "docker", ["containers"])).toEqual([]);
+    await vi.waitFor(() => expect(containers).toHaveBeenCalledTimes(3));
+    stop.forEach((s) => s());
+  });
+});

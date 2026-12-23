@@ -48,6 +48,8 @@ export function useInspect(object: ObjectType, id: string | undefined) {
     queryKey: [engine, `${object}s`, "inspect", id],
     queryFn: () => api.inspect(engine, object, id!),
     enabled: !!id,
+    // Engine events and actions invalidate it (its key sits under the list's), so flipping panels needn't re-run inspect.
+    staleTime: LIST_STALE,
   });
 }
 

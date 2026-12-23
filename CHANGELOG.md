@@ -8,6 +8,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side".
 - Switching the Quayside website between light and dark no longer shifts the page.
+- Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
+- A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
 
 ## [0.7.0] - 2026-12-22
 

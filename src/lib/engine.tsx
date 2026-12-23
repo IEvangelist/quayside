@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, engineNames, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
 import { bindListener } from "./listen";
@@ -49,6 +49,21 @@ export function staleKeys(objectType: string, action: string): string[] {
   }
 }
 
+/**
+ * Marks each key's queries stale, except ones already fetching: restarting those would leave the
+ * old CLI call running beside the new one. Returns the keys that had a fetch in flight, to be
+ * invalidated again once it ends, since it may have started before the change it was told about.
+ */
+export function invalidateIdle(queryClient: QueryClient, engine: EngineKind | undefined, keys: Iterable<string>): string[] {
+  const busy: string[] = [];
+  for (const key of keys) {
+    const queryKey = [engine, key];
+    if (queryClient.isFetching({ queryKey })) busy.push(key);
+    void queryClient.invalidateQueries({ queryKey, predicate: (q) => q.state.fetchStatus !== "fetching" });
+  }
+  return busy;
+}
+
 export function EngineProvider({ children, onDisconnect }: { children: ReactNode; onDisconnect?: (engine: EngineKind, reason: string | null) => void }) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>("loading");
@@ -92,10 +107,10 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     const pending = new Set<string>();
     let timer: number | undefined;
     const flush = () => {
-      const engine = activeRef.current?.kind;
-      for (const key of pending) void queryClient.invalidateQueries({ queryKey: [engine, key] });
+      const busy = invalidateIdle(queryClient, activeRef.current?.kind, pending);
       pending.clear();
-      timer = undefined;
+      for (const key of busy) pending.add(key);
+      timer = busy.length ? window.setTimeout(flush, 150) : undefined;
     };
 
     const unlisteners = [
