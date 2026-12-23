@@ -18,6 +18,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it.
 - Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation.
 
+### Fixes
+
+- Explore's GitHub tab reads the owner from a pasted `ghcr.io/owner/app` reference or a github.com link. Text that can't be a user or organization name, such as a search carried over from another tab, now shows a hint and example owners instead of a "That isn't a GitHub user or organization name" error. ([#81](https://github.com/IEvangelist/quayside/issues/81))
+
 ## [0.8.0] - 2026-12-23
 
 Quayside 0.8.0 lets you size the Ask Quayside dock or give it the whole window, and moves dictation to its own section on the AI page, where you can download, cancel and remove the speech model. It also fixes removing untagged images.

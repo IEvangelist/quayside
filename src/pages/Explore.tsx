@@ -17,7 +17,7 @@ import { useActiveKind } from "../lib/engine";
 import { formatBytes } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useImages } from "../lib/queries";
-import { EXPLORE_TABS, exploreHref, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
+import { EXPLORE_TABS, exploreHref, githubOwner, isAuthError, registryOf as hostOf, requestSignIn, saveExploreRegistries, savedExploreRegistries } from "../lib/registry";
 import { useUi } from "../lib/ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { PageHeading } from "../components/PageHeading";
@@ -178,7 +178,10 @@ export function ExplorePage() {
     staleTime: 60_000,
     retry: false,
   });
-  const ghcr = useQuery({ queryKey: ["explore", "ghcr", settled], queryFn: () => api.ghcrBrowse(settled), enabled: registry === "ghcr" && settled.length >= 1, staleTime: 60_000, retry: false });
+  // Only ask GitHub about something that could be an owner, so a pasted link or a leftover search doesn't fail.
+  const owner = githubOwner(settled);
+  const notOwner = registry === "ghcr" && !!settled && !owner;
+  const ghcr = useQuery({ queryKey: ["explore", "ghcr", owner], queryFn: () => api.ghcrBrowse(owner!), enabled: registry === "ghcr" && !!owner, staleTime: 60_000, retry: false });
   // The app moves focus to the page after navigating; on a search page, the search box should have it.
   useEffect(() => {
     const t = window.setTimeout(() => document.querySelector<HTMLInputElement>(".explore-search input")?.focus(), 60);
@@ -221,7 +224,7 @@ export function ExplorePage() {
             <div className="explore-search" role="search">
               <SearchFilter label={r.id === "ghcr" ? "GitHub user or organization" : `Search ${r.label}`} value={draft} onChange={setDraft} placeholder={r.placeholder} autoFocus />
               <span className="subtle explore-status" aria-live="polite">
-                {pending ? "Searching…" : settled && !failure ? `${results.length} ${results.length === 1 ? "result" : "results"}` : ""}
+                {pending ? "Searching…" : settled && !failure && !notOwner ? `${results.length} ${results.length === 1 ? "result" : "results"}` : ""}
               </span>
             </div>
 
@@ -239,10 +242,12 @@ export function ExplorePage() {
                   </>
                 )}
               </Banner>
-            ) : !settled || (r.id !== "ghcr" && settled.length < 2) ? (
+            ) : !settled || notOwner || (r.id !== "ghcr" && settled.length < 2) ? (
               r.id === "ghcr" ? (
                 <div className="explore-start">
-                  <p className="muted">GitHub has no search for packages, so start with a user or organization.</p>
+                  <p className="muted">
+                    {notOwner ? `${settled} isn't a GitHub user or organization name. Try one of these:` : "GitHub has no search for packages, so start with a user or organization."}
+                  </p>
                   <div className="suggest-row">
                     {GHCR_EXAMPLES.map((o) => (
                       <AriaButton key={o} className="suggest-chip mono" onPress={() => setDraft(o)}>
