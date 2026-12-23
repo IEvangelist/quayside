@@ -27,6 +27,10 @@ Quayside 0.8.1 runs the Aspire dashboard on your engine with one button, so ever
 
 - The website's footer has an icon beside every link, the logos of the engines Quayside works with, a link to the latest release notes with its date, and buttons for GitHub, releases, the blog's RSS feed and [davidpine.dev](https://davidpine.dev). ([623fdab](https://github.com/IEvangelist/quayside/commit/623fdab))
 
+### Fixes
+
+- Explore's GitHub tab reads the owner from a pasted `ghcr.io/owner/app` reference or a github.com link. Text that can't be a user or organization name, such as a search carried over from another tab, now shows a hint and example owners instead of a "That isn't a GitHub user or organization name" error. ([#81](https://github.com/IEvangelist/quayside/issues/81))
+
 ## [0.8.0] - 2026-12-23
 
 Quayside 0.8.0 lets you size the Ask Quayside dock or give it the whole window, and moves dictation to its own section on the AI page, where you can download, cancel and remove the speech model. It also fixes removing untagged images.

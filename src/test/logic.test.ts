@@ -18,6 +18,7 @@ import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/ins
 import { nextSelection, sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
+import { githubOwner } from "../lib/registry";
 import { validateReference } from "../lib/ui";
 import { readJson, readString, writeJson, writeString } from "../lib/storage";
 import { sanitizePreferences } from "../lib/preferences";
@@ -782,5 +783,24 @@ describe("nextSelection", () => {
   it("toggles one row without Shift and keeps rows owned by other tables", () => {
     const result = nextSelection(new Set(["other"]), ids, new Set(["c"]), "a", false);
     expect([...result.selected].sort()).toEqual(["c", "other"]);
+  });
+});
+
+describe("githubOwner", () => {
+  it("reads the owner from names, handles and pasted links", () => {
+    expect(githubOwner("dotnet")).toBe("dotnet");
+    expect(githubOwner(" @IEvangelist ")).toBe("ievangelist");
+    expect(githubOwner("ghcr.io/dotnet/aspire-dashboard:9.0")).toBe("dotnet");
+    expect(githubOwner("https://github.com/orgs/home-assistant/packages")).toBe("home-assistant");
+    expect(githubOwner("github.com/linuxserver?tab=packages")).toBe("linuxserver");
+  });
+
+  it("rejects text that can't be an owner, so Explore doesn't send it to GitHub", () => {
+    expect(githubOwner("")).toBeNull();
+    expect(githubOwner("dotnet sdk")).toBeNull();
+    expect(githubOwner("nginx:latest")).toBeNull();
+    expect(githubOwner("-dotnet")).toBeNull();
+    expect(githubOwner("ghcr.io/")).toBeNull();
+    expect(githubOwner("a".repeat(40))).toBeNull();
   });
 });
