@@ -171,7 +171,10 @@ fn history(now_ms: u64) -> Vec<Minute> {
     let now = now_ms - now_ms % 60_000;
     let first = now - (HISTORY_MINUTES as u64 - 1) * 60_000;
     let kept = HISTORY.lock_safe();
-    (0..HISTORY_MINUTES as u64).map(|i| first + i * 60_000).map(|at| kept.iter().find(|m| m.at == at).copied().unwrap_or(Minute { at, ..Minute::default() })).collect()
+    (0..HISTORY_MINUTES as u64)
+        .map(|i| first + i * 60_000)
+        .map(|at| kept.iter().find(|m| m.at == at).copied().unwrap_or(Minute { at, ..Minute::default() }))
+        .collect()
 }
 
 struct Config {
@@ -284,9 +287,19 @@ pub fn observe(engine: crate::engine::model::EngineKind, containers: &[crate::en
         }
     }
     let image_of = |s: &crate::engine::model::ContainerStats| {
-        containers.iter().find(|c| c.name == s.name || (!s.id.is_empty() && (c.id.starts_with(&s.id) || s.id.starts_with(&c.id)))).map(|c| c.image.clone()).unwrap_or_default()
+        containers
+            .iter()
+            .find(|c| c.name == s.name || (!s.id.is_empty() && (c.id.starts_with(&s.id) || s.id.starts_with(&c.id))))
+            .map(|c| c.image.clone())
+            .unwrap_or_default()
     };
-    let stats = stats.into_iter().map(|s| { let image = image_of(&s); (s, image) }).collect();
+    let stats = stats
+        .into_iter()
+        .map(|s| {
+            let image = image_of(&s);
+            (s, image)
+        })
+        .collect();
     *CONTAINERS.lock_safe() = Some(ContainerSample { at_ns: now_ns(), engine: engine.display_name().to_string(), states, stats });
 }
 
@@ -467,7 +480,8 @@ fn save(settings: Settings) -> EngineResult<()> {
 
 /// Sends everything to the Aspire dashboard Quayside runs, signing requests with its API key.
 pub(crate) fn use_dashboard(api_key: &str) -> EngineResult<()> {
-    secrets::set(Secret::OtlpHeaders, &format!("x-otlp-api-key={api_key}")).map_err(|e| EngineError::Io(format!("Couldn't reach the credential store: {e}")))?;
+    secrets::set(Secret::OtlpHeaders, &format!("x-otlp-api-key={api_key}"))
+        .map_err(|e| EngineError::Io(format!("Couldn't reach the credential store: {e}")))?;
     save(Settings { enabled: true, endpoint: crate::dashboard::OTLP_ENDPOINT.into(), dashboard: true, ..current_settings() })
 }
 
@@ -918,14 +932,18 @@ fn grouped(items: Vec<Item>) -> Vec<(String, Vec<Value>)> {
 }
 
 fn traces_body(items: Vec<Item>) -> Value {
-    let resources: Vec<Value> =
-        grouped(items).into_iter().map(|(name, spans)| json!({ "resource": resource(&name, vec![]), "scopeSpans": [{ "scope": scope(), "spans": spans }] })).collect();
+    let resources: Vec<Value> = grouped(items)
+        .into_iter()
+        .map(|(name, spans)| json!({ "resource": resource(&name, vec![]), "scopeSpans": [{ "scope": scope(), "spans": spans }] }))
+        .collect();
     json!({ "resourceSpans": resources })
 }
 
 fn logs_body(items: Vec<Item>) -> Value {
-    let resources: Vec<Value> =
-        grouped(items).into_iter().map(|(name, logs)| json!({ "resource": resource(&name, vec![]), "scopeLogs": [{ "scope": scope(), "logRecords": logs }] })).collect();
+    let resources: Vec<Value> = grouped(items)
+        .into_iter()
+        .map(|(name, logs)| json!({ "resource": resource(&name, vec![]), "scopeLogs": [{ "scope": scope(), "logRecords": logs }] }))
+        .collect();
     json!({ "resourceLogs": resources })
 }
 
@@ -996,13 +1014,25 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&Contai
                     .collect();
                 json!({ "name": name, "description": description, "unit": "By", "sum": { "dataPoints": points, "aggregationTemporality": 2, "isMonotonic": true } })
             };
+            // An engine without a CPU reading gives no point, rather than a 0 the chart would show as idle.
+            let cpu: Vec<Value> = s.cpu_percent.map(|c| point(vec![], now, c / 100.0)).into_iter().collect();
             let container_metrics = vec![
-                gauge("container.cpu.utilization", "Share of one CPU the container used (1 is a whole CPU).", "1", vec![point(vec![], now, s.cpu_percent / 100.0)]),
+                gauge("container.cpu.utilization", "Share of one CPU the container used (1 is a whole CPU).", "1", cpu),
                 gauge("container.memory.usage", "Memory the container is using.", "By", vec![point(vec![], now, s.memory_used_bytes as f64)]),
                 gauge("container.memory.limit", "The most memory the container may use.", "By", vec![point(vec![], now, s.memory_limit_bytes as f64)]),
                 gauge("container.pids", "Processes running in the container.", "{process}", vec![point(vec![], now, f64::from(s.pids))]),
-                io("container.network.io", "Bytes the container received and sent.", [("receive", s.net_rx_bytes), ("transmit", s.net_tx_bytes)], "network.io.direction"),
-                io("container.disk.io", "Bytes the container read and wrote.", [("read", s.block_read_bytes), ("write", s.block_write_bytes)], "disk.io.direction"),
+                io(
+                    "container.network.io",
+                    "Bytes the container received and sent.",
+                    [("receive", s.net_rx_bytes), ("transmit", s.net_tx_bytes)],
+                    "network.io.direction",
+                ),
+                io(
+                    "container.disk.io",
+                    "Bytes the container read and wrote.",
+                    [("read", s.block_read_bytes), ("write", s.block_write_bytes)],
+                    "disk.io.direction",
+                ),
             ];
             resources.push(json!({ "resource": resource(&s.name, extra), "scopeMetrics": [{ "scope": scope(), "metrics": container_metrics }] }));
         }
@@ -1341,7 +1371,13 @@ mod tests {
             let found = |resources: &Value, scopes: &str, records: &str| {
                 let mut out = Vec::new();
                 for r in resources.as_array().into_iter().flatten() {
-                    let service = r["resource"]["attributes"].as_array().into_iter().flatten().find(|a| a["key"] == "service.name").map(|a| a["value"]["stringValue"].clone()).unwrap_or_default();
+                    let service = r["resource"]["attributes"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .find(|a| a["key"] == "service.name")
+                        .map(|a| a["value"]["stringValue"].clone())
+                        .unwrap_or_default();
                     for v in r[scopes][0][records].as_array().into_iter().flatten().filter(|v| v.to_string().contains("otel-e2e")) {
                         out.push((service.clone(), v.clone()));
                     }
@@ -1356,7 +1392,7 @@ mod tests {
         }
         apply(Settings::default());
         let named = |n: &str| spans.iter().find(|(_, s)| s["name"] == n).cloned().unwrap_or_else(|| panic!("{n} wasn't exported: {spans:?}"));
-        let ((parent_service, parent), (child_service, child)) = (named("otel-e2e parent"), named("otel-e2e child"));
+        let ((parent_service, parent), (child_service, child)) = (named("otel-e2e parent"), named("child"));
         assert_eq!(child["traceId"], parent["traceId"]);
         assert_eq!(child["parentSpanId"], parent["spanId"]);
         assert_eq!(parent_service, "quayside");
@@ -1386,7 +1422,12 @@ mod tests {
             parent_id: Some(parent.trace.clone().unwrap().span_id),
         });
         let mut data = HashMap::new();
-        let slowest = Some(Exemplar { seconds: 0.25, time_ns: child.at * 1_000_000 + 250_000_000, trace_id: parent.trace.clone().unwrap().trace_id, span_id: "1111111111111111".into() });
+        let slowest = Some(Exemplar {
+            seconds: 0.25,
+            time_ns: child.at * 1_000_000 + 250_000_000,
+            trace_id: parent.trace.clone().unwrap().trace_id,
+            span_id: "1111111111111111".into(),
+        });
         data.insert(
             MetricKey { kind: CallKind::Command, operation: "docker start".into(), outcome: Outcome::Ok },
             Aggregate { count: 1, timed: 1, sum: 0.25, min: 0.25, max: 0.25, buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], slowest },
@@ -1394,7 +1435,7 @@ mod tests {
         let stats = crate::engine::model::ContainerStats {
             id: "4ca06238c23f".into(),
             name: "shop-api-1".into(),
-            cpu_percent: 12.5,
+            cpu_percent: Some(12.5),
             memory_used_bytes: 96 << 20,
             memory_limit_bytes: 512 << 20,
             net_rx_bytes: 1 << 20,
@@ -1403,12 +1444,23 @@ mod tests {
             block_write_bytes: 1 << 20,
             pids: 9,
         };
-        let sample = ContainerSample { at_ns: now_ns(), engine: "Docker Engine".into(), states: vec![("running".into(), 1)], stats: vec![(stats, "shop/api:1.4".into())] };
+        let sample = ContainerSample {
+            at_ns: now_ns(),
+            engine: "Docker Engine".into(),
+            states: vec![("running".into(), 1)],
+            stats: vec![(stats, "shop/api:1.4".into())],
+        };
         let client = client().unwrap();
         block_on(async {
-            post(&client, &endpoint, &[], "traces", traces_body(vec![("quayside".into(), span(&parent, Source::DockerApi, true)), ("docker".into(), span(&child, Source::Command, true))]))
-                .await
-                .unwrap();
+            post(
+                &client,
+                &endpoint,
+                &[],
+                "traces",
+                traces_body(vec![("quayside".into(), span(&parent, Source::DockerApi, true)), ("docker".into(), span(&child, Source::Command, true))]),
+            )
+            .await
+            .unwrap();
             post(&client, &endpoint, &[], "logs", logs_body(vec![("docker".into(), log(&child, true))])).await.unwrap();
             post(&client, &endpoint, &[], "metrics", metrics_body(&data, Some(&sample), now_ns() - 1_000_000_000, now_ns())).await.unwrap();
         });

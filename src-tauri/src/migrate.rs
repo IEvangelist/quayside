@@ -340,7 +340,7 @@ async fn move_image(source: &Backend, target: &Backend, reference: &str, token: 
     let renamed = target_reference(source.kind, target.kind, reference);
     if renamed != reference {
         target.tag_image(reference, &renamed).await?;
-        target.remove(ObjectType::Image, reference, false).await?;
+        target.untag(reference).await?;
     }
     Ok(())
 }
@@ -803,7 +803,7 @@ mod tests {
             container("quayside-helper-1", "busybox:1.37", None, None),
         ];
         let volumes_of: BTreeMap<String, Vec<String>> = [("shop-db-1".to_string(), vec!["shop_db".to_string()]), ("tool".into(), vec!["scratch".into()])].into();
-        let image = |repo: &str, tag: &str| Image { id: repo.into(), repository: Some(repo.into()), tag: Some(tag.into()), size_bytes: Some(1), created_at: None, containers: None };
+        let image = |repo: &str, tag: &str| Image { id: repo.into(), repository: Some(repo.into()), tag: Some(tag.into()), size_bytes: Some(1), created_at: None, containers: None, pin: None };
         let images = [image("docker.io/library/postgres", "17-alpine"), image("alpine", "3.21"), image("<none>", "<none>")];
         let anonymous = "0123456789abcdef".repeat(4);
         let volumes = [Volume { name: "shop_db".into(), driver: "local".into(), mountpoint: None, created_at: None }, Volume { name: anonymous, driver: "local".into(), mountpoint: None, created_at: None }];

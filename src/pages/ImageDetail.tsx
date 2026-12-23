@@ -29,6 +29,7 @@ import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/D
 import { JsonView } from "../components/Inspect";
 import { RunDialog } from "../components/RunDialog";
 import { useImageActions } from "../components/ImageActions";
+import { pinLabel, pinMenuItem, usePinAction } from "../components/Pins";
 import { LayerBrowser, type LayerSource } from "../components/LayerBrowser";
 import type { EfficiencySource } from "../components/Efficiency";
 import { layerParams } from "../lib/efficiency";
@@ -96,6 +97,7 @@ export function ImageDetailPage() {
   const { pull } = useActivity();
   const { confirm } = useUi();
   const remove = useRemove("image");
+  const togglePin = usePinAction();
   const focus = useDetailFocus();
   const imageActions = useImageActions();
   const [running, setRunning] = useState<string | null>(null);
@@ -183,6 +185,7 @@ export function ImageDetailPage() {
               {summary && <MetaItem>{pluralize(summary.layers.length, "layer")}</MetaItem>}
               <MetaItem title={formatDateTime(created)}>Built {formatRelative(created)}</MetaItem>
               <MetaItem>{usedBy.length ? `Used by ${pluralize(usedBy.length, "container")}` : "Not used by any container"}</MetaItem>
+              {image.pin && <MetaItem title={pinLabel(image) ?? undefined}>{image.pin === "app" ? "Pinned by Quayside" : "Pinned"}</MetaItem>}
               {optimize.button}
             </>
           }
@@ -192,6 +195,7 @@ export function ImageDetailPage() {
                 icon={Trash}
                 label={`Remove ${tagged ?? "this image"}`}
                 tooltip="Remove image"
+                isDisabled={!!image.pin}
                 onPress={async () => {
                   const ok = await confirm({
                     title: `Remove ${tagged ?? "this image"}?`,
@@ -211,8 +215,8 @@ export function ImageDetailPage() {
                 )}
                 <ActionMenu
                   label="More image actions"
-                  actions={[...imageActions.menuFor(tagged), { id: "compare", label: "Compare With…", icon: GitCompareArrows, separatorBefore: true }]}
-                  onAction={(id) => (id === "compare" ? setComparing(true) : imageActions.handle(id, tagged))}
+                  actions={[...imageActions.menuFor(tagged), { id: "compare", label: "Compare With…", icon: GitCompareArrows, separatorBefore: true }, pinMenuItem(image)]}
+                  onAction={(id) => (id === "compare" ? setComparing(true) : id === "pin" ? void togglePin(image) : imageActions.handle(id, tagged))}
                   trigger={
                     <AriaButton className="btn" aria-label="More image actions">
                       <Ellipsis size={16} aria-hidden="true" />

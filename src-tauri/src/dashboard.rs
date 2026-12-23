@@ -17,6 +17,8 @@ use crate::{
     state::AppState,
 };
 
+/// The repository Quayside pins so cleanups never delete the dashboard (`pins::APP_PINS`).
+pub const REPOSITORY: &str = "mcr.microsoft.com/dotnet/aspire-dashboard";
 pub const IMAGE: &str = "mcr.microsoft.com/dotnet/aspire-dashboard:latest";
 pub const NAME: &str = "quayside-aspire-dashboard";
 pub const UI_URL: &str = "http://localhost:18888";
@@ -362,6 +364,11 @@ mod tests {
         assert!(!env.iter().any(|(k, _)| k.contains("ALLOW_ANONYMOUS") || k.contains("Unsecured")));
         let args = crate::engine::Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() }.args_run(&spec).unwrap();
         assert!(args.contains(&"127.0.0.1:18888:18888/tcp".to_string()) && args.contains(&"127.0.0.1:18890:18890/tcp".to_string()));
+    }
+
+    #[test]
+    fn the_image_it_runs_is_the_one_quayside_pins() {
+        assert_eq!(crate::pins::canonical(IMAGE).as_deref(), Some(REPOSITORY));
     }
 
     #[test]

@@ -30,7 +30,7 @@ import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag"
 import type { AssistEvent } from "../../src/lib/ai";
 import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
-import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
+import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers, setPin } from "./images";
 import { logSource } from "./logs";
 import { registryBlob, registryManifest, registryReferrers, registryTagDetails } from "./registry";
 import {
@@ -755,6 +755,14 @@ export const handlers: Record<string, Handler> = {
   },
   object_remove: (a) => {
     changed(a.object, a.object === "container" ? "destroy" : "remove", a.id, null);
+    return null;
+  },
+  image_pin: (a) => {
+    setPin(a.reference, true);
+    return null;
+  },
+  image_unpin: (a) => {
+    setPin(a.reference, false);
     return null;
   },
   volume_create: (a) => a.name,

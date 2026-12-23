@@ -98,6 +98,7 @@ pub fn images(out: &str) -> Vec<Image> {
                 size_bytes: field(&r, "Size").and_then(|s| parse_size(&s)),
                 created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
                 containers: field(&r, "Containers").and_then(|c| c.parse().ok()),
+                pin: None,
             })
         })
         .collect()

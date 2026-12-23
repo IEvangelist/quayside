@@ -74,7 +74,12 @@ export interface Image {
   sizeBytes: number | null;
   createdAt: number | null;
   containers: number | null;
+  /** Who pinned its repository. Quayside won't delete a pinned image. */
+  pin?: PinOwner;
 }
+
+/** `user` for a pin from the Images page, `app` for an image Quayside runs itself. */
+export type PinOwner = "user" | "app";
 
 export interface Volume {
   name: string;
@@ -267,6 +272,8 @@ export const api = {
   createVolume: (engine: EngineKind, name: string) => call<string>("volume_create", { engine, name }),
   createNetwork: (engine: EngineKind, name: string, internal: boolean) => call<string>("network_create", { engine, name, internal }),
   prune: (engine: EngineKind, target: PruneTarget) => call<string>("prune", { engine, target }),
+  /** Pins or unpins the repository `reference` names, on every engine. */
+  pinImage: (reference: string, pinned: boolean) => call<void>(pinned ? "image_pin" : "image_unpin", { reference }),
   pull: (engine: EngineKind, reference: string, jobId: string, onProgress: (p: PullProgress) => void) => {
     const channel = new Channel<PullProgress>();
     channel.onmessage = onProgress;

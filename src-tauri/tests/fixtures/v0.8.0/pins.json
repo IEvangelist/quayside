@@ -1,0 +1,9 @@
+{
+  "pinned": [
+    "postgres",
+    "redis"
+  ],
+  "released": [
+    "mcr.microsoft.com/dotnet/aspire-dashboard"
+  ]
+}

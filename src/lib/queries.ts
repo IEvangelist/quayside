@@ -330,11 +330,24 @@ const pruneLabels: Record<PruneTarget, { done: string; failed: string; keys: str
   buildCache: { done: "Cleared the build cache", failed: "Couldn't clear the build cache", keys: [] },
 };
 
+/** Pins apply on every engine, so every engine's image list refreshes. */
+export function usePin() {
+  const queryClient = useQueryClient();
+  const { notify } = useActivity();
+  return useMutation({
+    mutationFn: (v: { repository: string; pinned: boolean }) => api.pinImage(v.repository, v.pinned),
+    onSuccess: (_, v) => notify({ tone: "ok", title: `${v.pinned ? "Pinned" : "Unpinned"} ${v.repository}` }, "info"),
+    onError: (error: EngineErrorPayload, v) => notify({ tone: "danger", title: `Couldn't ${v.pinned ? "pin" : "unpin"} ${v.repository}`, description: error.message }, "failure"),
+    onSettled: () => void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[1] === "images" || q.queryKey[1] === "disk" }),
+  });
+}
+
 export function usePrune(target: PruneTarget) {
   return useEngineMutation((engine) => api.prune(engine, target), {
     invalidate: [...pruneLabels[target].keys, "disk"],
     failure: () => pruneLabels[target].failed,
-    success: () => pruneLabels[target].done,
+    // With pinned images kept, the engine's summary says which ones stayed.
+    success: (_, result) => (typeof result === "string" && result.includes(" pinned: ") ? result : pruneLabels[target].done),
   });
 }
 

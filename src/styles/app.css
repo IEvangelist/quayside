@@ -540,9 +540,14 @@ textarea {
   outline: none;
 }
 
-/* While a toast shows, keyboard focus scrolls clear of it instead of landing underneath (WCAG 2.4.11). */
+/* While a toast shows, keyboard focus scrolls clear of it instead of landing underneath (WCAG 2.4.11).
+   Diagnostics' short tabs get the same room at their end, so their last controls can scroll clear too. */
 :root:has(.toast-region .toast) .main {
   scroll-padding-bottom: 7rem;
+}
+
+:root:has(.toast-region .toast) .page.diag {
+  padding-bottom: 7rem;
 }
 
 /* The sidebar and title bar share one column, so both glide together when the sidebar collapses. */
@@ -5363,6 +5368,24 @@ button.files-crumb[data-focus-visible] {
 
 .image-registry {
   color: var(--ink-3);
+}
+
+.image-name-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.image-name-cell > .image-name {
+  min-width: 0;
+}
+
+.pin-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--ink-2);
 }
 
 .tag-chip {

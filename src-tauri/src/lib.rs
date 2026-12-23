@@ -28,6 +28,7 @@ mod otel;
 mod mounts;
 mod host;
 mod persist;
+pub mod pins;
 mod places;
 mod preflight;
 mod sbom;
@@ -140,6 +141,7 @@ pub fn run() {
                     otel::observe(active.kind, &containers, stats);
                 })
             }));
+            pins::init(&app.path().app_config_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             engine::apple::set_data_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
@@ -179,6 +181,8 @@ pub fn run() {
             host::wsl_plugin_repair,
             commands::containers_list,
             commands::images_list,
+            pins::image_pin,
+            pins::image_unpin,
             commands::volumes_list,
             commands::networks_list,
             commands::containers_stats,

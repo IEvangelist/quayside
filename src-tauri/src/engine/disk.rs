@@ -127,6 +127,9 @@ pub struct ImageUse {
     /// No name and no tag.
     pub dangling: bool,
     pub created_at: Option<i64>,
+    /// Its repository is pinned, so Quayside won't remove it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -194,6 +197,7 @@ pub fn overview(usage: DiskUsage, images: &[super::model::Image], containers: &[
                 containers: using,
                 dangling: repo.is_none() && tag.is_none(),
                 created_at: i.created_at,
+                pinned: i.pin.is_some(),
             }
         })
         .collect();
@@ -308,6 +312,7 @@ mod tests {
             size_bytes: Some(size),
             created_at: None,
             containers: None,
+            pin: None,
         };
         let container = |name: &str, image: &str, state: ContainerState| Container {
             id: format!("{name}-id"),

@@ -13,6 +13,11 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**.
 - The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below.
 
+### Pinned images
+
+- Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it.
+- Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation.
+
 ### Ask Quayside
 
 - Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.
