@@ -23,6 +23,8 @@ jobs:
       github.event.comment.user.login == 'IEvangelist' &&
       startsWith(github.event.comment.body, '/installer')
     runs-on: windows-latest
+    # Building PR code runs behind this environment, so it can carry an approval rule or secrets policy.
+    environment: pr-installer
     permissions:
       contents: read
       pull-requests: read

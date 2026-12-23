@@ -42,7 +42,7 @@ pre{font-family:var(--font-mono);font-size:.8125rem;white-space:pre-wrap;word-br
 // untrusted, so it only reaches the page through textContent.
 const Q = (() => {
   let next = 0, tools = false, args = {};
-  const waiting = new Map(), on = {};
+  const waiting = new Map(), on = new Map();
   const post = m => parent.postMessage(Object.assign({ jsonrpc: "2.0" }, m), "*");
   const request = (method, params) => {
     const id = ++next;
@@ -70,7 +70,7 @@ const Q = (() => {
       post(known ? { id: m.id, result: {} } : { id: m.id, error: { code: -32601, message: "Not supported" } });
       return;
     }
-    const f = on[m.method];
+    const f = on.get(m.method);
     if (f) f(m.params || {});
   });
   const el = (tag, cls, text) => {
@@ -100,9 +100,9 @@ const Q = (() => {
       again.disabled = true;
       request("tools/call", { name: tool, arguments: args }).then(show, e => main.prepend(el("p", "error", e.message))).finally(() => { again.disabled = false; });
     };
-    on["ui/notifications/tool-input"] = p => { args = p.arguments || {}; };
-    on["ui/notifications/tool-result"] = r => { show(r); if (tool && tools) head.append(again); };
-    on["ui/notifications/tool-cancelled"] = p => { main.replaceChildren(el("p", "muted", p.reason || "The call was cancelled.")); };
+    on.set("ui/notifications/tool-input", p => { args = p.arguments || {}; });
+    on.set("ui/notifications/tool-result", r => { show(r); if (tool && tools) head.append(again); });
+    on.set("ui/notifications/tool-cancelled", p => { main.replaceChildren(el("p", "muted", p.reason || "The call was cancelled.")); });
     request("ui/initialize", { appInfo: { name: "Quayside", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
       .then(r => { tools = !!(r && r.hostCapabilities && r.hostCapabilities.serverTools); theme(r && r.hostContext); post({ method: "ui/notifications/initialized", params: {} }); })
       .catch(() => {});

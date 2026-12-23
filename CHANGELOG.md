@@ -10,6 +10,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Switching the Quayside website between light and dark no longer shifts the page.
 - Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
 - A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
+- MCP app pages only run handlers they registered, whatever method name a host message carries.
 
 ## [0.7.0] - 2026-12-22
 
