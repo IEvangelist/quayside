@@ -18,6 +18,8 @@ Your containers, images, volumes and networks belong to your container engine. Q
 
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.
 
+[OpenTelemetry](/docs/opentelemetry) export is off until you turn it on. Then Quayside sends its call log, masked the same way, to the Aspire dashboard it runs on your PC or to the collector you name, and nowhere else.
+
 ## Services Quayside contacts
 
 Quayside connects to these services only to do something you turned on or asked for:

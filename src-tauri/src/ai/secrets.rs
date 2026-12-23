@@ -13,6 +13,8 @@ pub enum Secret {
     GitHubToken,
     /// Headers for the OpenTelemetry collector, such as its API key (`src/otel.rs`).
     OtlpHeaders,
+    /// The sign-in token and OTLP API key of the Aspire dashboard Quayside runs (src/dashboard.rs).
+    AspireDashboard,
 }
 
 impl Secret {
@@ -21,6 +23,7 @@ impl Secret {
             Secret::ProviderKey => "Quayside/ai/provider-key",
             Secret::GitHubToken => "Quayside/ai/github-token",
             Secret::OtlpHeaders => "Quayside/otel/headers",
+            Secret::AspireDashboard => "Quayside/otel/aspire-dashboard",
         }
     }
 }

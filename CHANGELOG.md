@@ -4,6 +4,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Diagnostics in the Aspire dashboard
+
+- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
+- In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces.
+- **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector.
+- Diagnostics has tabs: Overview, Calls, Performance and OpenTelemetry. The call log holds still while you read it: new calls wait behind **Show N New**, or turn on **Live**. It shows 50 calls at a time, with **Show More**.
+- The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**.
+- The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below.
+
 ### Ask Quayside
 
 - Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.

@@ -28,7 +28,7 @@ import type {
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import type { AssistEvent } from "../../src/lib/ai";
-import type { OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
+import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers } from "./images";
 import { logSource } from "./logs";
@@ -309,11 +309,22 @@ let mcpFileEdits: McpFileEditView[] = [
 // Settings > Docker API: on, serving both pipes, with the docker CLI not yet installed.
 let dockerApi = { enabled: true, claimDefault: true, contextExists: false, contextCurrent: false };
 
-/** The OpenTelemetry exporter, on and sending to a standalone Aspire dashboard. */
+/** The OpenTelemetry exporter, sending to the Aspire dashboard Quayside runs. */
 let otel: OtelStatus = {
-  settings: { enabled: true, endpoint: "http://localhost:18890", traces: true, metrics: true, logs: true, sources: ["command", "stream", "http", "dockerApi", "mcp", "ipc", "ui"], details: true },
+  settings: {
+    enabled: true,
+    endpoint: "http://127.0.0.1:18890",
+    traces: true,
+    metrics: true,
+    logs: true,
+    sources: ["command", "stream", "http", "dockerApi", "mcp", "ipc", "ui"],
+    details: true,
+    viewer: "",
+    dashboard: true,
+  },
   active: true,
-  endpoint: "http://localhost:18890",
+  canOpen: true,
+  endpoint: "http://127.0.0.1:18890",
   fromEnvironment: false,
   hasHeaders: true,
   credentialStore: true,
@@ -324,11 +335,31 @@ let otel: OtelStatus = {
   failures: 0,
   lastError: null,
   lastSuccess: Date.now() - 1_500,
+  history: [],
 };
+let dashboard: DashboardStatus = { state: "running", image: "mcr.microsoft.com/dotnet/aspire-dashboard:latest", url: "http://localhost:18888" };
+
+/** Half an hour of exporting: steady traffic, a burst while an app started, and two minutes the collector was away. */
+function otelHistory() {
+  const now = Date.now() - (Date.now() % 60_000);
+  return Array.from({ length: 30 }, (_, i) => {
+    const at = now - (29 - i) * 60_000;
+    const away = i === 11 || i === 12;
+    const sent = away ? 0 : i === 13 ? 212 : Math.round(24 + 18 * Math.sin(i / 3) + (i > 20 && i < 25 ? 70 : 0));
+    return { at, sent, dropped: 0, failures: away ? 3 : 0 };
+  });
+}
 
 function otelStatus(): OtelStatus {
   const active = otel.settings.enabled;
-  return { ...otel, active, endpoint: otel.settings.endpoint, lastSuccess: active ? Date.now() - 1_500 : otel.lastSuccess };
+  return {
+    ...otel,
+    active,
+    canOpen: otel.settings.dashboard || otel.settings.viewer !== "",
+    endpoint: otel.settings.endpoint,
+    lastSuccess: active ? Date.now() - 1_500 : otel.lastSuccess,
+    history: active ? otelHistory() : [],
+  };
 }
 let dockerTools = { installed: false, onPath: false };
 
@@ -1254,6 +1285,21 @@ export const handlers: Record<string, Handler> = {
   otel_headers_save: (a) => {
     otel = { ...otel, hasHeaders: String(a.headers ?? "").trim() !== "" };
     return otelStatus();
+  },
+  otel_open: noop,
+  otel_dashboard_status: () => dashboard,
+  otel_dashboard_start: () =>
+    new Promise((r) =>
+      setTimeout(() => {
+        dashboard = { ...dashboard, state: "running" };
+        otel = { ...otel, settings: { ...otel.settings, enabled: true, dashboard: true, endpoint: "http://127.0.0.1:18890" } };
+        r(dashboard);
+      }, 900),
+    ),
+  otel_dashboard_stop: () => {
+    dashboard = { ...dashboard, state: "stopped" };
+    otel = { ...otel, settings: { ...otel.settings, enabled: false } };
+    return dashboard;
   },
   otel_test: () => new Promise((r) => setTimeout(() => r('The collector at http://localhost:18890 accepted a test span named "Quayside connection test" from service quayside.'), 300)),
   quayside_reset: noop,

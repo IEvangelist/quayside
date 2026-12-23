@@ -212,6 +212,15 @@ function shots() {
     }
   }
   mkdirSync(join(pub, "legacy"), { recursive: true });
+  // Screenshots of other apps, such as the Aspire dashboard, can't come from the demo build; their
+  // light and dark PNGs are committed (website/static-shots.json lists them, captured at 2x).
+  const staticPath = join(site, "static-shots.json");
+  for (const shot of existsSync(staticPath) ? JSON.parse(readFileSync(staticPath, "utf8")) : []) {
+    const name = shot.file.split("/").pop();
+    for (const theme of ["light", "dark"]) copyFileSync(join(repo, `${shot.file}-${theme}.png`), join(pub, "legacy", `${name}-${theme}.png`));
+    const size = pngSize(join(repo, `${shot.file}-light.png`));
+    result[shot.id] = { alt: shot.alt, light: `legacy/${name}-light.png`, dark: `legacy/${name}-dark.png`, width: size.width / 2, height: size.height / 2 };
+  }
   for (const [id, file] of Object.entries(legacy)) {
     if (result[id]) continue;
     for (const theme of ["light", "dark"]) copyFileSync(join(repo, "docs", "images", `${file}-${theme}.png`), join(pub, "legacy", `${file}-${theme}.png`));

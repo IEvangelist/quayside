@@ -1,0 +1,27 @@
+[
+  {
+    "id": "aspire-traces",
+    "file": "docs/images/aspire-traces",
+    "alt": "The Aspire dashboard's Traces page with Quayside's telemetry: a Docker client's restart request and an agent's get_container call, each with one quayside span and two wslc spans, registry requests to Docker Hub and GitHub, the window's wslc list commands, and a failed wslc network remove highlighted."
+  },
+  {
+    "id": "aspire-trace",
+    "file": "docs/images/aspire-trace",
+    "alt": "A trace in the Aspire dashboard: the quayside Docker API request to restart a container, with the wslc inspect and restart commands it ran beneath it on a timeline, and the restart span's details open showing its command line, exit code 0 and duration."
+  },
+  {
+    "id": "aspire-logs",
+    "file": "docs/images/aspire-logs",
+    "alt": "The Aspire dashboard's Structured logs page with three errors from wslc: a pull of an image that doesn't exist, starting a container that's gone, and removing the built-in bridge network. The pull's details show its command line, exit code, the full error and links to its trace."
+  },
+  {
+    "id": "aspire-call-duration",
+    "file": "docs/images/aspire-call-duration",
+    "alt": "The quayside.call.duration chart in the Aspire dashboard: the 50th, 90th and 99th percentile of how long Quayside's calls took over five minutes, with exemplar dots that open the trace of a slow call, and filters for the call's kind, operation and outcome."
+  },
+  {
+    "id": "aspire-container-memory",
+    "file": "docs/images/aspire-container-memory",
+    "alt": "The Aspire dashboard's metrics for the shop-web-1 container: its memory use over five minutes, with CPU, disk, memory limit, network and process count listed beside it."
+  }
+]

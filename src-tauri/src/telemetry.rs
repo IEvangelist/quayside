@@ -108,6 +108,12 @@ struct SpanContext {
 
 tokio::task_local! {
     static CURRENT: SpanContext;
+    static QUIET: ();
+}
+
+/// Runs background work, such as sampling containers for metrics, without recording its calls.
+pub fn quietly<F: Future>(fut: F) -> impl Future<Output = F::Output> {
+    QUIET.scope((), fut)
 }
 
 fn current() -> Option<SpanContext> {
@@ -115,7 +121,7 @@ fn current() -> Option<SpanContext> {
 }
 
 /// A random non-zero id; the standard library's hasher keys are random per process and per thread.
-fn random_u64() -> u64 {
+pub(crate) fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -282,6 +288,9 @@ pub fn diagnostics_set_retention(days: u64, max_mb: u64) {
 }
 
 pub fn record(mut call: Call) {
+    if QUIET.try_with(|_| ()).is_ok() {
+        return;
+    }
     if call.trace.is_none() {
         call.trace = Some(child_ids());
     }

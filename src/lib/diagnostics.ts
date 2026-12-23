@@ -44,12 +44,33 @@ export interface OtelSettings {
   sources: OtelSource[];
   /** Command lines, URLs, arguments and failure output (masked), not only operation names. */
   details: boolean;
+  /** Where Open Trace goes when it isn't Quayside's own dashboard: a link with {traceId} in it. */
+  viewer: string;
+  /** Export goes to the Aspire dashboard Quayside runs. */
+  dashboard: boolean;
+}
+
+/** One minute of exporting. */
+export interface OtelMinute {
+  /** Unix milliseconds at the start of the minute. */
+  at: number;
+  sent: number;
+  dropped: number;
+  failures: number;
+}
+
+export interface DashboardStatus {
+  state: "missing" | "stopped" | "running";
+  image: string;
+  url: string;
 }
 
 export interface OtelStatus {
   settings: OtelSettings;
   /** Calls are going out now: turned on here or by `OTEL_EXPORTER_OTLP_ENDPOINT`. */
   active: boolean;
+  /** Open Trace has somewhere to go: Quayside's dashboard, or a viewer link. */
+  canOpen: boolean;
   endpoint: string;
   fromEnvironment: boolean;
   hasHeaders: boolean;
@@ -61,6 +82,8 @@ export interface OtelStatus {
   failures: number;
   lastError: string | null;
   lastSuccess: number | null;
+  /** The last half hour, a minute at a time, oldest first. */
+  history: OtelMinute[];
 }
 
 export interface HealthCheck {
@@ -293,6 +316,42 @@ export interface OperationStats {
   median: number;
   p95: number;
   slowest: number;
+}
+
+/** Groups calls the way the Performance table does: one row per kind and operation. */
+export const operationKey = (c: Pick<Call, "kind" | "operation">) => `${c.kind}\u0000${c.operation}`;
+
+export interface Trend {
+  /** The 95th percentile in each slice of time, oldest first; null where the operation didn't run. */
+  p95: (number | null)[];
+  /** Failed calls in each slice. */
+  failures: number[];
+}
+
+/**
+ * How each operation's timings moved: the time from the oldest call to `now` cut into `slices`
+ * equal parts, with each part's 95th percentile and failures.
+ */
+export function operationTrends(calls: Call[], now: number, slices = 24): Map<string, Trend> {
+  const trends = new Map<string, Trend>();
+  if (!calls.length) return trends;
+  const start = Math.min(...calls.map((c) => c.at));
+  const width = Math.max(1, (now - start) / slices);
+  const grouped = new Map<string, number[][]>();
+  for (const c of calls) {
+    const key = operationKey(c);
+    let slots = grouped.get(key);
+    if (!slots) {
+      slots = Array.from({ length: slices }, () => []);
+      grouped.set(key, slots);
+      trends.set(key, { p95: [], failures: Array(slices).fill(0) });
+    }
+    const slot = Math.min(slices - 1, Math.max(0, Math.floor((c.at - start) / width)));
+    slots[slot].push(c.durationMs);
+    if (c.outcome === "error" || c.outcome === "timedOut") trends.get(key)!.failures[slot]++;
+  }
+  for (const [key, slots] of grouped) trends.get(key)!.p95 = slots.map((s) => (s.length ? percentile([...s].sort((a, b) => a - b), 0.95) : null));
+  return trends;
 }
 
 export function operationStats(calls: Call[]): OperationStats[] {

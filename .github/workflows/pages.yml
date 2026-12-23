@@ -11,7 +11,7 @@ on:
       - "!src/test/**"
       - "demo/**"
       - "website/**"
-      # The site reads only the compatibility matrix and the README images from docs/.
+      # The site reads only the compatibility matrix and the images (README, Aspire) from docs/.
       - "docs/compatibility.md"
       - "docs/images/**"
       - "public/**"

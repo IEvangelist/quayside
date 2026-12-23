@@ -6,6 +6,7 @@ mod builds;
 mod security;
 mod commands;
 mod crash;
+mod dashboard;
 mod dockerapi;
 mod dockertools;
 pub mod engine;
@@ -126,6 +127,19 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             otel::init(&app.path().app_config_dir()?);
+            let handle = app.handle().clone();
+            otel::set_sampler(std::sync::Arc::new(move || {
+                let handle = handle.clone();
+                Box::pin(async move {
+                    let Some(state) = handle.try_state::<state::AppState>() else { return };
+                    let Some(active) = state.active() else { return };
+                    let Ok(backend) = state.backend_for(active.kind) else { return };
+                    let Ok(containers) = backend.containers().await else { return };
+                    let running = containers.iter().any(|c| c.state == engine::model::ContainerState::Running);
+                    let stats = if running { backend.stats().await.unwrap_or_default() } else { Vec::new() };
+                    otel::observe(active.kind, &containers, stats);
+                })
+            }));
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             engine::apple::set_data_dir(app.path().app_config_dir()?);
             places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
@@ -224,6 +238,10 @@ pub fn run() {
             otel::otel_headers_save,
             otel::otel_test,
             otel::diagnostics_ui_calls,
+            otel::otel_open,
+            dashboard::otel_dashboard_status,
+            dashboard::otel_dashboard_start,
+            dashboard::otel_dashboard_stop,
             commands::image_push,
             commands::image_build,
             commands::aspire_info,

@@ -10,7 +10,7 @@
 //! URLs, arguments and failure output.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
         Mutex, OnceLock,
@@ -76,11 +76,25 @@ pub struct Settings {
     pub sources: Vec<Source>,
     /// Command lines, URLs, tool arguments and failure output (masked), not only operation names.
     pub details: bool,
+    /// Where Open Trace goes: an Aspire dashboard's address, or a link with `{traceId}` in it.
+    pub viewer: String,
+    /// Export goes to the Aspire dashboard Quayside runs (`crate::dashboard`), and Open Trace signs in to it.
+    pub dashboard: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: false, endpoint: DEFAULT_ENDPOINT.into(), traces: true, metrics: true, logs: true, sources: Source::ALL.to_vec(), details: true }
+        Settings {
+            enabled: false,
+            endpoint: DEFAULT_ENDPOINT.into(),
+            traces: true,
+            metrics: true,
+            logs: true,
+            sources: Source::ALL.to_vec(),
+            details: true,
+            viewer: String::new(),
+            dashboard: false,
+        }
     }
 }
 
@@ -91,6 +105,8 @@ pub struct Status {
     pub settings: Settings,
     /// Calls are going out now.
     pub active: bool,
+    /// Open Trace has somewhere to go: Quayside's own dashboard, or a viewer link.
+    pub can_open: bool,
     /// The endpoint actually used: the environment's, when it sets one.
     pub endpoint: String,
     /// `OTEL_EXPORTER_OTLP_ENDPOINT` is set, so export is on whatever the saved setting says.
@@ -105,6 +121,57 @@ pub struct Status {
     pub last_error: Option<String>,
     /// Unix milliseconds of the last export the collector accepted.
     pub last_success: Option<u64>,
+    /// The last half hour, a minute at a time, oldest first: what went out and what didn't.
+    pub history: Vec<Minute>,
+}
+
+/// One minute of exporting.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Minute {
+    /// Unix milliseconds at the start of the minute.
+    pub at: u64,
+    pub sent: u64,
+    pub dropped: u64,
+    /// Requests the collector didn't take.
+    pub failures: u64,
+}
+
+const HISTORY_MINUTES: usize = 30;
+static HISTORY: Mutex<VecDeque<Minute>> = Mutex::new(VecDeque::new());
+
+/// Adds to the current minute, starting a new one (and forgetting the oldest) as time moves on.
+fn note(update: impl FnOnce(&mut Minute)) {
+    note_at(now_ns() / 1_000_000, update);
+}
+
+fn note_at(now_ms: u64, update: impl FnOnce(&mut Minute)) {
+    let at = now_ms - now_ms % 60_000;
+    let mut history = HISTORY.lock_safe();
+    if history.back().is_none_or(|m| m.at < at) {
+        history.push_back(Minute { at, ..Minute::default() });
+    }
+    while history.front().is_some_and(|m| m.at + (HISTORY_MINUTES as u64) * 60_000 <= at) {
+        history.pop_front();
+    }
+    if let Some(minute) = history.back_mut() {
+        update(minute);
+    }
+}
+
+fn dropped(n: u64) {
+    if n > 0 {
+        DROPPED.fetch_add(n, Ordering::Relaxed);
+        note(|m| m.dropped += n);
+    }
+}
+
+/// The last half hour with a slot for every minute, so quiet minutes show as gaps.
+fn history(now_ms: u64) -> Vec<Minute> {
+    let now = now_ms - now_ms % 60_000;
+    let first = now - (HISTORY_MINUTES as u64 - 1) * 60_000;
+    let kept = HISTORY.lock_safe();
+    (0..HISTORY_MINUTES as u64).map(|i| first + i * 60_000).map(|at| kept.iter().find(|m| m.at == at).copied().unwrap_or(Minute { at, ..Minute::default() })).collect()
 }
 
 struct Config {
@@ -128,7 +195,6 @@ static SETTINGS_PATH: OnceLock<PathBuf> = OnceLock::new();
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { spans: Vec::new(), logs: Vec::new() });
 static METRIC_DATA: Mutex<Option<HashMap<MetricKey, Aggregate>>> = Mutex::new(None);
 static STARTED_NS: OnceLock<u64> = OnceLock::new();
-static INSTANCE: OnceLock<String> = OnceLock::new();
 static WAKE: OnceLock<tokio::sync::Notify> = OnceLock::new();
 
 static SPANS: AtomicU64 = AtomicU64::new(0);
@@ -149,9 +215,12 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// Duration histogram bounds, in seconds.
 const BOUNDS: [f64; 14] = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 300.0];
 
+/// A span or log record, with the resource it belongs to: `quayside`, or the engine CLI that ran.
+type Item = (String, Value);
+
 struct Queue {
-    spans: Vec<Value>,
-    logs: Vec<Value>,
+    spans: Vec<Item>,
+    logs: Vec<Item>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -159,6 +228,16 @@ struct MetricKey {
     kind: CallKind,
     operation: String,
     outcome: Outcome,
+}
+
+/// The slowest call since the last metrics export, sent with the histogram so a chart's spike
+/// links to its trace.
+#[derive(Debug, Clone, Default)]
+struct Exemplar {
+    seconds: f64,
+    time_ns: u64,
+    trace_id: String,
+    span_id: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -170,6 +249,45 @@ struct Aggregate {
     min: f64,
     max: f64,
     buckets: [u64; BOUNDS.len() + 1],
+    slowest: Option<Exemplar>,
+}
+
+/// What the engine last said about its containers, sampled while metrics are on.
+#[derive(Debug, Clone, Default)]
+struct ContainerSample {
+    at_ns: u64,
+    engine: String,
+    /// Container count by state.
+    states: Vec<(String, u64)>,
+    stats: Vec<(crate::engine::model::ContainerStats, String)>,
+}
+
+static CONTAINERS: Mutex<Option<ContainerSample>> = Mutex::new(None);
+const SAMPLE_EVERY: Duration = Duration::from_secs(15);
+
+type Sampler = std::sync::Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
+static SAMPLER: OnceLock<Sampler> = OnceLock::new();
+
+/// How the exporter samples the active engine's containers; set once at startup by `lib.rs`.
+pub fn set_sampler(sampler: Sampler) {
+    let _ = SAMPLER.set(sampler);
+}
+
+/// Keeps the newest picture of the active engine's containers for the next metrics export.
+pub fn observe(engine: crate::engine::model::EngineKind, containers: &[crate::engine::model::Container], stats: Vec<crate::engine::model::ContainerStats>) {
+    let mut states: Vec<(String, u64)> = Vec::new();
+    for c in containers {
+        let state = serde_json::to_value(c.state).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "unknown".into());
+        match states.iter_mut().find(|(s, _)| *s == state) {
+            Some((_, n)) => *n += 1,
+            None => states.push((state, 1)),
+        }
+    }
+    let image_of = |s: &crate::engine::model::ContainerStats| {
+        containers.iter().find(|c| c.name == s.name || (!s.id.is_empty() && (c.id.starts_with(&s.id) || s.id.starts_with(&c.id)))).map(|c| c.image.clone()).unwrap_or_default()
+    };
+    let stats = stats.into_iter().map(|s| { let image = image_of(&s); (s, image) }).collect();
+    *CONTAINERS.lock_safe() = Some(ContainerSample { at_ns: now_ns(), engine: engine.display_name().to_string(), states, stats });
 }
 
 fn now_ns() -> u64 {
@@ -195,6 +313,24 @@ pub fn normalize_endpoint(raw: &str) -> Result<String, String> {
         }
     }
     Ok(base)
+}
+
+/// The Aspire dashboard's trace page, added when the viewer address has no `{traceId}` of its own.
+const ASPIRE_TRACE_PATH: &str = "/traces/detail/{traceId}?spanId={spanId}";
+
+/// Empty (no viewer), or an http(s) link with `{traceId}` in it. A bare address is taken as an
+/// Aspire dashboard's: `http://localhost:18888` becomes `http://localhost:18888/traces/detail/{traceId}?spanId={spanId}`.
+pub fn normalize_viewer(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    let probe = trimmed.replace("{traceId}", "0").replace("{spanId}", "0");
+    let url = reqwest::Url::parse(&probe).map_err(|_| format!("{trimmed} isn't a web address. Use one like http://localhost:18888."))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none_or(str::is_empty) {
+        return Err("The trace viewer must be an http:// or https:// address.".into());
+    }
+    Ok(if trimmed.contains("{traceId}") { trimmed.to_string() } else { format!("{}{ASPIRE_TRACE_PATH}", trimmed.trim_end_matches('/')) })
 }
 
 /// `OTEL_EXPORTER_OTLP_HEADERS` format: `key=value,key2=value2`, values percent-decoded.
@@ -281,6 +417,7 @@ pub fn status() -> Status {
     };
     let last = LAST_SUCCESS.load(Ordering::Relaxed);
     Status {
+        can_open: settings.dashboard || !settings.viewer.is_empty(),
         settings,
         active: ENABLED.load(Ordering::Relaxed),
         endpoint,
@@ -294,6 +431,7 @@ pub fn status() -> Status {
         failures: FAILURES.load(Ordering::Relaxed),
         last_error: LAST_ERROR.lock_safe().clone(),
         last_success: (last > 0).then_some(last),
+        history: history(now_ns() / 1_000_000),
     }
 }
 
@@ -310,13 +448,59 @@ pub fn otel_status() -> Status {
 pub fn otel_save(settings: Settings) -> EngineResult<Status> {
     let mut settings = settings;
     settings.endpoint = normalize_endpoint(&settings.endpoint).map_err(EngineError::Io)?;
+    settings.viewer = normalize_viewer(&settings.viewer).map_err(EngineError::Io)?;
+    // Pointing export somewhere else means it no longer goes to Quayside's own dashboard.
+    settings.dashboard &= settings.endpoint == crate::dashboard::OTLP_ENDPOINT;
     let mut seen = std::collections::HashSet::new();
     settings.sources.retain(|s| seen.insert(*s));
+    save(settings)?;
+    Ok(status())
+}
+
+fn save(settings: Settings) -> EngineResult<()> {
     if let Some(path) = SETTINGS_PATH.get() {
         crate::persist::write_json(path, &settings).map_err(|e| EngineError::Io(format!("Couldn't save the OpenTelemetry settings: {e}")))?;
     }
     apply(settings);
-    Ok(status())
+    Ok(())
+}
+
+/// Sends everything to the Aspire dashboard Quayside runs, signing requests with its API key.
+pub(crate) fn use_dashboard(api_key: &str) -> EngineResult<()> {
+    secrets::set(Secret::OtlpHeaders, &format!("x-otlp-api-key={api_key}")).map_err(|e| EngineError::Io(format!("Couldn't reach the credential store: {e}")))?;
+    save(Settings { enabled: true, endpoint: crate::dashboard::OTLP_ENDPOINT.into(), dashboard: true, ..current_settings() })
+}
+
+/// The dashboard stopped, so there's nowhere to send to until it starts again.
+pub(crate) fn dashboard_stopped() -> EngineResult<()> {
+    let settings = current_settings();
+    if settings.dashboard && settings.enabled { save(Settings { enabled: false, ..settings }) } else { Ok(()) }
+}
+
+/// Opens a trace (or, without one, the home page) in the trace viewer: Quayside's own Aspire
+/// dashboard, signed in, or the viewer link from the settings.
+#[tauri::command]
+pub async fn otel_open(trace_id: Option<String>, span_id: Option<String>) -> EngineResult<()> {
+    let hex = |id: &Option<String>, len: usize| match id {
+        Some(v) if v.len() == len && v.bytes().all(|b| b.is_ascii_hexdigit()) => Ok(Some(v.to_ascii_lowercase())),
+        Some(_) => Err(EngineError::InvalidInput("That isn't a trace or span ID.".into())),
+        None => Ok(None),
+    };
+    let (trace, span) = (hex(&trace_id, 32)?, hex(&span_id, 16)?);
+    let settings = current_settings();
+    let url = if settings.dashboard {
+        let path = match (&trace, &span) {
+            (Some(t), Some(s)) => format!("/traces/detail/{t}?spanId={s}"),
+            (Some(t), None) => format!("/traces/detail/{t}"),
+            _ => "/".into(),
+        };
+        crate::dashboard::sign_in_url(&path)?
+    } else if let Some(t) = trace.filter(|_| !settings.viewer.is_empty()) {
+        settings.viewer.replace("{traceId}", &t).replace("{spanId}", span.as_deref().unwrap_or_default())
+    } else {
+        return Err(EngineError::Io("Set a trace viewer in the OpenTelemetry settings first.".into()));
+    };
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| EngineError::Io(e.to_string()))
 }
 
 /// Saves headers such as an API key to the credential store; an empty value removes them.
@@ -330,6 +514,15 @@ pub fn otel_headers_save(headers: String) -> EngineResult<Status> {
     saved.map_err(|e| EngineError::Io(format!("Couldn't reach the credential store: {e}")))?;
     apply(current_settings());
     Ok(status())
+}
+
+/// Sends to `endpoint` with `headers`, leaving the credential store alone.
+#[cfg(test)]
+pub(crate) fn send_to(endpoint: &str, headers: Vec<(String, String)>) {
+    apply(Settings { enabled: true, endpoint: endpoint.into(), dashboard: true, ..Settings::default() });
+    if let Some(c) = CONFIG.lock_safe().as_mut() {
+        c.headers = headers;
+    }
 }
 
 /// Sends one span now and reports what the collector said.
@@ -347,7 +540,7 @@ pub async fn otel_test() -> EngineResult<String> {
         "startTimeUnixNano": now.to_string(), "endTimeUnixNano": now.to_string(), "attributes": [], "status": {}
     });
     let client = client().map_err(EngineError::Io)?;
-    post(&client, &endpoint, &headers, "traces", traces_body(vec![span])).await.map_err(EngineError::Io)?;
+    post(&client, &endpoint, &headers, "traces", traces_body(vec![("quayside".into(), span)])).await.map_err(EngineError::Io)?;
     Ok(format!("The collector at {endpoint} accepted a test span named \"Quayside connection test\" from service quayside."))
 }
 
@@ -439,19 +632,25 @@ fn enqueue(call: &Call, source: Source) {
         aggregate(call);
     }
     let failed = matches!(call.outcome, Outcome::Error | Outcome::TimedOut);
+    let resource = resource_of(call, source);
     let mut queue = QUEUE.lock_safe();
     if signals & TRACES != 0 {
         if queue.spans.len() < MAX_QUEUE {
-            queue.spans.push(span(call, source, details));
+            let mut value = span(call, source, details);
+            // Under the CLI's own resource, `wslc container list` reads better as `container list`.
+            if let Some(rest) = call.operation.strip_prefix(resource.as_str()).map(str::trim_start).filter(|r| resource != "quayside" && !r.is_empty()) {
+                value["name"] = Value::String(rest.to_string());
+            }
+            queue.spans.push((resource.clone(), value));
         } else {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            dropped(1);
         }
     }
     if signals & LOGS != 0 && failed {
         if queue.logs.len() < MAX_QUEUE {
-            queue.logs.push(log(call, details));
+            queue.logs.push((resource, log(call, details)));
         } else {
-            DROPPED.fetch_add(1, Ordering::Relaxed);
+            dropped(1);
         }
     }
     if queue.spans.len() >= BATCH
@@ -473,6 +672,26 @@ fn aggregate(call: &Call) {
         agg.timed += 1;
         agg.sum += seconds;
         agg.buckets[BOUNDS.iter().position(|b| seconds <= *b).unwrap_or(BOUNDS.len())] += 1;
+        if let Some(ids) = &call.trace
+            && agg.slowest.as_ref().is_none_or(|e| seconds >= e.seconds)
+        {
+            let time_ns = times(call).1;
+            agg.slowest = Some(Exemplar { seconds, time_ns, trace_id: ids.trace_id.clone(), span_id: ids.span_id.clone() });
+        }
+    }
+}
+
+/// Which resource a call belongs to in a collector. An engine command or stream belongs to the
+/// CLI that ran it, so a trace reads `quayside` -> `wslc`; everything else is Quayside's own.
+fn resource_of(call: &Call, source: Source) -> String {
+    if source == Source::Ui || !matches!(call.kind, CallKind::Command | CallKind::Stream) {
+        return "quayside".into();
+    }
+    let program = call.operation.split_whitespace().next().unwrap_or_default();
+    if !program.is_empty() && program.len() <= 40 && program.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')) {
+        program.to_string()
+    } else {
+        "quayside".into()
     }
 }
 
@@ -663,34 +882,62 @@ fn log(call: &Call, details: bool) -> Value {
     value
 }
 
-fn resource() -> Value {
-    let instance = INSTANCE.get_or_init(|| crate::telemetry::Scope::begin().ids().span_id);
-    json!({
-        "attributes": [
-            attr("service.name", "quayside"),
+/// The resource a batch of telemetry belongs to. Every resource shares `service.namespace`
+/// `quayside`, so a collector groups Quayside with the engine CLIs and containers it reports on.
+fn resource(name: &str, extra: Vec<Value>) -> Value {
+    let mut attributes = vec![attr("service.name", name), attr("service.namespace", "quayside")];
+    if name == "quayside" {
+        attributes.extend([
             attr("service.version", env!("CARGO_PKG_VERSION")),
-            attr("service.instance.id", instance.clone()),
             attr("os.type", std::env::consts::OS),
             attr("host.arch", std::env::consts::ARCH),
             attr("telemetry.sdk.name", "quayside"),
             attr("telemetry.sdk.language", "rust"),
-        ]
-    })
+        ]);
+    } else if extra.is_empty() {
+        attributes.push(attr("process.executable.name", name));
+    }
+    attributes.extend(extra);
+    json!({ "attributes": attributes })
 }
 
 fn scope() -> Value {
     json!({ "name": "quayside", "version": env!("CARGO_PKG_VERSION") })
 }
 
-fn traces_body(spans: Vec<Value>) -> Value {
-    json!({ "resourceSpans": [{ "resource": resource(), "scopeSpans": [{ "scope": scope(), "spans": spans }] }] })
+/// Items grouped by resource, in the order each resource first appears.
+fn grouped(items: Vec<Item>) -> Vec<(String, Vec<Value>)> {
+    let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
+    for (name, value) in items {
+        match groups.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, list)) => list.push(value),
+            None => groups.push((name, vec![value])),
+        }
+    }
+    groups
 }
 
-fn logs_body(logs: Vec<Value>) -> Value {
-    json!({ "resourceLogs": [{ "resource": resource(), "scopeLogs": [{ "scope": scope(), "logRecords": logs }] }] })
+fn traces_body(items: Vec<Item>) -> Value {
+    let resources: Vec<Value> =
+        grouped(items).into_iter().map(|(name, spans)| json!({ "resource": resource(&name, vec![]), "scopeSpans": [{ "scope": scope(), "spans": spans }] })).collect();
+    json!({ "resourceSpans": resources })
 }
 
-fn metrics_body(data: &HashMap<MetricKey, Aggregate>, start: u64, now: u64) -> Value {
+fn logs_body(items: Vec<Item>) -> Value {
+    let resources: Vec<Value> =
+        grouped(items).into_iter().map(|(name, logs)| json!({ "resource": resource(&name, vec![]), "scopeLogs": [{ "scope": scope(), "logRecords": logs }] })).collect();
+    json!({ "resourceLogs": resources })
+}
+
+fn gauge(name: &str, description: &str, unit: &str, points: Vec<Value>) -> Value {
+    json!({ "name": name, "description": description, "unit": unit, "gauge": { "dataPoints": points } })
+}
+
+fn point(attributes: Vec<Value>, now: u64, value: f64) -> Value {
+    json!({ "attributes": attributes, "timeUnixNano": now.to_string(), "asDouble": value })
+}
+
+fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&ContainerSample>, start: u64, now: u64) -> Value {
     let mut counts = Vec::new();
     let mut durations = Vec::new();
     for (key, agg) in data {
@@ -702,6 +949,11 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, start: u64, now: u64) -> V
         counts
             .push(json!({ "attributes": attributes, "startTimeUnixNano": start.to_string(), "timeUnixNano": now.to_string(), "asInt": agg.count.to_string() }));
         if agg.timed > 0 {
+            let exemplars: Vec<Value> = agg
+                .slowest
+                .iter()
+                .map(|e| json!({ "timeUnixNano": e.time_ns.to_string(), "asDouble": e.seconds, "traceId": e.trace_id, "spanId": e.span_id }))
+                .collect();
             durations.push(json!({
                 "attributes": attributes,
                 "startTimeUnixNano": start.to_string(),
@@ -712,19 +964,52 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, start: u64, now: u64) -> V
                 "max": agg.max,
                 "bucketCounts": agg.buckets.iter().map(u64::to_string).collect::<Vec<_>>(),
                 "explicitBounds": BOUNDS,
+                "exemplars": exemplars,
             }));
         }
     }
     // Aggregation temporality 2 is cumulative: totals since Quayside started.
-    let metrics = json!([
-        { "name": "quayside.calls", "description": "Calls Quayside made or answered, by operation and outcome.", "unit": "{call}",
-          "sum": { "dataPoints": counts, "aggregationTemporality": 2, "isMonotonic": true } },
-        { "name": "quayside.call.duration", "description": "How long calls took (streams aren't timed).", "unit": "s",
-          "histogram": { "dataPoints": durations, "aggregationTemporality": 2 } },
-    ]);
-    json!({ "resourceMetrics": [{ "resource": resource(), "scopeMetrics": [{ "scope": scope(), "metrics": metrics }] }] })
+    let mut metrics = vec![
+        json!({ "name": "quayside.calls", "description": "Calls Quayside made or answered, by operation and outcome.", "unit": "{call}",
+          "sum": { "dataPoints": counts, "aggregationTemporality": 2, "isMonotonic": true } }),
+        json!({ "name": "quayside.call.duration", "description": "How long calls took (streams aren't timed).", "unit": "s",
+          "histogram": { "dataPoints": durations, "aggregationTemporality": 2 } }),
+    ];
+    let mut resources = Vec::new();
+    // A sample older than two exports is stale: the engine stopped answering, or metrics paused.
+    if let Some(sample) = containers.filter(|s| now.saturating_sub(s.at_ns) < 2 * SAMPLE_EVERY.as_nanos() as u64) {
+        let engine = attr("quayside.engine", sample.engine.clone());
+        let points = sample.states.iter().map(|(state, n)| point(vec![engine.clone(), attr("container.state", state.clone())], now, *n as f64)).collect();
+        metrics.push(gauge("quayside.containers", "Containers on the active engine, by state.", "{container}", points));
+        for (s, image) in &sample.stats {
+            let mut extra = vec![attr("container.name", s.name.clone()), engine.clone()];
+            if !s.id.is_empty() {
+                extra.push(attr("container.id", s.id.chars().take(12).collect::<String>()));
+            }
+            if !image.is_empty() {
+                extra.push(attr("container.image.name", image.clone()));
+            }
+            let io = |name: &str, description: &str, pairs: [(&str, u64); 2], key: &str| {
+                let points: Vec<Value> = pairs
+                    .iter()
+                    .map(|(direction, bytes)| json!({ "attributes": [attr(key, *direction)], "startTimeUnixNano": start.to_string(), "timeUnixNano": now.to_string(), "asInt": bytes.to_string() }))
+                    .collect();
+                json!({ "name": name, "description": description, "unit": "By", "sum": { "dataPoints": points, "aggregationTemporality": 2, "isMonotonic": true } })
+            };
+            let container_metrics = vec![
+                gauge("container.cpu.utilization", "Share of one CPU the container used (1 is a whole CPU).", "1", vec![point(vec![], now, s.cpu_percent / 100.0)]),
+                gauge("container.memory.usage", "Memory the container is using.", "By", vec![point(vec![], now, s.memory_used_bytes as f64)]),
+                gauge("container.memory.limit", "The most memory the container may use.", "By", vec![point(vec![], now, s.memory_limit_bytes as f64)]),
+                gauge("container.pids", "Processes running in the container.", "{process}", vec![point(vec![], now, f64::from(s.pids))]),
+                io("container.network.io", "Bytes the container received and sent.", [("receive", s.net_rx_bytes), ("transmit", s.net_tx_bytes)], "network.io.direction"),
+                io("container.disk.io", "Bytes the container read and wrote.", [("read", s.block_read_bytes), ("write", s.block_write_bytes)], "disk.io.direction"),
+            ];
+            resources.push(json!({ "resource": resource(&s.name, extra), "scopeMetrics": [{ "scope": scope(), "metrics": container_metrics }] }));
+        }
+    }
+    resources.insert(0, json!({ "resource": resource("quayside", vec![]), "scopeMetrics": [{ "scope": scope(), "metrics": metrics }] }));
+    json!({ "resourceMetrics": resources })
 }
-
 // ───────────── Exporting ─────────────
 
 fn client() -> Result<reqwest::Client, String> {
@@ -762,6 +1047,7 @@ fn outcome(result: Result<(), String>) -> bool {
         }
         Err(e) => {
             FAILURES.fetch_add(1, Ordering::Relaxed);
+            note(|m| m.failures += 1);
             *LAST_ERROR.lock_safe() = Some(e);
             false
         }
@@ -770,10 +1056,10 @@ fn outcome(result: Result<(), String>) -> bool {
 
 /// Puts a batch the collector didn't take back at the front of its queue. When the queue has no
 /// room for all of it, the oldest records go.
-fn put_back(list: &mut Vec<Value>, batch: Vec<Value>) {
+fn put_back<T>(list: &mut Vec<T>, batch: Vec<T>) {
     let keep = batch.len().min(MAX_QUEUE.saturating_sub(list.len()));
     let skip = batch.len() - keep;
-    DROPPED.fetch_add(skip as u64, Ordering::Relaxed);
+    dropped(skip as u64);
     list.splice(0..0, batch.into_iter().skip(skip));
 }
 
@@ -784,9 +1070,9 @@ async fn flush(client: &reqwest::Client) -> bool {
         let (spans, logs) = {
             let mut queue = QUEUE.lock_safe();
             let n = queue.spans.len().min(BATCH);
-            let spans: Vec<Value> = queue.spans.drain(..n).collect();
+            let spans: Vec<Item> = queue.spans.drain(..n).collect();
             let n = queue.logs.len().min(BATCH);
-            let logs: Vec<Value> = queue.logs.drain(..n).collect();
+            let logs: Vec<Item> = queue.logs.drain(..n).collect();
             (spans, logs)
         };
         if spans.is_empty() && logs.is_empty() {
@@ -796,6 +1082,7 @@ async fn flush(client: &reqwest::Client) -> bool {
             let n = spans.len() as u64;
             if outcome(post(client, &endpoint, &headers, "traces", traces_body(spans.clone())).await) {
                 SPANS.fetch_add(n, Ordering::Relaxed);
+                note(|m| m.sent += n);
             } else {
                 let mut queue = QUEUE.lock_safe();
                 put_back(&mut queue.spans, spans);
@@ -817,15 +1104,22 @@ async fn flush(client: &reqwest::Client) -> bool {
 
 async fn flush_metrics(client: &reqwest::Client) {
     let Some((endpoint, headers)) = CONFIG.lock_safe().as_ref().map(|c| (c.endpoint.clone(), c.headers.clone())) else { return };
+    let containers = CONTAINERS.lock_safe().clone();
     let body = {
         let data = METRIC_DATA.lock_safe();
-        match data.as_ref().filter(|d| !d.is_empty()) {
-            Some(d) => metrics_body(d, *STARTED_NS.get().unwrap_or(&0), now_ns()),
-            None => return,
+        let empty = HashMap::new();
+        let d = data.as_ref().unwrap_or(&empty);
+        if d.is_empty() && containers.is_none() {
+            return;
         }
+        metrics_body(d, containers.as_ref(), *STARTED_NS.get().unwrap_or(&0), now_ns())
     };
     if outcome(post(client, &endpoint, &headers, "metrics", body).await) {
         METRIC_EXPORTS.fetch_add(1, Ordering::Relaxed);
+        // Each export's exemplar is the slowest call since the one before.
+        for agg in METRIC_DATA.lock_safe().iter_mut().flat_map(|d| d.values_mut()) {
+            agg.slowest = None;
+        }
     }
 }
 
@@ -841,6 +1135,7 @@ fn start_exporter() {
         runtime.block_on(async {
             let Ok(client) = client() else { return };
             let mut since_metrics = std::time::Instant::now();
+            let mut since_sample: Option<std::time::Instant> = None;
             let mut wait = FLUSH_EVERY;
             loop {
                 // While the collector is down, wait longer each time; a full batch doesn't cut it short.
@@ -853,10 +1148,17 @@ fn start_exporter() {
                     continue;
                 }
                 wait = if flush(&client).await { FLUSH_EVERY } else { (wait * 2).min(MAX_BACKOFF) };
-                if wait != FLUSH_EVERY {
+                if wait != FLUSH_EVERY || SIGNALS.load(Ordering::Relaxed) & METRICS == 0 {
                     continue;
                 }
-                if since_metrics.elapsed() >= METRICS_EVERY && SIGNALS.load(Ordering::Relaxed) & METRICS != 0 {
+                // Containers are sampled quietly: the engine commands it takes stay out of the call log.
+                if since_sample.is_none_or(|t| t.elapsed() >= SAMPLE_EVERY)
+                    && let Some(sampler) = SAMPLER.get()
+                {
+                    since_sample = Some(std::time::Instant::now());
+                    crate::telemetry::quietly(sampler()).await;
+                }
+                if since_metrics.elapsed() >= METRICS_EVERY {
                     since_metrics = std::time::Instant::now();
                     flush_metrics(&client).await;
                 }
@@ -867,7 +1169,6 @@ fn start_exporter() {
         *LAST_ERROR.lock_safe() = Some(format!("Couldn't start the exporter: {e}"));
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -979,7 +1280,7 @@ mod tests {
         agg.buckets[4] = 1;
         agg.buckets[5] = 1;
         data.insert(MetricKey { kind: CallKind::Stream, operation: "docker logs".into(), outcome: Outcome::Ok }, Aggregate { count: 1, ..Default::default() });
-        let body = metrics_body(&data, 1, 2);
+        let body = metrics_body(&data, None, 1, 2);
         let metrics = &body["resourceMetrics"][0]["scopeMetrics"][0]["metrics"];
         assert_eq!(metrics[0]["sum"]["dataPoints"].as_array().unwrap().len(), 2);
         let histogram = metrics[1]["histogram"]["dataPoints"].as_array().unwrap();
@@ -1036,19 +1337,32 @@ mod tests {
         while (spans.len() < 2 || logs.is_empty()) && std::time::Instant::now() < deadline {
             let Ok((path, key, body)) = rx.recv_timeout(Duration::from_secs(1)) else { continue };
             assert_eq!(key, "k3y", "headers go with every request");
-            let found = |list: &Value| list.as_array().into_iter().flatten().filter(|v| v.to_string().contains("otel-e2e")).cloned().collect::<Vec<_>>();
+            // Each record paired with the service.name of the resource it came under.
+            let found = |resources: &Value, scopes: &str, records: &str| {
+                let mut out = Vec::new();
+                for r in resources.as_array().into_iter().flatten() {
+                    let service = r["resource"]["attributes"].as_array().into_iter().flatten().find(|a| a["key"] == "service.name").map(|a| a["value"]["stringValue"].clone()).unwrap_or_default();
+                    for v in r[scopes][0][records].as_array().into_iter().flatten().filter(|v| v.to_string().contains("otel-e2e")) {
+                        out.push((service.clone(), v.clone()));
+                    }
+                }
+                out
+            };
             match path.as_str() {
-                "/v1/traces" => spans.extend(found(&body["resourceSpans"][0]["scopeSpans"][0]["spans"])),
-                "/v1/logs" => logs.extend(found(&body["resourceLogs"][0]["scopeLogs"][0]["logRecords"])),
+                "/v1/traces" => spans.extend(found(&body["resourceSpans"], "scopeSpans", "spans")),
+                "/v1/logs" => logs.extend(found(&body["resourceLogs"], "scopeLogs", "logRecords")),
                 _ => {}
             }
         }
         apply(Settings::default());
-        let named = |n: &str| spans.iter().find(|s| s["name"] == n).cloned().unwrap_or_else(|| panic!("{n} wasn't exported: {spans:?}"));
-        let (parent, child) = (named("otel-e2e parent"), named("otel-e2e child"));
+        let named = |n: &str| spans.iter().find(|(_, s)| s["name"] == n).cloned().unwrap_or_else(|| panic!("{n} wasn't exported: {spans:?}"));
+        let ((parent_service, parent), (child_service, child)) = (named("otel-e2e parent"), named("otel-e2e child"));
         assert_eq!(child["traceId"], parent["traceId"]);
         assert_eq!(child["parentSpanId"], parent["spanId"]);
+        assert_eq!(parent_service, "quayside");
+        assert_eq!(child_service, "otel-e2e", "an engine command belongs to the CLI that ran it");
         assert_eq!(logs.len(), 1, "only the failure is a log record");
+        assert_eq!(logs[0].0, "otel-e2e");
     }
 
     /// Runs a future to completion on a throwaway runtime.
@@ -1072,17 +1386,31 @@ mod tests {
             parent_id: Some(parent.trace.clone().unwrap().span_id),
         });
         let mut data = HashMap::new();
+        let slowest = Some(Exemplar { seconds: 0.25, time_ns: child.at * 1_000_000 + 250_000_000, trace_id: parent.trace.clone().unwrap().trace_id, span_id: "1111111111111111".into() });
         data.insert(
             MetricKey { kind: CallKind::Command, operation: "docker start".into(), outcome: Outcome::Ok },
-            Aggregate { count: 1, timed: 1, sum: 0.25, min: 0.25, max: 0.25, buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+            Aggregate { count: 1, timed: 1, sum: 0.25, min: 0.25, max: 0.25, buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], slowest },
         );
+        let stats = crate::engine::model::ContainerStats {
+            id: "4ca06238c23f".into(),
+            name: "shop-api-1".into(),
+            cpu_percent: 12.5,
+            memory_used_bytes: 96 << 20,
+            memory_limit_bytes: 512 << 20,
+            net_rx_bytes: 1 << 20,
+            net_tx_bytes: 2 << 20,
+            block_read_bytes: 4 << 20,
+            block_write_bytes: 1 << 20,
+            pids: 9,
+        };
+        let sample = ContainerSample { at_ns: now_ns(), engine: "Docker Engine".into(), states: vec![("running".into(), 1)], stats: vec![(stats, "shop/api:1.4".into())] };
         let client = client().unwrap();
         block_on(async {
-            post(&client, &endpoint, &[], "traces", traces_body(vec![span(&parent, Source::DockerApi, true), span(&child, Source::Command, true)]))
+            post(&client, &endpoint, &[], "traces", traces_body(vec![("quayside".into(), span(&parent, Source::DockerApi, true)), ("docker".into(), span(&child, Source::Command, true))]))
                 .await
                 .unwrap();
-            post(&client, &endpoint, &[], "logs", logs_body(vec![log(&child, true)])).await.unwrap();
-            post(&client, &endpoint, &[], "metrics", metrics_body(&data, now_ns() - 1_000_000_000, now_ns())).await.unwrap();
+            post(&client, &endpoint, &[], "logs", logs_body(vec![("docker".into(), log(&child, true))])).await.unwrap();
+            post(&client, &endpoint, &[], "metrics", metrics_body(&data, Some(&sample), now_ns() - 1_000_000_000, now_ns())).await.unwrap();
         });
     }
 

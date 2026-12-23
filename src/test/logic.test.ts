@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { statusText } from "../components/status";
 import { capJobs, layerFill, pullFraction, type Job } from "../lib/activity";
-import { callFacts, callIssue, formatDuration, operationStats, traceFamily, waterfall, type Call } from "../lib/diagnostics";
+import { callFacts, callIssue, formatDuration, operationKey, operationStats, operationTrends, traceFamily, waterfall, type Call } from "../lib/diagnostics";
 import { balancedSlots } from "../components/DetailLayout";
 import type { PullProgress } from "../lib/api";
 import { describeAccess } from "../lib/fileTypes";
@@ -190,6 +190,18 @@ describe("operationStats", () => {
   });
   it("formats durations for scanning", () => {
     expect([formatDuration(68), formatDuration(2054), formatDuration(12_340), formatDuration(125_000)]).toEqual(["68 ms", "2.05 s", "12.3 s", "2m 05s"]);
+  });
+});
+describe("operationTrends", () => {
+  const at = (operation: string, start: number, durationMs: number, outcome: Call["outcome"] = "ok"): Call => ({ id: Math.random(), at: start, kind: "command", operation, detail: "", durationMs, outcome, status: null, error: null });
+  it("cuts the time since the first call into slices with each one's 95th percentile and failures", () => {
+    const calls = [at("ps", 0, 10), at("ps", 10, 30), at("ps", 990, 50, "error"), at("pull", 500, 2000)];
+    const trends = operationTrends(calls, 1000, 4);
+    expect(trends.get(operationKey(calls[0]))).toEqual({ p95: [30, null, null, 50], failures: [0, 0, 0, 1] });
+    expect(trends.get(operationKey(calls[3]))?.p95).toEqual([null, null, 2000, null]);
+  });
+  it("has nothing to say about no calls", () => {
+    expect(operationTrends([], 1000).size).toBe(0);
   });
 });
 describe("waterfall", () => {

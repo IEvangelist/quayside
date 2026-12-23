@@ -781,7 +781,7 @@ export function SettingsPage() {
           hint: "Send the Diagnostics call log to a collector such as the Aspire dashboard as traces, metrics and logs. Turn it on and pick what to send on the Diagnostics page.",
           keywords: "opentelemetry otel otlp telemetry traces spans metrics logs collector aspire dashboard jaeger observability export",
           render: () => (
-            <Button size="sm" onPress={() => navigate("/diagnostics")}>
+            <Button size="sm" onPress={() => navigate("/diagnostics?tab=opentelemetry")}>
               Open Diagnostics
             </Button>
           ),
