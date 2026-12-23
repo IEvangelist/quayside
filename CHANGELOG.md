@@ -6,6 +6,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ### Other fixes
 
+- Installing Docker Engine on Windows works on a PC with WSL but no Linux distro. Quayside misread WSL's "no installed distributions" message as a distro called "You", so the install failed ([#72](https://github.com/IEvangelist/quayside/issues/72)). It now installs Ubuntu first, picks only an Ubuntu, Debian or Fedora distro, skips Podman's and Rancher Desktop's own VMs, and adds the distro's own user to the `docker` group.
+- A failed install, pull or build shows the reason even when the tool printed it on standard output, as WSL does. When a tool prints nothing, the message names the tool and its exit code instead of "The engine reported an error without details."
 - The Quayside website's home page shows how to say the name: /ˈkiː.saɪd/, "key-side".
 - Switching the Quayside website between light and dark no longer shifts the page.
 

@@ -53,7 +53,7 @@ case "$ID" in
     exit 64
     ;;
 esac
-user=$(getent passwd "${PKEXEC_UID:-1000}" | cut -d: -f1)
+user=$(getent passwd "${QUAYSIDE_UID:-${PKEXEC_UID:-1000}}" | cut -d: -f1)
 if [ -n "$user" ]; then usermod -aG docker "$user"; fi
 systemctl enable --now docker 2>/dev/null || service docker start
 docker version --format 'Docker Engine {{.Server.Version}} is running'
@@ -373,6 +373,63 @@ pub fn installer_command(file: &Path) -> (PathBuf, Vec<String>) {
     }
 }
 
+/// The installed distros' names. With none installed, or no WSL at all, `wsl --list` fails and
+/// prints a help message instead, which must not be read as names.
+async fn wsl_distros(wsl: &Path) -> Vec<String> {
+    match cli::capture(wsl, &strings(&["--list", "--quiet"]), Duration::from_secs(15)).await {
+        Ok(out) if out.success => docker::parse_wsl_names(&out.stdout),
+        _ => Vec::new(),
+    }
+}
+
+/// The `/etc/os-release` IDs the install script knows.
+const SUPPORTED_DISTROS: &[&str] = &["ubuntu", "debian", "fedora"];
+
+/// Another tool's own VM, which isn't a place for Docker Engine.
+fn is_utility_distro(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("podman-machine") || name.starts_with("rancher-desktop")
+}
+
+/// The distro to put Docker Engine in: the first one, by name and `/etc/os-release` ID, that
+/// the install script supports.
+pub fn docker_distro(distros: &[(String, Option<String>)]) -> Option<String> {
+    distros.iter().find(|(name, id)| !is_utility_distro(name) && id.as_deref().is_some_and(|id| SUPPORTED_DISTROS.contains(&id))).map(|(name, _)| name.clone())
+}
+
+/// The last non-empty line a command printed in `distro`, when it succeeded.
+async fn ask_distro(wsl: &Path, distro: &str, command: &[&str]) -> Option<String> {
+    let mut args = strings(&["-d", distro, "--exec"]);
+    args.extend(strings(command));
+    let out = cli::capture(wsl, &args, Duration::from_secs(60)).await.ok().filter(|o| o.success)?;
+    out.stdout.lines().map(str::trim).rfind(|l| !l.is_empty()).map(str::to_string)
+}
+
+/// Each distro with its `/etc/os-release` ID. Other tools' VMs aren't started to ask.
+async fn distro_ids(wsl: &Path, names: Vec<String>) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    for name in names.into_iter().filter(|n| !is_utility_distro(n)) {
+        let id = ask_distro(wsl, &name, &["sh", "-c", ". /etc/os-release && echo \"$ID\""]).await;
+        out.push((name, id));
+    }
+    out
+}
+
+/// The UID of the distro's default user, which joins the `docker` group. Not root.
+async fn default_uid(wsl: &Path, distro: &str) -> Option<u32> {
+    ask_distro(wsl, distro, &["id", "-u"]).await?.parse().ok().filter(|uid| *uid != 0)
+}
+
+/// `wsl` arguments that run `script` as root in `distro`, telling it which user to add to `docker`.
+pub fn root_script_args(distro: &str, uid: Option<u32>, script: &str) -> Vec<String> {
+    let mut args = strings(&["-d", distro, "-u", "root", "--exec"]);
+    if let Some(uid) = uid {
+        args.extend(["env".to_string(), format!("QUAYSIDE_UID={uid}")]);
+    }
+    args.extend(strings(&["sh", "-c", script]));
+    args
+}
+
 async fn docker_in_wsl(detection: &Detection, action: InstallAction, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let wsl = wsl_exe()?;
     let distro = match action {
@@ -381,23 +438,28 @@ async fn docker_in_wsl(detection: &Detection, action: InstallAction, token: &Can
     };
     let distro = match distro {
         Some(d) => d,
-        None => {
-            let out = cli::capture(&wsl, &strings(&["--list", "--verbose"]), Duration::from_secs(15)).await?;
-            match docker::parse_wsl_list(&out.stdout).into_iter().next() {
-                Some((name, _)) => name,
-                None => {
-                    log(format!("Installing {DEFAULT_DISTRO} in WSL first…"));
-                    stream(&wsl, &strings(&["--install", DEFAULT_DISTRO, "--no-launch"]), token, log).await?;
-                    DEFAULT_DISTRO.to_string()
+        None => match docker_distro(&distro_ids(&wsl, wsl_distros(&wsl).await).await) {
+            Some(name) => name,
+            None => {
+                log(format!("No WSL distro here is Ubuntu, Debian or Fedora, so Quayside is installing {DEFAULT_DISTRO} first…"));
+                stream(&wsl, &strings(&["--install", DEFAULT_DISTRO, "--no-launch"]), token, log).await?;
+                if !wsl_distros(&wsl).await.iter().any(|d| d.eq_ignore_ascii_case(DEFAULT_DISTRO)) {
+                    return Err(EngineError::Command {
+                        message: format!(
+                            "{DEFAULT_DISTRO} was downloaded but isn't set up yet. Open {DEFAULT_DISTRO} from the Start menu once, or restart Windows if WSL asked you to, then try again."
+                        ),
+                        detail: None,
+                    });
                 }
+                DEFAULT_DISTRO.to_string()
             }
-        }
+        },
     };
     super::wsl::keep_alive(&wsl, &distro);
     let script = if action == InstallAction::Install { DOCKER_INSTALL_SCRIPT } else { DOCKER_UPDATE_SCRIPT };
     log(format!("{} Docker Engine in {distro}…", if action == InstallAction::Install { "Installing" } else { "Updating" }));
-    let args = vec!["-d".to_string(), distro, "-u".into(), "root".into(), "--exec".into(), "sh".into(), "-c".into(), script.into()];
-    stream(&wsl, &args, token, log).await
+    let uid = default_uid(&wsl, &distro).await;
+    stream(&wsl, &root_script_args(&distro, uid, script), token, log).await
 }
 
 #[cfg(test)]
@@ -479,6 +541,29 @@ mod tests {
         std::fs::write(&file, b"swapped").unwrap();
         assert!(matches!(open_verified(&file, &expected), Err(EngineError::Command { .. })), "a swapped file isn't run");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn docker_goes_in_a_supported_distro() {
+        let d = |name: &str, id: Option<&str>| (name.to_string(), id.map(str::to_string));
+        let pick = |list: &[(String, Option<String>)]| docker_distro(list);
+        assert_eq!(
+            pick(&[d("podman-machine-default", Some("fedora")), d("Arch", Some("arch")), d("Ubuntu-24.04", Some("ubuntu"))]).as_deref(),
+            Some("Ubuntu-24.04")
+        );
+        assert_eq!(pick(&[d("MyDebian", Some("debian"))]).as_deref(), Some("MyDebian"), "the ID decides, not the name");
+        assert_eq!(pick(&[d("Ubuntu", None)]), None, "a distro that didn't answer isn't assumed");
+        assert_eq!(pick(&[d("rancher-desktop", Some("ubuntu"))]), None);
+        assert_eq!(pick(&[]), None);
+        // `wsl --list` with no distros prints a help message; read as names, it once gave "You".
+        let help = "Windows Subsystem for Linux has no installed distributions.\r\nYou can resolve this by installing a distribution with the instructions below:\r\n\r\nUse 'wsl.exe --list --online' to list available distributions\r\nand 'wsl.exe --install <Distro>' to install.\r\n";
+        assert!(docker::parse_wsl_names(help).is_empty());
+    }
+
+    #[test]
+    fn the_script_adds_the_distros_own_user() {
+        assert_eq!(root_script_args("Ubuntu", Some(1001), "s"), ["-d", "Ubuntu", "-u", "root", "--exec", "env", "QUAYSIDE_UID=1001", "sh", "-c", "s"]);
+        assert_eq!(root_script_args("Ubuntu", None, "s"), ["-d", "Ubuntu", "-u", "root", "--exec", "sh", "-c", "s"]);
     }
 
     #[test]

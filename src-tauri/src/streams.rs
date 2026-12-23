@@ -125,6 +125,8 @@ where
     let mut err = LossyLines::new(BufReader::new(stderr));
     let (mut out_done, mut err_done) = (false, false);
     let mut stderr_tail: VecDeque<String> = VecDeque::with_capacity(16);
+    // Some tools, wsl.exe among them, print their errors on stdout.
+    let mut stdout_tail: VecDeque<String> = VecDeque::with_capacity(16);
     let mut ticker = tokio::time::interval(TICK);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
@@ -135,7 +137,13 @@ where
                 return Err(EngineError::Cancelled);
             }
             line = out.next_line(), if !out_done => match line {
-                Ok(Some(text)) => on_signal(Signal::Line { stderr: false, text }),
+                Ok(Some(text)) => {
+                    if stdout_tail.len() == 16 {
+                        stdout_tail.pop_front();
+                    }
+                    stdout_tail.push_back(text.clone());
+                    on_signal(Signal::Line { stderr: false, text });
+                }
                 _ => out_done = true,
             },
             line = err.next_line(), if !err_done => match line {
@@ -160,7 +168,32 @@ where
         }
         status = child.wait() => status?,
     };
-    if status.success() { Ok(()) } else { Err(cli::command_error(&Vec::from(stderr_tail).join("\n"), "")) }
+    if status.success() { Ok(()) } else { Err(exit_error(exe, status.code(), &Vec::from(stderr_tail).join("\n"), &Vec::from(stdout_tail).join("\n"))) }
+}
+
+/// The error a failed command printed, or, when it printed nothing useful, which command failed
+/// and how it exited. Stderr comes first; a stream's stdout is mostly progress, so only its last
+/// line is taken as the reason.
+pub fn exit_error(exe: &Path, code: Option<i32>, stderr: &str, stdout: &str) -> EngineError {
+    let no_details = |e: &EngineError| matches!(e, EngineError::Command { message, detail: None } if message == cli::NO_DETAILS);
+    let error = cli::command_error(&stderr.replace('\0', ""), "");
+    if !no_details(&error) {
+        return error;
+    }
+    let stdout = stdout.replace('\0', "");
+    let lines = cli::meaningful_lines(&stdout);
+    if let Some(last) = lines.last() {
+        let error = cli::command_error(last, "");
+        if let EngineError::Command { message, .. } = error {
+            return EngineError::Command { message, detail: (lines.len() > 1).then(|| lines.join("\n")) };
+        }
+    }
+    let name = exe.file_stem().map_or_else(|| exe.display().to_string(), |s| s.to_string_lossy().into_owned());
+    let message = match code {
+        Some(code) => format!("{name} exited with code {code} and printed no reason."),
+        None => format!("{name} stopped before it finished and printed no reason."),
+    };
+    EngineError::Command { message, detail: None }
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -232,6 +265,24 @@ mod tests {
     #[tokio::test]
     async fn bytes_that_arent_utf8_dont_end_the_stream() {
         assert_eq!(all(b"caf\xe9\nnext\r\nlast", 4).await, ["caf\u{fffd}", "next", "last"]);
+    }
+
+    #[test]
+    fn a_failed_stream_always_says_why() {
+        let wsl = Path::new(r"C:\Windows\System32\wsl.exe");
+        let message = |e: EngineError| match e {
+            EngineError::Command { message, .. } => message,
+            other => panic!("{other:?}"),
+        };
+        // wsl.exe prints its own errors on stdout; this one once surfaced as "without details".
+        let stdout = "Installing Docker Engine…\nThere is no distribution with the supplied name.\nError code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND";
+        assert_eq!(message(exit_error(wsl, Some(-1), "", stdout)), "There is no distribution with the supplied name.");
+        assert_eq!(
+            message(exit_error(wsl, Some(1), "E: Unable to locate package docker-ce", "Reading package lists...")),
+            "E: Unable to locate package docker-ce"
+        );
+        assert_eq!(message(exit_error(wsl, Some(5), "", "")), "wsl exited with code 5 and printed no reason.");
+        assert_eq!(message(exit_error(wsl, None, "\0\n", "")), "wsl stopped before it finished and printed no reason.");
     }
 
     #[tokio::test]
