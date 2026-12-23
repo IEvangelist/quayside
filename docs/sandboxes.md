@@ -81,3 +81,79 @@ Build the policy layer and option 1 first. It's useful on macOS and Linux right 
 - Can Podman machine on macOS run `krun` inside its VM? That needs nested virtualization, which only some Apple silicon and macOS versions support.
 - Should sandboxes live on their own page, or as an engine in the engine picker?
 - Persistent sandboxes need a home for their disks. The engine data folder setting could cover them, or they could get their own.
+
+## Option 2 spike: OpenVMM findings
+
+Measured on 2026-12-23 with [`spikes/openvmm`](../spikes/openvmm/), a standalone Rust program that is not part of the app. It starts OpenVMM, connects to the guest console, waits for the boot banner, runs a command in the guest shell, powers the guest off and reads the VMM's memory.
+
+OpenVMM's microVM machine isn't on OpenVMM's `main` branch. It lives on `feature/microvm/dev`, and [NVX](https://github.com/microsoft/nvx) (MIT, Microsoft Research and Azure Research) pins a revision of it, patches Linux 7.3.7 for it and publishes prebuilt packages for `windows-whp`, `linux-kvm` and `linux-mshv`. The spike uses NVX release `v0.1.0-dev.e5d6ef54c000` (OpenVMM `0cbac6f`, Alpine 3.24.1 guest). ContainerDesktop's `cdsbx` takes the same packages.
+
+Every run: 1 vCPU, 128 MiB guest RAM unless noted, Alpine initramfs, `uname -sr; cat /etc/alpine-release; free -m` as the command.
+
+### Numbers
+
+| | Windows 11 (build 26300), WHP, bare metal, Core i9-10900 | Linux 6.18 on KVM, nested inside WSL2 on the same PC |
+|---|---|---|
+| Cold boot, process start to `NVX-GUEST-BOOT-OK` | median 586 ms, 547 to 665 ms over 10 runs | median 1,513 ms, 1,165 to 2,358 ms over 10 runs |
+| Cold boot with 512 MiB guest RAM | median 592 ms over 3 runs | not measured |
+| Command round trip through the console | 22 to 24 ms | 28 to 129 ms |
+| Power off to process exit | 43 to 49 ms | 57 to 91 ms |
+| VMM working set (RSS on Linux) | 82 MiB at 128 MiB, 92 MiB at 512 MiB | 82 MiB |
+| VMM private bytes (anonymous RSS on Linux) | 4.3 MiB | 3.9 MiB |
+| Host RAM per extra idle VM, 5 and 10 running at once | 25 to 55 MiB | not measured |
+| Commit charge per VM | 97 to 117 MiB | not measured |
+
+The guest sees 110 MiB and uses 20 MiB after boot. Guest RAM is committed up front, so the commit charge tracks the configured size even though only the touched pages use physical memory. The Linux column is an upper bound: nested KVM inside WSL2 is slower than KVM on bare metal.
+
+Boot time depends on host load. With other work holding the CPU at about 60%, the Windows median rose to 756 ms (634 to 1,205 ms over 10 runs). Right after the WSL2 VM had been busy, two runs took 5,192 and 2,330 ms.
+
+What Quayside would ship for one Alpine guest:
+
+| File | Windows | Linux |
+|---|---|---|
+| `openvmm` | 25.4 MiB | 527.7 MiB as packaged with debug info, 32.2 MiB stripped |
+| `vmlinux` | 20.8 MiB | 20.8 MiB |
+| `initramfs.cpio.gz` | 8.5 MiB | 8.5 MiB |
+| Total | 54.7 MiB, 25.2 MiB zipped | 61.5 MiB stripped |
+
+A guest that runs `dockerd` needs a bigger image: `cdsbx` builds a second kernel and a Docker EROFS layer for it. NVX's Ubuntu userland is a 37.6 MiB initramfs or a 58 MiB EROFS layer.
+
+### Confirmed
+
+- Windows Hypervisor Platform was already on here, so `WHvCreatePartition` succeeded from an unelevated process. No elevation or restart was needed for the spike.
+- The same Rust driver ran unchanged on Windows and Linux, with only the console endpoint differing.
+- Boot, command and power off were reliable: all 26 Windows runs passed. On Linux the first run failed with `No such file or directory` and the next 11 passed.
+- Many small VMs fit: 10 ran side by side on a 64 GB desktop with no tuning.
+
+### Blockers and risks
+
+- OpenVMM's microVM code is on a feature branch, and NVX is a preview: its crate is `0.2.0-alpha`, its releases are daily development builds, and each one declares a boot contract version. Quayside would pin one release by SHA-256 and test every upgrade.
+- A stock kernel doesn't boot. The guest needs NVX's kernel patches (time ABI, virtio interrupt status page); without the time ABI the guest powers off with status 193.
+- MicroVM consoles refuse TCP. On Windows the console is a named pipe that must be called `//./pipe/openvmm-microvm-<name>` and accepts one client, and a synchronous pipe handle serializes reads and writes, so the spike drives it turn by turn. The app would use overlapped I/O, and would run commands through NVX's guest agent over vsock instead of typing into a shell.
+- `openvmm.exe` in the NVX package isn't Authenticode signed. Quayside would sign it or build it.
+- The Linux `openvmm` links the host's `libssl.so.3` and `libcrypto.so.3`, so it won't run on distros without OpenSSL 3 unless it's rebuilt.
+- A fresh Windows machine still needs Windows Hypervisor Platform turned on, which takes an elevated step and a restart.
+- NVX publishes no macOS package. `cdsbx` runs on macOS with its own Swift VMM on Virtualization.framework, not OpenVMM.
+
+### Licences of what would ship
+
+- `openvmm`: MIT. Keep the notice; no source obligation.
+- `vmlinux`: GPL-2.0-only, with NVX's patches. Quayside must offer the complete corresponding source. NVX's development releases are binary-only, so Quayside would build the source archive with `nvx.py collect-sources` and publish it next to each release.
+- Alpine initramfs: 56 packages under GPL-1.0 to GPL-3.0, LGPL, MIT, BSD, Apache-2.0, MPL-2.0, ISC, Zlib and public domain. The GPL and LGPL packages need the same source offer, which `collect-sources` gathers from the exact aports commits.
+- NVX's guest binaries in the initramfs: MIT.
+
+### Go or no-go by OS
+
+| OS | Decision | Conditions |
+|---|---|---|
+| Windows | Go, as a prototype behind a feature flag | Download the runtime on first use (about 25 MiB) instead of bundling it, pin and verify the NVX release, sign `openvmm.exe`, publish GPL source with each release, and add a Windows Hypervisor Platform setup step. |
+| Linux | Go later | Option 1 (`krun`, `kata`, gVisor) covers Linux first. Before shipping, measure on bare-metal KVM, strip `openvmm` and solve the OpenSSL 3 dependency. |
+| macOS | No-go for OpenVMM | NVX doesn't support it. Use Apple `container` from option 1, or a Virtualization.framework VMM as `cdsbx` does. |
+
+To reproduce on Windows, extract `nvx-<version>-windows-whp.zip` from the [NVX releases](https://github.com/microsoft/nvx/releases) and run:
+
+```powershell
+cargo run --release --manifest-path spikes/openvmm/Cargo.toml -- --root <extracted folder> --runs 10
+```
+
+On Linux, use the `linux-kvm` package; the same command works with read and write access to `/dev/kvm`.
