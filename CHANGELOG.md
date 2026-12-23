@@ -4,24 +4,28 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-23
+
+Quayside 0.8.1 runs the Aspire dashboard on your engine with one button, so every engine command, Docker client request and agent tool call shows up as a trace without setting up a collector. Diagnostics gets tabs, and you can pin images so Quayside never deletes them.
+
 ### Diagnostics in the Aspire dashboard
 
-- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
-- In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces.
-- **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector.
-- The window's own calls lead their traces too: refreshing a page is one trace with the engine commands it ran under it, in Aspire and under **Calls it made** in the call log.
-- Diagnostics has tabs: Overview, Calls, Performance and OpenTelemetry. The call log holds still while you read it: new calls wait behind **Show N New**, or turn on **Live**. It shows 50 calls at a time, with **Show More**.
-- The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**.
-- The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below.
+- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry). ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The window's own calls lead their traces too: refreshing a page is one trace with the engine commands it ran under it, in Aspire and under **Calls it made** in the call log. ([f82fc2e](https://github.com/IEvangelist/quayside/commit/f82fc2e))
+- Diagnostics has tabs: Overview, Calls, Performance and OpenTelemetry. The call log holds still while you read it: new calls wait behind **Show N New**, or turn on **Live**. It shows 50 calls at a time, with **Show More**. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
 
 ### Pinned images
 
-- Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it.
-- Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation.
+- Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it. ([f19a192](https://github.com/IEvangelist/quayside/commit/f19a192))
+- Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation. ([c2b03db](https://github.com/IEvangelist/quayside/commit/c2b03db))
 
 ### Website
 
-- The website's footer has an icon beside every link, the logos of the engines Quayside works with, a link to the latest release notes with its date, and buttons for GitHub, releases, the blog's RSS feed and [davidpine.dev](https://davidpine.dev).
+- The website's footer has an icon beside every link, the logos of the engines Quayside works with, a link to the latest release notes with its date, and buttons for GitHub, releases, the blog's RSS feed and [davidpine.dev](https://davidpine.dev). ([623fdab](https://github.com/IEvangelist/quayside/commit/623fdab))
 
 ## [0.8.0] - 2026-12-23
 
