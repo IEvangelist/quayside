@@ -74,7 +74,10 @@ pub fn state(status: &str, version_text: &str, docker_ready: bool) -> EngineStat
     if !version_at_least(&version, MINIMUM_VERSION) {
         return EngineState::Outdated { version, minimum: MINIMUM_VERSION.into() };
     }
-    let running = serde_json::from_str::<Value>(status.trim()).ok().and_then(|v| v.get("status").and_then(Value::as_str).map(|s| s == "running")).unwrap_or(false);
+    let running = serde_json::from_str::<Value>(status.trim())
+        .ok()
+        .and_then(|v| v.get("status").and_then(Value::as_str).map(|s| s.eq_ignore_ascii_case("running")))
+        .unwrap_or(false);
     if !running {
         return EngineState::Stopped { version, machine: SERVICES.into() };
     }
@@ -93,14 +96,27 @@ pub async fn detect() -> Detection {
     let Some(container) = container else {
         return Detection { kind, exe: None, prefix: Vec::new(), state: EngineState::Missing { install_url: INSTALL_URL.into() }, notes: Vec::new() };
     };
-    let status = cli::capture(&container, &strings(&["system", "status", "--format", "json"]), Duration::from_secs(15)).await.map(|c| c.stdout).unwrap_or_default();
-    let version_text = if read_version(&status, "").is_some() {
-        String::new()
+    // Output of a failed command isn't read as status or version; the failure is the reason.
+    let status = cli::capture(&container, &strings(&["system", "status", "--format", "json"]), Duration::from_secs(15))
+        .await
+        .ok()
+        .filter(|c| c.success)
+        .map(|c| c.stdout)
+        .unwrap_or_default();
+    let (version_text, version_error) = if read_version(&status, "").is_some() {
+        (String::new(), None)
     } else {
-        cli::capture(&container, &strings(&["--version"]), Duration::from_secs(15)).await.map(|c| c.stdout).unwrap_or_default()
+        match cli::capture(&container, &strings(&["--version"]), Duration::from_secs(15)).await {
+            Ok(c) if c.success => (c.stdout, None),
+            Ok(c) => (String::new(), Some(cli::command_error(&c.stderr, &c.stdout).to_string())),
+            Err(e) => (String::new(), Some(e.to_string())),
+        }
     };
     let docker = docker_cli(DATA_DIR.get().map(PathBuf::as_path));
-    let state = state(&status, &version_text, docker.is_some());
+    let mut state = state(&status, &version_text, docker.is_some());
+    if let (EngineState::Unreachable { reason, .. }, Some(error)) = (&mut state, version_error) {
+        *reason = error;
+    }
     // Until Quayside has its docker CLI, the backend is Apple's own CLI, which only starts and sets up.
     let (exe, prefix) = match docker {
         Some(docker) => (docker, docker_prefix()),
@@ -140,5 +156,12 @@ mod tests {
         assert_eq!(state(stopped, "container CLI version 1.8.0 (build: release, commit: 762220b)", true), EngineState::Stopped { version: "1.8.0".into(), machine: SERVICES.into() });
         assert_eq!(state(stopped, "container CLI version 0.6.0 (build: release)", true), EngineState::Outdated { version: "0.6.0".into(), minimum: MINIMUM_VERSION.into() });
         assert!(matches!(state("", "", true), EngineState::Unreachable { .. }));
+    }
+
+    #[test]
+    fn a_status_in_capitals_still_reads_as_running() {
+        let status = STATUS.replace("\"running\"", "\"Running\"");
+        assert_ne!(status, STATUS, "the fixture has a running status");
+        assert_eq!(state(&status, "", true), EngineState::Ready { version: "1.8.0".into() });
     }
 }

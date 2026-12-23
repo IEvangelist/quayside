@@ -13,7 +13,7 @@ use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 
-use super::{NoDaemon, convert, create, stream};
+use super::{NoDaemon, convert, create, created_id, items, stream};
 use crate::{
     dockerapi::{
         Cli, Handler, Target,
@@ -339,6 +339,8 @@ struct Fake {
     calls: Mutex<Vec<Vec<String>>>,
     input: Mutex<Vec<String>>,
     running: bool,
+    /// Lists answer with text that isn't JSON, as a changed CLI might.
+    garbled: bool,
 }
 
 #[async_trait::async_trait]
@@ -347,6 +349,7 @@ impl Cli for Fake {
         self.calls.lock().unwrap().push(args.clone());
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
         Ok(match words.as_slice() {
+            ["list", ..] if self.garbled => "ID  IMAGE  STATE\nweb nginx running\n".into(),
             ["list", ..] if self.running => Value::Array(vec![running()]).to_string(),
             ["list", ..] => fixture!("list-all.json").into(),
             ["image", "list", ..] => fixture!("image-inspect.json").into(),
@@ -405,6 +408,25 @@ async fn pings_and_versions_answer_as_docker_with_apples_version() {
     assert_eq!((version["Version"].as_str(), version["ApiVersion"].as_str()), (Some("1.8.0"), Some("1.44")));
     let (_, _, body) = send(&t, Method::GET, "/v1.44/info", None).await;
     assert_eq!(json_of(&body)["ServerVersion"], "1.8.0");
+}
+
+#[tokio::test]
+async fn output_quayside_cant_read_is_an_error_not_an_empty_list() {
+    let t = target(Arc::new(Fake { garbled: true, ..Default::default() }));
+    let (status, _, body) = send(&t, Method::GET, "/v1.44/containers/json?all=1", None).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert!(json_of(&body)["message"].as_str().unwrap().contains("web nginx running"), "the output is quoted");
+    assert_eq!(items("").unwrap(), Vec::<Value>::new(), "nothing printed is an empty list");
+    assert_eq!(items(" [] \n").unwrap(), Vec::<Value>::new());
+    assert!(items("\"just a string\"").is_err());
+}
+
+#[test]
+fn a_created_container_has_a_one_word_id() {
+    assert_eq!(created_id("web\n").as_deref(), Some("web"));
+    assert_eq!(created_id("Pulling nginx\n\n3f2a9c\n").as_deref(), Some("3f2a9c"));
+    assert_eq!(created_id(""), None);
+    assert_eq!(created_id("Container created successfully\n"), None, "a sentence isn't an ID");
 }
 
 #[tokio::test]

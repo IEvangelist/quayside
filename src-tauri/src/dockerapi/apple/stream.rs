@@ -796,7 +796,12 @@ pub(super) fn exec_inspect(id: &str) -> Reply {
 
 /// One reading as Docker's stats, with the CPU use since the previous one.
 async fn sample(cli: &dyn Cli, id: &str, cpus: u64) -> Value {
-    let report = cli.run(strings(&["stats", "--no-stream", "--format", "json", id])).await.ok().and_then(|out| items(&out).into_iter().next()).unwrap_or_else(|| json!({}));
+    let report = cli
+        .run(strings(&["stats", "--no-stream", "--format", "json", id]))
+        .await
+        .ok()
+        .and_then(|out| items(&out).ok()?.into_iter().next())
+        .unwrap_or_else(|| json!({}));
     let at = now_ns();
     let previous = shared().samples.lock_safe().get(id).copied();
     let value = convert::stats(&report, cpus, at, previous, id);
@@ -920,8 +925,9 @@ fn poll_events(cli: Arc<dyn Cli>) {
     tokio::spawn(async move {
         let mut last: Option<HashMap<String, Value>> = None;
         while s.events.receiver_count() > 0 {
-            if let Ok(out) = cli.run(strings(&["list", "--all", "--format", "json"])).await {
-                let now: HashMap<String, Value> = items(&out).into_iter().map(|c| (id_of(&c).to_string(), c)).collect();
+            // Output it can't read is skipped, not taken as every container gone.
+            if let Ok(Ok(list)) = cli.run(strings(&["list", "--all", "--format", "json"])).await.map(|out| items(&out)) {
+                let now: HashMap<String, Value> = list.into_iter().map(|c| (id_of(&c).to_string(), c)).collect();
                 if let Some(before) = &last {
                     for event in container_events(before, &now) {
                         let _ = s.events.send(event);

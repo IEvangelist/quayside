@@ -198,16 +198,23 @@ pub async fn handle(target: &Arc<Target>, req: Request<Incoming>) -> Response<Bo
 
 // ───────────── Reading Apple's output ─────────────
 
-fn items(out: &str) -> Vec<Value> {
-    match serde_json::from_str::<Value>(out.trim()) {
-        Ok(Value::Array(items)) => items,
-        Ok(one @ Value::Object(_)) => vec![one],
-        _ => Vec::new(),
+/// A list command's items. Output Quayside can't read is an error, not an empty list: an empty
+/// list would make every container, image or volume look gone.
+fn items(out: &str) -> Result<Vec<Value>, String> {
+    let out = out.trim();
+    if out.is_empty() {
+        return Ok(Vec::new());
+    }
+    match serde_json::from_str::<Value>(out) {
+        Ok(Value::Array(items)) => Ok(items),
+        Ok(one @ Value::Object(_)) => Ok(vec![one]),
+        _ => Err(format!("Apple's container CLI listed something Quayside can't read: {}", out.chars().take(200).collect::<String>())),
     }
 }
 
 async fn list(cli: &dyn Cli, args: &[&str]) -> Result<Vec<Value>, Response<Body>> {
-    cli.run(strings(args)).await.map(|out| items(&out)).map_err(cli_error)
+    let out = cli.run(strings(args)).await.map_err(cli_error)?;
+    items(&out).map_err(|e| proxy::error(StatusCode::BAD_GATEWAY, e))
 }
 
 async fn containers(cli: &dyn Cli) -> Result<Vec<Value>, Response<Body>> {
@@ -636,7 +643,7 @@ async fn create(target: &Arc<Target>, q: &Query, req: Request<Incoming>) -> Repl
     let taken: Vec<String> = all?.iter().flat_map(convert::aliases).collect();
     let dns = create::Dns { domain: domain.as_deref(), taken: &taken };
     let mut plan = create::plan(&body, name, q.get("platform").map(String::as_str), &dns).map_err(bad_request)?;
-    let reference = plan.tail[0].clone();
+    let reference = plan.tail.first().cloned().ok_or_else(|| bad_request("The container needs an image."))?;
     let (image, _) = image(cli, &reference).await?;
     // Apple names images in full; one found by a short name or ID runs by that.
     plan.tail[0] = convert::image_reference(&image).to_string();
@@ -674,8 +681,14 @@ async fn create(target: &Arc<Target>, q: &Query, req: Request<Incoming>) -> Repl
     let mut args = plan.flags;
     args.extend(plan.tail);
     let out = cli.run(args).await.map_err(cli_error)?;
-    let id = out.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or_default().to_string();
+    let id = created_id(&out)
+        .ok_or_else(|| proxy::error(StatusCode::BAD_GATEWAY, format!("Apple's container CLI created the container but didn't print its ID: {}", out.trim())))?;
     Ok(proxy::json(StatusCode::CREATED, &json!({"Id": id, "Warnings": plan.warnings})))
+}
+
+/// The ID `container create` prints on its last line: one word, no spaces.
+fn created_id(out: &str) -> Option<String> {
+    out.lines().map(str::trim).rfind(|l| !l.is_empty()).filter(|l| !l.contains(char::is_whitespace)).map(str::to_string)
 }
 
 async fn start(target: &Arc<Target>, reference: &str) -> Reply {

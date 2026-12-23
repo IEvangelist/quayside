@@ -11,6 +11,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
 - A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
 - MCP app pages only run handlers they registered, whatever method name a host message carries.
+- With Apple's containers, a list that Apple's `container` CLI prints in a form Quayside can't read shows an error that quotes the output. Before, every container, image, network or volume looked gone, and the events stream reported them all removed. A `container` command that fails is no longer read as the engine's status or version. Its error is shown as the reason.
 
 ## [0.7.0] - 2026-12-22
 
