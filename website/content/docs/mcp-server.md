@@ -116,12 +116,13 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container |
 | `open_app`, which lists a compose file on the Apps page without starting it | |
+| `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 
 **Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
 
 ## Policies
 
-**What Agents Can Do** in the Agents section sets a policy for each engine and for the Kubernetes context the Apps page shows:
+**What Agents Can Do** in the Agents section sets a policy for each engine, for the Kubernetes context the Apps page shows, and for each sandbox:
 
 | Policy | What happens |
 |---|---|

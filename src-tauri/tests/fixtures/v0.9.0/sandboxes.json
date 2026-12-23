@@ -1,0 +1,48 @@
+{
+  "sandboxes": [
+    {
+      "id": "1a2b3c4d",
+      "name": "web-dev",
+      "engine": "docker",
+      "image": "docker.io/library/ubuntu:24.04",
+      "runtime": "runsc",
+      "isolation": "gvisor",
+      "network": {
+        "mode": "allow",
+        "hosts": [
+          "github.com",
+          "*.npmjs.org"
+        ]
+      },
+      "shares": [
+        {
+          "host": "C:\\src\\web",
+          "target": "/work",
+          "writable": false
+        }
+      ],
+      "createdMs": 1798050000000,
+      "approved": "cde9ef938dc33ec1e699d77655c91322",
+      "handoff": {
+        "keySha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "agent": "cli",
+        "sinceMs": 1798050600000
+      }
+    },
+    {
+      "id": "5e6f7a8b",
+      "name": "scratch",
+      "engine": "apple",
+      "image": "docker.io/library/alpine:3.22",
+      "runtime": null,
+      "isolation": "appleVm",
+      "network": {
+        "mode": "off"
+      },
+      "shares": [],
+      "createdMs": 1798051000000,
+      "approved": null,
+      "handoff": null
+    }
+  ]
+}

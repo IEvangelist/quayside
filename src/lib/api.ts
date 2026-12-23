@@ -188,6 +188,8 @@ export interface RunSpec {
   network?: string | null;
   user?: string | null;
   workdir?: string | null;
+  /** The OCI runtime, such as runsc for gVisor. Unset uses the engine's default. */
+  runtime?: string | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
@@ -519,6 +521,15 @@ export const api = {
   mcpAddSkill: (agent: McpSkillSetup["agent"], replace: boolean) => call<McpSkillSetup>("mcp_add_skill", { agent, replace }),
   mcpFileEdits: () => call<McpFileEditView[]>("mcp_file_edits"),
   mcpUndoFileEdit: (id: string) => call<McpFileEdit>("mcp_undo_file_edit", { id }),
+  sandboxIsolation: (engine: EngineKind) => call<SandboxIsolation>("sandbox_isolation", { engine }),
+  sandboxCheck: (engine: EngineKind, runtime: string | null) => call<SandboxIsolation>("sandbox_check", { engine, runtime }),
+  sandboxes: (engine: EngineKind) => call<Sandbox[]>("sandboxes_list", { engine }),
+  sandboxCreate: (engine: EngineKind, sandbox: NewSandbox) => call<Sandbox>("sandbox_create", { engine, sandbox }),
+  sandboxStart: (engine: EngineKind, id: string, approve: string | null = null) => call<Sandbox>("sandbox_start", { engine, id, approve }),
+  sandboxStop: (engine: EngineKind, id: string) => call<Sandbox>("sandbox_stop", { engine, id }),
+  sandboxRemove: (engine: EngineKind, id: string) => call<void>("sandbox_remove", { engine, id }),
+  sandboxHandOff: (engine: EngineKind, id: string, agent: SandboxAgent) => call<{ key: string; sandbox: Sandbox }>("sandbox_hand_off", { engine, id, agent }),
+  sandboxRevoke: (engine: EngineKind, id: string) => call<Sandbox>("sandbox_revoke", { engine, id }),
   dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
   dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
   dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
@@ -1698,7 +1709,7 @@ export type McpDecision = "allow" | "allowSession" | "deny";
 /** How agents' actions on an engine or Kubernetes context are answered: ask first, allow changes, or refuse them. Deleting always asks. */
 export type McpPolicyLevel = "ask" | "allowChanges" | "readOnly";
 
-export type McpPolicyTarget = { kind: "engine"; engine: EngineKind } | { kind: "kube"; context: string };
+export type McpPolicyTarget = { kind: "engine"; engine: EngineKind } | { kind: "kube"; context: string } | { kind: "sandbox"; id: string };
 
 /** A saved policy; engines and contexts without one ask first. */
 export interface McpPolicy {
@@ -1772,3 +1783,60 @@ export type McpJobEvent =
   | { phase: "output"; jobId: string; line: string }
   | { phase: "progress"; jobId: string; progress: PullProgress }
   | { phase: "finished"; jobId: string; engine: EngineKind; status: "succeeded" | "failed" | "cancelled"; title: string; client: string; error: EngineErrorPayload | null };
+
+export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm";
+
+export interface IsolationCheck {
+  ok: boolean;
+  /** `uname -r` in the isolated container, and in an ordinary one. */
+  kernel: string | null;
+  engineKernel: string | null;
+  message: string;
+  atMs: number;
+}
+
+/** What gives containers their own kernel on an engine (`src-tauri/src/sandbox/isolation.rs`). */
+export interface SandboxIsolation {
+  engine: EngineKind;
+  runtimes: { name: string | null; kind: IsolationKind; check: IsolationCheck | null }[];
+  /** Why the engine offers no isolation, when it doesn't. */
+  reason: string | null;
+}
+
+export type SandboxNetwork = { mode: "off" } | { mode: "allow"; hosts: string[] };
+
+export interface SandboxShare {
+  host: string;
+  target: string;
+  writable: boolean;
+}
+
+export interface NewSandbox {
+  name: string;
+  image: string;
+  runtime: string | null;
+  network: SandboxNetwork;
+  shares: SandboxShare[];
+}
+
+export type SandboxAgent = "vscode" | "cli" | "claude";
+
+export interface Sandbox {
+  id: string;
+  name: string;
+  engine: EngineKind;
+  image: string;
+  runtime: string | null;
+  isolation: IsolationKind;
+  network: SandboxNetwork;
+  shares: SandboxShare[];
+  createdMs: number;
+  container: string;
+  status: "running" | "stopped" | "notCreated" | "otherEngine";
+  needsReview: boolean;
+  /** Identifies the policy the review shows; approving sends it back. */
+  fingerprint: string;
+  /** What it can reach and change, in sentences. */
+  reach: string[];
+  agent: { agent: SandboxAgent; sinceMs: number } | null;
+}

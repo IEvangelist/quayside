@@ -36,6 +36,8 @@ struct FakeHost {
     prompts: Mutex<Vec<Prompt>>,
     jobs: Mutex<Vec<JobEvent>>,
     policy: Mutex<Level>,
+    sandbox_policy: Mutex<Level>,
+    dir: Mutex<std::path::PathBuf>,
 }
 
 impl Host for FakeHost {
@@ -48,7 +50,7 @@ impl Host for FakeHost {
     }
 
     fn data_dir(&self) -> std::path::PathBuf {
-        std::env::temp_dir().join("quayside-mcp-test")
+        self.dir.lock_safe().clone()
     }
 
     fn start_job(&self, _id: &str) -> EngineResult<CancellationToken> {
@@ -77,7 +79,13 @@ impl Host for FakeHost {
     }
 
     fn policy(&self, scope: &str) -> Level {
-        if scope.starts_with("engine:") { *self.policy.lock_safe() } else { Level::Ask }
+        if scope.starts_with("engine:") {
+            *self.policy.lock_safe()
+        } else if scope.starts_with("sandbox:") {
+            *self.sandbox_policy.lock_safe()
+        } else {
+            Level::Ask
+        }
     }
 
     fn app_action(&self, _engine: EngineKind, _op: &AppOp, _stage: AppStage) {}
@@ -91,6 +99,8 @@ fn host(engine: Option<Backend>) -> Arc<FakeHost> {
         prompts: Mutex::default(),
         jobs: Mutex::default(),
         policy: Mutex::default(),
+        sandbox_policy: Mutex::default(),
+        dir: Mutex::new(std::env::temp_dir().join("quayside-mcp-test")),
     })
 }
 
@@ -192,6 +202,112 @@ async fn hosts_that_show_views_get_them_and_others_do_not() {
 fn the_on_switch_saved_by_0_1_2_still_loads() {
     let settings: super::Settings = crate::persist::fixtures::load("v0.1.2/mcp.json");
     assert!(settings.enabled);
+}
+
+/// A folder holding one reviewed Docker sandbox, `web-dev`, handed over with `key` (or not).
+fn sandbox_dir(tag: &str, key: Option<&str>) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("quayside-mcp-sandbox-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let new = crate::sandbox::NewSandbox {
+        name: "web-dev".into(),
+        image: "ubuntu:24.04".into(),
+        runtime: Some("runsc".into()),
+        network: crate::sandbox::egress::Network::Allow { hosts: vec!["github.com".into()] },
+        shares: Vec::new(),
+    };
+    let mut s = crate::sandbox::validate(EngineKind::Docker, new, &[], |_| true, |_| true).unwrap();
+    s.approved = Some(crate::sandbox::fingerprint(&s));
+    s.handoff = key.map(|k| crate::sandbox::Handoff { key_sha256: crate::sandbox::hash_key(k), agent: "cli".into(), since_ms: 1 });
+    crate::sandbox::change(&dir, |list| {
+        list.push(s);
+        Ok(())
+    })
+    .unwrap();
+    dir
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handed_off_agent_gets_its_sandbox_and_nothing_else() {
+    let docker = Backend { kind: EngineKind::Docker, exe: std::env::temp_dir().join("quayside-no-such-engine").join("docker.exe"), prefix: Vec::new() };
+    let host = host(Some(docker));
+    let dir = sandbox_dir("bound", Some("k3y"));
+    *host.dir.lock_safe() = dir.clone();
+    let id = crate::sandbox::load(&dir)[0].id.clone();
+
+    let name = pipe::test_address("bound");
+    let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
+    let stop = CancellationToken::new();
+    let (served, serving): (Arc<dyn Host>, _) = (host.clone(), stop.clone());
+    let bound = super::tools::Bound { id: id.clone(), key: "k3y".into() };
+    tokio::spawn(async move {
+        let stream = listener.accept().await.unwrap().expect("the same user may connect");
+        if let Ok(running) = server::Session::bound_to(served, 1, Arc::new(|_, _| {}), bound).serve_with_ct(tokio::io::split(stream), serving).await {
+            let _ = running.waiting().await;
+        }
+    });
+    let stream = pipe::connect_named(&name).await.unwrap();
+    let client = ClientConfig::new(ClientCapabilities::default(), Implementation::new("test-agent", "1.0")).serve(tokio::io::split(stream)).await.unwrap();
+
+    assert!(client.peer_info().unwrap().instructions.as_deref().unwrap_or_default().contains("handed you one sandbox"));
+    let tools = client.list_all_tools().await.unwrap();
+    assert_eq!(tools.iter().map(|t| t.name.to_string()).collect::<Vec<_>>(), super::tools::BOUND_TOOLS);
+    assert!(tools.iter().all(|t| !t.input_schema.get("properties").unwrap().as_object().unwrap().contains_key("sandbox")), "they name no sandbox");
+    assert!(client.list_all_resources().await.unwrap().is_empty() && client.list_all_prompts().await.unwrap().is_empty());
+    assert!(client.call_tool(CallToolRequestParams::new("list_containers")).await.is_err(), "nothing outside the sandbox");
+    assert!(client.call_tool(CallToolRequestParams::new("list_sandboxes")).await.is_err(), "not even other sandboxes");
+
+    let (failed, text) = call(&client, "get_sandbox", json!({})).await;
+    assert!(!failed && text.contains("web-dev") && text.contains("github.com"), "{text}");
+    let (failed, text) = call(&client, "get_sandbox", json!({ "sandbox": "other" })).await;
+    assert!(failed && text.contains("takes no sandbox argument"), "{text}");
+
+    *host.sandbox_policy.lock_safe() = Level::AllowChanges;
+    let (failed, text) = call(&client, "stop_sandbox", json!({})).await;
+    assert!(failed, "allowed by the sandbox's policy without asking, then the missing engine CLI fails it: {text}");
+    assert!(host.prompts.lock_safe().is_empty(), "allow changes inside the sandbox: no dialog");
+    *host.sandbox_policy.lock_safe() = Level::ReadOnly;
+    let (failed, text) = call(&client, "stop_sandbox", json!({})).await;
+    assert!(failed && text.contains("read only") && text.contains("this sandbox"), "{text}");
+
+    crate::sandbox::change(&dir, |list| {
+        list[0].handoff = None;
+        Ok(())
+    })
+    .unwrap();
+    let (failed, text) = call(&client, "get_sandbox", json!({})).await;
+    assert!(failed && text.contains("revoked"), "revoking takes effect on the next call: {text}");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn other_agents_name_a_sandbox_and_ask_under_its_scope() {
+    let docker = Backend { kind: EngineKind::Docker, exe: std::env::temp_dir().join("quayside-no-such-engine").join("docker.exe"), prefix: Vec::new() };
+    let host = host(Some(docker));
+    let dir = sandbox_dir("named", None);
+    *host.dir.lock_safe() = dir.clone();
+    let (client, stop) = connect(host.clone(), "named-sandbox").await;
+
+    let (failed, text) = call(&client, "list_sandboxes", json!({})).await;
+    assert!(!failed && text.contains("web-dev") && text.contains("\"reviewed\":true"), "{text}");
+    let (failed, text) = call(&client, "stop_sandbox", json!({})).await;
+    assert!(failed && text.contains("Name the sandbox"), "{text}");
+    let (failed, _) = call(&client, "stop_sandbox", json!({ "sandbox": "web-dev" })).await;
+    assert!(failed, "the user declined");
+    let prompts = host.prompts.lock_safe().clone();
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0].title, "Stop the sandbox web-dev?");
+
+    crate::sandbox::change(&dir, |list| {
+        list[0].approved = None;
+        Ok(())
+    })
+    .unwrap();
+    let (failed, text) = call(&client, "start_sandbox", json!({ "sandbox": "web-dev" })).await;
+    assert!(failed && text.contains("hasn't reviewed"), "only the user approves what a sandbox reaches: {text}");
+    assert_eq!(host.prompts.lock_safe().len(), 1, "and the agent can't ask its way past that");
+    stop.cancel();
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -386,4 +502,5 @@ fn the_catalog_stays_within_its_budget() {
     assert!(tools + prompts <= CATALOG_BUDGET, "tools/list and prompts/list are {} bytes, over the {CATALOG_BUDGET}-byte budget", tools + prompts);
 }
 
-const CATALOG_BUDGET: usize = 37_000;
+/// 40,000 since the five sandbox tools.
+const CATALOG_BUDGET: usize = 40_000;

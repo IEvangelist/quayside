@@ -55,6 +55,8 @@ const MAX_BUILDS: u32 = 50;
 /// The end of a build's log that get_build includes.
 const BUILD_LOG_TAIL: u64 = 16 << 10;
 
+mod sandbox;
+
 // ───────────── What the server needs from the app ─────────────
 
 /// Where an app action is, for Watch: it stops on Stop and Remove, and resumes after Start.
@@ -371,7 +373,35 @@ pub const SPECS: &[Spec] = &[
         "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Quayside asks the user to allow this first.",
         false,
     ),
+    reader(
+        "list_sandboxes",
+        "List Sandboxes",
+        "Sandboxes the user made in Quayside: each one's own kernel, the hosts and folders it can reach, and whether it's running. Only the user can make sandboxes or change what they reach.",
+    ),
+    reader("get_sandbox", "Get Sandbox", "One sandbox: its state, kernel, and the hosts and folders it can reach."),
+    changer(
+        "start_sandbox",
+        "Start Sandbox",
+        "Starts a sandbox the user has reviewed. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.",
+        false,
+    ),
+    changer("stop_sandbox", "Stop Sandbox", "Stops a sandbox. Its files stay on its disk. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.", false),
+    changer(
+        "exec_in_sandbox",
+        "Run Command in Sandbox",
+        "Runs one command in a running sandbox and returns its exit code and output. For a pipeline, use [\"sh\", \"-c\", \"...\"]. Files stay on its disk between calls. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.",
+        false,
+    ),
 ];
+
+/// The tools a connection handed one sandbox gets, and nothing else.
+pub const BOUND_TOOLS: [&str; 4] = ["get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"];
+
+/// The sandbox a handed-off connection works on, and the key it presented, checked again on every call.
+pub struct Bound {
+    pub id: String,
+    pub key: String,
+}
 
 pub fn spec(name: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|s| s.name == name)
@@ -386,6 +416,7 @@ const APP: &str = "An app's name, as list_apps shows, or a Kubernetes app's id (
 
 fn schema(name: &str) -> Value {
     let container = || json!({ "type": "string", "description": CONTAINER });
+    let sandbox = || json!({ "type": "string", "description": "A sandbox's name or id, as list_sandboxes shows." });
     let app = || json!({ "type": "string", "description": APP });
     let service = || json!({ "type": "string", "description": "A service's name in the app's compose file, or a Kubernetes workload's name, as get_app shows it." });
     let path = || json!({ "type": "string", "description": "The file's path as list_app_files shows it, relative to the app's or build's folder." });
@@ -415,6 +446,16 @@ fn schema(name: &str) -> Value {
                 "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 300, "description": "Default 30." }
             }),
             &["container", "command"],
+        ),
+        "get_sandbox" | "start_sandbox" | "stop_sandbox" => object(json!({ "sandbox": sandbox() }), &["sandbox"]),
+        "exec_in_sandbox" => object(
+            json!({
+                "sandbox": sandbox(),
+                "command": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "type": "string" }, "description": "Like [\"sh\", \"-c\", \"pwd; ls\"]." },
+                "workdir": { "type": "string", "description": "A full path inside the sandbox. Default: the image's." },
+                "timeout_seconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "Default 300." }
+            }),
+            &["sandbox", "command"],
         ),
         "run_container" => object(
             json!({
@@ -568,18 +609,35 @@ pub fn input_schema(name: &str) -> Value {
     schema(name)
 }
 
+fn tool(s: &Spec, schema: Value) -> Tool {
+    let schema = match schema {
+        Value::Object(map) => map,
+        _ => JsonObject::new(),
+    };
+    let annotations = ToolAnnotations::with_title(s.title).read_only(s.effect == Effect::Read).open_world(s.open_world);
+    let annotations = if s.effect == Effect::Read { annotations } else { annotations.destructive(s.effect == Effect::Destroy) };
+    Tool::new(s.name, s.description, Arc::new(schema)).with_title(s.title).with_annotations(annotations)
+}
+
 /// Every tool, as `tools/list` returns them.
 pub fn catalog() -> Vec<Tool> {
+    SPECS.iter().map(|s| tool(s, schema(s.name))).collect()
+}
+
+/// The tools for a connection handed one sandbox. They name no sandbox: they work on that one.
+pub fn bound_catalog() -> Vec<Tool> {
     SPECS
         .iter()
+        .filter(|s| BOUND_TOOLS.contains(&s.name))
         .map(|s| {
-            let schema = match schema(s.name) {
-                Value::Object(map) => map,
-                _ => JsonObject::new(),
-            };
-            let annotations = ToolAnnotations::with_title(s.title).read_only(s.effect == Effect::Read).open_world(s.open_world);
-            let annotations = if s.effect == Effect::Read { annotations } else { annotations.destructive(s.effect == Effect::Destroy) };
-            Tool::new(s.name, s.description, Arc::new(schema)).with_title(s.title).with_annotations(annotations)
+            let mut schema = schema(s.name);
+            if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+                properties.remove("sandbox");
+            }
+            if let Some(required) = schema.get_mut("required").and_then(Value::as_array_mut) {
+                required.retain(|r| r != "sandbox");
+            }
+            tool(s, schema)
         })
         .collect()
 }
@@ -672,6 +730,8 @@ pub struct Ctx {
     pub grants: Arc<Mutex<Grants>>,
     /// Tells the agent what's happening while a call waits, when it asked for progress.
     pub progress: Progress,
+    /// The one sandbox this connection was handed, when it was.
+    pub bound: Option<Arc<Bound>>,
 }
 
 /// How an action came to run, or not.
@@ -1187,6 +1247,14 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "exec_in_container" => Box::pin(exec_in_container(ctx, spec, parse(args)?, consent)).await,
         "run_container" => Box::pin(run_container(ctx, spec, parse(args)?, consent)).await,
         "open_app" => Box::pin(open_app(ctx, spec, parse(args)?, consent)).await,
+        "list_sandboxes" => {
+            parse::<NoArgs>(args)?;
+            sandbox::list(ctx).await.map(render)
+        }
+        "get_sandbox" => sandbox::get(ctx, parse(args)?).await.map(render),
+        "start_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, true, consent)).await,
+        "stop_sandbox" => Box::pin(sandbox::lifecycle(ctx, spec, parse(args)?, false, consent)).await,
+        "exec_in_sandbox" => Box::pin(sandbox::exec(ctx, spec, parse(args)?, consent)).await,
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -1765,7 +1833,13 @@ async fn ask_with(
     match policy::decide(ctx.host.policy(scope), spec.effect) {
         Verdict::Refuse => {
             *consent = Some(Consent::ReadOnly);
-            let target = scope.strip_prefix("k8s:").map_or_else(|| engine.display_name().to_string(), |c| format!("the Kubernetes context {c}"));
+            let target = if let Some(context) = scope.strip_prefix("k8s:") {
+                format!("the Kubernetes context {context}")
+            } else if scope.starts_with("sandbox:") {
+                "this sandbox".to_string()
+            } else {
+                engine.display_name().to_string()
+            };
             return Err(Stop::Invalid(policy::refusal(&target)));
         }
         Verdict::Allow => {

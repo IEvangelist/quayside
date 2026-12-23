@@ -1,4 +1,5 @@
 import type { PortBinding, RunSpec } from "./api";
+import { isolatingRuntime } from "./isolation";
 
 /** Turns Docker- or Podman-shaped `inspect` JSON into the facts people actually look for. */
 
@@ -30,6 +31,8 @@ export interface ContainerSummary {
   workingDir: string | null;
   user: string | null;
   restartPolicy: string;
+  /** The OCI runtime the engine started it with, when it says. */
+  runtime: string | null;
   restartCount: number;
   startedAt: string | null;
   finishedAt: string | null;
@@ -124,6 +127,7 @@ export function summarizeContainer(raw: unknown): ContainerSummary {
     workingDir: str(config.WorkingDir),
     user: str(config.User),
     restartPolicy: str(restart.Name) ?? "no",
+    runtime: str(host.Runtime),
     restartCount: num(root.RestartCount) ?? 0,
     startedAt: time(state.StartedAt),
     finishedAt: time(state.FinishedAt),
@@ -263,6 +267,7 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     network: networkMode && !["bridge", "default"].includes(networkMode) ? networkMode : null,
     user: str(config.User) && str(config.User) !== str(imageConfig.User) ? str(config.User) : null,
     workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
+    runtime: isolatingRuntime(summary.runtime),
   };
 }
 

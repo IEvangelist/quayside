@@ -4,6 +4,7 @@ import type { Call } from "../lib/diagnostics";
 import type { EngineInfo, McpPolicy } from "../lib/api";
 import { copilotCliCommand, handoffPrompt, LINK_LIMIT, vscodeHandoff, type Handoff } from "../lib/handoff";
 import { mcpAgents, mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
+import { hostProblem, parseHosts, sandboxSnippet } from "../lib/sandboxes";
 
 describe("connected agents", () => {
   it("groups agents by name and counts the ones still connecting instead of naming them", () => {
@@ -74,6 +75,42 @@ describe("MCP server setup", () => {
     expect(mcpPolicyLevel(allowed, wslc)).toBe("allowChanges");
     expect(mcpPolicyLevel(allowed, { kind: "kube", context: "wslc" })).toBe("ask");
     expect(withMcpPolicy(allowed, wslc, "ask")).toEqual(saved);
+  });
+
+  it("gives each sandbox a policy of its own, named even when it's gone", () => {
+    const saved: McpPolicy[] = [
+      { target: { kind: "sandbox", id: "1a2b3c4d" }, level: "allowChanges" },
+      { target: { kind: "sandbox", id: "deadbeef" }, level: "readOnly" },
+    ];
+    const rows = mcpPolicyTargets([], null, saved, [
+      { id: "1a2b3c4d", name: "web-dev" },
+      { id: "5e6f7a8b", name: "api" },
+    ]);
+    expect(rows.map((r) => r.label)).toEqual(["Sandbox: api", "Sandbox: deadbeef", "Sandbox: web-dev"]);
+    expect(mcpPolicyLevel(saved, { kind: "sandbox", id: "1a2b3c4d" })).toBe("allowChanges");
+    expect(mcpPolicyLevel(saved, { kind: "sandbox", id: "5e6f7a8b" })).toBe("ask");
+    expect(mcpPolicyLevel(saved, { kind: "kube", context: "1a2b3c4d" })).toBe("ask");
+  });
+
+  it("hands a sandbox to an agent with its relay and key, and nothing else", () => {
+    const sandbox = { id: "1a2b3c4d", name: "Web Dev!" };
+    const cli = JSON.parse(sandboxSnippet("cli", "C:\\Quayside\\quayside.exe", sandbox, "k3y"));
+    expect(cli.mcpServers["quayside-sandbox-web-dev"]).toEqual({
+      type: "local",
+      command: "C:\\Quayside\\quayside.exe",
+      args: ["mcp", "--sandbox", "1a2b3c4d"],
+      env: { QUAYSIDE_SANDBOX_KEY: "k3y" },
+      tools: ["*"],
+    });
+    expect(JSON.parse(sandboxSnippet("vscode", "q", sandbox, "k")).servers["quayside-sandbox-web-dev"].type).toBe("stdio");
+    expect(Object.keys(JSON.parse(sandboxSnippet("claude", "q", sandbox, "k")).mcpServers["quayside-sandbox-web-dev"])).toEqual(["command", "args", "env"]);
+  });
+
+  it("checks allowed hosts the way Quayside does before saving", () => {
+    expect(parseHosts("GitHub.com, *.npmjs.org\n\n1.1.1.1 github.com")).toEqual(["github.com", "*.npmjs.org", "1.1.1.1"]);
+    for (const ok of ["github.com", "*.npmjs.org", "140.82.112.0/20", "1.1.1.1", "2606:4700::1111"]) expect(hostProblem(ok)).toBeNull();
+    for (const bad of ["localhost", "*", "http://a.com", "a.com:443", "10.0.0.0/33", "-a.com"]) expect(hostProblem(bad)).not.toBeNull();
+    expect(hostProblem("0.0.0.0/0")).toContain("every address");
   });
 });
 describe("Handing an answer to another agent", () => {

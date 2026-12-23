@@ -228,6 +228,7 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         domainname: o.domainname.clone(),
         gpus: o.gpus,
         platform: service.extras.platform.clone(),
+        runtime: None,
     })
 }
 

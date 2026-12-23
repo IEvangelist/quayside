@@ -356,7 +356,7 @@ impl Runner {
                 return ("The arguments should be a JSON object.".into(), false);
             }
         };
-        let ctx = Ctx { host: self.host.clone(), session: id, client: CLIENT.into(), grants: self.grants.clone(), progress: Arc::new(|_| Box::pin(async {})) };
+        let ctx = Ctx { host: self.host.clone(), session: id, client: CLIENT.into(), grants: self.grants.clone(), progress: Arc::new(|_| Box::pin(async {})), bound: None };
         let scope = telemetry::Scope::begin();
         #[cfg(test)]
         let outcome = match &self.script {
@@ -473,6 +473,16 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "exec_in_container" => pair(format!("Starting a command in {container}"), format!("Ran a command in {container}")),
         "run_container" => pair(format!("Starting a container from {image}"), format!("Started a container from {image}")),
         "open_app" => pair("Opening an app".into(), "Opened an app".into()),
+        "list_sandboxes" => verb("Listing", "Listed", "sandboxes"),
+        "get_sandbox" | "start_sandbox" | "stop_sandbox" | "exec_in_sandbox" => {
+            let sandbox = arg("sandbox").unwrap_or_else(|| "the sandbox".into());
+            match name {
+                "get_sandbox" => pair(format!("Reading {sandbox}"), format!("Read {sandbox}")),
+                "start_sandbox" => pair(format!("Starting {sandbox}"), format!("Started {sandbox}")),
+                "stop_sandbox" => pair(format!("Stopping {sandbox}"), format!("Stopped {sandbox}")),
+                _ => pair(format!("Starting a command in {sandbox}"), format!("Ran a command in {sandbox}")),
+            }
+        }
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),

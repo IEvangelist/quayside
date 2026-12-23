@@ -163,6 +163,9 @@ pub struct RunSpec {
     /// `os/arch`, as `platform:` writes it.
     #[serde(default)]
     pub platform: Option<String>,
+    /// The OCI runtime, such as runsc for gVisor. Unset uses the engine's default.
+    #[serde(default)]
+    pub runtime: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -840,6 +843,13 @@ impl Backend {
                 }
             } else {
                 args.extend(["--platform".into(), operand(platform, "platform")?]);
+            }
+        }
+        if let Some(runtime) = spec.runtime.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            match self.kind {
+                EngineKind::Wslc => return refuse("choose a container runtime"),
+                EngineKind::Apple => return Err(EngineError::Unsupported("Apple containers each run in their own VM already; there's no runtime to choose.".into())),
+                EngineKind::Docker | EngineKind::Podman => args.extend(["--runtime".into(), operand(runtime, "runtime")?]),
             }
         }
         Ok(())

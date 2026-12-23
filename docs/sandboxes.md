@@ -1,6 +1,6 @@
 # Sandboxes (design)
 
-Status: proposal. Nothing here is built.
+Status: option 1 and the policy layer are built (see "Built" below). Option 2 is a separate spike.
 
 A sandbox is a Linux environment with its own kernel, its own writable disk and no network unless you allow it. You can open a shell in it, give an agent access to it through MCP, and throw it away. A container shares the engine's kernel; a sandbox doesn't, so a kernel exploit or a misbehaving agent stays inside it.
 
@@ -74,6 +74,22 @@ Both options need the same layer on top, and most of it exists for MCP today.
 ## Recommendation
 
 Build the policy layer and option 1 first. It's useful on macOS and Linux right away, and the review screen, the `sandbox:<id>` scope and the agent hand-off carry over unchanged to option 2. Then prototype option 2 on OpenVMM behind a feature flag on Windows, where option 1 has nothing, and decide from boot time, memory per sandbox and installer size.
+
+## Built
+
+Option 1 and the policy layer, in `src-tauri/src/sandbox/` and the Sandboxes page (`src/pages/Sandboxes.tsx`).
+
+- Isolation: `sandbox/isolation.rs` reads `docker info` runtimes, or Podman's runtime plus the names `containers.conf` gives by default (krun, runsc, kata). Nothing counts until a boot check runs `uname -r` in a container with the runtime and one without and the kernels differ. A sandbox can only use a runtime that passed. WSL Containers, and Docker or Podman without such a runtime, say so on the page with the runtimes they did report.
+- The Run dialog offers the checked runtimes as a Kernel choice (`RunSpec.runtime`, `--runtime`), and container details show whose kernel a container runs on.
+- A sandbox is saved in `sandboxes.json` in the data folder: name, engine, image, runtime, network policy, folder shares, the approved policy's fingerprint and, when it's handed off, the SHA-256 of the agent's key. Its container is `quayside-sbx-<id>`, started with `/bin/sh` waiting, so its disk lasts until the sandbox is deleted.
+- Network off is `--network none`. On Apple containers, which can't use `none` through Quayside, it's an internal network with nothing else on it. An allowlist puts the sandbox on an internal network with one other member, an egress gateway: Canonical's Squid image pinned by digest, configured from the list, ports 80 and 443 only, 443 only for tunnels. The sandbox gets `HTTP_PROXY` and `HTTPS_PROXY` and a hosts entry for the gateway (gVisor can't use the engine's DNS). Anything that ignores the proxy has no route out. Entries are host names, `*.domain`, addresses or ranges; `0.0.0.0/0` is refused.
+- Folders are bind mounts, read-only unless marked writable, at absolute paths outside `/proc`, `/sys` and `/dev`.
+- Review: the page shows what the sandbox reaches in sentences (`sandbox::reach`) and starts it only with the fingerprint of the policy the user read. A changed policy needs a new review. Agents can't create sandboxes, change what they reach or start one that hasn't been reviewed.
+- Agents: `confirm::sandbox_scope` and `policy::Target::Sandbox` make `sandbox:<id>` a grant scope with its own policy. Any agent gets `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox` and `exec_in_sandbox`, asking under that scope. Hand to Agent makes a key, sets the sandbox to Allow Changes unless it already has a policy, and shows a configuration that runs `quayside mcp --sandbox <id>` with the key in `QUAYSIDE_SANDBOX_KEY`. The relay sends the id and key before any MCP; that connection lists only the four sandbox tools, with no resources or prompts, and every call checks the key again, so Revoke Access or a new key ends it at the next call.
+
+Verified: unit tests for each part, an MCP test of a handed-off connection, and `sandbox::live::end_to_end` (`cargo test --lib -- --ignored sandbox::live --test-threads=1`) on Docker Engine in WSL with gVisor 2026-12: own kernel, read-only folder, one allowed host answering while another host, another port and `--noproxy` don't, network off, stop and start, and clean removal. Podman (no krun or gVisor installed) and WSL Containers take the "no isolation here" path. Not run: Kata, krun, Apple containers, and Docker or Podman on macOS or Linux hosts.
+
+Limits: only HTTP and HTTPS leave an allowlisted sandbox. If the gateway comes back on a new address after a restart, the sandbox says so and has to be made again. Docker Desktop on Windows and macOS reports no isolating runtime.
 
 ## Open questions
 

@@ -67,6 +67,7 @@ import { comparePackages, listPackages, packageReport, sbomTool } from "./packag
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
+import { sandboxHandlers } from "./sandboxes";
 import {
   BLOG_FILE,
   blogApp,
@@ -154,7 +155,7 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
 // Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
@@ -275,7 +276,7 @@ function buildProgress(args: Args) {
 const noop = () => null;
 
 let mcpEnabled = true;
-let mcpPolicies: McpPolicy[] = [];
+let mcpPolicies: McpPolicy[] = [{ target: { kind: "sandbox", id: "1a2b3c4d" }, level: "allowChanges" }];
 const mcpAgentsAdded = new Set<string>();
 let mcpSkillAdded = false;
 let mcpFileEdits: McpFileEditView[] = [
@@ -941,6 +942,12 @@ export const handlers: Record<string, Handler> = {
       ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
       : [],
   mcp_respond: noop,
+  ...sandboxHandlers,
+  sandbox_hand_off: (a) => {
+    const target = { kind: "sandbox" as const, id: String(a.id) };
+    if (!mcpPolicies.some((p) => JSON.stringify(p.target) === JSON.stringify(target))) mcpPolicies = [...mcpPolicies, { target, level: "allowChanges" }];
+    return sandboxHandlers.sandbox_hand_off(a);
+  },
   mcp_policies: () => mcpPolicies,
   mcp_set_policy: (a) => {
     const { target, level } = a as McpPolicy;

@@ -20,6 +20,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Cloud networks
 
 - Reach private resources in Azure, AWS, Google Cloud or your own network from your containers. **Cloud networks** on the Deploy page connects a container network to a cloud network over IPsec (Azure VPN Gateway, AWS Site-to-Site VPN, Google Cloud VPN) or WireGuard. Quayside runs a gateway container on the network, routes that network's running containers through it, including ones that start later, and can send private DNS zones such as `privatelink.database.windows.net` to a DNS server in the cloud. Keys and shared keys stay in your system's credential store. It works on WSL Containers, Docker Engine and Podman; Apple containers can't share a network, so the page says it isn't available there. The docs have setup guides for each cloud.
+### Sandboxes
+
+- A new Sandboxes page runs a container on its own kernel, through gVisor, Kata Containers or libkrun when Docker Engine or Podman has one, or in its own VM on Apple containers. **Check** starts a small container with the runtime and compares its kernel with the engine's before Quayside offers it. Engines without one (WSL Containers, Docker Desktop) say so.
+- A sandbox has no network unless you list hosts. Listed hosts are reached on ports 80 and 443 through an egress gateway Quayside runs next to it; nothing else gets out. Folders you share are read-only unless you mark them writable.
+- Before a sandbox first starts, Quayside shows everything it can reach and change, and starts it only when you approve that.
+- **Hand to Agent** gives one agent a key to one sandbox. Its MCP server then offers only that sandbox: read it, start it, stop it and run commands in it. Changes inside it run without a dialog unless you choose Ask First, and **Revoke Access** ends it. Other agents get the same sandbox tools, which ask first under the sandbox's own policy on the AI page.
+- The Run dialog has a Kernel choice when the engine has a checked runtime, and container details say whose kernel a container runs on.
 
 ### Ask Quayside
 

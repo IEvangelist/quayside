@@ -35,6 +35,10 @@ Every tool works on that active engine; get_engines says which it is. get_insigh
 Tools that change something wait until the user allows them in Quayside's own window; if they decline, or don't answer within 2 minutes, \
 the tool says so and nothing happens, so don't retry on your own. Environment values and other secrets are masked in results.";
 
+const SANDBOX_INSTRUCTIONS: &str = "The user handed you one sandbox in Quayside: a Linux environment with its own kernel that reaches only the hosts and folders they allowed. \
+get_sandbox says what it can reach and whether it's running; start_sandbox and stop_sandbox start and stop it; exec_in_sandbox runs one command in it at a time. \
+These tools work on that sandbox only and take no sandbox name. Files stay on its disk between commands. If the user revokes your access, calls fail and say so.";
+
 /// What a connection's client calls itself, made safe to show: no control characters, not too long.
 pub fn display_name(name: &str, title: Option<&str>) -> String {
     let raw = title.filter(|t| !t.trim().is_empty()).unwrap_or(name);
@@ -55,16 +59,30 @@ pub struct Session {
     /// Resource URIs the agent subscribed to, and whether the task telling it about changes runs.
     subscribed: Arc<Mutex<std::collections::BTreeSet<String>>>,
     watching: Arc<std::sync::atomic::AtomicBool>,
+    /// The one sandbox a handed-off connection may use; it sees nothing else.
+    bound: Option<Arc<tools::Bound>>,
 }
 
 impl Session {
     pub fn new(host: Arc<dyn Host>, id: u64, on_named: OnNamed) -> Self {
-        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default() }
+        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default(), bound: None }
+    }
+
+    /// A connection that presented a sandbox's hand-off key.
+    pub fn bound_to(host: Arc<dyn Host>, id: u64, on_named: OnNamed, bound: tools::Bound) -> Self {
+        Self { bound: Some(Arc::new(bound)), ..Self::new(host, id, on_named) }
     }
 
     fn ctx(&self, context: &RequestContext<RoleServer>) -> Ctx {
         let client = context.peer.peer_info().map(|info| display_name(&info.client_info.name, info.client_info.title.as_deref())).unwrap_or_else(|| display_name("", None));
-        Ctx { host: self.host.clone(), session: self.id, client, grants: self.grants.clone(), progress: progress(context) }
+        Ctx { host: self.host.clone(), session: self.id, client, grants: self.grants.clone(), progress: progress(context), bound: self.bound.clone() }
+    }
+
+    fn refuse_unbound(&self) -> Result<(), McpError> {
+        if self.bound.is_some() {
+            return Err(McpError::invalid_params("This connection can only use the sandbox it was handed.", None));
+        }
+        Ok(())
     }
 }
 
@@ -136,9 +154,10 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
 
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
+        let instructions = if self.bound.is_some() { SANDBOX_INSTRUCTIONS } else { INSTRUCTIONS };
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().enable_resources_subscribe().enable_prompts().enable_completions().build())
             .with_server_info(Implementation::new("quayside", env!("CARGO_PKG_VERSION")).with_title("Quayside"))
-            .with_instructions(INSTRUCTIONS)
+            .with_instructions(instructions)
     }
 
     async fn initialize(&self, request: InitializeRequestParams, context: RequestContext<RoleServer>) -> Result<InitializeResult, McpError> {
@@ -148,13 +167,16 @@ impl ServerHandler for Session {
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
+        if self.bound.is_some() {
+            return Ok(ListToolsResult::with_all_items(tools::bound_catalog()));
+        }
         let tools = tools::catalog();
         Ok(ListToolsResult::with_all_items(if shows_views(&context) { apps::decorate(tools) } else { tools }))
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
         let name = request.name.to_string();
-        if tools::spec(&name).is_none() {
+        if tools::spec(&name).is_none() || (self.bound.is_some() && !tools::BOUND_TOOLS.contains(&name.as_str())) {
             return Err(McpError::invalid_params(format!("Quayside has no tool named {name}."), None));
         }
         let ctx = self.ctx(&context);
@@ -170,6 +192,9 @@ impl ServerHandler for Session {
     }
 
     async fn list_resources(&self, _request: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
+        if self.bound.is_some() {
+            return Ok(ListResourcesResult::with_all_items(Vec::new()));
+        }
         let mut resources = tools::resources();
         if shows_views(&context) {
             resources.extend(apps::resources());
@@ -178,10 +203,11 @@ impl ServerHandler for Session {
     }
 
     async fn list_resource_templates(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourceTemplatesResult, McpError> {
-        Ok(ListResourceTemplatesResult::with_all_items(tools::templates()))
+        Ok(ListResourceTemplatesResult::with_all_items(if self.bound.is_some() { Vec::new() } else { tools::templates() }))
     }
 
     async fn read_resource(&self, request: ReadResourceRequestParams, context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
+        self.refuse_unbound()?;
         let uri = request.uri;
         if let Some(view) = apps::read(&uri) {
             return Ok(ReadResourceResult::new(vec![view]).into());
@@ -202,6 +228,7 @@ impl ServerHandler for Session {
 
     #[allow(deprecated)]
     async fn subscribe(&self, request: SubscribeRequestParams, context: RequestContext<RoleServer>) -> Result<(), McpError> {
+        self.refuse_unbound()?;
         if tools::resource_call(&request.uri).is_none() {
             return Err(McpError::invalid_params(format!("Quayside has no resource at {}.", request.uri.chars().take(200).collect::<String>()), None));
         }
@@ -224,10 +251,11 @@ impl ServerHandler for Session {
     }
 
     async fn list_prompts(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListPromptsResult, McpError> {
-        Ok(ListPromptsResult::with_all_items(prompts::catalog()))
+        Ok(ListPromptsResult::with_all_items(if self.bound.is_some() { Vec::new() } else { prompts::catalog() }))
     }
 
     async fn get_prompt(&self, request: GetPromptRequestParams, context: RequestContext<RoleServer>) -> Result<GetPromptResponse, McpError> {
+        self.refuse_unbound()?;
         let ctx = self.ctx(&context);
         let name = request.name.clone();
         let shown = if prompts::spec(&name).is_some() { name.as_str() } else { "(unknown)" };
@@ -244,6 +272,9 @@ impl ServerHandler for Session {
     }
 
     async fn complete(&self, request: CompleteRequestParams, context: RequestContext<RoleServer>) -> Result<CompleteResult, McpError> {
+        if self.bound.is_some() {
+            return CompletionInfo::new(Vec::new()).map(CompleteResult::new).map_err(|e| McpError::internal_error(e, None));
+        }
         let ctx = self.ctx(&context);
         let values = Box::pin(prompts::complete(ctx.host.as_ref(), &request.argument.name, &request.argument.value)).await;
         CompletionInfo::new(values).map(CompleteResult::new).map_err(|e| McpError::internal_error(e, None))

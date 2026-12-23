@@ -61,6 +61,22 @@ pub const EVENT_SHOW: &str = "mcp://show";
 
 /// A connection that hasn't finished its MCP handshake by then is dropped.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+/// The most of a connection's first line read to look for a sandbox hand-off.
+const MAX_FIRST_LINE: u64 = 1 << 20;
+
+/// Answers every request on a connection whose sandbox key opens nothing, then closes it.
+async fn refuse_connection<R: tokio::io::AsyncBufRead + Unpin, W: tokio::io::AsyncWrite + Unpin>(read: R, write: &mut W, message: &str) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    crate::telemetry::warn("MCP · connect", "sandbox", message);
+    let mut lines = read.lines();
+    while let Ok(Ok(Some(line))) = tokio::time::timeout(HANDSHAKE_TIMEOUT, lines.next_line()).await {
+        if let Some(reply) = relay::refusal(&line, message)
+            && (write.write_all(format!("{reply}\n").as_bytes()).await.is_err() || write.flush().await.is_err())
+        {
+            break;
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize, Default)]
 struct Settings {
@@ -250,23 +266,52 @@ async fn listen(app: &AppHandle, generation: u64, cancel: CancellationToken) {
     }
 }
 
-/// Serves one agent until it disconnects or the server is turned off.
+/// Serves one agent until it disconnects or the server is turned off. A relay handed one sandbox
+/// sends a line naming it and its key before any MCP; that connection gets that sandbox only.
 async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerStream, session: u64, cancel: CancellationToken) {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt};
     let mcp = app.state::<Mcp>();
+    let (read, mut write) = tokio::io::split(stream);
+    let mut read = tokio::io::BufReader::new(read);
+    let mut first = Vec::new();
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, (&mut read).take(MAX_FIRST_LINE).read_until(b'\n', &mut first)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => return crate::telemetry::warn("MCP · connect", "handshake", &format!("An agent's connection failed: {e}")),
+        Err(_) => return crate::telemetry::warn("MCP · connect", "handshake", "An agent connected but didn't start MCP within 30 seconds."),
+    }
+    let mut bound = None;
+    if let Some((id, key)) = relay::read_handoff(&first) {
+        match crate::sandbox::holder(&crate::sandbox::load(&host.data_dir()), &id, &key) {
+            Ok(s) => bound = Some((tools::Bound { id, key }, s.name)),
+            Err(e) => {
+                refuse_connection(read, &mut write, &e.to_string()).await;
+                return;
+            }
+        }
+        first.clear();
+    }
     // The name stays empty until the agent's handshake says who it is.
     mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: String::new(), connected_ms: now_ms() });
     emit_status(&app);
+    let sandbox_name = bound.as_ref().map(|(_, name)| name.clone());
     let named = {
         let app = app.clone();
         Arc::new(move |id: u64, name: &str| {
             if let Some(client) = app.state::<Mcp>().inner.lock_safe().clients.get_mut(&id) {
-                client.name = name.to_string();
+                client.name = match &sandbox_name {
+                    Some(sandbox) => format!("{name} (sandbox {sandbox})"),
+                    None => name.to_string(),
+                };
             }
             emit_status(&app);
         })
     };
-    let handler = server::Session::new(host, session, named);
-    match tokio::time::timeout(HANDSHAKE_TIMEOUT, handler.serve_with_ct(tokio::io::split(stream), cancel)).await {
+    let handler = match bound {
+        Some((bound, _)) => server::Session::bound_to(host, session, named, bound),
+        None => server::Session::new(host, session, named),
+    };
+    let reader = std::io::Cursor::new(first).chain(read);
+    match tokio::time::timeout(HANDSHAKE_TIMEOUT, handler.serve_with_ct((reader, write), cancel)).await {
         Ok(Ok(running)) => {
             let _ = running.waiting().await;
         }
@@ -409,16 +454,39 @@ pub fn mcp_policies(mcp: tauri::State<'_, Mcp>) -> Vec<policy::Entry> {
     mcp.policies.lock_safe().entries()
 }
 
-/// Saves the policy for one engine or Kubernetes context. It applies to agents' next calls.
+/// Saves the policy for one engine, Kubernetes context or sandbox. It applies to agents' next calls.
 #[crate::telemetry::command]
 pub fn mcp_set_policy(mcp: tauri::State<'_, Mcp>, target: policy::Target, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
-    let scope = target.scope().ok_or_else(|| EngineError::InvalidInput("That isn't a Kubernetes context name.".into()))?;
+    let scope = target.scope().ok_or_else(|| EngineError::InvalidInput("That isn't a Kubernetes context name or a sandbox.".into()))?;
+    save_policy(&mcp, &scope, level)
+}
+
+fn save_policy(mcp: &Mcp, scope: &str, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
     let mut policies = mcp.policies.lock_safe();
     let mut next = policies.clone();
-    next.set(&scope, level);
+    next.set(scope, level);
     persist::write_json(&mcp.policies_file, &next).map_err(|e| EngineError::Io(format!("Couldn't save the agent policy: {e}")))?;
     *policies = next;
     Ok(policies.entries())
+}
+
+/// Drops the policy for something that's gone, such as a deleted sandbox.
+pub(crate) fn forget_scope(app: &AppHandle, scope: &str) {
+    if let Some(mcp) = app.try_state::<Mcp>()
+        && let Err(e) = save_policy(&mcp, scope, policy::Level::Ask)
+    {
+        crate::telemetry::warn("MCP · policy", scope, &e.to_string());
+    }
+}
+
+/// Lets changes run without asking on `scope`, unless the user already set a policy for it.
+pub(crate) fn allow_changes_unless_set(app: &AppHandle, scope: &str) -> EngineResult<()> {
+    let mcp = app.state::<Mcp>();
+    let current = mcp.policies.lock_safe().level(scope);
+    if current == policy::Level::Ask {
+        save_policy(&mcp, scope, policy::Level::AllowChanges)?;
+    }
+    Ok(())
 }
 
 /// The user's answer to a prompt.

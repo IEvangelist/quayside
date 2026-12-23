@@ -15140,3 +15140,50 @@ tr[data-expanded] .compat-chevron {
 .device-code-char[data-settled] {
   color: var(--ink);
 }
+
+/* Sandboxes */
+.page-lede {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.sandbox-row > .lamp {
+  flex: none;
+}
+
+.sandbox-row > .btn {
+  min-width: 0;
+}
+
+.sandbox-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.sandbox-reach {
+  display: grid;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sandbox-reach > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+
+.sandbox-reach svg {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.sandbox-handoff {
+  display: grid;
+  gap: var(--s3);
+}

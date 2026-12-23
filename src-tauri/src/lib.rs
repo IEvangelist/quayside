@@ -34,6 +34,7 @@ mod places;
 mod preflight;
 mod sbom;
 mod pty;
+mod sandbox;
 mod state;
 mod storage;
 mod streams;
@@ -406,6 +407,15 @@ pub fn run() {
             mcp::mcp_policies,
             mcp::mcp_set_policy,
             mcp::mcp_respond,
+            sandbox::sandbox_isolation,
+            sandbox::sandbox_check,
+            sandbox::sandboxes_list,
+            sandbox::sandbox_create,
+            sandbox::sandbox_start,
+            sandbox::sandbox_stop,
+            sandbox::sandbox_remove,
+            sandbox::sandbox_hand_off,
+            sandbox::sandbox_revoke,
             mcp::agents::mcp_agent_setups,
             mcp::agents::mcp_add_to_agent,
             mcp::skill::mcp_skill_setups,

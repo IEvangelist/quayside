@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -25,6 +25,7 @@ import {
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useKubeStatus } from "../lib/kube";
+import { sandboxesKey } from "../lib/sandboxes";
 import { Snippet } from "./Snippet";
 import { Button, Segmented, SwitchControl } from "./ui";
 
@@ -256,15 +257,16 @@ export function McpTools() {
   );
 }
 
-/** Per engine or Kubernetes context: whether agents' changes ask first, run without asking, or are refused. */
+/** Per engine, Kubernetes context or sandbox: whether agents' changes ask first, run without asking, or are refused. */
 export function McpPolicies() {
   const client = useQueryClient();
   const { notify } = useActivity();
-  const { engines } = useEngine();
+  const { engines, active } = useEngine();
   const kube = useKubeStatus();
   const { data: policies } = useMcpPolicies();
+  const sandboxes = useQuery({ queryKey: sandboxesKey(active?.kind ?? "wslc"), queryFn: () => api.sandboxes(active!.kind), enabled: !!active });
   if (!policies) return null;
-  const rows = mcpPolicyTargets(engines, kube.data?.kubectl ? (kube.data.context ?? kube.data.current) : null, policies);
+  const rows = mcpPolicyTargets(engines, kube.data?.kubectl ? (kube.data.context ?? kube.data.current) : null, policies, sandboxes.data ?? []);
   if (!rows.length) return null;
   const set = async (target: McpPolicyTarget, level: McpPolicyLevel, label: string) => {
     client.setQueryData<McpPolicy[]>(MCP_POLICIES_KEY, (list) => withMcpPolicy(list ?? [], target, level));
@@ -279,7 +281,7 @@ export function McpPolicies() {
     <>
       <ul className="mcp-policies" aria-label="Agent policies">
         {rows.map((r) => (
-          <li key={r.target.kind === "engine" ? r.target.engine : `kube:${r.target.context}`} className="mcp-policy">
+          <li key={r.target.kind === "engine" ? r.target.engine : r.target.kind === "kube" ? `kube:${r.target.context}` : `sandbox:${r.target.id}`} className="mcp-policy">
             <span className="mcp-policy-name">{r.label}</span>
             <Segmented<McpPolicyLevel>
               label={`Agents on ${r.label}`}

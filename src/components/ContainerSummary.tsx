@@ -6,6 +6,8 @@ import { Section } from "./Section";
 import { useMenuScope } from "../lib/contextMenu";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { restartPolicyLabel, summarizeContainer, type EnvEntry } from "../lib/inspect";
+import { useActiveKind } from "../lib/engine";
+import { kernelText } from "../lib/isolation";
 import { Button, IconButton } from "./ui";
 
 export { Section } from "./Section";
@@ -24,11 +26,13 @@ const MASK = "••••••••";
 
 export function ContainerSummary({ inspect }: { inspect: unknown }) {
   const s = useMemo(() => summarizeContainer(inspect), [inspect]);
+  const engine = useActiveKind();
   const started = unixSeconds(s.startedAt);
   const finished = unixSeconds(s.finishedAt);
 
   const runtime: [string, React.ReactNode][] = [
     ["Command", s.command ? <code className="mono">{s.command}</code> : "Image default"],
+    ["Kernel", kernelText(engine, s.runtime)],
     ["Working directory", s.workingDir ? <code className="mono">{s.workingDir}</code> : "Image default"],
     ["User", s.user ? <code className="mono">{s.user}</code> : "Image default (usually root)"],
     ["Restart policy", `${restartPolicyLabel[s.restartPolicy] ?? s.restartPolicy}${s.restartCount ? ` · restarted ${pluralize(s.restartCount, "time")}` : ""}`],
