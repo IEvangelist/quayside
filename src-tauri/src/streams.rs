@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn a_failed_stream_always_says_why() {
-        let wsl = Path::new(r"C:\Windows\System32\wsl.exe");
+        let wsl = Path::new("wsl.exe");
         let message = |e: EngineError| match e {
             EngineError::Command { message, .. } => message,
             other => panic!("{other:?}"),
