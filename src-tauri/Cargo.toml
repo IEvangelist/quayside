@@ -67,7 +67,7 @@ http = "1"
 bytes = "1"
 # Cloud network gateways (src/cloudnet): WireGuard keys are made here, so the private key goes
 # straight to the credential store.
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 getrandom = "0.3"
 base64 = "0.22"
 
