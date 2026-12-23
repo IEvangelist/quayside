@@ -272,7 +272,7 @@ mod tests {
         let s = stats(
             r#"{"BlockIO":"0B / 0B","CPUPerc":"0.06%","ID":"5fff","MemPerc":"0.01%","MemUsage":"2MiB / 1GiB","Name":"web","NetIO":"516B / 0B","PIDs":2}"#,
         );
-        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids, s[0].net_rx_bytes), (0.06, 2 * 1024 * 1024, 2, 516));
+        assert_eq!((s[0].cpu_percent, s[0].memory_used_bytes, s[0].pids, s[0].net_rx_bytes), (Some(0.06), 2 * 1024 * 1024, 2, 516));
     }
 
     #[test]

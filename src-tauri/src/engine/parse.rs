@@ -34,8 +34,9 @@ pub fn parse_size_pair(input: &str) -> (u64, u64) {
     (first, second)
 }
 
-pub fn parse_percent(input: &str) -> f64 {
-    input.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0)
+/// A percentage like `1.50%`, or `None` for a reading the engine didn't have (`--`, `N/A`).
+pub fn parse_percent(input: &str) -> Option<f64> {
+    input.trim().trim_end_matches('%').trim().parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 pub(super) fn parse_rfc3339(input: &str) -> Option<OffsetDateTime> {
@@ -126,21 +127,56 @@ pub fn parse_ports(input: &str) -> Vec<PortBinding> {
     out
 }
 
-/// Reads a label from Docker's comma-joined `key=value` label summary. Only safe for
-/// values that cannot contain commas, such as Compose project and service names.
+/// Reads a label from Docker's comma-joined `key=value` label summary. A comma inside a value
+/// can't be told apart from the separator, so a piece without `=` is taken as more of the value:
+/// `com.docker.compose.project.working_dir=C:\work,archive` stays whole.
 pub fn label_value(labels: &str, key: &str) -> Option<String> {
     let needle = format!("{key}=");
     let mut search_from = 0;
     while let Some(found) = labels[search_from..].find(&needle) {
         let start = search_from + found;
         if start == 0 || labels.as_bytes()[start - 1] == b',' {
-            let value_start = start + needle.len();
-            let value = labels[value_start..].split(',').next().unwrap_or("").trim();
+            let mut value = String::new();
+            for (i, piece) in labels[start + needle.len()..].split(',').enumerate() {
+                if i > 0 {
+                    if piece.contains('=') {
+                        break;
+                    }
+                    value.push(',');
+                }
+                value.push_str(piece);
+            }
+            let value = value.trim();
             return (!value.is_empty()).then(|| value.to_string());
         }
         search_from = start + needle.len();
     }
     None
+}
+
+/// The files in Compose's `config_files` label, which joins every file it merged with commas.
+/// A piece joins the next until it names a Compose file (`.yml`, `.yaml`, `.json`), so a folder
+/// with a comma in its name stays one path.
+pub fn compose_files(label: &str) -> Vec<String> {
+    let is_file = |s: &str| {
+        let lower = s.trim().to_ascii_lowercase();
+        [".yml", ".yaml", ".json"].iter().any(|e| lower.ends_with(e))
+    };
+    let mut out = Vec::new();
+    let mut current = String::new();
+    for piece in label.split(',') {
+        if !current.is_empty() {
+            current.push(',');
+        }
+        current.push_str(piece);
+        if is_file(&current) {
+            out.push(current.trim().to_string());
+            current.clear();
+        }
+    }
+    // Files without a Compose extension: the commas were separators after all.
+    out.extend(current.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string));
+    out
 }
 
 /// Reads the health suffix Docker-style CLIs append to status text: `Up 2 minutes (healthy)`.
@@ -360,6 +396,26 @@ mod tests {
         assert_eq!(label_value(labels, "com.docker.compose.project").as_deref(), Some("shop"));
         assert_eq!(label_value(labels, "com.docker.compose.service").as_deref(), Some("web"));
         assert_eq!(label_value(labels, "missing"), None);
+    }
+
+    #[test]
+    fn label_values_and_compose_files_keep_their_commas() {
+        let labels = r"com.docker.compose.project.working_dir=C:\work,archive,com.docker.compose.project.config_files=C:\work,archive\compose.yaml,C:\work,archive\compose.override.yml,com.docker.compose.project=shop";
+        assert_eq!(label_value(labels, "com.docker.compose.project.working_dir").as_deref(), Some(r"C:\work,archive"));
+        let files = label_value(labels, "com.docker.compose.project.config_files").unwrap();
+        assert_eq!(compose_files(&files), [r"C:\work,archive\compose.yaml", r"C:\work,archive\compose.override.yml"]);
+        assert_eq!(label_value(labels, "com.docker.compose.project").as_deref(), Some("shop"));
+        assert_eq!(compose_files("/app/compose.yaml,/app/dev.YML"), ["/app/compose.yaml", "/app/dev.YML"]);
+        assert_eq!(compose_files("/app/stack,/app/dev"), ["/app/stack", "/app/dev"], "no Compose extension: plain commas");
+    }
+
+    #[test]
+    fn a_missing_cpu_reading_is_unknown_not_zero() {
+        assert_eq!(parse_percent("1.50%"), Some(1.5));
+        assert_eq!(parse_percent(" 0.00% "), Some(0.0));
+        assert_eq!(parse_percent("--"), None);
+        assert_eq!(parse_percent("N/A"), None);
+        assert_eq!(parse_percent(""), None);
     }
 
     #[test]

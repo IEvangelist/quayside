@@ -12,6 +12,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Switching the Quayside website between light and dark no longer shifts the page.
 - When a command fails after printing progress, as `docker build` does, the error message is the line that reports the error, not the first progress line. A failure that printed only warnings shows them instead of "The engine reported an error without details."
 - Pre-release and development builds of an engine, such as Podman `5.0.0-rc1` or `6.0.0+dev`, report their version instead of reading as unreachable, and they compare correctly against the minimum version.
+- A container whose CPU reading the engine didn't have (`--` or `N/A`) shows "—" for CPU instead of 0%.
+- On Docker Engine and WSL Containers, a Compose app in a folder whose name has a comma keeps its whole folder and file path. Before, the path was cut at the comma.
 - If Podman lists its machines in a form Quayside can't read, Quayside shows that as the reason it can't reach Podman. Before, it took that output as "no machine" and offered Set Up, which runs `podman machine init` and fails beside the machine that's already there. A running state written `"True"` also reads as running now.
 - Moving between detail pages reuses inspect results less than 5 seconds old instead of running the engine's `inspect` again. Engine events still refresh them.
 - A burst of engine events no longer starts a second list command while one is still running. Quayside waits for it to finish, then refreshes once.
