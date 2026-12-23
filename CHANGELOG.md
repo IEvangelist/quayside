@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - Drag the left edge of the Ask Quayside dock to make it wider or narrower, or focus the edge and use the arrow keys. Double-click the edge to put it back. Quayside remembers the width.
 - **Full Screen** in the dock's header gives the conversation the whole window. Quayside remembers that too, until you exit full screen.
+- Dictation has its own section on the AI page, out from under Provider. It shows the on-device speech model, Nemotron 3.5 ASR, with how much space it takes or how big the download is. **Download** shows a progress bar with **Cancel**; once it's installed, **Show in Folder** and **Remove** sit beside it. The mic shows the download is running instead of asking again.
 
 ### Fixes
 

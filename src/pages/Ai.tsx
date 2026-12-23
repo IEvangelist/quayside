@@ -6,6 +6,7 @@ import { Link } from "react-aria-components";
 import { useSearchParams } from "react-router";
 import { AssistPlaces, useAiSection, type AiReadiness, type AiRow } from "../components/ai/AiSettings";
 import { Composer } from "../components/ai/Composer";
+import { DictationSection } from "../components/ai/DictationSettings";
 import { FileChanges } from "../components/ai/FileChanges";
 import { callTime } from "../components/calls";
 import { Insights } from "../components/Insights";
@@ -508,6 +509,7 @@ export function AiPage() {
           <SetupRows rows={setup.rows} layout="grid" />
         </Section>
       )}
+      {!loading && <DictationSection />}
       <Agents focus={params.get("section") === "agents"} />
     </div>
   );

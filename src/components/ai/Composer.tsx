@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, ChevronDown, LoaderCircle, Mic, Square } from "lucide-react";
+import { ArrowUp, ChevronDown, Download, LoaderCircle, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Button as AriaButton, ListBox, ListBoxItem, Popover, Select, SelectValue, TextArea, TextField, type Key } from "react-aria-components";
 import { useActivity } from "../../lib/activity";
@@ -129,6 +129,8 @@ function DictateButton({ dictation }: { dictation: ReturnType<typeof useDictatio
   if (!dictation.available) return null;
   if (dictation.state === "transcribing") return <IconButton size="sm" icon={LoaderCircle} label="Transcribing" tooltip="Turning what you said into text…" isDisabled />;
   if (dictation.state === "listening") return <IconButton size="sm" variant="primary" icon={Square} label="Stop dictation" tooltip="Stop (Esc discards)" onPress={() => dictation.stop(true)} />;
+  if (dictation.needsModel && dictation.downloading)
+    return <IconButton size="sm" icon={Download} label="Downloading the speech model" tooltip="Downloading the speech model (see Activity)" isDisabled />;
   return <IconButton size="sm" icon={Mic} label="Dictate" tooltip={dictation.needsModel ? "Dictate (downloads the speech model first)" : "Dictate"} onPress={() => void dictation.start()} />;
 }
 

@@ -35,13 +35,15 @@ The question field stays at the bottom of the panel while the conversation scrol
 
 Select the microphone in the question field to say your question instead of typing it. What you say appears in the field, and nothing is asked until you press **Send**, the arrow beside the microphone. While it listens, bars beside the microphone rise and fall with your voice. Select the microphone again to stop, or press <kbd>Esc</kbd> to throw away what it heard.
 
-The **Dictation** setting in the AI page's Provider section picks how speech becomes text. **Auto** uses your system's speech recognition when it's ready and the on-device model otherwise:
+The **Dictation** section of the AI page picks how speech becomes text. **Auto** uses your system's speech recognition when it's ready and the on-device model otherwise:
 
 | Choice | How it works |
 |---|---|
 | Windows Speech | Windows speech recognition, which sends the audio to Microsoft's online speech service. Turn on **Online speech recognition** in Windows Settings, under Privacy & security > Speech, to use it |
 | macOS Speech | macOS speech recognition, which may send the audio to Apple |
 | On-Device Model | NVIDIA's Nemotron 3.5 ASR, the model VS Code dictates with, running on your computer so the audio never leaves it. It understands English and many other languages. The first time you use it, Quayside asks before downloading it (about 500 MB from GitHub, checked against its published checksum) |
+
+Below the choice, the model has its own row. It says whether the model is installed and how much space it takes, or how big the download is. **Download** fetches it, with a progress bar and **Cancel** while it runs. Once it's installed, **Show in Folder** opens where it's kept and **Remove** deletes it. With AI off, an installed model still shows there so you can remove it.
 
 While AI is off, the sparkle and <kbd>Ctrl</kbd> <kbd>J</kbd> open the AI page so you can set it up.
 

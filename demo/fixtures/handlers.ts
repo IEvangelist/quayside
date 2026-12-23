@@ -382,9 +382,18 @@ let aiSettings = {
 };
 
 let voiceModelInstalled = true;
+const VOICE_DOWNLOAD = 507_698_921;
 const voiceStatus = () => ({
   system: { kind: null, available: false, note: null },
-  model: { installed: voiceModelInstalled, supported: true, name: "Nemotron 3.5 ASR", downloadBytes: 507_698_921 },
+  model: {
+    installed: voiceModelInstalled,
+    supported: true,
+    name: "Nemotron 3.5 ASR",
+    runtime: "sherpa-onnx 2.0.4",
+    downloadBytes: VOICE_DOWNLOAD,
+    diskBytes: voiceModelInstalled ? 682_143_744 : null,
+    folder: voiceModelInstalled ? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app\\ai\\voice\\sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11-2.0.4" : null,
+  },
 });
 
 function aiView() {
@@ -885,9 +894,14 @@ export const handlers: Record<string, Handler> = {
   ai_test: () => ({ ok: true, message: "Connected to GitHub Copilot.", models: ["gpt-5", "claude-sonnet-4.5"] }),
   ai_local_detect: () => null,
   ai_voice_status: () => voiceStatus(),
-  ai_voice_model_install: () => {
-    voiceModelInstalled = true;
-    return voiceStatus();
+  ai_voice_model_install: (a) => {
+    const send = sender<string>(a.onOutput);
+    const mb = VOICE_DOWNLOAD >> 20;
+    const steps = Array.from({ length: 20 }, (_, i) => () => send(`Downloaded ${Math.round((mb * (i + 1)) / 21)} of ${mb} MB`));
+    return timeline(a.jobId as string, 250, steps, () => {
+      voiceModelInstalled = true;
+      return voiceStatus();
+    });
   },
   ai_voice_model_remove: () => {
     voiceModelInstalled = false;
