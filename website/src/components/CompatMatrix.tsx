@@ -25,7 +25,7 @@ export const rowSlug = (row: CompatRow) =>
     .replace(/^-|-$/g, "");
 
 /** Copies commands; the icon and label say Copied for a moment, and a screen reader hears it. */
-function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;

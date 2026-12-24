@@ -15,6 +15,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Website
 
 - Diagrams show how the parts fit: how the window, Docker clients and agents reach your engine, on the home page and Introduction, and where a Docker client's request goes, engine states and moves, an agent's tool call, a trace in Aspire, a sandbox's way out, the assistant's steps and an update, on their docs pages. They follow the site's light or dark theme, screen readers hear a description of each, and the Markdown copies of the docs carry them as Mermaid.
+- The home page's architecture diagram is interactive. Pick an engine, Quayside's core, one of its ways in (the window, the Docker API or the MCP server) or a tool such as the docker CLI, Compose, Testcontainers, VS Code, extensions or an AI agent, and its path to the engine lights up. A panel beside it says what that box does on the engine you picked. For Testcontainers it also gives each language's `DOCKER_HOST`, with a copy button, and lists what the samples run.
+- The docs sidebar's sections, and pages with pages under them, fold away. The section and page you're reading start open.
 
 ## [0.8.3] - 2026-12-23
 

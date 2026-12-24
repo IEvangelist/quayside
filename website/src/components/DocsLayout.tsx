@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Home, Menu, PencilLine, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Home, Menu, PencilLine, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { docOrder, publishedNav, type Heading } from "../content";
@@ -25,7 +25,19 @@ export function useActiveHeading(headings: Heading[]) {
   return active;
 }
 
-export function DocsSidebar() {
+export function DocsSidebar({ slug }: { slug?: string }) {
+  const [open, setOpen] = useState(() => new Set(openFor(slug)));
+  const [shownSlug, setShownSlug] = useState(slug);
+  if (shownSlug !== slug) {
+    setShownSlug(slug);
+    setOpen((o) => new Set([...o, ...openFor(slug)]));
+  }
+  const toggle = (key: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   return (
     <nav className="docs-nav" aria-label="Docs">
       <div className="docs-nav-group docs-site-links">
@@ -49,34 +61,76 @@ export function DocsSidebar() {
             ))}
         </ul>
       </div>
-      {publishedNav.map((group) => (
-        <div key={group.title} className="docs-nav-group">
-          <h2>{group.title}</h2>
-          <ul>
-            {group.items
-              .filter((item) => !item.parent)
-              .map((item) => {
-                const children = group.items.filter((c) => c.parent === item.slug);
-                return (
-                  <li key={item.slug}>
-                    <DocsNavLink item={item} />
-                    {children.length > 0 && (
-                      <ul className="docs-nav-sub">
+      {publishedNav.map((group, g) => {
+        const groupOpen = open.has(`group:${group.title}`);
+        return (
+          <div key={group.title} className="docs-nav-group">
+            <h2>
+              <button
+                type="button"
+                className="docs-nav-heading"
+                aria-expanded={groupOpen}
+                aria-controls={`docs-nav-group-${g}`}
+                onClick={() => toggle(`group:${group.title}`)}
+              >
+                <span>{group.title}</span>
+                <ChevronDown className="docs-nav-chevron" size={14} aria-hidden="true" />
+              </button>
+            </h2>
+            <ul id={`docs-nav-group-${g}`} hidden={!groupOpen}>
+              {group.items
+                .filter((item) => !item.parent)
+                .map((item) => {
+                  const children = group.items.filter((c) => c.parent === item.slug);
+                  if (children.length === 0) {
+                    return (
+                      <li key={item.slug}>
+                        <DocsNavLink item={item} />
+                      </li>
+                    );
+                  }
+                  const itemOpen = open.has(`item:${item.slug}`);
+                  const name = `${item.label ?? item.title} pages`;
+                  return (
+                    <li key={item.slug}>
+                      <div className="docs-nav-row">
+                        <DocsNavLink item={item} />
+                        <button
+                          type="button"
+                          className="docs-nav-expand"
+                          aria-label={name}
+                          title={name}
+                          aria-expanded={itemOpen}
+                          aria-controls={`docs-nav-sub-${item.slug}`}
+                          onClick={() => toggle(`item:${item.slug}`)}
+                        >
+                          <ChevronDown className="docs-nav-chevron" size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <ul id={`docs-nav-sub-${item.slug}`} className="docs-nav-sub" hidden={!itemOpen}>
                         {children.map((c) => (
                           <li key={c.slug}>
                             <DocsNavLink item={c} />
                           </li>
                         ))}
                       </ul>
-                    )}
-                  </li>
-                );
-              })}
-          </ul>
-        </div>
-      ))}
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        );
+      })}
     </nav>
   );
+}
+
+/** The sections and parent pages that hold `slug`, so the current page is never hidden when it loads. */
+function openFor(slug: string | undefined): string[] {
+  const group = publishedNav.find((g) => g.items.some((i) => i.slug === slug));
+  const item = group?.items.find((i) => i.slug === slug);
+  if (!group || !item) return [];
+  return [`group:${group.title}`, `item:${item.parent ?? item.slug}`];
 }
 
 function DocsNavLink({ item: { slug, title, label, icon: Icon } }: { item: NavItem }) {
@@ -183,7 +237,7 @@ export function DocsLayout({
             <X size={16} aria-hidden="true" />
             Close
           </button>
-          <DocsSidebar />
+          <DocsSidebar slug={slug} />
         </aside>
       </div>
       {menuOpen && <button type="button" className="docs-scrim" aria-label="Close docs navigation" tabIndex={-1} onClick={closeMenu} />}

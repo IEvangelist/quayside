@@ -2098,6 +2098,78 @@ html:has(.lightbox[open]) {
   list-style: none;
 }
 
+.docs-nav ul[hidden] {
+  display: none;
+}
+
+/* A section heading is a button that folds its list away; the chevron points down while it's open. */
+.docs-nav h2:has(.docs-nav-heading) {
+  padding: 0;
+}
+
+.docs-nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.docs-nav-heading:hover {
+  color: var(--ink);
+}
+
+.docs-nav-chevron {
+  flex: none;
+  color: var(--ink-3);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+[aria-expanded="false"] > .docs-nav-chevron {
+  transform: rotate(-90deg);
+}
+
+.docs-nav-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s0-5);
+}
+
+.docs-nav-row .docs-nav-link {
+  flex: 1;
+  min-width: 0;
+}
+
+.docs-nav-expand {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r2);
+  background: none;
+  cursor: pointer;
+}
+
+.docs-nav-expand:hover {
+  background: var(--surface-hover);
+}
+
+.docs-nav-expand:hover .docs-nav-chevron {
+  color: var(--ink);
+}
+
 .docs-nav-link {
   display: flex;
   align-items: center;
@@ -2532,6 +2604,487 @@ html:has(.lightbox[open]) {
 
 .architecture .dg {
   max-width: 64rem;
+}
+
+/* The landing's stack map: the engines at the top, Quayside's core and ways in under them, and the
+   tools that call up into it at the bottom. Every box is selectable; the path it belongs to lights
+   up and the readout beside it says what that box does on the engine in use. */
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
+  gap: var(--s6);
+  align-items: start;
+}
+
+.stack-map {
+  position: relative;
+  display: grid;
+  gap: var(--s16);
+  padding: var(--s6);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background-color: var(--surface-1);
+  background-image: radial-gradient(circle at center, color-mix(in oklab, var(--ink), transparent 90%) 0.75px, transparent 1.25px);
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+}
+
+.stack-wires {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.stack-wire {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.stack-wire[data-lit] {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.stack-wire-end {
+  fill: var(--accent);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stack-wire[data-lit] {
+    animation: stack-flow 0.8s linear infinite;
+  }
+
+  .stack-wire-lit {
+    animation: fade-in var(--dur-3) var(--ease-out);
+  }
+}
+
+@keyframes stack-flow {
+  to {
+    stroke-dashoffset: -9;
+  }
+}
+
+.stack-layer,
+.stack-pick {
+  display: grid;
+  gap: var(--s3);
+}
+
+.stack-pick {
+  gap: var(--s16);
+}
+
+.stack-layer-label,
+.stack-frame-label {
+  justify-self: start;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-stencil);
+  text-transform: uppercase;
+}
+
+/* Quayside's own boxes sit in one dashed bay, labelled on its edge like the docs diagrams' groups. */
+.stack-quayside {
+  position: relative;
+  display: grid;
+  gap: var(--s16);
+  margin: calc(-1 * var(--s3));
+  padding: var(--s5) var(--s3) var(--s3);
+  border: var(--hairline) dashed color-mix(in oklab, var(--accent), transparent 45%);
+  border-radius: var(--r3);
+}
+
+.stack-frame-label {
+  position: absolute;
+  top: 0;
+  left: var(--s3);
+  z-index: 2;
+  padding: 0 var(--s1-5);
+  background: var(--surface-1);
+  color: var(--accent);
+  transform: translateY(-50%);
+}
+
+.stack-row {
+  display: grid;
+  gap: var(--s3);
+}
+
+.stack-engines {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.stack-doors {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s6);
+}
+
+.stack-tools {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s2);
+}
+
+.stack-tile {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--s2-5);
+  min-width: 0;
+  padding: var(--s2-5) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+
+.stack-tile > svg {
+  flex: none;
+  color: var(--ink-3);
+  transition: color var(--dur-2) var(--ease-out);
+}
+
+.stack-tile-text {
+  display: grid;
+  min-width: 0;
+}
+
+.stack-tile-name {
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--type-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+}
+
+.stack-tile-sub {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stack-tool {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s1-5);
+  padding: var(--s3) var(--s1-5);
+  text-align: center;
+}
+
+.stack-tool .stack-tile-name {
+  font-size: var(--type-xs);
+}
+
+.stack-core {
+  justify-content: center;
+  padding-block: var(--s3);
+  text-align: left;
+}
+
+.stack-core .stack-tile-sub {
+  white-space: normal;
+}
+
+.stack-tile[data-hovered] {
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+}
+
+/* Lit: on the selected path. Selected: the box the readout is about. */
+.stack-tile[data-lit] {
+  border-color: color-mix(in oklab, var(--accent), transparent 40%);
+  background: color-mix(in oklab, var(--accent-soft), var(--surface-2) 70%);
+}
+
+.stack-tile:is([data-lit], [data-selected]) > svg {
+  color: var(--accent);
+}
+
+.stack-pick .stack-tile[data-selected],
+.stack-engine[data-focused] {
+  border-color: var(--accent);
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--accent-soft), var(--surface-2) 30%), var(--surface-2));
+  box-shadow:
+    0 0 0 var(--hairline) var(--accent),
+    0 10px 24px -14px color-mix(in oklab, var(--accent), transparent 15%);
+}
+
+/* The engine in use always reads as picked, even while the readout is about something else. */
+.stack-engine[data-selected] {
+  border-color: var(--accent);
+}
+
+.stack-engine[data-selected] > .engine-logo,
+.stack-engine[data-selected] > svg {
+  filter: none;
+}
+
+.stack-tile[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.stack-readout {
+  position: sticky;
+  top: calc(var(--header-h) + var(--s16));
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s5);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+}
+
+.stack-readout p {
+  margin: 0;
+}
+
+.stack-head {
+  display: grid;
+  gap: var(--s0-5);
+}
+
+.stack-kind {
+  color: var(--accent);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-stencil);
+  text-transform: uppercase;
+}
+
+.stack-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--type-h3);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.2;
+}
+
+.stack-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.stack-path-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.stack-path svg {
+  color: var(--accent);
+}
+
+.stack-route {
+  padding: var(--s2-5) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+.stack-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1-5);
+}
+
+.stack-note svg {
+  flex: none;
+  color: var(--ink-3);
+  transform: translateY(2px);
+}
+
+.stack-facts {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+}
+
+.stack-facts dt {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.stack-facts dd {
+  margin: 0;
+}
+
+.stack-count strong {
+  color: var(--ink);
+}
+
+.stack-tc {
+  display: grid;
+  gap: var(--s3);
+  padding-top: var(--s3);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.stack-langs {
+  justify-self: start;
+  flex-wrap: wrap;
+}
+
+.stack-langs .engine-tab {
+  cursor: pointer;
+}
+
+.stack-host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s2);
+  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+}
+
+.stack-host-label {
+  grid-column: 1 / -1;
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.stack-host code {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--type-small);
+}
+
+.stack-host .compat-copy {
+  margin-left: 0;
+}
+
+.stack-tc-label {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.stack-scenarios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s1-5) var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stack-scenarios li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s1-5);
+  color: var(--ink-2);
+  font-size: var(--type-xs);
+}
+
+.stack-scenarios svg {
+  flex: none;
+  color: var(--ok);
+  transform: translateY(2px);
+}
+
+@media (max-width: 72rem) {
+  .stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stack-readout {
+    position: static;
+  }
+}
+
+@media (max-width: 48rem) {
+  .stack-map,
+  .stack-pick,
+  .stack-quayside {
+    gap: var(--s10);
+  }
+
+  .stack-map {
+    padding: var(--s4);
+  }
+
+  .stack-doors {
+    gap: var(--s2);
+  }
+
+  .stack-doors .stack-tile-sub {
+    display: none;
+  }
+
+  .stack-engines {
+    gap: var(--s2);
+  }
+
+  .stack-engine {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--s1-5);
+    padding: var(--s2-5) var(--s0-5);
+    text-align: center;
+  }
+
+  .stack-engine .stack-tile-name,
+  .stack-tool .stack-tile-name {
+    font-size: var(--type-xs);
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  .stack-tool {
+    padding-inline: var(--s0-5);
+  }
+
+  .stack-tools {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (forced-colors: active) {
+  .stack-pick .stack-tile[data-selected],
+  .stack-engine:is([data-selected], [data-focused]) {
+    border: var(--ring) solid Highlight;
+  }
+
+  .stack-wire[data-lit] {
+    stroke: Highlight;
+  }
+
+  .stack-wire-end {
+    fill: Highlight;
+  }
 }
 
 .dg text {

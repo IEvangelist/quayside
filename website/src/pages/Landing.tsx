@@ -8,14 +8,8 @@ import { compatibility, formatSize, REPO_URL, type CompatRow, type EngineKind, t
 import { useRelease } from "../release";
 import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
-import { diagramInline, diagrams } from "../diagrams.mjs";
+import { StackMap, where } from "../components/StackMap";
 
-const where: Record<EngineKind, string> = {
-  wslc: "Built into WSL, on Windows",
-  docker: "The docker CLI and its context, or docker in a WSL distro",
-  podman: "A Podman machine, or Podman itself on Linux",
-  apple: "Apple's container, on a Mac with Apple silicon",
-};
 
 /** Engines in the order that matters on each OS: the ones it can run first, its likeliest leading. */
 const ENGINE_ORDER: Record<Os, EngineKind[]> = {
@@ -356,19 +350,17 @@ function FeatureRun({ engine }: { engine: EngineKind }) {
     </>
   );
 }
-function Architecture() {
+function Architecture({ engine, onEngine }: { engine: EngineKind; onEngine: (e: EngineKind) => void }) {
+  const order = useEngines().map((e) => e.kind as EngineKind);
   return (
     <section className="matrix architecture" aria-labelledby="architecture-title">
       <div className="matrix-head">
         <h2 id="architecture-title">One core between your tools and your engine</h2>
         <p>
-          The window, the docker CLI and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it.{" "}
-          <TextLink to="/docs/docker-api">Docker API</TextLink> and <TextLink to="/docs/mcp-server">MCP server</TextLink> have the details.
+          The window, the docker CLI, Testcontainers and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it. Pick a tool and an engine to see the path a call takes.
         </p>
       </div>
-      <figure className="diagram">
-        <div className="diagram-frame" role="region" aria-label={diagrams.architecture.title} tabIndex={0} dangerouslySetInnerHTML={{ __html: diagramInline("architecture") }} />
-      </figure>
+      <StackMap engine={engine} onEngine={onEngine} order={order} />
     </section>
   );
 }
@@ -612,7 +604,7 @@ export function Landing() {
         <FeatureRun engine={engine} />
       </div>
 
-      <Architecture />
+      <Architecture engine={engine} onEngine={setEngine} />
       <Matrix engine={engine} />
       <Closer />
     </main>
