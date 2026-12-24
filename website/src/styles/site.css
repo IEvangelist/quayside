@@ -2673,14 +2673,9 @@ html:has(.lightbox[open]) {
   }
 }
 
-.stack-layer,
-.stack-pick {
+.stack-layer {
   display: grid;
   gap: var(--s3);
-}
-
-.stack-pick {
-  gap: var(--s16);
 }
 
 .stack-layer-label,
@@ -2792,8 +2787,10 @@ html:has(.lightbox[open]) {
 }
 
 .stack-core {
+  width: 100%;
   justify-content: center;
   padding-block: var(--s3);
+  font: inherit;
   text-align: left;
 }
 
@@ -2801,41 +2798,46 @@ html:has(.lightbox[open]) {
   white-space: normal;
 }
 
-.stack-tile[data-hovered] {
+.stack-tile:is([data-hovered], .stack-core:hover) {
   border-color: var(--line-strong);
   transform: translateY(-1px);
 }
 
-/* Lit: on the selected path. Selected: the box the readout is about. */
-.stack-tile[data-lit] {
-  border-color: color-mix(in oklab, var(--accent), transparent 40%);
-  background: color-mix(in oklab, var(--accent-soft), var(--surface-2) 70%);
+/* On the path: picked in its layer, or the core every call goes through. */
+.stack-tile:is([data-selected], [data-lit]) {
+  border-color: color-mix(in oklab, var(--accent), transparent 30%);
+  background: color-mix(in oklab, var(--accent-soft), var(--surface-2) 65%);
 }
 
-.stack-tile:is([data-lit], [data-selected]) > svg {
+.stack-tile:is([data-selected], [data-lit]) > svg {
   color: var(--accent);
 }
 
-.stack-pick .stack-tile[data-selected],
-.stack-engine[data-focused] {
+/* The box the panel is about. */
+.stack-tile[data-shown] {
   border-color: var(--accent);
-  background: linear-gradient(to bottom, color-mix(in oklab, var(--accent-soft), var(--surface-2) 30%), var(--surface-2));
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--accent-soft), var(--surface-2) 25%), var(--surface-2));
   box-shadow:
     0 0 0 var(--hairline) var(--accent),
     0 10px 24px -14px color-mix(in oklab, var(--accent), transparent 15%);
 }
 
-/* The engine in use always reads as picked, even while the readout is about something else. */
-.stack-engine[data-selected] {
-  border-color: var(--accent);
+/* A tool that would complete the path through the picked way in. */
+.stack-tile[data-hint] {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--accent), transparent 35%);
 }
 
-.stack-engine[data-selected] > .engine-logo,
-.stack-engine[data-selected] > svg {
-  filter: none;
+.stack-tile[data-hint] > svg {
+  color: var(--accent);
 }
 
-.stack-tile[data-focus-visible] {
+.stack-wire[data-hint] {
+  stroke: color-mix(in oklab, var(--accent), transparent 45%);
+  stroke-dasharray: 2 4;
+}
+
+.stack-tile:is([data-focus-visible], :focus-visible) {
   outline: var(--ring) solid var(--focus);
   outline-offset: 2px;
 }
@@ -2881,24 +2883,96 @@ html:has(.lightbox[open]) {
   line-height: 1.2;
 }
 
-.stack-path {
+.stack-pathbar {
+  display: grid;
+  gap: var(--s1-5);
+  padding-bottom: var(--s3);
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.stack-pathbar ol {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s1);
-  color: var(--ink-3);
-  font-size: var(--type-xs);
-  font-weight: var(--weight-semibold);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.stack-path-step {
+.stack-pathbar li {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
 }
 
-.stack-path svg {
+.stack-pathbar-arrow {
   color: var(--accent);
+}
+
+.stack-step {
+  display: inline-flex;
+  align-items: center;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-1);
+}
+
+.stack-step[data-current] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.stack-step button {
+  min-height: 1.5rem;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--type-xs);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.stack-step-name {
+  padding: 0 var(--s2);
+}
+
+.stack-step[data-current] .stack-step-name,
+.stack-step-name:hover {
+  color: var(--ink);
+}
+
+.stack-step .stack-step-remove {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  padding: 0;
+  border-left: var(--hairline) solid var(--line);
+}
+
+.stack-step-remove:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.stack-step button:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: 1px;
+}
+
+.stack-pathbar-hint {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.stack-detail {
+  display: grid;
+  gap: var(--s3);
+}
+
+.stack-facts .stack-route {
+  margin-top: var(--s1);
 }
 
 .stack-route {
@@ -3027,7 +3101,6 @@ html:has(.lightbox[open]) {
 
 @media (max-width: 48rem) {
   .stack-map,
-  .stack-pick,
   .stack-quayside {
     gap: var(--s10);
   }
@@ -3073,8 +3146,7 @@ html:has(.lightbox[open]) {
 }
 
 @media (forced-colors: active) {
-  .stack-pick .stack-tile[data-selected],
-  .stack-engine:is([data-selected], [data-focused]) {
+  .stack-tile:is([data-selected], [data-shown]) {
     border: var(--ring) solid Highlight;
   }
 

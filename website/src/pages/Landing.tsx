@@ -357,7 +357,7 @@ function Architecture({ engine, onEngine }: { engine: EngineKind; onEngine: (e: 
       <div className="matrix-head">
         <h2 id="architecture-title">One core between your tools and your engine</h2>
         <p>
-          The window, the docker CLI, Testcontainers and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it. Pick a tool and an engine to see the path a call takes.
+          The window, the docker CLI, Testcontainers and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it. Pick an engine, a way in and a tool to build the path a call takes, and select any box to read what it does.
         </p>
       </div>
       <StackMap engine={engine} onEngine={onEngine} order={order} />

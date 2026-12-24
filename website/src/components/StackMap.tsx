@@ -1,4 +1,4 @@
-import { AppWindow, ArrowRight, Blocks, Bot, Check, Code, Cpu, FlaskConical, Layers, Plug, Puzzle, Radar, Terminal, type LucideIcon } from "lucide-react";
+import { AppWindow, ArrowRight, Blocks, Bot, Check, Code, Cpu, FlaskConical, Plug, Puzzle, Radar, Terminal, User, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Radio, RadioGroup } from "react-aria-components";
 import { compatibility, compatRow, type EngineKind } from "../data";
@@ -87,12 +87,12 @@ interface Tool {
 
 const tools: Tool[] = [
   {
-    id: "window",
-    name: "Quayside",
-    icon: Layers,
+    id: "you",
+    name: "You",
+    icon: User,
     door: "window",
-    text: "Containers, apps, images, builds, volumes and networks, on whichever engine you pick.",
-    doc: { to: "/docs/engines", label: "Choose an engine" },
+    text: "With a keyboard, mouse or screen reader, you run containers, apps, images, builds, volumes and networks in Quayside's window, on whichever engine you pick.",
+    doc: { to: "/docs/accessibility", label: "Accessibility" },
   },
   {
     id: "cli",
@@ -171,19 +171,19 @@ const languages: Language[] = [
 /** What each program in samples/testcontainers runs. */
 const scenarios = ["PostgreSQL module", "Redis", "Random ports and waits", "exec", "Copying files", "Logs", "Networks with aliases", "Bind mounts", "Dockerfile build", "Reaching the host"];
 
-type Focus = { kind: "tool" | "door"; id: string } | { kind: "core" | "engine" };
-
 interface Edge {
   id: string;
   from: string;
   to: string;
   lit: boolean;
+  hint?: boolean;
 }
 
 interface Wire {
   id: string;
   d: string;
   lit: boolean;
+  hint?: boolean;
   end: [number, number];
 }
 
@@ -237,7 +237,7 @@ function routeAll(edges: Edge[], at: (id: string) => Box | undefined): Wire[] {
       const y2 = b.bottom;
       const my = (y1 + y2) / 2;
       const points: [number, number][] = Math.abs(x1 - x2) < 1 ? [[x1, y1], [x1, y2]] : [[x1, y1], [x1, my], [x2, my], [x2, y2]];
-      wires.push({ id: e.id, lit: e.lit, d: rounded(points), end: [x2, y2] });
+      wires.push({ id: e.id, lit: e.lit, hint: e.hint, d: rounded(points), end: [x2, y2] });
     });
   }
   return wires;
@@ -277,51 +277,72 @@ function useWires(ref: RefObject<HTMLDivElement | null>, edges: Edge[]) {
   return { wires, size };
 }
 
+type Focus = "engine" | "core" | "door" | "tool";
+
 export function StackMap({ engine, onEngine, order }: { engine: EngineKind; onEngine: (e: EngineKind) => void; order: EngineKind[] }) {
-  const [focus, setFocus] = useState<Focus>({ kind: "tool", id: "testcontainers" });
+  // The path a call takes: one tool at most, the way in it uses, the core and the engine. What the
+  // readout describes is separate, so looking at a box never undoes what's picked.
+  const [toolId, setToolId] = useState<string | null>("you");
+  const [doorId, setDoorId] = useState<DoorId | null>("window");
+  const [focus, setFocus] = useState<Focus>("tool");
   const [langId, setLangId] = useState("dotnet");
   const ref = useRef<HTMLDivElement>(null);
   const ordered = [...engines].sort((a, b) => order.indexOf(a.kind as EngineKind) - order.indexOf(b.kind as EngineKind));
   const engineName = engines.find((e) => e.kind === engine)!.name;
-  const verified = compatibility.rows.filter((r) => r.engines[engine].status === "yes").length;
+  const tool = tools.find((t) => t.id === toolId) ?? null;
+  const door = doors.find((d) => d.id === doorId) ?? null;
+  const shown: Focus = (focus === "tool" && !tool) || (focus === "door" && !door) ? "core" : focus;
 
-  const tool = focus.kind === "tool" ? tools.find((t) => t.id === focus.id)! : null;
-  const door = focus.kind === "door" ? doors.find((d) => d.id === focus.id)! : tool ? doors.find((d) => d.id === tool.door)! : null;
-  const toolLit = (t: Tool) => (tool ? t.id === tool.id : focus.kind === "door" && t.door === door!.id);
-  const doorLit = (d: Door) => focus.kind === "core" || d.id === door?.id;
+  const pickTool = (id: string) => {
+    setToolId(id);
+    setDoorId(tools.find((t) => t.id === id)!.door);
+    setFocus("tool");
+  };
+  const pickDoor = (id: DoorId) => {
+    setDoorId(id);
+    if (tool && tool.door !== id) setToolId(null);
+    setFocus("door");
+  };
+  const removeDoor = () => {
+    setDoorId(null);
+    setToolId(null);
+    setFocus("core");
+  };
+  const removeTool = () => {
+    setToolId(null);
+    setFocus(door ? "door" : "core");
+  };
 
+  // Tools that could use the picked way in, while no tool is picked.
+  const hinted = (t: Tool) => !tool && !!door && t.door === door.id;
   const edges: Edge[] = [
-    ...tools.map((t) => ({ id: `t-${t.id}`, from: `tool-${t.id}`, to: `door-${t.door}`, lit: toolLit(t) })),
-    ...doors.map((d) => ({ id: `d-${d.id}`, from: `door-${d.id}`, to: "core", lit: doorLit(d) })),
+    ...tools.map((t) => ({ id: `t-${t.id}`, from: `tool-${t.id}`, to: `door-${t.door}`, lit: t.id === tool?.id, hint: hinted(t) })),
+    ...doors.map((d) => ({ id: `d-${d.id}`, from: `door-${d.id}`, to: "core", lit: d.id === door?.id })),
     ...ordered.map((e) => ({ id: `e-${e.kind}`, from: "core", to: `engine-${e.kind}`, lit: e.kind === engine })),
   ];
   const { wires, size } = useWires(ref, edges);
-  const pick = focus.kind === "tool" || focus.kind === "door" ? `${focus.kind}:${focus.id}` : focus.kind;
-  const choose = (value: string) => {
-    const [kind, id] = value.split(":");
-    setFocus(kind === "core" ? { kind: "core" } : { kind: kind as "tool" | "door", id });
-  };
+  const pathKey = `${tool?.id}-${door?.id}-${engine}`;
 
   return (
-    <div className="stack" data-focus={focus.kind}>
+    <div className="stack">
       <div className="stack-map" ref={ref}>
         <svg className="stack-wires" width={size.w} height={size.h} viewBox={`0 0 ${size.w || 1} ${size.h || 1}`} aria-hidden="true">
           {wires
             .filter((w) => !w.lit)
             .map((w) => (
-              <path key={w.id} d={w.d} className="stack-wire" />
+              <path key={w.id} d={w.d} className="stack-wire" data-hint={w.hint || undefined} />
             ))}
           {wires
             .filter((w) => w.lit)
             .map((w) => (
-              <g key={`${w.id}-${pick}-${engine}`} className="stack-wire-lit">
+              <g key={`${w.id}-${pathKey}`} className="stack-wire-lit">
                 <path d={w.d} className="stack-wire" data-lit="" />
                 <circle cx={w.end[0]} cy={w.end[1]} r={3} className="stack-wire-end" />
               </g>
             ))}
         </svg>
 
-        <div className="stack-layer stack-engines-layer" onClickCapture={() => setFocus({ kind: "engine" })}>
+        <div className="stack-layer" onClickCapture={() => setFocus("engine")}>
           <p className="stack-layer-label" id="stack-engines-label">
             Engines, one at a time
           </p>
@@ -331,12 +352,12 @@ export function StackMap({ engine, onEngine, order }: { engine: EngineKind; onEn
             value={engine}
             onChange={(v) => {
               onEngine(v as EngineKind);
-              setFocus({ kind: "engine" });
+              setFocus("engine");
             }}
             orientation="horizontal"
           >
             {ordered.map((e) => (
-              <Radio key={e.kind} value={e.kind} className="stack-tile stack-engine" data-node={`engine-${e.kind}`} data-focused={(focus.kind === "engine" && e.kind === engine) || undefined}>
+              <Radio key={e.kind} value={e.kind} className="stack-tile stack-engine" data-node={`engine-${e.kind}`} data-shown={(shown === "engine" && e.kind === engine) || undefined}>
                 <EngineLogo kind={e.kind as EngineKind} size={20} />
                 <span className="stack-tile-name">{e.name}</span>
               </Radio>
@@ -344,19 +365,19 @@ export function StackMap({ engine, onEngine, order }: { engine: EngineKind; onEn
           </RadioGroup>
         </div>
 
-        <RadioGroup className="stack-pick" aria-label="Show details for" value={focus.kind === "engine" ? null : pick} onChange={choose}>
-          <div className="stack-quayside">
-            <p className="stack-frame-label">Quayside</p>
-            <Radio value="core" className="stack-tile stack-core" data-node="core" data-lit="">
-              <Cpu size={18} aria-hidden="true" />
-              <span className="stack-tile-text">
-                <span className="stack-tile-name">Core</span>
-                <span className="stack-tile-sub">Every call logged, secrets masked</span>
-              </span>
-            </Radio>
-            <div className="stack-row stack-doors">
+        <div className="stack-quayside">
+          <p className="stack-frame-label">Quayside</p>
+          <button type="button" className="stack-tile stack-core" data-node="core" data-lit="" data-shown={shown === "core" || undefined} aria-pressed={shown === "core"} onClick={() => setFocus("core")}>
+            <Cpu size={18} aria-hidden="true" />
+            <span className="stack-tile-text">
+              <span className="stack-tile-name">Core</span>
+              <span className="stack-tile-sub">Every call logged, secrets masked</span>
+            </span>
+          </button>
+          <div onClickCapture={(e) => (e.target as HTMLElement).closest("[data-node]") && door && setFocus("door")}>
+            <RadioGroup className="stack-row stack-doors" aria-label="Way in" value={door?.id ?? null} onChange={(v) => pickDoor(v as DoorId)} orientation="horizontal">
               {doors.map((d) => (
-                <Radio key={d.id} value={`door:${d.id}`} className="stack-tile stack-door" data-node={`door-${d.id}`} data-lit={doorLit(d) || undefined}>
+                <Radio key={d.id} value={d.id} className="stack-tile stack-door" data-node={`door-${d.id}`} data-shown={(shown === "door" && d.id === door?.id) || undefined}>
                   <d.icon size={18} aria-hidden="true" />
                   <span className="stack-tile-text">
                     <span className="stack-tile-name">{d.name}</span>
@@ -364,48 +385,88 @@ export function StackMap({ engine, onEngine, order }: { engine: EngineKind; onEn
                   </span>
                 </Radio>
               ))}
-            </div>
+            </RadioGroup>
           </div>
+        </div>
 
-          <div className="stack-layer">
-            <div className="stack-row stack-tools">
-              {tools.map((t) => (
-                <Radio key={t.id} value={`tool:${t.id}`} className="stack-tile stack-tool" data-node={`tool-${t.id}`} data-lit={toolLit(t) || undefined}>
-                  <t.icon size={18} aria-hidden="true" />
-                  <span className="stack-tile-name">{t.name}</span>
-                </Radio>
-              ))}
-            </div>
-            <p className="stack-layer-label">Your tools</p>
-          </div>
-        </RadioGroup>
+        <div className="stack-layer" onClickCapture={(e) => (e.target as HTMLElement).closest("[data-node]") && tool && setFocus("tool")}>
+          <RadioGroup className="stack-row stack-tools" aria-labelledby="stack-tools-label" value={tool?.id ?? null} onChange={pickTool} orientation="horizontal">
+            {tools.map((t) => (
+              <Radio key={t.id} value={t.id} className="stack-tile stack-tool" data-node={`tool-${t.id}`} data-hint={hinted(t) || undefined} data-shown={(shown === "tool" && t.id === tool?.id) || undefined}>
+                <t.icon size={18} aria-hidden="true" />
+                <span className="stack-tile-name">{t.name}</span>
+              </Radio>
+            ))}
+          </RadioGroup>
+          <p className="stack-layer-label" id="stack-tools-label">
+            You and your tools
+          </p>
+        </div>
       </div>
 
-      <div className="stack-readout" aria-live="polite">
-        {focus.kind === "engine" ? (
-          <EngineReadout engine={engine} name={engineName} verified={verified} />
-        ) : focus.kind === "core" ? (
-          <CoreReadout engineName={engineName} verified={verified} />
-        ) : focus.kind === "door" ? (
-          <DoorReadout door={door!} engine={engine} engineName={engineName} />
-        ) : (
-          <ToolReadout tool={tool!} door={door!} engine={engine} engineName={engineName} verified={verified} langId={langId} onLang={setLangId} />
-        )}
+      <div className="stack-readout">
+        <PathBar tool={tool} door={door} engineName={engineName} shown={shown} onShow={setFocus} onRemoveTool={removeTool} onRemoveDoor={removeDoor} />
+        <div className="stack-detail" aria-live="polite">
+          {shown === "engine" ? (
+            <EngineReadout engine={engine} name={engineName} door={door} tool={tool} />
+          ) : shown === "core" ? (
+            <CoreReadout engineName={engineName} door={door} engine={engine} />
+          ) : shown === "door" ? (
+            <DoorReadout door={door!} engine={engine} engineName={engineName} />
+          ) : (
+            <ToolReadout tool={tool!} door={door!} engine={engine} engineName={engineName} langId={langId} onLang={setLangId} />
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function Path({ steps }: { steps: string[] }) {
+/** The picked path, from the tool to the engine. Each step opens its details; optional steps can go. */
+function PathBar({
+  tool,
+  door,
+  engineName,
+  shown,
+  onShow,
+  onRemoveTool,
+  onRemoveDoor,
+}: {
+  tool: Tool | null;
+  door: Door | null;
+  engineName: string;
+  shown: Focus;
+  onShow: (f: Focus) => void;
+  onRemoveTool: () => void;
+  onRemoveDoor: () => void;
+}) {
+  const steps: { focus: Focus; name: string; remove?: () => void }[] = [
+    ...(tool ? [{ focus: "tool" as const, name: tool.name, remove: onRemoveTool }] : []),
+    ...(door ? [{ focus: "door" as const, name: door.name, remove: onRemoveDoor }] : []),
+    { focus: "core", name: "Core" },
+    { focus: "engine", name: engineName },
+  ];
   return (
-    <p className="stack-path">
-      {steps.map((s, i) => (
-        <span key={s} className="stack-path-step">
-          {i > 0 && <ArrowRight size={14} aria-label="then" />}
-          {s}
-        </span>
-      ))}
-    </p>
+    <nav className="stack-pathbar" aria-label="Path of a call">
+      <ol>
+        {steps.map((s, i) => (
+          <li key={s.focus}>
+            {i > 0 && <ArrowRight className="stack-pathbar-arrow" size={14} aria-hidden="true" />}
+            <span className="stack-step" data-current={shown === s.focus || undefined}>
+              <button type="button" className="stack-step-name" aria-current={shown === s.focus ? "true" : undefined} onClick={() => onShow(s.focus)}>
+                {s.name}
+              </button>
+              {s.remove && (
+                <button type="button" className="stack-step-remove" aria-label={`Remove ${s.name} from the path`} title="Remove" onClick={s.remove}>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {!tool && <p className="stack-pathbar-hint">{door ? `Pick a tool that uses the ${door.name}.` : "Pick a way in or a tool to finish the path."}</p>}
+    </nav>
   );
 }
 
@@ -418,7 +479,8 @@ function Head({ kind, title }: { kind: string; title: string }) {
   );
 }
 
-function Count({ verified, engineName }: { verified: number; engineName: string }) {
+function Count({ engine, engineName }: { engine: EngineKind; engineName: string }) {
+  const verified = compatibility.rows.filter((r) => r.engines[engine].status === "yes").length;
   return (
     <p className="stack-count">
       <strong>{verified}</strong> of {compatibility.rows.length} workflows verified on {engineName}
@@ -426,38 +488,52 @@ function Count({ verified, engineName }: { verified: number; engineName: string 
   );
 }
 
-function EngineReadout({ engine, name, verified }: { engine: EngineKind; name: string; verified: number }) {
+const routeOf = (door: Door, tool: Tool | null, engine: EngineKind) => tool?.route?.[engine] ?? door.route[engine];
+
+function EngineReadout({ engine, name, door, tool }: { engine: EngineKind; name: string; door: Door | null; tool: Tool | null }) {
+  const row = tool?.row ? compatRow(tool.row) : undefined;
   return (
     <>
       <Head kind="Engine" title={name} />
       <p>{where[engine]}. Quayside uses the engine you pick and never switches on its own.</p>
-      <dl className="stack-facts">
-        <div>
-          <dt>Docker clients</dt>
-          <dd>{doors[1].route[engine]}</dd>
-        </div>
-        <div>
-          <dt>Quayside's screens</dt>
-          <dd>{doors[0].route[engine]}</dd>
-        </div>
-      </dl>
-      <Count verified={verified} engineName={name} />
+      {door ? (
+        <dl className="stack-facts">
+          <div>
+            <dt>{tool ? `${tool.name} on ${name}` : `Through the ${door.name}`}</dt>
+            <dd className="stack-route">{routeOf(door, tool, engine)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <dl className="stack-facts">
+          <div>
+            <dt>Docker clients</dt>
+            <dd>{doors[1].route[engine]}</dd>
+          </div>
+          <div>
+            <dt>Quayside's screens</dt>
+            <dd>{doors[0].route[engine]}</dd>
+          </div>
+        </dl>
+      )}
+      {row && <SupportLamp support={row.engines[engine]} showNote={false} />}
+      <Count engine={engine} engineName={name} />
       <TextLink to="/docs/compatibility">Engine compatibility</TextLink>
     </>
   );
 }
 
-function CoreReadout({ engineName, verified }: { engineName: string; verified: number }) {
+function CoreReadout({ engineName, door, engine }: { engineName: string; door: Door | null; engine: EngineKind }) {
   return (
     <>
       <Head kind="Quayside" title="Core" />
-      <Path steps={["Window, Docker API, MCP server", "Core", engineName]} />
-      <p>Every call from every way in goes through the core. It runs the call on {engineName}, lists it in Diagnostics with how long it took, and masks secrets in what it records.</p>
+      <p>
+        Every call from {door ? `the ${door.name}` : "the window, the Docker API and the MCP server"} goes through the core. It runs the call on {engineName}, lists it in Diagnostics with how long it took, and masks secrets in what it records.
+      </p>
       <p className="stack-note">
         <Radar size={14} aria-hidden="true" />
         It can send traces, logs and metrics over OpenTelemetry to an Aspire dashboard or your own collector.
       </p>
-      <Count verified={verified} engineName={engineName} />
+      <Count engine={engine} engineName={engineName} />
       <TextLink to="/docs/opentelemetry">OpenTelemetry and Aspire</TextLink>
     </>
   );
@@ -468,10 +544,12 @@ function DoorReadout({ door, engine, engineName }: { door: Door; engine: EngineK
   return (
     <>
       <Head kind="Way in" title={door.name} />
-      <Path steps={[door.name, "Core", engineName]} />
       <p>{door.text}</p>
-      <p className="stack-route">{door.route[engine]}</p>
       <dl className="stack-facts">
+        <div>
+          <dt>On {engineName}</dt>
+          <dd className="stack-route">{door.route[engine]}</dd>
+        </div>
         <div>
           <dt>Used by</dt>
           <dd>{users.join(", ")}</dd>
@@ -482,16 +560,20 @@ function DoorReadout({ door, engine, engineName }: { door: Door; engine: EngineK
   );
 }
 
-function ToolReadout({ tool, door, engine, engineName, verified, langId, onLang }: { tool: Tool; door: Door; engine: EngineKind; engineName: string; verified: number; langId: string; onLang: (id: string) => void }) {
+function ToolReadout({ tool, door, engine, engineName, langId, onLang }: { tool: Tool; door: Door; engine: EngineKind; engineName: string; langId: string; onLang: (id: string) => void }) {
   const row = tool.row ? compatRow(tool.row) : undefined;
   const language = languages.find((l) => l.id === langId)!;
   return (
     <>
-      <Head kind="Your tool" title={tool.name} />
-      <Path steps={[tool.name, door.name, "Core", engineName]} />
+      <Head kind={tool.id === "you" ? "Person" : "Your tool"} title={tool.name} />
       <p>{tool.text}</p>
-      <p className="stack-route">{tool.route?.[engine] ?? door.route[engine]}</p>
-      {row ? <SupportLamp support={row.engines[engine]} showNote={false} /> : tool.id === "window" ? <Count verified={verified} engineName={engineName} /> : null}
+      <dl className="stack-facts">
+        <div>
+          <dt>On {engineName}</dt>
+          <dd className="stack-route">{routeOf(door, tool, engine)}</dd>
+        </div>
+      </dl>
+      {row ? <SupportLamp support={row.engines[engine]} showNote={false} /> : tool.id === "you" ? <Count engine={engine} engineName={engineName} /> : null}
 
       {tool.id === "testcontainers" && (
         <div className="stack-tc">
