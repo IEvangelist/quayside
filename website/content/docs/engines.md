@@ -88,6 +88,8 @@ Quayside asks each engine for its version and whether it answers: `wslc version`
 | Not installed | Quayside didn't find the engine | **Get** and the engine's name |
 | Not responding | The engine was found but didn't answer; the card shows why | **Check Again** |
 
+::diagram engine-states | Each state and the button that moves it on
+
 The engine in use shows **In use** instead of a button. The status bar also shows its name, version and lamp, and the lamp reads **Reconnecting…** while Quayside has lost contact with it. [Troubleshooting](/docs/troubleshooting) covers what to do when an engine stops answering.
 
 ::engines Detect engine
@@ -116,6 +118,8 @@ Pick the engine to move from and the one to move to, then tick what to bring. Th
 - copies each volume as a tar between a short-lived helper on each engine, after stopping what uses it so nothing writes mid-copy;
 - starts each Compose app on the target from the compose file it was started with;
 - recreates each standalone container from its settings: ports, environment, mounts, command, restart policy, limits, labels, health check and networks.
+
+::diagram engine-move | What a move copies, and how
 
 Nothing is deleted from the engine you moved from. What moved is stopped there, so its ports are free for the target; start it there again to go back. A volume or container the target already has is skipped and left as it is. A volume whose copy fails is removed from the target, so moving again copies it afresh, and the apps and containers that use it aren't started there; the move says which volumes held them back. The move runs in [Activity](/docs/activity) and you can cancel it.
 

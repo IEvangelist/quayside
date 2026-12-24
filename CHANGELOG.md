@@ -8,6 +8,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 - A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
 
+### Website
+
+- Diagrams show how the parts fit: how the window, Docker clients and agents reach your engine, on the home page and Introduction, and where a Docker client's request goes, engine states and moves, an agent's tool call, a trace in Aspire, a sandbox's way out, the assistant's steps and an update, on their docs pages. They follow the site's light or dark theme, screen readers hear a description of each, and the Markdown copies of the docs carry them as Mermaid.
+
 ## [0.8.3] - 2026-12-23
 
 Quayside 0.8.3 runs the nightly build of the Aspire dashboard, 17.1 today. Earlier versions ran an image Microsoft stopped updating at 9.5.2.

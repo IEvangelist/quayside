@@ -105,6 +105,8 @@ Arguments complete as you type: container, app and image names, build ids and in
 
 When an agent wants to change something, Quayside shows a dialog that names the agent and says exactly what will happen. **Deny** has focus, <kbd>Esc</kbd> denies, and a request nobody answers is denied after 2 minutes. If Quayside isn't the window you're in and desktop notifications are on, a notification says which agent is asking and what for; you answer in Quayside.
 
+::diagram mcp-call | The path of one tool call, from the agent to an answer
+
 ::shot mcp-confirm | Visual Studio Code asking to restart shop-api-1, with Deny, Allow for This Session and Allow
 
 | Asks first (you can allow it for the session) | Asks every time |

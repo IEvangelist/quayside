@@ -6,6 +6,8 @@ share: The Docker API on every engine Quayside runs, WSL Containers included
 
 Quayside serves the Docker Engine API on a named pipe, so Docker clients work with whichever engine is selected in Quayside. That includes the `docker` CLI, Docker Compose, Buildx, Testcontainers, the Docker SDKs and VS Code's container tools. On WSL Containers and Apple's containers, which have no Docker API of their own, this is how those tools reach them. The setting is in **Settings** > **Docker API**, and it's on by default.
 
+::diagram docker-api | Each engine gets the request its own way; the client sees Docker's API on all four
+
 ## Connect a client
 
 ::shot settings-docker-api | Settings > Docker API with both pipes listening, the quayside context and the docker CLI download

@@ -38,6 +38,8 @@ Every update installs through the update dialog. It shows the version you have a
 
 **Update Now** downloads the update with a progress bar, and **Cancel Download** stops it. When the download finishes and is verified, Quayside closes, installs the new version and opens again, and your containers keep running.
 
+::diagram update-flow | From the check to the restart
+
 If a pull, build, scan or other task is still running, Quayside waits for it to finish before it restarts, and the dialog says how many tasks it's waiting on. **Restart Now** restarts right away instead. When you open the dialog with an update already downloaded, its button is **Restart and Update**.
 
 **Later** closes the dialog, and the update stays available in Settings and the command palette. If the download or install fails, the dialog says why, nothing is installed and you stay on the version you have. **Try Again** downloads it again.

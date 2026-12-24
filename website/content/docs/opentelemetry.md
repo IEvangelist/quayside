@@ -26,6 +26,8 @@ The dashboard listens only on this computer, at `http://localhost:18888` for its
 
 Every call is a span. Calls Quayside made for another one are its children: when a Docker client restarts a container through the [Docker API endpoint](/docs/docker-api), the trace shows the request with the `wslc inspect` and `wslc restart` commands under it, on one timeline. The same goes for an agent's tool call through the [MCP server](/docs/mcp-server), and for the window's own calls: refreshing the Containers page is a `containers_list` span in `quayside-ui`, with the command's own span in `quayside` under it, and the `wslc container list` it ran under that.
 
+::diagram otel-trace | A Docker client's restart and the two engine commands it caused, nested in one trace
+
 ::shot aspire-traces | Traces from Quayside and from the engine CLI it ran, with a failed command highlighted
 
 Each engine CLI is its own resource in Aspire, named after the program: `wslc`, `docker`, `podman`, `kubectl`, `trivy`. The window's calls are the `quayside-ui` resource. Quayside's own work, such as the commands the window calls, registry requests, Docker client requests and agent tool calls, is the `quayside` resource. All of them share the `service.namespace` `quayside`.

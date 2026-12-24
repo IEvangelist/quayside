@@ -31,6 +31,8 @@ With the network **Off**, it has no network at all: no internet, nothing on this
 
 With **Only Listed Hosts**, give host names, `*.domain` for a domain and every name under it, addresses and ranges. The sandbox reaches them on ports 80 and 443 through an egress gateway Quayside runs next to it, outside the sandbox's kernel. Programs have to use the `HTTP_PROXY` and `HTTPS_PROXY` settings Quayside gives them; the sandbox has no other way out.
 
+::diagram sandbox-egress | The only way out of a sandbox with listed hosts
+
 Shared folders are read-only unless you tick **Writable**.
 
 ## Review before it starts

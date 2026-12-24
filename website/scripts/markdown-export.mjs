@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { htmlText } from "./html-text.mjs";
 import { docExists } from "./markdown.mjs";
+import { diagramMarkdown } from "../src/diagrams.mjs";
 
 const markdownText = (text) => text.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
 const tableCell = (text) => markdownText(text).replace(/[\\|]/g, "\\$&");
@@ -35,6 +36,8 @@ function portable(body, { site, shots, compat }) {
         const cells = Object.entries(row.engines).map(([k, v]) => `${names[k]}: ${v.label}${v.note ? ` (${v.note})` : ""}`);
         return `> Engine support for ${markdownText(row.workflowText)}: ${cells.join("; ")}.`;
       }
+      const dia = /^::diagram\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+      if (dia) return diagramMarkdown(dia[1], dia[2]);
       return line.replace(/\[([^\]]+)\]\(\/docs\/([\w-]+)[^)]*\)/g, (m, text, slug) => (docExists(slug) ? m : text)).replace(/\]\(\/(?!\/)/g, `](${site}`).replace(/<kbd>([^<]*)<\/kbd>/g, "$1");
     })
     .join("\n")

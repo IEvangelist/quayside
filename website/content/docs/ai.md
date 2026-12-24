@@ -95,6 +95,8 @@ The assistant starts from the facts Quayside already found, then looks further w
 
 When it knows the cause, it proposes the fix. Anything that changes something, like restarting a container, rebuilding a service, applying an app's changes or editing its compose file, shows as a card right in the panel with exactly what will happen (a file edit shows the diff), and nothing happens until you press **Approve**. **Deny** tells it no, and a card left for 2 minutes counts as no. After a change, it checks again (the app's checks, a trace, the logs) and says whether it worked. When an answer proposes changes the assistant hasn't made yet, the panel asks **Want Quayside to do this?** under it: **Do It** has the assistant make them, each on its own card, and **No Thanks** leaves things as they are.
 
+::diagram assistant-loop | Nothing changes until you press Approve
+
 The answer streams in below the steps. Ask a follow-up in the field at the bottom of the panel, beside the model picker, and it carries on with everything it already knows. **Stop** ends it at any point, and each question gets at most 24 steps. When the provider reports it, a quiet line under each answer says how many tokens it took, such as "1.2k tokens in, 340 out", and with GitHub Copilot, what it charged in AI credits. **Copy** sits beside it.
 
 ::shot ai-answer | The answer: what the vulnerability is, why this image carries it, and what to do

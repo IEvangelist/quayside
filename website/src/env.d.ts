@@ -10,6 +10,13 @@ declare module "*/lamps.mjs" {
   export function lampSvg(status: string, size?: number): string;
 }
 
+declare module "*/diagrams.mjs" {
+  export const diagrams: Record<string, { title: string; alt: string }>;
+  export function diagramHtml(id: string, caption?: string): string;
+  export function diagramInline(id: string): string;
+  export function diagramMarkdown(id: string, caption?: string): string;
+}
+
 declare module "*/release-summary.mjs" {
   import type { Release } from "./data";
   export const REPO: string;

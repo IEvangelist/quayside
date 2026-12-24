@@ -15,6 +15,12 @@ Quayside is a desktop app for running containers on Windows, with preview builds
 - [Container details](/docs/container-details) puts the logs, a shell, the file system, request traces and live charts one tab apart.
 - Each feature says whether your engine supports it, and why not when it doesn't. [Engine compatibility](/docs/compatibility) has the full list.
 
+## Under the window
+
+The window, the [Docker API endpoint](/docs/docker-api) and the [MCP server](/docs/mcp-server) all go through one core. It runs each call on the engine in use and records it in the [call log](/docs/diagnostics#call-log), with secrets masked.
+
+::diagram architecture | Three ways in, one engine at a time, and optional telemetry out
+
 ## Getting started
 
 1. [Install Quayside](/docs/install). On Windows the setup installs per user with no admin prompt; macOS and Linux have a DMG, an AppImage and packages.

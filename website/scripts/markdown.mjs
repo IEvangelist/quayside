@@ -5,6 +5,7 @@
 // Directives, each on its own line outside code fences:
 //   ::shot <id> [| caption]     a theme-aware screenshot from website/src/generated/shots.json
 //   ::engines <workflow text>   live engine support for a row of docs/compatibility.md
+//   ::diagram <id> [| caption]  a theme-aware diagram from website/src/diagrams.mjs
 // GitHub-style callouts (> [!NOTE], [!TIP], [!WARNING], [!IMPORTANT]) and fenced code highlighted
 // by Shiki in both themes.
 import { existsSync, readFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { createHighlighter } from "shiki";
 import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
+import { diagramHtml } from "../src/diagrams.mjs";
 import { htmlText } from "./html-text.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -104,7 +106,8 @@ export function markdown({ base }) {
       if (group) out.push("");
       group = null;
       const eng = !fenced && /^::engines\s+(.+?)\s*$/.exec(line);
-      out.push(eng ? `\n${supportHtml(compat, eng[1])}\n` : line);
+      const dia = !fenced && /^::diagram\s+([\w-]+)(?:\s*\|\s*(.+))?\s*$/.exec(line);
+      out.push(eng ? `\n${supportHtml(compat, eng[1])}\n` : dia ? `\n${diagramHtml(dia[1], dia[2])}\n` : line);
     }
     const source = out
       .map((x) => (Array.isArray(x) ? (x.length > 1 ? `\n<div class="shot-group">${x.join("")}</div>\n` : `\n${x[0]}\n`) : x))

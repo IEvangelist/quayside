@@ -8,6 +8,7 @@ import { compatibility, formatSize, REPO_URL, type CompatRow, type EngineKind, t
 import { useRelease } from "../release";
 import { announcement, features, type Feature } from "../features";
 import { engines, lampTone } from "../lamps.mjs";
+import { diagramInline, diagrams } from "../diagrams.mjs";
 
 const where: Record<EngineKind, string> = {
   wslc: "Built into WSL, on Windows",
@@ -355,6 +356,23 @@ function FeatureRun({ engine }: { engine: EngineKind }) {
     </>
   );
 }
+function Architecture() {
+  return (
+    <section className="matrix architecture" aria-labelledby="architecture-title">
+      <div className="matrix-head">
+        <h2 id="architecture-title">One core between your tools and your engine</h2>
+        <p>
+          The window, the docker CLI and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it.{" "}
+          <TextLink to="/docs/docker-api">Docker API</TextLink> and <TextLink to="/docs/mcp-server">MCP server</TextLink> have the details.
+        </p>
+      </div>
+      <figure className="diagram">
+        <div className="diagram-frame" role="region" aria-label={diagrams.architecture.title} tabIndex={0} dangerouslySetInnerHTML={{ __html: diagramInline("architecture") }} />
+      </figure>
+    </section>
+  );
+}
+
 function Matrix({ engine }: { engine: EngineKind }) {
   const engines = useEngines();
   const [all, setAll] = useState(false);
@@ -594,6 +612,7 @@ export function Landing() {
         <FeatureRun engine={engine} />
       </div>
 
+      <Architecture />
       <Matrix engine={engine} />
       <Closer />
     </main>

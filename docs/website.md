@@ -61,6 +61,7 @@ Docs are Markdown in `website/content/docs/`, with a `title`, `description` and 
 
 - `::shot <id> | caption` shows a screenshot from `website/shots.json`, in the reader's theme, click to zoom.
 - `::engines <workflow>` shows that workflow's support on each engine, from `docs/compatibility.md`. The build fails if nothing matches.
+- `::diagram <id> | caption` draws a diagram from `website/src/diagrams.mjs` as inline SVG in the site's colors, in both themes. Each diagram is placed by hand on a grid of nodes, groups and edges (`website/src/diagram.mjs` documents the spec), and its `alt` text is what screen readers hear and what the Markdown copy prints above a Mermaid version of it. `website/scripts/diagrams.test.mjs` fails when a label doesn't fit its box.
 - `> [!NOTE]`, `> [!TIP]` and `> [!WARNING]` make callouts.
 
 The Contributors page is built from GitHub by `website/scripts/contributors.mjs`. It counts the issues and pull requests each person opened, and ranks both rosters by total count, then pull request count, then handle or name. AI and automation credits count each issue or pull request once per tool: bot authorship, a disclosure in the description such as "written with help from Claude", or a `Co-authored-by` trailer on the pull request's commits. Mentions of a tool as a product feature don't count. Add a tool to `TOOLS` in that file to credit it.
