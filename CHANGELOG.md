@@ -4,6 +4,14 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-23
+
+Quayside 0.8.3 runs the nightly build of the Aspire dashboard, 17.1 today. Earlier versions ran an image Microsoft stopped updating at 9.5.2.
+
+### Aspire dashboard
+
+- **Start Dashboard** on the OpenTelemetry tab of Diagnostics now runs `mcr.microsoft.com/aspire/nightly/dashboard`. Quayside used `mcr.microsoft.com/dotnet/aspire-dashboard`, whose last release is 9.5.2. A dashboard that's already running keeps the old image until you select **Stop**, then **Start Dashboard**; Quayside then replaces it and keeps its sign-in. Quayside pins the new image instead of the old one, so cleanups can remove the old one. ([a70786c](https://github.com/IEvangelist/quayside/commit/a70786c))
+
 ## [0.8.2] - 2026-12-23
 
 Quayside 0.8.2 adds Sandboxes, which run a container on its own kernel with only the network access you list, and Cloud networks, which connect a container network to Azure, AWS, Google Cloud or your own network. It also runs the Aspire dashboard on your engine with one button, can move Docker Engine's data to a disk of its own, and lets you pin images so Quayside never deletes them. It includes everything listed for 0.8.1, which wasn't published.
