@@ -2,25 +2,31 @@
 
 Each release's section becomes its GitHub release notes, the "What's new" text in Quayside's update dialog and a section of the website's release notes, so write for people using the app: what they can do now, in plain words. [docs/releasing.md](docs/releasing.md#write-the-release-notes) describes the shape.
 
-## [Unreleased]
+## [0.8.4] - 2026-12-24
 
-### Agents
-
-- The Agents section of the AI page is easier to read. **Permissions** puts each engine's, cluster's and sandbox's policy first, then a small table of what Ask First, Allow Changes and Read Only do with reads, changes and risky changes, in place of the wall of tool names. **See all tools** still lists every tool. **Connect an agent** keeps the one-click buttons up front and puts the raw configuration under **Copy the configuration yourself**. Before any agent has done anything, setup comes first and the empty activity lists fold into one line.
-
-### Updates
-
-- The update history in **Settings** > **About** is a table now. Each version links to its release notes, **Changes** opens every change since the version you updated from, and it shows when you installed it, down to the minute. The version you're running and preview builds are marked.
+Quayside 0.8.4 traces each click from the window down to the engine commands, and adds structured logs and new metrics to the telemetry it exports. The AI page's Agents section is easier to read, the update history links to each release, and the website explains how the parts fit with diagrams and an interactive stack map.
 
 ### Diagnostics
 
-- A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
+- A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry). ([2dfb2fc](https://github.com/IEvangelist/quayside/commit/2dfb2fc))
+
+### Agents
+
+- The Agents section of the AI page is easier to read. **Permissions** puts each engine's, cluster's and sandbox's policy first, then a small table of what Ask First, Allow Changes and Read Only do with reads, changes and risky changes, in place of the wall of tool names. **See all tools** still lists every tool. **Connect an agent** keeps the one-click buttons up front and puts the raw configuration under **Copy the configuration yourself**. Before any agent has done anything, setup comes first and the empty activity lists fold into one line. ([5cd2aa4](https://github.com/IEvangelist/quayside/commit/5cd2aa4))
+
+### Updates
+
+- The update history in **Settings** > **About** is a table now. Each version links to its release notes, **Changes** opens every change since the version you updated from, and it shows when you installed it, down to the minute. The version you're running and preview builds are marked. ([fb9f612](https://github.com/IEvangelist/quayside/commit/fb9f612))
 
 ### Website
 
-- Diagrams show how the parts fit: how the window, Docker clients and agents reach your engine, on the home page and Introduction, and where a Docker client's request goes, engine states and moves, an agent's tool call, a trace in Aspire, a sandbox's way out, the assistant's steps and an update, on their docs pages. They follow the site's light or dark theme, screen readers hear a description of each, and the Markdown copies of the docs carry them as Mermaid.
-- The home page's architecture diagram is interactive. Build the path a call takes by picking an engine, one of Quayside's ways in (the window, the Docker API or the MCP server) and who's calling: you, the docker CLI, Compose, Testcontainers, VS Code, an extension or an AI agent. Each pick lights its part of the path and keeps the others, and selecting any box, the core included, shows what it does on the engine you picked. For Testcontainers the panel also gives each language's `DOCKER_HOST`, with a copy button, and lists what the samples run.
-- The docs sidebar's sections, and pages with pages under them, fold away. The section and page you're reading start open.
+- Diagrams show how the parts fit: how the window, Docker clients and agents reach your engine, on the home page and Introduction, and where a Docker client's request goes, engine states and moves, an agent's tool call, a trace in Aspire, a sandbox's way out, the assistant's steps and an update, on their docs pages. They follow the site's light or dark theme, screen readers hear a description of each, and the Markdown copies of the docs carry them as Mermaid. ([7c45f1e](https://github.com/IEvangelist/quayside/commit/7c45f1e))
+- The home page's architecture diagram is interactive. Build the path a call takes by picking an engine, one of Quayside's ways in (the window, the Docker API or the MCP server) and who's calling: you, the docker CLI, Compose, Testcontainers, VS Code, an extension or an AI agent. Each pick lights its part of the path and keeps the others, and selecting any box, the core included, shows what it does on the engine you picked. For Testcontainers the panel also gives each language's `DOCKER_HOST`, with a copy button, and lists what the samples run. ([3b64eca](https://github.com/IEvangelist/quayside/commit/3b64eca), [b69aa4c](https://github.com/IEvangelist/quayside/commit/b69aa4c))
+- The docs sidebar's sections, and pages with pages under them, fold away. The section and page you're reading start open. ([3b64eca](https://github.com/IEvangelist/quayside/commit/3b64eca))
+
+### Other fixes
+
+- Screen readers now hear **Undo Change** in its name on the AI page's file changes, so voice control finds it by what it says. ([5cd2aa4](https://github.com/IEvangelist/quayside/commit/5cd2aa4))
 
 ## [0.8.3] - 2026-12-23
 
@@ -48,7 +54,7 @@ Quayside 0.8.2 adds Sandboxes, which run a container on its own kernel with only
 
 ### Diagnostics in the Aspire dashboard
 
-- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry). ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry). ([2dfb2fc](https://github.com/IEvangelist/quayside/commit/2dfb2fc)) ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
 - In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
 - **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
 - The window's own calls lead their traces too: refreshing a page is one trace with the engine commands it ran under it, in Aspire and under **Calls it made** in the call log. ([f82fc2e](https://github.com/IEvangelist/quayside/commit/f82fc2e))
