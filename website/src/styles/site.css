@@ -2491,6 +2491,30 @@ html:has(.lightbox[open]) {
   opacity: 1;
 }
 
+/* The landing page's headings link to their sections the same way, after the text. */
+.heading-link {
+  margin-left: 0.3em;
+  color: var(--ink-3);
+  -webkit-text-fill-color: currentColor;
+  font-weight: var(--weight-regular);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.heading-tail {
+  white-space: nowrap;
+}
+
+:is(h1, h2, h3):hover .heading-link {
+  opacity: 1;
+}
+
+.heading-link:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
 .prose p,
 .prose ul,
 .prose ol {
@@ -2608,12 +2632,10 @@ html:has(.lightbox[open]) {
 
 /* The landing's stack map: the engines at the top, Quayside's core and ways in under them, and the
    tools that call up into it at the bottom. Every box is selectable; the path it belongs to lights
-   up and the readout beside it says what that box does on the engine in use. */
+   up and the panel under it says what that box does there. */
 .stack {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
-  gap: var(--s6);
-  align-items: start;
+  gap: var(--s4);
 }
 
 .stack-map {
@@ -2711,6 +2733,48 @@ html:has(.lightbox[open]) {
   transform: translateY(-50%);
 }
 
+/* Engines on the left, the other things Quayside reaches on the right, in one top row. */
+.stack-top {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 2fr);
+  gap: var(--s6);
+}
+
+.stack-reach {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stack-target,
+.stack-door,
+.stack-tool {
+  font: inherit;
+  text-align: left;
+}
+
+.stack-tool {
+  text-align: center;
+}
+
+/* Out of reach of what's picked: still clickable, since picking it moves the path to fit. */
+.stack-tile[data-off] {
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.stack-tile[data-off]:hover {
+  opacity: 0.8;
+}
+
+.stack-step-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.stack-step-and {
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
 .stack-row {
   display: grid;
   gap: var(--s3);
@@ -2725,8 +2789,9 @@ html:has(.lightbox[open]) {
   gap: var(--s6);
 }
 
+/* Callers wrap onto another row only when they can't fit at full name width. */
 .stack-tools {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(6.75rem, 1fr));
   gap: var(--s2);
 }
 
@@ -2760,7 +2825,10 @@ html:has(.lightbox[open]) {
 
 .stack-tile-name {
   min-width: 0;
+  overflow: hidden;
   color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--type-small);
   font-weight: var(--weight-semibold);
   line-height: 1.25;
@@ -2798,18 +2866,18 @@ html:has(.lightbox[open]) {
   white-space: normal;
 }
 
-.stack-tile:is([data-hovered], .stack-core:hover) {
+.stack-tile:is([data-hovered], button:hover) {
   border-color: var(--line-strong);
   transform: translateY(-1px);
 }
 
 /* On the path: picked in its layer, or the core every call goes through. */
-.stack-tile:is([data-selected], [data-lit]) {
+.stack-tile[data-onpath] {
   border-color: color-mix(in oklab, var(--accent), transparent 30%);
   background: color-mix(in oklab, var(--accent-soft), var(--surface-2) 65%);
 }
 
-.stack-tile:is([data-selected], [data-lit]) > svg {
+.stack-tile[data-onpath] > svg {
   color: var(--accent);
 }
 
@@ -2843,8 +2911,6 @@ html:has(.lightbox[open]) {
 }
 
 .stack-readout {
-  position: sticky;
-  top: calc(var(--header-h) + var(--s16));
   display: grid;
   gap: var(--s3);
   padding: var(--s5);
@@ -2966,9 +3032,20 @@ html:has(.lightbox[open]) {
   font-size: var(--type-xs);
 }
 
+/* The details flow into two columns when there's room, each block kept whole. */
 .stack-detail {
-  display: grid;
-  gap: var(--s3);
+  columns: 2 22rem;
+  column-gap: var(--s10);
+}
+
+.stack-detail > * {
+  margin: 0 0 var(--s3);
+  break-inside: avoid;
+}
+
+.stack-detail > :is(a, .lamp) {
+  display: flex;
+  width: fit-content;
 }
 
 .stack-facts .stack-route {
@@ -3089,13 +3166,24 @@ html:has(.lightbox[open]) {
   transform: translateY(2px);
 }
 
+/* Narrower: engines and the other targets stand their logo over their name so the top row holds. */
 @media (max-width: 72rem) {
-  .stack {
-    grid-template-columns: minmax(0, 1fr);
+  .stack-top {
+    gap: var(--s4);
   }
 
-  .stack-readout {
-    position: static;
+  .stack-engine,
+  .stack-target {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--s1-5);
+    padding: var(--s2-5) var(--s1);
+    text-align: center;
+  }
+
+  .stack-engine .stack-tile-name,
+  .stack-target .stack-tile-name {
+    font-size: var(--type-xs);
   }
 }
 
@@ -3121,32 +3209,41 @@ html:has(.lightbox[open]) {
     gap: var(--s2);
   }
 
-  .stack-engine {
+  /* Phones: names may take two lines, breaking between words, never inside one. */
+  .stack-engine .stack-tile-name,
+  .stack-target .stack-tile-name,
+  .stack-door .stack-tile-name {
+    white-space: normal;
+  }
+
+  .stack-door {
     flex-direction: column;
     justify-content: center;
     gap: var(--s1-5);
-    padding: var(--s2-5) var(--s0-5);
+    padding: var(--s2-5) var(--s1);
     text-align: center;
   }
 
-  .stack-engine .stack-tile-name,
-  .stack-tool .stack-tile-name {
+  .stack-door .stack-tile-name {
     font-size: var(--type-xs);
-    overflow-wrap: break-word;
-    hyphens: auto;
-  }
-
-  .stack-tool {
-    padding-inline: var(--s0-5);
   }
 
   .stack-tools {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* The other targets sit above the engines, so the default lit wire to an engine runs clear of them. */
+  .stack-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stack-top > :last-child {
+    order: -1;
   }
 }
 
 @media (forced-colors: active) {
-  .stack-tile:is([data-selected], [data-shown]) {
+  .stack-tile:is([data-onpath], [data-shown]) {
     border: var(--ring) solid Highlight;
   }
 

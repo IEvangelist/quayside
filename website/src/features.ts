@@ -115,7 +115,7 @@ export const features: Feature[] = [
     icon: ShieldCheck,
     layout: "tile",
     title: "Vulnerability scans that stay local",
-    body: "Quayside downloads Trivy or Grype for you and runs it on your machine. Results group each image's findings by severity, mark the ones with a fix and show which images are in use.",
+    body: "Quayside downloads Trivy or Grype for you and runs it on your machine, and Syft lists each image's packages and writes its SBOM. Results group each image's findings by severity, mark the ones with a fix and show which images are in use.",
     shot: "security",
     focus: [30, 6, 1.3],
     doc: "/docs/security",

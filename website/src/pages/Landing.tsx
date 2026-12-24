@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { Radio, RadioGroup, Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import { Link } from "react-router";
 import { shortcutList } from "@app/lib/shortcuts";
@@ -130,6 +130,22 @@ function Tally({ engine }: { engine: EngineKind }) {
 }
 
 /** One line saying how much of this feature the chosen engine supports, with the rows on demand. */
+/**
+ * Opening a list grows a copy column that's centered beside its screenshot, which would slide the
+ * summary out from under the pointer. This keeps the summary where it was while the rows settle in.
+ */
+function holdInPlace(e: MouseEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  const top = el.getBoundingClientRect().top;
+  const until = performance.now() + 700;
+  const step = () => {
+    const drift = el.getBoundingClientRect().top - top;
+    if (Math.abs(drift) > 0.5) window.scrollBy({ top: drift, behavior: "instant" });
+    if (performance.now() < until) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function SupportList({ rows, engine }: { rows: CompatRow[]; engine: EngineKind }) {
   if (rows.length === 0) return null;
   const name = engines.find((e) => e.kind === engine)!.name;
@@ -138,7 +154,7 @@ function SupportList({ rows, engine }: { rows: CompatRow[]; engine: EngineKind }
   const summary = verified === rows.length ? `All ${rows.length} verified on ${name}` : `${verified} of ${rows.length} verified on ${name}`;
   return (
     <details className="support" key={engine}>
-      <summary>
+      <summary onClick={holdInPlace}>
         <span className="lamp ignite" data-tone={lampTone[verified === rows.length ? "yes" : worst === "planned" ? "built" : worst]}>
           <LampIcon status={verified === rows.length ? "yes" : worst === "planned" ? "built" : worst} size={16} />
           <span>{summary}</span>
@@ -172,12 +188,36 @@ function Aside({ kind }: { kind: Feature["aside"] }) {
     );
   if (kind === "scanners")
     return (
-      <ul className="tag-list" aria-label="Scanners">
+      <ul className="tag-list" aria-label="Scanners and SBOMs">
         <li>Trivy</li>
         <li>Grype</li>
+        <li>Syft</li>
       </ul>
     );
   return null;
+}
+
+/** A "#" after a heading that links to its section, shown on hover like the docs' heading links. */
+function HeadingLink({ to }: { to: string }) {
+  return (
+    <a className="heading-link" href={`#${to}`} aria-hidden="true" tabIndex={-1}>
+      #
+    </a>
+  );
+}
+
+/** Heading text with its link glued to the last word, so the "#" never wraps onto a line of its own. */
+function Linked({ text, to }: { text: string; to: string }) {
+  const cut = text.lastIndexOf(" ") + 1;
+  return (
+    <span className="heading-text">
+      {text.slice(0, cut)}
+      <span className="heading-tail">
+        {text.slice(cut)}
+        <HeadingLink to={to} />
+      </span>
+    </span>
+  );
 }
 
 function FeatureHead({ feature }: { feature: Feature }) {
@@ -185,7 +225,7 @@ function FeatureHead({ feature }: { feature: Feature }) {
   return (
     <h2 id={`${feature.id}-title`} className="feature-title">
       <Icon className="feature-icon" size={22} aria-hidden="true" />
-      {feature.title}
+      <Linked text={feature.title} to={feature.id} />
     </h2>
   );
 }
@@ -308,9 +348,9 @@ function aim(el: HTMLElement, tx: number, ty: number) {
 
 function Tiles({ items }: { items: Feature[] }) {
   return (
-    <section className="tiles" aria-labelledby="tiles-title">
+    <section id="tiles" className="tiles" aria-labelledby="tiles-title">
       <h2 id="tiles-title" className="tiles-title">
-        Also in Quayside
+        <Linked text="Also in Quayside" to="tiles" />
       </h2>
       <div className="tiles-grid">
         {items.map((f) => {
@@ -320,7 +360,7 @@ function Tiles({ items }: { items: Feature[] }) {
               <div className="tile-copy">
                 <h3 id={`${f.id}-title`}>
                   <Icon size={18} aria-hidden="true" />
-                  {f.title}
+                  <Linked text={f.title} to={f.id} />
                 </h3>
                 <p>{f.body}</p>
                 <Aside kind={f.aside} />
@@ -353,9 +393,11 @@ function FeatureRun({ engine }: { engine: EngineKind }) {
 function Architecture({ engine, onEngine }: { engine: EngineKind; onEngine: (e: EngineKind) => void }) {
   const order = useEngines().map((e) => e.kind as EngineKind);
   return (
-    <section className="matrix architecture" aria-labelledby="architecture-title">
+    <section id="architecture" className="matrix architecture" aria-labelledby="architecture-title">
       <div className="matrix-head">
-        <h2 id="architecture-title">One core between your tools and your engine</h2>
+        <h2 id="architecture-title">
+          <Linked text="One core between your tools and your engine" to="architecture" />
+        </h2>
         <p>
           The window, the docker CLI, Testcontainers and your agent all reach the engine through the same core, so every call lands in one log with its secrets masked, whoever made it. Pick an engine, a way in and a tool to build the path a call takes, and select any box to read what it does.
         </p>
@@ -370,9 +412,11 @@ function Matrix({ engine }: { engine: EngineKind }) {
   const [all, setAll] = useState(false);
   const rows = all ? compatibility.rows : compatibility.rows.slice(0, 10);
   return (
-    <section className="matrix" aria-labelledby="matrix-title">
+    <section id="compatibility" className="matrix" aria-labelledby="matrix-title">
       <div className="matrix-head">
-        <h2 id="matrix-title">The full compatibility matrix</h2>
+        <h2 id="matrix-title">
+          <Linked text="The full compatibility matrix" to="compatibility" />
+        </h2>
         <p>
           The matrix is a Markdown file in the repo, and this site is rebuilt from it whenever it changes.
         </p>
@@ -464,9 +508,11 @@ function Closer() {
   const note = INSTALL_NOTE[os];
   const ref = useLanded<HTMLElement>();
   return (
-    <section ref={ref} className="closer" aria-labelledby="closer-title">
+    <section id="download" ref={ref} className="closer" aria-labelledby="closer-title">
       <BrandMark size={88} />
-      <h2 id="closer-title">Download Quayside</h2>
+      <h2 id="closer-title">
+        <Linked text="Download Quayside" to="download" />
+      </h2>
       <p>It's free and open source for Windows, macOS and Linux. Quayside keeps itself up to date after you install it.</p>
       <div className="closer-actions">
         <DownloadButton size="lg" menu />
@@ -583,7 +629,9 @@ export function Landing() {
       <section id="engines" ref={board} className="switchboard" aria-labelledby="engines-title">
         <div className="switchboard-inner">
           <div className="switchboard-copy">
-            <h2 id="engines-title">Pick your engine</h2>
+            <h2 id="engines-title">
+              <Linked text="Pick your engine" to="engines" />
+            </h2>
             <p>
               Quayside uses the engine you choose and never switches on its own. Choose one here and every lamp below shows what that engine supports, read from the compatibility matrix in the repo.
             </p>
@@ -602,10 +650,10 @@ export function Landing() {
           </div>
         </div>
         <FeatureRun engine={engine} />
+        <Architecture engine={engine} onEngine={setEngine} />
+        <Matrix engine={engine} />
       </div>
 
-      <Architecture engine={engine} onEngine={setEngine} />
-      <Matrix engine={engine} />
       <Closer />
     </main>
   );

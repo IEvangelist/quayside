@@ -27,6 +27,13 @@ Quayside 0.8.4 traces each click from the window down to the engine commands, an
 ### Other fixes
 
 - Screen readers now hear **Undo Change** in its name on the AI page's file changes, so voice control finds it by what it says. ([5cd2aa4](https://github.com/IEvangelist/quayside/commit/5cd2aa4))
+- Diagrams show how the parts fit: how the window, Docker clients and agents reach your engine, on the home page and Introduction, and where a Docker client's request goes, engine states and moves, an agent's tool call, a trace in Aspire, a sandbox's way out, the assistant's steps and an update, on their docs pages. They follow the site's light or dark theme, screen readers hear a description of each, and the Markdown copies of the docs carry them as Mermaid.
+- The home page's architecture diagram is interactive. Build the path a call takes by picking what it reaches (one engine, a Kubernetes cluster or a registry), one of Quayside's ways in (the window, the Docker API or the MCP server) and who's calling: you, Quayside's AI assistant, Aspire, an extension, the docker CLI, Compose, Testcontainers, VS Code or an AI agent. Each pick lights its part of the path and keeps the others, callers that can't reach the pick dim, and selecting any box, the core included, shows what it does there. For Testcontainers the panel also gives each language's `DOCKER_HOST`, with a copy button, and lists what the samples run.
+- The engine bar stays pinned over the architecture diagram and the compatibility matrix, which follow the engine you pick. The diagram now spans the page with its details underneath, and keeps every name whole on a phone.
+- Each section heading on the home page has a link, shown on hover like the docs' headings.
+- Opening a feature's engine support list keeps it where it was on screen, instead of shifting the page.
+- The vulnerability scanning card names Syft, which lists each image's packages and writes its SBOM, beside Trivy and Grype.
+- The docs sidebar's sections, and pages with pages under them, fold away. The section and page you're reading start open.
 
 ## [0.8.3] - 2026-12-23
 
