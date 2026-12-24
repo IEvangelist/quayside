@@ -1,5 +1,5 @@
-//! The Aspire dashboard Quayside runs for its own telemetry: one container from Microsoft's
-//! `aspire-dashboard` image on the active engine, published only on this computer's loopback
+//! The Aspire dashboard Quayside runs for its own telemetry: one container from Microsoft's nightly
+//! dashboard image on the active engine, published only on this computer's loopback
 //! address. Its sign-in token and OTLP API key are made here, kept in the credential store and
 //! handed to the container, so the dashboard isn't open to other processes even on loopback.
 
@@ -17,9 +17,10 @@ use crate::{
     state::AppState,
 };
 
-/// The repository Quayside pins so cleanups never delete the dashboard (`pins::APP_PINS`).
-pub const REPOSITORY: &str = "mcr.microsoft.com/dotnet/aspire-dashboard";
-pub const IMAGE: &str = "mcr.microsoft.com/dotnet/aspire-dashboard:latest";
+/// The repository Quayside pins so cleanups never delete the dashboard (`pins::APP_PINS`). The
+/// nightly channel: `mcr.microsoft.com/dotnet/aspire-dashboard` stopped at 9.5.2.
+pub const REPOSITORY: &str = "mcr.microsoft.com/aspire/nightly/dashboard";
+pub const IMAGE: &str = "mcr.microsoft.com/aspire/nightly/dashboard:latest";
 pub const NAME: &str = "quayside-aspire-dashboard";
 pub const UI_URL: &str = "http://localhost:18888";
 pub const OTLP_ENDPOINT: &str = "http://127.0.0.1:18890";
@@ -88,8 +89,14 @@ fn spec(keys: &Keys) -> RunSpec {
     }
 }
 
-async fn find(backend: &crate::engine::Backend) -> EngineResult<Option<(String, bool)>> {
-    Ok(backend.containers().await?.into_iter().find(|c| c.name == NAME).map(|c| (c.id, c.state == ContainerState::Running)))
+/// The dashboard container on `backend`: its id, whether it's running, and whether it runs
+/// `REPOSITORY`'s image. An engine that reports only an image ID counts as current.
+async fn find(backend: &crate::engine::Backend) -> EngineResult<Option<(String, bool, bool)>> {
+    Ok(backend.containers().await?.into_iter().find(|c| c.name == NAME).map(|c| (c.id, c.state == ContainerState::Running, current(&c.image))))
+}
+
+fn current(image: &str) -> bool {
+    crate::pins::canonical(image).is_none_or(|repository| repository == REPOSITORY)
 }
 
 fn status(state: DashboardState) -> DashboardStatus {
@@ -101,8 +108,8 @@ pub async fn otel_dashboard_status(state: tauri::State<'_, AppState>, engine: En
     let backend = state.backend_for(engine)?;
     Ok(status(match find(&backend).await? {
         None => DashboardState::Missing,
-        Some((_, true)) => DashboardState::Running,
-        Some((_, false)) => DashboardState::Stopped,
+        Some((_, true, _)) => DashboardState::Running,
+        Some((_, false, _)) => DashboardState::Stopped,
     }))
 }
 
@@ -145,15 +152,16 @@ pub async fn otel_dashboard_start(state: tauri::State<'_, AppState>, engine: Eng
 pub async fn start_on(backend: &crate::engine::Backend) -> EngineResult<String> {
     let existing = find(backend).await?;
     let keys = match (existing, stored_keys()) {
-        (Some((id, running)), Some(keys)) => {
+        (Some((id, running, true)), Some(keys)) => {
             if !running {
                 backend.container_action(&id, ContainerAction::Start).await?;
             }
             keys
         }
-        // A dashboard whose keys Quayside no longer has can't be signed in to, so it's made again.
+        // A dashboard whose keys Quayside no longer has can't be signed in to, and one from an
+        // older image would never update, so either is made again.
         (existing, _) => {
-            if let Some((id, _)) = existing {
+            if let Some((id, ..)) = existing {
                 backend.remove(ObjectType::Container, &id, true).await?;
             }
             let keys = stored_keys().map_or_else(new_keys, Ok)?;
@@ -168,7 +176,7 @@ pub async fn start_on(backend: &crate::engine::Backend) -> EngineResult<String> 
 #[crate::telemetry::command]
 pub async fn otel_dashboard_stop(state: tauri::State<'_, AppState>, engine: EngineKind) -> EngineResult<DashboardStatus> {
     let backend = state.backend_for(engine)?;
-    if let Some((id, true)) = find(&backend).await? {
+    if let Some((id, true, _)) = find(&backend).await? {
         backend.container_action(&id, ContainerAction::Stop).await?;
     }
     crate::telemetry::event(
@@ -213,7 +221,7 @@ mod live {
         assert!(home.status().is_redirection(), "the dashboard asks for its sign-in token");
         // Starting again reuses the running container.
         assert_eq!(start_on(&b).await.unwrap(), api_key);
-        if let Ok(Some((id, _))) = find(&b).await {
+        if let Ok(Some((id, ..))) = find(&b).await {
             let _ = b.remove(ObjectType::Container, &id, true).await;
         }
     }
@@ -381,6 +389,15 @@ mod tests {
     #[test]
     fn the_image_it_runs_is_the_one_quayside_pins() {
         assert_eq!(crate::pins::canonical(IMAGE).as_deref(), Some(REPOSITORY));
+    }
+
+    /// Dashboards made before 0.8.3 run `mcr.microsoft.com/dotnet/aspire-dashboard`, which stopped at 9.5.2.
+    #[test]
+    fn a_dashboard_from_another_image_is_made_again() {
+        assert!(!current("mcr.microsoft.com/dotnet/aspire-dashboard:latest"));
+        assert!(current(IMAGE));
+        assert!(current("mcr.microsoft.com/aspire/nightly/dashboard@sha256:0123456789abcdef"));
+        assert!(current("sha256:0123456789abcdef0123456789abcdef"), "an engine that reports only an ID keeps its container");
     }
 
     #[test]

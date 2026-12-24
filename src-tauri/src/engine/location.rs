@@ -4,7 +4,8 @@
 //! - WSL Containers: session disks under `session.storagePath`. They're copied to the new folder,
 //!   the setting points there, and the old copy goes only once the engine answers from it.
 //! - Docker Engine in WSL and Podman: a WSL distro (Podman's machine is one), moved with
-//!   `wsl --manage <distro> --move`, stopped first and started again after.
+//!   `wsl --manage <distro> --move`, stopped first and started again after. Docker Engine's data
+//!   disk (`engine::datadisk`), when it has one, is detached first and moves with it.
 //! - A Docker Engine reached through the Windows CLI (Docker Desktop's, say) is kept where its host
 //!   decides, so the capability says so.
 
@@ -23,7 +24,7 @@ use std::{
 use serde_json::Value;
 
 use super::{
-    ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, docker,
+    ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, datadisk, docker,
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
     resources, strings, wsl,
@@ -191,6 +192,40 @@ pub async fn copy_folder(from: PathBuf, to: PathBuf, log: &mut (dyn FnMut(String
     }
 }
 
+/// Copies one large file (a data disk) the way `copy_folder` copies a folder: it checks the drive
+/// has room, reports progress, and removes the partial copy when it fails or is cancelled.
+pub async fn copy_one(from: PathBuf, to: PathBuf, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<()> {
+    let size = std::fs::metadata(&from)?.len();
+    ensure_room(to.parent().unwrap_or(&to), size)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let _stop = StopOnDrop(stop.clone());
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<u64>();
+    let work = tokio::task::spawn_blocking(move || {
+        let mut last = 0;
+        let result = copy_file(&from, &to, &stop, &mut 0, &mut |n| {
+            if n - last >= 256 << 20 {
+                last = n;
+                let _ = tx.send(n);
+            }
+        });
+        if result.is_err() {
+            let _ = std::fs::remove_file(&to);
+        }
+        result
+    });
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            Some(n) = rx.recv() => log(format!("Copied {} MB of {} MB", n >> 20, size >> 20)),
+            done = &mut work => return match done.map_err(|e| EngineError::Io(e.to_string()))? {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => Err(EngineError::Cancelled),
+                Err(e) => Err(EngineError::Io(e.to_string())),
+            },
+        }
+    }
+}
+
 /// Starts an engine again when a move ends early, failed or cancelled, so it isn't left stopped.
 struct Restart(Option<Pin<Box<dyn Future<Output = ()> + Send>>>);
 
@@ -217,7 +252,7 @@ impl Drop for Restart {
 
 /// WSL's distros and the folders their disks live in, from its registry entries. An error when
 /// PowerShell couldn't read them, which says nothing about whether a distro is there.
-async fn wsl_distros() -> Result<BTreeMap<String, PathBuf>, String> {
+pub(crate) async fn wsl_distros() -> Result<BTreeMap<String, PathBuf>, String> {
     const SCRIPT: &str = r"@(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DistributionName -and $_.BasePath } | Select-Object DistributionName, BasePath) | ConvertTo-Json -Compress";
     let powershell =
         cli::find_executable("powershell", &[r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]).ok_or("Windows PowerShell isn't available.")?;
@@ -371,14 +406,23 @@ impl Backend {
             EngineKind::Docker => {
                 let distro = self.distro().await.unwrap_or_default();
                 let wsl = wsl_exe().await?;
+                // A data disk moves with its distro: WSL lets go of it first, and it's attached again after.
+                let data_disk = datadisk::let_go(&wsl, &distro, datadisk::docker_stop()).await?;
                 wsl::release(&wsl, &distro).await;
                 let restart = {
                     let (wsl, distro) = (wsl.clone(), distro.clone());
-                    Restart::new(async move { drop(cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await) })
+                    Restart::new(async move {
+                        let _ = datadisk::attach_for(&distro).await;
+                        drop(cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await)
+                    })
                 };
                 move_distro(&distro, &to.join(&distro), log).await?;
+                if let Some(conf) = data_disk {
+                    datadisk::after_move(&wsl, &distro, conf, &to.join(&distro), log).await?;
+                }
                 restart.disarm();
                 log("Starting Docker Engine…".into());
+                datadisk::attach_for(&distro).await?;
                 cli::run(&wsl, &docker::start_args(&distro), ACTION_TIMEOUT).await.map(drop)
             }
             EngineKind::Podman => {

@@ -20,6 +20,24 @@ pub fn requested<I: IntoIterator<Item = OsString>>(args: I) -> bool {
     args.into_iter().nth(1).is_some_and(|a| a == "mcp")
 }
 
+/// The sandbox named by `quayside mcp --sandbox <id>`, when the agent was handed one.
+pub fn sandbox_arg<I: IntoIterator<Item = OsString>>(args: I) -> Option<String> {
+    let args: Vec<OsString> = args.into_iter().skip(2).collect();
+    args.windows(2).find(|w| w[0] == "--sandbox").and_then(|w| w[1].to_str()).map(str::to_string)
+}
+
+/// The first line a handed-off relay sends, before any MCP: which sandbox, and its key.
+pub fn handoff_header(id: &str, key: &str) -> String {
+    format!("{}\n", json!({ "quaysideSandbox": { "id": id, "key": key } }))
+}
+
+/// Reads a hand-off header. Any other first line is the agent's first MCP message.
+pub fn read_handoff(line: &[u8]) -> Option<(String, String)> {
+    let value: Value = serde_json::from_slice(line).ok()?;
+    let h = value.get("quaysideSandbox")?;
+    Some((h.get("id")?.as_str()?.to_string(), h.get("key")?.as_str()?.to_string()))
+}
+
 /// Runs the relay to completion and returns the process exit code.
 pub fn run() -> i32 {
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
@@ -29,7 +47,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
-    let code = runtime.block_on(relay());
+    let code = runtime.block_on(relay(sandbox_arg(std::env::args_os())));
     // A read of standard input may still be blocked; it ends with the process.
     runtime.shutdown_timeout(Duration::from_millis(100));
     code
@@ -40,7 +58,18 @@ fn say(message: &str) {
     let _ = writeln!(std::io::stderr(), "{message}");
 }
 
-async fn relay() -> i32 {
+async fn relay(sandbox: Option<String>) -> i32 {
+    let header = match sandbox {
+        None => None,
+        Some(id) => match std::env::var(crate::sandbox::KEY_ENV) {
+            Ok(key) if !key.trim().is_empty() => Some(handoff_header(&id, key.trim())),
+            _ => {
+                let message = format!("{} isn't set. Copy this agent's configuration again from Hand to Agent on Quayside's Sandboxes page.", crate::sandbox::KEY_ENV);
+                say(&message);
+                return refuse_all(&message).await;
+            }
+        },
+    };
     let stream = match pipe::connect().await {
         Ok(stream) => stream,
         Err(e) => {
@@ -50,6 +79,12 @@ async fn relay() -> i32 {
         }
     };
     let (mut from_app, mut to_app) = tokio::io::split(stream);
+    if let Some(header) = header
+        && to_app.write_all(header.as_bytes()).await.is_err()
+    {
+        say(NOT_LISTENING);
+        return refuse_all(NOT_LISTENING).await;
+    }
     let mut stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
     tokio::select! {
@@ -116,5 +151,18 @@ mod tests {
         assert_eq!(refusal(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#, "x"), None);
         assert_eq!(refusal(r#"{"jsonrpc":"2.0","id":2,"result":{}}"#, "x"), None);
         assert_eq!(refusal("not json", "x"), None);
+    }
+
+    #[test]
+    fn a_handed_off_relay_names_its_sandbox_first() {
+        assert_eq!(sandbox_arg(args(&["quayside", "mcp", "--sandbox", "1a2b3c4d"])).as_deref(), Some("1a2b3c4d"));
+        assert_eq!(sandbox_arg(args(&["quayside", "mcp"])), None);
+        assert_eq!(sandbox_arg(args(&["quayside", "mcp", "--sandbox"])), None);
+        assert_eq!(sandbox_arg(args(&["quayside", "--sandbox", "x", "mcp"])), None, "only after mcp");
+        let header = handoff_header("1a2b3c4d", "k3y");
+        assert!(header.ends_with('\n') && header.matches('\n').count() == 1, "one line");
+        assert_eq!(read_handoff(header.trim_end().as_bytes()), Some(("1a2b3c4d".into(), "k3y".into())));
+        assert_eq!(read_handoff(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#), None, "an ordinary agent starts with MCP");
+        assert_eq!(read_handoff(br#"{"quaysideSandbox":{"id":1}}"#), None);
     }
 }

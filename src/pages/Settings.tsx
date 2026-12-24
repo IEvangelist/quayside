@@ -3,6 +3,7 @@ import { Check, ClipboardPaste, Copy, Download, KeyRound, Monitor, Moon, Refresh
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Radio, RadioGroup, Switch, Input, TextField } from "react-aria-components";
 import { EngineAction, engineSentence } from "../components/EngineSwitcher";
+import { EngineReset } from "../components/EngineReset";
 import { describeSignIn, SignInAgainButton, signInExpires, SignOutButton, useRegistries } from "../components/Registries";
 import { exploreHref } from "../lib/registry";
 import { elsewhereLamp, engineLamp, Lamp } from "../components/status";
@@ -549,11 +550,12 @@ export function SettingsPage() {
           id: `engine-${info.kind}`,
           label: info.displayName,
           hint: [engineSentence(info), versionHint(engineVersions.data, info.kind)].filter(Boolean).join(" "),
-          keywords: "engine wsl docker podman machine default version update install upgrade",
+          keywords: "engine wsl docker podman machine default version update install upgrade reset clean delete everything factory",
           render: () => (
             <span style={{ display: "inline-flex", gap: "var(--s3)", alignItems: "center" }}>
               <Lamp spec={engineLamp(info.state, active?.kind === info.kind ? connected : true)} />
               <EngineUpdateButton info={info} />
+              <EngineReset info={info} />
               <EngineAction info={info} isCurrent={active?.kind === info.kind} />
             </span>
           ),

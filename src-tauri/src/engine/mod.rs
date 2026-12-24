@@ -1,8 +1,10 @@
 pub mod apple;
 pub mod build;
+pub mod builders;
 pub mod cli;
 pub mod compose;
 pub mod compose_merge;
+pub mod datadisk;
 pub mod disk;
 pub mod docker;
 pub mod error;
@@ -18,6 +20,7 @@ pub mod parse;
 mod podman;
 pub mod registry;
 pub mod resources;
+pub mod reset;
 pub mod location;
 pub mod versions;
 pub mod volumes;
@@ -161,6 +164,9 @@ pub struct RunSpec {
     /// `os/arch`, as `platform:` writes it.
     #[serde(default)]
     pub platform: Option<String>,
+    /// The OCI runtime, such as runsc for gVisor. Unset uses the engine's default.
+    #[serde(default)]
+    pub runtime: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -362,6 +368,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
         Capability { feature: "containers.limits", support: Support::Available },
         Capability { feature: "builds.secrets", support: build::secrets_support(kind) },
         Capability { feature: "builds.platforms", support: build::platforms_support(kind) },
+        Capability { feature: "builds.cache", support: builders::cache_support(kind) },
     ]
 }
 
@@ -429,6 +436,11 @@ impl Backend {
 
     pub(crate) async fn run(&self, args: Vec<String>, timeout: Duration) -> EngineResult<String> {
         cli::run(&self.exe, &self.argv(args), timeout).await
+    }
+
+    /// `run` with `input` on the command's stdin, for content that mustn't appear in its arguments.
+    pub(crate) async fn run_input(&self, args: Vec<String>, input: &[u8], timeout: Duration) -> EngineResult<String> {
+        cli::run_with_input(&self.exe, &self.argv(args), input, timeout).await
     }
 
     /// Whether commands run inside a WSL distro, where Windows paths need translating. A prefix
@@ -838,6 +850,13 @@ impl Backend {
                 args.extend(["--platform".into(), operand(platform, "platform")?]);
             }
         }
+        if let Some(runtime) = spec.runtime.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+            match self.kind {
+                EngineKind::Wslc => return refuse("choose a container runtime"),
+                EngineKind::Apple => return Err(EngineError::Unsupported("Apple containers each run in their own VM already; there's no runtime to choose.".into())),
+                EngineKind::Docker | EngineKind::Podman => args.extend(["--runtime".into(), operand(runtime, "runtime")?]),
+            }
+        }
         Ok(())
     }
 
@@ -926,10 +945,7 @@ impl Backend {
             PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
             PruneTarget::Volumes => strings(&["volume", "prune", "--force"]),
             PruneTarget::Networks => strings(&["network", "prune", "--force"]),
-            PruneTarget::BuildCache => match self.kind {
-                EngineKind::Docker => strings(&["builder", "prune", "--force"]),
-                _ => return Err(EngineError::Unsupported(format!("{} doesn't expose its build cache to clean up.", self.kind.display_name()))),
-            },
+            PruneTarget::BuildCache => self.args_prune_build_cache(false)?,
         };
         Ok(self.run(args, ACTION_TIMEOUT).await?.trim().to_string())
     }
@@ -1000,6 +1016,15 @@ impl Backend {
     pub fn keep_alive(&self) {
         if self.kind == EngineKind::Docker && let Some(distro) = wsl::distro_of(&self.prefix) {
             wsl::keep_alive(&self.exe, distro);
+        }
+    }
+
+    /// What has to happen before `args_start` runs: Docker Engine's data disk, when it has one, is
+    /// attached to WSL.
+    pub async fn before_start(&self) -> EngineResult<()> {
+        match wsl::distro_of(&self.prefix) {
+            Some(distro) if self.kind == EngineKind::Docker && cfg!(windows) => datadisk::attach_for(distro).await,
+            _ => Ok(()),
         }
     }
 
@@ -1132,12 +1157,12 @@ mod tests {
     #[tokio::test]
     async fn removing_a_pinned_image_is_refused_before_the_engine_is_asked() {
         let docker = Backend { kind: EngineKind::Docker, exe: "no-such-docker.exe".into(), prefix: Vec::new() };
-        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", false).await;
+        let refused = docker.remove(ObjectType::Image, crate::dashboard::IMAGE, false).await;
         assert!(
-            matches!(&refused, Err(EngineError::InvalidInput(m)) if m.starts_with("Quayside uses mcr.microsoft.com/dotnet/aspire-dashboard")),
+            matches!(&refused, Err(EngineError::InvalidInput(m)) if m.starts_with(&format!("Quayside uses {}", crate::dashboard::REPOSITORY))),
             "{refused:?}"
         );
-        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard@sha256:0123", false).await;
+        let refused = docker.remove(ObjectType::Image, &format!("{}@sha256:0123", crate::dashboard::REPOSITORY), false).await;
         assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
     }
 

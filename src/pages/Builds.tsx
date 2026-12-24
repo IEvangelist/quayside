@@ -30,6 +30,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Cell, Link, Row, Tab, Table, TableBody, TableHeader, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
+import { Builders } from "../components/Builders";
 import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFocus";
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { ListStates } from "../components/ListStates";
@@ -402,6 +403,8 @@ export function BuildsPage() {
           </span>
         </div>
       )}
+
+      <Builders />
     </div>
   );
 }

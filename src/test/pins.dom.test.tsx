@@ -36,14 +36,14 @@ describe("pinning images", () => {
 
   it("asks before unpinning an image Quayside uses, and keeps the pin if declined", async () => {
     const { toggle } = setup();
-    const dashboard = image("mcr.microsoft.com/dotnet/aspire-dashboard", "app");
+    const dashboard = image("mcr.microsoft.com/aspire/nightly/dashboard", "app");
     await act(() => toggle.current(dashboard));
     expect(confirm).toHaveBeenCalledOnce();
     expect(pinImage).not.toHaveBeenCalled();
 
     confirm.mockResolvedValueOnce(true);
     await act(() => toggle.current(dashboard));
-    expect(pinImage).toHaveBeenCalledWith("mcr.microsoft.com/dotnet/aspire-dashboard", false);
+    expect(pinImage).toHaveBeenCalledWith("mcr.microsoft.com/aspire/nightly/dashboard", false);
   });
 
   it("pins and unpins the user's own without asking, and refreshes every engine's images", async () => {

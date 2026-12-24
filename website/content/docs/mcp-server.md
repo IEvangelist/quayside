@@ -55,7 +55,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
 | `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden. Files in build folders outside the app's own folder can be read but not edited |
-| `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, and volumes with what mounts them |
+| `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, volumes with what mounts them, and the BuildKit builders from `docker buildx ls` |
 | `get_image_history` | An image's size, base image, user and layers, with the instruction and size of each. Build argument and `ENV`/`ARG` values are hidden |
 | `image_efficiency` | How efficiently an image is built, scored the way Dive scores it: the wasted space and the files behind it, the largest files, folders and layers, and suggestions with the files and steps involved. Reads the image's layers the first time |
 | `get_registry_manifest` | An image read from its registry without pulling it: the digest for each platform, one platform's layers, sizes and config, and the signatures, SBOMs and attestations that refer to it. A registry other than Docker Hub, `mcr.microsoft.com`, `ghcr.io`, `quay.io` or one your images already come from asks you first, since the agent would contact it |
@@ -116,12 +116,13 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container |
 | `open_app`, which lists a compose file on the Apps page without starting it | |
+| `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 
 **Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
 
 ## Policies
 
-**What Agents Can Do** in the Agents section sets a policy for each engine and for the Kubernetes context the Apps page shows:
+**What Agents Can Do** in the Agents section sets a policy for each engine, for the Kubernetes context the Apps page shows, and for each sandbox:
 
 | Policy | What happens |
 |---|---|

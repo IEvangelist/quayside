@@ -527,6 +527,32 @@ fn low_disk(g: &Gathered, out: &mut Vec<Insight>) {
     }
 }
 
+/// An engine's data disk close to its limit. It stops growing there even with room on the drive,
+/// and the engine then fails with the same write errors as on a full drive.
+fn data_disk_full(g: &Gathered, out: &mut Vec<Insight>) {
+    let Some(d) = &g.data_disk else { return };
+    if d.limit_bytes == 0 || (d.free_bytes >= DISK_LOW && d.free_bytes * 10 >= d.limit_bytes) {
+        return;
+    }
+    let severity = if d.free_bytes < DISK_CRITICAL { Severity::Problem } else { Severity::Warning };
+    let mut i = insight(
+        InsightKind::DataDiskFull,
+        &d.label,
+        severity,
+        Subject { kind: SubjectKind::Engine, id: String::new(), name: d.label.clone() },
+        format!("{}'s data disk has {} free", d.label, bytes(d.free_bytes)),
+        format!(
+            "It holds {} and can't grow past its limit of {}, whatever room the drive has. When it fills, containers, pulls and builds fail with write errors.",
+            bytes(d.used_bytes),
+            bytes(d.limit_bytes)
+        ),
+        "Raise its limit in Storage, or remove images, containers and build cache you don't need.",
+    );
+    i.evidence.push(format!("{}'s data disk: {} used, {} free, limit {}", d.label, bytes(d.used_bytes), bytes(d.free_bytes), bytes(d.limit_bytes)));
+    i.action = open("/storage".into(), "Open Storage");
+    out.push(i);
+}
+
 fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
     if let Some(images) = &o.images {
         let mut seen = HashSet::new();
@@ -564,8 +590,8 @@ fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
             "Clear it if you need the space. The next build of each image takes longer while the cache fills again.",
         );
         i.evidence.push(format!("Build cache: {} reclaimable of {}", bytes(r), cache.size_bytes.map(bytes).unwrap_or_else(|| "unknown".into())));
-        // Only Docker Engine exposes its build cache to clear.
-        if engine == EngineKind::Docker {
+        // Only engines with BuildKit expose their build cache to clear.
+        if crate::engine::builders::clears_cache(engine) {
             i.action = Some(Action::Prune { target: PruneTargetName::BuildCache });
         }
         out.push(i);
@@ -932,12 +958,13 @@ fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 19] = [
+const ORDER: [InsightKind; 20] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
     InsightKind::Unschedulable,
     InsightKind::LowDisk,
+    InsightKind::DataDiskFull,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::MemoryNearLimit,
@@ -958,6 +985,7 @@ const ORDER: [InsightKind; 19] = [
 pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<Insight> {
     let mut out = Vec::new();
     low_disk(g, &mut out);
+    data_disk_full(g, &mut out);
     containers(o, g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);

@@ -1,7 +1,7 @@
 import { Boxes, Eraser, HardDrive, Hammer, Info, Layers, RefreshCw, TriangleExclamationPoint, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Banner, Button, SkeletonRows } from "../components/ui";
-import type { PruneTarget, UsageKind } from "../lib/api";
+import { supportOf, type PruneTarget, type UsageKind } from "../lib/api";
 import { useEngine } from "../lib/engine";
 import { formatBytes, formatCount, pluralize } from "../lib/format";
 import { useDiskUsage, usePrune } from "../lib/queries";
@@ -9,6 +9,7 @@ import { useUi } from "../lib/ui";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { DataLocations } from "../components/DataLocations";
+import { DataDisks } from "../components/DataDisks";
 
 const meta: Record<UsageKind, { label: string; noun: string; plural?: string; activeWord: string; icon: LucideIcon; prune: PruneTarget; pruneLabel: string; confirm: { title: string; body: string } }> = {
   images: {
@@ -148,7 +149,7 @@ export function StoragePage() {
               const m = meta[c.kind];
               const Icon = m.icon;
               const reclaim = c.reclaimableBytes ?? 0;
-              const canPrune = c.kind === "buildCache" ? activeInfo?.kind === "docker" && (c.sizeBytes ?? 0) > 0 : c.count > c.active && c.count > 0;
+              const canPrune = c.kind === "buildCache" ? supportOf(activeInfo, "builds.cache")?.support === "available" && (c.sizeBytes ?? 0) > 0 : c.count > c.active && c.count > 0;
               return (
                 <li key={c.kind} className="storage-row">
                   <span className="fact-icon" aria-hidden="true">
@@ -180,6 +181,7 @@ export function StoragePage() {
       )}
 
       <DataLocations />
+      <DataDisks />
     </div>
   );
 }

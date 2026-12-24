@@ -7,6 +7,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { platform } from "../lib/platform";
+import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
@@ -97,6 +98,9 @@ export function RunDialog({
   const [restart, setRestart] = useState<Restart>("no");
   const [cpus, setCpus] = useState("");
   const [memory, setMemory] = useState("");
+  const [runtime, setRuntime] = useState("");
+  const isolation = useSandboxIsolation(edit ? null : engine);
+  const isolating = (isolation.data?.runtimes ?? []).filter((r) => r.name && r.check?.ok);
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [phase, setPhase] = useState<RecreatePhase | null>(null);
@@ -115,6 +119,7 @@ export function RunDialog({
     setRestart(s?.restart ?? "no");
     setCpus(s?.cpus ? String(Number(s.cpus.toFixed(2))) : "");
     setMemory(s?.memoryBytes ? String(Math.round(s.memoryBytes / MB)) : "");
+    setRuntime("");
     setSubmitted(false);
     setError(null);
     setPorts((s?.ports ?? []).map((p) => ({ id: newId(), host: p.hostPort == null ? "" : String(p.hostPort), container: String(p.containerPort), protocol: p.protocol })));
@@ -196,6 +201,7 @@ export function RunDialog({
       restart,
       cpus: cpuValue,
       memoryBytes: memoryValue == null ? null : memoryValue * MB,
+      ...(edit ? {} : { runtime: runtime || null }),
     };
     if (edit && normalize(spec) === normalize(edit.spec)) {
       onClose();
@@ -419,6 +425,19 @@ export function RunDialog({
               {limitsUnsupported && <p className="field-description">{limitsUnsupported}</p>}
               {(submitted || cpus || memory) && limitProblem && <p className="field-error">{limitProblem}</p>}
             </fieldset>
+
+            {isolating.length > 0 && (
+              <div className="field">
+                <span className="field-label">Kernel</span>
+                <Segmented
+                  label="Kernel"
+                  value={runtime}
+                  onChange={setRuntime}
+                  options={[{ id: "", label: "Engine's Own" }, ...isolating.map((r) => ({ id: r.name!, label: runtimeLabel(r.kind, r.name) }))]}
+                />
+                <Text className="field-description">A runtime here gives the container its own kernel. Some images need features it doesn't have.</Text>
+              </div>
+            )}
 
             <div className="field" data-section="restart">
               <span className="field-label" id="restart-label">

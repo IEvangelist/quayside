@@ -1253,6 +1253,22 @@ mod tests {
             Some(child_ids().trace_id)
         }
 
+        #[crate::telemetry::command]
+        async fn probe_large() -> Result<u8, String> {
+            let held = [1u8; 256 * 1024];
+            tokio::task::yield_now().await;
+            Ok(held[held.len() - 1])
+        }
+
+        /// Tauri builds each command's future on the main thread, whose stack is 1 MB on Windows, so the
+        /// future must stay small however much its body holds. 0.8.1's grew with its body and overflowed
+        /// that stack as the window's first calls arrived.
+        #[test]
+        fn a_command_s_future_stays_small_however_much_its_body_holds() {
+            let size = std::mem::size_of_val(&probe_large(Caller::default()));
+            assert!(size < 1024, "the command's future is {size} bytes");
+        }
+
         fn invoke(webview: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str, traceparent: Option<&str>) -> Option<String> {
             let mut headers = tauri::http::HeaderMap::new();
             if let Some(t) = traceparent {

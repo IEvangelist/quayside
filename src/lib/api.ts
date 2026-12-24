@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { newSpan, recordIpc, traceparent, type Call, type DashboardStatus, type HealthCheck, type OtelSettings, type OtelStatus } from "./diagnostics";
 import type { NetFinding, NetOverview, NetScope, TraceReport, TraceRequest } from "./netdiag";
+import type { CloudLink, CloudNetworks, ConnectOutcome, LinkDraft, MemberResult } from "./cloudnet";
 
 export type EngineKind = "wslc" | "docker" | "podman" | "apple";
 
@@ -187,6 +188,8 @@ export interface RunSpec {
   network?: string | null;
   user?: string | null;
   workdir?: string | null;
+  /** The OCI runtime, such as runsc for gVisor. Unset uses the engine's default. */
+  runtime?: string | null;
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";
@@ -250,6 +253,17 @@ export const api = {
     const channel = new Channel<string>();
     channel.onmessage = onOutput;
     return call<void>("storage_move", { engine, to, jobId, onOutput: channel });
+  },
+  dataDisks: () => call<DataDisk[]>("data_disks"),
+  dataDiskSeparate: (owner: DataDiskOwner, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("data_disk_separate", { owner, jobId, onOutput: channel });
+  },
+  dataDiskRaise: (owner: DataDiskOwner, limitBytes: number, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("data_disk_raise", { owner, limitBytes, jobId, onOutput: channel });
   },
   engineInstall: (kind: EngineKind, action: InstallAction, version: string | null, jobId: string, onOutput: (line: string) => void) => {
     const channel = new Channel<string>();
@@ -376,6 +390,12 @@ export const api = {
     return call<{ output: string; compose: string | null }>("aspire_publish", { apphost, jobId, onOutput: channel });
   },
   exportSave: (path: string, contents: Uint8Array) => call<void>("export_save", { path, contents: Array.from(contents) }),
+  cloudNetworks: (engine: EngineKind) => call<CloudNetworks>("cloudnet_list", { engine }),
+  cloudLinkSave: (engine: EngineKind, draft: LinkDraft) => call<CloudLink>("cloudnet_save", { engine, draft }),
+  cloudLinkConnect: (engine: EngineKind, id: string) => call<ConnectOutcome>("cloudnet_connect", { engine, id }),
+  cloudLinkDisconnect: (engine: EngineKind, id: string) => call<void>("cloudnet_disconnect", { engine, id }),
+  cloudLinkApply: (engine: EngineKind, id: string) => call<MemberResult[]>("cloudnet_apply", { engine, id }),
+  cloudLinkDelete: (engine: EngineKind, id: string) => call<void>("cloudnet_delete", { engine, id }),
   updateCheck: (channel: UpdateChannel) => call<UpdateInfo | null>("update_check", { channel }),
   updateDownload: (jobId: string, onProgress: (p: { downloaded: number; total: number | null }) => void) => {
     const channel = new Channel<{ downloaded: number; total: number | null }>();
@@ -388,6 +408,13 @@ export const api = {
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
   engineSetResources: (engine: EngineKind, values: ResourceValues) => call<void>("engine_set_resources", { engine, values }),
   engineRestart: (engine: EngineKind) => call<void>("engine_restart", { engine }),
+  engineResetPreview: (engine: EngineKind) => call<ResetPreview>("engine_reset_preview", { engine }),
+  engineReset: (engine: EngineKind, level: ResetLevel, jobId: string, onOutput: (line: string) => void) => {
+    const channel = new Channel<string>();
+    channel.onmessage = onOutput;
+    return call<void>("engine_reset", { engine, level, jobId, onOutput: channel });
+  },
+  buildxBuilders: (engine: EngineKind) => call<Builder[]>("buildx_builders", { engine }),
   diagnosticsCalls: (since: number) => call<Call[]>("diagnostics_calls", { since }),
   diagnosticsHealth: (engine: EngineKind | null) => call<HealthCheck[]>("diagnostics_health", { engine }),
   diagnosticsOpenLogs: () => call<void>("diagnostics_open_logs"),
@@ -505,6 +532,15 @@ export const api = {
   mcpAddSkill: (agent: McpSkillSetup["agent"], replace: boolean) => call<McpSkillSetup>("mcp_add_skill", { agent, replace }),
   mcpFileEdits: () => call<McpFileEditView[]>("mcp_file_edits"),
   mcpUndoFileEdit: (id: string) => call<McpFileEdit>("mcp_undo_file_edit", { id }),
+  sandboxIsolation: (engine: EngineKind) => call<SandboxIsolation>("sandbox_isolation", { engine }),
+  sandboxCheck: (engine: EngineKind, runtime: string | null) => call<SandboxIsolation>("sandbox_check", { engine, runtime }),
+  sandboxes: (engine: EngineKind) => call<Sandbox[]>("sandboxes_list", { engine }),
+  sandboxCreate: (engine: EngineKind, sandbox: NewSandbox) => call<Sandbox>("sandbox_create", { engine, sandbox }),
+  sandboxStart: (engine: EngineKind, id: string, approve: string | null = null) => call<Sandbox>("sandbox_start", { engine, id, approve }),
+  sandboxStop: (engine: EngineKind, id: string) => call<Sandbox>("sandbox_stop", { engine, id }),
+  sandboxRemove: (engine: EngineKind, id: string) => call<void>("sandbox_remove", { engine, id }),
+  sandboxHandOff: (engine: EngineKind, id: string, agent: SandboxAgent) => call<{ key: string; sandbox: Sandbox }>("sandbox_hand_off", { engine, id, agent }),
+  sandboxRevoke: (engine: EngineKind, id: string) => call<Sandbox>("sandbox_revoke", { engine, id }),
   dockerApiStatus: () => call<DockerApiStatus>("docker_api_status"),
   dockerApiSet: (enabled: boolean, claimDefault: boolean) => call<DockerApiStatus>("docker_api_set", { enabled, claimDefault }),
   dockerContextSet: (current: boolean | null) => call<DockerApiStatus>("docker_context_set", { current }),
@@ -558,6 +594,24 @@ export interface StorageOverview {
   places: DataPlace[];
   drives: { root: string; freeBytes: number; totalBytes: number }[];
 }
+
+/** An engine's data disk, or the distro's system disk its data is on until it moves (`src-tauri/src/engine/datadisk.rs`). */
+export type DataDiskOwner = "docker" | "kubernetes";
+
+export type DataDisk = {
+  owner: DataDiskOwner;
+  label: string;
+  distro: string;
+  /** Its data is on a data disk of its own. */
+  separate: boolean;
+  path: string | null;
+  fileBytes: number | null;
+  /** Read from inside the distro, only while it runs. */
+  usedBytes: number | null;
+  freeBytes: number | null;
+  limitBytes: number | null;
+  running: boolean;
+} & ({ support: "available" } | { support: "unsupported"; reason: string });
 
 /** Something on an engine that can move to another one (`src-tauri/src/migrate.rs`). */
 export interface MovePlan {
@@ -765,6 +819,30 @@ export type UsageKind = "images" | "containers" | "volumes" | "buildCache";
 export interface DiskUsage {
   categories: { kind: UsageKind; count: number; active: number; sizeBytes: number | null; reclaimableBytes: number | null }[];
   diskFile: { path: string; sizeBytes: number } | null;
+}
+
+/** A BuildKit builder, from `docker buildx ls`. */
+export interface Builder {
+  name: string;
+  driver: string | null;
+  current: boolean;
+  status: string;
+  buildkit: string | null;
+  platforms: string[];
+  nodes: number;
+  error: string | null;
+}
+
+export type ResetLevel = "system" | "everything";
+
+/** What resetting an engine would do, counted when it's asked for. */
+export interface ResetPreview {
+  engine: EngineKind;
+  /** What a system reset does here; null when Quayside can't do one, and `reason` says why. */
+  restart: string | null;
+  reason: string | null;
+  usage: DiskUsage["categories"];
+  networks: number;
 }
 
 export interface BuildSpec {
@@ -1660,7 +1738,7 @@ export type McpDecision = "allow" | "allowSession" | "deny";
 /** How agents' actions on an engine or Kubernetes context are answered: ask first, allow changes, or refuse them. Deleting always asks. */
 export type McpPolicyLevel = "ask" | "allowChanges" | "readOnly";
 
-export type McpPolicyTarget = { kind: "engine"; engine: EngineKind } | { kind: "kube"; context: string };
+export type McpPolicyTarget = { kind: "engine"; engine: EngineKind } | { kind: "kube"; context: string } | { kind: "sandbox"; id: string };
 
 /** A saved policy; engines and contexts without one ask first. */
 export interface McpPolicy {
@@ -1734,3 +1812,60 @@ export type McpJobEvent =
   | { phase: "output"; jobId: string; line: string }
   | { phase: "progress"; jobId: string; progress: PullProgress }
   | { phase: "finished"; jobId: string; engine: EngineKind; status: "succeeded" | "failed" | "cancelled"; title: string; client: string; error: EngineErrorPayload | null };
+
+export type IsolationKind = "gvisor" | "kata" | "krun" | "appleVm";
+
+export interface IsolationCheck {
+  ok: boolean;
+  /** `uname -r` in the isolated container, and in an ordinary one. */
+  kernel: string | null;
+  engineKernel: string | null;
+  message: string;
+  atMs: number;
+}
+
+/** What gives containers their own kernel on an engine (`src-tauri/src/sandbox/isolation.rs`). */
+export interface SandboxIsolation {
+  engine: EngineKind;
+  runtimes: { name: string | null; kind: IsolationKind; check: IsolationCheck | null }[];
+  /** Why the engine offers no isolation, when it doesn't. */
+  reason: string | null;
+}
+
+export type SandboxNetwork = { mode: "off" } | { mode: "allow"; hosts: string[] };
+
+export interface SandboxShare {
+  host: string;
+  target: string;
+  writable: boolean;
+}
+
+export interface NewSandbox {
+  name: string;
+  image: string;
+  runtime: string | null;
+  network: SandboxNetwork;
+  shares: SandboxShare[];
+}
+
+export type SandboxAgent = "vscode" | "cli" | "claude";
+
+export interface Sandbox {
+  id: string;
+  name: string;
+  engine: EngineKind;
+  image: string;
+  runtime: string | null;
+  isolation: IsolationKind;
+  network: SandboxNetwork;
+  shares: SandboxShare[];
+  createdMs: number;
+  container: string;
+  status: "running" | "stopped" | "notCreated" | "otherEngine";
+  needsReview: boolean;
+  /** Identifies the policy the review shows; approving sends it back. */
+  fingerprint: string;
+  /** What it can reach and change, in sentences. */
+  reach: string[];
+  agent: { agent: SandboxAgent; sinceMs: number } | null;
+}

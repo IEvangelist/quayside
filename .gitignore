@@ -40,6 +40,7 @@ website/public/social-preview.png
 samples/testcontainers/dotnet/bin/
 samples/testcontainers/dotnet/obj/
 samples/testcontainers/java/target/
+spikes/openvmm/target/
 samples/testcontainers/python/.venv/
 # Resolved through whichever index is configured; pyproject.toml pins what matters.
 samples/testcontainers/python/uv.lock

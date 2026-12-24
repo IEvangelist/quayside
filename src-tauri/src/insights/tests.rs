@@ -222,7 +222,9 @@ fn unnamed_images_and_the_build_cache_offer_a_prune_where_the_engine_can() {
     assert_eq!(docker[1].action, Some(Action::Prune { target: PruneTargetName::DanglingImages }));
     assert_eq!(docker[0].action, Some(Action::Prune { target: PruneTargetName::BuildCache }));
     let podman = run(EngineKind::Podman, &o, &Gathered::default());
-    assert_eq!(podman.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, None, "only Docker Engine clears its build cache");
+    assert_eq!(podman.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, None, "Podman has no BuildKit cache to clear");
+    let wslc = run(EngineKind::Wslc, &o, &Gathered::default());
+    assert_eq!(wslc.iter().find(|i| i.kind == InsightKind::BuildCache).unwrap().action, Some(Action::Prune { target: PruneTargetName::BuildCache }), "WSL Containers' session has BuildKit");
 
     o.images = Some(vec![image("sha256:aaaa1111bbbb", None, None, 20 * MB)]);
     o.disk = Some(vec![usage_of("buildCache", 4, 0, Some(200 * MB))]);
@@ -461,6 +463,22 @@ fn a_nearly_full_drive_under_an_engines_data_is_a_warning_then_a_problem() {
     // 5% of a big drive is low; of a huge one, not once there's plenty left.
     let big = Gathered { drives: vec![drive("E:\\", 10 * GB, 256 * GB, None), drive("F:\\", 60 * GB, 4096 * GB, None)], ..Default::default() };
     assert_eq!(run(EngineKind::Docker, &Observed::default(), &big).iter().map(|i| i.subject.id.as_str()).collect::<Vec<_>>(), ["E:\\"]);
+}
+
+#[test]
+fn a_data_disk_near_its_limit_says_to_raise_it() {
+    let disk = |used: u64, free: u64, limit: u64| Gathered {
+        data_disk: Some(crate::insights::DataDiskUse { label: "Docker Engine".into(), used_bytes: used, free_bytes: free, limit_bytes: limit }),
+        ..Default::default()
+    };
+    let found = run(EngineKind::Docker, &Observed::default(), &disk(29 * GB, 3 * GB, 32 * GB));
+    assert_eq!(kinds(&found), [InsightKind::DataDiskFull]);
+    assert_eq!((found[0].severity, found[0].title.as_str()), (Severity::Warning, "Docker Engine's data disk has 3.0 GB free"));
+    assert!(found[0].recommendation.starts_with("Raise its limit in Storage"));
+    assert_eq!(run(EngineKind::Docker, &Observed::default(), &disk(31 * GB, GB, 32 * GB))[0].severity, Severity::Problem);
+    // Under 10% of a big disk is low too; plenty left isn't.
+    assert_eq!(kinds(&run(EngineKind::Docker, &Observed::default(), &disk(460 * GB, 40 * GB, 500 * GB))), [InsightKind::DataDiskFull]);
+    assert!(run(EngineKind::Docker, &Observed::default(), &disk(10 * GB, 22 * GB, 32 * GB)).is_empty());
 }
 
 // ───────────── Plumbing ─────────────

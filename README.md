@@ -153,6 +153,15 @@ Quayside runs on Windows, macOS and Linux from one codebase. OS-specific pieces 
 
 Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https://github.com/IEvangelist/quayside/releases/latest). The setup.exe installs per user with no admin prompt; the `.msi` installs per machine for managed deployments. Either one updates itself from then on.
 
+Or install it with WinGet:
+
+```powershell
+winget install IEvangelist.Quayside                  # per user, like the setup.exe
+winget install IEvangelist.Quayside --scope machine  # per machine, the .msi
+```
+
+WinGet only installs Quayside. The app updates itself after that, so `winget upgrade --all` skips it.
+
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
 

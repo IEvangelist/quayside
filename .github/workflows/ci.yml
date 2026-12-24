@@ -26,9 +26,11 @@ jobs:
       web: ${{ github.event_name == 'push' || steps.filter.outputs.web == 'true' }}
       site: ${{ github.event_name == 'push' || steps.filter.outputs.site == 'true' }}
       native: ${{ github.event_name == 'push' || steps.filter.outputs.native == 'true' }}
+      smoke: ${{ github.event_name == 'push' || steps.filter.outputs.smoke == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
+      smoke_count: ${{ steps.filter.outputs.smoke_count }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -69,6 +71,15 @@ jobs:
               - "src-tauri/**"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"
+            # The built app: its frontend, its backend and the script that drives it.
+            smoke:
+              - *shared
+              - "src/**"
+              - "public/**"
+              - "index.html"
+              - "vite.config.ts"
+              - "src-tauri/**"
+              - "e2e/smoke.mjs"
 
   web:
     needs: changes
@@ -268,9 +279,58 @@ jobs:
           fi
           node scripts/ci-summary.mjs native
 
+  # The only check that runs the built app: a release build on Windows, started with no engine, every
+  # page visited (e2e/smoke.mjs). Release builds have failed in ways debug builds and unit tests don't,
+  # such as the CSP blocking styles, or 0.8.1 overflowing its stack when the page reloaded.
+  smoke:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      # Its own cache (the key includes the job), since a release build shares nothing with the
+      # native job's debug build. Only main saves.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: pnpm install --frozen-lockfile
+      # The release profile as shipped, LTO included, so the binary under test is the one users get.
+      # No bundle, so no installer and no updater signature.
+      - name: Build the app
+        env:
+          COPILOT_SKIP_CLI_DOWNLOAD: "1"
+        run: pnpm tauri build --no-bundle
+      - name: Smoke test
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          # The runner's Docker runs Windows containers. Hiding it leaves no engine, like a fresh machine.
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -like "$env:SystemRoot*" -or -not (Test-Path (Join-Path $_ 'docker.exe'))) }) -join ';'
+          node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe --shots smoke-shots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-screenshots
+          path: smoke-shots/
+          retention-days: 7
+          if-no-files-found: ignore
+
   ci:
     name: CI passed
-    needs: [changes, web, site, native]
+    needs: [changes, web, site, native, smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -280,9 +340,11 @@ jobs:
           WEB: ${{ needs.web.result }}
           SITE: ${{ needs.site.result }}
           NATIVE: ${{ needs.native.result }}
+          SMOKE: ${{ needs.smoke.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
+          SMOKE_COUNT: ${{ needs.changes.outputs.smoke_count }}
         run: |
           icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
           why() {
@@ -298,6 +360,7 @@ jobs:
             echo "| Web | $(icon "$WEB") | $(why "$WEB_COUNT" "in the app frontend") |"
             echo "| Docs site | $(icon "$SITE") | $(why "$SITE_COUNT" "in the site, docs or app UI") |"
             echo "| Native (Windows, Linux, macOS) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
+            echo "| Smoke test (Windows release build) | $(icon "$SMOKE") | $(why "$SMOKE_COUNT" "in the app") |"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:

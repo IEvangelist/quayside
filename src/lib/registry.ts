@@ -13,6 +13,20 @@ export function registryOf(reference: string): string {
   return reference.includes("/") && (first.includes(".") || first.includes(":") || first === "localhost") ? first : "docker.io";
 }
 
+/**
+ * The GitHub user or organization in what someone typed or pasted: `dotnet`, `@dotnet`,
+ * `ghcr.io/dotnet/sdk` or `https://github.com/orgs/dotnet/packages`. Null when it isn't one.
+ */
+export function githubOwner(text: string): string | null {
+  const path = text
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/^(www\.)?(ghcr\.io|github\.com)\/((orgs|users)\/)?/i, "")
+    .replace(/^@/, "");
+  const owner = path.split(/[/?#]/)[0];
+  return /^[a-z\d][a-z\d-]{0,38}$/i.test(owner) ? owner.toLowerCase() : null;
+}
+
 /** Engine errors that mean "sign in first" rather than "this image doesn't exist". */
 export function isAuthError(message: string) {
   return /unauthori[sz]ed|authentication required|denied|requested access to the resource is denied|without a sign-in|401|403/i.test(message);

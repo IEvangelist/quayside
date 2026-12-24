@@ -43,6 +43,11 @@ const capabilities = (kind: EngineKind): EngineInfo["capabilities"] => [
   kind === "wslc"
     ? { feature: "builds.platforms", support: "unsupported", reason: "WSL Containers builds for this PC's platform only; its build has no --platform." }
     : { feature: "builds.platforms", support: "available" },
+  kind === "podman"
+    ? { feature: "builds.cache", support: "unsupported", reason: "Podman builds with Buildah, which keeps cached steps as images. Removing unused images clears them." }
+    : kind === "apple"
+      ? { feature: "builds.cache", support: "unsupported", reason: "Apple's builder keeps its cache inside its own VM, which Quayside can't read yet." }
+      : { feature: "builds.cache", support: "available" },
 ];
 
 export const engines: EngineInfo[] = onLinux
@@ -254,7 +259,7 @@ const DEFS: ContainerDef[] = [
   },
   {
     name: "aspire-dashboard",
-    image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5",
+    image: "mcr.microsoft.com/aspire/nightly/dashboard:latest",
     command: "dotnet /app/Aspire.Dashboard.dll",
     state: "running",
     health: null,

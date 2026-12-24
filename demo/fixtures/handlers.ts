@@ -10,6 +10,7 @@ import type {
   BuildProgress,
   BuildSpec,
   CompareEvent,
+  DataDisk,
   DataPlace,
   EngineErrorPayload,
   EngineInfo,
@@ -27,6 +28,7 @@ import type {
   TerminalEvent,
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
+import type { LinkDraft, LinkStatus, LinkView } from "../../src/lib/cloudnet";
 import type { AssistEvent } from "../../src/lib/ai";
 import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
@@ -66,6 +68,7 @@ import { comparePackages, listPackages, packageReport, sbomTool } from "./packag
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
 import { hex } from "./util";
+import { sandboxHandlers } from "./sandboxes";
 import {
   BLOG_FILE,
   blogApp,
@@ -153,7 +156,7 @@ function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
+let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
 
 const GB = 1024 ** 3;
 // Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
@@ -174,6 +177,14 @@ const dataPlaces: DataPlace[] = onLinux
   { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
   { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
 ];
+// Docker Engine's data on its own disk, near its limit; the cluster's still on its system disk.
+const dataDisks: DataDisk[] =
+  onLinux || onMac
+    ? []
+    : [
+        { owner: "docker", label: "Docker Engine", distro: "Ubuntu-24.04", separate: true, path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}\\quayside-data.vhdx", fileBytes: 29.4 * GB, usedBytes: 28.7 * GB, freeBytes: 3.3 * GB, limitBytes: 32 * GB, running: true, support: "available" },
+        { owner: "kubernetes", label: "Kubernetes", distro: "quayside-k3s", separate: false, path: null, fileBytes: null, usedBytes: 1.2 * GB, freeBytes: 950 * GB, limitBytes: 1007 * GB, running: true, support: "available" },
+      ];
 
 function emit(event: string, payload: unknown) {
   void internals().invoke("plugin:event|emit", { event, payload });
@@ -274,7 +285,7 @@ function buildProgress(args: Args) {
 const noop = () => null;
 
 let mcpEnabled = true;
-let mcpPolicies: McpPolicy[] = [];
+let mcpPolicies: McpPolicy[] = [{ target: { kind: "sandbox", id: "1a2b3c4d" }, level: "allowChanges" }];
 const mcpAgentsAdded = new Set<string>();
 let mcpSkillAdded = false;
 let mcpFileEdits: McpFileEditView[] = [
@@ -337,7 +348,7 @@ let otel: OtelStatus = {
   lastSuccess: Date.now() - 1_500,
   history: [],
 };
-let dashboard: DashboardStatus = { state: "running", image: "mcr.microsoft.com/dotnet/aspire-dashboard:latest", url: "http://localhost:18888" };
+let dashboard: DashboardStatus = { state: "running", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", url: "http://localhost:18888" };
 
 /** Half an hour of exporting: steady traffic, a burst while an app started, and two minutes the collector was away. */
 function otelHistory() {
@@ -362,6 +373,31 @@ function otelStatus(): OtelStatus {
   };
 }
 let dockerTools = { installed: false, onPath: false };
+
+/** One Azure link, connected, so the Deploy page shows a cloud network with its routed containers. */
+const stoppedLink: LinkStatus = { state: "stopped", message: null, gatewayIp: null, handshakeSecsAgo: null, rxBytes: null, txBytes: null };
+let cloudLinks: LinkView[] = [
+  {
+    id: "link18f0a1",
+    name: "Azure dev",
+    engine: "wslc",
+    network: "shop_backend",
+    provider: "azure",
+    protocol: "ipsec",
+    endpoint: "20.31.144.10",
+    remoteCidrs: ["10.40.0.0/16"],
+    dnsServers: ["10.40.0.4"],
+    dnsDomains: ["privatelink.database.windows.net"],
+    localId: "203.0.113.7",
+    createdMs: Date.now() - 2 * 86_400_000,
+    hasPresharedKey: false,
+    status: { state: "connected", message: null, gatewayIp: "172.21.0.9", handshakeSecsAgo: null, rxBytes: 1_482_752, txBytes: 402_116 },
+    members: [
+      { name: "shop-api-1", routed: true, dns: true, note: null },
+      { name: "shop-db-1", routed: true, dns: false, note: "It has no shell Quayside can use, so its DNS still goes to the engine. Recreate it with 172.21.0.9 as its DNS server to resolve private names." },
+    ],
+  },
+];
 
 function dockerApiStatus() {
   const endpoint = (address: string, state: string, reason: string | null) => ({ address, dockerHost: `npipe://${address.replace(/\\/g, "/")}`, state, reason });
@@ -672,13 +708,13 @@ export const handlers: Record<string, Handler> = {
     apps: [
       { name: "storefront", file: "C:\\src\\storefront\\compose.yaml", services: ["api", "cache", "db", "web", "worker"], running: true, volumes: ["storefront_db-data"], images: ["postgres:17-alpine", "redis:8-alpine"], skip: null },
     ],
-    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", running: true, volumes: [], skip: null }],
+    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", running: true, volumes: [], skip: null }],
     volumes: [
       { name: "storefront_db-data", usedBy: ["storefront-db-1"] },
       { name: "scratch", usedBy: [] },
     ],
     images: [
-      { reference: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
+      { reference: "mcr.microsoft.com/aspire/nightly/dashboard:latest", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
       { reference: "postgres:17-alpine", sizeBytes: 278_000_000, usedBy: ["storefront-db-1"] },
       { reference: "redis:8-alpine", sizeBytes: 61_000_000, usedBy: ["storefront-cache-1"] },
     ],
@@ -710,6 +746,25 @@ export const handlers: Record<string, Handler> = {
       return null;
     });
   },
+  data_disks: () => dataDisks,
+  data_disk_separate: (a) => {
+    const send = sender<string>(a.onOutput);
+    const disk = dataDisks.find((d) => d.owner === a.owner)!;
+    const steps = [`Creating a data disk that can grow to 32 GiB…`, "Formatting it…", `Stopping ${disk.label}…`, "Copying 1.2 GiB of data…", `Starting ${disk.label} from the data disk…`];
+    return timeline(a.jobId, 500, lines(send, steps), () => {
+      Object.assign(disk, { separate: true, path: "C:\\Users\\you\\Quayside\\k3s\\quayside-data.vhdx", fileBytes: 1.3 * GB, freeBytes: 30.8 * GB, limitBytes: 32 * GB });
+      return null;
+    });
+  },
+  data_disk_raise: (a) => {
+    const send = sender<string>(a.onOutput);
+    const disk = dataDisks.find((d) => d.owner === a.owner)!;
+    const limit = a.limitBytes as number;
+    return timeline(a.jobId, 500, lines(send, [`Stopping ${disk.label}…`, "Raising the limit…", "Growing its file system…", `Starting ${disk.label}…`]), () => {
+      Object.assign(disk, { freeBytes: (disk.freeBytes ?? 0) + limit - (disk.limitBytes ?? 0), limitBytes: limit });
+      return null;
+    });
+  },
   engine_select: (a) => {
     activeKind = a.kind;
     generation++;
@@ -732,6 +787,33 @@ export const handlers: Record<string, Handler> = {
   engine_resources: (a) => engineResources(a.engine),
   engine_set_resources: noop,
   engine_restart: () => new Promise((r) => setTimeout(() => r(null), 1500)),
+  engine_reset_preview: (a) => ({
+    engine: a.engine,
+    restart:
+      a.engine === "wslc"
+        ? "WSL Containers' session stops and starts again."
+        : a.engine === "podman"
+          ? "The Podman machine stops and starts again."
+          : "The Ubuntu-24.04 WSL distro stops and starts again with Docker Engine. Anything else running in Ubuntu-24.04 stops too.",
+    reason: null,
+    usage: diskUsage().categories,
+    networks: networks.filter((n) => !["bridge", "host", "none", "podman"].includes(n.name)).length,
+  }),
+  engine_reset: (a) => {
+    const send = sender<string>(a.onOutput);
+    const steps =
+      a.level === "everything"
+        ? ["Removing 9 containers…", "Deleting images, networks and the build cache…", "Total reclaimed space: 4.6GB", "Deleting volumes…", "Clearing what's left of the build cache…", "Restarting the engine…", "The engine is running"]
+        : ["Restarting the engine…", "The engine is running"];
+    return timeline(a.jobId, 500, lines(send, steps), () => null);
+  },
+  buildx_builders: (a) =>
+    a.engine === "wslc"
+      ? [{ name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.12.5", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3", "linux/386"], nodes: 1, error: null }]
+      : [
+          { name: "default", driver: "docker", current: true, status: "running", buildkit: "v0.35.2", platforms: ["linux/amd64", "linux/amd64/v2", "linux/amd64/v3"], nodes: 1, error: null },
+          { name: "multiarch", driver: "docker-container", current: false, status: "inactive", buildkit: null, platforms: ["linux/amd64", "linux/arm64", "linux/arm/v7"], nodes: 1, error: null },
+        ],
 
   // Lists
   containers_list: () => containerList(),
@@ -888,6 +970,12 @@ export const handlers: Record<string, Handler> = {
       ? [{ id: 7, client: "Visual Studio Code", tool: "restart_container", title: "Restart shop-api-1", detail: "Stops and starts the container shop-api-1 (shop / api) on WSL Containers. Its logs and data are kept.", destructive: false, engine: "wslc", expiresMs: Date.now() + 10 * 60_000 }]
       : [],
   mcp_respond: noop,
+  ...sandboxHandlers,
+  sandbox_hand_off: (a) => {
+    const target = { kind: "sandbox" as const, id: String(a.id) };
+    if (!mcpPolicies.some((p) => JSON.stringify(p.target) === JSON.stringify(target))) mcpPolicies = [...mcpPolicies, { target, level: "allowChanges" }];
+    return sandboxHandlers.sandbox_hand_off(a);
+  },
   mcp_policies: () => mcpPolicies,
   mcp_set_policy: (a) => {
     const { target, level } = a as McpPolicy;
@@ -1296,6 +1384,38 @@ export const handlers: Record<string, Handler> = {
   aspire_publish: (a) => {
     const send = sender<string>(a.onOutput);
     return timeline(a.jobId, 350, lines(send, ["🛠  Generating artifacts...", "✅  Generating artifacts completed.", "👀  Successfully published artifacts to: C:\\Users\\dev\\src\\shop\\aspire-output"]), () => ({ output: "C:\\Users\\dev\\src\\shop\\aspire-output", compose: "C:\\Users\\dev\\src\\shop\\aspire-output\\docker-compose.yaml" }));
+  },
+  cloudnet_list: (a) => ({ support: a.engine === "apple" ? "unsupported" : "available", reason: a.engine === "apple" ? "Each Apple container is its own small VM and can't share another container's network, so Quayside can't route containers through a gateway. Use Docker Engine or Podman on this Mac for cloud networks." : undefined, links: cloudLinks }),
+  cloudnet_save: (a) => {
+    const { presharedKey: _k, psk: _p, ...draft } = a.draft as LinkDraft;
+    const existing = cloudLinks.find((l) => l.id === draft.id);
+    const saved: LinkView = {
+      ...(existing ?? { status: stoppedLink, hasPresharedKey: false, members: [], createdMs: Date.now(), engine: String(a.engine) }),
+      ...draft,
+      id: draft.id ?? `link${Date.now().toString(16)}`,
+      publicKey: draft.protocol === "wireguard" ? "C6cij6gNH1aABY+I7yhtkZLk263AR8yDCUCFiSlqgA0=" : undefined,
+    } as LinkView;
+    cloudLinks = existing ? cloudLinks.map((l) => (l.id === saved.id ? saved : l)) : [...cloudLinks, saved];
+    return saved;
+  },
+  cloudnet_connect: (a) =>
+    new Promise((resolve) =>
+      setTimeout(() => {
+        const members = [
+          { name: "shop-api-1", routed: true, dns: true, note: null },
+          { name: "shop-worker-1", routed: true, dns: true, note: null },
+        ];
+        const status = { state: "connected", message: null, gatewayIp: "172.21.0.9", handshakeSecsAgo: 3, rxBytes: 18_432, txBytes: 9_216 } as const;
+        cloudLinks = cloudLinks.map((l) => (l.id === a.id ? { ...l, status, members } : l));
+        resolve({ status, members });
+      }, 1200),
+    ),
+  cloudnet_disconnect: (a) => {
+    cloudLinks = cloudLinks.map((l) => (l.id === a.id ? { ...l, status: stoppedLink, members: [] } : l));
+  },
+  cloudnet_apply: (a) => cloudLinks.find((l) => l.id === a.id)?.members ?? [],
+  cloudnet_delete: (a) => {
+    cloudLinks = cloudLinks.filter((l) => l.id !== a.id);
   },
 
   // Diagnostics

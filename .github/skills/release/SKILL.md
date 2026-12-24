@@ -3,7 +3,8 @@ name: release
 description: >-
   Cut a Quayside release, start to finish and in order: check CI on main, account for new
   contributors, write the CHANGELOG section, set the version, optionally add a blog post, push
-  main, tag, watch the release workflow and confirm the website picked it up. Use whenever someone
+  main, tag, watch the release workflow, confirm the website picked it up and optionally submit
+  it to WinGet. Use whenever someone
   asks to release, ship, tag or publish a new version, or to write release notes.
 ---
 
@@ -42,7 +43,7 @@ $head = git rev-parse HEAD
 gh run list --commit $head --json name,status,conclusion --jq '.[] | "\(.name): \(.status) \(.conclusion)"'
 ```
 
-- **CI** (its aggregate job is `CI passed`) and **CodeQL** must be `success`. Wait for `in_progress` runs with `gh run watch <id> --exit-status`.
+- **CI** (its aggregate job is `CI passed`) and **CodeQL** must be `success`. CI includes the smoke test, which starts the Windows release build and visits every page. Wait for `in_progress` runs with `gh run watch <id> --exit-status`.
 - A `cancelled` run doesn't count: a later push cancelled it. Rerun it (`gh run rerun <id>`) or wait for the newer push's run.
 - A failure blocks the release. Fix it on main first, and compare against the previous green run before calling it flaky.
 - Check open pull requests the maintainer may want in this release: `gh pr list --state open`. Ask before leaving out one that looks ready.
@@ -113,9 +114,9 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, smoke-tests Windows x64, attaches the SBOMs and publishes. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, attaches the SBOMs and publishes. Never move a tag after the release is published.
 
-If the smoke test or a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
+If a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
 
 ## 11. Confirm it shipped
 
@@ -128,6 +129,19 @@ gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft
 - `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
 
-## 12. Report back
+## 12. Submit to WinGet (Stable releases, ask first)
 
-Give the maintainer the release URL, the version, first-time contributors by name, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.
+Ask the maintainer whether this release goes to WinGet. The listing is install-only, so skipping a release only means new installs start on an older version. If yes, the `WINGET_TOKEN` secret needs a token from the last 7 days ([docs/releasing.md](../../../docs/releasing.md#winget)); only the maintainer can create it.
+
+```powershell
+gh workflow run winget.yml                     # dry run first
+gh run watch (gh run list --workflow winget.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+gh workflow run winget.yml -f dry_run=false
+gh run watch (gh run list --workflow winget.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+```
+
+The run submits the release marked Latest, so wait until step 11 shows this release as Latest. Its log links the winget-pkgs pull request. Never run it for a Preview.
+
+## 13. Report back
+
+Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.

@@ -1,5 +1,5 @@
-//! Saved trust policies for MCP agents: per engine or Kubernetes context, whether changes ask
-//! first (the default), run without asking, or are refused. Deleting always asks, and reads that
+//! Saved trust policies for MCP agents: per engine, Kubernetes context or sandbox, whether changes
+//! ask first (the default), run without asking, or are refused. Deleting always asks, and reads that
 //! ask (a registry no local image comes from) keep asking: a policy never waives those. Quayside's
 //! own assistant doesn't use policies; it asks as always.
 
@@ -43,6 +43,8 @@ pub fn decide(level: Level, effect: Effect) -> Verdict {
 pub enum Target {
     Engine { engine: EngineKind },
     Kube { context: String },
+    /// One sandbox, by its id, whatever engine or VM runs it.
+    Sandbox { id: String },
 }
 
 impl Target {
@@ -53,12 +55,17 @@ impl Target {
                 Some(confirm::kube_scope(context))
             }
             Target::Kube { .. } => None,
+            Target::Sandbox { id } if (1..=32).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric()) => Some(confirm::sandbox_scope(id)),
+            Target::Sandbox { .. } => None,
         }
     }
 
     fn from_scope(scope: &str) -> Option<Target> {
         if let Some(context) = scope.strip_prefix("k8s:") {
             return Some(Target::Kube { context: context.to_string() });
+        }
+        if let Some(id) = scope.strip_prefix("sandbox:") {
+            return Some(Target::Sandbox { id: id.to_string() });
         }
         EngineKind::ALL.into_iter().find(|k| scope == confirm::engine_scope(*k)).map(|engine| Target::Engine { engine })
     }
@@ -71,7 +78,7 @@ pub struct Entry {
     pub level: Level,
 }
 
-/// The saved levels, by grant scope (`engine:<kind>` or `k8s:<context>`). Scopes left at Ask aren't stored.
+/// The saved levels, by grant scope (`engine:<kind>`, `k8s:<context>` or `sandbox:<id>`). Scopes left at Ask aren't stored.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Policies(BTreeMap<String, Level>);
@@ -152,5 +159,17 @@ mod tests {
         assert_eq!(Target::Kube { context: " ".into() }.scope(), None);
         assert_eq!(Target::Kube { context: "a\nb".into() }.scope(), None);
         assert!(serde_json::from_value::<Target>(serde_json::json!({ "kind": "registry", "context": "ghcr.io" })).is_err(), "registry reads always ask");
+    }
+
+    #[test]
+    fn a_sandbox_has_a_policy_of_its_own() {
+        let target: Target = serde_json::from_value(serde_json::json!({ "kind": "sandbox", "id": "1a2b3c4d" })).unwrap();
+        assert_eq!(target.scope().as_deref(), Some("sandbox:1a2b3c4d"));
+        assert_eq!(Target::Sandbox { id: "../x".into() }.scope(), None);
+        assert_eq!(Target::Sandbox { id: String::new() }.scope(), None);
+        let mut policies = Policies::default();
+        policies.set("sandbox:1a2b3c4d", Level::AllowChanges);
+        assert_eq!(policies.level("engine:Docker"), Level::Ask, "allowing changes in a sandbox allows none on its engine");
+        assert_eq!(policies.entries(), vec![Entry { target, level: Level::AllowChanges }]);
     }
 }

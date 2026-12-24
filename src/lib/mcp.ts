@@ -97,7 +97,11 @@ export const MCP_POLICY_LEVELS: { id: McpPolicyLevel; label: string }[] = [
 ];
 
 const sameTarget = (a: McpPolicyTarget, b: McpPolicyTarget) =>
-  a.kind === "engine" ? b.kind === "engine" && a.engine === b.engine : b.kind === "kube" && a.context === b.context;
+  a.kind === "engine"
+    ? b.kind === "engine" && a.engine === b.engine
+    : a.kind === "kube"
+      ? b.kind === "kube" && a.context === b.context
+      : b.kind === "sandbox" && a.id === b.id;
 
 export function mcpPolicyLevel(policies: McpPolicy[], target: McpPolicyTarget): McpPolicyLevel {
   return policies.find((p) => sameTarget(p.target, target))?.level ?? "ask";
@@ -110,8 +114,13 @@ export function withMcpPolicy(policies: McpPolicy[], target: McpPolicyTarget, le
 }
 
 /** What the AI page offers a policy for: the engines found here, the Kubernetes context the Apps page
- * shows, and anything that already has a policy, so a saved one can always be set back. */
-export function mcpPolicyTargets(engines: Pick<EngineInfo, "kind" | "state">[], kubeContext: string | null, policies: McpPolicy[]): { target: McpPolicyTarget; label: string }[] {
+ * shows, sandboxes, and anything that already has a policy, so a saved one can always be set back. */
+export function mcpPolicyTargets(
+  engines: Pick<EngineInfo, "kind" | "state">[],
+  kubeContext: string | null,
+  policies: McpPolicy[],
+  sandboxes: { id: string; name: string }[] = [],
+): { target: McpPolicyTarget; label: string }[] {
   const found = new Set(engines.filter((e) => e.state.kind !== "missing").map((e) => e.kind));
   for (const p of policies) if (p.target.kind === "engine") found.add(p.target.engine);
   const rows: { target: McpPolicyTarget; label: string }[] = (Object.keys(engineNames) as (keyof typeof engineNames)[])
@@ -120,5 +129,8 @@ export function mcpPolicyTargets(engines: Pick<EngineInfo, "kind" | "state">[], 
   const contexts = new Set(kubeContext ? [kubeContext] : []);
   for (const p of policies) if (p.target.kind === "kube") contexts.add(p.target.context);
   for (const context of [...contexts].sort()) rows.push({ target: { kind: "kube", context }, label: `Kubernetes: ${context}` });
+  const names = new Map(sandboxes.map((s) => [s.id, s.name]));
+  for (const p of policies) if (p.target.kind === "sandbox" && !names.has(p.target.id)) names.set(p.target.id, p.target.id);
+  for (const [id, name] of [...names].sort((a, b) => a[1].localeCompare(b[1]))) rows.push({ target: { kind: "sandbox", id }, label: `Sandbox: ${name}` });
   return rows;
 }

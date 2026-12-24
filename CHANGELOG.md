@@ -4,21 +4,80 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Diagnostics
+
+- A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
+
+## [0.8.3] - 2026-12-23
+
+Quayside 0.8.3 runs the nightly build of the Aspire dashboard, 17.1 today. Earlier versions ran an image Microsoft stopped updating at 9.5.2.
+
+### Aspire dashboard
+
+- **Start Dashboard** on the OpenTelemetry tab of Diagnostics now runs `mcr.microsoft.com/aspire/nightly/dashboard`. Quayside used `mcr.microsoft.com/dotnet/aspire-dashboard`, whose last release is 9.5.2. A dashboard that's already running keeps the old image until you select **Stop**, then **Start Dashboard**; Quayside then replaces it and keeps its sign-in. Quayside pins the new image instead of the old one, so cleanups can remove the old one. ([a70786c](https://github.com/IEvangelist/quayside/commit/a70786c))
+
+## [0.8.2] - 2026-12-23
+
+Quayside 0.8.2 adds Sandboxes, which run a container on its own kernel with only the network access you list, and Cloud networks, which connect a container network to Azure, AWS, Google Cloud or your own network. It also runs the Aspire dashboard on your engine with one button, can move Docker Engine's data to a disk of its own, and lets you pin images so Quayside never deletes them. It includes everything listed for 0.8.1, which wasn't published.
+
+### Sandboxes
+
+- A new Sandboxes page runs a container on its own kernel, through gVisor, Kata Containers or libkrun when Docker Engine or Podman has one, or in its own VM on Apple containers. **Check** starts a small container with the runtime and compares its kernel with the engine's before Quayside offers it. Engines without one (WSL Containers, Docker Desktop) say so. ([d0a05e6](https://github.com/IEvangelist/quayside/commit/d0a05e6))
+- A sandbox has no network unless you list hosts. Listed hosts are reached on ports 80 and 443 through an egress gateway Quayside runs next to it; nothing else gets out. Folders you share are read-only unless you mark them writable. ([d0a05e6](https://github.com/IEvangelist/quayside/commit/d0a05e6))
+- Before a sandbox first starts, Quayside shows everything it can reach and change, and starts it only when you approve that. ([d0a05e6](https://github.com/IEvangelist/quayside/commit/d0a05e6))
+- **Hand to Agent** gives one agent a key to one sandbox. Its MCP server then offers only that sandbox: read it, start it, stop it and run commands in it. Changes inside it run without a dialog unless you choose Ask First, and **Revoke Access** ends it. Other agents get the same sandbox tools, which ask first under the sandbox's own policy on the AI page. ([d0a05e6](https://github.com/IEvangelist/quayside/commit/d0a05e6))
+- The Run dialog has a Kernel choice when the engine has a checked runtime, and container details say whose kernel a container runs on. ([d0a05e6](https://github.com/IEvangelist/quayside/commit/d0a05e6))
+
+### Cloud networks
+
+- Reach private resources in Azure, AWS, Google Cloud or your own network from your containers. **Cloud networks** on the Deploy page connects a container network to a cloud network over IPsec (Azure VPN Gateway, AWS Site-to-Site VPN, Google Cloud VPN) or WireGuard. Quayside runs a gateway container on the network, routes that network's running containers through it, including ones that start later, and can send private DNS zones such as `privatelink.database.windows.net` to a DNS server in the cloud. Keys and shared keys stay in your system's credential store. It works on WSL Containers, Docker Engine and Podman; Apple containers can't share a network, so the page says it isn't available there. The docs have setup guides for each cloud. ([6fc1deb](https://github.com/IEvangelist/quayside/commit/6fc1deb))
+
 ### Diagnostics in the Aspire dashboard
 
-- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).
-- In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces.
-- A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send.
-- **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector.
-- The window's own calls lead their traces too: refreshing a page is one trace with the engine commands it ran under it, in Aspire and under **Calls it made** in the call log.
-- Diagnostics has tabs: Overview, Calls, Performance and OpenTelemetry. The call log holds still while you read it: new calls wait behind **Show N New**, or turn on **Live**. It shows 50 calls at a time, with **Show More**.
-- The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**.
-- The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below.
+- **Start Dashboard** on the new OpenTelemetry tab of Diagnostics runs the Aspire dashboard as a container on your engine and sends it everything Quayside does. **Open Dashboard** opens it already signed in. It listens only on this computer and accepts only Quayside's key. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry). ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- In Aspire, each engine CLI (`wslc`, `docker`, `podman`) is its own resource, so a Docker client's request reads `quayside` then the commands it ran. Each container is a resource too, with charts for CPU, memory, network, disk and processes, and the call-duration chart marks the slowest calls with dots that open their traces. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- **Open in Dashboard** on any call in the call log opens its trace in Aspire, or in the trace viewer you set for your own collector. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The window's own calls lead their traces too: refreshing a page is one trace with the engine commands it ran under it, in Aspire and under **Calls it made** in the call log. ([f82fc2e](https://github.com/IEvangelist/quayside/commit/f82fc2e))
+- Diagnostics has tabs: Overview, Calls, Performance and OpenTelemetry. The call log holds still while you read it: new calls wait behind **Show N New**, or turn on **Live**. It shows 50 calls at a time, with **Show More**. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The Performance table has a trend line for each operation, with failures marked, and keeps its numbers until you select **Update**. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+- The OpenTelemetry settings lead with the Aspire dashboard and the last half hour of what went out. Your own collector's settings sit in their own section below. ([42352f9](https://github.com/IEvangelist/quayside/commit/42352f9))
+
+### Engine data on a disk of its own
+
+- Storage has an **Engine disks** section for Docker Engine in a WSL distro and Quayside's Kubernetes cluster. It shows how full each one's disk is and how large it can grow. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- **Move to Its Own Disk** moves the engine's images, containers, volumes, build cache and settings onto a data disk next to its distro: a dynamic virtual disk whose file takes only the space its data needs. Updating or resetting the distro no longer touches that data. The engine stops while its data is copied, and the old copy goes only once the engine shows the same images, containers and volumes from the new disk. If anything fails, the data stays where it was. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- **Raise Limit…** lets a data disk grow larger, up to 64 TiB. The engine stops for a moment while the limit goes up. A limit can't be lowered. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- A new Kubernetes cluster gets a data disk from the start. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- A data disk close to its limit shows up on the AI page as **Data disk almost full**, next to the existing warning for a nearly full drive. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- Moving Docker Engine's data to another folder takes its data disk along. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+- Docker Engine whose daemon isn't running in a running distro now reads as stopped, with **Start**, instead of unreachable. ([fdfcd91](https://github.com/IEvangelist/quayside/commit/fdfcd91))
+
+### Engines
+
+- **Reset** on each running engine in Settings > Engines puts it back to a clean state. **Reset the System…** stops and starts WSL Containers' session, Docker Engine's WSL distro or the Podman machine, and keeps your images, containers and volumes. **Delete Everything…** also removes every container, image, volume, network you created and the build cache. Each asks first and lists exactly what goes, counted from the engine. Quayside's Kubernetes cluster has the same two choices in Settings > Kubernetes. ([81d457b](https://github.com/IEvangelist/quayside/commit/81d457b), [0d3aab4](https://github.com/IEvangelist/quayside/commit/0d3aab4))
+
+### Builds
+
+- The Builds page lists the engine's BuildKit builders, from `docker buildx ls`, with each one's driver, status, BuildKit version and platforms, and the build cache's size with **Clear Cache**. ([81d457b](https://github.com/IEvangelist/quayside/commit/81d457b))
+- WSL Containers now shows its build cache on the Storage page and can clear it, as Docker Engine could. Quayside reaches it through the Docker Engine that WSL Containers' session runs. ([81d457b](https://github.com/IEvangelist/quayside/commit/81d457b))
+- `get_disk_usage` gives agents the engine's BuildKit builders too, and `prune_build_cache` works on WSL Containers. ([81d457b](https://github.com/IEvangelist/quayside/commit/81d457b))
 
 ### Pinned images
 
-- Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it.
-- Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation.
+- Pin an image from its menu on the Images page or its details page, and Quayside won't delete it. Remove, Remove Unused Images, Storage's Remove Unused, removing a selection, and Ask Quayside or an MCP agent all leave a pinned image in place. A pin covers every tag of the repository on every engine, and a mark beside the name shows it. ([f19a192](https://github.com/IEvangelist/quayside/commit/f19a192))
+- Quayside pins the Aspire dashboard image (`mcr.microsoft.com/dotnet/aspire-dashboard`) because it uses it. You can unpin it after a confirmation. ([c2b03db](https://github.com/IEvangelist/quayside/commit/c2b03db))
+
+### Install with WinGet
+
+- `winget install IEvangelist.Quayside` installs Quayside per user, and `--scope machine` installs the `.msi` for every account. Quayside keeps updating itself afterwards, and `winget upgrade --all` leaves it alone. ([b6a63c3](https://github.com/IEvangelist/quayside/commit/b6a63c3))
+
+### Website
+
+- The website's footer has an icon beside every link, the logos of the engines Quayside works with, a link to the latest release notes with its date, and buttons for GitHub, releases, the blog's RSS feed and [davidpine.dev](https://davidpine.dev). ([623fdab](https://github.com/IEvangelist/quayside/commit/623fdab))
+
+### Other fixes
+
+- Explore's GitHub tab reads the owner from a pasted `ghcr.io/owner/app` reference or a github.com link. Text that can't be a user or organization name, such as a search carried over from another tab, now shows a hint and example owners instead of a "That isn't a GitHub user or organization name" error. ([#82](https://github.com/IEvangelist/quayside/pull/82))
 
 ## [0.8.0] - 2026-12-23
 

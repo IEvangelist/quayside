@@ -1,0 +1,175 @@
+# Sandboxes (design)
+
+Status: option 1 and the policy layer are built (see "Built" below). Option 2 is a separate spike.
+
+A sandbox is a Linux environment with its own kernel, its own writable disk and no network unless you allow it. You can open a shell in it, give an agent access to it through MCP, and throw it away. A container shares the engine's kernel; a sandbox doesn't, so a kernel exploit or a misbehaving agent stays inside it.
+
+Quayside runs on Windows, macOS and Linux and on four engines (`EngineKind` in `src-tauri/src/engine/model.rs`), so a sandbox has to work across all of them or say plainly where it doesn't.
+
+## Goals
+
+- Run a command, a container or an agent with its own kernel, on every OS Quayside supports.
+- Networking is off by default. Egress is allowed per domain or address, and Quayside enforces it on the host, outside the guest.
+- Host folders are shared only when you name them, read-only unless you say otherwise.
+- Before a sandbox starts, Quayside shows what it can reach and change, and you approve it.
+- An agent gets one sandbox through MCP and nothing else on the machine.
+
+Out of scope for now: GPU passthrough, Windows guests, and confidential computing (SEV-SNP, TDX).
+
+## Prior art
+
+[ContainerDesktop](https://github.com/qxsch/ContainerDesktop) ships `cdsbx`, a Windows-only CLI that runs each sandbox in its own partition on Windows Hypervisor Platform, using [OpenVMM](https://openvmm.dev) as the VMM. It builds its own kernels and EROFS profile images, enforces firewall policies on the host, and hands one sandbox to an agent through a scoped MCP file. Its full installer is about 313 MB, and building it needs WSL with Ubuntu to compile the kernels.
+
+Docker Desktop's sandboxes and Apple's `container` (one VM per container) are the other references.
+
+## Option 1: isolation from the engine you already run
+
+Quayside asks the active engine for a runtime that gives each container its own kernel, and starts the container with it.
+
+| Engine | Runtime | Where |
+|---|---|---|
+| Apple `container` | Every container already runs in its own VM | macOS, Apple silicon |
+| Podman | `krun` (libkrun microVM, through crun) | Linux with KVM |
+| Docker, Podman | `kata` or `runsc` (gVisor), when installed | Linux |
+| WSL Containers | None known | Windows |
+| Docker on Windows or macOS | None known | Windows, macOS |
+
+Detection reads the runtimes the engine reports (`docker info` and `podman info` list them) and runs a short boot check, since an installed runtime can still fail without KVM. The Run dialog gets an isolation choice, and each container shows whether it shares the engine's kernel.
+
+Pros: little new code, no images or kernels to ship, works with the containers and Compose apps people already have.
+
+Cons: Windows gets nothing, and Docker on macOS gets nothing. The network policy depends on what each runtime allows, so the guarantees differ by engine.
+
+## Option 2: a microVM Quayside runs itself
+
+Quayside ships a VMM, a kernel and a small root file system, and runs sandboxes without any engine.
+
+| VMM | Windows | Linux | macOS |
+|---|---|---|---|
+| [OpenVMM](https://github.com/microsoft/openvmm/blob/main/Guide/src/user_guide/openvmm.md) | WHP, x64 and arm64 | KVM, MSHV | Hypervisor.framework, Apple silicon only |
+| [libkrun](https://github.com/libkrun/libkrun) | WHP listed as upcoming | KVM | Hypervisor.framework, Apple silicon |
+
+OpenVMM is the only one of the two that covers all three operating systems today, and it's written in Rust like the backend. A guest that needs Docker runs `dockerd` inside the VM, and the Docker API proxy (`src-tauri/src/dockerapi/`) can forward to it, so the rest of Quayside treats a sandbox like another engine.
+
+Pros: the same behavior and the same network policy on every OS, independent of the engine.
+
+Cons:
+
+- CI has to build and sign kernels and root file systems for x64 and arm64.
+- The installer grows by hundreds of MB, or the first sandbox downloads its image (which then needs the same verification as the WSL Containers and Podman installers).
+- Intel Macs aren't covered.
+- Windows needs Windows Hypervisor Platform turned on, which takes an elevated step and a restart.
+- Hosts that are VMs themselves need nested virtualization.
+- Guest kernel security updates become Quayside's job.
+
+## The policy layer
+
+Both options need the same layer on top, and most of it exists for MCP today.
+
+- Grants: `mcp/confirm.rs` scopes a grant to a tool and a scope (`engine:<kind>`, `k8s:<context>`, a registry). A sandbox becomes one more scope, `sandbox:<id>`, so a grant for one sandbox covers no other and no engine.
+- Policies: `mcp/policy.rs` keeps Ask first, Allow changes and Read only per scope. A sandbox handed to an agent defaults to Allow changes inside it and Read only everywhere else.
+- Audit: every MCP call is already recorded with its consent (`mcp/server.rs`), so sandbox calls show up in the same trace view and OpenTelemetry export.
+- New: the network policy (allowed domains and addresses, enforced by the host side of the VM's network device or the runtime's network namespace), the folder shares, and a review screen that lists both before the first start.
+
+## Recommendation
+
+Build the policy layer and option 1 first. It's useful on macOS and Linux right away, and the review screen, the `sandbox:<id>` scope and the agent hand-off carry over unchanged to option 2. Then prototype option 2 on OpenVMM behind a feature flag on Windows, where option 1 has nothing, and decide from boot time, memory per sandbox and installer size.
+
+## Built
+
+Option 1 and the policy layer, in `src-tauri/src/sandbox/` and the Sandboxes page (`src/pages/Sandboxes.tsx`).
+
+- Isolation: `sandbox/isolation.rs` reads `docker info` runtimes, or Podman's runtime plus the names `containers.conf` gives by default (krun, runsc, kata). Nothing counts until a boot check runs `uname -r` in a container with the runtime and one without and the kernels differ. A sandbox can only use a runtime that passed. WSL Containers, and Docker or Podman without such a runtime, say so on the page with the runtimes they did report.
+- The Run dialog offers the checked runtimes as a Kernel choice (`RunSpec.runtime`, `--runtime`), and container details show whose kernel a container runs on.
+- A sandbox is saved in `sandboxes.json` in the data folder: name, engine, image, runtime, network policy, folder shares, the approved policy's fingerprint and, when it's handed off, the SHA-256 of the agent's key. Its container is `quayside-sbx-<id>`, started with `/bin/sh` waiting, so its disk lasts until the sandbox is deleted.
+- Network off is `--network none`. On Apple containers, which can't use `none` through Quayside, it's an internal network with nothing else on it. An allowlist puts the sandbox on an internal network with one other member, an egress gateway: Canonical's Squid image pinned by digest, configured from the list, ports 80 and 443 only, 443 only for tunnels. The sandbox gets `HTTP_PROXY` and `HTTPS_PROXY` and a hosts entry for the gateway (gVisor can't use the engine's DNS). Anything that ignores the proxy has no route out. Entries are host names, `*.domain`, addresses or ranges; `0.0.0.0/0` is refused.
+- Folders are bind mounts, read-only unless marked writable, at absolute paths outside `/proc`, `/sys` and `/dev`.
+- Review: the page shows what the sandbox reaches in sentences (`sandbox::reach`) and starts it only with the fingerprint of the policy the user read. A changed policy needs a new review. Agents can't create sandboxes, change what they reach or start one that hasn't been reviewed.
+- Agents: `confirm::sandbox_scope` and `policy::Target::Sandbox` make `sandbox:<id>` a grant scope with its own policy. Any agent gets `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox` and `exec_in_sandbox`, asking under that scope. Hand to Agent makes a key, sets the sandbox to Allow Changes unless it already has a policy, and shows a configuration that runs `quayside mcp --sandbox <id>` with the key in `QUAYSIDE_SANDBOX_KEY`. The relay sends the id and key before any MCP; that connection lists only the four sandbox tools, with no resources or prompts, and every call checks the key again, so Revoke Access or a new key ends it at the next call.
+
+Verified: unit tests for each part, an MCP test of a handed-off connection, and `sandbox::live::end_to_end` (`cargo test --lib -- --ignored sandbox::live --test-threads=1`) on Docker Engine in WSL with gVisor 2026-12: own kernel, read-only folder, one allowed host answering while another host, another port and `--noproxy` don't, network off, stop and start, and clean removal. Podman (no krun or gVisor installed) and WSL Containers take the "no isolation here" path. Not run: Kata, krun, Apple containers, and Docker or Podman on macOS or Linux hosts.
+
+Limits: only HTTP and HTTPS leave an allowlisted sandbox. If the gateway comes back on a new address after a restart, the sandbox says so and has to be made again. Docker Desktop on Windows and macOS reports no isolating runtime.
+
+## Open questions
+
+- Does WSL Containers have, or plan, an isolation mode with a VM per container? If so, Windows is covered by option 1.
+- Can Podman machine on macOS run `krun` inside its VM? That needs nested virtualization, which only some Apple silicon and macOS versions support.
+- Should sandboxes live on their own page, or as an engine in the engine picker?
+- Persistent sandboxes need a home for their disks. The engine data folder setting could cover them, or they could get their own.
+
+## Option 2 spike: OpenVMM findings
+
+Measured on 2026-12-23 with [`spikes/openvmm`](../spikes/openvmm/), a standalone Rust program that is not part of the app. It starts OpenVMM, connects to the guest console, waits for the boot banner, runs a command in the guest shell, powers the guest off and reads the VMM's memory.
+
+OpenVMM's microVM machine isn't on OpenVMM's `main` branch. It lives on `feature/microvm/dev`, and [NVX](https://github.com/microsoft/nvx) (MIT, Microsoft Research and Azure Research) pins a revision of it, patches Linux 7.3.7 for it and publishes prebuilt packages for `windows-whp`, `linux-kvm` and `linux-mshv`. The spike uses NVX release `v0.1.0-dev.e5d6ef54c000` (OpenVMM `0cbac6f`, Alpine 3.24.1 guest). ContainerDesktop's `cdsbx` takes the same packages.
+
+Every run: 1 vCPU, 128 MiB guest RAM unless noted, Alpine initramfs, `uname -sr; cat /etc/alpine-release; free -m` as the command.
+
+### Numbers
+
+| | Windows 11 (build 26300), WHP, bare metal, Core i9-10900 | Linux 6.18 on KVM, nested inside WSL2 on the same PC |
+|---|---|---|
+| Cold boot, process start to `NVX-GUEST-BOOT-OK` | median 586 ms, 547 to 665 ms over 10 runs | median 1,513 ms, 1,165 to 2,358 ms over 10 runs |
+| Cold boot with 512 MiB guest RAM | median 592 ms over 3 runs | not measured |
+| Command round trip through the console | 22 to 24 ms | 28 to 129 ms |
+| Power off to process exit | 43 to 49 ms | 57 to 91 ms |
+| VMM working set (RSS on Linux) | 82 MiB at 128 MiB, 92 MiB at 512 MiB | 82 MiB |
+| VMM private bytes (anonymous RSS on Linux) | 4.3 MiB | 3.9 MiB |
+| Host RAM per extra idle VM, 5 and 10 running at once | 25 to 55 MiB | not measured |
+| Commit charge per VM | 97 to 117 MiB | not measured |
+
+The guest sees 110 MiB and uses 20 MiB after boot. Guest RAM is committed up front, so the commit charge tracks the configured size even though only the touched pages use physical memory. The Linux column is an upper bound: nested KVM inside WSL2 is slower than KVM on bare metal.
+
+Boot time depends on host load. With other work holding the CPU at about 60%, the Windows median rose to 756 ms (634 to 1,205 ms over 10 runs). Right after the WSL2 VM had been busy, two runs took 5,192 and 2,330 ms.
+
+What Quayside would ship for one Alpine guest:
+
+| File | Windows | Linux |
+|---|---|---|
+| `openvmm` | 25.4 MiB | 527.7 MiB as packaged with debug info, 32.2 MiB stripped |
+| `vmlinux` | 20.8 MiB | 20.8 MiB |
+| `initramfs.cpio.gz` | 8.5 MiB | 8.5 MiB |
+| Total | 54.7 MiB, 25.2 MiB zipped | 61.5 MiB stripped |
+
+A guest that runs `dockerd` needs a bigger image: `cdsbx` builds a second kernel and a Docker EROFS layer for it. NVX's Ubuntu userland is a 37.6 MiB initramfs or a 58 MiB EROFS layer.
+
+### Confirmed
+
+- Windows Hypervisor Platform was already on here, so `WHvCreatePartition` succeeded from an unelevated process. No elevation or restart was needed for the spike.
+- The same Rust driver ran unchanged on Windows and Linux, with only the console endpoint differing.
+- Boot, command and power off were reliable: all 26 Windows runs passed. On Linux the first run failed with `No such file or directory` and the next 11 passed.
+- Many small VMs fit: 10 ran side by side on a 64 GB desktop with no tuning.
+
+### Blockers and risks
+
+- OpenVMM's microVM code is on a feature branch, and NVX is a preview: its crate is `0.2.0-alpha`, its releases are daily development builds, and each one declares a boot contract version. Quayside would pin one release by SHA-256 and test every upgrade.
+- A stock kernel doesn't boot. The guest needs NVX's kernel patches (time ABI, virtio interrupt status page); without the time ABI the guest powers off with status 193.
+- MicroVM consoles refuse TCP. On Windows the console is a named pipe that must be called `//./pipe/openvmm-microvm-<name>` and accepts one client, and a synchronous pipe handle serializes reads and writes, so the spike drives it turn by turn. The app would use overlapped I/O, and would run commands through NVX's guest agent over vsock instead of typing into a shell.
+- `openvmm.exe` in the NVX package isn't Authenticode signed. Quayside would sign it or build it.
+- The Linux `openvmm` links the host's `libssl.so.3` and `libcrypto.so.3`, so it won't run on distros without OpenSSL 3 unless it's rebuilt.
+- A fresh Windows machine still needs Windows Hypervisor Platform turned on, which takes an elevated step and a restart.
+- NVX publishes no macOS package. `cdsbx` runs on macOS with its own Swift VMM on Virtualization.framework, not OpenVMM.
+
+### Licences of what would ship
+
+- `openvmm`: MIT. Keep the notice; no source obligation.
+- `vmlinux`: GPL-2.0-only, with NVX's patches. Quayside must offer the complete corresponding source. NVX's development releases are binary-only, so Quayside would build the source archive with `nvx.py collect-sources` and publish it next to each release.
+- Alpine initramfs: 56 packages under GPL-1.0 to GPL-3.0, LGPL, MIT, BSD, Apache-2.0, MPL-2.0, ISC, Zlib and public domain. The GPL and LGPL packages need the same source offer, which `collect-sources` gathers from the exact aports commits.
+- NVX's guest binaries in the initramfs: MIT.
+
+### Go or no-go by OS
+
+| OS | Decision | Conditions |
+|---|---|---|
+| Windows | Go, as a prototype behind a feature flag | Download the runtime on first use (about 25 MiB) instead of bundling it, pin and verify the NVX release, sign `openvmm.exe`, publish GPL source with each release, and add a Windows Hypervisor Platform setup step. |
+| Linux | Go later | Option 1 (`krun`, `kata`, gVisor) covers Linux first. Before shipping, measure on bare-metal KVM, strip `openvmm` and solve the OpenSSL 3 dependency. |
+| macOS | No-go for OpenVMM | NVX doesn't support it. Use Apple `container` from option 1, or a Virtualization.framework VMM as `cdsbx` does. |
+
+To reproduce on Windows, extract `nvx-<version>-windows-whp.zip` from the [NVX releases](https://github.com/microsoft/nvx/releases) and run:
+
+```powershell
+cargo run --release --manifest-path spikes/openvmm/Cargo.toml -- --root <extracted folder> --runs 10
+```
+
+On Linux, use the `linux-kvm` package; the same command works with read and write access to `/dev/kvm`.

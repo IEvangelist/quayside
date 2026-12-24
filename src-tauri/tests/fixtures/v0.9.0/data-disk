@@ -1,0 +1,4 @@
+# Written by Quayside: the data disk this engine's folders live on.
+uuid=8eb81743-ec5f-439c-a45f-c1031edd0e01
+vhdx=C:\Users\me\AppData\Local\wsl\{ba83c1}\quayside-data.vhdx
+dirs=/var/lib/docker /var/lib/containerd /etc/docker

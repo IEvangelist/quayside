@@ -32,6 +32,7 @@ import { highlight } from "../lib/highlight";
 import { isRecord, readJson, writeJson } from "../lib/storage";
 import { useAppActions } from "./Apps";
 import { PageHeading } from "../components/PageHeading";
+import { CloudNetworks } from "../components/CloudNetworks";
 
 const DOCS = {
   home: "https://aspire.dev",
@@ -406,6 +407,8 @@ export function DeployPage() {
           </section>
         </aside>
       </div>
+
+      <CloudNetworks />
     </div>
   );
 }

@@ -44,6 +44,14 @@ Drag a Dockerfile, or a folder with one in it, from File Explorer onto the Build
 
 Filter by image, folder or status. A row's menu has **Build Again** (**Cancel Build** while it runs), **Edit and Build Again…**, **View Log**, **Copy Folder Path** and **Delete…**. Deleting removes the build's record and log from Quayside, never the image it built. **Clear History** deletes every finished build and leaves running ones alone. Quayside keeps the 100 most recent builds.
 
+## Builders
+
+Below the history, **Builders** lists the engine's BuildKit builders from `docker buildx ls`: each one's name, driver, BuildKit version, the platforms it builds for and whether it's running. The builder that `docker buildx build` uses says *In use*. A builder Docker can't reach shows why.
+
+The last row is the build cache, with how many entries it holds, its size and how much of it no image uses now. **Clear Cache** deletes the unused part after you confirm, so the next builds that relied on it run those steps again.
+
+Docker Engine and WSL Containers build with BuildKit, so both show builders and the build cache. For WSL Containers, Quayside runs the `docker` CLI inside its session, which runs Docker Engine. Podman builds with Buildah, which keeps cached steps as images; **Remove Unused** on the [Storage](/docs/storage) page clears them.
+
 ## Build details
 
 Open a build to see its status, duration and when it started, with the step it's on while it runs. The header has **Build Again** (**Cancel Build** while it runs) and **Edit and Build Again…**, and once a build succeeded, **Compare with Previous Build** when the build before it of the same tag made a different image that's still on the engine. It opens the two images side by side, from the earlier to this one, with what changed in their settings, layers and files (see [Compare with another image](/docs/image-details#compare-with-another-image)). The facts below show the folder, the Dockerfile, the image (a link once the build succeeds), how many steps were cached, and the target stage and build arguments when you set them.

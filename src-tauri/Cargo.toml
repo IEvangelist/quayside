@@ -1,6 +1,6 @@
 [package]
 name = "quayside"
-version = "0.8.0"
+version = "0.8.3"
 description = "Run and manage containers on WSL Containers, Docker Engine and Podman."
 authors = ["David Pine"]
 license = "MIT"
@@ -65,6 +65,11 @@ hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"
 http-body-util = "0.1.5"
 http = "1"
 bytes = "1"
+# Cloud network gateways (src/cloudnet): WireGuard keys are made here, so the private key goes
+# straight to the credential store.
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+getrandom = "0.3"
+base64 = "0.22"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -82,7 +87,7 @@ http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus"] }
 # Windows speech recognition for dictation (docs/ai.md). Same version wry uses.
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Media_SpeechRecognition"] }
 # WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.

@@ -3,6 +3,7 @@ mod ai;
 mod apps;
 mod appmodel;
 mod builds;
+mod cloudnet;
 mod security;
 mod commands;
 mod crash;
@@ -33,6 +34,7 @@ mod places;
 mod preflight;
 mod sbom;
 mod pty;
+mod sandbox;
 mod state;
 mod storage;
 mod streams;
@@ -213,6 +215,9 @@ pub fn run() {
             migrate::move_run,
             storage::storage_overview,
             storage::storage_move,
+            storage::data_disks,
+            storage::data_disk_separate,
+            storage::data_disk_raise,
             host::host_rename,
             host::host_restart,
             host::wsl_plugin_repair,
@@ -240,6 +245,9 @@ pub fn run() {
             commands::engine_resources,
             commands::engine_set_resources,
             commands::engine_restart,
+            commands::engine_reset_preview,
+            commands::engine_reset,
+            commands::buildx_builders,
             hub::image_search,
             hub::image_tags,
             hub::repository_info,
@@ -287,6 +295,12 @@ pub fn run() {
             commands::image_build,
             commands::aspire_info,
             commands::aspire_publish,
+            cloudnet::cloudnet_list,
+            cloudnet::cloudnet_save,
+            cloudnet::cloudnet_connect,
+            cloudnet::cloudnet_disconnect,
+            cloudnet::cloudnet_apply,
+            cloudnet::cloudnet_delete,
             commands::export_save,
             updates::update_check,
             updates::update_download,
@@ -433,6 +447,15 @@ pub fn run() {
             mcp::mcp_policies,
             mcp::mcp_set_policy,
             mcp::mcp_respond,
+            sandbox::sandbox_isolation,
+            sandbox::sandbox_check,
+            sandbox::sandboxes_list,
+            sandbox::sandbox_create,
+            sandbox::sandbox_start,
+            sandbox::sandbox_stop,
+            sandbox::sandbox_remove,
+            sandbox::sandbox_hand_off,
+            sandbox::sandbox_revoke,
             mcp::agents::mcp_agent_setups,
             mcp::agents::mcp_add_to_agent,
             mcp::skill::mcp_skill_setups,

@@ -1,0 +1,11 @@
+[package]
+name = "openvmm-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Measures cold boot, memory and command round trip of an OpenVMM microVM. Not part of the app."
+
+# Standalone on purpose: nothing in src-tauri depends on this crate.
+[workspace]
+
+[dependencies]

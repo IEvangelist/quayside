@@ -19,6 +19,15 @@ Each release has a setup.exe and an `.msi` for each processor. Use the setup.exe
 
 Both installers update Quayside from then on, as [Updates](/docs/updates) describes.
 
+### Install with WinGet
+
+```powershell
+winget install IEvangelist.Quayside                  # per user, like the setup.exe
+winget install IEvangelist.Quayside --scope machine  # per machine, the .msi
+```
+
+WinGet installs Quayside, and Quayside updates itself from then on. `winget upgrade --all` skips it, so the two never compete. WinGet can lag a release or more behind GitHub; Quayside offers the newer version the first time it checks for updates.
+
 > [!WARNING]
 > The installers aren't code-signed yet, so Windows SmartScreen may warn you the first time you run one. Choose **More info**, then **Run anyway**. Updates don't show this prompt: Quayside downloads them itself and installs only builds signed with its own key.
 

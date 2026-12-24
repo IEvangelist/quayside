@@ -84,6 +84,7 @@ pub async fn backend(kind: EngineKind) -> Option<Backend> {
         // The same path as the app's Start button.
         eprintln!("starting {machine}");
         stopped.keep_alive();
+        stopped.before_start().await.unwrap();
         let started = engine::cli::run(&stopped.exe, &stopped.args_start(machine).unwrap(), Duration::from_secs(300)).await;
         assert!(started.is_ok(), "couldn't start {machine}: {started:?}");
         detection = engine::detect(kind).await;

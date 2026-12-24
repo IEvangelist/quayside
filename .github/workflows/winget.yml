@@ -1,0 +1,88 @@
+name: WinGet
+
+# Submits the release GitHub marks as Latest to microsoft/winget-pkgs, by hand. Latest is never a
+# draft or a prerelease, and it's the release the Stable updater offers. WinGet only installs
+# Quayside: the manifests set RequireExplicitUpgrade, so `winget upgrade --all` leaves it to the
+# app's own updater. scripts/winget.ps1 writes and checks the manifests; docs/releasing.md
+# ("WinGet") covers the token and the review.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Write and check the manifests without submitting them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    name: Submit Latest to WinGet
+    # Reading the MSIs and running wingetcreate need Windows.
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACKAGE: IEvangelist.Quayside
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write the manifests for the Latest release
+        id: manifests
+        shell: pwsh
+        run: ./scripts/winget.ps1 -Output target/winget -Repository $env:GITHUB_REPOSITORY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifests-${{ steps.manifests.outputs.version }}
+          path: target/winget/
+          if-no-files-found: error
+
+      - name: Check winget-pkgs for this version
+        id: existing
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.manifests.outputs.version }}
+        run: |
+          $path = "manifests/i/$($env:PACKAGE -replace '\.', '/')/$env:VERSION"
+          $found = gh api "repos/microsoft/winget-pkgs/contents/$path" --silent 2>&1
+          if (!$LASTEXITCODE) {
+            "::notice title=WinGet::$env:PACKAGE $env:VERSION is already in winget-pkgs. Nothing to submit."
+            "skip=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          if ("$found" -notmatch 'HTTP 404') { throw "Couldn't check winget-pkgs for $env:PACKAGE ${env:VERSION}: $found" }
+          $open = gh api -X GET search/issues -f "q=repo:microsoft/winget-pkgs is:pr is:open in:title $env:PACKAGE $env:VERSION" --jq '.items[].html_url'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($open) {
+            "::notice title=WinGet::$env:PACKAGE $env:VERSION already has an open pull request: $($open -join ', ')"
+            "skip=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          "skip=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Submit to winget-pkgs
+        if: ${{ !inputs.dry_run && steps.existing.outputs.skip == 'false' }}
+        shell: pwsh
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          MANIFESTS: ${{ steps.manifests.outputs.path }}
+          WINGETCREATE_URL: https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe
+          WINGETCREATE_SHA256: 63D980BA79E97042395BD6EB5992C2DB9E01E9E7A8A22958A95C288F27310413
+          # wingetcreate targets .NET 9; let it run on whichever newer runtime the runner has.
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          if (!$env:WINGET_CREATE_GITHUB_TOKEN) {
+            "::error title=WinGet::The WINGET_TOKEN secret isn't set: a classic personal access token with the public_repo scope (docs/releasing.md, WinGet)."
+            exit 1
+          }
+          Invoke-WebRequest $env:WINGETCREATE_URL -OutFile wingetcreate.exe
+          if ((Get-FileHash wingetcreate.exe -Algorithm SHA256).Hash -ne $env:WINGETCREATE_SHA256) { throw "wingetcreate.exe doesn't match its pinned hash." }
+          .\wingetcreate.exe submit --no-open $env:MANIFESTS
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

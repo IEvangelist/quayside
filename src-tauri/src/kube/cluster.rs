@@ -24,9 +24,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::{
-        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, docker,
+        ACTION_TIMEOUT, Backend, QUERY_TIMEOUT, cli, datadisk, docker,
         error::{EngineError, EngineResult},
         model::{EngineKind, Support},
+        reset::ResetLevel,
         strings,
     },
     http::read_capped_with,
@@ -374,6 +375,12 @@ pub async fn install(data_dir: &Path, location: &Path, add_context: bool, token:
         }
         return Err(e);
     }
+    // A new cluster keeps its data on a disk of its own from the start; see `engine::datadisk`.
+    log("Giving the cluster a data disk of its own…".into());
+    let target = datadisk::Target { owner: datadisk::Owner::Kubernetes, distro: DISTRO.into(), base: location.to_path_buf() };
+    if let Err(e) = datadisk::separate(&target, Cluster { data_dir: data_dir.to_path_buf() }, &mut *log).await {
+        log(format!("Its data stays on the distro's own disk: {e}"));
+    }
     start(data_dir, token, log).await
 }
 
@@ -421,7 +428,10 @@ pub async fn start(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> 
     if had_child {
         let _ = cli::run(&wsl, &strings(&["--terminate", DISTRO]), ACTION_TIMEOUT).await;
     }
-    let result = start_k3s(&wsl, &s, token, log).await;
+    let result = match datadisk::attach_for(DISTRO).await {
+        Ok(()) => start_k3s(&wsl, &s, token, log).await,
+        Err(e) => Err(e),
+    };
     let result = {
         let mut rt = runtime();
         rt.starting = false;
@@ -449,9 +459,18 @@ pub async fn start(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> 
     Ok(())
 }
 
+/// Mounts the cluster's data disk first when it has one, so k3s never starts on empty folders.
+fn with_data_disk(then: &str) -> String {
+    format!("if [ -f {} ]; then {} || exit 1; fi; {then}", datadisk::CONF, datadisk::MOUNT_SCRIPT)
+}
+
+fn k3s_command() -> String {
+    format!("exec >>{LOG} 2>&1; {}", with_data_disk(&format!("exec {K3S} server")))
+}
+
 async fn start_k3s(wsl: &Path, s: &Saved, token: &CancellationToken, log: Log<'_>) -> EngineResult<tokio::process::Child> {
     log(format!("Starting k3s {K3S_VERSION}…"));
-    let mut cmd = cli::command(wsl, &in_distro(&["sh", "-c", &format!("exec {K3S} server >>{LOG} 2>&1")]));
+    let mut cmd = cli::command(wsl, &in_distro(&["sh", "-c", &k3s_command()]));
     cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     let mut child = cmd.spawn()?;
     cli::contain(&child);
@@ -510,20 +529,57 @@ pub fn shut_down() {
     }
 }
 
-/// Deletes everything the cluster ran and stored, keeping k3s, then starts it fresh.
-pub async fn reset(data_dir: &Path, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
+/// Resets the cluster. `System` stops its distro and starts k3s again, keeping what the cluster
+/// runs and stores; `Everything` deletes all of that first, keeping k3s.
+pub async fn reset(data_dir: &Path, level: ResetLevel, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     stop().await?;
-    log("Deleting the cluster's workloads and data…".into());
-    run_in(&wsl()?, &["sh", "-c", &format!("rm -rf /var/lib/rancher/k3s /etc/rancher/k3s/k3s.yaml /run/k3s {LOG}")], ACTION_TIMEOUT).await?;
+    if level == ResetLevel::Everything {
+        log("Deleting the cluster's workloads and data…".into());
+        let wsl = wsl()?;
+        datadisk::attach_for(DISTRO).await?;
+        run_in(&wsl, &["sh", "-c", &with_data_disk(&format!("rm -rf /var/lib/rancher/k3s /etc/rancher/k3s/k3s.yaml /run/k3s {LOG}"))], ACTION_TIMEOUT).await?;
+    }
     start(data_dir, token, log).await
 }
 
-/// Unregisters the distro, which deletes its disk, and takes the context out of the kubeconfig.
+/// Quayside's cluster, for moving its data onto a data disk.
+#[derive(Clone)]
+pub struct Cluster {
+    pub data_dir: PathBuf,
+}
+
+impl datadisk::Engine for Cluster {
+    async fn stop(&self) -> EngineResult<bool> {
+        let running = status(&self.data_dir).await.state == ClusterState::Running;
+        stop().await?;
+        Ok(running)
+    }
+
+    async fn start(&self) -> EngineResult<()> {
+        start(&self.data_dir, &CancellationToken::new(), &mut |_| {}).await
+    }
+
+    async fn inventory(&self) -> EngineResult<String> {
+        Ok(String::new())
+    }
+}
+
+/// The cluster's data disk target, once it's set up.
+pub fn data_disk_target(data_dir: &Path) -> Option<datadisk::Target> {
+    saved(data_dir).location.map(|base| datadisk::Target { owner: datadisk::Owner::Kubernetes, distro: DISTRO.into(), base })
+}
+
+/// Unregisters the distro, which deletes its disk, deletes its data disk, and takes the context
+/// out of the kubeconfig.
 pub async fn remove(data_dir: &Path) -> EngineResult<()> {
     let wsl = wsl()?;
     let _ = stop().await;
     if registered(&wsl).await? {
+        let data_disk = datadisk::let_go(&wsl, DISTRO, "true").await?;
         cli::run(&wsl, &strings(&["--unregister", DISTRO]), ACTION_TIMEOUT).await?;
+        if let Some(conf) = data_disk {
+            let _ = std::fs::remove_file(&conf.vhdx);
+        }
     }
     if let Some(path) = kubeconfig_path()
         && let Ok(text) = read_kubeconfig(&path)
@@ -766,10 +822,12 @@ pub async fn kube_cluster_stop(state: State<'_, AppState>) -> EngineResult<Clust
     Ok(status(&state.data_dir()).await)
 }
 
+/// `level` is left out by callers from before there were two; they meant `Everything`.
 #[crate::telemetry::command]
-pub async fn kube_cluster_reset(state: State<'_, AppState>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
+pub async fn kube_cluster_reset(state: State<'_, AppState>, level: Option<ResetLevel>, job_id: String, on_output: Channel<String>) -> EngineResult<ClusterStatus> {
     let data_dir = state.data_dir();
-    job(&state, &job_id, on_output, |token, mut log| async move { reset(&data_dir, &token, &mut log).await }).await?;
+    let level = level.unwrap_or(ResetLevel::Everything);
+    job(&state, &job_id, on_output, |token, mut log| async move { reset(&data_dir, level, &token, &mut log).await }).await?;
     Ok(status(&state.data_dir()).await)
 }
 

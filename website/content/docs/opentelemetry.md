@@ -8,7 +8,9 @@ Quayside can send everything in its [call log](/docs/diagnostics#call-log) out a
 
 ## Start the Aspire dashboard
 
-Open **Diagnostics**, choose the **OpenTelemetry** tab and select **Start Dashboard**. Quayside runs Microsoft's Aspire dashboard (`mcr.microsoft.com/dotnet/aspire-dashboard`) as a container named `quayside-aspire-dashboard` on the engine you're using, waits for it to answer, and starts sending to it. The first start downloads the image. **Open Dashboard** then opens it in your browser, already signed in.
+Open **Diagnostics**, choose the **OpenTelemetry** tab and select **Start Dashboard**. Quayside runs the nightly build of Microsoft's Aspire dashboard (`mcr.microsoft.com/aspire/nightly/dashboard`) as a container named `quayside-aspire-dashboard` on the engine you're using, waits for it to answer, and starts sending to it. The first start downloads the image. **Open Dashboard** then opens it in your browser, already signed in.
+
+A dashboard Quayside started before 0.8.3 runs the older `mcr.microsoft.com/dotnet/aspire-dashboard` image, which stopped at 9.5.2. Select **Stop**, then **Start Dashboard**, and Quayside replaces it with the nightly build.
 
 The card shows whether the dashboard is running and receiving, a bar for each of the last 30 minutes with how much went out, and counts of spans, logs and metric exports. A minute when the dashboard couldn't be reached shows in red. Quayside keeps up to 4,096 spans it hasn't sent and tries again, waiting longer each time up to a minute.
 

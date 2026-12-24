@@ -47,6 +47,20 @@ pub fn exists(secret: Secret) -> bool {
     get(secret).ok().flatten().is_some()
 }
 
+/// A secret for something the user made, such as a cloud link's keys (`src/cloudnet`), stored as
+/// `Quayside/<name>`.
+pub fn get_named(name: &str) -> io::Result<Option<String>> {
+    imp::get(&format!("Quayside/{name}"))
+}
+
+pub fn set_named(name: &str, value: &str) -> io::Result<()> {
+    imp::set(&format!("Quayside/{name}"), value)
+}
+
+pub fn delete_named(name: &str) -> io::Result<()> {
+    imp::delete(&format!("Quayside/{name}"))
+}
+
 #[cfg(windows)]
 mod imp {
     use std::{io, ptr};

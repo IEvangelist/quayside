@@ -59,7 +59,8 @@ pub fn effective(decision: Decision, destructive: bool) -> Decision {
 }
 
 /// What one agent connection has been allowed to do without asking again: a tool, on one target
-/// (an engine, or `k8s:<context>`), so allowing it for a local app covers no cluster or other engine.
+/// (an engine, `k8s:<context>` or `sandbox:<id>`), so allowing it for a local app covers no cluster,
+/// sandbox or other engine.
 #[derive(Debug, Default)]
 pub struct Grants(HashSet<(String, String)>);
 
@@ -89,6 +90,11 @@ pub fn kube_scope(context: &str) -> String {
 /// The grant scope for reading from one registry, so allowing one covers no other.
 pub fn registry_scope(registry: &str) -> String {
     format!("registry:{}", registry.to_ascii_lowercase())
+}
+
+/// The grant scope for one sandbox, whatever runs it: a grant for one covers no other sandbox and no engine.
+pub fn sandbox_scope(id: &str) -> String {
+    format!("sandbox:{id}")
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -242,5 +248,14 @@ mod tests {
         grants.record("restart_app", &kube_scope("dev"), Decision::AllowSession, false);
         assert!(grants.covers("restart_app", &kube_scope("dev"), false));
         assert!(!grants.covers("restart_app", &kube_scope("prod"), false), "one cluster doesn't cover another");
+    }
+
+    #[test]
+    fn a_sandbox_grant_covers_only_that_sandbox() {
+        let mut grants = Grants::default();
+        grants.record("exec_in_sandbox", &sandbox_scope("1a2b3c4d"), Decision::AllowSession, false);
+        assert!(grants.covers("exec_in_sandbox", &sandbox_scope("1a2b3c4d"), false));
+        assert!(!grants.covers("exec_in_sandbox", &sandbox_scope("9f8e7d6c"), false), "nor another sandbox");
+        assert!(!grants.covers("exec_in_sandbox", &engine_scope(EngineKind::Docker), false), "nor the engine running it");
     }
 }

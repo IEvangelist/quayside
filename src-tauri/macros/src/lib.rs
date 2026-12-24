@@ -9,7 +9,9 @@
 //! The function keeps its signature and stays a `#[tauri::command]`: its body moves to an inner
 //! function with the same parameters and return type, so `?`, `return` and borrowed arguments such
 //! as `State<'_, T>` work as they did. The command also gets a span of its own, the backend's side
-//! of the window's call, whose outcome comes from its `Result` when it returns one.
+//! of the window's call, whose outcome comes from its `Result` when it returns one. `Caller::run`
+//! boxes an async body's future, so the command's own future stays small however much state the
+//! body holds.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};

@@ -14,10 +14,12 @@ import type { AppContainer, AppModel } from "../lib/api";
 import { fileStem, mermaidIds, mermaidLabel } from "../lib/graphExport";
 import { appendLog, failingLine, stepSummary } from "../pages/Builds";
 import { formatAge, formatBytes, pluralize, shortId } from "../lib/format";
-import { summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
+import { specFromContainer, summarizeContainer, summarizeImage, summarizeNetwork } from "../lib/inspect";
+import { kernelText } from "../lib/isolation";
 import { nextSelection, sortBy } from "../lib/list";
 import { layoutColumns } from "../lib/columns";
 import { countFailures } from "../components/RecentLog";
+import { githubOwner } from "../lib/registry";
 import { validateReference } from "../lib/ui";
 import { readJson, readString, writeJson, writeString } from "../lib/storage";
 import { sanitizePreferences } from "../lib/preferences";
@@ -125,6 +127,17 @@ describe("summarizeContainer", () => {
     expect(s.mounts[0]).toMatchObject({ volume: null, readOnly: true });
     expect(s.command).toBeNull();
     expect(s.restartPolicy).toBe("no");
+  });
+
+  it("says whose kernel a container runs on, and keeps an isolating runtime when it's recreated", () => {
+    const gvisor = { Config: { Image: "ubuntu" }, HostConfig: { Runtime: "runsc" } };
+    expect(summarizeContainer(gvisor).runtime).toBe("runsc");
+    expect(kernelText("docker", "runsc")).toBe("Its own, through gVisor (runsc)");
+    expect(kernelText("docker", "runc")).toBe("Shared with the engine (runc)");
+    expect(kernelText("wslc", null)).toBe("Shared with the WSL VM");
+    expect(kernelText("apple", null)).toContain("own VM");
+    expect(specFromContainer(gvisor, {}, []).runtime).toBe("runsc");
+    expect(specFromContainer({ ...gvisor, HostConfig: { Runtime: "io.containerd.runc.v2" } }, {}, []).runtime).toBeNull();
   });
 });
 describe("summarizeImage", () => {
@@ -789,5 +802,24 @@ describe("nextSelection", () => {
   it("toggles one row without Shift and keeps rows owned by other tables", () => {
     const result = nextSelection(new Set(["other"]), ids, new Set(["c"]), "a", false);
     expect([...result.selected].sort()).toEqual(["c", "other"]);
+  });
+});
+
+describe("githubOwner", () => {
+  it("reads the owner from names, handles and pasted links", () => {
+    expect(githubOwner("dotnet")).toBe("dotnet");
+    expect(githubOwner(" @IEvangelist ")).toBe("ievangelist");
+    expect(githubOwner("ghcr.io/dotnet/aspire-dashboard:9.0")).toBe("dotnet");
+    expect(githubOwner("https://github.com/orgs/home-assistant/packages")).toBe("home-assistant");
+    expect(githubOwner("github.com/linuxserver?tab=packages")).toBe("linuxserver");
+  });
+
+  it("rejects text that can't be an owner, so Explore doesn't send it to GitHub", () => {
+    expect(githubOwner("")).toBeNull();
+    expect(githubOwner("dotnet sdk")).toBeNull();
+    expect(githubOwner("nginx:latest")).toBeNull();
+    expect(githubOwner("-dotnet")).toBeNull();
+    expect(githubOwner("ghcr.io/")).toBeNull();
+    expect(githubOwner("a".repeat(40))).toBeNull();
   });
 });
