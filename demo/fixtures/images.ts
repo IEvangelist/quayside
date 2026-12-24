@@ -639,8 +639,8 @@ const IMAGES: ImageDef[] = [
     },
   },
   {
-    repository: "mcr.microsoft.com/dotnet/aspire-dashboard",
-    tag: "9.5",
+    repository: "mcr.microsoft.com/aspire/nightly/dashboard",
+    tag: "latest",
     seed: "aspire-dashboard",
     createdAgo: 23 * DAY,
     registry: true,
@@ -765,7 +765,7 @@ export function findImage(ref: string | null | undefined): BuiltImage | undefine
 export const imageUse = new Map<string, number>();
 
 /** Pinned repositories, as `pins.rs` keeps them. Quayside pins the Aspire dashboard itself. */
-const APP_PINS = ["mcr.microsoft.com/dotnet/aspire-dashboard"];
+const APP_PINS = ["mcr.microsoft.com/aspire/nightly/dashboard"];
 const pins = new Map<string, PinOwner>(APP_PINS.map((r) => [r, "app"]));
 
 export function setPin(reference: string, pinned: boolean) {

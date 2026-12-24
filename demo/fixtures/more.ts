@@ -253,10 +253,10 @@ const VULNS: Record<string, V[]> = {
     ["CVE-2025-5222", "high", "icu-libs", "76.1-r0", "76.1-r1", "icu: Stack buffer overflow in the SRBRoot::addTag function"],
   ],
   "redis:8-alpine": [["CVE-2023-42363", "medium", "busybox", "1.37.0-r18", null, "busybox: use-after-free in awk"]],
-  "mcr.microsoft.com/dotnet/aspire-dashboard:9.5": [],
+  "mcr.microsoft.com/aspire/nightly/dashboard:latest": [],
 };
 
-const SCANNED: Record<string, number> = { "shop-api:latest": 2 * HOUR + 40 * MIN, "shop-worker:latest": 2 * HOUR + 38 * MIN, "postgres:17-alpine": DAY + 2 * HOUR, "nginx:1.29-alpine": DAY + 2 * HOUR, "redis:8-alpine": DAY + 2 * HOUR, "mcr.microsoft.com/dotnet/aspire-dashboard:9.5": 3 * DAY };
+const SCANNED: Record<string, number> = { "shop-api:latest": 2 * HOUR + 40 * MIN, "shop-worker:latest": 2 * HOUR + 38 * MIN, "postgres:17-alpine": DAY + 2 * HOUR, "nginx:1.29-alpine": DAY + 2 * HOUR, "redis:8-alpine": DAY + 2 * HOUR, "mcr.microsoft.com/aspire/nightly/dashboard:latest": 3 * DAY };
 
 function vulnerabilities(image: string): Vulnerability[] {
   return (VULNS[image] ?? []).map(([id, severity, pkg, installed, fixed, title]) => ({

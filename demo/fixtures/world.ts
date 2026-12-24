@@ -259,7 +259,7 @@ const DEFS: ContainerDef[] = [
   },
   {
     name: "aspire-dashboard",
-    image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5",
+    image: "mcr.microsoft.com/aspire/nightly/dashboard:latest",
     command: "dotnet /app/Aspire.Dashboard.dll",
     state: "running",
     health: null,

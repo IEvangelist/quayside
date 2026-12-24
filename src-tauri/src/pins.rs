@@ -193,8 +193,9 @@ mod tests {
     #[test]
     fn app_pins_hold_until_the_user_releases_them_and_user_pins_come_and_go() {
         let mut store = Store::default();
-        let dashboard = "mcr.microsoft.com/dotnet/aspire-dashboard";
-        assert_eq!(owner_in(&store, &canonical("mcr.microsoft.com/dotnet/aspire-dashboard:latest").unwrap()), Some(PinOwner::App));
+        let dashboard = crate::dashboard::REPOSITORY;
+        assert_eq!(owner_in(&store, &canonical(crate::dashboard::IMAGE).unwrap()), Some(PinOwner::App));
+        assert_eq!(owner_in(&store, "mcr.microsoft.com/dotnet/aspire-dashboard"), None, "the dashboard's old repository is no longer Quayside's");
         assert_eq!(owner_in(&store, dashboard), Some(PinOwner::App));
         set(&mut store, dashboard, false);
         assert_eq!(owner_in(&store, dashboard), None);
@@ -213,7 +214,9 @@ mod tests {
     #[test]
     fn refusals_say_who_pinned_it_and_how_to_unpin() {
         assert_eq!(refusal("postgres:17", PinOwner::User), "postgres is pinned. Unpin it on the Images page to remove it.");
-        assert!(refusal("mcr.microsoft.com/dotnet/aspire-dashboard:9.5", PinOwner::App).starts_with("Quayside uses mcr.microsoft.com/dotnet/aspire-dashboard"));
+        assert!(
+            refusal("mcr.microsoft.com/aspire/nightly/dashboard:latest", PinOwner::App).starts_with("Quayside uses mcr.microsoft.com/aspire/nightly/dashboard")
+        );
     }
 
     #[test]

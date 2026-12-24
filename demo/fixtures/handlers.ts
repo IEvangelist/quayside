@@ -348,7 +348,7 @@ let otel: OtelStatus = {
   lastSuccess: Date.now() - 1_500,
   history: [],
 };
-let dashboard: DashboardStatus = { state: "running", image: "mcr.microsoft.com/dotnet/aspire-dashboard:latest", url: "http://localhost:18888" };
+let dashboard: DashboardStatus = { state: "running", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", url: "http://localhost:18888" };
 
 /** Half an hour of exporting: steady traffic, a burst while an app started, and two minutes the collector was away. */
 function otelHistory() {
@@ -708,13 +708,13 @@ export const handlers: Record<string, Handler> = {
     apps: [
       { name: "storefront", file: "C:\\src\\storefront\\compose.yaml", services: ["api", "cache", "db", "web", "worker"], running: true, volumes: ["storefront_db-data"], images: ["postgres:17-alpine", "redis:8-alpine"], skip: null },
     ],
-    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", running: true, volumes: [], skip: null }],
+    containers: [{ name: "aspire-dashboard", image: "mcr.microsoft.com/aspire/nightly/dashboard:latest", running: true, volumes: [], skip: null }],
     volumes: [
       { name: "storefront_db-data", usedBy: ["storefront-db-1"] },
       { name: "scratch", usedBy: [] },
     ],
     images: [
-      { reference: "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
+      { reference: "mcr.microsoft.com/aspire/nightly/dashboard:latest", sizeBytes: 215_000_000, usedBy: ["aspire-dashboard"] },
       { reference: "postgres:17-alpine", sizeBytes: 278_000_000, usedBy: ["storefront-db-1"] },
       { reference: "redis:8-alpine", sizeBytes: 61_000_000, usedBy: ["storefront-cache-1"] },
     ],
