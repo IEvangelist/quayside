@@ -122,7 +122,7 @@ Your last 20 conversations stay on the page, newest first, follow-ups included, 
 
 ## Agents and MCP
 
-Quayside is also an MCP server ([MCP server](/docs/mcp-server) has the setup and every tool), so the agent you already use can list your containers, images and apps, read recent logs, run checks and read scan reports. Turn on **MCP server** in the Agents section, then add Quayside to your agent with the configuration for VS Code, the GitHub Copilot CLI or Claude Desktop. Each one has the real path to Quayside and a copy button.
+Quayside is also an MCP server ([MCP server](/docs/mcp-server) has the setup and every tool), so the agent you already use can list your containers, images and apps, read recent logs, run checks and read scan reports. Turn on **MCP server** in the Agents section, then add Quayside to your agent with the configuration for VS Code, the GitHub Copilot CLI or Claude Desktop. Each one has the real path to Quayside and a copy button, under **Copy the configuration yourself**.
 
 ::shot ai-agents | The Agents section: the MCP server on, an agent's recent calls and the configuration for VS Code
 

@@ -14,8 +14,8 @@ const STATE_HINT: Record<McpFileEditView["state"], string | null> = {
   missing: "Deleted since, so there's nothing to undo",
 };
 
-/** The app files agents and Quayside's assistant changed, newest first, each with Undo Change. `refreshKey` changing reads the list again. */
-export function FileChanges({ refreshKey }: { refreshKey: unknown }) {
+/** The app files agents and Quayside's assistant changed, newest first, each with Undo Change. `refreshKey` changing reads the list again; `hideEmpty` leaves out the empty state. */
+export function FileChanges({ refreshKey, hideEmpty = false }: { refreshKey: unknown; hideEmpty?: boolean }) {
   const { data = [] } = useQuery({ queryKey: FILE_EDITS_KEY, queryFn: api.mcpFileEdits });
   const queryClient = useQueryClient();
   const { notify } = useActivity();
@@ -30,6 +30,7 @@ export function FileChanges({ refreshKey }: { refreshKey: unknown }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: FILE_EDITS_KEY }),
   });
 
+  if (hideEmpty && data.length === 0) return null;
   return (
     <section className="ai-pane" aria-labelledby="ai-file-changes">
       <h3 className="ai-pane-title" id="ai-file-changes">
@@ -59,7 +60,7 @@ export function FileChanges({ refreshKey }: { refreshKey: unknown }) {
                   variant="quiet"
                   icon={Undo2}
                   isDisabled={!!hint || (undo.isPending && undo.variables?.id === edit.id)}
-                  aria-label={`Undo the change to ${edit.shown}${hint ? `. ${hint}` : ""}`}
+                  aria-label={`Undo Change to ${edit.shown}${hint ? `. ${hint}` : ""}`}
                   onPress={() => undo.mutate(edit)}
                 >
                   Undo Change

@@ -313,6 +313,46 @@ function Agents({ focus }: { focus: boolean }) {
     return () => window.clearTimeout(id);
   }, [focus]);
 
+  const activity =
+    rows.length === 0 ? (
+      <p className="summary-empty ai-agents-empty">
+        {data?.enabled
+          ? "No agent activity yet. What agents read and change through Quayside shows here, with what you answered and any file they edited, ready to undo."
+          : "Turn on the MCP server, then connect an agent. What it reads and changes shows here."}
+      </p>
+    ) : (
+      <section className="ai-pane" aria-labelledby="ai-agent-activity">
+        <h3 className="ai-pane-title" id="ai-agent-activity">
+          Recent activity
+        </h3>
+        <ul className="ai-agent-list" aria-labelledby="ai-agent-activity">
+          {rows.map((c) => (
+            <AgentRow key={c.key} call={c} titles={titles} />
+          ))}
+        </ul>
+      </section>
+    );
+  const files = <FileChanges refreshKey={calls.at(-1)?.id} hideEmpty={rows.length === 0} />;
+  const setup = (
+    <div className="ai-agents-grid">
+      <section className="ai-pane" aria-labelledby="ai-agent-connect">
+        <h3 className="ai-pane-title" id="ai-agent-connect">
+          Connect an agent
+        </h3>
+        <p className="setting-hint">The agent starts Quayside with mcp, which talks to this window, so keep Quayside open with the server on.</p>
+        <McpSetup />
+      </section>
+      <section className="ai-pane" aria-labelledby="ai-agent-tools">
+        <h3 className="ai-pane-title" id="ai-agent-tools">
+          Permissions
+        </h3>
+        <p className="setting-hint">Choose what happens when an agent wants to change something on each engine, cluster and sandbox.</p>
+        <McpPolicies />
+        <McpTools />
+      </section>
+    </div>
+  );
+
   return (
     <Section
       className="ai-section"
@@ -341,41 +381,19 @@ function Agents({ focus }: { focus: boolean }) {
             <McpSwitch />
           </div>
         </div>
-        <section className="ai-pane" aria-labelledby="ai-agent-activity">
-          <h3 className="ai-pane-title" id="ai-agent-activity">
-            Recent activity
-          </h3>
-          {rows.length === 0 ? (
-            <p className="summary-empty">
-              {data?.enabled
-                ? "Nothing yet. What agents read and do through Quayside shows here, with what you answered when they asked."
-                : "Turn on the MCP server, then add Quayside to an agent. What it reads and does shows here."}
-            </p>
-          ) : (
-            <ul className="ai-agent-list" aria-labelledby="ai-agent-activity">
-              {rows.map((c) => (
-                <AgentRow key={c.key} call={c} titles={titles} />
-              ))}
-            </ul>
-          )}
-        </section>
-        <FileChanges refreshKey={calls.at(-1)?.id} />
-        <div className="ai-agents-grid">
-          <section className="ai-pane" aria-labelledby="ai-agent-connect">
-            <h3 className="ai-pane-title" id="ai-agent-connect">
-              Add Quayside to an agent
-            </h3>
-            <p className="setting-hint">The agent runs Quayside with mcp, which connects to this window, so Quayside has to be running with the server on.</p>
-            <McpSetup />
-          </section>
-          <section className="ai-pane" aria-labelledby="ai-agent-tools">
-            <h3 className="ai-pane-title" id="ai-agent-tools">
-              What agents can do
-            </h3>
-            <McpTools />
-            <McpPolicies />
-          </section>
-        </div>
+        {rows.length > 0 ? (
+          <>
+            {activity}
+            {files}
+            {setup}
+          </>
+        ) : (
+          <>
+            {setup}
+            {files}
+            {activity}
+          </>
+        )}
       </div>
     </Section>
   );

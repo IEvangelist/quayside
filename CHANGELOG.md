@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Agents
+
+- The Agents section of the AI page is easier to read. **Permissions** puts each engine's, cluster's and sandbox's policy first, then a small table of what Ask First, Allow Changes and Read Only do with reads, changes and risky changes, in place of the wall of tool names. **See all tools** still lists every tool. **Connect an agent** keeps the one-click buttons up front and puts the raw configuration under **Copy the configuration yourself**. Before any agent has done anything, setup comes first and the empty activity lists fold into one line.
+
 ### Updates
 
 - The update history in **Settings** > **About** is a table now. Each version links to its release notes, **Changes** opens every change since the version you updated from, and it shows when you installed it, down to the minute. The version you're running and preview builds are marked.

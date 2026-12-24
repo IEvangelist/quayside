@@ -17,7 +17,7 @@ Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server**
 
 The Agents section has **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop**. VS Code opens the server for you to review and install. For the Copilot CLI and Claude Desktop, Quayside writes its own entry into the agent's configuration file and leaves every other server in it alone; start a new Copilot CLI session or restart Claude afterwards. When an agent runs Quayside from an older location, the button reads **Update**.
 
-To do it by hand, the Agents section also shows each agent's configuration with the real path to Quayside on your PC and a copy button. It looks like this for VS Code, in `.vscode/mcp.json` or your user configuration (run **MCP: Open User Configuration**):
+To do it by hand, open **Copy the configuration yourself** in the Agents section. It shows each agent's configuration with the real path to Quayside on your PC and a copy button. It looks like this for VS Code, in `.vscode/mcp.json` or your user configuration (run **MCP: Open User Configuration**):
 
 ```json
 {
@@ -124,7 +124,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 
 ## Policies
 
-**What Agents Can Do** in the Agents section sets a policy for each engine, for the Kubernetes context the Apps page shows, and for each sandbox:
+**Permissions** in the Agents section sets a policy for each engine, for the Kubernetes context the Apps page shows, and for each sandbox. Under it, **What each choice does** shows what happens to reads, changes and risky changes under each policy, and **See all tools** lists every tool by kind:
 
 | Policy | What happens |
 |---|---|

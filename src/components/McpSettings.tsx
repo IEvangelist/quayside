@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, Plus, RefreshCw } from "lucide-react";
+import { Ban, Check, CircleHelp, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { api, type McpAgentSetup, type McpPolicy, type McpPolicyLevel, type McpPolicyTarget, type McpSkillSetup, type McpStatus } from "../lib/api";
 import {
@@ -97,8 +97,11 @@ export function McpSetup() {
       <Segmented<McpAgent> label="Agent" value={agent} options={MCP_AGENTS.map(({ id, label }) => ({ id, label }))} onChange={setAgent} />
       {data?.command && <McpAddButton agent={agent} label={chosen.label} command={data.command} />}
       {(agent === "vscode" || agent === "cli") && <McpSkillButton agent={agent} label={chosen.label} />}
-      <p className="setting-hint">Or copy the configuration yourself. {chosen.where}</p>
-      <Snippet text={text} lang="json" label={`Copy ${chosen.label} Configuration`} ariaLabel={`Configuration for ${chosen.label}`} />
+      <details className="ai-disclosure">
+        <summary>Copy the configuration yourself</summary>
+        <p className="ai-disclosure-lead">{chosen.where}</p>
+        <Snippet text={text} lang="json" label={`Copy ${chosen.label} Configuration`} ariaLabel={`Configuration for ${chosen.label}`} />
+      </details>
     </div>
   );
 }
@@ -223,37 +226,96 @@ function McpSkillButton({ agent, label }: { agent: McpSkillSetup["agent"]; label
   );
 }
 
-/** Which tools answer at once, which ask, and which always ask. */
+type Effect = McpStatus["tools"][number]["effect"];
+type Verdict = "runs" | "asks" | "refused";
+
+const EFFECTS: { effect: Effect; title: string; hint: string }[] = [
+  { effect: "read", title: "Reads", hint: "Lists, logs, inspect" },
+  { effect: "change", title: "Changes", hint: "Start, stop, pull, build" },
+  { effect: "destroy", title: "Risky changes", hint: "Remove, edit files, run commands" },
+];
+
+/** What each policy does with each kind of tool; mirrors `decide` in src-tauri/src/mcp/policy.rs. */
+export const MCP_VERDICTS: Record<Effect, Record<McpPolicyLevel, Verdict>> = {
+  read: { ask: "runs", allowChanges: "runs", readOnly: "runs" },
+  change: { ask: "asks", allowChanges: "runs", readOnly: "refused" },
+  destroy: { ask: "asks", allowChanges: "asks", readOnly: "refused" },
+};
+
+const VERDICT: Record<Verdict, { label: string; icon: typeof Check }> = {
+  runs: { label: "Runs", icon: Check },
+  asks: { label: "Asks you", icon: CircleHelp },
+  refused: { label: "Refused", icon: Ban },
+};
+
+/** What each policy lets agents do, by kind of tool, with every tool's name a click away. */
 export function McpTools() {
   const { data } = useMcpStatus();
   if (!data) return null;
-  const groups: { effect: McpStatus["tools"][number]["effect"]; title: string }[] = [
-    { effect: "destroy", title: "Always asks you" },
-    { effect: "change", title: "Asks you first (you can allow it for a session)" },
-    { effect: "read", title: "Answers right away" },
-  ];
+  const count = (effect: Effect) => data.tools.filter((t) => t.effect === effect).length;
   return (
-    <dl className="mcp-tools">
-      {groups.map((g) => {
-        const tools = data.tools.filter((t) => t.effect === g.effect);
-        return (
-          <div key={g.effect} className="mcp-tools-group" data-effect={g.effect}>
-            <dt className="mcp-tools-title">
-              {g.title} <span className="mcp-tools-count num">{tools.length}</span>
-            </dt>
-            <dd className="mcp-tools-list">
-              <ul aria-label={g.title}>
-                {tools.map((t) => (
-                  <li key={t.name} className="mcp-tool">
-                    {t.title}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <div className="mcp-tools">
+      <table className="mcp-matrix">
+        <caption className="mcp-tools-title">What each choice does</caption>
+        <thead>
+          <tr>
+            <td />
+            {MCP_POLICY_LEVELS.map((l) => (
+              <th key={l.id} scope="col">
+                {l.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {EFFECTS.map((e) => (
+            <tr key={e.effect}>
+              <th scope="row">
+                <span className="mcp-matrix-kind">
+                  {e.title} <span className="mcp-tools-count num">{count(e.effect)}</span>
+                </span>
+                <span className="mcp-matrix-hint">{e.hint}</span>
+              </th>
+              {MCP_POLICY_LEVELS.map((l) => {
+                const v = MCP_VERDICTS[e.effect][l.id];
+                const { label, icon: Icon } = VERDICT[v];
+                return (
+                  <td key={l.id} data-verdict={v}>
+                    <span className="mcp-verdict">
+                      <Icon size={14} aria-hidden="true" />
+                      {label}
+                    </span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="setting-hint">
+        Under Ask First you can allow a change for the rest of the session. Reading or pulling from a registry none of your images come from always asks, and so does Quayside's own assistant.
+      </p>
+      <details className="ai-disclosure">
+        <summary>See all {data.tools.length} tools</summary>
+        <div className="mcp-tools-all">
+          {EFFECTS.map((e) => {
+            const tools = data.tools.filter((t) => t.effect === e.effect);
+            return (
+              <section key={e.effect} className="mcp-tools-group" aria-label={e.title}>
+                <h4 className="mcp-tools-title">
+                  {e.title} <span className="mcp-tools-count num">{tools.length}</span>
+                </h4>
+                <ul className="mcp-tools-list">
+                  {tools.map((t) => (
+                    <li key={t.name}>{t.title}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      </details>
+    </div>
   );
 }
 
@@ -278,21 +340,20 @@ export function McpPolicies() {
     }
   };
   return (
-    <>
-      <ul className="mcp-policies" aria-label="Agent policies">
-        {rows.map((r) => (
-          <li key={r.target.kind === "engine" ? r.target.engine : r.target.kind === "kube" ? `kube:${r.target.context}` : `sandbox:${r.target.id}`} className="mcp-policy">
-            <span className="mcp-policy-name">{r.label}</span>
-            <Segmented<McpPolicyLevel>
-              label={`Agents on ${r.label}`}
-              value={mcpPolicyLevel(policies, r.target)}
-              options={MCP_POLICY_LEVELS}
-              onChange={(level) => void set(r.target, level, r.label)}
-            />
-          </li>
-        ))}
-      </ul>
-      <p className="setting-hint">Allow Changes runs changes without asking, but deleting always asks. Read Only refuses both. Quayside's own assistant always asks.</p>
-    </>
+    <ul className="mcp-policies" aria-label="Agent policies">
+      {rows.map((r) => (
+        <li key={r.target.kind === "engine" ? r.target.engine : r.target.kind === "kube" ? `kube:${r.target.context}` : `sandbox:${r.target.id}`} className="mcp-policy">
+          <span className="mcp-policy-name truncate" title={r.label}>
+            {r.label}
+          </span>
+          <Segmented<McpPolicyLevel>
+            label={`Agents on ${r.label}`}
+            value={mcpPolicyLevel(policies, r.target)}
+            options={MCP_POLICY_LEVELS}
+            onChange={(level) => void set(r.target, level, r.label)}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }

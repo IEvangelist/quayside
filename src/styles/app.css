@@ -12479,8 +12479,7 @@ a.btn {
   min-width: 0;
 }
 
-.mcp-client,
-.mcp-tool {
+.mcp-client {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
@@ -12514,8 +12513,7 @@ a.btn {
   font-size: var(--text-xs);
 }
 
-.mcp-setup,
-.mcp-tools {
+.mcp-setup {
   display: grid;
   gap: var(--s2);
   min-width: 0;
@@ -12586,13 +12584,99 @@ a.btn {
   cursor: pointer;
 }
 
-.mcp-tools-group {
+.mcp-tools {
   display: grid;
-  gap: var(--s1);
+  gap: var(--s2);
+  min-width: 0;
+  margin-top: var(--s3);
 }
 
-.mcp-tools {
+/* Kinds of tool down, policies across: each cell says what happens, with a shape and a word. */
+.mcp-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+
+.mcp-matrix caption {
+  padding-bottom: var(--s2);
+  text-align: left;
+}
+
+.mcp-matrix :is(th, td):first-child {
+  width: 34%;
+}
+
+.mcp-matrix :is(th, td) {
+  padding: var(--s2) var(--s2);
+  border-top: var(--hairline) solid var(--line);
+  font-weight: var(--weight-regular);
+  text-align: left;
+  vertical-align: top;
+}
+
+.mcp-matrix thead :is(th, td) {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.mcp-matrix :is(th, td):first-child {
+  padding-left: 0;
+}
+
+.mcp-matrix-kind {
+  display: block;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.mcp-matrix-hint {
+  display: block;
+  margin-top: var(--s0-5);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.mcp-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
+}
+
+.mcp-matrix td[data-verdict="runs"] .mcp-verdict {
+  color: var(--ink-2);
+}
+
+.mcp-matrix td[data-verdict="runs"] svg {
+  color: var(--ok);
+}
+
+.mcp-matrix td[data-verdict="asks"] .mcp-verdict {
+  color: var(--ink);
+}
+
+.mcp-matrix td[data-verdict="asks"] svg {
+  color: var(--warn);
+}
+
+.mcp-matrix td[data-verdict="refused"] .mcp-verdict {
+  color: var(--ink-3);
+}
+
+.mcp-tools-all {
+  display: grid;
   gap: var(--s3);
+}
+
+.mcp-tools-group {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
 }
 
 .mcp-tools-title {
@@ -12604,32 +12688,26 @@ a.btn {
 
 .mcp-tools-list {
   margin: 0;
-}
-
-.mcp-tools-list ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s1);
-  margin: 0;
   padding: 0;
+  columns: 10rem;
+  column-gap: var(--s4);
   list-style: none;
-}
-
-.mcp-tools-group[data-effect="destroy"] .mcp-tool {
-  background: color-mix(in oklab, var(--danger), transparent 88%);
-  color: var(--danger);
-}
-
-.mcp-tools-group[data-effect="read"] .mcp-tool {
   color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.mcp-tools-list li {
+  padding-block: var(--s0-5);
+  break-inside: avoid;
 }
 
 .mcp-policies {
   display: grid;
-  gap: var(--s2);
   min-width: 0;
-  margin: var(--s3) 0 0;
+  margin: 0;
   padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
   list-style: none;
 }
 
@@ -12640,11 +12718,16 @@ a.btn {
   justify-content: space-between;
   gap: var(--s1) var(--s3);
   min-width: 0;
+  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+}
+
+.mcp-policy + .mcp-policy {
+  border-top: var(--hairline) solid var(--line);
 }
 
 .mcp-policy-name {
+  flex: 1 1 8rem;
   min-width: 0;
-  overflow-wrap: anywhere;
   color: var(--ink);
   font-size: var(--text-sm);
 }
@@ -13486,7 +13569,7 @@ a.btn {
 
 .ai-agents-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--s5) var(--s6);
 }
 
