@@ -1153,12 +1153,12 @@ mod tests {
     #[tokio::test]
     async fn removing_a_pinned_image_is_refused_before_the_engine_is_asked() {
         let docker = Backend { kind: EngineKind::Docker, exe: "no-such-docker.exe".into(), prefix: Vec::new() };
-        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard:9.5", false).await;
+        let refused = docker.remove(ObjectType::Image, crate::dashboard::IMAGE, false).await;
         assert!(
-            matches!(&refused, Err(EngineError::InvalidInput(m)) if m.starts_with("Quayside uses mcr.microsoft.com/dotnet/aspire-dashboard")),
+            matches!(&refused, Err(EngineError::InvalidInput(m)) if m.starts_with(&format!("Quayside uses {}", crate::dashboard::REPOSITORY))),
             "{refused:?}"
         );
-        let refused = docker.remove(ObjectType::Image, "mcr.microsoft.com/dotnet/aspire-dashboard@sha256:0123", false).await;
+        let refused = docker.remove(ObjectType::Image, &format!("{}@sha256:0123", crate::dashboard::REPOSITORY), false).await;
         assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
     }
 
