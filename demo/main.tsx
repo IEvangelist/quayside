@@ -1,8 +1,22 @@
 // The demo build: Quayside's real UI with its backend replaced by fixtures. The mocks go in
 // before any app module loads, then the app's own entry renders exactly as it does in Tauri.
+import pkg from "../package.json";
 import { installMocks } from "./fixtures/mock";
 
 installMocks();
+// A few past updates, so About shows its update history.
+const day = 86_400_000;
+localStorage.setItem(
+  "quayside.updates.v1",
+  JSON.stringify({
+    lastVersion: pkg.version,
+    history: [
+      { from: "0.8.1", to: pkg.version, at: Date.now() - 2 * day },
+      { from: "0.7.1", to: "0.8.0", at: Date.now() - 19 * day },
+      { from: "0.6.1", to: "0.7.0", at: Date.now() - 41 * day },
+    ],
+  }),
+);
 // The demo shows the Windows app on every OS, or the Mac or Linux app with ?os=mac or ?os=linux.
 const os = new URLSearchParams(location.search).get("os");
 const mac = os === "mac";

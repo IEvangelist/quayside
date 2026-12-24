@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Updates
+
+- The update history in **Settings** > **About** is a table now. Each version links to its release notes, **Changes** opens every change since the version you updated from, and it shows when you installed it, down to the minute. The version you're running and preview builds are marked.
+
 ### Diagnostics
 
 - A click in the window reads as one trace from start to finish: the window's call in `quayside-ui`, the command it ran in `quayside`, steps such as reading an image's layers, then the engine commands. Structured logs record what happened, such as a container stopped, an image pulled, an engine going down or an agent connecting, each linked to the trace that caused it. New metrics cover whether the engine answers, its images and volumes, Docker API clients, connected agents, Quayside's memory and uptime, and telemetry it couldn't send. See [OpenTelemetry and Aspire](https://ievangelist.github.io/quayside/docs/opentelemetry).

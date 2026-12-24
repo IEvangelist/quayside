@@ -39,6 +39,14 @@ function writeStored(patch: Partial<Stored>) {
   writeJson(STORAGE_KEY, { ...readStored(), ...patch });
 }
 
+const REPO = "https://github.com/IEvangelist/quayside";
+
+/** The GitHub release page for a version, with its notes and downloads. */
+export const releaseUrl = (version: string) => `${REPO}/releases/tag/v${version}`;
+
+/** Every change between two versions, on GitHub. */
+export const compareUrl = (from: string, to: string) => `${REPO}/compare/v${from}...v${to}`;
+
 /** Numeric comparison of dotted versions, ignoring any prerelease suffix. */
 export function newerThan(a: string, b: string) {
   const parts = (v: string) => v.split(/[-+]/)[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
@@ -94,7 +102,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
           {
             tone: "ok",
             title: `Updated to Quayside ${version}`,
-            action: { label: "What's New", run: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(`https://github.com/IEvangelist/quayside/releases/tag/v${version}`)) },
+            action: { label: "What's New", run: () => void import("@tauri-apps/plugin-opener").then((o) => o.openUrl(releaseUrl(version))) },
           },
           "success",
         );

@@ -11,7 +11,8 @@ import { BrandMark, GitHubMark } from "./art";
 import { useAppVersion } from "./Splash";
 import { REPO_URL } from "./TitleBar";
 import { Button } from "./ui";
-import { useUpdates } from "../lib/updates";
+import { formatDateTime, formatRelative } from "../lib/format";
+import { compareUrl, releaseUrl, useUpdates, type UpdateHistoryEntry } from "../lib/updates";
 
 /** "Edg/131.0.2903.70" in the user agent is the WebView2 runtime Quayside renders in. */
 function webviewVersion() {
@@ -38,6 +39,56 @@ function HelpLink({ icon: Icon, title, body, onPress }: { icon: LucideIcon; titl
       </span>
       <ChevronRight size={14} className="about-help-go" aria-hidden="true" />
     </Link>
+  );
+}
+
+/** Each update Quayside installed, newest first, linked to its release notes and the changes since the version before. */
+export function UpdateHistory({ history, current }: { history: UpdateHistoryEntry[]; current: string | null }) {
+  if (history.length === 0) return null;
+  return (
+    <section className="about-history" aria-labelledby="about-history">
+      <div className="about-subhead">
+        <h4 id="about-history">Update history</h4>
+      </div>
+      <table className="about-history-table" aria-labelledby="about-history">
+        <thead>
+          <tr>
+            <th scope="col">Version</th>
+            <th scope="col">Updated from</th>
+            <th scope="col">Installed</th>
+            <th scope="col">
+              <span className="visually-hidden">Links</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {history.map((h) => (
+            <tr key={`${h.to}-${h.at}`}>
+              <th scope="row">
+                <span className="about-history-version">
+                  <Link className="link num" aria-label={`Release notes for Quayside ${h.to}`} onPress={() => void openUrl(releaseUrl(h.to))}>
+                    {h.to}
+                  </Link>
+                  {h.to === current && <span className="tag">Running</span>}
+                  {h.to.includes("-") && <span className="tag">Preview</span>}
+                </span>
+              </th>
+              <td className="num subtle">{h.from}</td>
+              <td>
+                <time className="num" dateTime={new Date(h.at).toISOString()} title={formatRelative(h.at / 1000)}>
+                  {formatDateTime(h.at / 1000)}
+                </time>
+              </td>
+              <td className="about-history-links">
+                <Link className="link" aria-label={`Changes from ${h.from} to ${h.to}`} onPress={() => void openUrl(compareUrl(h.from, h.to))}>
+                  Changes
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
@@ -136,23 +187,7 @@ export function AboutPanel() {
           <HelpLink icon={ListChecks} title="Engine compatibility" body="What works on WSL Containers, Docker Engine and Podman, and how it was checked." onPress={() => navigate("/compatibility")} />
         </section>
       </div>
-      {updates.history.length > 0 && (
-        <section className="about-history" aria-labelledby="about-history">
-          <div className="about-subhead">
-            <h4 id="about-history">Update history</h4>
-          </div>
-          <ol className="about-history-list">
-            {updates.history.map((h) => (
-              <li key={`${h.to}-${h.at}`}>
-                <span className="num">
-                  {h.from} → {h.to}
-                </span>
-                <span className="subtle num">{new Date(h.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <UpdateHistory history={updates.history} current={updates.currentVersion} />
       <p className="about-legal">
         <Link className="about-legal-link" onPress={() => void openUrl(`${DOCS_URL}privacy`)}>
           Privacy

@@ -12200,20 +12200,40 @@ a.btn {
   outline: var(--ring) solid var(--focus);
 }
 
-.about-history-list {
-  display: grid;
-  margin: var(--s2) 0 0;
-  padding: 0;
-  list-style: none;
+.about-history-table {
+  width: 100%;
+  margin-top: var(--s2);
+  border-collapse: collapse;
   font-size: var(--text-sm);
 }
 
-.about-history-list li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s4);
-  padding: calc(var(--s1) + var(--hairline)) 0;
+.about-history-table :is(th, td) {
+  padding: calc(var(--s1) + var(--hairline)) var(--s3) calc(var(--s1) + var(--hairline)) 0;
   border-top: var(--hairline) dashed var(--line);
+  font-weight: var(--weight-regular);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.about-history-table thead th {
+  border-top: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.about-history-table :is(th, td):last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.about-history-version {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.about-history-version .link {
+  font-weight: var(--weight-semibold);
 }
 
 /* A finished download stays in sight until you restart. */

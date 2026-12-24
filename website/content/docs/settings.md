@@ -12,7 +12,7 @@ Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, su
 
 ## About
 
-About shows the Quayside version with **Release Notes** and **View on GitHub**, and under **System**, the engine, platform, WebView2 and Tauri versions, with **Copy**. **Report a bug** opens a GitHub issue with those details filled in, and **Diagnostics** opens [Diagnostics](/docs/diagnostics). After Quayside updates itself, **Update history** lists each version change.
+About shows the Quayside version with **Release Notes** and **View on GitHub**, and under **System**, the engine, platform, WebView2 and Tauri versions, with **Copy**. **Report a bug** opens a GitHub issue with those details filled in, and **Diagnostics** opens [Diagnostics](/docs/diagnostics). After Quayside updates itself, **Update history** lists each version change, linked to its release notes.
 
 ## Registries
 

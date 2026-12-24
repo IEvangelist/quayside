@@ -46,7 +46,7 @@ If a pull, build, scan or other task is still running, Quayside waits for it to 
 
 ## After an update
 
-When Quayside opens on a new version, a toast names it, with **What's New** to open that release on GitHub. **Settings** > **About** shows **Up to date** beside the version, or the available version as a button, and an **Update history** list of each version you updated from and to, with the date.
+When Quayside opens on a new version, a toast names it, with **What's New** to open that release on GitHub. **Settings** > **About** shows **Up to date** beside the version, or the available version as a button, and an **Update history** table. Each row names the version, links it to its release notes, shows the version you updated from and when you installed it, and has **Changes** to open every change between the two on GitHub. The version you're running and preview builds are marked.
 
 ## Signed updates
 
