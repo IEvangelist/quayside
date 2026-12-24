@@ -507,7 +507,7 @@ pub(super) async fn attach(target: &Arc<Target>, reference: &str, q: &Query, mut
     let (in_tx, mut in_rx) = mpsc::channel::<Bytes>(16);
     tokio::spawn(async move { while in_rx.recv().await.is_some() {} });
     let cli = target.cli.clone();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         if follow && !was_running {
             loop {
                 tokio::time::sleep(Duration::from_millis(250)).await;
@@ -523,7 +523,7 @@ pub(super) async fn attach(target: &Arc<Target>, reference: &str, q: &Query, mut
         }
         let tail = if past || !was_running { None } else { Some(0) };
         send_logs(&exe, &*cli, &id, &LogOptions { follow, tail, timestamps: false, stream: 1, raw }, &tx).await;
-    });
+    }));
     let content_type = if raw { RAW } else { MULTIPLEXED };
     Ok(if proxy::wants_upgrade(req.headers()) { hijack(hyper::upgrade::on(&mut req), content_type, rx, Some(in_tx)) } else { streaming(content_type, body_of(rx)) })
 }
@@ -537,7 +537,7 @@ pub(super) async fn wait(target: &Arc<Target>, reference: &str, q: &Query) -> Re
     let started = convert::started(&c).map(str::to_string);
     let mut seen_running = convert::state(&c) == "running";
     let (tx, body) = channel();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         loop {
             // Only a container that's gone ends the wait; a CLI hiccup is tried again.
             let now = match container(&*cli, &id).await {
@@ -570,7 +570,7 @@ pub(super) async fn wait(target: &Arc<Target>, reference: &str, q: &Query) -> Re
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         let _ = tx.send(json_line(&json!({"StatusCode": 0, "Error": null}))).await;
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 
@@ -676,13 +676,13 @@ pub(super) async fn exec_start(target: &Arc<Target>, id: &str, mut req: Request<
     let args = exec_args(&exec.container, &exec.config, tty, false);
     exec.running.store(true, Ordering::SeqCst);
     let session = exec.clone();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         let code = if tty { run_pty(&exe, &args, &out_tx, in_rx, &session, size).await } else { run_piped(&exe, &args, &out_tx, in_rx, false).await };
         // Recorded before the output ends, so a client that inspects right after sees it.
         *session.exit.lock_safe() = Some(code.unwrap_or(126));
         session.running.store(false, Ordering::SeqCst);
         drop(out_tx);
-    });
+    }));
     let content_type = if tty { RAW } else { MULTIPLEXED };
     Ok(match upgrade {
         Some(upgrade) => hijack(upgrade, content_type, out_rx, in_tx),
@@ -827,7 +827,7 @@ pub(super) async fn stats(target: &Arc<Target>, reference: &str, q: &Query) -> R
         return Ok(proxy::json(StatusCode::OK, &sample(&*cli, &id, cpus).await));
     }
     let (tx, body) = channel();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         loop {
             let value = sample(&*cli, &id, cpus).await;
             if tx.send(json_line(&value)).await.is_err() {
@@ -840,7 +840,7 @@ pub(super) async fn stats(target: &Arc<Target>, reference: &str, q: &Query) -> R
                 break;
             }
         }
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 
@@ -922,7 +922,7 @@ fn poll_events(cli: Arc<dyn Cli>) {
     if s.polling.swap(true, Ordering::SeqCst) {
         return;
     }
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         let mut last: Option<HashMap<String, Value>> = None;
         while s.events.receiver_count() > 0 {
             // Output it can't read is skipped, not taken as every container gone.
@@ -941,7 +941,7 @@ fn poll_events(cli: Arc<dyn Cli>) {
         if s.events.receiver_count() > 0 {
             poll_events(cli);
         }
-    });
+    }));
 }
 
 pub(super) fn event_matches(event: &Value, filters: &HashMap<String, Vec<String>>) -> bool {
@@ -973,7 +973,7 @@ pub(super) fn events(target: &Arc<Target>, q: &Query) -> Reply {
     }
     let mut rx = shared().events.subscribe();
     poll_events(target.cli.clone());
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         let deadline = until.map(|u| Duration::from_secs((u - now).max(0) as u64));
         let end = async move {
             match deadline {
@@ -997,7 +997,7 @@ pub(super) fn events(target: &Arc<Target>, q: &Query) -> Reply {
                 },
             }
         }
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 
@@ -1038,7 +1038,7 @@ pub(super) async fn pull(target: &Arc<Target>, q: &Query, headers: &HeaderMap) -
     let args = vec!["image".into(), "pull".into(), "--progress".into(), "plain".into(), "--platform".into(), platform, reference.clone()];
     let short = convert::short_reference(&reference);
     let (tx, body) = channel();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         let last = match progress(&exe, &args, &tx, |line| json!({"status": line})).await {
             Ok(()) => {
                 emit("image", "pull", &short, &[("name", &short)]);
@@ -1047,7 +1047,7 @@ pub(super) async fn pull(target: &Arc<Target>, q: &Query, headers: &HeaderMap) -
             Err(message) => json!({"errorDetail": {"message": message}, "error": message}),
         };
         let _ = tx.send(json_line(&last)).await;
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 
@@ -1063,13 +1063,13 @@ pub(super) async fn push(target: &Arc<Target>, name: &str, q: &Query, headers: &
     let exe = program(target)?;
     let args = vec!["image".into(), "push".into(), "--progress".into(), "plain".into(), "--platform".into(), platform(), apple_reference];
     let (tx, body) = channel();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         let last = match progress(&exe, &args, &tx, |line| json!({"status": line})).await {
             Ok(()) => json!({"status": format!("{reference}: pushed")}),
             Err(message) => json!({"errorDetail": {"message": message}, "error": message}),
         };
         let _ = tx.send(json_line(&last)).await;
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 
@@ -1186,7 +1186,7 @@ pub(super) async fn build(target: &Arc<Target>, req: Request<Incoming>) -> Reply
     let args = build_args(&q, &tags, &dir.path().join(&dockerfile), dir.path()).map_err(bad_request)?;
     let cli = target.cli.clone();
     let (tx, body) = channel();
-    tokio::spawn(async move {
+    tokio::spawn(crate::telemetry::propagate(async move {
         match progress(&exe, &args, &tx, |line| json!({"stream": format!("{line}\n")})).await {
             Ok(()) => {
                 let found = match (tags.first(), images(&*cli).await) {
@@ -1208,7 +1208,7 @@ pub(super) async fn build(target: &Arc<Target>, req: Request<Incoming>) -> Reply
         }
         // Dropping the guard deletes the context, here or if the task is cancelled.
         drop(dir);
-    });
+    }));
     Ok(streaming("application/json", body))
 }
 

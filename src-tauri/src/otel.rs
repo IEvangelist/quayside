@@ -228,7 +228,8 @@ struct Queue {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct MetricKey {
-    kind: CallKind,
+    /// `quayside.call.kind`: the call log's kind, or `ui` for the window's own calls.
+    kind: &'static str,
     operation: String,
     outcome: Outcome,
 }
@@ -267,6 +268,70 @@ struct ContainerSample {
 
 static CONTAINERS: Mutex<Option<ContainerSample>> = Mutex::new(None);
 const SAMPLE_EVERY: Duration = Duration::from_secs(15);
+
+/// The active engine's images and volumes, and whether it answered, from the same sampling.
+#[derive(Debug, Clone, Default)]
+struct Inventory {
+    at_ns: u64,
+    engine: String,
+    up: bool,
+    images: u64,
+    image_bytes: u64,
+    volumes: u64,
+}
+
+static INVENTORY: Mutex<Option<Inventory>> = Mutex::new(None);
+
+/// What's connected to Quayside: Docker clients through its Docker API endpoint and agents through its MCP server.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Activity {
+    pub docker_api_connections: u64,
+    pub docker_api_requests: u64,
+    pub mcp_agents: u64,
+}
+
+static ACTIVITY: Mutex<Option<Activity>> = Mutex::new(None);
+
+/// Records whether the active engine answered, and what it holds when it did.
+pub fn observe_engine(engine: crate::engine::model::EngineKind, inventory: Option<(&[crate::engine::model::Image], usize)>) {
+    let (images, image_bytes, volumes) =
+        inventory.map_or((0, 0, 0), |(images, volumes)| (images.len() as u64, images.iter().filter_map(|i| i.size_bytes).sum(), volumes as u64));
+    *INVENTORY.lock_safe() =
+        Some(Inventory { at_ns: now_ns(), engine: engine.display_name().to_string(), up: inventory.is_some(), images, image_bytes, volumes });
+}
+
+pub fn observe_activity(activity: Activity) {
+    *ACTIVITY.lock_safe() = Some(activity);
+}
+
+/// Quayside's own resident memory, where the platform says.
+#[cfg(windows)]
+fn process_memory() -> Option<u64> {
+    use windows_sys::Win32::System::{
+        ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
+        Threading::GetCurrentProcess,
+    };
+    let mut counters: PROCESS_MEMORY_COUNTERS = unsafe { std::mem::zeroed() };
+    counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    // SAFETY: GetCurrentProcess returns a pseudo-handle that needs no closing, and `counters` is a
+    // properly sized, writable PROCESS_MEMORY_COUNTERS whose `cb` says so.
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    (ok != 0).then_some(counters.WorkingSetSize as u64)
+}
+
+#[cfg(target_os = "linux")]
+fn process_memory() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    // SAFETY: sysconf only reads a configuration value.
+    let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    (page > 0).then(|| pages * page as u64)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn process_memory() -> Option<u64> {
+    None
+}
 
 type Sampler = std::sync::Arc<dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> + Send + Sync>;
 static SAMPLER: OnceLock<Sampler> = OnceLock::new();
@@ -624,7 +689,7 @@ pub fn diagnostics_ui_calls(calls: Vec<UiCall>) {
                     .unwrap_or_else(|| crate::telemetry::Scope::begin().ids()),
             ),
         };
-        enqueue(&call, Source::Ui);
+        enqueue(&call, Source::Ui, false);
     }
 }
 
@@ -638,23 +703,33 @@ fn wants(source: Source) -> bool {
 pub fn export(call: &Call) {
     let source = Source::of(call.kind);
     if wants(source) {
-        enqueue(call, source);
+        enqueue(call, source, false);
+    }
+}
+
+/// The backend's side of one of the window's calls (`telemetry::Caller`): a server span, between the
+/// window's `quayside-ui` span and what the command did. Not in the call log, which already shows
+/// the window's side.
+pub fn served(call: &Call) {
+    if wants(Source::Ipc) {
+        enqueue(call, Source::Ipc, true);
     }
 }
 
 /// Counts a call in the metrics only: for traffic too constant to be worth a span each, such as
 /// Docker clients polling `/_ping` every second.
 pub fn count(call: &Call) {
-    if wants(Source::of(call.kind)) && SIGNALS.load(Ordering::Relaxed) & METRICS != 0 {
-        aggregate(call);
+    let source = Source::of(call.kind);
+    if wants(source) && SIGNALS.load(Ordering::Relaxed) & METRICS != 0 {
+        aggregate(call, source);
     }
 }
 
-fn enqueue(call: &Call, source: Source) {
+fn enqueue(call: &Call, source: Source, server: bool) {
     let signals = SIGNALS.load(Ordering::Relaxed);
     let details = DETAILS.load(Ordering::Relaxed);
     if signals & METRICS != 0 {
-        aggregate(call);
+        aggregate(call, source);
     }
     let failed = matches!(call.outcome, Outcome::Error | Outcome::TimedOut);
     let resource = resource_of(call, source);
@@ -662,6 +737,12 @@ fn enqueue(call: &Call, source: Source) {
     if signals & TRACES != 0 {
         if queue.spans.len() < MAX_QUEUE {
             let mut value = span(call, source, details);
+            if server {
+                value["kind"] = json!(2);
+                if let Some(list) = value["attributes"].as_array_mut() {
+                    list.extend([attr("rpc.system", "tauri"), attr("rpc.method", call.operation.clone())]);
+                }
+            }
             // Under the CLI's own resource, `wslc container list` reads better as `container list`.
             if let Some(rest) = call.operation.strip_prefix(resource.as_str()).map(str::trim_start).filter(|r| resource != "quayside" && !r.is_empty()) {
                 value["name"] = Value::String(rest.to_string());
@@ -685,8 +766,9 @@ fn enqueue(call: &Call, source: Source) {
     }
 }
 
-fn aggregate(call: &Call) {
-    let key = MetricKey { kind: call.kind, operation: call.operation.clone(), outcome: call.outcome };
+fn aggregate(call: &Call, source: Source) {
+    let kind = if source == Source::Ui { "ui" } else { kind_name(call.kind) };
+    let key = MetricKey { kind, operation: call.operation.clone(), outcome: call.outcome };
     let mut data = METRIC_DATA.lock_safe();
     let agg = data.get_or_insert_with(HashMap::new).entry(key).or_default();
     agg.count += 1;
@@ -706,10 +788,14 @@ fn aggregate(call: &Call) {
     }
 }
 
-/// Which resource a call belongs to in a collector. An engine command or stream belongs to the
-/// CLI that ran it, so a trace reads `quayside` -> `wslc`; everything else is Quayside's own.
+/// Which resource a call belongs to in a collector. The window's calls are `quayside-ui`; an engine
+/// command or stream belongs to the CLI that ran it, so a trace reads `quayside-ui` -> `quayside`
+/// -> `wslc`; everything else is Quayside's own.
 fn resource_of(call: &Call, source: Source) -> String {
-    if source == Source::Ui || !matches!(call.kind, CallKind::Command | CallKind::Stream) {
+    if source == Source::Ui {
+        return "quayside-ui".into();
+    }
+    if !matches!(call.kind, CallKind::Command | CallKind::Stream) {
         return "quayside".into();
     }
     let program = call.operation.split_whitespace().next().unwrap_or_default();
@@ -971,7 +1057,7 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&Contai
     let mut durations = Vec::new();
     for (key, agg) in data {
         let attributes = vec![
-            attr("quayside.call.kind", kind_name(key.kind)),
+            attr("quayside.call.kind", key.kind),
             attr("quayside.call.operation", key.operation.clone()),
             attr("quayside.call.outcome", outcome_name(key.outcome)),
         ];
@@ -1004,6 +1090,7 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&Contai
         json!({ "name": "quayside.call.duration", "description": "How long calls took (streams aren't timed).", "unit": "s",
           "histogram": { "dataPoints": durations, "aggregationTemporality": 2 } }),
     ];
+    metrics.extend(runtime_metrics(start, now));
     let mut resources = Vec::new();
     // A sample older than two exports is stale: the engine stopped answering, or metrics paused.
     if let Some(sample) = containers.filter(|s| now.saturating_sub(s.at_ns) < 2 * SAMPLE_EVERY.as_nanos() as u64) {
@@ -1143,6 +1230,105 @@ async fn flush(client: &reqwest::Client) -> bool {
     }
 }
 
+fn counter(name: &str, description: &str, unit: &str, start: u64, now: u64, value: u64) -> Value {
+    let points = json!([{ "attributes": [], "startTimeUnixNano": start.to_string(), "timeUnixNano": now.to_string(), "asInt": value.to_string() }]);
+    json!({ "name": name, "description": description, "unit": unit, "sum": { "dataPoints": points, "aggregationTemporality": 2, "isMonotonic": true } })
+}
+
+/// Quayside itself, the active engine, what's connected, and the exporter: the context a chart of
+/// calls needs. Engine samples older than two rounds are left out rather than shown as current.
+fn runtime_metrics(start: u64, now: u64) -> Vec<Value> {
+    let mut metrics =
+        vec![gauge("process.uptime", "How long Quayside has been running.", "s", vec![point(vec![], now, now.saturating_sub(start) as f64 / 1e9)])];
+    if let Some(bytes) = process_memory() {
+        metrics.push(gauge("process.memory.usage", "Memory Quayside itself is using.", "By", vec![point(vec![], now, bytes as f64)]));
+    }
+    let stale = |at: u64| now.saturating_sub(at) >= 2 * SAMPLE_EVERY.as_nanos() as u64;
+    if let Some(inv) = INVENTORY.lock_safe().clone().filter(|i| !stale(i.at_ns)) {
+        let engine = vec![attr("quayside.engine", inv.engine.clone())];
+        metrics.push(gauge(
+            "quayside.engine.up",
+            "Whether the active engine answered: 1 when it did, 0 when it didn't.",
+            "1",
+            vec![point(engine.clone(), now, if inv.up { 1.0 } else { 0.0 })],
+        ));
+        if inv.up {
+            metrics.push(gauge("quayside.images", "Images on the active engine.", "{image}", vec![point(engine.clone(), now, inv.images as f64)]));
+            metrics.push(gauge(
+                "quayside.images.size",
+                "The total size of the active engine's images.",
+                "By",
+                vec![point(engine.clone(), now, inv.image_bytes as f64)],
+            ));
+            metrics.push(gauge("quayside.volumes", "Volumes on the active engine.", "{volume}", vec![point(engine, now, inv.volumes as f64)]));
+        }
+    }
+    if let Some(a) = *ACTIVITY.lock_safe() {
+        metrics.push(gauge(
+            "quayside.docker_api.connections",
+            "Docker clients connected to Quayside's Docker API endpoint.",
+            "{connection}",
+            vec![point(vec![], now, a.docker_api_connections as f64)],
+        ));
+        metrics.push(counter(
+            "quayside.docker_api.requests",
+            "Requests Docker clients made to Quayside's Docker API endpoint.",
+            "{request}",
+            start,
+            now,
+            a.docker_api_requests,
+        ));
+        metrics.push(gauge("quayside.mcp.agents", "Agents connected to Quayside's MCP server.", "{agent}", vec![point(vec![], now, a.mcp_agents as f64)]));
+    }
+    let queued = {
+        let queue = QUEUE.lock_safe();
+        (queue.spans.len() + queue.logs.len()) as f64
+    };
+    metrics.push(gauge("quayside.exporter.queued", "Spans and logs waiting to be sent.", "{record}", vec![point(vec![], now, queued)]));
+    metrics.push(counter(
+        "quayside.exporter.dropped",
+        "Spans and logs Quayside dropped because the collector couldn't take them in time.",
+        "{record}",
+        start,
+        now,
+        DROPPED.load(Ordering::Relaxed),
+    ));
+    metrics
+}
+
+/// A structured log record from `telemetry::event`, under the `quayside` resource.
+pub fn event(level: crate::telemetry::Level, name: &str, message: &str, attributes: &[(String, String)], trace: Option<TraceIds>) {
+    if !ENABLED.load(Ordering::Relaxed) || SIGNALS.load(Ordering::Relaxed) & LOGS == 0 {
+        return;
+    }
+    let (number, text) = match level {
+        crate::telemetry::Level::Info => (9, "INFO"),
+        crate::telemetry::Level::Warn => (13, "WARN"),
+        crate::telemetry::Level::Error => (17, "ERROR"),
+    };
+    let mut attrs = vec![attr("event.name", name)];
+    attrs.extend(attributes.iter().map(|(k, v)| attr(k, v.clone())));
+    let now = now_ns();
+    let mut value = json!({
+        "timeUnixNano": now.to_string(),
+        "observedTimeUnixNano": now.to_string(),
+        "severityNumber": number,
+        "severityText": text,
+        "body": { "stringValue": message },
+        "attributes": attrs,
+    });
+    if let Some(ids) = trace {
+        value["traceId"] = Value::String(ids.trace_id);
+        value["spanId"] = Value::String(ids.span_id);
+    }
+    let mut queue = QUEUE.lock_safe();
+    if queue.logs.len() < MAX_QUEUE {
+        queue.logs.push(("quayside".into(), value));
+    } else {
+        dropped(1);
+    }
+}
+
 async fn flush_metrics(client: &reqwest::Client) {
     let Some((endpoint, headers)) = CONFIG.lock_safe().as_ref().map(|c| (c.endpoint.clone(), c.headers.clone())) else { return };
     let containers = CONTAINERS.lock_safe().clone();
@@ -1150,9 +1336,6 @@ async fn flush_metrics(client: &reqwest::Client) {
         let data = METRIC_DATA.lock_safe();
         let empty = HashMap::new();
         let d = data.as_ref().unwrap_or(&empty);
-        if d.is_empty() && containers.is_none() {
-            return;
-        }
         metrics_body(d, containers.as_ref(), *STARTED_NS.get().unwrap_or(&0), now_ns())
     };
     if outcome(post(client, &endpoint, &headers, "metrics", body).await) {
@@ -1311,7 +1494,7 @@ mod tests {
     #[test]
     fn metrics_are_cumulative_counts_and_duration_histograms() {
         let mut data = HashMap::new();
-        let key = MetricKey { kind: CallKind::Command, operation: "docker ps".into(), outcome: Outcome::Ok };
+        let key = MetricKey { kind: "command", operation: "docker ps".into(), outcome: Outcome::Ok };
         let agg: &mut Aggregate = data.entry(key).or_default();
         agg.count = 2;
         agg.timed = 2;
@@ -1320,7 +1503,7 @@ mod tests {
         agg.max = 0.2;
         agg.buckets[4] = 1;
         agg.buckets[5] = 1;
-        data.insert(MetricKey { kind: CallKind::Stream, operation: "docker logs".into(), outcome: Outcome::Ok }, Aggregate { count: 1, ..Default::default() });
+        data.insert(MetricKey { kind: "stream", operation: "docker logs".into(), outcome: Outcome::Ok }, Aggregate { count: 1, ..Default::default() });
         let body = metrics_body(&data, None, 1, 2);
         let metrics = &body["resourceMetrics"][0]["scopeMetrics"][0]["metrics"];
         assert_eq!(metrics[0]["sum"]["dataPoints"].as_array().unwrap().len(), 2);
@@ -1440,7 +1623,7 @@ mod tests {
             span_id: "1111111111111111".into(),
         });
         data.insert(
-            MetricKey { kind: CallKind::Command, operation: "docker start".into(), outcome: Outcome::Ok },
+            MetricKey { kind: "command", operation: "docker start".into(), outcome: Outcome::Ok },
             Aggregate { count: 1, timed: 1, sum: 0.25, min: 0.25, max: 0.25, buckets: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], slowest },
         );
         let stats = crate::engine::model::ContainerStats {

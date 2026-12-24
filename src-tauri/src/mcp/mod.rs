@@ -125,6 +125,11 @@ fn now_ms() -> u64 {
 }
 
 impl Mcp {
+    /// Agents connected right now, for the metrics.
+    pub(crate) fn agent_count(&self) -> usize {
+        self.inner.lock_safe().clients.len()
+    }
+
     fn status(&self) -> Status {
         let inner = self.inner.lock_safe();
         Status {
@@ -361,7 +366,9 @@ impl tools::Host for AppHost {
             AppStage::Before => crate::watch::before_app_action(&self.app, engine, &op.name, op.action),
             AppStage::Succeeded => {
                 let (app, op) = (self.app.clone(), op.clone());
-                tauri::async_runtime::spawn(async move { crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await });
+                tauri::async_runtime::spawn(crate::telemetry::propagate(async move {
+                    crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await
+                }));
             }
         }
     }

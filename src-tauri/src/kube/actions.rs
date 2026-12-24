@@ -416,7 +416,7 @@ impl Forwards {
         let argv = k.argv(vec!["port-forward".into(), "-n".into(), namespace, target, ports, "--address".into(), "127.0.0.1".into()]);
         let (exe, list, task_id) = (k.exe.clone(), self.0.clone(), id.clone());
         let (ready_tx, ready_rx) = oneshot::channel::<EngineResult<()>>();
-        tauri::async_runtime::spawn(async move {
+        tauri::async_runtime::spawn(crate::telemetry::propagate(async move {
             let mut ready = Some(ready_tx);
             let mut stderr = Vec::new();
             let result = stream_lines(&exe, &argv, token, |signal| {
@@ -444,7 +444,7 @@ impl Forwards {
                 };
                 let _ = tx.send(Err(error));
             }
-        });
+        }));
         match tokio::time::timeout(FORWARD_READY, ready_rx).await {
             Ok(Ok(Ok(()))) => {
                 self.list().into_iter().find(|f| f.id == id).ok_or_else(|| EngineError::Io("The port-forward ended right after it started.".into()))

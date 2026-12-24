@@ -132,6 +132,12 @@ async fn ready() -> EngineResult<()> {
 pub async fn otel_dashboard_start(state: tauri::State<'_, AppState>, engine: EngineKind) -> EngineResult<DashboardStatus> {
     let api_key = start_on(&state.backend_for(engine)?).await?;
     crate::otel::use_dashboard(&api_key)?;
+    crate::telemetry::event(
+        crate::telemetry::Level::Info,
+        "dashboard.started",
+        "Aspire dashboard started",
+        &[("quayside.engine", engine.display_name().into()), ("url.full", UI_URL.into())],
+    );
     Ok(status(DashboardState::Running))
 }
 
@@ -155,7 +161,7 @@ pub async fn start_on(backend: &crate::engine::Backend) -> EngineResult<String> 
             keys
         }
     };
-    ready().await?;
+    crate::telemetry::work("dashboard.ready", UI_URL, ready()).await?;
     Ok(keys.api_key)
 }
 
@@ -165,6 +171,12 @@ pub async fn otel_dashboard_stop(state: tauri::State<'_, AppState>, engine: Engi
     if let Some((id, true)) = find(&backend).await? {
         backend.container_action(&id, ContainerAction::Stop).await?;
     }
+    crate::telemetry::event(
+        crate::telemetry::Level::Info,
+        "dashboard.stopped",
+        "Aspire dashboard stopped",
+        &[("quayside.engine", engine.display_name().into())],
+    );
     crate::otel::dashboard_stopped()?;
     Ok(status(DashboardState::Stopped))
 }

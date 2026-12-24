@@ -619,6 +619,10 @@ pub async fn insights_detect(state: State<'_, AppState>, engine: EngineKind, obs
 /// now, with the stats and app checks the window last had. Works with the window closed; stats-based
 /// insights then wait until it has sampled some.
 pub async fn current(backend: &Backend, data_dir: &Path) -> EngineResult<Vec<Insight>> {
+    crate::telemetry::work("insights.detect", backend.kind.display_name(), gather_current(backend, data_dir)).await
+}
+
+async fn gather_current(backend: &Backend, data_dir: &Path) -> EngineResult<Vec<Insight>> {
     let (containers, images, disk) = tokio::join!(backend.containers(), backend.images(), backend.disk_usage());
     let ui = FROM_UI.lock_safe().get(&backend.kind).cloned().unwrap_or_default();
     let observed = Observed {

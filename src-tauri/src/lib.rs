@@ -105,6 +105,44 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// What the OpenTelemetry exporter samples every 15 seconds while metrics are on (quietly: these
+/// engine commands stay out of the call log): the active engine's containers, images and volumes,
+/// whether it answered, and what's connected to Quayside. A change in whether the engine answers
+/// is also a log record.
+async fn sample_for_metrics(handle: AppHandle) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    // 0 unknown, 1 answering, 2 not answering: so only a change is logged.
+    static LAST: AtomicU8 = AtomicU8::new(0);
+    otel::observe_activity(otel::Activity {
+        docker_api_connections: dockerapi::activity(&handle).0,
+        docker_api_requests: dockerapi::activity(&handle).1,
+        mcp_agents: handle.try_state::<mcp::Mcp>().map_or(0, |m| m.agent_count() as u64),
+    });
+    let Some(state) = handle.try_state::<state::AppState>() else { return };
+    let Some(active) = state.active() else { return };
+    let Ok(backend) = state.backend_for(active.kind) else { return };
+    let name = active.kind.display_name();
+    match backend.containers().await {
+        Ok(containers) => {
+            let running = containers.iter().any(|c| c.state == engine::model::ContainerState::Running);
+            let stats = if running { backend.stats().await.unwrap_or_default() } else { Vec::new() };
+            otel::observe(active.kind, &containers, stats);
+            let images = backend.images().await.unwrap_or_default();
+            let volumes = backend.volumes().await.map(|v| v.len()).unwrap_or_default();
+            otel::observe_engine(active.kind, Some((&images, volumes)));
+            if LAST.swap(1, Ordering::Relaxed) == 2 {
+                telemetry::event(telemetry::Level::Info, "engine.answering", format!("{name} is answering again."), &[("quayside.engine", name.into())]);
+            }
+        }
+        Err(e) => {
+            otel::observe_engine(active.kind, None);
+            if LAST.swap(2, Ordering::Relaxed) != 2 {
+                telemetry::event(telemetry::Level::Error, "engine.unreachable", format!("{name} stopped answering: {e}"), &[("quayside.engine", name.into())]);
+            }
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash::install();
@@ -128,19 +166,18 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             otel::init(&app.path().app_config_dir()?);
+            telemetry::event(
+                telemetry::Level::Info,
+                "quayside.started",
+                format_args!("Quayside {} started", env!("CARGO_PKG_VERSION")),
+                &[
+                    ("service.version", env!("CARGO_PKG_VERSION").into()),
+                    ("os.type", std::env::consts::OS.into()),
+                    ("host.arch", std::env::consts::ARCH.into()),
+                ],
+            );
             let handle = app.handle().clone();
-            otel::set_sampler(std::sync::Arc::new(move || {
-                let handle = handle.clone();
-                Box::pin(async move {
-                    let Some(state) = handle.try_state::<state::AppState>() else { return };
-                    let Some(active) = state.active() else { return };
-                    let Ok(backend) = state.backend_for(active.kind) else { return };
-                    let Ok(containers) = backend.containers().await else { return };
-                    let running = containers.iter().any(|c| c.state == engine::model::ContainerState::Running);
-                    let stats = if running { backend.stats().await.unwrap_or_default() } else { Vec::new() };
-                    otel::observe(active.kind, &containers, stats);
-                })
-            }));
+            otel::set_sampler(std::sync::Arc::new(move || Box::pin(sample_for_metrics(handle.clone()))));
             pins::init(&app.path().app_config_dir()?);
             engine::docker::set_state_dir(app.path().app_config_dir()?);
             engine::apple::set_data_dir(app.path().app_config_dir()?);

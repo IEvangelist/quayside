@@ -315,6 +315,10 @@ impl Detection {
 }
 
 pub async fn detect(kind: EngineKind) -> Detection {
+    crate::telemetry::step("engine.detect", kind.display_name(), detect_engine(kind)).await
+}
+
+async fn detect_engine(kind: EngineKind) -> Detection {
     match kind {
         EngineKind::Wslc => wslc::detect().await,
         EngineKind::Docker => docker::detect().await,

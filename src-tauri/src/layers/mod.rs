@@ -536,6 +536,10 @@ pub async fn layer_efficiency(app: AppHandle, chain: Vec<String>, instructions: 
 
 /// A local image's layers, read through the engine first when Quayside hasn't yet.
 async fn local_layers(backend: &Backend, cache: &Cache, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<ImageLayers> {
+    crate::telemetry::work("layers.read", reference, read_local_layers(backend, cache, image_id, reference, token)).await
+}
+
+async fn read_local_layers(backend: &Backend, cache: &Cache, image_id: &str, reference: &str, token: &CancellationToken) -> EngineResult<ImageLayers> {
     let known = {
         let (cache, key) = (cache.clone(), image_id.to_string());
         joined(tauri::async_runtime::spawn_blocking(move || Ok(cache.load_summary::<ImageLayers>(&key).map(|s| s.refreshed(&cache)))).await)?

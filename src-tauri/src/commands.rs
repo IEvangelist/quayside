@@ -11,6 +11,7 @@ use crate::{
     },
     state::{ActiveEngine, AppState, Failure, choose_engine},
     streams::{Signal, stream_lines},
+    telemetry,
 };
 
 #[derive(Serialize)]
@@ -114,12 +115,14 @@ pub async fn engines_detect(state: State<'_, AppState>) -> EngineResult<Vec<Engi
 #[crate::telemetry::command]
 pub async fn engine_select(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> EngineResult<ActiveEngine> {
     let mut detection = engine::detect(kind).await;
-    match &detection.state {
+    let result = match &detection.state {
         EngineState::Ready { .. } => {
             try_activate(&app, &state, &mut detection).await.map_err(|detail| EngineError::NotReady { engine: kind.display_name().into(), detail })
         }
         other => Err(EngineError::NotReady { engine: kind.display_name().into(), detail: other.summary() }),
-    }
+    };
+    telemetry::outcome("engine.selected", format_args!("Use {}", kind.display_name()), &[("quayside.engine", kind.display_name().into())], &result);
+    result
 }
 
 /// Starts a stopped engine or creates its machine. Only ever invoked from an explicit user action.
@@ -257,7 +260,10 @@ pub async fn object_inspect(state: State<'_, AppState>, engine: EngineKind, obje
 
 #[crate::telemetry::command]
 pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id: String, action: ContainerAction) -> EngineResult<()> {
-    state.backend_for(engine)?.container_action(&id, action).await
+    let result = state.backend_for(engine)?.container_action(&id, action).await;
+    let action = format!("{action:?}").to_lowercase();
+    telemetry::outcome("container.action", format_args!("{action} {id}"), &[("container.id", id.clone()), ("action", action.clone())], &result);
+    result
 }
 
 #[crate::telemetry::command]
@@ -267,7 +273,15 @@ pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, spec:
 
 #[crate::telemetry::command]
 pub async fn object_remove(state: State<'_, AppState>, engine: EngineKind, object: ObjectType, id: String, force: bool) -> EngineResult<()> {
-    state.backend_for(engine)?.remove(object, &id, force).await
+    let result = state.backend_for(engine)?.remove(object, &id, force).await;
+    let object = format!("{object:?}").to_lowercase();
+    telemetry::outcome(
+        "object.removed",
+        format_args!("Remove {object} {id}"),
+        &[("object.type", object.clone()), ("object.id", id.clone()), ("force", force.to_string())],
+        &result,
+    );
+    result
 }
 
 #[crate::telemetry::command]
@@ -282,7 +296,15 @@ pub async fn network_create(state: State<'_, AppState>, engine: EngineKind, name
 
 #[crate::telemetry::command]
 pub async fn prune(state: State<'_, AppState>, engine: EngineKind, target: PruneTarget) -> EngineResult<String> {
-    state.backend_for(engine)?.prune(target).await
+    let result = state.backend_for(engine)?.prune(target).await;
+    let target = format!("{target:?}");
+    telemetry::outcome(
+        "prune",
+        format_args!("Prune {target}"),
+        &[("prune.target", target.clone()), ("quayside.engine", engine.display_name().into())],
+        &result,
+    );
+    result
 }
 
 #[crate::telemetry::command]
@@ -295,7 +317,9 @@ pub async fn image_pull(
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let args = backend.args_pull(&reference)?;
-    stream_transfer(&state, &backend, args, job_id, on_progress).await
+    let result = stream_transfer(&state, &backend, args, job_id, on_progress).await;
+    telemetry::outcome("image.pulled", format_args!("Pull {reference}"), &[("image.reference", reference.clone())], &result);
+    result
 }
 
 #[crate::telemetry::command]
@@ -308,7 +332,9 @@ pub async fn image_push(
 ) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
     let args = backend.args_push(&reference)?;
-    stream_transfer(&state, &backend, args, job_id, on_progress).await
+    let result = stream_transfer(&state, &backend, args, job_id, on_progress).await;
+    telemetry::outcome("image.pushed", format_args!("Push {reference}"), &[("image.reference", reference.clone())], &result);
+    result
 }
 
 /// Streams per-layer progress for a pull or push as a cancellable job.
@@ -497,7 +523,9 @@ pub async fn registries_list(state: State<'_, AppState>, engine: EngineKind) -> 
 
 #[crate::telemetry::command]
 pub async fn registry_login(state: State<'_, AppState>, engine: EngineKind, server: String, username: String, secret: String) -> EngineResult<String> {
-    let server = state.backend_for(engine)?.login(&server, &username, &secret).await?;
+    let signed = state.backend_for(engine)?.login(&server, &username, &secret).await;
+    telemetry::outcome("registry.signed_in", "Sign in to a registry", &[("registry.server", server.clone())], &signed);
+    let server = signed?;
     engine::registry::remember(
         &state.data_dir(),
         engine::registry::Registry { engine, server: server.clone(), username: username.trim().into(), source: "quayside".into() },
@@ -539,6 +567,7 @@ pub async fn registry_login_github(
 #[crate::telemetry::command]
 pub async fn registry_logout(state: State<'_, AppState>, engine: EngineKind, server: String) -> EngineResult<()> {
     let server = state.backend_for(engine)?.logout(&server).await?;
+    telemetry::event(telemetry::Level::Info, "registry.signed_out", "Sign out of a registry", &[("registry.server", server.clone())]);
     engine::registry::forget(&state.data_dir(), engine, &server)
 }
 
@@ -558,6 +587,12 @@ pub async fn image_build(
     })
     .await;
     state.finish_job(&job_id);
+    telemetry::outcome(
+        "image.built",
+        format_args!("Build {}", spec.context),
+        &[("build.context", spec.context.clone()), ("image.tags", spec.tags.join(", "))],
+        &result,
+    );
     result
 }
 

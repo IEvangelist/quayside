@@ -194,19 +194,166 @@ pub use quayside_macros::command;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Caller(Option<SpanContext>);
 
+/// Commands the window calls constantly (polling, keystrokes); a span for each would bury the rest.
+const QUIET_COMMANDS: [&str; 6] = ["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize", "mcp_status"];
+
+/// What a command returned, as a span's outcome: `#[telemetry::command]` uses this for commands
+/// that return a `Result`, and treats every other return as success.
+pub trait Served {
+    fn failure(&self) -> Option<String>;
+}
+
+impl<T, E: std::fmt::Display> Served for Result<T, E> {
+    fn failure(&self) -> Option<String> {
+        self.as_ref().err().map(|e| e.to_string())
+    }
+}
+
 impl Caller {
-    pub async fn run<F: Future>(self, fut: F) -> F::Output {
-        match self.0 {
-            Some(c) => CURRENT.scope(c, fut).await,
-            None => fut.await,
+    /// The command's own span: a child of the window's call, and the parent of what the command does.
+    fn serve(self, name: &'static str) -> Option<(SpanContext, Option<u64>, (u64, Instant))> {
+        if QUIET_COMMANDS.contains(&name) {
+            return None;
+        }
+        let parent = self.0;
+        Some((SpanContext { trace: parent.map_or_else(new_trace, |p| p.trace), span: random_u64() }, parent.map(|p| p.span), start()))
+    }
+
+    fn served(name: &'static str, ctx: SpanContext, parent: Option<u64>, started: (u64, Instant), failure: Option<String>) {
+        let call = Call {
+            id: 0,
+            at: started.0,
+            kind: CallKind::Ipc,
+            operation: name.to_string(),
+            detail: name.to_string(),
+            duration_ms: started.1.elapsed().as_millis() as u64,
+            outcome: if failure.is_some() { Outcome::Error } else { Outcome::Ok },
+            status: None,
+            error: failure.map(truncate),
+            output: None,
+            trace: Some(ids(ctx, parent)),
+        };
+        // The window already shows this call in the call log; the collector gets the backend's side.
+        crate::otel::served(&call);
+    }
+
+    /// Runs an async command that returns a `Result`.
+    pub fn run<F: Future>(self, name: &'static str, fut: F) -> impl Future<Output = F::Output>
+    where
+        F::Output: Served,
+    {
+        self.drive(name, Box::pin(fut), Served::failure)
+    }
+
+    /// Runs an async command that can't fail.
+    pub fn run_plain<F: Future>(self, name: &'static str, fut: F) -> impl Future<Output = F::Output> {
+        self.drive(name, Box::pin(fut), |_| None)
+    }
+
+    // The body is boxed before anything holds it, so a command another one awaits (an agent's tool
+    // calling it, say) adds a pointer to the caller's future rather than copies of its body.
+    async fn drive<F: Future>(self, name: &'static str, fut: std::pin::Pin<Box<F>>, failure: impl FnOnce(&F::Output) -> Option<String>) -> F::Output {
+        match (self.serve(name), self.0) {
+            (Some((ctx, parent, started)), _) => {
+                let out = CURRENT.scope(ctx, fut).await;
+                Self::served(name, ctx, parent, started, failure(&out));
+                out
+            }
+            (None, Some(c)) => CURRENT.scope(c, fut).await,
+            (None, None) => fut.await,
         }
     }
 
-    pub fn sync<T>(self, f: impl FnOnce() -> T) -> T {
-        match self.0 {
-            Some(c) => CURRENT.sync_scope(c, f),
-            None => f(),
+    /// Runs a synchronous command that returns a `Result`.
+    pub fn sync<T: Served>(self, name: &'static str, f: impl FnOnce() -> T) -> T {
+        match self.serve(name) {
+            Some((ctx, parent, started)) => {
+                let out = CURRENT.sync_scope(ctx, f);
+                Self::served(name, ctx, parent, started, out.failure());
+                out
+            }
+            None => self.sync_plain(name, f),
         }
+    }
+
+    /// Runs a synchronous command that can't fail.
+    pub fn sync_plain<T>(self, name: &'static str, f: impl FnOnce() -> T) -> T {
+        match (self.serve(name), self.0) {
+            (Some((ctx, parent, started)), _) => {
+                let out = CURRENT.sync_scope(ctx, f);
+                Self::served(name, ctx, parent, started, None);
+                out
+            }
+            (None, Some(c)) => CURRENT.sync_scope(c, f),
+            (None, None) => f(),
+        }
+    }
+}
+
+/// A step of Quayside's own work worth seeing on its own, such as reading an image's layers or
+/// checking an app's networking: recorded as a call (kind `ipc`) with what it did nested under it.
+pub fn work<T, E: std::fmt::Display, F: Future<Output = Result<T, E>>>(
+    operation: &str,
+    detail: impl std::fmt::Display,
+    fut: F,
+) -> impl Future<Output = Result<T, E>> {
+    traced(operation.to_string(), detail.to_string(), Box::pin(fut), |out| out.failure())
+}
+
+/// [`work`] for a step that can't fail.
+pub fn step<F: Future>(operation: &str, detail: impl std::fmt::Display, fut: F) -> impl Future<Output = F::Output> {
+    traced(operation.to_string(), detail.to_string(), Box::pin(fut), |_| None)
+}
+
+// The step is boxed before anything holds it, so it adds a pointer to whatever awaits it rather
+// than its whole future: the MCP tool dispatcher awaits many and would outgrow a worker's stack.
+async fn traced<F: Future>(operation: String, detail: String, fut: std::pin::Pin<Box<F>>, failure: impl FnOnce(&F::Output) -> Option<String>) -> F::Output {
+    let scope = Scope::begin();
+    let out = scope.run(fut).await;
+    let error = failure(&out);
+    scope.record(Call {
+        id: 0,
+        at: scope.started.0,
+        kind: CallKind::Ipc,
+        operation,
+        detail: truncate(detail),
+        duration_ms: scope.started.1.elapsed().as_millis() as u64,
+        outcome: if error.is_some() { Outcome::Error } else { Outcome::Ok },
+        status: None,
+        output: error.as_deref().and_then(output_text),
+        error: error.map(|e| e.lines().next().unwrap_or_default().to_string()),
+        trace: None,
+    });
+    out
+}
+
+/// How much a structured log record matters, with OpenTelemetry's severity numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Warn,
+    Error,
+}
+
+/// A structured log record for something that happened, as opposed to a call that took time:
+/// Quayside starting, an engine going down, a user removing a container. It carries the current
+/// trace, so a collector links it to the call it happened in. `event` names it (`engine.selected`);
+/// attributes are masked like the call log and must never hold secrets.
+pub fn event(level: Level, event: &str, message: impl std::fmt::Display, attributes: &[(&str, String)]) {
+    if QUIET.try_with(|_| ()).is_ok() {
+        return;
+    }
+    let trace = current().map(|c| ids(c, None));
+    let masked: Vec<(String, String)> = attributes.iter().map(|(k, v)| (k.to_string(), truncate(crate::ai::redact::redact(v).text))).collect();
+    crate::otel::event(level, event, &truncate(crate::ai::redact::redact(&message.to_string()).text), &masked, trace);
+}
+
+/// Logs how a change someone asked for went: `Info` when it worked, `Warn` with the reason when
+/// it didn't.
+pub fn outcome<T, E: std::fmt::Display>(name: &str, what: impl std::fmt::Display, attributes: &[(&str, String)], result: &Result<T, E>) {
+    match result {
+        Ok(_) => event(Level::Info, name, what, attributes),
+        Err(e) => event(Level::Warn, name, format_args!("{what} failed: {e}"), attributes),
     }
 }
 
@@ -345,6 +492,11 @@ pub fn record(mut call: Call) {
         call.trace = Some(child_ids());
     }
     crate::otel::export(&call);
+    store(call);
+}
+
+/// Adds a call to the call log and the log file, without exporting it.
+fn store(mut call: Call) {
     // The id is taken under the lock so the buffer stays sorted for `since`'s binary search.
     let mut calls = CALLS.lock_safe();
     call.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
@@ -357,20 +509,26 @@ pub fn record(mut call: Call) {
     calls.push_back(call);
 }
 
-/// Records a problem in Quayside's own work, such as a state file it couldn't read or save.
+/// Records a problem in Quayside's own work, such as a state file it couldn't read or save: in the
+/// call log, and for a collector as a WARN log record, since nothing took time.
 pub fn warn(operation: &str, detail: impl std::fmt::Display, error: &str) {
-    record(Call {
+    if QUIET.try_with(|_| ()).is_ok() {
+        return;
+    }
+    let detail = truncate(detail.to_string());
+    event(Level::Warn, operation, format!("{operation}: {error}"), &[("quayside.detail", detail.clone())]);
+    store(Call {
         id: 0,
         at: now_ms(),
         kind: CallKind::Ipc,
         operation: operation.to_string(),
-        detail: truncate(detail.to_string()),
+        detail,
         duration_ms: 0,
         outcome: Outcome::Error,
         status: None,
         error: Some(error.to_string()),
         output: None,
-        trace: None,
+        trace: Some(child_ids()),
     });
 }
 
@@ -1009,20 +1167,48 @@ mod tests {
         }
     }
 
+    /// `work` sits between whoever asked and the calls it makes, and records its failure.
+    #[tokio::test]
+    async fn a_step_is_a_span_between_its_caller_and_its_own_calls() {
+        let scope = Scope::begin();
+        let caller = scope.ids();
+        let operation = format!("probe.step.{}", caller.span_id);
+        let inner = std::sync::Mutex::new(None);
+        let out = scope
+            .run(work(&operation, "x", async {
+                *inner.lock().unwrap() = Some(child_ids());
+                Err::<(), _>("broke")
+            }))
+            .await;
+        assert!(out.is_err());
+        let failed = since(0).into_iter().rev().find(|c| c.operation == operation).expect("recorded");
+        assert_eq!((failed.outcome, failed.error.as_deref()), (Outcome::Error, Some("broke")));
+        let ids = failed.trace.expect("ids");
+        assert_eq!((ids.trace_id.as_str(), ids.parent_id.as_deref()), (caller.trace_id.as_str(), Some(caller.span_id.as_str())));
+        assert_eq!(inner.lock().unwrap().take().unwrap().parent_id.as_deref(), Some(ids.span_id.as_str()));
+
+        let plain = format!("probe.plain.{}", caller.span_id);
+        scope.run(step(&plain, "", async {})).await;
+        assert_eq!(since(0).into_iter().rev().find(|c| c.operation == plain).expect("recorded").outcome, Outcome::Ok);
+    }
     /// What `#[telemetry::command]` does with a command's body: calls it makes are the window's call's children.
     #[tokio::test]
     async fn a_command_s_work_nests_under_the_window_s_call() {
         let window = parse_traceparent("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01").unwrap();
+        // The command's own span sits between the window's call and its work.
         let child = Caller(Some(window))
-            .run(async {
+            .run_plain("probe", async {
                 tokio::task::yield_now().await;
                 child_ids()
             })
             .await;
-        assert_eq!((child.trace_id.as_str(), child.parent_id.as_deref()), ("0af7651916cd43dd8448eb211c80319c", Some("b7ad6b7169203331")));
-        let sync = Caller(Some(window)).sync(child_ids);
-        assert_eq!(sync.parent_id.as_deref(), Some("b7ad6b7169203331"));
-        assert_eq!(Caller::default().sync(child_ids).parent_id, None);
+        assert_eq!(child.trace_id, "0af7651916cd43dd8448eb211c80319c");
+        assert!(child.parent_id.as_deref().is_some_and(|p| p != "b7ad6b7169203331"), "{child:?}");
+        let sync = Caller(Some(window)).sync_plain("probe", child_ids);
+        assert_eq!(sync.trace_id, "0af7651916cd43dd8448eb211c80319c");
+        // A polling command gets no span of its own; its work is the window's call's child directly.
+        assert_eq!(Caller(Some(window)).sync_plain("diagnostics_calls", child_ids).parent_id.as_deref(), Some("b7ad6b7169203331"));
+        assert_eq!(Caller::default().sync_plain("diagnostics_calls", child_ids).parent_id, None);
     }
 
     /// Tauri spawns async commands itself, so only `#[telemetry::command]` carries the window's trace
@@ -1059,12 +1245,12 @@ mod tests {
         #[crate::telemetry::command]
         async fn probe_async() -> Result<Option<String>, String> {
             tokio::task::yield_now().await;
-            Ok(child_ids().parent_id)
+            Ok(Some(child_ids().trace_id))
         }
 
         #[crate::telemetry::command]
         fn probe_sync() -> Option<String> {
-            child_ids().parent_id
+            Some(child_ids().trace_id)
         }
 
         fn invoke(webview: &tauri::WebviewWindow<tauri::test::MockRuntime>, cmd: &str, traceparent: Option<&str>) -> Option<String> {
@@ -1092,9 +1278,13 @@ mod tests {
                 .unwrap();
             let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
             let header = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-            assert_eq!(invoke(&webview, "probe_async", Some(header)).as_deref(), Some("b7ad6b7169203331"));
-            assert_eq!(invoke(&webview, "probe_sync", Some(header)).as_deref(), Some("b7ad6b7169203331"));
-            assert_eq!(invoke(&webview, "probe_async", None), None, "without the header a command starts its own trace");
+            assert_eq!(invoke(&webview, "probe_async", Some(header)).as_deref(), Some("0af7651916cd43dd8448eb211c80319c"));
+            assert_eq!(invoke(&webview, "probe_sync", Some(header)).as_deref(), Some("0af7651916cd43dd8448eb211c80319c"));
+            assert_ne!(
+                invoke(&webview, "probe_async", None).as_deref(),
+                Some("0af7651916cd43dd8448eb211c80319c"),
+                "without the header a command starts its own trace"
+            );
         }
     }
 

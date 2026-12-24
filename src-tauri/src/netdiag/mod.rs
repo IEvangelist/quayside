@@ -60,6 +60,10 @@ pub(crate) use crate::engine::parse::image_key;
 
 /// Reads every container, network and image the engine knows, in three inspect calls.
 pub async fn topology(backend: &Backend) -> EngineResult<Topology> {
+    crate::telemetry::work("netdiag.topology", backend.kind.display_name(), read_topology(backend)).await
+}
+
+async fn read_topology(backend: &Backend) -> EngineResult<Topology> {
     let kind = backend.kind;
     let (containers, networks) = tokio::join!(backend.containers(), backend.networks());
     let ids: Vec<String> = containers?.into_iter().filter(|c| !is_helper(&c.name)).map(|c| c.id).collect();

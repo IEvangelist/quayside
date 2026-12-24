@@ -4,7 +4,7 @@ description: Send everything Quayside does to the Aspire dashboard it runs for y
 share: Watch Quayside work in the Aspire dashboard
 ---
 
-Quayside can send everything in its [call log](/docs/diagnostics#call-log) out as OpenTelemetry: a trace for every engine command, stream, registry request, Docker client request, agent tool call and app call, a log record for every failure, and metrics for its calls and your containers. The quickest place to read it is the Aspire dashboard, which Quayside runs for you with one button. Nothing leaves your computer until you turn this on.
+Quayside can send everything in its [call log](/docs/diagnostics#call-log) out as OpenTelemetry: a trace for every engine command, stream, registry request, Docker client request, agent tool call and app call, a log record for every failure and every change you or an agent make, and metrics for its calls, its engine and your containers. The quickest place to read it is the Aspire dashboard, which Quayside runs for you with one button. Nothing leaves your computer until you turn this on.
 
 ## Start the Aspire dashboard
 
@@ -22,13 +22,24 @@ The dashboard listens only on this computer, at `http://localhost:18888` for its
 
 ### Traces
 
-Every call is a span. Calls Quayside made for another one are its children: when a Docker client restarts a container through the [Docker API endpoint](/docs/docker-api), the trace shows the request with the `wslc inspect` and `wslc restart` commands under it, on one timeline. The same goes for an agent's tool call through the [MCP server](/docs/mcp-server), and for the window's own calls: refreshing the Containers page is a `containers_list` span in `quayside` with the `wslc container list` it ran under it.
+Every call is a span. Calls Quayside made for another one are its children: when a Docker client restarts a container through the [Docker API endpoint](/docs/docker-api), the trace shows the request with the `wslc inspect` and `wslc restart` commands under it, on one timeline. The same goes for an agent's tool call through the [MCP server](/docs/mcp-server), and for the window's own calls: refreshing the Containers page is a `containers_list` span in `quayside-ui`, with the command's own span in `quayside` under it, and the `wslc container list` it ran under that.
 
 ::shot aspire-traces | Traces from Quayside and from the engine CLI it ran, with a failed command highlighted
 
-Each engine CLI is its own resource in Aspire, named after the program: `wslc`, `docker`, `podman`, `kubectl`, `trivy`. Quayside's own work, such as registry requests, Docker client requests and agent tool calls, is the `quayside` resource. All of them share the `service.namespace` `quayside`.
+Each engine CLI is its own resource in Aspire, named after the program: `wslc`, `docker`, `podman`, `kubectl`, `trivy`. The window's calls are the `quayside-ui` resource. Quayside's own work, such as the commands the window calls, registry requests, Docker client requests and agent tool calls, is the `quayside` resource. All of them share the `service.namespace` `quayside`.
 
-Select a span to see its details. Engine commands carry `process.executable.name`, `process.command_line` and `process.exit.code`. Network requests carry `http.request.method`, `url.full`, `server.address` and `http.response.status_code`, and Docker client requests carry `http.route`. A failed span has an `exception` event with the error and everything the command printed.
+Larger steps inside a command get spans of their own, so the time they take is visible between the command and the CLI calls they make:
+
+| Span | What it covers |
+|---|---|
+| `engine.detect` | Finding an engine and checking it's ready |
+| `layers.read` | Reading an image's layers, from the cache or the engine |
+| `insights.detect` | Gathering what the Insights page needs |
+| `netdiag.topology` | Mapping containers, networks and ports for network diagnostics |
+| `preflight.facts` | Checking an app's paths and ports before it starts |
+| `dashboard.ready` | Waiting for the Aspire dashboard to answer |
+
+Select a span to see its details. Command spans carry `rpc.system` `tauri` and `rpc.method`, the command's name. Engine commands carry `process.executable.name`, `process.command_line` and `process.exit.code`. Network requests carry `http.request.method`, `url.full`, `server.address` and `http.response.status_code`, and Docker client requests carry `http.route`. A failed span has an `exception` event with the error and everything the command printed.
 
 ::shot aspire-trace | A Docker client's restart request and the two engine commands it caused, with the restart command's details open
 
@@ -40,6 +51,25 @@ Every call that fails or times out is also a log record at Error or Warning leve
 
 ::shot aspire-logs | Three failed engine commands as error logs, one open with its command line, output and trace
 
+Quayside also logs what happened, under the `quayside` resource, with the name in `event.name`. A change someone asked for logs at Information when it worked and at Warning, with the reason, when it didn't. Records made during a call link to its trace, so a removed container's log opens the trace of the click that removed it.
+
+| Event | When |
+|---|---|
+| `quayside.started` | Quayside starts, with its version, operating system and architecture |
+| `engine.selected` | You switch engines |
+| `engine.unreachable` and `engine.answering` | The engine you're using stops answering, and answers again |
+| `container.action` | A container is started, stopped, restarted, paused or resumed |
+| `object.removed` | A container, image, volume or network is removed |
+| `prune` | Unused objects are cleaned up |
+| `image.pulled`, `image.pushed` and `image.built` | A pull, push or build finishes |
+| `registry.signed_in` and `registry.signed_out` | You sign in to or out of a registry. Only the server is logged |
+| `mcp.agent_connected` | An agent connects to the MCP server, with its name and version |
+| `mcp.consent` | An agent's tool call is allowed, denied or times out waiting for you |
+| `docker_api.endpoint` | The Docker API endpoint starts listening, or can't |
+| `dashboard.started` and `dashboard.stopped` | The Aspire dashboard starts or stops |
+
+Warnings in the call log, such as a settings file Quayside couldn't read, are Warning records too.
+
 ### Metrics
 
 | Metric | Resource | What it measures |
@@ -47,6 +77,13 @@ Every call that fails or times out is also a log record at Error or Warning leve
 | `quayside.calls` | `quayside` | Calls by kind, operation and result, counted since Quayside started |
 | `quayside.call.duration` | `quayside` | How long calls took, in seconds, as a histogram by kind, operation and result. Streams are left out. Each export carries the slowest call as an exemplar, a dot on the chart that opens its trace |
 | `quayside.containers` | `quayside` | Containers on the engine you're using, by state |
+| `quayside.engine.up` | `quayside` | 1 while the engine you're using answers, 0 when it doesn't |
+| `quayside.images` and `quayside.images.size` | `quayside` | Images on the engine you're using, and their total size in bytes |
+| `quayside.volumes` | `quayside` | Volumes on the engine you're using |
+| `quayside.docker_api.connections` and `quayside.docker_api.requests` | `quayside` | Docker clients connected to the [Docker API endpoint](/docs/docker-api), and the requests they've made |
+| `quayside.mcp.agents` | `quayside` | Agents connected to the [MCP server](/docs/mcp-server) |
+| `quayside.exporter.queued` and `quayside.exporter.dropped` | `quayside` | Spans and logs waiting to be sent, and those dropped because the collector couldn't take them in time |
+| `process.uptime` and `process.memory.usage` | `quayside` | How long Quayside has been running, and the memory it uses (Windows and Linux) |
 | `container.cpu.utilization` | the container | Share of one CPU the container used: 1 is a whole CPU |
 | `container.memory.usage` and `container.memory.limit` | the container | Memory in use and the most it may use, in bytes |
 | `container.network.io` | the container | Bytes received and sent |
@@ -65,7 +102,7 @@ Each container is its own resource in Aspire, named after the container, with `c
 
 | Setting | What it does |
 |---|---|
-| **Signals** | Traces, metrics and logs of failures, each on or off |
+| **Signals** | Traces, metrics and logs, each on or off |
 | **Details** | Command lines, URLs, tool arguments and failure output. They're masked the same way as in the call log: passwords, tokens, environment and build-argument values and credentials in URLs never leave Quayside. Turn it off to send only operation names, timings, results and error messages |
 | **Calls** | Which kinds of call go out: engine commands, streams, network requests, Docker clients, agents, Quayside's own work, and app calls (the window's own requests to Quayside) |
 

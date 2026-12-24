@@ -168,6 +168,13 @@ pub struct DockerApi {
 
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
 
+/// Open client connections and requests served since Quayside started, for the metrics.
+pub(crate) fn activity(app: &tauri::AppHandle) -> (u64, u64) {
+    use tauri::Manager;
+    let connections = app.try_state::<DockerApi>().map_or(0, |api| api.connections.load(Ordering::Relaxed));
+    (connections, REQUESTS.load(Ordering::Relaxed))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextStatus {
@@ -402,6 +409,17 @@ pub fn shut_down(app: &AppHandle) {
 }
 
 fn set_endpoint(app: &AppHandle, default: bool, state: EndpointState, reason: Option<String>) {
+    let (level, message) = match state {
+        EndpointState::Listening => (crate::telemetry::Level::Info, "Docker API listening"),
+        EndpointState::Failed => (crate::telemetry::Level::Warn, "Docker API stopped listening"),
+        _ => (crate::telemetry::Level::Info, "Docker API endpoint changed"),
+    };
+    let attributes = [
+        ("endpoint", if default { "default" } else { "quayside" }.to_string()),
+        ("state", format!("{state:?}").to_lowercase()),
+        ("reason", reason.clone().unwrap_or_default()),
+    ];
+    crate::telemetry::event(level, "docker_api.endpoint", message, &attributes);
     let api = app.state::<DockerApi>();
     let mut inner = api.inner.lock_safe();
     let endpoint = if default { inner.default.as_mut() } else { Some(&mut inner.own) };

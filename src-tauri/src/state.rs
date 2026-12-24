@@ -111,7 +111,7 @@ impl AppState {
         if let Some(old) = replaced.filter(|b| b.kind != kind || crate::engine::wsl::distro_of(&b.prefix) != crate::engine::wsl::distro_of(&backend.prefix))
             && let Some(distro) = crate::engine::wsl::distro_of(&old.prefix).map(str::to_string)
         {
-            tauri::async_runtime::spawn(async move { crate::engine::wsl::release(&old.exe, &distro).await });
+            tauri::async_runtime::spawn(crate::telemetry::propagate(async move { crate::engine::wsl::release(&old.exe, &distro).await }));
         }
         backend.keep_alive();
 

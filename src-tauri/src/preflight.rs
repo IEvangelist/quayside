@@ -614,6 +614,10 @@ fn image_facts(json: &str) -> HashMap<String, ImageFacts> {
 /// Reads what the checks need from this PC and the engine. Anything that can't be read is left
 /// out, so its checks stay quiet rather than guess.
 pub async fn gather(backend: &Backend, project: &Project) -> Facts {
+    crate::telemetry::step("preflight.facts", &project.name, gather_facts(backend, project)).await
+}
+
+async fn gather_facts(backend: &Backend, project: &Project) -> Facts {
     let mut facts = Facts::new(backend.kind);
     for m in project.services.iter().flat_map(|s| &s.mounts).filter(|m| m.kind == MountKind::Bind) {
         if let Some(src) = m.source.as_deref().filter(|s| Path::new(s).is_absolute() && crate::mounts::may_touch(s)) {

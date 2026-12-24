@@ -300,9 +300,20 @@ export function useCalls(fetchSince: (since: number) => Promise<Call[]>, paused:
 }
 
 /** Where a call sits in its trace: the call that made it, and the calls it made, oldest first. */
+/**
+ * A call's parent and children within its trace. The command span between a window call and the
+ * backend's calls only goes to the collector, so a call whose parent isn't in the log hangs off the
+ * trace's root instead, and the root adopts it.
+ */
 export function traceFamily(calls: Call[], c: Call): { parent: Call | null; children: Call[] } {
-  const parent = c.parentId ? (calls.find((p) => p.spanId === c.parentId && p.traceId === c.traceId) ?? null) : null;
-  const children = c.spanId ? calls.filter((k) => k.parentId === c.spanId && k.traceId === c.traceId).sort((a, b) => a.at - b.at) : [];
+  const inTrace = c.traceId ? calls.filter((k) => k.traceId === c.traceId) : [];
+  const spans = new Set(inTrace.map((k) => k.spanId));
+  const root = inTrace.find((k) => !k.parentId);
+  const orphan = (k: Call) => !!k.parentId && !spans.has(k.parentId);
+  const parent = c.parentId ? (inTrace.find((p) => p.spanId === c.parentId) ?? (root && root !== c ? root : null)) : null;
+  const children = c.spanId
+    ? inTrace.filter((k) => k !== c && (k.parentId === c.spanId || (c === root && orphan(k)))).sort((a, b) => a.at - b.at)
+    : [];
   return { parent, children };
 }
 

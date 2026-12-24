@@ -8,7 +8,8 @@
 //!
 //! The function keeps its signature and stays a `#[tauri::command]`: its body moves to an inner
 //! function with the same parameters and return type, so `?`, `return` and borrowed arguments such
-//! as `State<'_, T>` work as they did.
+//! as `State<'_, T>` work as they did. The command also gets a span of its own, the backend's side
+//! of the window's call, whose outcome comes from its `Result` when it returns one.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -48,8 +49,19 @@ fn expand(attr: proc_macro2::TokenStream, outer: ItemFn) -> syn::Result<proc_mac
     }
     outer_sig.inputs.push(syn::parse_quote!(__quayside_caller: crate::telemetry::Caller));
     let inner_name = &inner_sig.ident;
+    let name = sig.ident.to_string();
     let call = quote!(#inner_name(#(#passed),*));
-    let run = if sig.asyncness.is_some() { quote!(__quayside_caller.run(#call).await) } else { quote!(__quayside_caller.sync(move || #call)) };
+    // A `Result` gives the command's span its outcome; anything else counts as success.
+    let fallible = match &sig.output {
+        syn::ReturnType::Type(_, ty) => matches!(&**ty, syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident.to_string().ends_with("Result"))),
+        syn::ReturnType::Default => false,
+    };
+    let run = match (sig.asyncness.is_some(), fallible) {
+        (true, true) => quote!(__quayside_caller.run(#name, #call).await),
+        (true, false) => quote!(__quayside_caller.run_plain(#name, #call).await),
+        (false, true) => quote!(__quayside_caller.sync(#name, move || #call)),
+        (false, false) => quote!(__quayside_caller.sync_plain(#name, move || #call)),
+    };
     Ok(quote! {
         #[tauri::command(#attr)]
         #(#attrs)*

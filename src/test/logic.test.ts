@@ -236,6 +236,13 @@ describe("traceFamily", () => {
     const bare: Call = { id: "ipc-1", at: 0, kind: "ipc", operation: "x", detail: "x", durationMs: 0, outcome: "ok", status: null, error: null };
     expect(traceFamily([bare], bare)).toEqual({ parent: null, children: [] });
   });
+  it("hangs a call whose parent only went to the collector off the trace's root", () => {
+    // The window's call (a) -> the command's span (not logged) -> the CLI call (b).
+    const window = call(1, "a", undefined);
+    const cli = call(2, "b", "server");
+    expect(traceFamily([window, cli], cli)).toEqual({ parent: window, children: [] });
+    expect(traceFamily([window, cli], window)).toEqual({ parent: null, children: [cli] });
+  });
 });
 describe("balancedSlots", () => {
   it("evens out rows instead of leaving an orphan", () => {

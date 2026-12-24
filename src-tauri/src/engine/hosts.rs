@@ -102,7 +102,7 @@ pub fn write_soon(backend: &Backend, id: &str) {
         return;
     }
     let (backend, id) = (backend.clone(), id.to_string());
-    tokio::spawn(async move { write(&backend, &id).await });
+    tokio::spawn(crate::telemetry::propagate(async move { write(&backend, &id).await }));
 }
 
 #[cfg(test)]

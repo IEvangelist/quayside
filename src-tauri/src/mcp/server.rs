@@ -108,6 +108,15 @@ fn shown_args(args: Option<&JsonObject>) -> String {
 }
 
 fn record(operation: String, detail: String, scope: &telemetry::Scope, result: &Result<String, String>, consent: Option<Consent>) {
+    if let Some(consent) = consent {
+        let level = if matches!(consent, Consent::Denied | Consent::TimedOut) { telemetry::Level::Warn } else { telemetry::Level::Info };
+        telemetry::event(
+            level,
+            "mcp.consent",
+            format_args!("{operation}: {}", consent.label()),
+            &[("mcp.tool", operation.clone()), ("mcp.consent", consent.label().to_string())],
+        );
+    }
     scope.record(audit(operation, detail, scope.started, result, consent));
 }
 
@@ -143,7 +152,18 @@ impl ServerHandler for Session {
 
     async fn initialize(&self, request: InitializeRequestParams, context: RequestContext<RoleServer>) -> Result<InitializeResult, McpError> {
         context.peer.set_peer_info(request.clone());
-        (self.on_named)(self.id, &display_name(&request.client_info.name, request.client_info.title.as_deref()));
+        let agent = display_name(&request.client_info.name, request.client_info.title.as_deref());
+        telemetry::event(
+            telemetry::Level::Info,
+            "mcp.agent_connected",
+            format_args!("{agent} connected"),
+            &[
+                ("mcp.client", request.client_info.name.clone()),
+                ("mcp.client.version", request.client_info.version.clone()),
+                ("mcp.session", self.id.to_string()),
+            ],
+        );
+        (self.on_named)(self.id, &agent);
         self.negotiate_initialize(&request)
     }
 
