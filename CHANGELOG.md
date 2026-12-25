@@ -4,23 +4,27 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-25
+
+Quayside 0.8.5 makes dictation feel live: with the on-device model, your words appear in the question field as you say them. It also fixes handing an answer off to VS Code, and keeps the update history short.
+
 ### Dictation
 
-- Dictating with the on-device model shows your words in the question field while you say them, instead of all at once after you stop. Quayside now keeps the model loaded between dictations, so stopping no longer waits up to 20 seconds while the model loads again. The first dictation after a while waits a few seconds for the model to load; keep talking, and your words appear once it's ready. The model unloads 10 minutes after the last dictation.
-- With Windows speech recognition, the words being recognized also show in the field, not in a line under it.
+- Dictating with the on-device model shows your words in the question field while you say them, instead of all at once after you stop. Quayside now keeps the model loaded between dictations, so stopping no longer waits up to 20 seconds while the model loads again. The first dictation after a while waits a few seconds for the model to load; keep talking, and your words appear once it's ready. The model unloads 10 minutes after the last dictation. ([1987129](https://github.com/IEvangelist/quayside/commit/1987129))
+- With Windows speech recognition, the words being recognized also show in the field, not in a line under it. ([1987129](https://github.com/IEvangelist/quayside/commit/1987129))
 
 ### Other fixes
 
-- **Hand Off › Continue in VS Code** opens VS Code's chat again. It failed with "Not allowed to open url" because Quayside's list of links it may open didn't include VS Code's chat link.
-- Update history in Settings › About shows the five latest updates, with **Show All** for the rest.
+- **Hand Off › Continue in VS Code** opens VS Code's chat again. It failed with "Not allowed to open url" because Quayside's list of links it may open didn't include VS Code's chat link. ([1987129](https://github.com/IEvangelist/quayside/commit/1987129))
+- Update history in Settings › About shows the five latest updates, with **Show All** for the rest. ([1987129](https://github.com/IEvangelist/quayside/commit/1987129))
 
 ### Website
 
-- The home page's architecture diagram shows more of what Quayside reaches and who calls it: a Kubernetes cluster or a registry beside the engine, and Quayside's AI assistant and Aspire beside your tools. Extensions connect through both the window and the Docker API, callers that can't reach what you picked dim, and every path's description was checked against the docs and the code.
-- The architecture diagram spans the page with its details underneath, and keeps every name whole on a phone. The engine bar stays pinned over it and the compatibility matrix, which follow the engine you pick.
-- Each section heading on the home page has a link, shown on hover like the docs' headings.
-- Opening a feature's engine support list keeps it where it was on screen, instead of shifting the page.
-- The vulnerability scanning card names Syft, which lists each image's packages and writes its SBOM, beside Trivy and Grype.
+- The home page's architecture diagram shows more of what Quayside reaches and who calls it: a Kubernetes cluster or a registry beside the engine, and Quayside's AI assistant and Aspire beside your tools. Extensions connect through both the window and the Docker API, callers that can't reach what you picked dim, and every path's description was checked against the docs and the code. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
+- The architecture diagram spans the page with its details underneath, and keeps every name whole on a phone. The engine bar stays pinned over it and the compatibility matrix, which follow the engine you pick. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
+- Each section heading on the home page has a link, shown on hover like the docs' headings. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
+- Opening a feature's engine support list keeps it where it was on screen, instead of shifting the page. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
+- The vulnerability scanning card names Syft, which lists each image's packages and writes its SBOM, beside Trivy and Grype. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
 
 ## [0.8.4] - 2026-12-24
 

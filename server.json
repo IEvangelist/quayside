@@ -3,7 +3,7 @@
   "name": "io.github.IEvangelist/quayside",
   "title": "Quayside",
   "description": "Containers, apps, logs and images from the Quayside desktop app. Changes wait for you to allow them.",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "websiteUrl": "https://ievangelist.github.io/quayside/docs/mcp-server",
   "repository": {
     "url": "https://github.com/IEvangelist/quayside",
