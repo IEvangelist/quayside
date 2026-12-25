@@ -3471,6 +3471,7 @@ dependencies = [
  "hyper-util",
  "keyring",
  "libc",
+ "libloading",
  "notify",
  "oneyaml",
  "portable-pty",

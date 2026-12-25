@@ -42,9 +42,14 @@ function HelpLink({ icon: Icon, title, body, onPress }: { icon: LucideIcon; titl
   );
 }
 
+/** How many updates the history shows before "Show all". */
+const HISTORY_SHOWN = 5;
+
 /** Each update Quayside installed, newest first, linked to its release notes and the changes since the version before. */
 export function UpdateHistory({ history, current }: { history: UpdateHistoryEntry[]; current: string | null }) {
+  const [all, setAll] = useState(false);
   if (history.length === 0) return null;
+  const shown = all ? history : history.slice(0, HISTORY_SHOWN);
   return (
     <section className="about-history" aria-labelledby="about-history">
       <div className="about-subhead">
@@ -62,7 +67,7 @@ export function UpdateHistory({ history, current }: { history: UpdateHistoryEntr
           </tr>
         </thead>
         <tbody>
-          {history.map((h) => (
+          {shown.map((h) => (
             <tr key={`${h.to}-${h.at}`}>
               <th scope="row">
                 <span className="about-history-version">
@@ -88,6 +93,11 @@ export function UpdateHistory({ history, current }: { history: UpdateHistoryEntr
           ))}
         </tbody>
       </table>
+      {history.length > HISTORY_SHOWN && (
+        <Button size="sm" variant="quiet" aria-expanded={all} onPress={() => setAll((a) => !a)}>
+          {all ? "Show Fewer" : `Show All ${history.length}`}
+        </Button>
+      )}
     </section>
   );
 }

@@ -42,7 +42,8 @@ export interface VoiceStatus {
   model: { installed: boolean; supported: boolean; name: string; runtime: string; downloadBytes: number | null; diskBytes: number | null; folder: string | null };
 }
 
-export type VoiceEvent = { kind: "partial"; text: string } | { kind: "final"; text: string };
+/** What a recognizer heard. The on-device model also says when it takes audio (`started`) and when it's loaded (`ready`). */
+export type VoiceEvent = { kind: "started" } | { kind: "ready" } | { kind: "partial"; text: string } | { kind: "final"; text: string };
 
 export interface RuntimeStatus {
   installed: boolean;
@@ -342,8 +343,19 @@ export const aiApi = {
     return call<VoiceStatus>("ai_voice_model_install", { jobId, onOutput: channel });
   },
   removeVoiceModel: () => call<VoiceStatus>("ai_voice_model_remove"),
-  /** 16 kHz mono 16-bit PCM in, text out, on this computer. */
-  transcribe: (pcm: Uint8Array) => call<string>("ai_voice_transcribe", pcm),
+  /** Dictates with the on-device model until the job is cancelled, taking audio from `feedVoice`. */
+  streamVoice: (jobId: string, onEvent: (event: VoiceEvent) => void) => {
+    const channel = new Channel<VoiceEvent>();
+    channel.onmessage = onEvent;
+    return call<void>("ai_voice_stream", { jobId, onEvent: channel });
+  },
+  /** 16 kHz mono 16-bit PCM for a running `streamVoice`, sent raw after the job id. */
+  feedVoice: (jobId: string, pcm: Uint8Array) => {
+    const body = new Uint8Array(jobId.length + pcm.length);
+    body.set(new TextEncoder().encode(jobId));
+    body.set(pcm, jobId.length);
+    return call<void>("ai_voice_feed", body);
+  },
   /** Listens with the system recognizer until the job is cancelled. */
   listen: (jobId: string, onEvent: (event: VoiceEvent) => void) => {
     const channel = new Channel<VoiceEvent>();

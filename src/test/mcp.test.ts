@@ -5,6 +5,9 @@ import type { EngineInfo, McpPolicy } from "../lib/api";
 import { copilotCliCommand, handoffPrompt, LINK_LIMIT, vscodeHandoff, type Handoff } from "../lib/handoff";
 import { mcpAgents, mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
 import { hostProblem, parseHosts, sandboxSnippet } from "../lib/sandboxes";
+import capabilityJson from "../../src-tauri/capabilities/default.json";
+
+const capability = capabilityJson as { permissions: (string | { identifier: string; allow: { url: string }[] })[] };
 
 describe("connected agents", () => {
   it("groups agents by name and counts the ones still connecting instead of naming them", () => {
@@ -129,6 +132,17 @@ describe("Handing an answer to another agent", () => {
     expect(params.get("prompt")).toBe(handoffPrompt(base));
     expect(params.get("prompt")).toContain("[redacted]; fix it & restart (100% sure + quick)");
     expect(vscodeHandoff(base, true).link?.startsWith("vscode-insiders://")).toBe(true);
+  });
+
+  it("opens only links the app's opener scope allows", () => {
+    const globs: string[] = capability.permissions
+      .filter((p) => typeof p === "object" && p.identifier === "opener:allow-open-url")
+      .flatMap((p) => (typeof p === "object" ? p.allow.map((a) => a.url) : []));
+    // The opener plugin matches with `glob::Pattern`, where * and ? also match "/".
+    const allowed = (url: string) => globs.some((g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`).test(url));
+    const exe = String.raw`C:\Quayside\quayside.exe`;
+    for (const link of [vscodeHandoff(base).link, vscodeHandoff(base, true).link, vscodeInstallLink(exe), vscodeInstallLink(exe, true)]) expect(allowed(link ?? "")).toBe(true);
+    expect(allowed("vscode://some.other-extension/run?x")).toBe(false);
   });
 
   it("shortens a long question too, and gives up on the link rather than open one that's too long", () => {

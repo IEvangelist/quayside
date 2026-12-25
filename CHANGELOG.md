@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Dictation
+
+- Dictating with the on-device model shows your words in the question field while you say them, instead of all at once after you stop. Quayside now keeps the model loaded between dictations, so stopping no longer waits up to 20 seconds while the model loads again. The first dictation after a while waits a few seconds for the model to load; keep talking, and your words appear once it's ready. The model unloads 10 minutes after the last dictation.
+- With Windows speech recognition, the words being recognized also show in the field, not in a line under it.
+
+### Other fixes
+
+- **Hand Off › Continue in VS Code** opens VS Code's chat again. It failed with "Not allowed to open url" because Quayside's list of links it may open didn't include VS Code's chat link.
+- Update history in Settings › About shows the five latest updates, with **Show All** for the rest.
+
 ### Website
 
 - The home page's architecture diagram shows more of what Quayside reaches and who calls it: a Kubernetes cluster or a registry beside the engine, and Quayside's AI assistant and Aspire beside your tools. Extensions connect through both the window and the Docker API, callers that can't reach what you picked dim, and every path's description was checked against the docs and the code.

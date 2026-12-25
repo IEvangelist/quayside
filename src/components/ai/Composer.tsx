@@ -67,6 +67,11 @@ function ModelPicker() {
   );
 }
 
+/** Adds spoken text after what's in the field, with one space between. */
+export function joinSpoken(draft: string, text: string): string {
+  return draft.trim() ? `${draft.replace(/\s+$/, "")} ${text}` : text;
+}
+
 /**
  * How loud the microphone is right now, as a few bars that rise and fall while you speak. It
  * opens its own stream just to measure the level (Windows and macOS speech recognition take the
@@ -159,9 +164,16 @@ export function Composer({
   onSubmit: (question: string) => boolean | void;
 }) {
   const [draft, setDraft] = useState("");
-  const dictation = useDictation((text) => setDraft((d) => (d.trim() ? `${d.replace(/\s+$/, "")} ${text}` : text)));
+  const dictation = useDictation((text) => setDraft((d) => joinSpoken(d, text)));
   const listening = dictation.state !== "idle";
   const ready = canSubmit && !!draft.trim() && !listening;
+  // While dictating, what's being said shows in the field as it's recognized; the field is read-only until it stops.
+  const shown = dictation.partial ? joinSpoken(draft, dictation.partial) : draft;
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input && listening) input.scrollTop = input.scrollHeight;
+  }, [shown, listening]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -181,12 +193,12 @@ export function Composer({
   return (
     <form className="ask-composer" onSubmit={submit}>
       {hint && <p className="assist-follow-hint">{hint}</p>}
-      <TextField className="ask-composer-field" aria-label={label} value={draft} onChange={setDraft} maxLength={4000}>
-        <TextArea id={inputId} className="input ask-composer-input" placeholder={placeholder} rows={2} autoComplete="off" onKeyDown={onKeyDown} />
+      <TextField className="ask-composer-field" aria-label={label} value={shown} onChange={setDraft} maxLength={4000} isReadOnly={listening}>
+        <TextArea ref={inputRef} id={inputId} className="input ask-composer-input" placeholder={placeholder} rows={2} autoComplete="off" onKeyDown={onKeyDown} />
       </TextField>
       {dictation.state === "listening" && (
         <p className="ask-composer-listening" role="status">
-          {dictation.partial || "Listening…"}
+          {dictation.loading ? "Loading the speech model… Keep talking; your words appear when it's ready." : "Listening…"}
         </p>
       )}
       <div className="ask-composer-row">

@@ -29,7 +29,7 @@ import type {
 } from "../../src/lib/api";
 import type { NetScope, TraceReport, TraceRequest } from "../../src/lib/netdiag";
 import type { LinkDraft, LinkStatus, LinkView } from "../../src/lib/cloudnet";
-import type { AssistEvent } from "../../src/lib/ai";
+import type { AssistEvent, VoiceEvent } from "../../src/lib/ai";
 import type { DashboardStatus, OtelSettings, OtelStatus } from "../../src/lib/diagnostics";
 import { containerFs, fileBytes, listDir, volumeFs } from "./fs";
 import { compareFile, compareImages, findImage, imageHistory, imageInspect, imageLayers, imageList, layerEfficiency, layerFile, layerTree, remoteLayers, setPin } from "./images";
@@ -1034,7 +1034,26 @@ export const handlers: Record<string, Handler> = {
     voiceModelInstalled = false;
     return voiceStatus();
   },
-  ai_voice_transcribe: () => "Why is shop-api restarting every few minutes?",
+  ai_voice_stream: (a) => {
+    const send = sender<VoiceEvent>(a.onEvent);
+    const words = "Why is shop-api restarting every few minutes?".split(" ");
+    send({ kind: "started" });
+    send({ kind: "ready" });
+    return job<null>(a.jobId as string, () => {
+      let i = 0;
+      const timer = window.setInterval(() => {
+        i++;
+        const text = words.slice(0, i).join(" ");
+        if (i < words.length) send({ kind: "partial", text });
+        else {
+          send({ kind: "final", text });
+          window.clearInterval(timer);
+        }
+      }, 300);
+      return () => window.clearInterval(timer);
+    });
+  },
+  ai_voice_feed: noop,
   ai_voice_listen: noop,
   insights_detect: (a) => demoInsights(a.engine as EngineKind, a.observed as Parameters<typeof demoInsights>[1]),
   ai_assist_prepare: (a) => assistPreview(a.input as AssistInput),

@@ -30,6 +30,17 @@ describe("Update history", () => {
     expect(within(older).queryByText("Preview")).toBeNull();
   });
 
+  it("shows the five newest until asked for all", () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ from: `0.${i}.0`, to: `0.${i + 1}.0`, at: Date.UTC(2026, 11, 20 - i) }));
+    const { container } = render(<UpdateHistory history={many} current="0.1.0" />);
+    const view = within(container);
+    expect(view.getAllByRole("row")).toHaveLength(1 + 5);
+    fireEvent.click(view.getByRole("button", { name: "Show All 8" }));
+    expect(view.getAllByRole("row")).toHaveLength(1 + 8);
+    fireEvent.click(view.getByRole("button", { name: "Show Fewer" }));
+    expect(view.getAllByRole("row")).toHaveLength(1 + 5);
+  });
+
   it("shows nothing before the first update", () => {
     const { container } = render(<UpdateHistory history={[]} current="0.8.3" />);
     expect(container.innerHTML).toBe("");

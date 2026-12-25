@@ -97,7 +97,7 @@ export interface HealthCheck {
 
 const IPC_CAPACITY = 1000;
 /** Polling and keystroke traffic would drown out everything else. */
-const QUIET = new Set(["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize"]);
+const QUIET = new Set(["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize", "ai_voice_feed"]);
 const ipc: Call[] = [];
 let ipcSeq = 0;
 

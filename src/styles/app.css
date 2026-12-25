@@ -12207,6 +12207,10 @@ a.btn {
   font-size: var(--text-sm);
 }
 
+.about-history-table + .btn {
+  margin-top: var(--s2);
+}
+
 .about-history-table :is(th, td) {
   padding: calc(var(--s1) + var(--hairline)) var(--s3) calc(var(--s1) + var(--hairline)) 0;
   border-top: var(--hairline) dashed var(--line);

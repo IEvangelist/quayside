@@ -1,7 +1,7 @@
 //! Dictation's on-device speech model: NVIDIA's Nemotron 3.5 ASR (the model VS Code's dictation
-//! uses), run by sherpa-onnx's command-line recognizer. Both are downloaded on first use, verified
-//! against pinned SHA-256s, and unpacked into Quayside's own folder. Audio is transcribed on this
-//! computer and never leaves it.
+//! uses), run by sherpa-onnx, whose C API library `stream.rs` loads. Both are downloaded on first
+//! use, verified against pinned SHA-256s, and unpacked into Quayside's own folder. Audio is
+//! transcribed on this computer and never leaves it.
 
 use crate::telemetry::TimedSend;
 use std::{
@@ -42,8 +42,6 @@ const MARKER: &str = ".quayside-voice";
 const MAX_UNPACKED: u64 = 2 << 30;
 /// Sizes in progress lines are decimal megabytes, as the AI page shows them (`formatBytes`).
 const MB: u64 = 1_000_000;
-/// The longest a transcription may take; the model reads several times faster than real time.
-const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(90);
 
 fn runner_package() -> Option<(&'static str, &'static str, u64)> {
     if cfg!(target_env = "musl") {
@@ -305,84 +303,10 @@ pub fn remove(data_dir: &Path) -> EngineResult<()> {
     Ok(())
 }
 
-/// A 16 kHz mono WAV holding `pcm` (16-bit little-endian samples).
-pub fn wav(pcm: &[u8]) -> Vec<u8> {
-    const RATE: u32 = 16_000;
-    let len = pcm.len() & !1;
-    let size = len as u32;
-    let mut out = Vec::with_capacity(44 + len);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + size).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes()); // PCM
-    out.extend_from_slice(&1u16.to_le_bytes()); // mono
-    out.extend_from_slice(&RATE.to_le_bytes());
-    out.extend_from_slice(&(RATE * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&size.to_le_bytes());
-    out.extend_from_slice(&pcm[..len]);
-    out
-}
-
-/// The recognizer prints one JSON line per file; its `text` is the transcript.
-fn transcript(output: &str) -> Option<String> {
-    output
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with('{'))
-        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()?.get("text")?.as_str().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" ")))
-}
-
-/// Transcribes 16 kHz mono 16-bit PCM on this computer.
-pub async fn transcribe(data_dir: &Path, pcm: &[u8], token: &CancellationToken) -> EngineResult<String> {
+/// The installed model's folder, for `stream.rs` to load.
+pub fn installed_dir(data_dir: &Path) -> EngineResult<PathBuf> {
     let dir = own_dir(data_dir);
-    if !installed(&dir) {
-        return Err(EngineError::InvalidInput("Download the speech model on the AI page first.".into()));
-    }
-    let scratch = dir.join(format!("dictation-{}.wav", std::process::id()));
-    fs::write(&scratch, wav(pcm)).map_err(io_err)?;
-    let model = dir.join("model");
-    let arg = |name: &str, file: &str| format!("--{name}={}", model.join(file).display());
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
-    let args = vec![
-        arg("tokens", "tokens.txt"),
-        arg("encoder", "encoder.int8.onnx"),
-        arg("decoder", "decoder.int8.onnx"),
-        arg("joiner", "joiner.int8.onnx"),
-        format!("--num-threads={threads}"),
-        scratch.display().to_string(),
-    ];
-    let mut cmd = crate::engine::cli::command(&dir.join("bin").join(RUNNER), &args);
-    cmd.env(if cfg!(target_os = "macos") { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" }, dir.join("lib"));
-    let run = async {
-        let child =
-            cmd.spawn().map_err(|e| EngineError::Command { message: "Quayside couldn't start the speech recognizer.".into(), detail: Some(e.to_string()) })?;
-        child.wait_with_output().await.map_err(io_err)
-    };
-    let result = tokio::select! {
-        r = tokio::time::timeout(TRANSCRIBE_TIMEOUT, run) => r.map_err(|_| EngineError::Command { message: "The speech recognizer took too long.".into(), detail: None }).and_then(|r| r),
-        () = token.cancelled() => Err(EngineError::Cancelled),
-    };
-    let _ = fs::remove_file(&scratch);
-    let output = result?;
-    let (stdout, stderr) = (String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-    recognized(output.status.success(), output.status.code(), &stdout, &stderr)
-}
-
-/// The transcript from a finished recognizer. One that failed isn't trusted, even if it printed
-/// some text first.
-fn recognized(success: bool, code: Option<i32>, stdout: &str, stderr: &str) -> EngineResult<String> {
-    let tail = || stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-    if !success {
-        let code = code.map_or_else(|| "it was stopped".to_string(), |c| format!("exit code {c}"));
-        return Err(EngineError::Command { message: format!("The speech recognizer failed ({code})."), detail: Some(tail()).filter(|t| !t.is_empty()) });
-    }
-    transcript(stdout)
-        .or_else(|| transcript(stderr))
-        .ok_or_else(|| EngineError::Command { message: "The speech recognizer didn't return any text.".into(), detail: Some(tail()) })
+    if installed(&dir) { Ok(dir) } else { Err(EngineError::InvalidInput("Download the speech model on the AI page first.".into())) }
 }
 
 #[cfg(test)]
@@ -437,30 +361,5 @@ mod tests {
         assert_eq!(model_path(&format!("{}/tokens.txt", MODEL.0)), Some(Path::new("model").join("tokens.txt")));
         assert_eq!(model_path(&format!("{}/test_wavs/fr.wav", MODEL.0)), None);
         assert_eq!(model_path("other/tokens.txt"), None);
-    }
-
-    #[test]
-    fn writes_a_wav_the_recognizer_reads() {
-        let out = wav(&[1, 0, 2, 0, 3]);
-        assert_eq!(&out[..4], b"RIFF");
-        assert_eq!(u32::from_le_bytes(out[40..44].try_into().unwrap()), 4, "an odd trailing byte is dropped");
-        assert_eq!(out.len(), 48);
-    }
-
-    #[test]
-    fn reads_the_transcript_line() {
-        let output = "path/fr.wav\nNumber of threads: 4\nNe vous demandez pas\n{ \"text\": \"Ne vous  demandez pas\", \"tokens\": [] }\n";
-        assert_eq!(transcript(output).as_deref(), Some("Ne vous demandez pas"));
-        assert_eq!(transcript("Recognizer created\n"), None);
-    }
-
-    #[test]
-    fn a_recognizer_that_failed_isnt_trusted_for_its_text() {
-        let partial = "{ \"text\": \"start the\", \"tokens\": [] }\n";
-        assert_eq!(recognized(true, Some(0), partial, "").unwrap(), "start the");
-        let e = recognized(false, Some(-1073741819), partial, "Loading model\nonnxruntime: access violation").unwrap_err();
-        assert_eq!(e.to_string(), "The speech recognizer failed (exit code -1073741819).");
-        assert!(matches!(&e, EngineError::Command { detail: Some(d), .. } if d.contains("access violation")));
-        assert!(recognized(false, None, "", "").unwrap_err().to_string().contains("it was stopped"));
     }
 }

@@ -195,7 +195,7 @@ pub use quayside_macros::command;
 pub struct Caller(Option<SpanContext>);
 
 /// Commands the window calls constantly (polling, keystrokes); a span for each would bury the rest.
-const QUIET_COMMANDS: [&str; 6] = ["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize", "mcp_status"];
+const QUIET_COMMANDS: [&str; 7] = ["diagnostics_calls", "diagnostics_ui_calls", "otel_status", "terminal_write", "terminal_resize", "mcp_status", "ai_voice_feed"];
 
 /// What a command returned, as a span's outcome: `#[telemetry::command]` uses this for commands
 /// that return a `Result`, and treats every other return as success.

@@ -79,8 +79,8 @@ export function toPcm16(chunks: Float32Array[], from: number): Uint8Array {
   return new Uint8Array(out.buffer);
 }
 
-/** Records the microphone until stopped. */
-async function record() {
+/** Records the microphone until stopped, handing `onChunk` 16 kHz PCM about four times a second. */
+async function record(onChunk: (pcm: Uint8Array) => void) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
   let context: AudioContext;
   try {
@@ -90,22 +90,15 @@ async function record() {
   }
   const source = context.createMediaStreamSource(stream);
   const processor = context.createScriptProcessor(4096, 1, 1);
-  const chunks: Float32Array[] = [];
-  processor.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  processor.onaudioprocess = (e) => onChunk(toPcm16([e.inputBuffer.getChannelData(0)], context.sampleRate));
   source.connect(processor);
   processor.connect(context.destination);
-  const close = () => {
+  return () => {
+    processor.onaudioprocess = null;
     processor.disconnect();
     source.disconnect();
     stream.getTracks().forEach((t) => t.stop());
     void context.close();
-  };
-  return {
-    stop: () => {
-      close();
-      return toPcm16(chunks, context.sampleRate);
-    },
-    cancel: close,
   };
 }
 
@@ -195,6 +188,8 @@ export function useDictation(onText: (text: string) => void) {
   const plan = on ? pickEngine(choice, voice.data, !!webkitRecognition()) : { engine: null, needsModel: false };
   const [state, setState] = useState<DictationState>("idle");
   const [partial, setPartial] = useState("");
+  /** The on-device model is still loading; what's said meanwhile is kept and shows once it's ready. */
+  const [loading, setLoading] = useState(false);
   const stopRef = useRef<((keep: boolean) => void) | null>(null);
   const textRef = useRef(onText);
   textRef.current = onText;
@@ -217,6 +212,7 @@ export function useDictation(onText: (text: string) => void) {
   const finish = useCallback(() => {
     stopRef.current = null;
     setPartial("");
+    setLoading(false);
     setState("idle");
   }, []);
 
@@ -239,7 +235,7 @@ export function useDictation(onText: (text: string) => void) {
       aiApi
         .listen(jobId, (event) => {
           if (event.kind === "partial") setPartial(event.text);
-          else {
+          else if (event.kind === "final") {
             setPartial("");
             if (keep && event.text.trim()) textRef.current(event.text.trim());
           }
@@ -286,26 +282,56 @@ export function useDictation(onText: (text: string) => void) {
       return;
     }
 
-    try {
-      const recording = await record();
-      stopRef.current = (keep) => {
-        cleanup();
-        if (!keep) {
-          recording.cancel();
-          return finish();
+    // The on-device model: audio streams to it while it's recorded, and words come back as they're recognized.
+    const jobId = crypto.randomUUID();
+    let keep = true;
+    let started = false;
+    let stopped = false;
+    const waiting: Uint8Array[] = [];
+    let sending = Promise.resolve();
+    const send = (pcm: Uint8Array) => {
+      sending = sending.then(() => aiApi.feedVoice(jobId, pcm)).catch(() => undefined);
+    };
+    // Ask for the job to end once the audio already sent has arrived, so nothing said is lost.
+    const end = () => void sending.then(() => api.cancelJob(jobId));
+    setLoading(true);
+    aiApi
+      .streamVoice(jobId, (event) => {
+        if (event.kind === "started") {
+          started = true;
+          waiting.splice(0).forEach(send);
+          if (stopped) end();
+        } else if (event.kind === "ready") setLoading(false);
+        else if (event.kind === "partial") setPartial(event.text);
+        else {
+          setPartial("");
+          if (keep && event.text.trim()) textRef.current(event.text.trim());
         }
-        const pcm = recording.stop();
-        stopRef.current = null;
-        setState("transcribing");
-        aiApi
-          .transcribe(pcm)
-          .then((text) => text.trim() && textRef.current(text.trim()))
-          .catch(fail)
-          .finally(finish);
-      };
+      })
+      .catch((e: EngineErrorPayload) => e.code !== "cancelled" && fail(e))
+      .finally(() => {
+        cleanup();
+        release?.();
+        finish();
+      });
+    let release: (() => void) | undefined;
+    stopRef.current = (k) => {
+      keep = k;
+      stopped = true;
+      release?.();
+      release = undefined;
+      if (k) setState("transcribing");
+      else setPartial("");
+      if (started) end();
+    };
+    try {
+      release = await record((pcm) => (started ? send(pcm) : waiting.push(pcm)));
+      if (stopped) {
+        release();
+        release = undefined;
+      }
     } catch (e) {
-      cleanup();
-      finish();
+      stopRef.current?.(false);
       fail(e);
     }
   }, [state, plan.needsModel, plan.engine, downloading, downloadModel, fail, finish]);
@@ -316,5 +342,5 @@ export function useDictation(onText: (text: string) => void) {
   // Leaving the field (closing the dock, a new conversation) stops listening and keeps nothing.
   useEffect(() => () => stopRef.current?.(false), []);
 
-  return { available: !!plan.engine, needsModel: plan.needsModel, downloading, engine: plan.engine, state, partial, start, stop };
+  return { available: !!plan.engine, needsModel: plan.needsModel, downloading, engine: plan.engine, state, partial, loading, start, stop };
 }

@@ -2,8 +2,10 @@
 //! engines, sniffed per computer: the system's own recognizer where there is one (Windows speech
 //! recognition here; on macOS the web view's, which the app checks for itself), and an on-device
 //! model Quayside downloads on first use, the same kind of model the Copilot CLI and VS Code use.
+//! Both stream: what's said shows in the field while it's said.
 
 mod model;
+mod stream;
 #[cfg(windows)]
 mod winspeech;
 
@@ -11,7 +13,6 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{State, ipc::Channel};
-use tokio_util::sync::CancellationToken;
 
 use super::Ai;
 use crate::{
@@ -20,8 +21,10 @@ use crate::{
 };
 use model::ModelStatus;
 
-/// The most audio one dictation sends for transcription: two minutes of 16 kHz 16-bit mono.
-const MAX_PCM: usize = 2 * 60 * 16_000 * 2;
+/// The most audio one `ai_voice_feed` call carries: ten seconds of 16 kHz 16-bit mono.
+const MAX_CHUNK: usize = 10 * 16_000 * 2;
+/// A job id is a UUID: the first bytes of each chunk Quayside feeds the on-device model.
+const ID_LEN: usize = 36;
 
 /// The system's own speech recognizer, as far as Quayside can tell without listening.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -41,12 +44,13 @@ pub struct VoiceStatus {
     model: ModelStatus,
 }
 
-/// What the system recognizer heard: a guess that may change, or a finished phrase.
-/// Only Windows' recognizer runs in Rust; macOS uses the web view's.
-#[derive(Serialize, Debug, Clone)]
+/// What a recognizer heard: a guess that may change, or a finished phrase. The on-device model
+/// also says when it's taking audio (`Started`) and when it's loaded and decoding (`Ready`).
+#[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-#[cfg_attr(not(windows), allow(dead_code))]
 pub enum VoiceEvent {
+    Started,
+    Ready,
     Partial { text: String },
     Final { text: String },
 }
@@ -81,20 +85,49 @@ pub async fn ai_voice_model_install(state: State<'_, AppState>, ai: State<'_, Ai
 
 #[crate::telemetry::command]
 pub fn ai_voice_model_remove(ai: State<'_, Ai>) -> EngineResult<VoiceStatus> {
+    stream::unload();
     model::remove(&ai.0.dir)?;
     Ok(status(&ai))
 }
 
-/// Transcribes the request body, 16 kHz mono 16-bit little-endian PCM, with the on-device model.
+/// Dictates with the on-device model until the job is cancelled: takes audio from `ai_voice_feed`
+/// and streams what it hears. The first dictation loads the model, which takes a few seconds; the
+/// audio sent meanwhile waits and is decoded once it's loaded.
 #[crate::telemetry::command]
-pub async fn ai_voice_transcribe(ai: State<'_, Ai>, request: tauri::ipc::Request<'_>) -> EngineResult<String> {
-    let tauri::ipc::InvokeBody::Raw(pcm) = request.body() else {
+pub async fn ai_voice_stream(state: State<'_, AppState>, ai: State<'_, Ai>, job_id: String, on_event: Channel<VoiceEvent>) -> EngineResult<()> {
+    let dir = model::installed_dir(&ai.0.dir)?;
+    if job_id.len() != ID_LEN || !job_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err(EngineError::InvalidInput("Dictation needs a UUID for its job.".into()));
+    }
+    let token = state.start_job(&job_id)?;
+    let audio = stream::open_session(&job_id);
+    let _ = on_event.send(VoiceEvent::Started);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        stream::run(&dir, &audio, &token, &|event| {
+            let _ = on_event.send(event);
+        })
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))
+    .and_then(|r| r);
+    stream::close_session(&job_id);
+    state.finish_job(&job_id);
+    result
+}
+
+/// Audio for a running `ai_voice_stream`: the job id, then 16 kHz mono 16-bit little-endian PCM.
+#[crate::telemetry::command]
+pub async fn ai_voice_feed(request: tauri::ipc::Request<'_>) -> EngineResult<()> {
+    let tauri::ipc::InvokeBody::Raw(body) = request.body() else {
         return Err(EngineError::InvalidInput("Dictation sent no audio.".into()));
     };
-    if pcm.len() > MAX_PCM {
-        return Err(EngineError::InvalidInput("Dictation is limited to two minutes at a time.".into()));
+    if body.len() < ID_LEN || body.len() - ID_LEN > MAX_CHUNK {
+        return Err(EngineError::InvalidInput("Dictation sent audio Quayside can't use.".into()));
     }
-    model::transcribe(&ai.0.dir, pcm, &CancellationToken::new()).await
+    let (id, pcm) = body.split_at(ID_LEN);
+    let id = std::str::from_utf8(id).map_err(|_| EngineError::InvalidInput("Dictation sent audio Quayside can't use.".into()))?;
+    stream::feed(id, pcm);
+    Ok(())
 }
 
 /// Listens with the system recognizer until the job is cancelled, streaming what it hears.

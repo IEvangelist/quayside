@@ -14,6 +14,10 @@ localStorage.setItem(
       { from: "0.8.1", to: pkg.version, at: Date.now() - 2 * day },
       { from: "0.7.1", to: "0.8.0", at: Date.now() - 19 * day },
       { from: "0.6.1", to: "0.7.0", at: Date.now() - 41 * day },
+      { from: "0.6.0", to: "0.6.1", at: Date.now() - 44 * day },
+      { from: "0.5.0", to: "0.6.0", at: Date.now() - 52 * day },
+      { from: "0.4.0", to: "0.5.0", at: Date.now() - 60 * day },
+      { from: "0.3.1", to: "0.4.0", at: Date.now() - 71 * day },
     ],
   }),
 );

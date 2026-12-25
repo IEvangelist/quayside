@@ -48,6 +48,8 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = { version = "0.14", default-features = false }
 # Dictation's on-device speech model and its runner ship as .tar.bz2 (pure-Rust bzip2).
 bzip2 = "0.6"
+# Loads the downloaded sherpa-onnx C API, so dictation's model stays loaded and streams.
+libloading = "0.9"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # Native file events (FSEvents on macOS), never polling.
 notify = "9"

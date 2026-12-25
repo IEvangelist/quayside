@@ -11,7 +11,12 @@
     "opener:allow-default-urls",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "vscode:mcp/install?*" }, { "url": "vscode-insiders:mcp/install?*" }]
+      "allow": [
+        { "url": "vscode:mcp/install?*" },
+        { "url": "vscode-insiders:mcp/install?*" },
+        { "url": "vscode://GitHub.Copilot-Chat/chat?*" },
+        { "url": "vscode-insiders://GitHub.Copilot-Chat/chat?*" }
+      ]
     },
     "opener:allow-reveal-item-in-dir",
     "notification:default",
