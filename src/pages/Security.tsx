@@ -5,7 +5,7 @@ import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } 
 import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
 import { ListStates } from "../components/ListStates";
-import { ScannerCard, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
+import { ScannerCard, scannedWith, scanRuns, SeverityCounts, useScanners, useSecurityActions } from "../components/Security";
 import { SyftCard } from "../components/Packages";
 import { ActionMenu, Button, EmptyState, IconButton, SearchFilter } from "../components/ui";
 import { api, type Image, type ScanReport } from "../lib/api";
@@ -23,7 +23,7 @@ const SECURITY_COLUMNS: (ColumnSpec & { id: string; label: string; className: st
   { id: "fixable", label: "Fixable", className: "", min: 72, max: 120, hide: 2 },
   { id: "used", label: "In Use", className: "", min: 88, max: 140, hide: 4 },
   { id: "scanned", label: "Scanned", className: "col-created", min: 104, hide: 3 },
-  { id: "scanner", label: "Scanner", className: "", min: 88, max: 140, hide: 6 },
+  { id: "scanner", label: "Scanner", className: "", min: 88, max: 260, hide: 6 },
   { id: "size", label: "Size", className: "col-size", min: 64, hide: 5, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
 ];
@@ -72,7 +72,7 @@ export function SecurityPage() {
           fixable: (r) => r.report?.summary.fixable ?? null,
           used: (r) => r.image.containers ?? 0,
           scanned: (r) => r.report?.scannedMs ?? null,
-          scanner: (r) => r.report?.scanner ?? null,
+          scanner: (r) => (r.report ? scannedWith(scanRuns(r.report)) : null),
           size: (r) => r.image.sizeBytes,
         },
       ),
@@ -214,14 +214,7 @@ export function SecurityPage() {
                           case "scanner":
                             return (
                               <Cell>
-                                {r.report ? (
-                                  <span className="muted">
-                                    {r.report.scanner === "grype" ? "Grype" : "Trivy"}
-                                    {r.report.scannerVersion ? <span className="subtle num"> {r.report.scannerVersion}</span> : null}
-                                  </span>
-                                ) : (
-                                  <span className="subtle">—</span>
-                                )}
+                                {r.report ? <span className="muted">{scannedWith(scanRuns(r.report))}</span> : <span className="subtle">—</span>}
                               </Cell>
                             );
                           case "risk":

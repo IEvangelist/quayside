@@ -5,8 +5,8 @@ import { Download, ExternalLink, RefreshCw, ShieldCheck, Sparkles, Trash, Triang
 import { openAssist, useAiOn } from "../lib/ai";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
-import { api, type ScannerKind, type Severity, type SeveritySummary } from "../lib/api";
-import { usePreferences } from "../lib/preferences";
+import { api, type Rating, type ScannerKind, type ScanReport, type ScanRun, type Severity, type SeveritySummary } from "../lib/api";
+import { usePreferences, type PreferredScanner } from "../lib/preferences";
 import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { pluralize } from "../lib/format";
@@ -26,6 +26,26 @@ const VULN_COLUMNS: (ColumnSpec & { id: string; label: string; className: string
 
 /** With AI on, each finding can be explained for this image. */
 const EXPLAIN_COLUMN = { id: "explain", label: "Explain", className: "col-actions", fixed: true };
+
+/** When more than one scanner ran, which found each finding and how each rated it. */
+const FOUND_COLUMN = { id: "found", label: "Found By", className: "", min: 96, max: 220, hide: 3 };
+
+/** The scanners a report used; reports from before scans joined scanners name only one. */
+export function scanRuns(report: ScanReport): ScanRun[] {
+  return report.scanners?.length ? report.scanners : [{ kind: report.scanner, version: report.scannerVersion, found: report.vulnerabilities.length }];
+}
+
+/** "Trivy 0.77.0 and Grype 0.124.0": the scanners that finished. */
+export function scannedWith(runs: ScanRun[]) {
+  const names = runs.filter((r) => !r.error).map((r) => `${SCANNERS[r.kind].name}${r.version ? ` ${r.version}` : ""}`);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** "Trivy · Grype", or "Trivy Medium · Grype High" when they rated it differently. */
+export function foundBy(ratings: Rating[]) {
+  const differ = new Set(ratings.map((r) => r.severity)).size > 1;
+  return ratings.map((r) => (differ ? `${SCANNERS[r.scanner].name} ${r.severity[0].toUpperCase()}${r.severity.slice(1)}` : SCANNERS[r.scanner].name)).join(" · ");
+}
 
 export const SEVERITIES: { id: Exclude<Severity, "unknown">; label: string; short: string }[] = [
   { id: "critical", label: "Critical", short: "C" },
@@ -87,8 +107,8 @@ export function useSecurityActions() {
   const { runTask, jobs } = useActivity();
   const { confirm } = useUi();
   const { preferences } = usePreferences();
-  const scan = (image: string, imageId: string | null = null, scanner: ScannerKind = preferences.scanner) =>
-    runTask(engine, `Scan ${image}`, (id, onOutput) => api.securityScan(engine, image, imageId, id, onOutput, scanner).then(() => undefined), {
+  const scan = (image: string, imageId: string | null = null, scanner: PreferredScanner = preferences.scanWith) =>
+    runTask(engine, `Scan ${image}`, (id, onOutput) => api.securityScan(engine, image, imageId, id, onOutput, scanner === "all" ? null : scanner).then(() => undefined), {
       title: `Scanned ${image}`,
       action: { label: "View Report", href: `/images/${encodeURIComponent(image)}?tab=security` },
       invalidate: ["security"],
@@ -127,23 +147,30 @@ export function ScannerCard() {
   if (scanners.isPending) return <SkeletonRows rows={2} label="Checking for scanners" />;
   const found = scanners.data ?? [];
   const has = (kind: ScannerKind) => found.find((x) => x.kind === kind);
-  // The one that scans: the preference when it's installed, otherwise whatever is.
-  const active = has(preferences.scanner) ?? found[0];
+  // A single scanner when one is chosen and installed; otherwise every installed one scans.
+  const choice: PreferredScanner = preferences.scanWith !== "all" && has(preferences.scanWith) ? preferences.scanWith : "all";
+  const scans = (kind: ScannerKind) => !!has(kind) && (choice === "all" || choice === kind);
   return (
     <section className="scanners" aria-labelledby="scanners-title">
       <div className="scanners-head">
         <h2 id="scanners-title" className="scanners-title">
           Scanners
         </h2>
-        <span className="subtle">{found.length === 0 ? "Scanning needs one of these. Both are free and open source." : "Free, open source and run on this machine. Images never leave it."}</span>
+        <span className="subtle">
+          {found.length === 0
+            ? "Scanning needs one of these. Both are free and open source."
+            : found.length > 1 && choice === "all"
+              ? "Both scan, and their findings are joined. Free, open source and run on this machine."
+              : "Free, open source and run on this machine. Images never leave it."}
+        </span>
         <span className="toolbar-spacer" />
         {found.length > 1 && <span className="subtle" aria-hidden="true">Scan with</span>}
         {found.length > 1 && (
-          <Segmented<ScannerKind>
+          <Segmented<PreferredScanner>
             label="Scan with"
-            value={active!.kind}
-            onChange={(scanner) => update({ scanner })}
-            options={found.map((x) => ({ id: x.kind, label: SCANNERS[x.kind].name }))}
+            value={choice}
+            onChange={(scanWith) => update({ scanWith })}
+            options={[{ id: "all", label: "All" }, ...found.map((x) => ({ id: x.kind, label: SCANNERS[x.kind].name }))]}
           />
         )}
       </div>
@@ -153,13 +180,13 @@ export function ScannerCard() {
           const here = has(kind);
           const getting = jobs.some((j) => j.title === `Get ${s.name}` && j.status === "running");
           return (
-            <li key={kind} className="scanner-row" data-active={(here && active?.kind === kind) || undefined}>
+            <li key={kind} className="scanner-row" data-active={scans(kind) || undefined}>
               <ShieldCheck size={18} className="scanner-icon" aria-hidden="true" />
               <div className="scanner-copy">
                 <span className="scanner-name">
                   <strong>{s.name}</strong>
                   <span className="subtle">{s.maker}</span>
-                  {here && <span className="scanner-tag">{active?.kind === kind ? "Scans" : "Installed"}</span>}
+                  {here && <span className="scanner-tag">{scans(kind) ? "Scans" : "Installed"}</span>}
                 </span>
                 <span className="muted">{s.strength}</span>
                 {here ? (
@@ -221,7 +248,10 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
   }, [r, query, only]);
 
   const aiOn = useAiOn();
-  const layout = useColumnLayout("vulnerabilities", aiOn ? [...VULN_COLUMNS, EXPLAIN_COLUMN] : VULN_COLUMNS, rows);
+  const runs = r ? scanRuns(r) : [];
+  const joined = runs.filter((x) => !x.error).length > 1;
+  const specs = [...VULN_COLUMNS.slice(0, 2), ...(joined ? [FOUND_COLUMN] : []), ...VULN_COLUMNS.slice(2), ...(aiOn ? [EXPLAIN_COLUMN] : [])];
+  const layout = useColumnLayout("vulnerabilities", specs, rows);
   const columns = layout.columns;
   if (report.isPending) return <SkeletonRows rows={4} label="Loading the security report" />;
   if (!r) {
@@ -250,12 +280,19 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
         {r.summary.fixable > 0 && <span className="subtle">{pluralize(r.summary.fixable, "fix", "fixes")} available</span>}
         <span className="toolbar-spacer" />
         <span className="subtle num" title={new Date(r.scannedMs).toLocaleString()}>
-          Scanned {new Date(r.scannedMs).toLocaleDateString()} with {SCANNERS[r.scanner].name} {r.scannerVersion ?? ""}
+          Scanned {new Date(r.scannedMs).toLocaleDateString()} with {scannedWith(runs)}
         </span>
         <Button size="sm" icon={RefreshCw} isPending={busy} isDisabled={busy || !scanners.data?.length} onPress={() => scan(reference, imageId)}>
           Scan Again
         </Button>
       </div>
+      {runs
+        .filter((x) => x.error)
+        .map((x) => (
+          <Banner key={x.kind} tone="warn" icon={TriangleExclamationPoint} title={`${SCANNERS[x.kind].name} couldn't finish this scan`}>
+            {x.error} The report shows what {scannedWith(runs)} found.
+          </Banner>
+        ))}
       {stale && (
         <Banner tone="warn" icon={TriangleExclamationPoint} title="This report is for an older version of the image">
           The image changed since it was scanned. Scan it again for current results.
@@ -326,6 +363,16 @@ export function ImageSecurity({ reference, imageId }: { reference: string; image
                               </span>
                             </Cell>
                           );
+                        case "found": {
+                          const text = foundBy(v.ratings ?? []);
+                          return (
+                            <Cell textValue={text}>
+                              <span className="muted truncate" title={text}>
+                                {text || "—"}
+                              </span>
+                            </Cell>
+                          );
+                        }
                         case "fixed":
                           return (
                             <Cell textValue={v.fixed ?? "No fix yet"}>

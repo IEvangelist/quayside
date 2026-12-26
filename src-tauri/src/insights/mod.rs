@@ -750,6 +750,7 @@ mod tests {
             fixed: fixed.map(str::to_string),
             title: None,
             url: None,
+            ratings: Vec::new(),
         };
         let report = ScanReport {
             image: "shop/api:1".into(),
@@ -765,6 +766,7 @@ mod tests {
                 v("CVE-3", VulnSeverity::High, Some("3.0.9")),
                 v("CVE-4", VulnSeverity::Medium, Some("3.1")),
             ],
+            scanners: Vec::new(),
         };
         let f = report_facts(&report);
         assert_eq!((f.fixable_critical, f.fixable_high), (1, 1));

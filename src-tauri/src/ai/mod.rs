@@ -835,11 +835,16 @@ async fn recent_logs(backend: &crate::engine::Backend, id: &str, tail: u32) -> V
 async fn image_context(state: &AppState, backend: &crate::engine::Backend, engine: crate::engine::model::EngineKind, image: &str) -> context::ImageContext {
     let mut ctx = context::ImageContext::default();
     if let Some(report) = crate::security::report(&state.data_dir(), engine, image) {
-        let scanner = serde_json::to_value(report.scanner).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-        ctx.scanner = Some(match report.scanner_version {
-            Some(v) => format!("{scanner} {v}"),
-            None => scanner,
-        });
+        let used: Vec<String> = report
+            .scanners
+            .iter()
+            .filter(|r| r.error.is_none())
+            .map(|r| match &r.version {
+                Some(v) => format!("{} {v}", r.kind.exe()),
+                None => r.kind.exe().to_string(),
+            })
+            .collect();
+        ctx.scanner = Some(used.join(", "));
         ctx.scanned = time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(report.scanned_ms) * 1_000_000)
             .ok()
             .and_then(|t| t.format(time::macros::format_description!("[year]-[month]-[day] [hour]:[minute] UTC")).ok());

@@ -158,7 +158,7 @@ The Containers tab lists the containers created from this image with their state
 
 ## Security
 
-The Security tab holds the image's latest vulnerability scan. Until there is one, **Scan Image** runs a scan with Trivy or Grype; after that, **Scan Again** replaces it. The report shows counts by severity, how many fixes are available, and when and with which scanner it ran. If the image changed after the scan, a warning says the report is for an older version.
+The Security tab holds the image's latest vulnerability scan. Until there is one, **Scan Image** runs a scan with every installed scanner (Trivy, Grype or both); after that, **Scan Again** replaces it. The report shows counts by severity, how many fixes are available, and when and with which scanners it ran. If the image changed after the scan, a warning says the report is for an older version.
 
 Filter the vulnerabilities by ID, package or summary, or press a severity chip to see only that severity. Each one lists its ID (linked to the advisory), severity, the package and installed version, the version that fixes it or *No fix yet*, and a summary. With [AI](/docs/ai) turned on, **Explain** beside a vulnerability asks your model what it means for this image. The [Security](/docs/security) page covers the scanners and scanning every image.
 

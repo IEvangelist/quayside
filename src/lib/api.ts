@@ -695,6 +695,21 @@ export interface Vulnerability {
   fixed: string | null;
   title: string | null;
   url: string | null;
+  /** Each scanner that found it and its rating; `severity` is the most severe. Empty in reports from before scans joined scanners. */
+  ratings?: Rating[];
+}
+
+export interface Rating {
+  scanner: ScannerKind;
+  severity: Severity;
+}
+
+/** One scanner's part in a scan; `error` says why it couldn't finish. */
+export interface ScanRun {
+  kind: ScannerKind;
+  version: string | null;
+  found: number;
+  error?: string;
 }
 
 export interface SeveritySummary {
@@ -716,6 +731,8 @@ export interface ScanReport {
   summary: SeveritySummary;
   /** Empty in fleet listings; full on a single image's report. */
   vulnerabilities: Vulnerability[];
+  /** Every scanner the scan used, including any that failed. */
+  scanners: ScanRun[];
 }
 
 /** Syft, which lists an image's packages and writes its SBOMs. */

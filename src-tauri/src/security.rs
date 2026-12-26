@@ -41,10 +41,17 @@ pub enum ScannerKind {
 }
 
 impl ScannerKind {
-    fn exe(self) -> &'static str {
+    pub(crate) fn exe(self) -> &'static str {
         match self {
             Self::Trivy => "trivy",
             Self::Grype => "grype",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Trivy => "Trivy",
+            Self::Grype => "Grype",
         }
     }
 }
@@ -91,6 +98,27 @@ pub struct Vulnerability {
     pub fixed: Option<String>,
     pub title: Option<String>,
     pub url: Option<String>,
+    /// Which scanners found it and how each rated it; `severity` is the most severe of these.
+    /// Empty in reports saved before scans joined every installed scanner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ratings: Vec<Rating>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Rating {
+    pub scanner: ScannerKind,
+    pub severity: Severity,
+}
+
+/// One scanner's part in a scan: how many findings it reported, or why it couldn't run.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanRun {
+    pub kind: ScannerKind,
+    pub version: Option<String>,
+    pub found: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -110,11 +138,31 @@ pub struct ScanReport {
     pub image: String,
     pub image_id: Option<String>,
     pub engine: EngineKind,
+    /// The first scanner that ran; `scanners` lists every one.
     pub scanner: ScannerKind,
     pub scanner_version: Option<String>,
     pub scanned_ms: u64,
     pub summary: Summary,
     pub vulnerabilities: Vec<Vulnerability>,
+    /// Every scanner the scan used, including any that failed. Filled in from `scanner` for
+    /// reports saved by 0.1.0, which ran one.
+    #[serde(default)]
+    pub scanners: Vec<ScanRun>,
+}
+
+impl ScanReport {
+    fn backfill(mut self) -> Self {
+        if self.scanners.is_empty() {
+            let s = &self.summary;
+            self.scanners.push(ScanRun {
+                kind: self.scanner,
+                version: self.scanner_version.clone(),
+                found: s.critical + s.high + s.medium + s.low + s.unknown,
+                error: None,
+            });
+        }
+        self
+    }
 }
 
 // ───────────── Parsing ─────────────
@@ -142,6 +190,36 @@ fn tidy(mut list: Vec<Vulnerability>) -> Vec<Vulnerability> {
     list.sort_by(|a, b| a.severity.cmp(&b.severity).then(b.fixed.is_some().cmp(&a.fixed.is_some())).then(a.id.cmp(&b.id)).then(a.package.cmp(&b.package)));
     list.dedup_by(|a, b| a.id == b.id && a.package == b.package && a.installed == b.installed);
     list
+}
+
+/// Joins each scanner's findings: the same ID in the same package version is one row, rated as
+/// severely as any scanner rated it, with each scanner's own rating kept alongside.
+pub fn merge(runs: Vec<(ScannerKind, Vec<Vulnerability>)>) -> Vec<Vulnerability> {
+    let mut joined: Vec<Vulnerability> = Vec::new();
+    let mut index: std::collections::HashMap<(String, String, String), usize> = std::collections::HashMap::new();
+    for (scanner, list) in runs {
+        for v in list {
+            let rating = Rating { scanner, severity: v.severity };
+            match index.get(&(v.id.clone(), v.package.clone(), v.installed.clone())) {
+                Some(&i) => {
+                    let row = &mut joined[i];
+                    // Severity orders most severe first, with Unknown last.
+                    row.severity = row.severity.min(v.severity);
+                    row.fixed = row.fixed.take().or(v.fixed);
+                    row.title = row.title.take().or(v.title);
+                    row.url = row.url.take().or(v.url);
+                    if !row.ratings.iter().any(|r| r.scanner == scanner) {
+                        row.ratings.push(rating);
+                    }
+                }
+                None => {
+                    index.insert((v.id.clone(), v.package.clone(), v.installed.clone()), joined.len());
+                    joined.push(Vulnerability { ratings: vec![rating], ..v });
+                }
+            }
+        }
+    }
+    tidy(joined)
 }
 
 #[derive(Deserialize)]
@@ -189,6 +267,7 @@ pub fn parse_trivy(json: &str) -> EngineResult<Vec<Vulnerability>> {
                 fixed: v.fixed.filter(|f| !f.trim().is_empty()),
                 title: v.title.filter(|t| !t.trim().is_empty()),
                 url: v.url,
+                ratings: Vec::new(),
             })
             .collect(),
     ))
@@ -259,6 +338,7 @@ pub fn parse_grype(json: &str) -> EngineResult<Vec<Vulnerability>> {
                 fixed: m.vulnerability.fix.and_then(|f| f.versions.into_iter().next()),
                 title: m.vulnerability.description.map(|d| d.lines().next().unwrap_or_default().chars().take(160).collect()),
                 url: m.vulnerability.data_source,
+                ratings: Vec::new(),
             })
             .collect(),
     ))
@@ -513,7 +593,7 @@ fn report_file(data_dir: &Path, engine: EngineKind, image: &str) -> PathBuf {
 }
 
 pub fn report(data_dir: &Path, engine: EngineKind, image: &str) -> Option<ScanReport> {
-    persist::load_json(&report_file(data_dir, engine, image))
+    persist::load_json::<ScanReport>(&report_file(data_dir, engine, image)).map(ScanReport::backfill)
 }
 
 /// Every saved report for an engine, without the full vulnerability lists.
@@ -525,7 +605,8 @@ pub fn reports(data_dir: &Path, engine: EngineKind) -> Vec<ScanReport> {
         .filter(|p| p.extension().is_some_and(|x| x == "json"))
         .filter_map(|p| persist::load_json::<ScanReport>(&p))
         .filter(|r| r.engine == engine)
-        .map(|mut r| {
+        .map(|r| {
+            let mut r = r.backfill();
             r.vulnerabilities.clear();
             r
         })
@@ -569,10 +650,78 @@ pub(crate) async fn export_image(backend: &Backend, image: &str, tar: &Path, tok
     stream_lines(&backend.exe, &save, token.clone(), |_| {}).await
 }
 
+/// Runs one scanner on `input` and reads its findings.
+async fn run_scanner(scanner: &Scanner, input: ScanInput<'_>, work: &Path, token: &CancellationToken, log: &mut (dyn FnMut(String) + Send)) -> EngineResult<Vec<Vulnerability>> {
+    log(format!("Scanning with {}…", scanner.kind.name()));
+    let out = work.join(format!("{}.json", scanner.kind.exe()));
+    // With a data folder chosen, Trivy's vulnerability database lives there too.
+    let trivy_cache = crate::places::folder().map(|folder| folder.join("tools").join("trivy-cache"));
+    let args = scan_args(scanner.kind, input, &out, trivy_cache.as_deref());
+    let mut last_error = String::new();
+    stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
+        if let Signal::Line { text, .. } = signal {
+            let text = crate::engine::parse::strip_ansi(&text).trim().to_string();
+            if text.is_empty() {
+                return;
+            }
+            if text.contains("Downloading") || text.contains("DB") {
+                log("Updating the vulnerability database…".into());
+            }
+            if text.to_ascii_lowercase().contains("error") || text.contains("FATAL") {
+                last_error = text;
+            }
+        }
+    })
+    .await
+    .map_err(|e| match e {
+        EngineError::Command { detail, .. } if !last_error.is_empty() => EngineError::Command { message: last_error.clone(), detail },
+        other => other,
+    })?;
+    let json = fs::read_to_string(&out).map_err(|e| EngineError::Io(e.to_string()))?;
+    match scanner.kind {
+        ScannerKind::Trivy => parse_trivy(&json),
+        ScannerKind::Grype => parse_grype(&json),
+    }
+}
+
+/// What each scanner found, joined: the runs (with any errors) and the merged findings. Fails
+/// only when no scanner finished, with the first scanner's error.
+fn join_results(results: Vec<(&Scanner, EngineResult<Vec<Vulnerability>>)>) -> EngineResult<(Vec<ScanRun>, Vec<Vulnerability>)> {
+    let mut runs = Vec::new();
+    let mut found = Vec::new();
+    let mut first_error = None;
+    for (scanner, result) in results {
+        match result {
+            Ok(list) => {
+                runs.push(ScanRun { kind: scanner.kind, version: scanner.version.clone(), found: list.len(), error: None });
+                found.push((scanner.kind, list));
+            }
+            Err(e) => {
+                runs.push(ScanRun { kind: scanner.kind, version: scanner.version.clone(), found: 0, error: Some(e.to_string()) });
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    if found.is_empty() {
+        return Err(first_error.unwrap_or_else(|| EngineError::InvalidInput("Install Trivy or Grype to scan images.".into())));
+    }
+    Ok((runs, merge(found)))
+}
+
+/// The scanners a scan uses: just the one asked for when it's installed, otherwise every installed one.
+pub fn choose(found: Vec<Scanner>, wanted: Option<ScannerKind>) -> Vec<Scanner> {
+    match wanted.and_then(|k| found.iter().find(|s| s.kind == k)) {
+        Some(one) => vec![one.clone()],
+        None => found,
+    }
+}
+
+/// Scans `image` with every scanner in `scanners`, one after another, and saves the joined
+/// report. The image is exported at most once; a scanner with a saved SBOM reads that instead.
 pub async fn scan(
     backend: &Backend,
     data_dir: &Path,
-    scanner: &Scanner,
+    scanners: &[Scanner],
     image: &str,
     image_id: Option<String>,
     token: &CancellationToken,
@@ -583,58 +732,45 @@ pub async fn scan(
     let work = std::env::temp_dir().join(format!("quayside-scan-{}-{}-{seq}", std::process::id(), now_ms()));
     fs::create_dir_all(&work).map_err(|e| EngineError::Io(e.to_string()))?;
     let tar = work.join("image.tar");
-    let sbom = image_id.as_deref().and_then(|id| crate::sbom::scan_input(data_dir, backend.kind, id, scanner.kind));
     let result = async {
-        let input = match &sbom {
-            Some(path) => {
-                log(format!("Using the SBOM saved for {image}…"));
-                ScanInput::Sbom(path)
-            }
-            None => {
-                export_image(backend, image, &tar, token, log).await?;
-                ScanInput::Archive(&tar)
-            }
-        };
-
-        log(format!("Scanning with {}…", if scanner.kind == ScannerKind::Trivy { "Trivy" } else { "Grype" }));
-        let out = work.join("report.json");
-        // With a data folder chosen, Trivy's vulnerability database lives there too.
-        let trivy_cache = crate::places::folder().map(|folder| folder.join("tools").join("trivy-cache"));
-        let args = scan_args(scanner.kind, input, &out, trivy_cache.as_deref());
-        let mut last_error = String::new();
-        stream_lines(Path::new(&scanner.path), &args, token.clone(), |signal| {
-            if let Signal::Line { text, .. } = signal {
-                let text = crate::engine::parse::strip_ansi(&text).trim().to_string();
-                if text.is_empty() {
-                    return;
+        let mut exported = false;
+        let mut results = Vec::new();
+        for scanner in scanners {
+            let sbom = image_id.as_deref().and_then(|id| crate::sbom::scan_input(data_dir, backend.kind, id, scanner.kind));
+            let input = match &sbom {
+                Some(path) => {
+                    log(format!("Using the SBOM saved for {image}…"));
+                    ScanInput::Sbom(path)
                 }
-                if text.contains("Downloading") || text.contains("DB") {
-                    log("Updating the vulnerability database…".into());
+                None => {
+                    if !exported {
+                        export_image(backend, image, &tar, token, log).await?;
+                        exported = true;
+                    }
+                    ScanInput::Archive(&tar)
                 }
-                if text.to_ascii_lowercase().contains("error") || text.contains("FATAL") {
-                    last_error = text;
-                }
+            };
+            let result = run_scanner(scanner, input, &work, token, log).await;
+            if token.is_cancelled() || matches!(result, Err(EngineError::Cancelled)) {
+                return Err(EngineError::Cancelled);
             }
-        })
-        .await
-        .map_err(|e| match e {
-            EngineError::Command { detail, .. } if !last_error.is_empty() => EngineError::Command { message: last_error.clone(), detail },
-            other => other,
-        })?;
-        let json = fs::read_to_string(&out).map_err(|e| EngineError::Io(e.to_string()))?;
-        let vulnerabilities = match scanner.kind {
-            ScannerKind::Trivy => parse_trivy(&json)?,
-            ScannerKind::Grype => parse_grype(&json)?,
-        };
+            if let Err(e) = &result {
+                log(format!("{} couldn't finish: {e}", scanner.kind.name()));
+            }
+            results.push((scanner, result));
+        }
+        let (runs, vulnerabilities) = join_results(results)?;
+        let first = runs.iter().find(|r| r.error.is_none()).cloned().unwrap_or_else(|| runs[0].clone());
         let report = ScanReport {
             image: image.to_string(),
             image_id,
             engine: backend.kind,
-            scanner: scanner.kind,
-            scanner_version: scanner.version.clone(),
+            scanner: first.kind,
+            scanner_version: first.version,
             scanned_ms: now_ms(),
             summary: summarize(&vulnerabilities),
             vulnerabilities,
+            scanners: runs,
         };
         let json = serde_json::to_vec(&report).map_err(|e| EngineError::Io(e.to_string()))?;
         persist::write_atomic(&report_file(data_dir, backend.kind, image), &json).map_err(|e| EngineError::Io(format!("Couldn't save the scan report: {e}")))?;
@@ -660,6 +796,60 @@ mod tests {
     fn reads_scan_reports_written_by_0_1_0() {
         let report: ScanReport = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/scan.json")).unwrap();
         assert_eq!((report.summary.high, report.vulnerabilities.len()), (2, 2));
+        let report = report.backfill();
+        assert_eq!(report.scanners, [ScanRun { kind: ScannerKind::Trivy, version: Some("0.77.0".into()), found: 2, error: None }]);
+    }
+
+    #[test]
+    fn reads_joined_scan_reports_written_by_0_11_0() {
+        let report: ScanReport = serde_json::from_str(include_str!("../tests/fixtures/v0.11.0/scan.json")).unwrap();
+        let report = report.backfill();
+        assert_eq!(report.scanners.iter().map(|r| r.kind).collect::<Vec<_>>(), [ScannerKind::Trivy, ScannerKind::Grype]);
+        assert_eq!(report.vulnerabilities[0].ratings.len(), 2);
+    }
+
+    fn finding(id: &str, package: &str, severity: Severity, fixed: Option<&str>) -> Vulnerability {
+        Vulnerability { id: id.into(), severity, package: package.into(), installed: "1.0".into(), fixed: fixed.map(str::to_string), title: None, url: None, ratings: Vec::new() }
+    }
+
+    #[test]
+    fn joins_findings_from_every_scanner() {
+        let trivy = vec![finding("CVE-1", "openssl", Severity::Medium, None), finding("CVE-2", "zlib", Severity::Low, None)];
+        let grype = vec![finding("CVE-1", "openssl", Severity::High, Some("1.1")), finding("CVE-3", "curl", Severity::Unknown, None)];
+        let joined = merge(vec![(ScannerKind::Trivy, trivy), (ScannerKind::Grype, grype)]);
+        assert_eq!(joined.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), ["CVE-1", "CVE-2", "CVE-3"]);
+        let both = &joined[0];
+        assert_eq!((both.severity, both.fixed.as_deref()), (Severity::High, Some("1.1")));
+        assert_eq!(both.ratings, [Rating { scanner: ScannerKind::Trivy, severity: Severity::Medium }, Rating { scanner: ScannerKind::Grype, severity: Severity::High }]);
+        assert_eq!(joined[2].ratings, [Rating { scanner: ScannerKind::Grype, severity: Severity::Unknown }]);
+    }
+
+    #[test]
+    fn a_known_rating_beats_unknown() {
+        let joined = merge(vec![(ScannerKind::Trivy, vec![finding("CVE-1", "x", Severity::Unknown, None)]), (ScannerKind::Grype, vec![finding("CVE-1", "x", Severity::Low, None)])]);
+        assert_eq!(joined[0].severity, Severity::Low);
+    }
+
+    #[test]
+    fn one_failed_scanner_keeps_the_others_findings() {
+        let scanner = |kind| Scanner { kind, path: String::new(), version: Some("1".into()), managed: false };
+        let (trivy, grype) = (scanner(ScannerKind::Trivy), scanner(ScannerKind::Grype));
+        let failed = || Err(EngineError::Command { message: "Grype's report couldn't be read.".into(), detail: None });
+        let (runs, found) = join_results(vec![(&trivy, Ok(vec![finding("CVE-1", "x", Severity::High, None)])), (&grype, failed())]).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!((runs[0].found, runs[1].error.as_deref()), (1, Some("Grype's report couldn't be read.")));
+        let err = join_results(vec![(&grype, failed())]).unwrap_err();
+        assert_eq!(err.to_string(), "Grype's report couldn't be read.");
+    }
+
+    #[test]
+    fn scans_use_the_scanner_asked_for_or_every_one() {
+        let scanner = |kind| Scanner { kind, path: String::new(), version: None, managed: false };
+        let kinds = |list: Vec<Scanner>| list.into_iter().map(|s| s.kind).collect::<Vec<_>>();
+        let both = || vec![scanner(ScannerKind::Trivy), scanner(ScannerKind::Grype)];
+        assert_eq!(kinds(choose(both(), None)), [ScannerKind::Trivy, ScannerKind::Grype]);
+        assert_eq!(kinds(choose(both(), Some(ScannerKind::Grype))), [ScannerKind::Grype]);
+        assert_eq!(kinds(choose(vec![scanner(ScannerKind::Trivy)], Some(ScannerKind::Grype))), [ScannerKind::Trivy]);
     }
 
     #[test]

@@ -21,7 +21,7 @@ When a scanner is missing, **Get Trivy** or **Get Grype** downloads it after you
 
 A scanner that's present shows its version and whether Quayside downloaded it or it was already installed on your PC. A copy Quayside downloaded has a remove button on its row; a scanner you installed yourself doesn't.
 
-With both scanners present, **Scan with** picks the one that scans, and its row is tagged *Scans*. If the one you picked goes away, Quayside scans with whichever is left.
+With both scanners present, every scan runs both and joins what they find, and both rows are tagged *Scans*. To scan with just one, which takes about half as long, pick it under **Scan with**; **All** goes back to both. If the one you picked goes away, Quayside scans with whichever is left.
 
 ## Packages and SBOMs
 
@@ -31,7 +31,9 @@ When an image's packages are listed, a scan of it reads the saved SBOM instead o
 
 ## Scan images
 
-**Scan All** in the header scans every tagged image on the engine. To scan one, use the button at the end of its row, which reads **Scan** or **Rescan**. Both stay disabled until a scanner is present. Quayside exports each image through the engine's own `save`, so scanning works the same on WSL Containers, Docker Engine and Podman; a Grype scan of an image whose packages are listed reads its SBOM instead. Each scan is a job in Activity that streams its progress and can be cancelled. When it finishes, the notification offers **View Report**.
+**Scan All** in the header scans every tagged image on the engine. To scan one, use the button at the end of its row, which reads **Scan** or **Rescan**. Both stay disabled until a scanner is present. Quayside exports each image through the engine's own `save`, so scanning works the same on WSL Containers, Docker Engine and Podman. With both scanners, the image is exported once and each scanner reads it in turn; a scanner reads the image's saved SBOM instead when its packages are listed. Each scan is a job in Activity that streams its progress and can be cancelled. When it finishes, the notification offers **View Report**.
+
+If one scanner fails, the scan still saves what the other found, and the report names the scanner that failed. The scan fails only when every scanner does.
 
 ## The image table
 
@@ -44,7 +46,7 @@ Above the table, the totals add up every scanned image's vulnerabilities by seve
 | Fixable | Vulnerabilities with a fixed version available |
 | In Use | How many containers use the image, or *Unused* |
 | Scanned | How long ago the last scan ran |
-| Scanner | Trivy or Grype, with its version |
+| Scanner | The scanners that ran, with their versions |
 | Size | The image's size on disk |
 
 The list starts sorted by risk: critical counts first, then high, medium and low, with unscanned images last. Every column sorts, so sorting by **In Use** brings the images your containers run to the top. A clean image reads *No known vulnerabilities*.
@@ -54,6 +56,8 @@ The list starts sorted by risk: critical counts first, then high, medium and low
 Open a row, or choose **View Report** from its menu, to go to the Security tab on the image's [details page](/docs/image-details). The report lists every vulnerability with its severity, package, installed version and the version that fixes it, and you can filter it or narrow it to one severity. If the image changed after the scan, a warning says the report is out of date, and **Scan Again** refreshes it.
 
 Trivy and Grype sometimes file the same problem under different IDs. When Grype reports a GitHub advisory that has a CVE, Quayside shows the CVE, so reports from both scanners use the same ID.
+
+When both scanners ran, a finding with the same ID in the same package version is one row. It takes the highest severity either scanner gave it, and a **Found By** column names the scanners that found it. When they rated it differently it shows each rating, such as *Trivy Medium · Grype High*.
 
 > [!TIP]
 > With [AI](/docs/ai) turned on, each vulnerability in a report has an **Explain** button that asks your model what it means for this image and how to fix it. With **Preview requests before sending** on (the default), you see the request before anything is sent.

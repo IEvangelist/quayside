@@ -742,7 +742,7 @@ pub fn security_uninstall(state: State<'_, AppState>, scanner: crate::security::
     crate::security::uninstall(&state.data_dir(), scanner)
 }
 
-/// Scans an image with the scanner asked for, or the first one installed when that one isn't, and saves the report.
+/// Scans an image with the scanner asked for, or every installed one when none is (or it isn't installed), and saves the joined report.
 #[crate::telemetry::command]
 pub async fn security_scan(
     state: State<'_, AppState>,
@@ -754,13 +754,10 @@ pub async fn security_scan(
     on_output: Channel<String>,
 ) -> EngineResult<crate::security::ScanReport> {
     let backend = state.backend_for(engine)?;
-    let found = crate::security::detect(&state.data_dir()).await;
-    let chosen = found
-        .iter()
-        .find(|s| scanner.is_some_and(|k| s.kind == k))
-        .or_else(|| found.first())
-        .cloned()
-        .ok_or_else(|| EngineError::InvalidInput("Install Trivy or Grype to scan images.".into()))?;
+    let chosen = crate::security::choose(crate::security::detect(&state.data_dir()).await, scanner);
+    if chosen.is_empty() {
+        return Err(EngineError::InvalidInput("Install Trivy or Grype to scan images.".into()));
+    }
     let token = state.start_job(&job_id)?;
     let mut log = |line: String| {
         let _ = on_output.send(line);

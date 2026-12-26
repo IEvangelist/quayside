@@ -763,7 +763,7 @@ fn schema(name: &str) -> Value {
             &["from", "to"],
         ),
         "scan_image" => object(
-            json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "scanner": { "type": "string", "enum": ["trivy", "grype"], "description": "Which scanner; the first installed one when left out." } }),
+            json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "scanner": { "type": "string", "enum": ["trivy", "grype"], "description": "One scanner only; every installed one when left out." } }),
             &["image"],
         ),
         _ => object(json!({}), &[]),
@@ -2416,16 +2416,13 @@ async fn scan_image(ctx: &Ctx, spec: &Spec, a: ScanArgs, consent: &mut Option<Co
     // Reports are kept under the image's full name, as the Security page shows it.
     let image = Some(tagged(&found)).filter(|t| !t.is_empty()).unwrap_or(requested);
     let data_dir = ctx.host.data_dir();
-    let scanners = crate::security::detect(&data_dir).await;
-    let chosen = scanners
-        .iter()
-        .find(|s| a.scanner.is_some_and(|k| s.kind == k))
-        .or_else(|| scanners.first())
-        .cloned()
-        .ok_or_else(|| Stop::Invalid("Neither Trivy nor Grype is installed. The user can install one from Quayside's Security page.".into()))?;
-    let scanner = if chosen.kind == ScannerKind::Trivy { "Trivy" } else { "Grype" };
+    let chosen = crate::security::choose(crate::security::detect(&data_dir).await, a.scanner);
+    if chosen.is_empty() {
+        return Err(Stop::Invalid("Neither Trivy nor Grype is installed. The user can install one from Quayside's Security page.".into()));
+    }
+    let scanner = chosen.iter().map(|s| s.kind.name()).collect::<Vec<_>>().join(" and ");
     let detail = format!(
-        "Exports {image} from {on} to a temporary file and scans it with {scanner} on this PC. The report is saved in Quayside; the image isn't changed. {scanner} may download its vulnerability database first."
+        "Exports {image} from {on} to a temporary file and scans it with {scanner} on this PC. The report is saved in Quayside; the image isn't changed. Scanners may download their vulnerability database first."
     );
     ask(ctx, spec, engine, format!("Scan {image} for vulnerabilities?"), detail, consent).await?;
     let backend = still_active(ctx, engine)?;

@@ -480,6 +480,12 @@ describe("sanitizePreferences", () => {
     expect(sanitizePreferences(null)).toEqual({});
     expect(sanitizePreferences(["dark"])).toEqual({});
   });
+
+  it("drops the old single-scanner setting so scans join every installed scanner", () => {
+    expect(sanitizePreferences({ scanner: "trivy" })).toEqual({});
+    expect(sanitizePreferences({ scanWith: "grype" })).toEqual({ scanWith: "grype" });
+    expect(sanitizePreferences({ scanWith: "both" })).toEqual({});
+  });
 });
 
 describe("capJobs", () => {

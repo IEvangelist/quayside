@@ -228,7 +228,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `pull_image` | Pulls an image, with layer progress in Activity | Yes |
 | `start_app`, `apply_app_changes`, `stop_app`, `restart_app` | App lifecycle; start and apply run preflight first and list any problems in the prompt | Yes |
 | `run_network_trace` | Traces a request from one container to another target | Yes |
-| `scan_image` | Scans an image with Trivy or Grype and saves the report | Yes |
+| `scan_image` | Scans an image with every installed scanner, or one you name, and saves the joined report | Yes |
 | `restart_service`, `rebuild_service` | One service: restart its containers, or build (or pull) its image again and recreate it | Yes |
 | `rebuild_image` | Runs a recorded build again with the same settings, as a new build in the history, and reports the image's size before and after | Yes |
 | `edit_app_file` | Find-and-replace edits to an app's or build's compose file, Dockerfile or `.dockerignore` (never `.env`), or a new `.dockerignore` where there's none; the prompt's diff is the edits applied to the masked file, so every value the model wrote shows literally and only values carried over through `[redacted]` stay hidden (an edit that can't be shown that way is refused), a compose file must still parse, and it's written only if unchanged since | Always |

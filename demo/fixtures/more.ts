@@ -264,8 +264,9 @@ const VULNS: Record<string, V[]> = {
 
 const SCANNED: Record<string, number> = { "shop-api:latest": 2 * HOUR + 40 * MIN, "shop-worker:latest": 2 * HOUR + 38 * MIN, "postgres:17-alpine": DAY + 2 * HOUR, "nginx:1.29-alpine": DAY + 2 * HOUR, "redis:8-alpine": DAY + 2 * HOUR, "mcr.microsoft.com/aspire/nightly/dashboard:latest": 3 * DAY };
 
+/** Both demo scanners find everything; Grype finds every other one too, and rates some highs a step above Trivy. */
 function vulnerabilities(image: string): Vulnerability[] {
-  return (VULNS[image] ?? []).map(([id, severity, pkg, installed, fixed, title]) => ({
+  return (VULNS[image] ?? []).map(([id, severity, pkg, installed, fixed, title], i) => ({
     id,
     severity,
     package: pkg,
@@ -273,6 +274,13 @@ function vulnerabilities(image: string): Vulnerability[] {
     fixed,
     title,
     url: id.startsWith("CVE") ? `https://avd.aquasec.com/nvd/${id.toLowerCase()}` : null,
+    ratings:
+      i % 2 === 0
+        ? [
+            { scanner: "trivy" as const, severity: severity === "high" ? ("medium" as const) : severity },
+            { scanner: "grype" as const, severity },
+          ]
+        : [{ scanner: "trivy" as const, severity }],
   }));
 }
 
@@ -281,6 +289,7 @@ export function scanReport(engine: EngineKind, image: string, full = true): Scan
   if (!(ref in VULNS)) return null;
   const list = vulnerabilities(ref);
   const count = (s: Severity) => list.filter((v) => v.severity === s).length;
+  const by = (kind: "trivy" | "grype") => list.filter((v) => v.ratings?.some((r) => r.scanner === kind)).length;
   return {
     image: ref,
     imageId: findImage(ref)?.id ?? null,
@@ -290,6 +299,10 @@ export function scanReport(engine: EngineKind, image: string, full = true): Scan
     scannedMs: msAgo(SCANNED[ref] ?? DAY),
     summary: { critical: count("critical"), high: count("high"), medium: count("medium"), low: count("low"), unknown: count("unknown"), fixable: list.filter((v) => v.fixed).length },
     vulnerabilities: full ? list : [],
+    scanners: [
+      { kind: "trivy", version: "0.67.2", found: by("trivy") },
+      { kind: "grype", version: "0.102.0", found: by("grype") },
+    ],
   };
 }
 

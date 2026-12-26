@@ -4,6 +4,13 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Security
+
+- With Trivy and Grype both installed, a scan runs both and joins their findings into one report. A finding both report is one row, rated as severely as either scanner rated it, and a **Found By** column shows which scanners found it and how each rated it when they disagree.
+- **Scan with** has a new **All** choice, now the default. Pick Trivy or Grype there to scan with just one.
+- If one scanner fails, the report keeps what the other found and names the scanner that failed.
+- The `scan_image` tool for agents uses every installed scanner unless the agent names one.
+
 ## [0.10.0] - 2026-12-26
 
 Quayside 0.10.0 leaves more of your agent's context for your containers. Agents connected to Quayside's MCP server start with a short list of core tools and load the rest when a task needs them. Podman also gets its new logo, and every engine's logo sits in the same tile.

@@ -12,7 +12,7 @@ export type Palette = "galvanized" | "harbor" | "graphite" | "linen" | "sage" | 
 export type AccentReach = "subtle" | "tinted" | "vivid";
 export type TextScale = 90 | 100 | 110 | 120 | 150 | 200;
 /** The scanner to use when more than one is installed. */
-export type PreferredScanner = "trivy" | "grype";
+export type PreferredScanner = "all" | "trivy" | "grype";
 /** Automatic downloads in the background and asks for a restart; Notify only says one is out; Manual never checks on its own. */
 export type UpdateMode = "auto" | "notify" | "manual";
 
@@ -45,7 +45,8 @@ export interface Preferences {
   diagnosticsDays: number;
   /** Total size Quayside's own call logs may use on disk, in MB. */
   diagnosticsMaxMb: number;
-  scanner: PreferredScanner;
+  /** Which scanners a scan runs; "all" joins every installed one. Replaces `scanner`, which always held "trivy" whether or not anyone chose it. */
+  scanWith: PreferredScanner;
   updateMode: UpdateMode;
   updateChannel: "stable" | "preview";
 }
@@ -76,7 +77,7 @@ export const defaultPreferences: Preferences = {
   logMaxLines: 50_000,
   diagnosticsDays: 7,
   diagnosticsMaxMb: 100,
-  scanner: "trivy",
+  scanWith: "all",
   updateMode: "auto",
   updateChannel: "stable",
 };
@@ -119,7 +120,7 @@ const CHOICES: Partial<Record<keyof Preferences, readonly unknown[]>> = {
   density: ["comfortable", "compact"],
   motion: ["system", "reduced"],
   textScale: [90, 100, 110, 120, 150, 200],
-  scanner: ["trivy", "grype"],
+  scanWith: ["all", "trivy", "grype"],
   updateMode: ["auto", "notify", "manual"],
   updateChannel: ["stable", "preview"],
 };

@@ -1380,7 +1380,7 @@ export const handlers: Record<string, Handler> = {
   security_uninstall: noop,
   security_scan: (a) => {
     const send = sender<string>(a.onOutput);
-    return timeline(a.jobId, 400, lines(send, ["Updating the vulnerability database", `Scanning ${a.image}`, "Detecting OS packages", "Detecting language-specific packages"]), () => scanReport(a.engine, a.image) ?? scanReport(a.engine, "redis:8-alpine"));
+    return timeline(a.jobId, 400, lines(send, ["Updating the vulnerability database", `Exporting ${a.image}…`, "Scanning with Trivy…", "Scanning with Grype…"]), () => scanReport(a.engine, a.image) ?? scanReport(a.engine, "redis:8-alpine"));
   },
   security_report: (a) => scanReport(a.engine, a.image),
   security_reports: (a) => scanReports(a.engine),

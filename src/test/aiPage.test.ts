@@ -65,6 +65,7 @@ const report = (image: string, vulnerabilities: Vulnerability[]): ScanReport => 
   scannedMs: NOW,
   summary: { critical: 0, high: 0, medium: 0, low: 0, unknown: 0, fixable: 0 },
   vulnerabilities,
+  scanners: [],
 });
 
 describe("What the assistant can diagnose", () => {
