@@ -4309,46 +4309,120 @@ html:has(.compat-drawer[open]) {
   line-height: var(--leading-tight);
 }
 
+.contributors-lede {
+  max-width: 60ch;
+  margin: var(--s3) 0 0;
+  color: var(--ink-2);
+}
+
 .contributor-roster {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s4) var(--s8);
-  margin: var(--s6) 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--s3);
+  margin: var(--s8) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .contributor-profile {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "avatar who"
+    "avatar counts";
   align-items: center;
-  gap: var(--s3);
+  column-gap: var(--s4);
+  row-gap: var(--s1);
+  height: 100%;
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
   color: var(--ink);
   text-decoration: none;
-  overflow-wrap: anywhere;
+}
+
+.contributor-profile:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contributor-profile {
+    transition:
+      border-color var(--dur-2) var(--ease-out),
+      background-color var(--dur-2) var(--ease-out);
+  }
+
+  .contributor-profile img {
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+
+  .contributor-profile:hover img {
+    transform: scale(1.04);
+  }
 }
 
 .contributor-profile img {
+  grid-area: avatar;
   flex: none;
   border-radius: var(--r3);
   background: var(--surface-2);
   object-fit: cover;
 }
 
+.contributor-who {
+  display: grid;
+  grid-area: who;
+  align-self: end;
+  min-width: 0;
+}
+
+.contributor-who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .contributor-handle {
-  display: block;
+  overflow: hidden;
   color: var(--link);
   font: var(--type-small) var(--font-mono);
   text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .contributor-profile:is(:hover, :focus-visible) .contributor-handle {
   text-decoration-thickness: 2px;
 }
 
+.contributor-counts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: counts;
+  align-self: start;
+  gap: var(--s1) var(--s3);
+  color: var(--ink-3);
+  font-size: var(--type-xs);
+}
+
+.contributor-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
 .contributor-assistance {
-  margin-top: var(--s10);
-  padding-top: var(--s6);
+  margin-top: var(--s16);
+  padding-top: var(--s8);
   border-top: var(--hairline) solid var(--line);
+}
+
+@media (forced-colors: active) {
+  .contributor-profile:hover {
+    outline: var(--hairline) solid LinkText;
+  }
 }
 
 .contributor-assistance h2 {
