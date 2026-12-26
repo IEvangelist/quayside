@@ -39,6 +39,13 @@ Shipped as the Efficiency tab on image detail and on Explore's Browse Files, an 
 - Suggestions grounded in what was found: package caches left behind (clean them in the same `RUN`), build tools in the final image (a multi-stage build), and build-context files such as `.git`, `node_modules` or tests (a `.dockerignore` entry). Each one lists the files involved.
 - Stretch: "tree shaking", meaning files the app never touches at runtime, as in [mint/slim](https://github.com/mintoolkit/mint). This needs runtime tracing, so it's an exploration, not a commitment.
 
+### Dockerfile checks and publish readiness: done
+Shipped as the Dockerfile workbench on the Builds page (`/builds/dockerfile`), the Readiness tab on image detail, and the `check_dockerfile` and `get_image_readiness` agent tools, all from `src-tauri/src/craft/`.
+- A Dockerfile parser that keeps every instruction's lines (`craft/dockerfile.rs`): parser directives, continuations, heredocs, flags, exec and shell form, stages and `ARG`/`ENV` scope.
+- 43 checks across correctness, security, build cache and image size (`craft/rules.rs`), each with why and a fix, about half with a mechanical fix shown as a diff before it's written. `# quayside ignore=<rule>` and Docker's `# check=skip=` turn them off. The build context's `.dockerignore` is matched as Docker matches it (`craft/context.rs`).
+- Base image advice (`craft/bases.rs`): smaller images of the same version from a table of well-known families, confirmed and sized from their registries.
+- Publish readiness (`craft/readiness.rs`): runtime, secrets, contents, supply chain and platform checks over the image's configuration, history, final filesystem, scan and SBOM.
+
 ### Compare: done
 Shipped as the Compare page (`/images/compare`), opened from **Compare With…** on image detail and Explore's Browse Files, and **Compare with Previous Build** on a finished build, plus the `compare_images` agent tool, all from the layer index (`src-tauri/src/layers/compare.rs`).
 - Two images side by side, each local or straight from a registry, starting with a semantic view: base OS (`os-release`), platform, size, entrypoint, command, user, working folder, stop signal, health check, env, labels, exposed ports and volumes.

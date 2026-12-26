@@ -1,5 +1,7 @@
 import { NoResults } from "./NoResults";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { workbenchHref } from "../lib/craft";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, FileCode, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -75,6 +77,19 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(active && aiOn ? [{ id: "ask-open", label: "Ask Quayside…", icon: Sparkles, hint: "Ctrl+J", run: openAsk }] : []),
       ...(active ? [{ id: "pull", label: "Pull an Image…", icon: Download, hint: "Ctrl+Shift+D", run: () => openPull() }] : []),
       ...(active ? [{ id: "build", label: "Build an Image…", icon: Hammer, run: () => openBuild() }] : []),
+      {
+        id: "check-dockerfile",
+        label: "Check a Dockerfile…",
+        icon: FileCode,
+        run: () =>
+          void open({ multiple: false, title: "Choose a Dockerfile" }).then((picked) => {
+            if (typeof picked !== "string") return;
+            void api.buildResolveDrop(picked).then(
+              (t) => navigate(workbenchHref(t.file, t.context)),
+              (e: { message: string }) => notify({ tone: "danger", title: "That isn't a Dockerfile", description: e.message }, "failure"),
+            );
+          }),
+      },
       ...(active ? [{ id: "sign-in", label: "Sign In to a Registry…", icon: KeyRound, run: () => openSignIn() }] : []),
       ...(active ? [{ id: "trace", label: "Trace a Request…", icon: Route, run: () => navigate("/networks?trace=1") }] : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },

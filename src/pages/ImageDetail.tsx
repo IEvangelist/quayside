@@ -20,6 +20,7 @@ import {
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Button as AriaButton, Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { ImageSecurity } from "../components/Security";
+import { ImageReadiness } from "../components/Readiness";
 import { ImagePackages } from "../components/Packages";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
@@ -114,7 +115,7 @@ export function ImageDetailPage() {
     () => (image ? { kind: "local", imageId: image.id, reference, sizeBytes: image.sizeBytes ?? summary?.sizeBytes ?? null } : null),
     [image?.id, image?.sizeBytes, reference, summary?.sizeBytes], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const tab = params.get("tab") ?? "layers";
+  const tab = params.get("tab") ?? "readiness";
   const builds = useQuery({ queryKey: ["builds", engine], queryFn: () => api.builds(engine), staleTime: 30_000 });
   const built = builtBy(builds.data?.filter((b) => b.engine === engine), image ? imageReference(image) : null);
   const optimize = useAssist({ label: "Optimize Dockerfile", subject: (image && imageReference(image)) ?? key, enabled: !!built, input: () => ({ assist: "dockerfile", engine, build: built!.id }) });
@@ -322,6 +323,9 @@ export function ImageDetailPage() {
       <Tabs className="tabs" selectedKey={tab} onSelectionChange={(k: Key) => setParams((p) => (p.set("tab", String(k)), p), { replace: true })}>
         <div className="tabs-bar">
           <TabList className="tab-list" aria-label="Image views">
+            <Tab id="readiness" className="tab">
+              Readiness
+            </Tab>
             <Tab id="layers" className="tab">
               Layers
             </Tab>
@@ -346,6 +350,9 @@ export function ImageDetailPage() {
           </TabList>
           <FocusToggle expanded={focus.expanded} onToggle={focus.toggle} />
         </div>
+        <TabPanel id="readiness" className="tab-panel">
+          <ImageReadiness reference={reference} imageId={image.id} openTab={(t) => setParams((p) => (p.set("tab", t), p))} />
+        </TabPanel>
         <TabPanel id="layers" className="tab-panel">
           {summary ? <LayerBrowser source={layerSource!} /> : <SkeletonRows rows={6} label="Loading layers" />}
         </TabPanel>

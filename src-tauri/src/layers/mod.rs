@@ -34,7 +34,7 @@ use tokio_util::sync::CancellationToken;
 pub use archive::{RunConfig, Step};
 use cache::{CACHE_CAP, Cache, digest_hex};
 pub use compare::{FileRow, FileTotals, LayerDiff, LayerStatus, PackageChange, PackageDiff, Pair, Semantic, diff_packages};
-pub use efficiency::Efficiency;
+pub use efficiency::{Efficiency, SuggestionKind};
 pub use history::FileHistory;
 use index::{Entry, Kind, LayerIndex};
 pub use tree::LayerTree;
@@ -558,6 +558,66 @@ pub async fn local_efficiency(backend: &Backend, root: PathBuf, image_id: &str, 
     let instructions = instructions_of(&summary);
     let efficiency = joined(tauri::async_runtime::spawn_blocking(move || efficiency_of(&cache, &chain, &instructions)).await)?;
     Ok((summary, efficiency))
+}
+
+/// A path in an image's final filesystem, as publish readiness checks it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FinalFile {
+    /// Without a leading slash: `usr/bin/su`.
+    pub path: String,
+    pub mode: u32,
+    pub dir: bool,
+    pub link: bool,
+    pub size: u64,
+}
+
+/// What a local image holds: its layers, efficiency and final filesystem.
+pub struct Contents {
+    pub summary: ImageLayers,
+    pub efficiency: Efficiency,
+    pub files: Vec<FinalFile>,
+}
+
+/// The final filesystem of `layers` (base first), whiteouts and opaque folders applied.
+fn final_files(layers: &[Arc<LayerIndex>]) -> Vec<FinalFile> {
+    let map = tree::merged(layers, layers.len());
+    map.values()
+        .map(|&(l, i)| {
+            let e = &layers[l].entries[i];
+            FinalFile { path: e.path.clone(), mode: e.mode, dir: e.kind == Kind::Dir, link: matches!(e.kind, Kind::Symlink | Kind::Hardlink), size: e.size }
+        })
+        .collect()
+}
+
+/// A local image's contents. With `read` false, only when Quayside has already read every layer;
+/// with `read` true, reading them through the engine first.
+pub async fn local_contents(
+    backend: &Backend,
+    root: PathBuf,
+    image_id: &str,
+    reference: &str,
+    read: bool,
+    token: &CancellationToken,
+) -> EngineResult<Option<Contents>> {
+    let cache = Cache::new(root);
+    let known = {
+        let (cache, key) = (cache.clone(), image_id.to_string());
+        joined(tauri::async_runtime::spawn_blocking(move || Ok(cache.load_summary::<ImageLayers>(&key).map(|s| s.refreshed(&cache)))).await)?
+    };
+    let summary = match known {
+        Some(s) if s.layers.iter().all(|l| l.ready) => s,
+        _ if read => local_layers(backend, &cache, image_id, reference, token).await?,
+        _ => return Ok(None),
+    };
+    joined(
+        tauri::async_runtime::spawn_blocking(move || {
+            let layers = load_chain(&cache, &summary)?;
+            let efficiency = efficiency::analyze(&layers, &instructions_of(&summary));
+            let files = final_files(&layers);
+            Ok(Some(Contents { summary, efficiency, files }))
+        })
+        .await,
+    )
 }
 
 // ───────────── Comparing ─────────────

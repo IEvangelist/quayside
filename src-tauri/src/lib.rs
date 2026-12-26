@@ -6,6 +6,7 @@ mod builds;
 mod cloudnet;
 mod security;
 mod commands;
+mod craft;
 mod crash;
 mod dashboard;
 mod dockerapi;
@@ -375,6 +376,11 @@ pub fn run() {
             commands::build_log_follow,
             commands::build_dockerfile,
             commands::build_resolve_drop,
+            craft::craft_dockerfile_check,
+            craft::craft_dockerfile_fix_preview,
+            craft::craft_dockerfile_fix_apply,
+            craft::craft_base_advice,
+            craft::craft_image_readiness,
             commands::build_delete,
             commands::builds_clear,
             commands::image_tag,

@@ -15,7 +15,8 @@
         { "url": "vscode:mcp/install?*" },
         { "url": "vscode-insiders:mcp/install?*" },
         { "url": "vscode://GitHub.Copilot-Chat/chat?*" },
-        { "url": "vscode-insiders://GitHub.Copilot-Chat/chat?*" }
+        { "url": "vscode-insiders://GitHub.Copilot-Chat/chat?*" },
+        { "url": "vscode://file/*" }
       ]
     },
     "opener:allow-reveal-item-in-dir",

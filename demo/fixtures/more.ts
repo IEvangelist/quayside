@@ -177,6 +177,12 @@ export function buildDockerfile(id: string) {
   return { path: `${b.spec.context}\\Dockerfile`, text: worker ? WORKER_DOCKERFILE : API_DOCKERFILE };
 }
 
+/** The Dockerfile a demo build used, by its path, so the workbench checks the same text. */
+export function dockerfileAt(path: string): string | null {
+  const b = builds.find((x) => `${x.spec.context}\\Dockerfile` === path);
+  return b ? buildDockerfile(b.id).text : null;
+}
+
 export function buildLog(id: string): string {
   const b = builds.find((x) => x.id === id) ?? builds[0];
   const out: string[] = ["#0 building with \"default\" instance using docker driver", "", "#1 [internal] load build definition from Dockerfile", "#1 transferring dockerfile: 912B done", "#1 DONE 0.0s", "", "#2 [internal] load metadata for docker.io/library/node:22-alpine", "#2 DONE 0.6s", "", "#3 [internal] load .dockerignore", "#3 transferring context: 118B done", "#3 DONE 0.0s", ""];

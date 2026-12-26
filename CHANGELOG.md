@@ -4,6 +4,22 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Dockerfiles
+
+- The Builds page has a Dockerfile workbench. Open a Dockerfile, or drop one or its folder on the page, and Quayside checks it without AI: shell-form `CMD` and `ENTRYPOINT`, an image that runs as root, secrets in `ARG` or `ENV`, a `COPY .` before installing dependencies, package caches left in layers, build tools in the final image, a missing or incomplete `.dockerignore`, and more: 43 checks in all. Each finding is marked on its line and says why it matters and how to fix it. The Builds page lists the Dockerfiles you've checked, with their counts.
+- Quayside makes about half of the fixes for you, after showing each change as a diff. It writes only if the file hasn't changed since it was checked, and can create the `.dockerignore`. `# quayside ignore=<rule>` above an instruction turns a check off, and so does Docker's `# check=skip=` for the checks that match Docker's own.
+- Press an instruction's keyword to read what it does and what catches people out. **Learn** explains `CMD` and `ENTRYPOINT` (with Docker's table of what runs), exec and shell form, `ARG` and `ENV`, layers and the cache, and multi-stage builds.
+- **Base Image** lists smaller images of the same version, such as `-slim`, `-alpine`, distroless and chiseled images, with their download size from the registry and what you give up. **Use This Image** changes the `FROM` line.
+- A build's Dockerfile tab shows the same findings, and the build dialog says how many there are before you build.
+
+### Publish readiness
+
+- Image detail opens on a new **Readiness** tab that says whether the image is ready to publish. It checks the user it runs as, its health check, whether your program gets `SIGTERM`, secrets in its environment, history and files, wasted space, files anyone can write to, its vulnerability scan, SBOM, OCI labels and tag, and suggests a smaller base image. **Check Readiness** on a finished build opens it.
+
+### Agents
+
+- New `check_dockerfile` and `get_image_readiness` tools give agents the same checks, and **Optimize Dockerfile** starts from them.
+
 ### Fixes
 
 - Images with no recorded build time, such as recent `ubuntu` images, show `—` under **Created** instead of "57 years ago". They sort after dated images. ([#90](https://github.com/IEvangelist/quayside/issues/90))

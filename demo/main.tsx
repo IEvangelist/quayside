@@ -21,6 +21,14 @@ localStorage.setItem(
     ],
   }),
 );
+// Dockerfiles opened in the workbench before, so Builds lists them.
+localStorage.setItem(
+  "quayside.dockerfiles.v1",
+  JSON.stringify([
+    { path: "C:\\src\\storefront\\api\\Dockerfile", context: "C:\\src\\storefront\\api", at: Date.now() - 3 * 3_600_000, problems: 1, warnings: 7 },
+    { path: "C:\\src\\storefront\\worker\\Dockerfile", context: "C:\\src\\storefront\\worker", at: Date.now() - 2 * day, problems: 0, warnings: 0 },
+  ]),
+);
 // The demo shows the Windows app on every OS, or the Mac or Linux app with ?os=mac or ?os=linux.
 const os = new URLSearchParams(location.search).get("os");
 const mac = os === "mac";

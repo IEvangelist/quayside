@@ -53,6 +53,7 @@ import {
   registryCatalog,
   repositoryInfo,
   scanReport,
+  dockerfileAt,
   scanReports,
   scanners,
   search,
@@ -67,6 +68,7 @@ import { catalog as extensionCatalog, frame as extensionFrame, icons as extensio
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
+import { demoBaseAdvice, demoCheck, demoFixApply, demoFixPreview, demoReadiness, DEMO_DOCKERFILE_PATH } from "./craft";
 import { hex } from "./util";
 import { sandboxHandlers } from "./sandboxes";
 import {
@@ -663,6 +665,8 @@ function mcpStatus() {
       tool("get_disk_usage", "Get Disk Usage", "read"),
       tool("get_image_history", "Get Image Layers", "read"),
       tool("image_efficiency", "Get Image Efficiency", "read"),
+      tool("check_dockerfile", "Check Dockerfile", "read"),
+      tool("get_image_readiness", "Get Image Readiness", "read"),
       tool("get_registry_manifest", "Get Registry Manifest", "read"),
       tool("compare_images", "Compare Images", "read"),
       tool("start_container", "Start Container", "change"),
@@ -900,7 +904,23 @@ export const handlers: Record<string, Handler> = {
     });
   },
   build_dockerfile: (a) => buildDockerfile(a.id),
-  build_resolve_drop: (a) => ({ context: String(a.path).replace(/\\Dockerfile$/i, ""), dockerfile: `${String(a.path).replace(/\\Dockerfile$/i, "")}\\Dockerfile`, info: { stages: ["build", "runtime"], args: [{ key: "NODE_ENV", value: "production" }], from_count: 2 } }),
+  build_resolve_drop: (a) => ({
+    context: String(a.path).replace(/\\Dockerfile$/i, ""),
+    dockerfile: `${String(a.path).replace(/\\Dockerfile$/i, "")}\\Dockerfile`,
+    file: `${String(a.path).replace(/\\Dockerfile$/i, "")}\\Dockerfile`,
+    info: { stages: ["build", "runtime"], args: [{ key: "NODE_ENV", value: "production" }], from_count: 2 },
+  }),
+  craft_dockerfile_check: (a) => demoCheck(String(a.path ?? DEMO_DOCKERFILE_PATH), dockerfileAt(String(a.path))),
+  craft_dockerfile_fix_preview: (a) => demoFixPreview(a.fixes as string[]),
+  craft_dockerfile_fix_apply: (a) => demoFixApply(a.fixes as string[]),
+  craft_base_advice: (a) => demoBaseAdvice(String(a.image)),
+  craft_image_readiness: (a) => {
+    const image = String(a.image);
+    const found = findImage(image);
+    const scan = scanReport(a.engine as EngineKind, image);
+    const result = () => demoReadiness(found?.reference ?? image, found?.id ?? image, !!a.readLayers, scan ? scan.summary : null);
+    return a.readLayers ? timeline((a.jobId as string | null) ?? undefined, 900, [], result) : result();
+  },
   build_delete: noop,
   builds_clear: () => 0,
 

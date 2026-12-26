@@ -502,5 +502,5 @@ fn the_catalog_stays_within_its_budget() {
     assert!(tools + prompts <= CATALOG_BUDGET, "tools/list and prompts/list are {} bytes, over the {CATALOG_BUDGET}-byte budget", tools + prompts);
 }
 
-/// 40,000 since the five sandbox tools.
-const CATALOG_BUDGET: usize = 40_000;
+/// 41,000 since check_dockerfile and get_image_readiness (40,000 since the five sandbox tools).
+const CATALOG_BUDGET: usize = 41_000;

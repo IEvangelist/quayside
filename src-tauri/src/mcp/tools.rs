@@ -222,6 +222,16 @@ pub const SPECS: &[Spec] = &[
         "Get Image Efficiency",
         "How efficiently an image is built, scored as Dive scores it: wasted bytes and the files behind them (written in one layer, then overwritten or deleted in a later one), the largest files, folders and layers, and suggestions (leftover package caches, build tools in the final image, files that belong in .dockerignore) naming the files and the step that added them. Reads the image's layers the first time, which takes a while for a large image.",
     ),
+    reader(
+        "check_dockerfile",
+        "Check Dockerfile",
+        "Quayside's own checks of an app's or a build's Dockerfile (root user, shell-form CMD, secrets in ENV, cache order, leftover caches, .dockerignore...): each finding's lines, why and fix. Path as list_app_files shows it.",
+    ),
+    reader(
+        "get_image_readiness",
+        "Get Image Readiness",
+        "Whether an image is ready to publish, as its Readiness tab shows: user, health check, signals, secrets, waste, scan, SBOM, labels, tag. Reads its layers the first time.",
+    ),
     Spec {
         name: "get_registry_manifest",
         title: "Get Registry Manifest",
@@ -499,7 +509,7 @@ fn schema(name: &str) -> Value {
         "list_builds" => object(json!({ "limit": { "type": "integer", "minimum": 1, "maximum": MAX_BUILDS, "description": "How many recent builds. Default 10." } }), &[]),
         "get_build" => object(json!({ "id": build() }), &["id"]),
         "rebuild_image" => object(json!({ "build": build() }), &["build"]),
-        "get_image_history" | "image_efficiency" | "remove_image" => object(json!({ "image": image() }), &["image"]),
+        "get_image_history" | "image_efficiency" | "get_image_readiness" | "remove_image" => object(json!({ "image": image() }), &["image"]),
         "get_registry_manifest" => object(
             json!({
                 "reference": { "type": "string", "description": "An image reference with a tag or digest, such as alpine:3.20, ghcr.io/owner/app:1.0 or mcr.microsoft.com/dotnet/runtime@sha256:…." },
@@ -525,7 +535,7 @@ fn schema(name: &str) -> Value {
         ),
         "remove_volume" => object(json!({ "volume": { "type": "string", "description": "The volume's name, as list_volumes or get_disk_usage shows it." } }), &["volume"]),
         "list_app_files" => object(json!({ "app": app(), "build": build() }), &[]),
-        "read_app_file" | "undo_app_file_edit" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
+        "read_app_file" | "undo_app_file_edit" | "check_dockerfile" => object(json!({ "app": app(), "build": build(), "path": path() }), &["path"]),
         "edit_app_file" => object(
             json!({
                 "app": app(),
@@ -1166,6 +1176,8 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "get_build" => get_build(ctx, parse(args)?).map(render),
         "list_app_files" => list_app_files(ctx, parse(args)?).await.map(render),
         "read_app_file" => read_app_file(ctx, parse(args)?).await,
+        "check_dockerfile" => check_dockerfile(ctx, parse(args)?).await,
+        "get_image_readiness" => Box::pin(image_readiness(ctx, parse(args)?)).await,
         "get_disk_usage" => {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
@@ -1765,6 +1777,74 @@ async fn read_app_file(ctx: &Ctx, a: FileArgs) -> Result<String, Stop> {
     let lines = masked.lines().count();
     let note = if hidden > 0 && kind != files::FileKind::Env { format!(", {hidden} values hidden as [redacted]") } else { String::new() };
     Ok(bounded(format!("{shown} ({}, {lines} lines{note}):\n{masked}", kind_word(kind))))
+}
+
+/// The most findings check_dockerfile lists.
+const MAX_FINDINGS: usize = 40;
+
+async fn check_dockerfile(ctx: &Ctx, a: FileArgs) -> Result<String, Stop> {
+    let found = file_scope(ctx, a.app.as_deref(), a.build.as_deref()).await?.files;
+    let (path, kind) = found.resolve(&a.path).map_err(Stop::Invalid)?;
+    if kind != files::FileKind::Dockerfile {
+        return Err(Stop::Invalid(format!("{} isn't a Dockerfile. list_app_files shows which files are.", found.shown(&path))));
+    }
+    let shown = found.shown(&path);
+    let check = tauri::async_runtime::spawn_blocking(move || crate::craft::check_file(&path, None)).await.map_err(|e| Stop::Invalid(e.to_string()))??;
+    let mut out = format!("{shown}: {} findings", check.findings.len());
+    if check.findings.is_empty() {
+        out.push_str(". Nothing to fix.");
+    }
+    for f in check.findings.iter().take(MAX_FINDINGS) {
+        let lines = if f.end_line > f.line { format!("lines {}-{}", f.line, f.end_line) } else { format!("line {}", f.line) };
+        out.push_str(&format!(
+            "\n\n[{}] {} ({lines}, {}): {}\nWhy: {}\nFix: {}",
+            severity_word(f.severity),
+            f.title,
+            f.rule,
+            f.category_word(),
+            f.detail,
+            f.fix
+        ));
+        if let Some(snippet) = &f.snippet {
+            out.push_str(&format!("\n```dockerfile\n{snippet}\n```"));
+        }
+    }
+    if check.findings.len() > MAX_FINDINGS {
+        out.push_str(&format!("\n\nand {} more.", check.findings.len() - MAX_FINDINGS));
+    }
+    Ok(bounded(crate::ai::redact::redact(&out).text))
+}
+
+fn severity_word(s: crate::craft::rules::Severity) -> &'static str {
+    match s {
+        crate::craft::rules::Severity::Problem => "problem",
+        crate::craft::rules::Severity::Warning => "warning",
+        crate::craft::rules::Severity::Note => "note",
+    }
+}
+
+async fn image_readiness(ctx: &Ctx, a: ImageArgs) -> Result<String, Stop> {
+    let requested = image_reference(&a.image).map_err(Stop::Invalid)?;
+    let backend = ctx.host.backend()?;
+    let found = find_image(&backend, &requested).await?;
+    let name = Some(tagged(&found)).filter(|t| !t.is_empty()).unwrap_or_else(|| found.id.clone());
+    (ctx.progress)(format!("Checking whether {name} is ready to publish")).await;
+    let r = crate::craft::image_readiness(&backend, &ctx.host.data_dir(), ctx.host.layer_cache(), &name, true, &CancellationToken::new()).await?;
+    let verdict = if r.ready { "Ready to publish".to_string() } else { format!("Not ready: {} to fix first", r.failures) };
+    let mut out = format!("{name}: {verdict}, {} warnings, {} not checked.", r.warnings, r.unknown);
+    for g in &r.groups {
+        out.push_str(&format!("\n\n{}:", g.title));
+        for i in &g.items {
+            out.push_str(&format!("\n- [{:?}] {}. {}", i.status, i.title, i.detail));
+            if let Some(fix) = &i.fix {
+                out.push_str(&format!(" Fix: {fix}"));
+            }
+            if !i.evidence.is_empty() {
+                out.push_str(&format!(" ({})", i.evidence.join(", ")));
+            }
+        }
+    }
+    Ok(bounded(crate::ai::redact::redact(&out).text))
 }
 
 // ───────────── Actions ─────────────
@@ -3377,7 +3457,21 @@ mod tests {
             "deleting, overwriting and scaling always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);
-        for read in ["get_container_stats", "list_builds", "get_build", "list_app_files", "read_app_file", "get_disk_usage", "get_image_history", "image_efficiency", "get_registry_manifest", "get_image_packages", "compare_images"] {
+        for read in [
+            "get_container_stats",
+            "list_builds",
+            "get_build",
+            "list_app_files",
+            "read_app_file",
+            "get_disk_usage",
+            "get_image_history",
+            "image_efficiency",
+            "get_registry_manifest",
+            "get_image_packages",
+            "compare_images",
+            "check_dockerfile",
+            "get_image_readiness",
+        ] {
             assert_eq!(effect(read), Some(Effect::Read), "{read} answers right away");
         }
         for change in ["restart_service", "rebuild_service", "start_app", "apply_app_changes", "rebuild_image"] {

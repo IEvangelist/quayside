@@ -8,6 +8,8 @@ import aiHistory from "./fixtures/v0.1.2/ai-history.json";
 import dismissed from "./fixtures/v0.2.0/insights-dismissed.json";
 import exploreRegistries from "./fixtures/v0.6.0/explore-registries.json";
 import askDock from "./fixtures/v0.8.0/ask-dock.json";
+import recentDockerfiles from "./fixtures/v0.9.0/recent-dockerfiles.json";
+import { RECENT_DOCKERFILES_KEY, recentDockerfiles as savedDockerfiles } from "../lib/craft";
 
 /**
  * What released versions of Quayside left in localStorage (`fixtures/<version>/`), read back the way
@@ -42,5 +44,10 @@ describe("state saved by earlier versions", () => {
   it("keeps the Ask Quayside dock's width and full screen from 0.8.0", () => {
     store.set(ASK_DOCK_KEY, JSON.stringify(askDock));
     expect(savedDockLayout()).toEqual(askDock);
+  });
+
+  it("keeps the Dockerfiles 0.9.0 listed on the Builds page, with their counts", () => {
+    store.set(RECENT_DOCKERFILES_KEY, JSON.stringify(recentDockerfiles));
+    expect(savedDockerfiles()).toEqual(recentDockerfiles);
   });
 });
