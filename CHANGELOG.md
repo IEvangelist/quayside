@@ -4,24 +4,25 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-## [0.9.1] - 2026-12-26
+## [0.10.0] - 2026-12-26
 
-Quayside 0.9.1 gives Podman a new logo and tidies the engine switcher. Every engine's logo now sits in the same rounded tile, and the switcher's cards stay one height.
+Quayside 0.10.0 leaves more of your agent's context for your containers. Agents connected to Quayside's MCP server start with a short list of core tools and load the rest when a task needs them. Podman also gets its new logo, and every engine's logo sits in the same tile.
+
+### Agents
+
+- Agents start with Quayside's core tools and load the rest in groups as they need them, so Quayside takes about 12 KB of an agent's context on every turn instead of 40 KB. Prompts load the groups they use. For an agent that doesn't refresh its tool list, add `--all-tools` after `mcp` in its configuration. ([fcddb5f](https://github.com/IEvangelist/quayside/commit/fcddb5f))
+- Quayside's assistant keeps only the core tools loaded with GitHub Copilot's models and finds the others when it needs them. ([fcddb5f](https://github.com/IEvangelist/quayside/commit/fcddb5f))
+- A tool's answer stops at 64 KB instead of 256 KB, and an app's logs give its newest 200 lines unless the agent asks for more. ([fcddb5f](https://github.com/IEvangelist/quayside/commit/fcddb5f))
 
 ### Engine logos
 
 - Podman's logo is now its seals-in-a-hexagon mark. On dark themes its outline and colors get lighter so it stays readable. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
-- The WSL Containers, Docker Engine, Podman and Apple Containers logos share one rounded-square tile, in the app, on the website and in its share images. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
+- The WSL Containers, Docker Engine, Podman and Apple Containers logos share one rounded-square tile, in the app, on the website and in its share images. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa), [779abf9](https://github.com/IEvangelist/quayside/commit/779abf9))
 
 ### Other fixes
 
 - The engine switcher's cards stay one height. A long message, such as Docker Engine's connection error, shows on one line, and the full text appears on hover. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
 - The website's share images show Docker's logo on its blue tile again, instead of a black square. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
-### Agents
-
-- Agents start with Quayside's core tools and load the rest in groups as they need them, so Quayside takes about 12 KB of an agent's context instead of 40 KB on every turn. Prompts load the groups they use. For an agent that doesn't refresh its tool list, add `--all-tools` after `mcp` in its configuration.
-- Quayside's assistant keeps only the core tools loaded with GitHub Copilot's models and finds the others when it needs them.
-- A tool's answer stops at 64 KB instead of 256 KB, and an app's logs give its newest 200 lines unless the agent asks for more.
 
 ## [0.9.0] - 2026-12-26
 
