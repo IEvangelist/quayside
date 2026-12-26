@@ -30,6 +30,8 @@ WSL stops an idle distro a few seconds after its last command, which would stop 
 
 **Get Docker Engine** installs Docker's own packages into a WSL distro as root, from Docker's apt repository (Ubuntu and Debian) or dnf repository (Fedora). It picks only an Ubuntu, Debian or Fedora distro and skips the VMs that Podman and Rancher Desktop keep as distros. A PC without one gets Ubuntu first. The distro's own user is added to the `docker` group.
 
+If WSL fails to install Ubuntu and Ubuntu is still missing, Quayside retries once. If setup still fails, run `wsl --install Ubuntu --no-launch` in PowerShell. Once Ubuntu is installed, try **Get Docker Engine** again.
+
 ### Podman
 
 Podman runs Linux containers inside a Podman machine. **Get Podman** downloads the installer from Podman's GitHub release and checks it against the release's published checksums before running it. If you have no machine yet, Podman shows **Setup needed** and its button is **Set Up**, which runs `podman machine init --now --rootful`. If the machine is stopped, the button is **Start**, which runs `podman machine start`. Quayside runs these only when you press the button, and their output appears in [Activity](/docs/activity).
