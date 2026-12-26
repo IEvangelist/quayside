@@ -4,6 +4,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- On Windows, **Get Docker Engine** retries Ubuntu setup once if WSL fails and Ubuntu is still missing. If the retry works, Docker Engine setup continues in the same job.
+
 ## [0.8.5] - 2026-12-25
 
 Quayside 0.8.5 makes dictation feel live: with the on-device model, your words appear in the question field as you say them. It also fixes handing an answer off to VS Code, and keeps the update history short.

@@ -8,7 +8,9 @@
 
 use crate::telemetry::TimedSend;
 use std::{
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
     time::Duration,
 };
 
@@ -26,6 +28,7 @@ use crate::streams::{Signal, stream_lines};
 
 const MAX_INSTALLER: u64 = 512 << 20;
 const MAX_CHECKSUMS: u64 = 1 << 20;
+const WSL_DISTRO_INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The distro Quayside installs when a PC has none to put Docker Engine in.
 pub const DEFAULT_DISTRO: &str = "Ubuntu";
 
@@ -430,6 +433,66 @@ pub fn root_script_args(distro: &str, uid: Option<u32>, script: &str) -> Vec<Str
     args
 }
 
+fn docker_distro_install_error(error: EngineError) -> EngineError {
+    match error {
+        EngineError::Command { message, detail } => EngineError::Command {
+            message: format!(
+                "WSL couldn't install {DEFAULT_DISTRO}: {message} Run `wsl --install {DEFAULT_DISTRO} --no-launch` in PowerShell, then try Get Docker Engine again."
+            ),
+            detail,
+        },
+        other => other,
+    }
+}
+
+async fn import_ubuntu(wsl: PathBuf, token: CancellationToken, log: Log<'_>) -> EngineResult<()> {
+    if token.is_cancelled() {
+        return Err(EngineError::Cancelled);
+    }
+    let args = strings(&["--install", DEFAULT_DISTRO, "--no-launch"]);
+    tokio::time::timeout(WSL_DISTRO_INSTALL_TIMEOUT, stream(&wsl, &args, &token, log))
+        .await
+        .map_err(|_| EngineError::Timeout(WSL_DISTRO_INSTALL_TIMEOUT.as_secs()))?
+}
+
+async fn ubuntu_is_missing(wsl: &Path) -> bool {
+    // Include installs in progress so a failed command can't trigger a second import over one.
+    cli::capture(wsl, &strings(&["--list", "--all", "--quiet"]), Duration::from_secs(15))
+        .await
+        .is_ok_and(|out| out.success && !docker::parse_wsl_names(&out.stdout).iter().any(|name| name.eq_ignore_ascii_case(DEFAULT_DISTRO)))
+}
+
+type UbuntuImport<'a> = Pin<Box<dyn Future<Output = EngineResult<()>> + Send + 'a>>;
+
+async fn retry_ubuntu_install<F: Future<Output = bool> + Send>(
+    token: &CancellationToken,
+    log: Log<'_>,
+    mut install: impl for<'a> FnMut(Log<'a>) -> UbuntuImport<'a>,
+    is_missing: impl FnOnce() -> F,
+) -> EngineResult<()> {
+    if token.is_cancelled() {
+        return Err(EngineError::Cancelled);
+    }
+    let first = install(log).await;
+    if !matches!(first, Err(EngineError::Command { .. })) {
+        return first;
+    }
+    // WSL uses the same exit status for different errors and localizes the text.
+    let missing = tokio::select! {
+        biased;
+        _ = token.cancelled() => return Err(EngineError::Cancelled),
+        missing = is_missing() => missing,
+    };
+    if token.is_cancelled() {
+        return Err(EngineError::Cancelled);
+    }
+    if !missing {
+        return first;
+    }
+    log(format!("WSL couldn't install {DEFAULT_DISTRO}. Retrying once."));
+    install(log).await
+}
+
 async fn docker_in_wsl(detection: &Detection, action: InstallAction, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let wsl = wsl_exe()?;
     let distro = match action {
@@ -442,7 +505,9 @@ async fn docker_in_wsl(detection: &Detection, action: InstallAction, token: &Can
             Some(name) => name,
             None => {
                 log(format!("No WSL distro here is Ubuntu, Debian or Fedora, so Quayside is installing {DEFAULT_DISTRO} first…"));
-                stream(&wsl, &strings(&["--install", DEFAULT_DISTRO, "--no-launch"]), token, log).await?;
+                retry_ubuntu_install(token, log, |log| Box::pin(import_ubuntu(wsl.clone(), token.clone(), log)), || ubuntu_is_missing(&wsl))
+                    .await
+                    .map_err(docker_distro_install_error)?;
                 if !wsl_distros(&wsl).await.iter().any(|d| d.eq_ignore_ascii_case(DEFAULT_DISTRO)) {
                     return Err(EngineError::Command {
                         message: format!(
@@ -465,6 +530,7 @@ async fn docker_in_wsl(detection: &Detection, action: InstallAction, token: &Can
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::future::ready;
 
     fn release(assets: &[&str]) -> Release {
         Release {
@@ -564,6 +630,84 @@ mod tests {
     fn the_script_adds_the_distros_own_user() {
         assert_eq!(root_script_args("Ubuntu", Some(1001), "s"), ["-d", "Ubuntu", "-u", "root", "--exec", "env", "QUAYSIDE_UID=1001", "sh", "-c", "s"]);
         assert_eq!(root_script_args("Ubuntu", None, "s"), ["-d", "Ubuntu", "-u", "root", "--exec", "sh", "-c", "s"]);
+    }
+
+    #[test]
+    fn failed_ubuntu_import_explains_how_to_retry() {
+        let output = "Downloading: Ubuntu\nInstalling: Ubuntu\nImporting the distribution failed.";
+        let error = crate::streams::exit_error(Path::new("wsl.exe"), Some(-1), "", output);
+        let error = docker_distro_install_error(error);
+        let message = error.to_string();
+        assert!(message.starts_with("WSL couldn't install Ubuntu: Importing the distribution failed."));
+        assert!(message.contains("wsl --install Ubuntu --no-launch"));
+        assert!(message.contains("try Get Docker Engine again"));
+        assert_eq!(error.detail(), Some(output));
+        assert!(matches!(docker_distro_install_error(EngineError::Cancelled), EngineError::Cancelled));
+    }
+
+    fn failed_import(message: &str) -> UbuntuImport<'static> {
+        Box::pin(ready(Err(crate::streams::exit_error(Path::new("wsl.exe"), Some(-1), "", message))))
+    }
+
+    #[tokio::test]
+    async fn failed_import_can_recover_in_the_same_install_job() {
+        let token = CancellationToken::new();
+        let mut lines = Vec::new();
+        let mut attempts = 0;
+        retry_ubuntu_install(
+            &token,
+            &mut |line| lines.push(line),
+            |log| {
+                attempts += 1;
+                if attempts == 1 {
+                    let failure = "Importing the distribution failed.";
+                    log(failure.into());
+                    return failed_import(failure);
+                }
+                log("Distribution successfully installed.".into());
+                Box::pin(ready(Ok(())))
+            },
+            || ready(true),
+        )
+        .await
+        .unwrap();
+        assert_eq!(attempts, 2);
+        assert_eq!(lines, ["Importing the distribution failed.", "WSL couldn't install Ubuntu. Retrying once.", "Distribution successfully installed."]);
+    }
+
+    #[tokio::test]
+    async fn repeated_import_failure_returns_the_second_error() {
+        let token = CancellationToken::new();
+        let mut attempts = ["Importing the distribution failed.", "Access is denied."].into_iter();
+        let error = retry_ubuntu_install(&token, &mut |_| {}, |_| failed_import(attempts.next().unwrap()), || ready(true)).await.unwrap_err();
+        assert_eq!(error.to_string(), "Access is denied.");
+        assert!(attempts.next().is_none());
+    }
+
+    #[tokio::test]
+    async fn does_not_retry_when_ubuntu_might_already_be_registered() {
+        let token = CancellationToken::new();
+        let mut attempts = ["Importing the distribution failed."].into_iter();
+        let error = retry_ubuntu_install(&token, &mut |_| {}, |_| failed_import(attempts.next().unwrap()), || ready(false)).await.unwrap_err();
+        assert_eq!(error.to_string(), "Importing the distribution failed.");
+    }
+
+    #[tokio::test]
+    async fn cancellation_during_the_registration_check_prevents_retry() {
+        let token = CancellationToken::new();
+        let mut attempts = ["Importing the distribution failed."].into_iter();
+        let error = retry_ubuntu_install(
+            &token,
+            &mut |_| {},
+            |_| failed_import(attempts.next().unwrap()),
+            || async {
+                token.cancel();
+                true
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(error, EngineError::Cancelled));
     }
 
     #[test]
