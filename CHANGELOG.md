@@ -4,6 +4,9 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+- Podman's logo is now its seals-in-a-hexagon mark, with a lighter palette on dark themes, in the app and on the website.
+- Every engine logo now sits in the same rounded-square tile, and the engine switcher's cards stay one height: a long error shows on one line, with the full text on hover.
+
 ## [0.9.0] - 2026-12-26
 
 Quayside 0.9.0 helps you write better Dockerfiles and ship better images. The Builds page has a Dockerfile workbench that checks a Dockerfile before you build, explains each instruction and fixes much of what it finds, and image detail opens on a Readiness tab that says whether an image is ready to publish.

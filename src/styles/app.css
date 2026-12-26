@@ -765,7 +765,7 @@ textarea {
 
 .engine-card2 {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s4);
   width: 100%;
@@ -851,8 +851,11 @@ button.engine-card2[data-focus-visible] {
 
 .engine-card2-detail {
   grid-column: 1 / -1;
+  overflow: hidden;
   color: var(--ink-2);
   font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .engine-card2-action {
@@ -6728,6 +6731,15 @@ button.files-crumb[data-focus-visible] {
   display: inline-grid;
   flex: none;
   place-items: center;
+  overflow: hidden;
+  border-radius: 22%;
+}
+
+/* Docker's and Apple's marks are already rounded tiles; the others sit inset on a matching tile so every engine shares one bounding box. */
+.engine-logo:is([data-engine="wslc"], [data-engine="podman"]) {
+  padding: 12%;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 var(--hairline) var(--line);
 }
 
 .engine-logo :is(img, svg) {
@@ -6746,6 +6758,14 @@ button.files-crumb[data-focus-visible] {
   }
 
   .engine-logo[data-engine="docker"] path {
+    fill: CanvasText;
+  }
+
+  .engine-logo[data-engine="podman"] path {
+    fill: Canvas;
+  }
+
+  .engine-logo[data-engine="podman"] path:is([fill*="ink"], [fill*="purple"], [fill*="ring"]) {
     fill: CanvasText;
   }
 }

@@ -14,7 +14,7 @@ export const lampTone = { yes: "ok", built: "info", unverified: "warn", no: "dan
 export const engines = [
   { kind: "wslc", name: "WSL Containers", short: "WSL", logo: "brands/wsl.png" },
   { kind: "docker", name: "Docker Engine", short: "Docker", logo: null },
-  { kind: "podman", name: "Podman", short: "Podman", logo: "brands/podman.png" },
+  { kind: "podman", name: "Podman", short: "Podman", logo: null },
   { kind: "apple", name: "Apple Containers", short: "Apple", logo: "brands/apple-container.png" },
 ];
 

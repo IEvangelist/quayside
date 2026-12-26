@@ -253,7 +253,7 @@ export function EngineSwitcher() {
                   <span className="engine-card2-state">
                     <Lamp spec={elsewhereLamp} size={10} />
                   </span>
-                  <span className="engine-card2-detail">{e.reason}</span>
+                  <span className="engine-card2-detail" title={e.reason}>{e.reason}</span>
                 </span>
               </li>
             ))}
@@ -301,7 +301,7 @@ function EngineCard({ info, isCurrent, connected, onDone }: { info: EngineInfo; 
         <span className="engine-card2-state">
           <Lamp spec={lamp} size={10} />
         </span>
-        <span className="engine-card2-detail">{engineSentence(info)}</span>
+        <span className="engine-card2-detail" title={engineSentence(info)}>{engineSentence(info)}</span>
       </span>
     </>
   );

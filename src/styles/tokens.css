@@ -633,4 +633,14 @@
   /* Docker's approved "Ether on Base" colorway: the Ether (black) whale on its blue. Light surfaces use a lighter step of Docker's Base ramp (200) so the tile doesn't sit heavy. */
   --docker-base: light-dark(#adb6ff, #6172ff);
   --docker-ether: #101010;
+  /* devicon's Podman mark. Light surfaces use its own colors; dark ones lighten the purple, blue and linework and darken the seals so the mark keeps its shape. */
+  --podman-purple: light-dark(#892ca0, #c27ad6);
+  --podman-blue: light-dark(#3c6eb4, #7aa3e6);
+  --podman-ink: light-dark(#000, #e9e6ef);
+  --podman-ring: light-dark(#60605b, #c9c7cf);
+  --podman-coat: light-dark(#ccc, #4c4a55);
+  --podman-light: light-dark(#e7e8e9, #66636f);
+  --podman-whisker: light-dark(#a7a9ac, #8e8b97);
+  --podman-nose: light-dark(gray, #b3b0bc);
+  --podman-white: light-dark(#fff, #f4f2f8);
 }

@@ -31,22 +31,27 @@ function shotUrl(id) {
   return existsSync(file) ? dataUrl(file) : null;
 }
 
-/** Docker's mark from the app (art.tsx), in its approved light-on-dark colorway. */
-function dockerSvg() {
+/** An engine's inline mark from the app (art.tsx), with its --docker-* or --podman-* tokens resolved to their dark-surface values. */
+function markSvg(kind) {
   const art = readFileSync(join(repo, "src", "components", "art.tsx"), "utf8");
-  const m = /case "docker":[\s\S]*?(<svg[\s\S]*?<\/svg>)/.exec(art);
+  const m = new RegExp(`case "${kind}":[\\s\\S]*?(<svg[\\s\\S]*?<\\/svg>)`).exec(art);
   if (!m) return "";
+  const tokens = readFileSync(join(repo, "src", "styles", "tokens.css"), "utf8");
+  const dark = Object.fromEntries(
+    [...tokens.matchAll(/--((?:docker|podman)-[\w-]+):\s*(?:light-dark\([^,]+,\s*([^)]+)\)|([^;]+));/g)].map((t) => [t[1], (t[2] ?? t[3]).trim()]),
+  );
   return m[1]
-    .replace(/fill="var\(--docker-mark\)"/g, 'fill="#fffdfa"')
+    .replace(/var\(--((?:docker|podman)-[\w-]+)\)/g, (_, name) => dark[name] ?? "currentColor")
     .replace(/xmlns="[^"]*"/, "")
     .replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')
     .replace(/width="100%"/, 'width="100%" height="100%"');
 }
 
 function engineLogo(kind) {
-  if (kind === "docker") return `<span class="logo">${dockerSvg()}</span>`;
-  const file = join(pub, "brands", { wslc: "wsl.png", podman: "podman.png", apple: "apple-container.png" }[kind]);
-  return `<span class="logo"><img src="${dataUrl(file)}" alt=""></span>`;
+  if (kind === "docker") return `<span class="logo">${markSvg(kind)}</span>`;
+  if (kind === "podman") return `<span class="logo tile">${markSvg(kind)}</span>`;
+  const file = join(pub, "brands", { wslc: "wsl.png", apple: "apple-container.png" }[kind]);
+  return `<span class="logo${kind === "wslc" ? " tile" : ""}"><img src="${dataUrl(file)}" alt=""></span>`;
 }
 
 const mark = () => readFileSync(join(repo, "public", "logo.svg"), "utf8").replace(/<title[\s\S]*?<\/title>/, "");
@@ -99,7 +104,8 @@ const css = `
   .engines { position: absolute; left: 676px; right: 64px; top: 104px; display: grid; gap: 12px; }
   .engine { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 6px 18px; padding: 14px 22px;
     border: 1px solid rgb(255 255 255 / 0.12); border-radius: 14px; background: rgb(255 255 255 / 0.04); }
-  .logo { width: 52px; height: 52px; display: grid; place-items: center; grid-row: span 2; }
+  .logo { width: 52px; height: 52px; display: grid; place-items: center; grid-row: span 2; border-radius: 22%; overflow: hidden; }
+  .logo.tile { padding: 12%; background: #22272c; box-shadow: inset 0 0 0 1px #2c3238; }
   .logo img, .logo svg { width: 100%; height: auto; max-height: 100%; }
   .engine .name { font-size: 24px; font-weight: 650; }
   .engine .count { grid-row: span 2; text-align: right; font-size: 44px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
