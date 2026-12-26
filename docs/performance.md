@@ -114,4 +114,4 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CLI/min, window hidden or in the tray | 2 | 0 |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
-| Startup JavaScript | 900 KB | 859 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before) |
+| Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately |

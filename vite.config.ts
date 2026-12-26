@@ -1,12 +1,16 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import optimizeLocales from "@react-aria/optimize-locales-plugin";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  // Quayside's UI is English only, so React Aria's strings for its other 30-odd languages never show.
+  // Manual vendor chunks were tried and made startup larger: Rolldown then splits shared code into
+  // 70-odd preloaded files instead of keeping it in the entry (docs/performance.md).
+  plugins: [{ ...optimizeLocales.vite({ locales: ["en-US"] }), enforce: "pre" as const }, react()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
