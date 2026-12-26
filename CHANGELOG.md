@@ -4,24 +4,29 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-26
+
+Quayside 0.9.0 helps you write better Dockerfiles and ship better images. The Builds page has a Dockerfile workbench that checks a Dockerfile before you build, explains each instruction and fixes much of what it finds, and image detail opens on a Readiness tab that says whether an image is ready to publish.
+
 ### Dockerfiles
 
-- The Builds page has a Dockerfile workbench. Open a Dockerfile, or drop one or its folder on the page, and Quayside checks it without AI: shell-form `CMD` and `ENTRYPOINT`, an image that runs as root, secrets in `ARG` or `ENV`, a `COPY .` before installing dependencies, package caches left in layers, build tools in the final image, a missing or incomplete `.dockerignore`, and more: 43 checks in all. Each finding is marked on its line and says why it matters and how to fix it. The Builds page lists the Dockerfiles you've checked, with their counts.
+- The Builds page has a Dockerfile workbench. Open a Dockerfile, or drop one or its folder on the page, and Quayside checks it without AI: shell-form `CMD` and `ENTRYPOINT`, an image that runs as root, secrets in `ARG` or `ENV`, a `COPY .` before installing dependencies, package caches left in layers, build tools in the final image, a missing or incomplete `.dockerignore`, and more: 43 checks in all. Each finding is marked on its line and says why it matters and how to fix it. The Builds page lists the Dockerfiles you've checked, with their counts. ([b3372e2](https://github.com/IEvangelist/quayside/commit/b3372e2))
 - Quayside makes about half of the fixes for you, after showing each change as a diff. It writes only if the file hasn't changed since it was checked, and can create the `.dockerignore`. `# quayside ignore=<rule>` above an instruction turns a check off, and so does Docker's `# check=skip=` for the checks that match Docker's own.
-- Press an instruction's keyword to read what it does and what catches people out. **Learn** explains `CMD` and `ENTRYPOINT` (with Docker's table of what runs), exec and shell form, `ARG` and `ENV`, layers and the cache, and multi-stage builds.
+- Press an instruction's keyword to read what it does and what catches people out. **Learn** explains `CMD` and `ENTRYPOINT` (with Docker's table of what runs), exec and shell form, `ARG` and `ENV`, layers and the cache, and multi-stage builds. ([b3372e2](https://github.com/IEvangelist/quayside/commit/b3372e2))
 - **Base Image** lists smaller images of the same version, such as `-slim`, `-alpine`, distroless and chiseled images, with their download size from the registry and what you give up. **Use This Image** changes the `FROM` line.
-- A build's Dockerfile tab shows the same findings, and the build dialog says how many there are before you build.
+- A build's Dockerfile tab shows the same findings, and the build dialog says how many there are before you build. ([b3372e2](https://github.com/IEvangelist/quayside/commit/b3372e2))
 
 ### Publish readiness
 
-- Image detail opens on a new **Readiness** tab that says whether the image is ready to publish. It checks the user it runs as, its health check, whether your program gets `SIGTERM`, secrets in its environment, history and files, wasted space, files anyone can write to, its vulnerability scan, SBOM, OCI labels and tag, and suggests a smaller base image. **Check Readiness** on a finished build opens it.
+- Image detail opens on a new **Readiness** tab that says whether the image is ready to publish. It checks the user it runs as, its health check, whether your program gets `SIGTERM`, secrets in its environment, history and files, wasted space, files anyone can write to, its vulnerability scan, SBOM, OCI labels and tag, and suggests a smaller base image. **Check Readiness** on a finished build opens it. ([b3372e2](https://github.com/IEvangelist/quayside/commit/b3372e2))
 
 ### Agents
 
-- New `check_dockerfile` and `get_image_readiness` tools give agents the same checks, and **Optimize Dockerfile** starts from them.
+- New `check_dockerfile` and `get_image_readiness` tools give agents the same checks, and **Optimize Dockerfile** starts from them. ([b3372e2](https://github.com/IEvangelist/quayside/commit/b3372e2))
 
-### Fixes
+### Other fixes
 
+- Docker Engine's logo is in color now: Docker's black whale on its blue tile, so a ready Docker Engine no longer looks grayed out next to engines that aren't installed. ([#92](https://github.com/IEvangelist/quayside/issues/92))
 - Images with no recorded build time, such as recent `ubuntu` images, show `—` under **Created** instead of "57 years ago". They sort after dated images. ([#90](https://github.com/IEvangelist/quayside/issues/90))
 
 ## [0.8.5] - 2026-12-25
@@ -45,12 +50,6 @@ Quayside 0.8.5 makes dictation feel live: with the on-device model, your words a
 - Each section heading on the home page has a link, shown on hover like the docs' headings. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
 - Opening a feature's engine support list keeps it where it was on screen, instead of shifting the page. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
 - The vulnerability scanning card names Syft, which lists each image's packages and writes its SBOM, beside Trivy and Grype. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
-
-## [Unreleased]
-
-### Other fixes
-
-- Docker Engine's logo is in color now: Docker's black whale on its blue tile, so a ready Docker Engine no longer looks grayed out next to engines that aren't installed. ([#92](https://github.com/IEvangelist/quayside/issues/92))
 
 ## [0.8.4] - 2026-12-24
 

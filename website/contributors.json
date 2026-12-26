@@ -8,6 +8,13 @@
       "issues": 37
     },
     {
+      "login": "sebastienros",
+      "name": "Sébastien Ros",
+      "avatarId": 1165805,
+      "pullRequests": 1,
+      "issues": 3
+    },
+    {
       "login": "pedrobrown",
       "name": "Pedro Brown",
       "avatarId": 63321965,
@@ -15,11 +22,11 @@
       "issues": 1
     },
     {
-      "login": "sebastienros",
-      "name": "Sébastien Ros",
-      "avatarId": 1165805,
+      "login": "eduherminio",
+      "name": "Eduardo Cáceres",
+      "avatarId": 11148519,
       "pullRequests": 0,
-      "issues": 2
+      "issues": 1
     },
     {
       "login": "MedAnd",
@@ -41,14 +48,14 @@
       "name": "GitHub Copilot",
       "href": "https://github.com/apps/copilot-swe-agent",
       "avatar": "https://avatars.githubusercontent.com/in/1143301?s=128",
-      "pullRequests": 31,
+      "pullRequests": 34,
       "issues": 0
     },
     {
       "name": "Dependabot",
       "href": "https://github.com/apps/dependabot",
       "avatar": "https://avatars.githubusercontent.com/in/29110?s=128",
-      "pullRequests": 7,
+      "pullRequests": 14,
       "issues": 0
     },
     {
