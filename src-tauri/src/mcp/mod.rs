@@ -272,7 +272,8 @@ async fn listen(app: &AppHandle, generation: u64, cancel: CancellationToken) {
 }
 
 /// Serves one agent until it disconnects or the server is turned off. A relay handed one sandbox
-/// sends a line naming it and its key before any MCP; that connection gets that sandbox only.
+/// sends a line naming it and its key before any MCP; that connection gets that sandbox only. A
+/// relay run with --all-tools sends a line asking for every tool instead.
 async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerStream, session: u64, cancel: CancellationToken) {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt};
     let mcp = app.state::<Mcp>();
@@ -295,6 +296,10 @@ async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerS
         }
         first.clear();
     }
+    let all_tools = bound.is_none() && relay::read_options(&first);
+    if all_tools {
+        first.clear();
+    }
     // The name stays empty until the agent's handshake says who it is.
     mcp.inner.lock_safe().clients.insert(session, Client { id: session, name: String::new(), connected_ms: now_ms() });
     emit_status(&app);
@@ -313,6 +318,7 @@ async fn serve(app: AppHandle, host: Arc<dyn tools::Host>, stream: pipe::ServerS
     };
     let handler = match bound {
         Some((bound, _)) => server::Session::bound_to(host, session, named, bound),
+        None if all_tools => server::Session::new(host, session, named).with_all_tools(),
         None => server::Session::new(host, session, named),
     };
     let reader = std::io::Cursor::new(first).chain(read);

@@ -17,6 +17,11 @@ Quayside 0.9.1 gives Podman a new logo and tidies the engine switcher. Every eng
 
 - The engine switcher's cards stay one height. A long message, such as Docker Engine's connection error, shows on one line, and the full text appears on hover. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
 - The website's share images show Docker's logo on its blue tile again, instead of a black square. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
+### Agents
+
+- Agents start with Quayside's core tools and load the rest in groups as they need them, so Quayside takes about 12 KB of an agent's context instead of 40 KB on every turn. Prompts load the groups they use. For an agent that doesn't refresh its tool list, add `--all-tools` after `mcp` in its configuration.
+- Quayside's assistant keeps only the core tools loaded with GitHub Copilot's models and finds the others when it needs them.
+- A tool's answer stops at 64 KB instead of 256 KB, and an app's logs give its newest 200 lines unless the agent asks for more.
 
 ## [0.9.0] - 2026-12-26
 

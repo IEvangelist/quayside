@@ -308,7 +308,8 @@ impl Runner {
                     .with_skip_permission(true)
                     .with_idempotent(s.effect == Effect::Read)
                     .with_handler(Arc::new(Handler { runner: self.clone(), name: s.name }));
-                tool.defer = Some(DeferMode::Never);
+                // The core tools stay loaded; the rest wait for tool search where the provider has it.
+                tool.defer = Some(if tools::CORE_TOOLS.contains(&s.name) { DeferMode::Never } else { DeferMode::Auto });
                 tool
             })
             .collect()
@@ -653,16 +654,28 @@ mod tests {
             assert_eq!(tool.name, spec.name);
             assert!(tool.handler().is_some(), "{} runs in Quayside", spec.name);
             assert!(tool.skip_permission, "{} asks the user itself", spec.name);
-            assert_eq!(tool.defer, Some(DeferMode::Never));
+            assert_eq!(tool.defer, Some(if tools::CORE_TOOLS.contains(&spec.name) { DeferMode::Never } else { DeferMode::Auto }), "{}", spec.name);
             assert_eq!(tool.idempotent, spec.effect == Effect::Read, "{}", spec.name);
             assert_eq!(tool.parameters.get("additionalProperties"), Some(&json!(false)), "{}", spec.name);
         }
         let plan = super::super::provider::plan(&super::super::AiSettings { provider: super::super::ProviderKind::Copilot, ..Default::default() }, None, None).unwrap();
         let o = super::super::provider::session_options(&plan, "sys", std::path::PathBuf::from("home"), offered);
-        let names: Vec<&str> = tools::SPECS.iter().map(|s| s.name).collect();
-        assert_eq!(o.tools.available_tools.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>()), Some(names), "only Quayside's tools, no built-ins");
+        let mut names: Vec<&str> = tools::SPECS.iter().map(|s| s.name).collect();
+        names.push("tool_search_tool");
+        assert_eq!(
+            o.tools.available_tools.as_ref().map(|v| v.iter().map(String::as_str).collect::<Vec<_>>()),
+            Some(names),
+            "only Quayside's tools and tool search"
+        );
         assert_eq!(o.tools.definitions.as_ref().map(Vec::len), Some(tools::SPECS.len()));
-        assert_eq!(o.tools.search.as_ref().and_then(|s| s.enabled), Some(false), "every tool stays loaded");
+        assert_eq!(o.tools.search.as_ref().and_then(|s| s.enabled), Some(true), "Copilot defers all but the core tools");
+
+        let local = super::super::AiSettings { provider: super::super::ProviderKind::Local, local_model: "m".into(), ..Default::default() };
+        let plan = super::super::provider::plan(&local, None, None).unwrap();
+        let o = super::super::provider::session_options(&plan, "sys", std::path::PathBuf::from("home"), runner.tools());
+        assert_eq!(o.tools.search.as_ref().and_then(|s| s.enabled), Some(false), "other providers keep every tool loaded");
+        assert!(o.tools.definitions.unwrap().iter().all(|t| t.defer == Some(DeferMode::Never)));
+        assert!(!o.tools.available_tools.unwrap().iter().any(|t| t == "tool_search_tool"));
     }
 
     #[tokio::test(flavor = "multi_thread")]

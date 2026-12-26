@@ -20,6 +20,8 @@ pub struct PromptSpec {
     pub description: &'static str,
     /// Name, description, required.
     pub arguments: &'static [(&'static str, &'static str, bool)],
+    /// The toolsets its instructions use, listed when an agent fetches it.
+    pub toolsets: &'static [&'static str],
 }
 
 const CONTAINER: (&str, &str, bool) = ("container", "The container's name or ID.", true);
@@ -31,48 +33,56 @@ pub const PROMPTS: &[PromptSpec] = &[
         title: "What Needs Attention",
         description: "Goes through what Quayside's own checks noticed on the active engine, most serious first, and fixes what it can with your approval.",
         arguments: &[],
+        toolsets: &["apps", "images", "builds", "network", "system"],
     },
     PromptSpec {
         name: "diagnose_container",
         title: "Diagnose Container",
         description: "Finds out why a container stopped, keeps restarting or fails its health check, starting from its state, health checks and last log lines.",
         arguments: &[CONTAINER],
+        toolsets: &["apps", "network", "system"],
     },
     PromptSpec {
         name: "diagnose_app",
         title: "Diagnose App",
         description: "Finds out why an app (Compose or Kubernetes) isn't fully running, starting from its services, the struggling containers' last lines and its checks.",
         arguments: &[APP],
+        toolsets: &["apps", "network", "system"],
     },
     PromptSpec {
         name: "fix_insight",
         title: "Fix Insight",
         description: "Confirms one of Quayside's insights still holds, finds the cause and fixes it. get_insights lists their ids.",
         arguments: &[("insight", "The insight's id, as get_insights shows it.", true)],
+        toolsets: &["apps", "images", "builds", "network", "system"],
     },
     PromptSpec {
         name: "harden_app",
         title: "Harden App",
         description: "Makes a Compose app sturdier: health checks, restart policies, depends_on conditions, limits, pinned images, secrets and read-only mounts, as edits you approve.",
         arguments: &[("app", "The Compose app's name.", true)],
+        toolsets: &["apps", "images"],
     },
     PromptSpec {
         name: "free_space",
         title: "Free Up Space",
         description: "Finds what's safe to delete on the active engine, with the evidence for each, and removes what you approve one at a time.",
         arguments: &[],
+        toolsets: &["images", "builds", "system"],
     },
     PromptSpec {
         name: "why_slow",
         title: "Why Is It Slow?",
         description: "Compares a running container's CPU and memory with its limits, reads its logs, and recommends or makes the change, then measures again.",
         arguments: &[CONTAINER],
+        toolsets: &["apps", "system"],
     },
     PromptSpec {
         name: "optimize_dockerfile",
         title: "Optimize Dockerfile",
         description: "Makes an image Quayside built smaller and faster to rebuild: edits to its Dockerfile and .dockerignore, a rebuild, and the size before and after.",
         arguments: &[("build", "The build's id, as list_builds shows it.", true)],
+        toolsets: &["apps", "images", "builds"],
     },
 ];
 

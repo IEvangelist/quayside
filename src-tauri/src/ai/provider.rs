@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use copilot_sdk::{
     CliProgram, ClientMode, ClientOptions, OwnedRuntimeOptions, RuntimeConnection, SpawnedProcessOptions,
     handler::DenyAllHandler,
-    types::{CapiSessionOptions, CreateSessionOptions, NamedProviderConfig, SystemMessageConfig, Tool, ToolSearchConfig},
+    types::{CapiSessionOptions, CreateSessionOptions, DeferMode, NamedProviderConfig, SystemMessageConfig, Tool, ToolSearchConfig},
 };
 use serde::{Deserialize, Serialize};
 
@@ -198,6 +198,9 @@ pub struct Plan {
     pub credential: Credential,
 }
 
+/// The runtime's built-in tool that finds deferred tools.
+const TOOL_SEARCH: &str = "tool_search_tool";
+
 /// The connection name BYOK requests use inside the runtime.
 const CONNECTION: &str = "quayside";
 
@@ -329,11 +332,24 @@ pub fn session_options(plan: &Plan, system: &str, home: PathBuf, tools: Vec<Tool
     o.client_name = Some("Quayside".into());
     o.system_message = Some(SystemMessageConfig::new().with_mode("replace").with_content(system));
     o.events.streaming = Some(true);
-    o.tools.available_tools = Some(tools.iter().map(|t| t.name.clone()).collect());
+    // Tool search keeps the tools a tool marks deferrable out of the model's context until it
+    // looks for them. Only GitHub Copilot's own models get it; other providers load every tool.
+    let search = plan.kind == ProviderKind::Copilot && plan.byok.is_none() && tools.iter().any(|t| t.defer == Some(DeferMode::Auto));
+    let mut tools = tools;
+    if !search {
+        for tool in &mut tools {
+            tool.defer = Some(DeferMode::Never);
+        }
+    }
+    let mut available: Vec<String> = tools.iter().map(|t| t.name.clone()).collect();
+    if search {
+        available.push(TOOL_SEARCH.into());
+    }
+    o.tools.available_tools = Some(available);
     if !tools.is_empty() {
-        let mut search = ToolSearchConfig::new();
-        search.enabled = Some(false);
-        o.tools.search = Some(search);
+        let mut config = ToolSearchConfig::new();
+        config.enabled = Some(search);
+        o.tools.search = Some(config);
         o.tools.definitions = Some(tools);
     }
     o.mcp.disabled_servers = Some(vec!["github-mcp-server".into()]);

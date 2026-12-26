@@ -37,6 +37,25 @@ To do it by hand, open **Copy the configuration yourself** in the Agents section
 | GitHub Copilot CLI | `~/.copilot/mcp-config.json` (`%USERPROFILE%\.copilot\mcp-config.json` on Windows), or `/mcp add` in the CLI |
 | Claude Desktop | `claude_desktop_config.json` (**Settings** > **Developer** > **Edit Config**), then restart Claude |
 
+## Tools load as the agent needs them
+
+An agent starts with Quayside's core tools: engines, insights, containers, logs, apps, recent events, `show_in_quayside`, and starting, stopping and restarting containers and apps. When it needs more, it calls `load_toolset` with one or more groups:
+
+| Toolset | Tools |
+|---|---|
+| `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
+| `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
+| `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
+| `network` | Networks, network findings and request traces |
+| `system` | Volumes, container stats, running and removing containers, and commands in containers |
+| `sandbox` | The sandboxes you made |
+
+Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
+
+```json
+"args": ["mcp", "--all-tools"]
+```
+
 ## Reading answers right away
 
 Tools that only read answer at once, on whichever engine is active (`get_registry_manifest` reads the registry instead):

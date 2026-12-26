@@ -148,8 +148,8 @@ async fn agents_list_tools_and_get_clear_errors() {
     assert!(info.instructions.as_deref().unwrap_or_default().contains("allows them in Quayside"));
 
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), super::tools::SPECS.len());
-    assert!(tools.iter().any(|t| t.name == "remove_container" && t.annotations.as_ref().and_then(|a| a.destructive_hint) == Some(true)));
+    assert_eq!(tools.len(), super::tools::CORE_TOOLS.len() + 1, "the core tools and load_toolset");
+    assert!(tools.iter().any(|t| t.name == "stop_container" && t.annotations.as_ref().and_then(|a| a.destructive_hint) == Some(false)));
     assert!(!client.list_all_resources().await.unwrap().is_empty());
     assert_eq!(client.list_all_prompts().await.unwrap().len(), super::prompts::PROMPTS.len());
     assert!(client.get_prompt(rmcp::model::GetPromptRequestParams::new("no_such_prompt")).await.is_err());
@@ -183,6 +183,8 @@ async fn hosts_that_show_views_get_them_and_others_do_not() {
     let Value::Object(settings) = json!({ "mimeTypes": [super::apps::MIME] }) else { unreachable!() };
     capabilities.extensions = Some([(super::apps::EXTENSION.to_string(), settings)].into());
     let (client, stop) = connect_with(host(None), "views", capabilities).await;
+    assert_eq!(views(&client.list_all_tools().await.unwrap()).len(), 2, "get_insights and get_app are core tools");
+    assert!(!call(&client, "load_toolset", json!({ "toolsets": ["apps", "system"] })).await.0);
     let linked = views(&client.list_all_tools().await.unwrap());
     assert_eq!(linked.len(), 5, "{linked:?}");
     assert!(linked.contains(&("get_container_stats".into(), "ui://quayside/stats".into())));
@@ -484,7 +486,7 @@ async fn quayside_mcp_relays_stdio_to_the_app() {
     let transport = (relay.stdout.take().unwrap(), relay.stdin.take().unwrap());
     let agent = ClientConfig::new(ClientCapabilities::default(), Implementation::new("relay-agent", "1.0"));
     let client = agent.serve(transport).await.unwrap();
-    assert_eq!(client.list_all_tools().await.unwrap().len(), super::tools::SPECS.len());
+    assert_eq!(client.list_all_tools().await.unwrap().len(), super::tools::CORE_TOOLS.len() + 1);
     let (failed, text) = call(&client, "pull_image", json!({ "reference": "alpine:3.20" })).await;
     assert!(failed && text.contains("declined"), "{text}");
     assert_eq!(host.prompts.lock_safe()[0].client, "relay-agent");
@@ -493,14 +495,111 @@ async fn quayside_mcp_relays_stdio_to_the_app() {
     assert!(status.success(), "the relay exits cleanly when the agent closes stdin");
 }
 
-/// Every connected agent, and Quayside's own assistant, pays for the catalog on each turn. Raise
-/// the budget only on purpose, and trim descriptions first.
+/// Every connected agent, and Quayside's own assistant, pays for the listed catalog on each turn.
+/// An agent starts with the core tools and load_toolset, so that's the budget that matters most;
+/// the full catalog (`--all-tools`, or every toolset loaded) has its own. Raise either only on
+/// purpose, and trim descriptions first.
 #[test]
 fn the_catalog_stays_within_its_budget() {
-    let tools = serde_json::to_string(&super::tools::catalog()).unwrap().len();
     let prompts = serde_json::to_string(&super::prompts::catalog()).unwrap().len();
+    let core = serde_json::to_string(&super::tools::listed_catalog(&[])).unwrap().len();
+    assert!(core + prompts <= CORE_BUDGET, "the core tools/list and prompts/list are {} bytes, over the {CORE_BUDGET}-byte budget", core + prompts);
+    let tools = serde_json::to_string(&super::tools::catalog()).unwrap().len();
     assert!(tools + prompts <= CATALOG_BUDGET, "tools/list and prompts/list are {} bytes, over the {CATALOG_BUDGET}-byte budget", tools + prompts);
 }
 
-/// 41,000 since check_dockerfile and get_image_readiness (40,000 since the five sandbox tools).
+/// 13,000 since toolsets (11.6 KB then): the core tools, load_toolset and the prompts.
+const CORE_BUDGET: usize = 13_000;
+/// 41,000 since check_dockerfile and get_image_readiness (40,000 since the five sandbox tools); 40.2 KB with toolsets.
 const CATALOG_BUDGET: usize = 41_000;
+
+#[test]
+fn every_tool_is_core_or_in_exactly_one_toolset() {
+    use super::tools::{CORE_TOOLS, SPECS, TOOLSETS};
+    for spec in SPECS {
+        let homes = usize::from(CORE_TOOLS.contains(&spec.name)) + TOOLSETS.iter().filter(|t| t.tools.contains(&spec.name)).count();
+        assert_eq!(homes, 1, "{}", spec.name);
+    }
+    for name in CORE_TOOLS.iter().chain(TOOLSETS.iter().flat_map(|t| t.tools.iter())) {
+        assert!(super::tools::spec(name).is_some(), "{name} is a tool");
+    }
+    for prompt in super::prompts::PROMPTS {
+        assert!(prompt.toolsets.iter().all(|t| super::tools::toolset(t).is_some()), "{}", prompt.name);
+    }
+}
+
+/// An agent that remembers when its list changed, as VS Code and the Copilot CLI do.
+#[derive(Clone, Default)]
+struct Listening(Arc<std::sync::atomic::AtomicUsize>);
+
+impl rmcp::ClientHandler for Listening {
+    fn get_info(&self) -> ClientConfig {
+        ClientConfig::new(ClientCapabilities::default(), Implementation::new("listening-agent", "1.0"))
+    }
+
+    async fn on_tool_list_changed(&self, _context: rmcp::service::NotificationContext<rmcp::RoleClient>) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn load_toolset_lists_a_group_and_says_the_list_changed() {
+    let name = pipe::test_address("toolsets");
+    let mut listener = pipe::Listener::bind_named(&name).await.unwrap();
+    let stop = CancellationToken::new();
+    let served: Arc<dyn Host> = host(Some(missing_engine()));
+    let serving = stop.clone();
+    tokio::spawn(async move {
+        let stream = listener.accept().await.unwrap().expect("the same user may connect");
+        if let Ok(running) = server::Session::new(served, 1, Arc::new(|_, _| {})).serve_with_ct(tokio::io::split(stream), serving).await {
+            let _ = running.waiting().await;
+        }
+    });
+    let agent = Listening::default();
+    let changes = agent.0.clone();
+    let client = agent.serve(tokio::io::split(pipe::connect_named(&name).await.unwrap())).await.unwrap();
+    let names = |tools: Vec<rmcp::model::Tool>| tools.into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>();
+
+    assert!(!names(client.list_all_tools().await.unwrap()).contains(&"list_images".to_string()));
+    let (failed, text) = call_any(&client, "load_toolset", json!({ "toolsets": ["disks"] })).await;
+    assert!(failed && text.contains("no toolset named disks") && text.contains("images"), "{text}");
+
+    let (failed, text) = call_any(&client, "load_toolset", json!({ "toolsets": ["images"] })).await;
+    assert!(!failed, "{text}");
+    let reply: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(reply["loaded"], json!(["images"]));
+    assert!(
+        reply["tools"].as_array().unwrap().iter().any(|t| t["name"] == "list_images" && t["inputSchema"]["type"] == "object"),
+        "the reply carries the tools for agents that don't refresh"
+    );
+    let listed = names(client.list_all_tools().await.unwrap());
+    assert!(listed.contains(&"list_images".to_string()) && listed.contains(&"load_toolset".to_string()) && !listed.contains(&"list_builds".to_string()));
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    assert!(!call_any(&client, "load_toolset", json!({ "toolsets": ["images"] })).await.0);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(changes.load(std::sync::atomic::Ordering::SeqCst), 1, "loading it again changes nothing");
+
+    let (failed, text) = call_any(&client, "list_builds", json!({})).await;
+    assert!(!failed || !text.contains("no tool named"), "a known tool runs whether it's listed or not: {text}");
+
+    let _ = client.get_prompt(rmcp::model::GetPromptRequestParams::new("free_space")).await;
+    for set in ["apps", "builds", "network", "system", "sandbox"] {
+        assert!(!call_any(&client, "load_toolset", json!({ "toolsets": [set] })).await.0);
+    }
+    let listed = names(client.list_all_tools().await.unwrap());
+    assert_eq!(listed.len(), super::tools::SPECS.len(), "every toolset loaded lists every tool, and load_toolset goes away");
+    stop.cancel();
+}
+
+async fn call_any<S: rmcp::service::Service<rmcp::RoleClient>>(
+    client: &rmcp::service::RunningService<rmcp::RoleClient, S>,
+    tool: &str,
+    args: Value,
+) -> (bool, String) {
+    let Value::Object(args) = args else { unreachable!() };
+    let result = client.call_tool(CallToolRequestParams::new(tool.to_string()).with_arguments(args)).await.unwrap();
+    let text = result.content.iter().filter_map(|c| c.as_text()).map(|t| t.text.clone()).collect::<Vec<_>>().join("\n");
+    (result.is_error == Some(true), text)
+}

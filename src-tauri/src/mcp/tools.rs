@@ -42,10 +42,12 @@ use crate::{
 /// The most items a list returns; agents can narrow with arguments.
 const MAX_ITEMS: usize = 500;
 /// The most characters any one result carries.
-const MAX_RESULT_CHARS: usize = 256 << 10;
+const MAX_RESULT_CHARS: usize = 64 << 10;
 const MAX_LOG_LINE_CHARS: usize = 2000;
 const DEFAULT_TAIL: u32 = 100;
 const MAX_TAIL: u32 = 1000;
+/// An app's logs without a tail: the newest lines across its containers, so they fit the result cap.
+const APP_DEFAULT_LINES: u32 = 200;
 const DEFAULT_VULNERABILITIES: u32 = 50;
 const MAX_VULNERABILITIES: u32 = 500;
 const DEFAULT_PACKAGES: u32 = 200;
@@ -171,7 +173,7 @@ pub const SPECS: &[Spec] = &[
     changer(
         "add_app_note",
         "Add App Note",
-        "Saves a short note about an app for agents that look at it later, like a service that's slow to start here. No secrets. Quayside asks the user to allow this first.",
+        "Saves a short note about an app for agents that look at it later, like a service that's slow to start here. No secrets. Asks the user first.",
         false,
     ),
     reader(
@@ -249,113 +251,113 @@ pub const SPECS: &[Spec] = &[
         "Compare Images",
         "Compares two images on the active engine, such as two builds or two tags: base OS, platform, size, entrypoint, command, user, working folder, environment variable names, labels, ports and volumes that differ; packages added, removed or at another version (when both images' packages were listed in Quayside); shared, changed, added and removed layers with their steps; and files added, removed and changed, largest first. Reads each image's layers the first time, which takes a while for a large image.",
     ),
-    changer("start_container", "Start Container", "Starts a stopped container. Quayside asks the user to allow this first.", false),
-    changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Quayside asks the user to allow this first.", false),
-    changer("restart_container", "Restart Container", "Stops and starts a container. Quayside asks the user to allow this first.", false),
+    changer("start_container", "Start Container", "Starts a stopped container. Asks the user first.", false),
+    changer("stop_container", "Stop Container", "Stops a running container; nothing is deleted. Asks the user first.", false),
+    changer("restart_container", "Restart Container", "Stops and starts a container. Asks the user first.", false),
     Spec {
         name: "remove_container",
         title: "Remove Container",
-        description: "Deletes a container. Set force to remove a running one. Its volumes and image stay. Quayside always asks the user to allow this first.",
+        description: "Deletes a container. Set force to remove a running one. Its volumes and image stay. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
-    changer("pull_image", "Pull Image", "Downloads an image from its registry to the active engine. Quayside asks the user to allow this first.", true),
+    changer("pull_image", "Pull Image", "Downloads an image from its registry to the active engine. Asks the user first.", true),
     changer(
         "start_app",
         "Start App",
-        "Starts an app: creates and starts its services from the compose file when Quayside knows it, or starts its existing containers. Quayside asks the user to allow this first.",
+        "Starts an app: creates and starts its services from the compose file when Quayside knows it, or starts its existing containers. Asks the user first.",
         true,
     ),
     changer(
         "apply_app_changes",
         "Apply App Changes",
-        "Applies an app's compose file: recreates services whose configuration changed and starts anything missing (like compose up). Quayside asks the user to allow this first.",
+        "Applies an app's compose file: recreates services whose configuration changed and starts anything missing (like compose up). Asks the user first.",
         true,
     ),
-    changer("stop_app", "Stop App", "Stops every running container in an app; nothing is deleted. Quayside asks the user to allow this first.", false),
+    changer("stop_app", "Stop App", "Stops every running container in an app; nothing is deleted. Asks the user first.", false),
     changer(
         "restart_app",
         "Restart App",
-        "Restarts every container in an app; for a Kubernetes app, rolls out new pods for each Deployment, StatefulSet and DaemonSet (kubectl rollout restart). Quayside asks the user to allow this first.",
+        "Restarts every container in an app; for a Kubernetes app, rolls out new pods for each Deployment, StatefulSet and DaemonSet (kubectl rollout restart). Asks the user first.",
         false,
     ),
     changer(
         "restart_service",
         "Restart Service",
-        "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Quayside asks the user to allow this first.",
+        "Restarts one service's containers in an app, leaving the rest running; for a Kubernetes app, rolls out new pods for one workload. Asks the user first.",
         false,
     ),
     Spec {
         name: "scale_workload",
         title: "Scale Workload",
-        description: "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale), up to 1000. 0 stops its pods and keeps the workload. Quayside always asks the user to allow this first.",
+        description: "Sets how many pods a Kubernetes app's Deployment or StatefulSet runs (kubectl scale), up to 1000. 0 stops its pods and keeps the workload. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     changer(
         "rebuild_service",
         "Rebuild Service",
-        "Builds one service's image again from its build section (or pulls it again when it has none), then recreates that service's container with it, leaving the rest running. Quayside asks the user to allow this first.",
+        "Builds one service's image again from its build section (or pulls it again when it has none), then recreates that service's container with it, leaving the rest running. Asks the user first.",
         true,
     ),
     Spec {
         name: "edit_app_file",
         title: "Edit App File",
-        description: "Changes an app's or a build's compose file, Dockerfile or .dockerignore by replacing exact text, like a find and replace. Each find must match the file, as read_app_file shows it, exactly once; a [redacted] in it matches the hidden value, which is kept. To create a .dockerignore where list_app_files shows none, give its path and one edit with an empty find. .env files can't be edited. Quayside shows the user the change as a diff and always asks the user to allow this first.",
+        description: "Changes an app's or a build's compose file, Dockerfile or .dockerignore by replacing exact text, like a find and replace. Each find must match the file, as read_app_file shows it, exactly once; a [redacted] in it matches the hidden value, which is kept. To create a .dockerignore where list_app_files shows none, give its path and one edit with an empty find. .env files can't be edited. Shows the user the diff and asks first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     Spec {
         name: "undo_app_file_edit",
         title: "Undo File Edit",
-        description: "Undoes the newest edit_app_file change to a file, if nothing changed it since: puts back the old text, or deletes a .dockerignore it created. Quayside shows the diff and always asks the user to allow this first.",
+        description: "Undoes the newest edit_app_file change to a file, if nothing changed it since: puts back the old text, or deletes a .dockerignore it created. Shows the user the diff and asks first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     Spec {
         name: "remove_app",
         title: "Remove App",
-        description: "Removes an app's containers and networks (like compose down); for a Kubernetes app, deletes its workloads and Services. Set remove_volumes to delete its volumes (for Kubernetes, its PersistentVolumeClaims) and their data too. Quayside always asks the user to allow this first.",
+        description: "Removes an app's containers and networks (like compose down); for a Kubernetes app, deletes its workloads and Services. Set remove_volumes to delete its volumes (for Kubernetes, its PersistentVolumeClaims) and their data too. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     Spec {
         name: "remove_image",
         title: "Remove Image",
-        description: "Deletes an image no container uses, to free space. Pulling or building it again brings it back. Quayside always asks the user to allow this first.",
+        description: "Deletes an image no container uses, to free space. Pulling or building it again brings it back. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     Spec {
         name: "remove_volume",
         title: "Remove Volume",
-        description: "Deletes a volume no container uses, with all the data in it. Quayside always asks the user to allow this first.",
+        description: "Deletes a volume no container uses, with all the data in it. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     Spec {
         name: "prune_build_cache",
         title: "Clear Build Cache",
-        description: "Deletes the engine's build cache (Docker Engine and WSL Containers), so the next builds run every step again. Quayside always asks the user to allow this first.",
+        description: "Deletes the engine's build cache (Docker Engine and WSL Containers), so the next builds run every step again. Asks the user first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     changer(
         "rebuild_image",
         "Build Image Again",
-        "Runs a build from Quayside's history again with the same settings (list_builds gives the id), for example after changing its Dockerfile, and reports the image's size before and after. Quayside asks the user to allow this first.",
+        "Runs a build from Quayside's history again with the same settings (list_builds gives the id), for example after changing its Dockerfile, and reports the image's size before and after. Asks the user first.",
         true,
     ),
     changer(
         "run_network_trace",
         "Trace a Request",
-        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP, or a DNS query for UDP port 53. Runs a short-lived helper container in the source's network. Quayside asks the user to allow this first.",
+        "Traces a request from one container to another container, service, host:port or URL, step by step: name lookup, listening, connection and HTTP, or a DNS query for UDP port 53. Runs a short-lived helper container in the source's network. Asks the user first.",
         false,
     ),
     changer(
         "scan_image",
         "Scan Image",
-        "Scans an image for known vulnerabilities with Trivy or Grype (installed in Quayside's Security page) and saves the report. Quayside asks the user to allow this first.",
+        "Scans an image for known vulnerabilities with Trivy or Grype (installed in Quayside's Security page) and saves the report. Asks the user first.",
         true,
     ),
     reader("get_events", "Get Recent Events", "What happened on the active engine lately, oldest first: containers that started, died, were killed for memory or changed health, and images, volumes and networks that were added or removed."),
@@ -367,20 +369,20 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "exec_in_container",
         title: "Run Command in Container",
-        description: "Runs one command in a running container and returns its exit code and output (secrets masked). Give the command as separate arguments; for a pipeline, use [\"sh\", \"-c\", \"...\"]. Quayside shows the exact command and always asks the user to allow this first.",
+        description: "Runs one command in a running container and returns its exit code and output (secrets masked). Give the command as separate arguments; for a pipeline, use [\"sh\", \"-c\", \"...\"]. Shows the user the exact command and asks first.",
         effect: Effect::Destroy,
         open_world: false,
     },
     changer(
         "run_container",
         "Run Container",
-        "Creates and starts a container from an image, pulling it first when the engine doesn't have it. Ports publish on 127.0.0.1 only, and volumes are named volumes, never folders on this PC. Quayside asks the user to allow this first.",
+        "Creates and starts a container from an image, pulling it first when the engine doesn't have it. Ports publish on 127.0.0.1 only, and volumes are named volumes, never folders on this PC. Asks the user first.",
         true,
     ),
     changer(
         "open_app",
         "Open App",
-        "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Quayside asks the user to allow this first.",
+        "Opens a compose file (or a folder with compose.yaml) in Quayside so it's listed as an app and start_app, get_preflight and the file tools work on it. Nothing starts. Asks the user first.",
         false,
     ),
     reader(
@@ -392,17 +394,171 @@ pub const SPECS: &[Spec] = &[
     changer(
         "start_sandbox",
         "Start Sandbox",
-        "Starts a sandbox the user has reviewed. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.",
+        "Starts a sandbox the user has reviewed. Asks the user first unless they allowed changes in this sandbox.",
         false,
     ),
-    changer("stop_sandbox", "Stop Sandbox", "Stops a sandbox. Its files stay on its disk. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.", false),
+    changer("stop_sandbox", "Stop Sandbox", "Stops a sandbox. Its files stay on its disk. Asks the user first unless they allowed changes in this sandbox.", false),
     changer(
         "exec_in_sandbox",
         "Run Command in Sandbox",
-        "Runs one command in a running sandbox and returns its exit code and output. For a pipeline, use [\"sh\", \"-c\", \"...\"]. Files stay on its disk between calls. Unless the user allowed changes in this sandbox, Quayside asks the user to allow this first.",
+        "Runs one command in a running sandbox and returns its exit code and output. For a pipeline, use [\"sh\", \"-c\", \"...\"]. Files stay on its disk between calls. Asks the user first unless they allowed changes in this sandbox.",
         false,
     ),
 ];
+
+/// The tools every connection lists from the start. The rest come in toolsets an agent loads
+/// with load_toolset, so it doesn't carry all of them in its context on every turn.
+pub const CORE_TOOLS: &[&str] = &[
+    "get_engines",
+    "get_insights",
+    "list_containers",
+    "inspect",
+    "get_logs",
+    "list_apps",
+    "get_app",
+    "get_events",
+    "show_in_quayside",
+    "start_container",
+    "stop_container",
+    "restart_container",
+    "start_app",
+    "stop_app",
+    "restart_app",
+];
+
+pub struct Toolset {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub tools: &'static [&'static str],
+}
+
+pub const TOOLSETS: &[Toolset] = &[
+    Toolset {
+        name: "apps",
+        summary: "notes, preflight, compose files and edits, apply, services, scale, open and remove apps",
+        tools: &[
+            "get_app_notes",
+            "add_app_note",
+            "get_preflight",
+            "apply_app_changes",
+            "restart_service",
+            "rebuild_service",
+            "scale_workload",
+            "list_app_files",
+            "read_app_file",
+            "edit_app_file",
+            "undo_app_file_edit",
+            "remove_app",
+            "open_app",
+        ],
+    },
+    Toolset {
+        name: "images",
+        summary: "list, layers, efficiency, readiness, registry, packages, compare, pull, remove and scan images",
+        tools: &[
+            "list_images",
+            "get_image_history",
+            "image_efficiency",
+            "get_image_readiness",
+            "get_registry_manifest",
+            "get_image_packages",
+            "compare_images",
+            "pull_image",
+            "remove_image",
+            "list_scan_reports",
+            "get_scan_report",
+            "scan_image",
+        ],
+    },
+    Toolset {
+        name: "builds",
+        summary: "build history, Dockerfile checks, rebuilds, build cache and disk use",
+        tools: &["list_builds", "get_build", "check_dockerfile", "rebuild_image", "prune_build_cache", "get_disk_usage"],
+    },
+    Toolset {
+        name: "network",
+        summary: "networks, network findings and request traces",
+        tools: &["list_networks", "get_network_findings", "run_network_trace"],
+    },
+    Toolset {
+        name: "system",
+        summary: "volumes, container stats, run and remove containers, run commands in them",
+        tools: &["list_volumes", "remove_volume", "get_container_stats", "exec_in_container", "run_container", "remove_container"],
+    },
+    Toolset {
+        name: "sandbox",
+        summary: "sandboxes the user made",
+        tools: &["list_sandboxes", "get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"],
+    },
+];
+
+pub fn toolset(name: &str) -> Option<&'static Toolset> {
+    TOOLSETS.iter().find(|t| t.name == name)
+}
+
+/// Not in SPECS: only an MCP connection has a list to add to.
+pub const LOAD_TOOLSET: &str = "load_toolset";
+
+fn load_toolset_tool() -> Tool {
+    let sets: Vec<String> = TOOLSETS.iter().map(|t| format!("{}: {}", t.name, t.summary)).collect();
+    let description =
+        format!("Adds a group of Quayside's tools to your list and returns them. Load one when the tools you have don't cover the task. {}.", sets.join("; "));
+    let names: Vec<&str> = TOOLSETS.iter().map(|t| t.name).collect();
+    let schema =
+        object(json!({ "toolsets": { "type": "array", "items": { "type": "string", "enum": names }, "minItems": 1, "uniqueItems": true } }), &["toolsets"]);
+    let schema = match schema {
+        Value::Object(map) => map,
+        _ => JsonObject::new(),
+    };
+    Tool::new(LOAD_TOOLSET, description, Arc::new(schema))
+        .with_title("Load Tools")
+        .with_annotations(ToolAnnotations::with_title("Load Tools").read_only(true).open_world(false))
+}
+
+/// The toolsets an agent asked for, checked. Unknown names say which ones exist.
+pub fn toolset_args(args: Option<&JsonObject>) -> Result<Vec<&'static Toolset>, String> {
+    let known = || TOOLSETS.iter().map(|t| t.name).collect::<Vec<_>>().join(", ");
+    let list = args.and_then(|a| a.get("toolsets")).and_then(Value::as_array).filter(|l| !l.is_empty());
+    let list = list.ok_or_else(|| format!("Give toolsets, a list of one or more of: {}.", known()))?;
+    let mut sets = Vec::new();
+    for item in list {
+        let name = item.as_str().unwrap_or_default();
+        let set = toolset(name).ok_or_else(|| format!("Quayside has no toolset named {}. Toolsets: {}.", visible(name), known()))?;
+        if !sets.iter().any(|s: &&Toolset| s.name == set.name) {
+            sets.push(set);
+        }
+    }
+    if let Some(extra) = args.and_then(|a| a.keys().find(|k| *k != "toolsets")) {
+        return Err(format!("load_toolset has no argument {}.", visible(extra)));
+    }
+    Ok(sets)
+}
+
+/// A core tool, or one in a loaded toolset.
+pub fn listed(name: &str, loaded: &[&str]) -> bool {
+    CORE_TOOLS.contains(&name) || TOOLSETS.iter().any(|t| loaded.contains(&t.name) && t.tools.contains(&name))
+}
+
+/// The tools a connection lists: the core ones and its loaded toolsets, with load_toolset while
+/// any toolset is still to load. Every tool when `loaded` holds them all.
+pub fn listed_catalog(loaded: &[&str]) -> Vec<Tool> {
+    let mut tools: Vec<Tool> = SPECS.iter().filter(|s| listed(s.name, loaded)).map(|s| tool(s, schema(s.name))).collect();
+    if TOOLSETS.iter().any(|t| !loaded.contains(&t.name)) {
+        tools.push(load_toolset_tool());
+    }
+    tools
+}
+
+/// load_toolset's reply: the tools it added, in full, for agents that don't refresh their list.
+pub fn loaded_reply(sets: &[&Toolset]) -> String {
+    let added: Vec<Value> = sets
+        .iter()
+        .flat_map(|t| t.tools.iter())
+        .filter_map(|name| spec(name))
+        .map(|s| json!({ "name": s.name, "description": s.description, "inputSchema": schema(s.name) }))
+        .collect();
+    json!({ "loaded": sets.iter().map(|t| t.name).collect::<Vec<_>>(), "tools": added }).to_string()
+}
 
 /// The tools a connection handed one sandbox gets, and nothing else.
 pub const BOUND_TOOLS: [&str; 4] = ["get_sandbox", "start_sandbox", "stop_sandbox", "exec_in_sandbox"];
@@ -577,7 +733,7 @@ fn schema(name: &str) -> Value {
             &["kind", "id"],
         ),
         "get_logs" => object(
-            json!({ "container": container(), "app": app(), "tail": { "type": "integer", "minimum": 1, "maximum": MAX_TAIL, "description": "How many recent lines (per container for an app). Default 100." } }),
+            json!({ "container": container(), "app": app(), "tail": { "type": "integer", "minimum": 1, "maximum": MAX_TAIL, "description": "How many recent lines per container. Default 100; an app without tail gives its newest 200 lines." } }),
             &[],
         ),
         "get_app" | "get_app_notes" | "get_preflight" | "start_app" | "apply_app_changes" | "stop_app" | "restart_app" => object(json!({ "app": app() }), &["app"]),
@@ -629,7 +785,8 @@ fn tool(s: &Spec, schema: Value) -> Tool {
     Tool::new(s.name, s.description, Arc::new(schema)).with_title(s.title).with_annotations(annotations)
 }
 
-/// Every tool, as `tools/list` returns them.
+/// Every tool, as `--all-tools` lists them.
+#[cfg(test)]
 pub fn catalog() -> Vec<Tool> {
     SPECS.iter().map(|s| tool(s, schema(s.name))).collect()
 }
@@ -1571,7 +1728,8 @@ async fn logs(ctx: &Ctx, a: LogsArgs) -> Result<Value, Stop> {
                 }
             }
             all.sort_by(|a, b| a.0.cmp(&b.0));
-            let skip = all.len().saturating_sub(MAX_TAIL as usize);
+            let keep = if a.tail.is_some() { MAX_TAIL } else { APP_DEFAULT_LINES } as usize;
+            let skip = all.len().saturating_sub(keep);
             let lines: Vec<String> = all.into_iter().skip(skip).map(|(_, l)| l).collect();
             Ok(json!({ "engine": backend.kind, "app": app, "lines": lines }))
         }
@@ -3447,7 +3605,7 @@ mod tests {
             assert_eq!(hints.read_only_hint, Some(spec.effect == Effect::Read), "{}", spec.name);
             if spec.effect != Effect::Read {
                 assert_eq!(hints.destructive_hint, Some(spec.effect == Effect::Destroy), "{}", spec.name);
-                assert!(spec.description.contains("asks the user to allow this first"), "{} says it asks", spec.name);
+                assert!(spec.description.contains("sks the user first") || spec.description.contains("and asks first"), "{} says it asks", spec.name);
             }
         }
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
@@ -3680,12 +3838,12 @@ mod tests {
         let text = render(json!({ "Config": { "Env": ["TOKEN=abc"] } }));
         assert!(!text.contains("abc") && text.contains("TOKEN=••••"));
         let big = render(json!({ "lines": vec!["x".repeat(1000); 400] }));
-        assert!(big.len() < MAX_RESULT_CHARS + 200 && big.contains("Cut at 256 KB"));
+        assert!(big.len() < MAX_RESULT_CHARS + 200 && big.contains("Cut at 64 KB"));
         assert_eq!(label_value("com.example.api-token", &Some("abc".into())).as_deref(), Some(redact::MASK));
         assert_eq!(label_value("org.opencontainers.image.version", &Some("1.2".into())).as_deref(), Some("1.2"));
         assert_eq!(label_value("db.password", &None), None);
         let long = bounded("y".repeat(MAX_RESULT_CHARS * 2));
-        assert!(long.len() < MAX_RESULT_CHARS + 200 && long.contains("Cut at 256 KB"), "file reads and diffs are cut too");
+        assert!(long.len() < MAX_RESULT_CHARS + 200 && long.contains("Cut at 64 KB"), "file reads and diffs are cut too");
         assert_eq!(capped(vec![1, 2, 3], 2), json!([1, 2, { "omitted": 1 }]));
         assert_eq!(split_timestamp("2026-12-18T10:00:00.123456789Z hello world"), (Some("2026-12-18T10:00:00.123456789Z"), "hello world"));
         assert_eq!(split_timestamp("hello world"), (None, "hello world"));

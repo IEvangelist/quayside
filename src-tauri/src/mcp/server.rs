@@ -31,7 +31,7 @@ use crate::{
 };
 
 const INSTRUCTIONS: &str = "Quayside manages Linux containers on the engine the user chose in Quayside: WSL Containers, Docker Engine or Podman. \
-Every tool works on that active engine; get_engines says which it is. get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
+Every tool works on that active engine; get_engines says which it is. You start with the core tools; load_toolset adds the rest by group (apps, images, builds, network, system, sandbox). get_insights lists what Quayside's own checks noticed, a good start when asked what's wrong. Read tools answer right away. \
 Tools that change something wait until the user allows them in Quayside's own window; if they decline, or don't answer within 2 minutes, \
 the tool says so and nothing happens, so don't retry on your own. Environment values and other secrets are masked in results.";
 
@@ -61,11 +61,31 @@ pub struct Session {
     watching: Arc<std::sync::atomic::AtomicBool>,
     /// The one sandbox a handed-off connection may use; it sees nothing else.
     bound: Option<Arc<tools::Bound>>,
+    /// The toolsets this connection lists besides the core tools.
+    loaded: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl Session {
     pub fn new(host: Arc<dyn Host>, id: u64, on_named: OnNamed) -> Self {
-        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default(), bound: None }
+        Self { host, id, grants: Arc::default(), on_named, subscribed: Arc::default(), watching: Arc::default(), bound: None, loaded: Arc::default() }
+    }
+
+    /// A connection whose agent asked for every tool from the start (`quayside mcp --all-tools`).
+    pub fn with_all_tools(self) -> Self {
+        *self.loaded.lock_safe() = tools::TOOLSETS.iter().map(|t| t.name).collect();
+        self
+    }
+
+    /// Lists more toolsets. True when that changed the list.
+    fn load(&self, sets: &[&'static str]) -> bool {
+        let mut loaded = self.loaded.lock_safe();
+        let before = loaded.len();
+        for set in sets {
+            if !loaded.contains(set) {
+                loaded.push(set);
+            }
+        }
+        loaded.len() != before
     }
 
     /// A connection that presented a sandbox's hand-off key.
@@ -161,10 +181,38 @@ fn audit(operation: String, detail: String, started: (u64, std::time::Instant), 
     }
 }
 
+impl Session {
+    /// load_toolset: lists the toolsets, tells the agent its list changed, and returns their tools
+    /// in full so an agent that doesn't refresh its list can still call them.
+    async fn load_toolset(&self, args: Option<&JsonObject>, context: &RequestContext<RoleServer>) -> CallToolResult {
+        let ctx = self.ctx(context);
+        let detail = format!("{} · {} {}", ctx.client, tools::LOAD_TOOLSET, shown_args(args));
+        let scope = telemetry::Scope::begin();
+        let result = tools::toolset_args(args).map(|sets| {
+            let names: Vec<&'static str> = sets.iter().map(|t| t.name).collect();
+            (self.load(&names), tools::loaded_reply(&sets))
+        });
+        if let Ok((true, _)) = result {
+            notify_list_changed(context).await;
+        }
+        let result = result.map(|(_, text)| text);
+        record(format!("MCP · {}", tools::LOAD_TOOLSET), detail, &scope, &result, None);
+        match result {
+            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
+        }
+    }
+}
+
+/// Tells the agent to fetch tools/list again. One that doesn't listen still gets the tools in the reply.
+async fn notify_list_changed(context: &RequestContext<RoleServer>) {
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), context.peer.notify_tool_list_changed()).await;
+}
+
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         let instructions = if self.bound.is_some() { SANDBOX_INSTRUCTIONS } else { INSTRUCTIONS };
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().enable_resources_subscribe().enable_prompts().enable_completions().build())
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().enable_resources().enable_resources_subscribe().enable_prompts().enable_completions().build())
             .with_server_info(Implementation::new("quayside", env!("CARGO_PKG_VERSION")).with_title("Quayside"))
             .with_instructions(instructions)
     }
@@ -190,12 +238,16 @@ impl ServerHandler for Session {
         if self.bound.is_some() {
             return Ok(ListToolsResult::with_all_items(tools::bound_catalog()));
         }
-        let tools = tools::catalog();
+        let loaded = self.loaded.lock_safe().clone();
+        let tools = tools::listed_catalog(&loaded);
         Ok(ListToolsResult::with_all_items(if shows_views(&context) { apps::decorate(tools) } else { tools }))
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
         let name = request.name.to_string();
+        if name == tools::LOAD_TOOLSET && self.bound.is_none() {
+            return Ok(self.load_toolset(request.arguments.as_ref(), &context).await.into());
+        }
         if tools::spec(&name).is_none() || (self.bound.is_some() && !tools::BOUND_TOOLS.contains(&name.as_str())) {
             return Err(McpError::invalid_params(format!("Quayside has no tool named {name}."), None));
         }
@@ -283,6 +335,13 @@ impl ServerHandler for Session {
         let scope = telemetry::Scope::begin();
         // Boxed: gathering a prompt's facts is a large future, too large for a runtime thread's stack in debug builds.
         let result = scope.run(Box::pin(prompts::get(ctx.host.as_ref(), &name, request.arguments))).await.map_err(|e| redact::line(&e.to_string()));
+        // The assist's instructions name tools outside the core set; list them before the agent reads it.
+        if result.is_ok()
+            && let Some(spec) = prompts::spec(&name)
+            && self.load(spec.toolsets)
+        {
+            notify_list_changed(&context).await;
+        }
         let logged = result.as_ref().map(|_| String::new()).map_err(|e| e.clone());
         record(format!("MCP · prompt {shown}"), detail, &scope, &logged, None);
         match result {

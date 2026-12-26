@@ -26,6 +26,22 @@ pub fn sandbox_arg<I: IntoIterator<Item = OsString>>(args: I) -> Option<String> 
     args.windows(2).find(|w| w[0] == "--sandbox").and_then(|w| w[1].to_str()).map(str::to_string)
 }
 
+/// `quayside mcp --all-tools`: the agent lists every tool from the start, for agents that don't
+/// fetch the list again when load_toolset adds to it.
+pub fn all_tools_arg<I: IntoIterator<Item = OsString>>(args: I) -> bool {
+    args.into_iter().skip(2).any(|a| a == "--all-tools")
+}
+
+/// The first line a relay sends for --all-tools, before any MCP.
+pub fn options_header() -> String {
+    format!("{}\n", json!({ "quaysideOptions": { "allTools": true } }))
+}
+
+/// Whether a first line is the --all-tools header. Any other first line is the agent's first MCP message.
+pub fn read_options(line: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(line).ok().and_then(|v| v.get("quaysideOptions")?.get("allTools")?.as_bool()).unwrap_or(false)
+}
+
 /// The first line a handed-off relay sends, before any MCP: which sandbox, and its key.
 pub fn handoff_header(id: &str, key: &str) -> String {
     format!("{}\n", json!({ "quaysideSandbox": { "id": id, "key": key } }))
@@ -47,7 +63,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
-    let code = runtime.block_on(relay(sandbox_arg(std::env::args_os())));
+    let code = runtime.block_on(relay(sandbox_arg(std::env::args_os()), all_tools_arg(std::env::args_os())));
     // A read of standard input may still be blocked; it ends with the process.
     runtime.shutdown_timeout(Duration::from_millis(100));
     code
@@ -58,9 +74,10 @@ fn say(message: &str) {
     let _ = writeln!(std::io::stderr(), "{message}");
 }
 
-async fn relay(sandbox: Option<String>) -> i32 {
+async fn relay(sandbox: Option<String>, all_tools: bool) -> i32 {
+    // A sandbox hand-off lists that sandbox's tools only, so --all-tools doesn't apply to it.
     let header = match sandbox {
-        None => None,
+        None => all_tools.then(options_header),
         Some(id) => match std::env::var(crate::sandbox::KEY_ENV) {
             Ok(key) if !key.trim().is_empty() => Some(handoff_header(&id, key.trim())),
             _ => {
@@ -164,5 +181,18 @@ mod tests {
         assert_eq!(read_handoff(header.trim_end().as_bytes()), Some(("1a2b3c4d".into(), "k3y".into())));
         assert_eq!(read_handoff(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#), None, "an ordinary agent starts with MCP");
         assert_eq!(read_handoff(br#"{"quaysideSandbox":{"id":1}}"#), None);
+    }
+
+    #[test]
+    fn all_tools_is_asked_for_with_a_first_line() {
+        assert!(all_tools_arg(args(&["quayside", "mcp", "--all-tools"])));
+        assert!(!all_tools_arg(args(&["quayside", "mcp"])));
+        assert!(!all_tools_arg(args(&["quayside", "--all-tools", "mcp"])), "only after mcp");
+        let header = options_header();
+        assert!(header.ends_with('\n') && header.matches('\n').count() == 1, "one line");
+        assert!(read_options(header.trim_end().as_bytes()));
+        assert_eq!(read_handoff(header.trim_end().as_bytes()), None, "it opens no sandbox");
+        assert!(!read_options(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#));
+        assert!(!read_options(br#"{"quaysideOptions":{"allTools":"yes"}}"#));
     }
 }
