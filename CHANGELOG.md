@@ -28,7 +28,7 @@ Quayside 0.9.0 helps you write better Dockerfiles and ship better images. The Bu
 
 - Docker Engine's logo is in color now: Docker's black whale on its blue tile, so a ready Docker Engine no longer looks grayed out next to engines that aren't installed. ([#92](https://github.com/IEvangelist/quayside/issues/92))
 - Images with no recorded build time, such as recent `ubuntu` images, show `—` under **Created** instead of "57 years ago". They sort after dated images. ([#90](https://github.com/IEvangelist/quayside/issues/90))
-- On Windows, **Get Docker Engine** retries Ubuntu setup once if WSL fails and Ubuntu is still missing. If the retry works, Docker Engine setup continues in the same job.
+- On Windows, **Get Docker Engine** retries Ubuntu setup once if WSL fails and Ubuntu is still missing. If the retry works, Docker Engine setup continues in the same job. Thanks to [Sébastien Ros](https://github.com/sebastienros) for his first contribution. ([#91](https://github.com/IEvangelist/quayside/pull/91))
 
 ## [0.8.5] - 2026-12-25
 
