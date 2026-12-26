@@ -22,7 +22,7 @@ export function DataLocations() {
     const stops = place.engine ? ` ${place.label} stops while it moves and starts again after.` : "";
     const body = to
       ? `Everything in ${place.path ?? "its folder"} is moved to ${to}.${stops}`
-      : "Quayside's data goes back to its app folders on the system drive.";
+      : "Quayside's data goes back to .quayside in your user folder, and the image layer cache to its cache folder.";
     if (!(await confirm({ title: `Move ${place.label}'s data?`, body, confirmLabel: "Move" }))) return;
     runTask(
       place.engine ?? activeInfo?.kind ?? "docker",

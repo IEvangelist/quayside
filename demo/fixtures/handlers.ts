@@ -165,16 +165,16 @@ const GB = 1024 ** 3;
 const hostKept = (engine: EngineKind, name: string): DataPlace => ({ engine, label: name, detail: "Kept by its host", path: null, sizeBytes: null, support: "unsupported", reason: `Quayside moves engine data on Windows only for now. Move ${name}'s storage with its own settings.`, custom: false });
 const quaysidePlace = (path: string): DataPlace => ({ engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path, sizeBytes: 2.4 * GB, support: "available", custom: false });
 const dataPlaces: DataPlace[] = onLinux
-  ? [quaysidePlace("/home/you/.config/dev.quayside.app"), hostKept("docker", "Docker Engine"), hostKept("podman", "Podman")]
+  ? [quaysidePlace("/home/you/.quayside"), hostKept("docker", "Docker Engine"), hostKept("podman", "Podman")]
   : onMac
   ? [
-      quaysidePlace("/Users/you/Library/Application Support/dev.quayside.app"),
+      quaysidePlace("/Users/you/.quayside"),
       hostKept("apple", "Apple Containers"),
       hostKept("docker", "Docker Engine"),
       hostKept("podman", "Podman"),
     ]
   : [
-  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", sizeBytes: 2.4 * GB, support: "available", custom: false },
+  { engine: null, label: "Quayside", detail: "Build history, scanners, the AI runtime, downloads, the image layer cache and SBOMs", path: "C:\\Users\\you\\.quayside", sizeBytes: 2.4 * GB, support: "available", custom: false },
   { engine: "wslc", label: "WSL Containers", detail: "Session disks with its images, containers and volumes", path: "C:\\Users\\you\\AppData\\Local\\wslc\\sessions", sizeBytes: 18.6 * GB, support: "available", custom: false },
   { engine: "docker", label: "Docker Engine", detail: "WSL distro Ubuntu-24.04", path: "C:\\Users\\you\\AppData\\Local\\wsl\\{ba83c1}", sizeBytes: 9.1 * GB, support: "available", custom: false },
   { engine: "podman", label: "Podman", detail: "Machine podman-machine-default", path: "C:\\Users\\you\\.local\\share\\containers\\podman\\machine\\wsl\\wsldist\\podman-machine-default", sizeBytes: 4.3 * GB, support: "available", custom: false },
@@ -424,7 +424,7 @@ function dockerToolsStatus() {
   const tool = (name: string, pinned: string) => ({ tool: name, installed: dockerTools.installed, pinned });
   return {
     tools: [tool("cli", "29.10.2"), tool("compose", "5.8.1"), tool("buildx", "0.39.1")],
-    dir: "C:\\Users\\dev\\AppData\\Roaming\\dev.quayside\\tools\\docker",
+    dir: "C:\\Users\\dev\\.quayside\\tools\\docker",
     pluginsLinked: dockerTools.installed,
     onPath: dockerTools.onPath,
     canEditPath: true,
@@ -461,7 +461,7 @@ const voiceStatus = () => ({
     runtime: "sherpa-onnx 2.0.4",
     downloadBytes: VOICE_DOWNLOAD,
     diskBytes: voiceModelInstalled ? 682_143_744 : null,
-    folder: voiceModelInstalled ? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app\\ai\\voice\\sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11-2.0.4" : null,
+    folder: voiceModelInstalled ? "C:\\Users\\you\\.quayside\\ai\\voice\\sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11-2.0.4" : null,
   },
 });
 
@@ -745,8 +745,8 @@ export const handlers: Record<string, Handler> = {
     const send = sender<string>(a.onOutput);
     const place = dataPlaces.find((p) => p.engine === a.engine)!;
     const to = a.to as string | null;
-    return timeline(a.jobId, 500, lines(send, [`Moving ${place.label}'s data to ${to ?? "its app folders"}…`, "Copied 256 MB", "Done"]), () => {
-      Object.assign(place, { path: to ?? "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app", custom: to != null });
+    return timeline(a.jobId, 500, lines(send, [`Moving ${place.label}'s data to ${to ?? "its default folders"}…`, "Copied 256 MB", "Done"]), () => {
+      Object.assign(place, { path: to ?? "C:\\Users\\you\\.quayside", custom: to != null });
       return null;
     });
   },

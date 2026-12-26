@@ -38,7 +38,7 @@ export function layerFileHistory(chain: string[], raw: string): FileHistory {
 }
 
 export const explorers: Explorer[] = [
-  { kind: "dive", path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app\\tools\\dive.exe", version: "0.13.1", managed: true, pinned: "0.13.1", opensLocal: true },
+  { kind: "dive", path: "C:\\Users\\you\\.quayside\\tools\\dive.exe", version: "0.13.1", managed: true, pinned: "0.13.1", opensLocal: true },
   { kind: "dredge", path: null, version: null, managed: false, pinned: "8.0.0", opensLocal: false },
 ];
 

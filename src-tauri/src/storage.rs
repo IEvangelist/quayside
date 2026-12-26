@@ -213,10 +213,9 @@ pub async fn move_place(state: &AppState, engine: Option<EngineKind>, to: Option
 
 /// Where data lives, how big it is and how much room each drive has.
 #[crate::telemetry::command]
-pub async fn storage_overview(app: tauri::AppHandle) -> EngineResult<StorageOverview> {
-    let config = app.path().app_config_dir().map_err(|e| EngineError::Io(e.to_string()))?;
+pub async fn storage_overview(app: tauri::AppHandle, state: State<'_, AppState>) -> EngineResult<StorageOverview> {
     let cache = app.path().app_cache_dir().map_err(|e| EngineError::Io(e.to_string()))?;
-    Ok(overview(&config, &cache).await)
+    Ok(overview(&state.data_dir(), &cache).await)
 }
 
 // ───────────── Data disks ─────────────

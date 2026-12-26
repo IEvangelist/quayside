@@ -3,7 +3,7 @@ import { findImage, images } from "./images";
 import { msAgo } from "./util";
 
 /** Syft, as Quayside downloaded it. */
-export const sbomTool: SbomTool = { path: "C:\\Users\\you\\AppData\\Roaming\\dev.quayside.app\\tools\\syft.exe", version: "1.58.0", managed: true };
+export const sbomTool: SbomTool = { path: "C:\\Users\\you\\.quayside\\tools\\syft.exe", version: "1.58.0", managed: true };
 
 const ALPINE: OsRelease = { id: "alpine", name: "Alpine Linux", version: "3.22.2", prettyName: "Alpine Linux v3.22", codename: null, homeUrl: "https://alpinelinux.org/" };
 const DEBIAN: OsRelease = { id: "debian", name: "Debian GNU/Linux", version: "12", prettyName: "Debian GNU/Linux 12 (bookworm)", codename: "bookworm", homeUrl: "https://www.debian.org/" };

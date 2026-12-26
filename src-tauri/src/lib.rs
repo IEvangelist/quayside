@@ -29,6 +29,7 @@ mod notes;
 mod migrate;
 mod otel;
 mod mounts;
+mod home;
 mod host;
 mod persist;
 pub mod pins;
@@ -170,7 +171,8 @@ pub fn run() {
         .setup(|app| {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
-            otel::init(&app.path().app_config_dir()?);
+            let data = home::init(&app.path().app_config_dir()?);
+            otel::init(&data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -183,25 +185,25 @@ pub fn run() {
             );
             let handle = app.handle().clone();
             otel::set_sampler(std::sync::Arc::new(move || Box::pin(sample_for_metrics(handle.clone()))));
-            pins::init(&app.path().app_config_dir()?);
-            engine::docker::set_state_dir(app.path().app_config_dir()?);
-            engine::apple::set_data_dir(app.path().app_config_dir()?);
-            places::init(app.path().app_config_dir()?, app.path().app_cache_dir()?);
-            engine::compose::init_profiles(&app.path().app_config_dir()?);
-            let settings = app.path().app_config_dir()?.join("settings.json");
+            pins::init(&data);
+            engine::docker::set_state_dir(data.clone());
+            engine::apple::set_data_dir(data.clone());
+            places::init(data.clone(), app.path().app_cache_dir()?);
+            engine::compose::init_profiles(&data);
+            let settings = data.join("settings.json");
             app.manage(state::AppState::new(settings));
             app.manage(terminal::Terminals::default());
             app.manage(updates::Updates::default());
             app.manage(watch::Watches::default());
             app.manage(kube::Forwards::default());
-            let ai = ai::Ai::new(app.path().app_config_dir()?);
+            let ai = ai::Ai::new(data.clone());
             // After an update that moved the Copilot runtime on, the old one goes, off the startup path.
             let pruner = ai.clone();
             std::thread::spawn(move || pruner.prune_runtimes());
             app.manage(ai);
-            mcp::setup(app.handle(), app.path().app_config_dir()?);
-            dockerapi::setup(app.handle(), app.path().app_config_dir()?);
-            kube::cluster::setup(app.path().app_config_dir()?);
+            mcp::setup(app.handle(), data.clone());
+            dockerapi::setup(app.handle(), data.clone());
+            kube::cluster::setup(data);
             tray::setup(app)?;
             links::setup(app);
             std::thread::spawn(commands::sweep_open_copies);

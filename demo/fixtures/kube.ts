@@ -41,7 +41,7 @@ export function kubeClusterStatus(): KubeClusterStatus {
     state: fresh ? "notInstalled" : "running",
     version: "v1.37.4+k3s1",
     location: "D:\\Quayside\\kubernetes",
-    defaultLocation: "C:\\Users\\demo\\AppData\\Roaming\\dev.quayside.app\\k3s",
+    defaultLocation: "C:\\Users\\demo\\.quayside\\k3s",
     diskBytes: 612 * 1024 * 1024,
     port: 6443,
     context: "quayside",

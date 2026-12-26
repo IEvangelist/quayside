@@ -1,6 +1,7 @@
 //! Where Quayside keeps its bulky data: build history, scanners, the AI runtime, downloads, the
-//! image layer cache and SBOMs. By default they sit in Quayside's app folders; choosing a data folder puts
-//! them all under it instead. The choice lives in `storage.json` beside the settings.
+//! image layer cache and SBOMs. By default they sit in Quayside's data folder (`home`), the layer cache
+//! in the app's cache folder; choosing a data folder puts them all under it instead. The choice lives
+//! in `storage.json` beside the settings.
 
 use std::{
     path::{Path, PathBuf},

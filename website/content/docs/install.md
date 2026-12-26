@@ -56,7 +56,9 @@ You can install Quayside first: the welcome screen shows which engines it found,
 
 ## Files Quayside keeps
 
-Quayside keeps its settings in `%APPDATA%\dev.quayside.app` and its own logs in `%LOCALAPPDATA%\dev.quayside.app\logs`. On macOS they're in `~/Library/Application Support/dev.quayside.app` and `~/Library/Logs/dev.quayside.app`, and on Linux in `~/.config/dev.quayside.app` and `~/.local/share/dev.quayside.app/logs`. The **Diagnostics** page shows both folders in its health checks, under **Quayside data folder** and **Quayside logs**.
+Quayside keeps its settings and data in `.quayside` in your user folder (`%USERPROFILE%\.quayside` on Windows, `~/.quayside` on macOS and Linux). Set the `QUAYSIDE_HOME` environment variable to an absolute path to keep them somewhere else. Its own logs are in `%LOCALAPPDATA%\dev.quayside.app\logs`, `~/Library/Logs/dev.quayside.app` on macOS and `~/.local/share/dev.quayside.app/logs` on Linux. The **Diagnostics** page shows both folders in its health checks, under **Quayside data folder** and **Quayside logs**.
+
+Versions before this one kept settings in `%APPDATA%\dev.quayside.app` (`~/Library/Application Support/dev.quayside.app` on macOS, `~/.config/dev.quayside.app` on Linux). The first launch moves them to `.quayside`. Quayside's own Kubernetes cluster stays where it is, because WSL registered its disk there.
 
 Containers, images and volumes belong to the engine, so installing, updating or removing Quayside doesn't touch them.
 

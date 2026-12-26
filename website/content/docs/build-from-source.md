@@ -22,7 +22,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-This starts the Vite dev server on port 1420 and opens Quayside with hot reload for the UI. Rust changes rebuild the backend and restart the app. A debug build uses its own identity, `dev.quayside.debug`, so it never shares settings, the WebView2 profile or the single-instance lock with an installed copy, and you can run both side by side.
+This starts the Vite dev server on port 1420 and opens Quayside with hot reload for the UI. Rust changes rebuild the backend and restart the app. A debug build uses its own identity, `dev.quayside.debug`, and its own data folder, `.quayside-debug`, so it never shares settings, the WebView2 profile or the single-instance lock with an installed copy, and you can run both side by side.
 
 ## Run the tests
 

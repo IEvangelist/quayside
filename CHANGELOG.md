@@ -30,6 +30,10 @@ Quayside 0.11.2 keeps the window responsive while it downloads tools and while i
 
 - On Linux, saving or reading an AI key or token now fails with an error after 5 seconds when the Secret Service doesn't answer, instead of waiting forever. Keys saved by earlier versions still load. ([#94](https://github.com/IEvangelist/quayside/pull/94))
 
+### Other changes
+
+- Quayside keeps its settings and data in `.quayside` in your user folder. The first launch moves them from the app's old settings folder (`%APPDATA%\dev.quayside.app` on Windows). Set `QUAYSIDE_HOME` to keep them somewhere else. Quayside's own Kubernetes cluster stays where it is.
+
 ## [0.11.1] - 2026-12-26
 
 Quayside 0.11.1 fixes layouts that broke on long names and in small windows, starting with Settings, where a long engine version ran over the About card's help links. Paths through the app in the docs also open Quayside on the page they name.
