@@ -1,4 +1,5 @@
 import { BrandMark, EngineGlyph, GitHubMark } from "@app/components/art";
+import PodmanMark from "@app/components/PodmanMark";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -41,7 +42,14 @@ export { BrandMark, GitHubMark };
 const BRAND_FILE: Record<Exclude<EngineKind, "docker" | "podman">, string> = { wslc: "wsl", apple: "apple-container" };
 
 export function EngineLogo({ kind, size = 20 }: { kind: EngineKind; size?: number }) {
-  if (kind === "docker" || kind === "podman") return <EngineGlyph kind={kind} size={size} />;
+  if (kind === "docker") return <EngineGlyph kind={kind} size={size} />;
+  // Imported directly: the app loads it lazily, which would leave prerendered pages without it.
+  if (kind === "podman")
+    return (
+      <span className="engine-logo" data-engine="podman" style={{ width: size, height: size }} aria-hidden="true">
+        <PodmanMark />
+      </span>
+    );
   return (
     <span className="engine-logo" data-engine={kind} style={{ width: size, height: size }} aria-hidden="true">
       <img src={`${BASE}brands/${BRAND_FILE[kind]}.png`} alt="" loading="lazy" decoding="async" draggable={false} />
