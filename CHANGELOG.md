@@ -4,8 +4,19 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-- Podman's logo is now its seals-in-a-hexagon mark, with a lighter palette on dark themes, in the app and on the website.
-- Every engine logo now sits in the same rounded-square tile, and the engine switcher's cards stay one height: a long error shows on one line, with the full text on hover.
+## [0.9.1] - 2026-12-26
+
+Quayside 0.9.1 gives Podman a new logo and tidies the engine switcher. Every engine's logo now sits in the same rounded tile, and the switcher's cards stay one height.
+
+### Engine logos
+
+- Podman's logo is now its seals-in-a-hexagon mark. On dark themes its outline and colors get lighter so it stays readable. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
+- The WSL Containers, Docker Engine, Podman and Apple Containers logos share one rounded-square tile, in the app, on the website and in its share images. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
+
+### Other fixes
+
+- The engine switcher's cards stay one height. A long message, such as Docker Engine's connection error, shows on one line, and the full text appears on hover. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
+- The website's share images show Docker's logo on its blue tile again, instead of a black square. ([a8b23fa](https://github.com/IEvangelist/quayside/commit/a8b23fa))
 
 ## [0.9.0] - 2026-12-26
 
