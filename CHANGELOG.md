@@ -15,6 +15,10 @@ Quayside 0.11.0 gives each image one report from every scanner you have. With Tr
 - If one scanner fails, the report keeps what the other found and names the scanner that failed. ([65b03fb](https://github.com/IEvangelist/quayside/commit/65b03fb))
 - The `scan_image` tool for agents uses every installed scanner unless the agent names one. ([65b03fb](https://github.com/IEvangelist/quayside/commit/65b03fb))
 
+### Other fixes
+
+- Quayside loads 52 KB less JavaScript before its first screen by leaving out React Aria's built-in text for languages other than English, which the English-only UI never showed. ([ce56992](https://github.com/IEvangelist/quayside/commit/ce56992))
+
 ## [0.10.0] - 2026-12-26
 
 Quayside 0.10.0 leaves more of your agent's context for your containers. Agents connected to Quayside's MCP server start with a short list of core tools and load the rest when a task needs them. Podman also gets its new logo, and every engine's logo sits in the same tile.
