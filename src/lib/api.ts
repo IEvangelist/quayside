@@ -875,6 +875,8 @@ export interface BuildStep {
 export interface DropTarget {
   context: string;
   dockerfile: string | null;
+  /** The Dockerfile itself, whether a file or its folder was dropped. */
+  file: string;
   info: { stages: string[]; args: { key: string; value: string | null }[]; from_count: number };
 }
 

@@ -47,7 +47,13 @@ pub(super) fn parse_rfc3339(input: &str) -> Option<OffsetDateTime> {
 }
 
 /// Parses timestamps in Docker's Go-template formats and RFC 3339 into Unix seconds.
+/// The Unix epoch and anything before it mean the engine doesn't know the time (images
+/// built with `SOURCE_DATE_EPOCH=0`, Go's zero time), so those are `None`.
 pub fn parse_time(input: &str) -> Option<i64> {
+    parse_any_time(input).filter(|t| *t > 0)
+}
+
+fn parse_any_time(input: &str) -> Option<i64> {
     let s = input.trim();
     if let Some(dt) = parse_rfc3339(s) {
         return Some(dt.unix_timestamp());
@@ -377,6 +383,13 @@ mod tests {
         assert_eq!(parse_time("2026-12-16 19:52:05.267017214"), Some(1797450725));
         assert_eq!(parse_time("2026-12-17X04:09:20Z"), None);
         assert_eq!(parse_time(""), None);
+    }
+
+    #[test]
+    fn epoch_and_zero_times_are_unknown() {
+        assert_eq!(parse_time("1970-01-01 00:00:00 +0000 UTC"), None);
+        assert_eq!(parse_time("1970-01-01T00:00:00Z"), None);
+        assert_eq!(parse_time("0001-01-01 00:00:00 +0000 UTC"), None);
     }
 
     #[test]

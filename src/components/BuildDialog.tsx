@@ -8,6 +8,8 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { validateNewReference } from "./ImageActions";
+import { useNavigate } from "react-router";
+import { craftApi, findingCounts, workbenchHref } from "../lib/craft";
 import { Button, IconButton } from "./ui";
 
 type ArgRow = { id: number; key: string; value: string };
@@ -101,6 +103,15 @@ export function BuildDialog({
   const source = useSettled(dockerfile.trim() || context.trim(), 350);
   const hints = useQuery({ queryKey: ["dockerfile-hints", source], queryFn: () => api.buildResolveDrop(source), enabled: isOpen && !!source, retry: false, staleTime: 5_000 });
   const stages = hints.data?.info.stages ?? [];
+  const checked = useQuery({
+    queryKey: ["craft", "check", hints.data?.file ?? null, context.trim() || null],
+    queryFn: () => craftApi.check(hints.data!.file, context.trim() || null),
+    enabled: isOpen && !!hints.data?.file,
+    retry: false,
+    staleTime: 5_000,
+  });
+  const counts = checked.data ? findingCounts(checked.data.findings) : null;
+  const navigate = useNavigate();
   const missingArgs = (hints.data?.info.args ?? []).filter((a) => !args.some((r) => r.key.trim() === a.key));
 
   const contextProblem = context.trim() ? null : "Choose the folder that holds your Dockerfile.";
@@ -211,6 +222,20 @@ export function BuildDialog({
                   Browse…
                 </Button>
               </div>
+              {counts && counts.problems + counts.warnings > 0 && (
+                <p className="field-description build-checks">
+                  Quayside's checks found {[counts.problems && `${counts.problems} ${counts.problems === 1 ? "problem" : "problems"}`, counts.warnings && `${counts.warnings} ${counts.warnings === 1 ? "warning" : "warnings"}`].filter(Boolean).join(" and ")} in this Dockerfile. You can still build.{" "}
+                  <AriaButton
+                    className="link"
+                    onPress={() => {
+                      onClose();
+                      navigate(workbenchHref(checked.data!.path, checked.data!.context));
+                    }}
+                  >
+                    Review in the workbench
+                  </AriaButton>
+                </p>
+              )}
             </div>
 
             <TextField className="field" value={tag} onChange={setTag} isInvalid={submitted && !!tagProblem} name="build-tag">
@@ -249,7 +274,7 @@ export function BuildDialog({
                       <AriaButton
                         key={a.key}
                         className="suggest-chip mono"
-                        aria-label={`Add build argument ${a.key}`}
+                        aria-label={`Add build argument ${a.key}${a.value != null ? `=${a.value}` : ""}`}
                         onPress={() => setArgs((list) => [...list, { id: nextId++, key: a.key, value: a.value ?? "" }])}
                       >
                         <Plus size={12} aria-hidden="true" />

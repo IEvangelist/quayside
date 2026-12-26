@@ -527,6 +527,8 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
         "get_disk_usage" => pair("Measuring disk use".into(), "Measured disk use and what uses it".into()),
         "get_image_history" => verb("Reading", "Read", &format!("the layers of {image}")),
         "image_efficiency" => pair(format!("Checking how efficiently {image} is built"), format!("Checked how efficiently {image} is built")),
+        "check_dockerfile" => verb("Checking", "Checked", &path),
+        "get_image_readiness" => pair(format!("Checking whether {image} is ready to publish"), format!("Checked whether {image} is ready to publish")),
         "get_registry_manifest" => verb("Reading", "Read", &format!("{image} from its registry")),
         "get_image_packages" => verb("Reading", "Read", &format!("the packages in {image}")),
         "compare_images" => {

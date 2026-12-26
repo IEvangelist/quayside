@@ -1,0 +1,4 @@
+[
+  { "path": "C:\\src\\storefront\\api\\Dockerfile", "context": "C:\\src\\storefront\\api", "at": 1798300800000, "problems": 1, "warnings": 6 },
+  { "path": "C:\\src\\worker\\Containerfile", "context": "C:\\src\\worker", "at": 1798214400000, "problems": 0, "warnings": 0 }
+]

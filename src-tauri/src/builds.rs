@@ -461,7 +461,7 @@ const MAX_DOCKERFILE_BYTES: u64 = 1 << 20;
 
 /// Reads a Dockerfile through one handle, so it can't grow between a size check and the read.
 /// `None` means it's larger than `MAX_DOCKERFILE_BYTES`.
-fn read_dockerfile(path: &Path) -> EngineResult<Option<String>> {
+pub(crate) fn read_dockerfile(path: &Path) -> EngineResult<Option<String>> {
     let mut bytes = Vec::new();
     fs::File::open(path).and_then(|f| f.take(MAX_DOCKERFILE_BYTES + 1).read_to_end(&mut bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
     Ok((bytes.len() as u64 <= MAX_DOCKERFILE_BYTES).then(|| String::from_utf8_lossy(&bytes).into_owned()))
@@ -483,14 +483,14 @@ pub fn dockerfile(record: &BuildRecord) -> EngineResult<Dockerfile> {
     Ok(Dockerfile { path: path.to_string_lossy().into_owned(), text })
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct BuildArgHint {
     pub key: String,
     pub value: Option<String>,
 }
 
 /// What a Dockerfile declares that a build can choose: named stages to target and build arguments.
-#[derive(Debug, Serialize, Default, PartialEq)]
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
 pub struct DockerfileInfo {
     pub stages: Vec<String>,
     pub args: Vec<BuildArgHint>,
@@ -546,6 +546,8 @@ pub struct DropTarget {
     pub context: String,
     /// Set when a specific file was dropped; otherwise the folder's own Dockerfile is used.
     pub dockerfile: Option<String>,
+    /// The Dockerfile itself, either way.
+    pub file: String,
     pub info: DockerfileInfo,
 }
 
@@ -556,12 +558,15 @@ pub fn resolve_drop(path: &Path) -> EngineResult<DropTarget> {
         read_dockerfile(file)?.ok_or_else(|| EngineError::InvalidInput("That file is too large to be a Dockerfile.".into()))
     };
     if path.is_dir() {
-        let file = DOCKERFILE_NAMES
-            .iter()
-            .map(|n| path.join(n))
-            .find(|p| p.is_file())
-            .ok_or_else(|| EngineError::InvalidInput(format!("There's no Dockerfile in {}. Drop the Dockerfile itself, or a folder that has one.", path.display())))?;
-        return Ok(DropTarget { context: path.to_string_lossy().into_owned(), dockerfile: None, info: parse_dockerfile(&read(&file)?) });
+        let file = DOCKERFILE_NAMES.iter().map(|n| path.join(n)).find(|p| p.is_file()).ok_or_else(|| {
+            EngineError::InvalidInput(format!("There's no Dockerfile in {}. Drop the Dockerfile itself, or a folder that has one.", path.display()))
+        })?;
+        return Ok(DropTarget {
+            context: path.to_string_lossy().into_owned(),
+            dockerfile: None,
+            info: parse_dockerfile(&read(&file)?),
+            file: file.to_string_lossy().into_owned(),
+        });
     }
     if !path.is_file() {
         return Err(EngineError::InvalidInput("Quayside can't read what was dropped.".into()));
@@ -574,7 +579,7 @@ pub fn resolve_drop(path: &Path) -> EngineResult<DropTarget> {
         )));
     }
     let context = path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    Ok(DropTarget { context, dockerfile: Some(path.to_string_lossy().into_owned()), info })
+    Ok(DropTarget { context, dockerfile: Some(path.to_string_lossy().into_owned()), file: path.to_string_lossy().into_owned(), info })
 }
 
 /// Clears finished builds, leaving running ones alone. Returns how many were removed.

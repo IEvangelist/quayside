@@ -358,6 +358,7 @@ If the question has nothing to do with containers, apps, images, builds or Quays
 Answer in a few sentences, or a short list or table when comparing several things.";
 
 const DOCKERFILE: &str = "Make this image smaller and faster to rebuild without changing what it does. \
+Start with check_dockerfile (pass the build id and the Dockerfile's path): Quayside's own checks, each with its lines and fix. \
 Read the Dockerfile and .dockerignore with read_app_file (pass the build id, not an app), see where the size comes from with get_image_history, and find the waste with image_efficiency: its wasted files, and suggestions that name the files and the step that added them. get_image_packages, when Quayside has listed the image's packages, shows what's installed (compilers, package managers and dev headers in a final image give away a missing multi-stage build). \
 Look for: a large base image (a slim or alpine variant of the same version, pinned to a tag), build tools and sources left in the final image (a multi-stage build that copies only what runs), \
 layers ordered so a code change busts the dependency cache (copy the dependency manifests and install before copying the rest), package caches left behind (apt lists, npm, pip; clean them in the same RUN), \

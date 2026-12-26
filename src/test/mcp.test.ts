@@ -5,6 +5,7 @@ import type { EngineInfo, McpPolicy } from "../lib/api";
 import { copilotCliCommand, handoffPrompt, LINK_LIMIT, vscodeHandoff, type Handoff } from "../lib/handoff";
 import { mcpAgents, mcpPolicyLevel, mcpPolicyTargets, mcpPromptNotice, mcpSnippet, vscodeInstallLink, withMcpPolicy } from "../lib/mcp";
 import { hostProblem, parseHosts, sandboxSnippet } from "../lib/sandboxes";
+import { vscodeFileLink } from "../lib/craft";
 import capabilityJson from "../../src-tauri/capabilities/default.json";
 
 const capability = capabilityJson as { permissions: (string | { identifier: string; allow: { url: string }[] })[] };
@@ -141,7 +142,7 @@ describe("Handing an answer to another agent", () => {
     // The opener plugin matches with `glob::Pattern`, where * and ? also match "/".
     const allowed = (url: string) => globs.some((g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`).test(url));
     const exe = String.raw`C:\Quayside\quayside.exe`;
-    for (const link of [vscodeHandoff(base).link, vscodeHandoff(base, true).link, vscodeInstallLink(exe), vscodeInstallLink(exe, true)]) expect(allowed(link ?? "")).toBe(true);
+    for (const link of [vscodeHandoff(base).link, vscodeHandoff(base, true).link, vscodeInstallLink(exe), vscodeInstallLink(exe, true), vscodeFileLink("C:\\src\\api\\Dockerfile", 4)]) expect(allowed(link ?? "")).toBe(true);
     expect(allowed("vscode://some.other-extension/run?x")).toBe(false);
   });
 

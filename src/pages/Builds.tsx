@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   ChevronRight,
   CircleCheck,
+  ClipboardCheck,
   CircleSlash,
   CircleX,
   Copy,
@@ -43,7 +44,6 @@ import { formatBytes, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CodeView } from "../components/FilePreview";
-import { suggestTag } from "../components/BuildDialog";
 import { useFileDrop } from "../lib/drop";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 import { compareHref } from "../lib/compare";
@@ -51,6 +51,8 @@ import { previousBuild } from "../lib/efficiency";
 import { PageHeading } from "../components/PageHeading";
 import { useAssist } from "../components/ai/Assist";
 import { buildFailureRequest } from "../lib/ai";
+import { DockerfileCode, FindingsList, useDockerfileCheck } from "../components/DockerfileChecks";
+import { findingCounts, forgetDockerfile, recentDockerfiles, workbenchHref, type RecentDockerfile } from "../lib/craft";
 
 /** The efficiency card loads with the first finished build you open. */
 const BuildEfficiencyCard = lazy(() => import("../components/Efficiency").then((m) => ({ default: m.BuildEfficiencyCard })));
@@ -182,16 +184,16 @@ export function BuildsPage() {
   const list = useListState<"status" | "name" | "steps" | "duration" | "started">({ sort: "started", direction: "descending" });
   const startBuild = (spec?: BuildSpec) => openBuild(spec, (id) => navigate(`/builds/${id}`));
 
-  // Drop (or choose) a Dockerfile or a project folder to set up a build from it.
-  const buildFrom = (path: string) =>
+  // Drop (or choose) a Dockerfile or a project folder to open it in the Dockerfile workbench.
+  const openDockerfile = (path: string) =>
     api.buildResolveDrop(path).then(
-      (t) => startBuild({ context: t.context, dockerfile: t.dockerfile ?? undefined, tags: [suggestTag(t.context)], buildArgs: [], noCache: false, pull: false }),
-      (e: { message: string }) => notify({ tone: "danger", title: "That can't be built", description: e.message }, "failure"),
+      (t) => navigate(workbenchHref(t.file, t.context)),
+      (e: { message: string }) => notify({ tone: "danger", title: "That isn't a Dockerfile", description: e.message }, "failure"),
     );
-  const dragging = useFileDrop((path) => void buildFrom(path));
+  const dragging = useFileDrop((path) => void openDockerfile(path));
   const choose = async (directory: boolean) => {
     const picked = await open({ directory, multiple: false, title: directory ? "Choose a folder with a Dockerfile" : "Choose a Dockerfile" });
-    if (typeof picked === "string") void buildFrom(picked);
+    if (typeof picked === "string") void openDockerfile(picked);
   };
 
   const visible = useMemo(
@@ -235,7 +237,7 @@ export function BuildsPage() {
         <div className="drop-zone" aria-hidden="true">
           <span className="drop-zone-card">
             <Hammer size={28} />
-            <strong>Drop to build</strong>
+            <strong>Drop to check and build</strong>
             <span>A Dockerfile, or a folder with one in it.</span>
           </span>
         </div>
@@ -254,6 +256,8 @@ export function BuildsPage() {
           </Button>
         </div>
       </header>
+
+      <RecentDockerfiles onOpen={(r) => navigate(workbenchHref(r.path, r.context))} onChoose={(dir) => void choose(dir)} />
 
       {all.length > 0 && (
         <div className="toolbar" role="search">
@@ -391,7 +395,7 @@ export function BuildsPage() {
           <FolderInput className="drop-hint-icon" size={20} aria-hidden="true" />
           <span className="drop-hint-text">
             <strong>Drop a Dockerfile or project folder anywhere on this page</strong>
-            <span>Quayside finds the Dockerfile, suggests a tag, stages and build arguments, then asks before building.</span>
+            <span>Quayside checks the Dockerfile and shows what to fix, then you build from there.</span>
           </span>
           <span className="drop-hint-actions">
             <Button size="sm" variant="quiet" onPress={() => void choose(false)}>
@@ -406,6 +410,62 @@ export function BuildsPage() {
 
       <Builders />
     </div>
+  );
+}
+
+/** Dockerfiles opened in the workbench, newest first, each with what its last check found. */
+function RecentDockerfiles({ onOpen, onChoose }: { onOpen: (r: RecentDockerfile) => void; onChoose: (directory: boolean) => void }) {
+  const [list, setList] = useState(recentDockerfiles);
+  return (
+    <section className="df-recent" aria-labelledby="df-recent-title">
+      <div className="df-recent-head">
+        <h2 id="df-recent-title" className="df-recent-title">
+          Dockerfiles
+        </h2>
+        <span className="subtle">Check a Dockerfile for problems, learn what each instruction does, and fix it before you build.</span>
+        <span className="toolbar-spacer" />
+        <Button size="sm" icon={FileCode} onPress={() => onChoose(false)}>
+          Open Dockerfile…
+        </Button>
+        <Button size="sm" icon={FolderOpen} onPress={() => onChoose(true)}>
+          Open Folder…
+        </Button>
+      </div>
+      {list.length > 0 && (
+        <ul className="df-recent-list">
+          {list.map((r) => (
+            <li key={r.path} className="df-recent-item">
+              <Link className="df-recent-link" onPress={() => onOpen(r)}>
+                <FileCode size={16} aria-hidden="true" />
+                <span className="df-recent-text">
+                  <span className="df-recent-name mono" translate="no">
+                    {folderName(r.path)}
+                  </span>
+                  <span className="df-recent-folder mono truncate subtle" title={r.path} translate="no">
+                    {r.context}
+                  </span>
+                </span>
+                <span className="df-recent-counts">
+                  {r.problems > 0 && <Lamp spec={{ tone: "danger", label: pluralize(r.problems, "problem"), icon: CircleX }} />}
+                  {r.warnings > 0 && <Lamp spec={{ tone: "warn", label: pluralize(r.warnings, "warning"), icon: TriangleExclamationPoint }} />}
+                  {r.problems + r.warnings === 0 && <Lamp spec={{ tone: "ok", label: "No warnings", icon: CircleCheck }} />}
+                </span>
+              </Link>
+              <IconButton
+                size="sm"
+                icon={Eraser}
+                label={`Remove ${folderName(r.path)} from this list`}
+                tooltip="Remove from list"
+                onPress={() => {
+                  forgetDockerfile(r.path);
+                  setList(recentDockerfiles());
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -437,11 +497,15 @@ export function failingLine(dockerfile: string, instruction: string | undefined)
 }
 
 function DockerfileView({ record }: { record: BuildRecord }) {
+  const navigate = useNavigate();
   const file = useQuery({ queryKey: ["builds", "dockerfile", record.id], queryFn: () => api.buildDockerfile(record.id), staleTime: 5_000, retry: false });
+  const check = useDockerfileCheck(file.data?.path ?? null, record.spec.context);
+  const [selected, setSelected] = useState<string | null>(null);
   const failed = record.progress.steps.find((s) => s.status === "failed")?.instruction;
   if (file.isPending) return <SkeletonRows rows={6} label="Loading the Dockerfile" />;
   if (file.error) return <Banner tone="warn" icon={TriangleExclamationPoint} title="Couldn't show the Dockerfile">{file.error.message}</Banner>;
   const mark = failingLine(file.data.text, failed);
+  const counts = check.data ? findingCounts(check.data.findings) : null;
   return (
     <div className="build-dockerfile">
       <div className="build-log-bar">
@@ -449,12 +513,36 @@ function DockerfileView({ record }: { record: BuildRecord }) {
           {file.data.path}
         </span>
         {mark && <span className="tag tag-danger">Failed on line {mark}</span>}
+        {counts && counts.problems + counts.warnings > 0 && (
+          <span className="subtle">{[counts.problems && pluralize(counts.problems, "problem"), counts.warnings && pluralize(counts.warnings, "warning")].filter(Boolean).join(", ")}</span>
+        )}
         <span className="toolbar-spacer" />
         <CopyButton value={file.data.path} label="Copy Dockerfile path" />
+        <Button size="sm" icon={ClipboardCheck} onPress={() => navigate(workbenchHref(file.data.path, record.spec.context))}>
+          Open in Workbench
+        </Button>
       </div>
-      <div className="build-dockerfile-body">
-        <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
-      </div>
+      {check.data ? (
+        <>
+          {check.data.text !== file.data.text && (
+            <Banner tone="info" icon={TriangleExclamationPoint} title="The Dockerfile changed since this build" quiet>
+              The checks below are for the file as it is now.
+            </Banner>
+          )}
+          <div className="df-workbench df-workbench-compact">
+            <div className="df-source">
+              <DockerfileCode check={check.data} selected={selected} onSelect={setSelected} failedLine={check.data.text === file.data.text ? mark : null} />
+            </div>
+            <div className="df-side">
+              <FindingsList check={check.data} selected={selected} onSelect={setSelected} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="build-dockerfile-body">
+          <CodeView text={file.data.text.replace(/\r?\n$/, "")} lang="docker" mark={mark} />
+        </div>
+      )}
     </div>
   );
 }
@@ -771,6 +859,11 @@ function BuildDetail({ id }: { id: string }) {
               {compareWith && (
                 <Button icon={GitCompareArrows} onPress={() => navigate(compareHref({ kind: "local", ref: compareWith }, { kind: "local", ref: r.imageId! }))}>
                   Compare with Previous Build
+                </Button>
+              )}
+              {imageHref && r.engine === engine && (
+                <Button icon={ClipboardCheck} onPress={() => navigate(`${imageHref}?tab=readiness`)}>
+                  Check Readiness
                 </Button>
               )}
               <Button icon={SlidersHorizontal} onPress={() => actions.edit(r)}>

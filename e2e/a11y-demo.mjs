@@ -62,6 +62,7 @@ if (!base.endsWith("/")) base += "/";
 const img = (ref, query = "") => `#/images/${encodeURIComponent(ref)}${query}`;
 const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
 const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
+const DOCKERFILE = `#/builds/dockerfile?path=${encodeURIComponent("C:\\src\\storefront\\api\\Dockerfile")}`;
 const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "kubernetes", "startup", "notifications", "logs", "keyboard", "backup"];
 
 /**
@@ -85,10 +86,11 @@ const ROUTES = [
   { id: "extensions-marketplace", route: "#/extensions?tab=marketplace" },
   { id: "extension-view", route: "#/extensions/docker-disk-usage-extension" },
   { id: "images", route: "#/images" },
-  ...["layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),
+  ...["readiness", "layers", "efficiency", "config", "packages", "containers", "security", "inspect"].map((tab) => ({ id: `image-${tab}`, route: img("shop-api:latest", `?tab=${tab}`) })),
+  { id: "image-readiness-read", route: img("shop-api:latest", "?tab=readiness"), steps: [{ click: { role: "button", name: "Read Layers" } }, { wait: 1300 }] },
   { id: "image-layer-files", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), probe: "[role=tree]" },
   { id: "image-file-history", route: img("shop-api:latest", "?tab=layers&layer=8&files=layer"), steps: [{ wait: 600 }, { focus: "[role=tree]" }, { press: "ArrowDown" }, { press: "ArrowDown" }, { press: "h" }, { wait: 700 }], probe: ".file-history" },
-  { id: "image-explorers-menu", route: img("shop-api:latest"), steps: [{ click: { role: "button", name: "Open in another tool" } }] },
+  { id: "image-explorers-menu", route: img("shop-api:latest", "?tab=layers"), steps: [{ click: { role: "button", name: "Open in another tool" } }] },
   { id: "run-dialog", route: img("nginx:1.29-alpine"), steps: [{ click: { role: "button", name: /^Run/ } }] },
   { id: "pull-dialog", route: "#/images", steps: [{ press: "Control+Shift+D" }, { wait: 300 }, { type: "redis" }, { wait: 900 }] },
   ...["summary", "layers", "files"].map((tab) => ({ id: `compare-${tab}`, route: `#/images/compare?a=shop-api%3Alatest&b=node%3A22-alpine&tab=${tab}` })),
@@ -97,6 +99,10 @@ const ROUTES = [
   { id: "builds", route: "#/builds" },
   ...["steps", "dockerfile"].map((tab) => ({ id: `build-${tab}`, route: `#/builds/${BUILD}?tab=${tab}` })),
   { id: "build-log", route: `#/builds/${BUILD_LOG}?tab=log` },
+  ...["findings", "base", "learn"].map((tab) => ({ id: `dockerfile-${tab}`, route: `${DOCKERFILE}&tab=${tab}` })),
+  { id: "dockerfile-help", route: DOCKERFILE, steps: [{ click: { role: "button", name: "What CMD does" } }] },
+  { id: "build-dialog", route: "#/builds", steps: [{ click: { role: "button", name: /^Build…/ } }, { wait: 300 }, { type: "C:\\src\\storefront\\api" }, { wait: 900 }] },
+  { id: "dockerfile-fixes", route: DOCKERFILE, steps: [{ click: { role: "button", name: /^Review .* Fix/ } }, { wait: 700 }] },
   { id: "volumes", route: "#/volumes" },
   ...["files", "users", "inspect"].map((tab) => ({ id: `volume-${tab}`, route: `#/volumes/shop_pgdata?tab=${tab}` })),
   { id: "networks", route: "#/networks" },

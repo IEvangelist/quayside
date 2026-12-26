@@ -28,7 +28,7 @@ pub fn command(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 fn expand(attr: proc_macro2::TokenStream, outer: ItemFn) -> syn::Result<proc_macro2::TokenStream> {
-    let ItemFn { attrs, vis, sig, block } = outer;
+    let ItemFn { attrs, vis, sig, block, .. } = outer;
     // The inner function takes the parameters as written; the outer one binds them to plain names
     // (Tauri reads each argument by its name, so those stay) and passes them through.
     let mut inner_sig = sig.clone();

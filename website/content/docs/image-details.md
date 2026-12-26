@@ -1,6 +1,6 @@
 ---
 title: Image details
-description: One page per image, with the files each layer adds, how efficiently it's built, how it compares with another image, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
+description: One page per image, with whether it's ready to publish, the files each layer adds, how efficiently it's built, how it compares with another image, its configuration, its installed packages and SBOM, the containers that use it, its vulnerability scan and inspect output.
 share: See which files each layer of an image added
 ---
 
@@ -20,6 +20,22 @@ Under the header is a row of facts from the image's configuration and its OCI la
 | Version, Source, License | From the OCI labels. Source, and a license given as a link, open in your browser |
 
 <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>F</kbd> folds the header away so the current tab fills the window, and <kbd>Esc</kbd> brings it back.
+
+## Readiness
+
+The Readiness tab opens first and says whether the image is ready to publish, or how many things to fix before you push it. Every check runs on this computer from what Quayside already knows about the image, without AI.
+
+::shot image-readiness | The Readiness tab for shop-api:latest, with a secret in its environment to fix first
+
+| Group | Checks |
+|---|---|
+| Runtime | The user it runs as (root fails), a health check, and whether your program or a shell is process 1 and gets `SIGTERM` |
+| Secrets | Environment variables named like passwords, tokens or keys, secrets in its build history, and `.env` files, private keys and credential files in its filesystem |
+| Contents | The efficiency score and wasted space, build tools left in the image, files anyone can write to, setuid programs, and whether it has a shell or a package manager |
+| Supply chain | Critical and high vulnerabilities from its last scan, an SBOM, the standard OCI labels (source, version, revision, licenses, description) and a version tag instead of `latest` |
+| Platform | The platform it was built for, and how to build for Arm as well |
+
+Each check says what it found, why it matters and how to fix it, with the names or paths behind it (never the values of secrets). Checks that need more show how to find out: **Read Layers** reads the image's layers for its file checks, **Scan Now** scans it with your scanner, and **List Packages** lists its packages with Syft. Others open the tab with the details. When the image's base is known (from its `org.opencontainers.image.base.name` label, or the Dockerfile Quayside built it from), **Base image** lists smaller images of the same version, as the [Dockerfile workbench](/docs/builds#base-image) does.
 
 ## Layers
 
