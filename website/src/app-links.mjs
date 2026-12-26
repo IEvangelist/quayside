@@ -1,0 +1,52 @@
+// Links from the docs into Quayside. A chain of bold UI names in a docs page, such as
+// **Extensions** > **Marketplace**, becomes a quayside://open link when the whole chain is a key
+// here, so a reader with Quayside installed can jump straight to that page. Chains that aren't
+// listed, like Windows' own **Settings** > **Apps**, stay plain text.
+//
+// The app opens only top-level pages with at most one tab, section or registry
+// (src/lib/links.ts and src-tauri/src/links.rs); app-links.test.mjs checks every route here.
+
+/** The chain as written (names joined by " > ") to the app route it opens. */
+export const APP_LINKS = {
+  "Extensions > Installed": "/extensions?tab=installed",
+  "Extensions > Marketplace": "/extensions?tab=marketplace",
+  "Settings > About": "/settings?section=about",
+  "Settings > Registries": "/settings?section=registries",
+  "Settings > Updates": "/settings?section=updates",
+  "Settings > Appearance": "/settings?section=appearance",
+  "Settings > Engines": "/settings?section=engines",
+  "Settings > Engine resources": "/settings?section=engines",
+  "Settings > Engines > Move…": "/move",
+  "Settings > Docker API": "/settings?section=docker-api",
+  "Settings > Docker API > Get the docker CLI": "/settings?section=docker-api",
+  "Settings > Kubernetes": "/settings?section=kubernetes",
+  "Settings > Startup": "/settings?section=startup",
+  "Settings > Notifications": "/settings?section=notifications",
+  "Settings > Logs": "/settings?section=logs",
+  "Settings > Keyboard": "/settings?section=keyboard",
+  "Settings > Backup": "/settings?section=backup",
+  "Storage > Where data lives": "/storage",
+};
+
+const CHAIN = /<strong>[^<]+<\/strong>(?:\s*&gt;\s*<strong>[^<]+<\/strong>)+/g;
+// Headings, links and code keep their chains as they are.
+const SKIP = /(<h[1-6][\s>][\s\S]*?<\/h[1-6]>|<a\s[\s\S]*?<\/a>|<code[\s>][\s\S]*?<\/code>|<pre[\s>][\s\S]*?<\/pre>)/;
+
+const names = (html) => html.split(/\s*&gt;\s*/).map((s) => s.replace(/<\/?strong>/g, "").replace(/&amp;/g, "&").trim());
+
+/** Rendered docs HTML with each listed chain wrapped in a link that opens Quayside on that page. */
+export function linkAppChains(html) {
+  return html
+    .split(SKIP)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(CHAIN, (chain) => {
+            const label = names(chain).join(" > ");
+            const route = APP_LINKS[label];
+            if (!route) return chain;
+            return `<a class="app-link" href="quayside://open${route}" aria-label="${label.replace(/&/g, "&amp;").replace(/>/g, "&gt;")}, opens in Quayside" title="Open in Quayside">${chain}</a>`;
+          }),
+    )
+    .join("");
+}

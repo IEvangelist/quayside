@@ -1,6 +1,7 @@
 import { shortcutList } from "@app/lib/shortcuts";
-import { useEffect, type MouseEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { Dialog, Popover } from "react-aria-components";
+import { Link, useNavigate, useParams } from "react-router";
 import { CompatMatrix } from "../components/CompatMatrix";
 import { DocsLayout } from "../components/DocsLayout";
 import { DownloadPicker } from "../components/Downloads";
@@ -26,12 +27,33 @@ function useInternalLinks() {
 
 function MarkdownDoc({ slug }: { slug: string }) {
   const doc = useDoc(slug)!;
-  const onClick = useInternalLinks();
+  const onInternal = useInternalLinks();
+  const [appLink, setAppLink] = useState<HTMLAnchorElement | null>(null);
+  const appLinkRef = useRef<HTMLAnchorElement | null>(null);
+  // A quayside:// link is left to the browser, which hands it to the app; the popover says what to
+  // expect, since a browser without Quayside installed does nothing at all.
+  const onClick = (e: MouseEvent<HTMLElement>) => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.app-link");
+    if (!a) return onInternal(e);
+    appLinkRef.current = a;
+    setAppLink(a);
+  };
   const editPath = slug === "release-notes" ? "CHANGELOG.md" : `website/content/docs/${slug}.md`;
   return (
     <DocsLayout slug={slug} title={doc.meta.title ?? slug} description={doc.meta.description} headings={doc.headings} editPath={editPath}>
       {slug === "install" && <DownloadPicker />}
       <div className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
+      <Popover className="app-link-popover" triggerRef={appLinkRef} isOpen={!!appLink} onOpenChange={(open) => !open && setAppLink(null)} placement="bottom start" offset={6}>
+        <Dialog className="app-link-dialog" aria-labelledby="app-link-title">
+          <p id="app-link-title" className="app-link-title">
+            Opening Quayside…
+          </p>
+          <p>Your browser may ask before it opens the app. If nothing happens, Quayside isn't installed yet.</p>
+          <Link to="/docs/install" onClick={() => setAppLink(null)}>
+            Download Quayside
+          </Link>
+        </Dialog>
+      </Popover>
     </DocsLayout>
   );
 }

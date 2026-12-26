@@ -1511,6 +1511,7 @@ export const handlers: Record<string, Handler> = {
   tray_set_close_to_tray: noop,
   tray_set_status: noop,
   launched_minimized: () => false,
+  link_take: () => null,
 
   // Tauri plugins
   "plugin:app|version": () => APP_VERSION,

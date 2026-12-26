@@ -7,6 +7,7 @@ import { useNavigate } from "react-router";
 import { engineLamp } from "../components/status";
 import { useEngine } from "./engine";
 import { bindListener } from "./listen";
+import { isLinkRoute } from "./links";
 import { usePreferences } from "./preferences";
 import { readString, writeString } from "./storage";
 import { useUi } from "./ui";
@@ -80,6 +81,20 @@ export function useTrayBridge() {
       ),
     [navigate],
   );
+
+  // A quayside://open/… link, from the docs site or anywhere else: the backend keeps the page until
+  // it's taken, so a link that launched Quayside is opened once the window is ready.
+  useEffect(() => {
+    const take = () =>
+      void invoke<string | null>("link_take").then((route) => {
+        if (route && isLinkRoute(route)) navigate(route);
+      });
+    take();
+    return bindListener(
+      listen("quayside://link", take),
+      "quayside://link",
+    );
+  }, [navigate]);
 }
 
 const SHOW_ROUTE = /^\/(containers|apps|images|builds|volumes|networks|storage|security|ai|diagnostics)(\/[A-Za-z0-9\-._~%]+)*$/;

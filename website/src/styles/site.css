@@ -4860,6 +4860,58 @@ html:has(.compat-drawer[open]) {
   animation: menu-in var(--dur-2) var(--ease-out);
 }
 
+/* A bold UI path in the docs that opens Quayside on that page (website/src/app-links.mjs). */
+.prose a.app-link {
+  color: inherit;
+  text-decoration-color: var(--link);
+}
+
+.prose a.app-link::after {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-start: 0.25em;
+  vertical-align: -0.05em;
+  background: var(--link);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3H4a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9M9.5 2.5h4v4M13.5 2.5 7.5 8.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (forced-colors: active) {
+  .prose a.app-link::after {
+    forced-color-adjust: none;
+    background: LinkText;
+  }
+}
+
+.app-link-popover {
+  max-width: min(22rem, calc(100vw - 2 * var(--s4)));
+  padding: var(--s4);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r3);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-float);
+  font-size: var(--type-small);
+}
+
+.app-link-popover[data-entering] {
+  animation: menu-in var(--dur-2) var(--ease-out);
+}
+
+.app-link-dialog {
+  display: grid;
+  gap: var(--s2);
+  outline: none;
+}
+
+.app-link-dialog p {
+  margin: 0;
+}
+
+.app-link-title {
+  font-weight: var(--weight-semibold);
+}
+
 @keyframes menu-in {
   from {
     opacity: 0;

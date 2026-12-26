@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Links from the docs into the app
+
+- Paths through the app in the docs, such as **Extensions** > **Marketplace** or **Settings** > **Docker API**, are links that open Quayside on that page. If Quayside isn't installed, the link offers the download instead.
+
 ## [0.11.0] - 2026-12-26
 
 Quayside 0.11.0 gives each image one report from every scanner you have. With Trivy and Grype both installed, a scan runs both and joins what they find, so you see the findings either one would have missed and where they disagree on severity.

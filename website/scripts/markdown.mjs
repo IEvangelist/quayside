@@ -7,12 +7,14 @@
 //   ::engines <workflow text>   live engine support for a row of docs/compatibility.md
 //   ::diagram <id> [| caption]  a theme-aware diagram from website/src/diagrams.mjs
 // GitHub-style callouts (> [!NOTE], [!TIP], [!WARNING], [!IMPORTANT]) and fenced code highlighted
-// by Shiki in both themes.
+// by Shiki in both themes. A chain of bold UI names listed in website/src/app-links.mjs, such as
+// **Extensions** > **Marketplace**, becomes a quayside://open link to that page in the app.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
 import { createHighlighter } from "shiki";
+import { linkAppChains } from "../src/app-links.mjs";
 import { engines, lampSvg, lampTone } from "../src/lamps.mjs";
 import { diagramHtml } from "../src/diagrams.mjs";
 import { htmlText } from "./html-text.mjs";
@@ -164,7 +166,7 @@ export function markdown({ base }) {
         },
       },
     });
-    const html = await md.parse(source);
+    const html = linkAppChains(await md.parse(source));
     const text = plain(html);
     // Sections for search: the text under each h2/h3, keyed by its anchor.
     const sections = [];

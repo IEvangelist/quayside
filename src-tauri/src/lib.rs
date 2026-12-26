@@ -19,6 +19,7 @@ mod hub;
 mod insights;
 mod kube;
 mod layers;
+mod links;
 #[cfg(test)]
 mod live;
 mod locks;
@@ -159,6 +160,7 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::Builder::new().args([tray::MINIMIZED_FLAG]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -201,6 +203,7 @@ pub fn run() {
             dockerapi::setup(app.handle(), app.path().app_config_dir()?);
             kube::cluster::setup(app.path().app_config_dir()?);
             tray::setup(app)?;
+            links::setup(app);
             std::thread::spawn(commands::sweep_open_copies);
             Ok(())
         })
@@ -281,6 +284,7 @@ pub fn run() {
             tray::tray_set_close_to_tray,
             tray::tray_set_status,
             tray::launched_minimized,
+            links::link_take,
             telemetry::diagnostics_health,
             telemetry::diagnostics_open_logs,
             otel::otel_status,

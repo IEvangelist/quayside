@@ -106,6 +106,9 @@ keyring = { version = "3.6", default-features = false, features = ["apple-native
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
-tauri-plugin-single-instance = "2"
+# `deep-link`: a quayside:// link that launches a second copy reaches the running one instead.
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+# quayside://open/<page> links from the docs site open Quayside on that page (src/links.rs).
+tauri-plugin-deep-link = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
