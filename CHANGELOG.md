@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Fixes
+
+- Images with no recorded build time, such as recent `ubuntu` images, show `—` under **Created** instead of "57 years ago". They sort after dated images. ([#90](https://github.com/IEvangelist/quayside/issues/90))
+
 ## [0.8.5] - 2026-12-25
 
 Quayside 0.8.5 makes dictation feel live: with the on-device model, your words appear in the question field as you say them. It also fixes handing an answer off to VS Code, and keeps the update history short.

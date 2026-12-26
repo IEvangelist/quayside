@@ -355,8 +355,8 @@ export function ImagesPage() {
                           return <Cell className="react-aria-Cell num">{formatBytes(i.sizeBytes)}</Cell>;
                         case "created":
                           return (
-                            <Cell textValue={formatDateTime(i.createdAt)}>
-                              <span className="muted num" title={formatDateTime(i.createdAt)}>
+                            <Cell textValue={formatDateTime(i.createdAt) || "Unknown"}>
+                              <span className="muted num" title={formatDateTime(i.createdAt) || "Unknown"}>
                                 {formatRelative(i.createdAt, now)}
                               </span>
                             </Cell>

@@ -180,7 +180,10 @@ fn ports(value: Option<&Value>) -> Vec<PortBinding> {
 }
 
 fn unix_or_text_time(r: &serde_json::Map<String, Value>, number_key: &str, text_key: &str) -> Option<i64> {
-    field(r, number_key).and_then(|t| t.parse::<i64>().ok()).or_else(|| field(r, text_key).and_then(|t| parse_time(&t)))
+    match field(r, number_key).and_then(|t| t.parse::<i64>().ok()) {
+        Some(t) => Some(t).filter(|t| *t > 0),
+        None => field(r, text_key).and_then(|t| parse_time(&t)),
+    }
 }
 
 /// Names as Docker shows them: Podman's `docker.io/library/redis` is `redis`, and
