@@ -26,6 +26,12 @@ Quayside 0.8.5 makes dictation feel live: with the on-device model, your words a
 - Opening a feature's engine support list keeps it where it was on screen, instead of shifting the page. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
 - The vulnerability scanning card names Syft, which lists each image's packages and writes its SBOM, beside Trivy and Grype. ([61741ae](https://github.com/IEvangelist/quayside/commit/61741ae))
 
+## [Unreleased]
+
+### Other fixes
+
+- Docker Engine's logo is in color now: Docker's black whale on its blue tile, so a ready Docker Engine no longer looks grayed out next to engines that aren't installed. ([#92](https://github.com/IEvangelist/quayside/issues/92))
+
 ## [0.8.4] - 2026-12-24
 
 Quayside 0.8.4 traces each click from the window down to the engine commands, and adds structured logs and new metrics to the telemetry it exports. The AI page's Agents section is easier to read, the update history links to each release, and the website explains how the parts fit with diagrams and an interactive stack map.

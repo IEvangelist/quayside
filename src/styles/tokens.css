@@ -630,6 +630,7 @@
 }
 
 :root {
-  /* Docker's approved colorways: Ether on light surfaces, Zero on dark. */
-  --docker-mark: light-dark(#101010, #fffdfa);
+  /* Docker's approved "Ether on Base" colorway: the Ether (black) whale on its blue. Light surfaces use a lighter step of Docker's Base ramp (200) so the tile doesn't sit heavy. */
+  --docker-base: light-dark(#adb6ff, #6172ff);
+  --docker-ether: #101010;
 }

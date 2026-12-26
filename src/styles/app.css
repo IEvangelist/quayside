@@ -6739,6 +6739,12 @@ button.files-crumb[data-focus-visible] {
 }
 
 @media (forced-colors: active) {
+  .engine-logo[data-engine="docker"] .docker-tile {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 60;
+  }
+
   .engine-logo[data-engine="docker"] path {
     fill: CanvasText;
   }
