@@ -6191,8 +6191,8 @@ a.page-menu-item:hover {
   font-size: var(--type-h2-doc);
 }
 
-/* Screenshots break out of the reading column to the wide measure, evenly on both sides. */
-.post-prose > :is(.shot, .shot-group),
+/* Screenshots and diagrams break out of the reading column to the wide measure, evenly on both sides. */
+.post-prose > :is(.shot, .shot-group, .diagram),
 .post-prose > p:has(> .shot) {
   width: var(--post-wide);
   margin: var(--s10) 0 var(--s10) calc((100% - var(--post-wide)) / 2);
