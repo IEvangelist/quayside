@@ -152,11 +152,27 @@ mod imp {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod imp {
     use std::io;
+    use std::sync::Arc;
 
-    use keyring::{Entry, Error};
+    use keyring_core::{CredentialStore, Entry, Error};
+
+    // Each call opens its own store, as keyring 3 did, so a Secret Service that restarts never
+    // leaves a dead D-Bus connection behind. Both stores find entries by service and user alone,
+    // so keys saved by keyring 3 still read back.
+    #[cfg(target_os = "macos")]
+    fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+        Ok(apple_native_keyring_store::keychain::Store::new()?)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+        // A session bus that accepts the connection but never answers would otherwise hang the call.
+        let config = std::collections::HashMap::from([("connect-timeout", "5")]);
+        Ok(dbus_secret_service_keyring_store::Store::new_with_configuration(&config)?)
+    }
 
     fn entry(target: &str) -> io::Result<Entry> {
-        Entry::new(target, "Quayside").map_err(other)
+        Entry::new_in_store(&store().map_err(other)?, target, "Quayside").map_err(other)
     }
 
     fn other(e: Error) -> io::Error {
