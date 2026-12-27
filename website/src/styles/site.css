@@ -6479,3 +6479,32 @@ a.page-menu-item:hover {
     background: Highlight;
   }
 }
+/* ───────────── Tooltips: every title, drawn as the app draws them (src/components/Tooltips.tsx) ───────────── */
+
+.tooltip {
+  max-width: 20rem;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r1);
+  background: var(--ink);
+  color: var(--surface-0);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  box-shadow: var(--shadow-pop);
+}
+
+.tooltip-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.tooltip[data-entering] {
+  animation: fade-in var(--dur-1) var(--ease-out);
+}
+
+@media (forced-colors: active) {
+  .tooltip {
+    border: var(--hairline) solid CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+}

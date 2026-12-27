@@ -1,3 +1,4 @@
+import { TooltipLayer } from "@app/components/Tooltips";
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Lightbox } from "./components/Lightbox";
@@ -76,6 +77,7 @@ export function App() {
       <SiteFooter />
       <Lightbox />
       <ScrollToTop />
+      <TooltipLayer />
     </>
   );
 }

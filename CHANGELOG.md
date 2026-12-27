@@ -32,6 +32,7 @@ Quayside 0.11.2 keeps the window responsive while it downloads tools and while i
 
 ### Other changes
 
+- Hover hints across the app and the docs site are Quayside's own tooltips instead of the browser's: they match the theme, keep inside the window by flipping and shifting near its edges, show line breaks, and appear on keyboard focus too. Esc, a click or scrolling closes one.
 - Links from the docs that open Quayside work in copies the installer didn't register them for, such as a development build or one installed before 0.11.1: Quayside registers `quayside://` itself each time it starts, when another copy has it or nothing does.
 - Quayside keeps its settings and data in `.quayside` in your user folder. The first launch moves them from the app's old settings folder (`%APPDATA%\dev.quayside.app` on Windows). Set `QUAYSIDE_HOME` to keep them somewhere else. Quayside's own Kubernetes cluster stays where it is.
 

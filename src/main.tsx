@@ -11,6 +11,7 @@ import { ContextMenuProvider } from "./lib/contextMenu";
 import { UiProvider } from "./lib/ui";
 import { UpdatesProvider } from "./lib/updates";
 import { UpdateDialog } from "./components/UpdateDialog";
+import { TooltipLayer } from "./components/Tooltips";
 import { AppCrash, ErrorBoundary } from "./components/ErrorBoundary";
 import { reportUncaughtErrors } from "./lib/diagnostics";
 import { platform } from "./lib/platform";
@@ -62,6 +63,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
                     <ContextMenuProvider>
                       <App />
                       <UpdateDialog />
+                      <TooltipLayer />
                     </ContextMenuProvider>
                   </UiProvider>
                 </UpdatesProvider>

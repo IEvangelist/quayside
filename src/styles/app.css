@@ -2002,6 +2002,12 @@ a.port:hover {
   gap: var(--s2);
 }
 
+/* A title drawn by the tooltip layer: its line breaks show, and a long path breaks anywhere. */
+.tooltip-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .tooltip[data-entering] {
   animation: fade-in var(--dur-1) var(--ease-out);
 }
