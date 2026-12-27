@@ -84,6 +84,8 @@ const ROUTES = [
   { id: "container-logs-f8", route: "#/containers/shop-api-1?tab=logs", steps: [{ wait: 900 }, { focus: ".logs-scroller" }, { press: "F8" }, { wait: 200 }], probe: ".logs" },
   { id: "apps", route: "#/apps" },
   ...["graph", "services", "logs", "watch", "network", "storage", "checks", "file"].map((tab) => ({ id: `app-${tab}`, route: `#/apps/shop?tab=${tab}` })),
+  // Scrolled up, so Jump to Latest floats over log lines, as it does whenever the log stops following.
+  { id: "app-logs-jump", route: "#/apps/shop?tab=logs", steps: [{ wait: 900 }, { focus: ".logs-scroller" }, { press: "Home" }, { wait: 400 }], probe: ".logs-jump" },
   ...["workloads", "services", "events"].map((tab) => ({ id: `kube-app-${tab}`, route: `#/apps/k8s/shop/shop?tab=${tab}` })),
   { id: "kube-browser", route: "#/kubernetes?kind=deployments.apps" },
   { id: "kube-browser-object", route: "#/kubernetes?kind=deployments.apps&name=web&ns=shop" },
@@ -331,6 +333,20 @@ function inPageAudit(checks) {
       for (let a = el; a; a = a.parentElement) if (/sticky|fixed/.test(css(a).position) || a.matches("[data-overlay], .popover, .toast-region, [role=dialog]")) return a;
       return null;
     };
+    // A control floating over a scroller from outside it, like the log's Jump to Latest, has the
+    // scroller's content pass beneath it by design.
+    const scrollerOf = (el) => {
+      for (let a = el.parentElement; a; a = a.parentElement) if (/auto|scroll/.test(css(a).overflowY + css(a).overflowX)) return a;
+      return null;
+    };
+    const floatsOver = (control, content) => {
+      let float = control;
+      while (float && !/absolute|fixed/.test(css(float).position)) float = float.parentElement;
+      if (!float || float.contains(content)) return false;
+      const scroller = scrollerOf(content);
+      return !!scroller && !scroller.contains(float) && !!scroller.parentElement?.contains(float);
+    };
+    const passesBeneath = (a, b) => floatsOver(a, b) || floatsOver(b, a);
     const rects = list.map(visibleRect);
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
@@ -341,6 +357,7 @@ function inPageAudit(checks) {
         const field = (x, y) => x.matches("input, textarea") && x.parentElement?.contains(y);
         if (field(a, b) || field(b, a)) continue;
         if (pinned(a) !== pinned(b)) continue;
+        if (passesBeneath(a, b)) continue;
         const ra = rects[i];
         const rb = rects[j];
         const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
@@ -395,6 +412,7 @@ function inPageAudit(checks) {
             const b = it.el;
             if (a === b || a.contains(b) || b.contains(a)) continue;
             if (pinned(a) !== pinned(b)) continue;
+            if (passesBeneath(a, b)) continue;
             const w = Math.min(it.rect.right, other.rect.right) - Math.max(it.rect.left, other.rect.left);
             const h = Math.min(it.rect.bottom, other.rect.bottom) - Math.max(it.rect.top, other.rect.top);
             if (w <= 3 || h <= 3) continue;

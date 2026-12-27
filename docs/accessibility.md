@@ -74,4 +74,4 @@ Left as they are:
 - **Log lines aren't a grid.** A line's expanded state is on its disclosure button, not the line, because `aria-expanded` isn't allowed on the line's role. Making the log a `treegrid` would fix that and is a bigger change.
 - **Trace steps and assistant steps aren't each announced while an answer streams;** the trace status reads the latest step and the assistant reads its answer when complete, which keeps Narrator from talking over itself.
 - **Files tab rows for empty folders** keep the arrow cursor: they don't open.
-- **The graph canvas and the log** carry floating toolbars and the Jump to Latest button over their content by design; the overlap check skips scrollers and canvases.
+- **The graph canvas and the log** carry floating toolbars and the Jump to Latest button over their content by design; the overlap check skips scrollers and canvases, and content scrolling beneath a control that floats over its scroller (the `app-logs-jump` route keeps Jump to Latest showing to cover it).
