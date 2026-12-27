@@ -1,10 +1,14 @@
 name: Release
 
 # Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build installers for Windows,
-# macOS and Linux and the updater manifest. See docs/releasing.md.
+# macOS and Linux, the Flatpak bundles and the updater manifest. See docs/releasing.md.
 on:
   push:
     tags: ["v*"]
+  # A dry run from any branch: every installer and both Flatpak bundles are built and kept as the
+  # run's artifacts, without the signing key and without touching a release. It also checks the
+  # package manager files against the latest release. docs/releasing.md ("Dry run").
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +23,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      dry_run: ${{ steps.version.outputs.dry_run }}
       notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,18 +35,25 @@ jobs:
         name: Tag matches the app version
         shell: bash
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           app="$(jq -r .version src-tauri/tauri.conf.json)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "::notice title=Dry run::Building $app from $GITHUB_REF_NAME. Nothing is signed or published."
+            { echo "version=$app"; echo "prerelease=false"; echo "dry_run=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="${GITHUB_REF_NAME#v}"
           if [ "$tag" != "$app" ]; then
             echo "::error::Tag v$tag doesn't match tauri.conf.json version $app. Run node scripts/version.mjs $tag first."
             exit 1
           fi
           grep -qF "## [$tag]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## [$tag] section."; exit 1; }
           echo "version=$tag" >> "$GITHUB_OUTPUT"
+          echo "dry_run=false" >> "$GITHUB_OUTPUT"
           if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
       # The changelog section plus a compare link, the contributors and the merged pull requests.
       - id: notes
         name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.dry_run == 'false'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +85,8 @@ jobs:
             os: macos-latest
           - target: x86_64-apple-darwin
             os: macos-latest
-          # The oldest supported Ubuntu, so the AppImage and packages run on older glibc too.
+          # The oldest supported Ubuntu, so the AppImage and packages run on older glibc too. Arm64
+          # builds natively on GitHub's Arm runner.
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
@@ -102,23 +115,87 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+      # A dry run has no signing key, so it builds without the updater's signed artifacts.
+      - name: Dry run settings
+        if: needs.check.outputs.dry_run == 'true'
+        shell: bash
+        run: echo '{"bundle":{"createUpdaterArtifacts":false}}' > dry-run.json
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Signs the updater artifacts; Quayside only installs updates signed with this key.
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Signs the updater artifacts; Quayside only installs updates signed with this key. A dry
+          # run, which can come from any branch, never gets it.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ needs.check.outputs.dry_run == 'false' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ needs.check.outputs.dry_run == 'false' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # The Copilot SDK would cache its runtime on the build machine; Quayside downloads it on first use instead.
           COPILOT_SKIP_CLI_DOWNLOAD: "1"
         with:
-          tagName: ${{ github.ref_name }}
+          # No tag in a dry run, so tauri-action builds and uploads nothing.
+          tagName: ${{ needs.check.outputs.dry_run == 'false' && github.ref_name || '' }}
           releaseName: Quayside ${{ needs.check.outputs.version }}
           releaseBody: ${{ needs.check.outputs.notes }}
           releaseDraft: true
           prerelease: ${{ needs.check.outputs.prerelease == 'true' }}
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }}${{ needs.check.outputs.dry_run == 'true' && ' --config dry-run.json' || '' }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.check.outputs.dry_run == 'true'
+        with:
+          name: installers-${{ matrix.target }}
+          # One level down only: bundle/appimage/tools holds the AppImage tools Tauri downloads.
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
+          retention-days: 7
+          if-no-files-found: error
+
+  # A Flatpak bundle per architecture, built from source with the script the Flatpak workflow
+  # checks (packaging/flatpak/build.sh). The Flatpak runtime brings its own libraries, so these use
+  # the newest Ubuntu runners. publish attaches them to the release.
+  flatpak:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-24.04
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No caches here either: the bundle is built from scratch, like the installers.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Flatpak
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder dbus
+          # Ubuntu 24.04 stops unprivileged programs from making user namespaces, which bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the bundle
+        run: packaging/flatpak/build.sh --arch "$ARCH" --bundle "flatpak/Quayside_${VERSION}_${ARCH}.flatpak"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flatpak-${{ matrix.arch }}
+          path: flatpak/*.flatpak
+          if-no-files-found: error
 
   # A CycloneDX SBOM per architecture: the Rust crates that build compiles in (build-dependencies
   # excluded) plus the npm packages the frontend ships (devDependencies excluded).
@@ -177,7 +254,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [check, build, sbom]
+    needs: [check, build, sbom, flatpak]
+    if: needs.check.outputs.dry_run == 'false'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -190,8 +268,13 @@ jobs:
         with:
           name: sbom
           path: sbom
-      - name: Attach the SBOMs
-        run: gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json --clobber
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: flatpak-*
+          path: flatpak
+          merge-multiple: true
+      - name: Attach the SBOMs and Flatpak bundles
+        run: gh release upload "$GITHUB_REF_NAME" sbom/*.cdx.json flatpak/*.flatpak --clobber
       - name: Publish the release
         run: gh release edit "$GITHUB_REF_NAME" --draft=false
       # Stable users read releases/latest, which skips prereleases. Preview users read a fixed
@@ -236,3 +319,24 @@ jobs:
               echo "- \`$(basename "$f")\`: $(jq '.components | length' "$f") components"
             done
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # Homebrew, Scoop and Chocolatey, for Stable releases once they're published: each package is
+  # installed and opened on a runner first, then published when its secret is set and skipped with
+  # a notice when it isn't (docs/releasing.md). A dry run checks the files against the latest
+  # release without publishing. WinGet stays a separate, manual workflow (winget.yml).
+  package-managers:
+    needs: [check, publish]
+    if: >-
+      !cancelled() && needs.check.outputs.prerelease == 'false' &&
+      (needs.publish.result == 'success' || (needs.check.outputs.dry_run == 'true' && needs.publish.result == 'skipped'))
+    permissions:
+      contents: read
+    # actionlint doesn't read GitHub's newer `$/` form for this repository yet.
+    uses: ./.github/workflows/package-managers.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.check.outputs.dry_run == 'false' && github.ref_name || '' }}
+      dry_run: ${{ needs.check.outputs.dry_run == 'true' }}
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}

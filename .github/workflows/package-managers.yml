@@ -1,0 +1,534 @@
+name: Package managers
+
+# Turns a Stable release into a Homebrew cask, a Scoop manifest and a Chocolatey package
+# (scripts/package-managers.mjs fills in the templates in packaging/), then installs, opens and
+# removes each one on a clean runner before publishing it. A dry run, or a channel whose secret
+# isn't set, runs every check and publishes nothing. Homebrew and Chocolatey only install Quayside,
+# which updates itself from then on; Scoop updates its own copy. Homebrew's livecheck and Scoop's
+# checkver look for the release marked Latest, so their checks fail for any other tag.
+# docs/releasing.md ("Homebrew", "Scoop", "Chocolatey") covers the secrets.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v0.12.0
+        type: string
+        required: true
+      dry_run:
+        description: Check the packages without publishing them
+        type: boolean
+        default: false
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        description: Writes Casks/quayside.rb in the Homebrew tap
+        required: false
+      SCOOP_BUCKET_TOKEN:
+        description: Writes bucket/quayside.json in the Scoop bucket
+        required: false
+      CHOCOLATEY_API_KEY:
+        description: Pushes the package to the Chocolatey community repository
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, like v0.12.0. Empty for the release marked Latest.
+        type: string
+        default: ""
+      dry_run:
+        description: Check the packages without publishing them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-managers-${{ inputs.tag || 'latest' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  render:
+    name: Render the packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.render.outputs.version }}
+      tag: ${{ steps.render.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # No tag means the release GitHub marks as Latest. The script refuses drafts and prereleases
+      # either way: these channels get Stable releases only.
+      - name: Render the templates
+        id: render
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          args=(--out target/package-managers --repo "$GITHUB_REPOSITORY")
+          if [ -n "$TAG" ]; then args+=(--tag "$TAG"); fi
+          node scripts/package-managers.mjs "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-managers-${{ steps.render.outputs.version }}
+          path: target/package-managers/
+          if-no-files-found: error
+      - name: Summary
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          release=target/package-managers/release.json
+          {
+            echo "## Package managers: Quayside $(jq -r .version "$release")"
+            echo
+            echo "Rendered from [$(jq -r .tag "$release")]($(jq -r .release "$release"))."
+            if [ "$DRY_RUN" = true ]; then echo "This is a dry run: each job checks its package and publishes nothing."; fi
+            echo
+            echo "| Installer | SHA-256 |"
+            echo "|---|---|"
+            jq -r '.assets[] | "| [\(.name)](\(.url)) | `\(.sha256)` |"' "$release"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  homebrew:
+    name: Homebrew
+    needs: render
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.render.outputs.version }}
+      CASK: quayside/local/quayside
+      # One Homebrew for every step, rather than one that updates itself partway through the job.
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-managers-${{ needs.render.outputs.version }}
+          path: package-managers
+      # Homebrew audits and installs a cask only from a tap, never from a bare file, and only from a
+      # tap it trusts.
+      - name: Put the cask in a local tap
+        id: tap
+        run: |
+          brew tap-new --no-git quayside/local
+          tap="$(brew --repository quayside/local)"
+          mkdir -p "$tap/Casks"
+          cp package-managers/homebrew/Casks/quayside.rb "$tap/Casks/"
+          brew trust --tap quayside/local
+      - name: brew style
+        id: style
+        run: brew style --cask "$CASK"
+      # Every check a tap's cask gets, with both DMGs downloaded and checked against their SHA-256.
+      # --except=signing leaves out Gatekeeper's check, which fails until releases are signed and
+      # notarized (docs/releasing.md, "macOS"). Homebrew runs it for third-party taps only with
+      # --new today; the flag keeps it out if that changes. Drop the flag once releases are signed.
+      - name: brew audit
+        id: audit
+        if: ${{ !cancelled() && steps.tap.outcome == 'success' }}
+        env:
+          # livecheck reads the release marked Latest through GitHub's API.
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
+        run: brew audit --cask --strict --online --arch=all --except=signing "$CASK"
+      - name: brew install
+        id: install
+        if: ${{ !cancelled() && steps.tap.outcome == 'success' }}
+        run: |
+          brew install --cask "$CASK"
+          installed=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Quayside.app/Contents/Info.plist)
+          if [ "$installed" != "$VERSION" ]; then
+            echo "::error title=Homebrew::/Applications/Quayside.app is version $installed, not $VERSION."
+            exit 1
+          fi
+      # Homebrew quarantines the app, and Gatekeeper won't start an unsigned one until someone
+      # chooses Open Anyway (the cask's caveat). Clearing the quarantine stands in for that here.
+      - name: Open the app for 20 seconds
+        id: launch
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          xattr -cr /Applications/Quayside.app
+          RUST_BACKTRACE=1 /Applications/Quayside.app/Contents/MacOS/quayside > launch.log 2>&1 &
+          pid=$!
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat launch.log
+            echo "::error title=Homebrew::Quayside quit while starting."
+            exit 1
+          fi
+          kill "$pid"
+          wait "$pid" || true
+      - name: brew uninstall --zap
+        id: uninstall
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          brew uninstall --cask --zap "$CASK"
+          if [ -e /Applications/Quayside.app ] || brew list --cask "$CASK" >/dev/null 2>&1; then
+            echo "::error title=Homebrew::Quayside is still installed after brew uninstall."
+            exit 1
+          fi
+          # Anything Quayside wrote while it ran that the zap stanza doesn't cover.
+          left=$(find "$HOME" -maxdepth 3 \( -path "$HOME/work" -o -path "$HOME/.Trash" -o -path "$HOME/Library/Caches/Homebrew" \) -prune \
+            -o -iname '*quayside*' -print 2>/dev/null | tr '\n' ' ' || true)
+          if [ -n "$left" ]; then echo "::warning title=Homebrew::The zap stanza doesn't cover $left"; fi
+          echo "left=$left" >> "$GITHUB_OUTPUT"
+      - name: Publish to the tap
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPO: ${{ vars.HOMEBREW_TAP_REPO || 'IEvangelist/homebrew-tap' }}
+          FILE: Casks/quayside.rb
+          SOURCE: package-managers/homebrew/Casks/quayside.rb
+        run: |
+          docs='See docs/releasing.md ("Homebrew").'
+          if [ "$DRY_RUN" = true ]; then
+            result="Dry run: $FILE wasn't published to $REPO."
+            echo "::notice title=Homebrew::$result $docs"
+          elif [ -z "$GH_TOKEN" ]; then
+            result="Not published: the HOMEBREW_TAP_TOKEN secret isn't set, so $FILE wasn't written to $REPO."
+            echo "::notice title=Homebrew::$result $docs"
+          else
+            gh api "repos/$REPO" --silent || { echo "::error title=Homebrew::HOMEBREW_TAP_TOKEN can't read $REPO. $docs"; exit 1; }
+            # Replacing a file takes its blob SHA, which matches git hash-object when nothing changed.
+            sha=$(gh api "repos/$REPO/contents/$FILE" --jq .sha 2>/dev/null) || sha=""
+            if [ "$sha" = "$(git hash-object --no-filters "$SOURCE")" ]; then
+              result="Unchanged: $REPO already has this $FILE."
+              echo "::notice title=Homebrew::$result"
+            else
+              args=(-X PUT "repos/$REPO/contents/$FILE" -f "message=quayside $VERSION" -f "content=$(base64 < "$SOURCE" | tr -d '\n')")
+              if [ -n "$sha" ]; then args+=(-f "sha=$sha"); fi
+              result="Published $FILE to $REPO: $(gh api "${args[@]}" --jq .commit.html_url)"
+            fi
+          fi
+          echo "$result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        env:
+          STYLE: ${{ steps.style.outcome }}
+          AUDIT: ${{ steps.audit.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          LAUNCH: ${{ steps.launch.outcome }}
+          UNINSTALL: ${{ steps.uninstall.outcome }}
+          LEFT: ${{ steps.uninstall.outputs.left }}
+          RESULT: ${{ steps.publish.outputs.result }}
+        run: |
+          outcome() { case "$1" in success) echo "✅ Passed" ;; failure) echo "❌ Failed" ;; cancelled) echo "⚪ Cancelled" ;; skipped) echo "⏭️ Skipped" ;; *) echo "➖ Didn't run" ;; esac; }
+          {
+            echo "## Homebrew: quayside $VERSION"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| \`brew style\` | $(outcome "$STYLE") |"
+            echo "| \`brew audit --strict --online\` for both DMGs, without the signing check | $(outcome "$AUDIT") |"
+            echo "| \`brew install --cask\` puts Quayside $VERSION in /Applications | $(outcome "$INSTALL") |"
+            echo "| Quayside runs for 20 seconds | $(outcome "$LAUNCH") |"
+            echo "| \`brew uninstall --zap\` removes it | $(outcome "$UNINSTALL") |"
+            echo
+            if [ -n "$LEFT" ]; then echo "The zap stanza doesn't cover: $LEFT"; echo; fi
+            echo "${RESULT:-Nothing published: a check above failed.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  scoop:
+    name: Scoop
+    needs: render
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.render.outputs.version }}
+      MANIFEST: package-managers/scoop/bucket/quayside.json
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-managers-${{ needs.render.outputs.version }}
+          path: package-managers
+      - name: Check the manifest against Scoop's schema
+        id: schema
+        env:
+          SCHEMA_URL: https://raw.githubusercontent.com/ScoopInstaller/Scoop/fdd8f6a77e42e9650a53b0a6f033b92f263e6dc5/schema.json
+          SCHEMA_SHA256: 64EC829C70758D3FBA2C8C168A5901A64408A6493EFDA25F172B0FE4505CAAC0
+        run: |
+          Invoke-WebRequest $env:SCHEMA_URL -OutFile scoop-schema.json
+          if ((Get-FileHash scoop-schema.json -Algorithm SHA256).Hash -ne $env:SCHEMA_SHA256) { throw "Scoop's schema doesn't match its pinned SHA-256." }
+          $errors = $null
+          if (!(Test-Json -Json (Get-Content -Raw $env:MANIFEST) -SchemaFile scoop-schema.json -ErrorVariable errors -ErrorAction SilentlyContinue)) {
+            throw "quayside.json doesn't match Scoop's schema: $($errors -join '; ')"
+          }
+      # Scoop's installer at a pinned commit, checked against its SHA-256, rather than whatever
+      # `irm get.scoop.sh | iex` serves that day. It refuses an elevated shell, which the runner's
+      # is, unless told that's intended.
+      - name: Install Scoop
+        id: scoop
+        env:
+          INSTALLER_URL: https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1
+          INSTALLER_SHA256: 4D2E09DDC6DEBA5268DC8125F5234C16327CC3F39B104172E91FE3838AC9C639
+        run: |
+          Invoke-WebRequest $env:INSTALLER_URL -OutFile install-scoop.ps1
+          if ((Get-FileHash install-scoop.ps1 -Algorithm SHA256).Hash -ne $env:INSTALLER_SHA256) { throw "Scoop's installer doesn't match its pinned SHA-256." }
+          ./install-scoop.ps1 -RunAsAdmin
+          Join-Path $env:USERPROFILE scoop\shims | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: scoop install
+        id: install
+        if: ${{ !cancelled() && steps.scoop.outcome == 'success' }}
+        run: |
+          scoop install (Resolve-Path $env:MANIFEST).Path
+          if ($LASTEXITCODE) { throw "scoop install failed." }
+          $dir = scoop prefix quayside
+          $exe = Join-Path $dir quayside.exe
+          if (!(Test-Path $exe)) { throw "Scoop didn't put quayside.exe in $dir." }
+          $info = (Get-Item $exe).VersionInfo
+          if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $env:VERSION) { throw "$exe is version $($info.FileVersion), not $env:VERSION." }
+          # 7-Zip unpacks the NSIS installer's plugins and uninstaller next to the app, and pre_install
+          # removes them. Scoop adds its own manifest and install record (scoop-manifest.json and
+          # scoop-install.json; manifest.json and install.json in older versions).
+          $extra = Get-ChildItem -LiteralPath $dir -Force | Where-Object { $_.Name -ne 'quayside.exe' -and $_.Name -notmatch '^(scoop-)?(manifest|install)\.json$' }
+          if ($extra) { throw "Unexpected files in ${dir}: $($extra.Name -join ', ')" }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Scoop Apps\Quayside.lnk'
+          if (!(Test-Path $shortcut)) { throw "Scoop didn't add $shortcut." }
+          "exe=$exe", "shortcut=$shortcut" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Open the app for 20 seconds
+        id: launch
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          EXE: ${{ steps.install.outputs.exe }}
+        run: |
+          $app = Start-Process -FilePath $env:EXE -PassThru
+          $null = $app.Handle
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) {
+            "::error title=Scoop::Quayside quit while starting, with exit code $($app.ExitCode)."
+            exit 1
+          }
+          # Scoop won't uninstall an app with a process still running from its folder.
+          $folder = Join-Path $env:USERPROFILE scoop\apps\quayside
+          Get-Process | Where-Object { $_.Path -like "$folder\*" } | Stop-Process -Force
+          $app.WaitForExit(10000) | Out-Null
+      # checkver reads the release marked Latest. Starting from version 0.0.0 with blank hashes, it
+      # has to find this release, and autoupdate has to write the same URLs and hashes again.
+      - name: scoop checkver
+        id: checkver
+        if: ${{ !cancelled() && steps.scoop.outcome == 'success' }}
+        env:
+          # Lets checkver ask GitHub's API instead of reading the release page.
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $work = (New-Item -ItemType Directory -Force checkver).FullName
+          $manifest = Get-Content -Raw $env:MANIFEST | ConvertFrom-Json
+          $manifest.version = '0.0.0'
+          foreach ($arch in $manifest.architecture.PSObject.Properties.Value) { $arch.hash = '0' * 64 }
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $work quayside.json)
+          & (Join-Path (scoop prefix scoop) bin\checkver.ps1) -App quayside -Dir $work -Update
+          $updated = Get-Content -Raw (Join-Path $work quayside.json) | ConvertFrom-Json
+          if ($updated.version -eq '0.0.0') { throw "checkver didn't find a version." }
+          if ($updated.version -ne $env:VERSION) { throw "checkver found $($updated.version), not $env:VERSION. Scoop follows the release marked Latest." }
+          $rendered = Get-Content -Raw $env:MANIFEST | ConvertFrom-Json
+          foreach ($arch in '64bit', 'arm64') {
+            $want = $rendered.architecture.$arch
+            $got = $updated.architecture.$arch
+            if ($got.url -ne $want.url -or $got.hash -ne $want.hash) {
+              throw "autoupdate wrote $($got.url) ($($got.hash)) for $arch, not $($want.url) ($($want.hash))."
+            }
+          }
+      - name: scoop uninstall
+        id: uninstall
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          SHORTCUT: ${{ steps.install.outputs.shortcut }}
+        run: |
+          scoop uninstall quayside
+          if ($LASTEXITCODE) { throw "scoop uninstall failed." }
+          $folder = Join-Path $env:USERPROFILE scoop\apps\quayside
+          if (Test-Path $folder) { throw "Scoop left $folder behind." }
+          if (Test-Path $env:SHORTCUT) { throw "Scoop left $env:SHORTCUT behind." }
+      - name: Publish to the bucket
+        id: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          REPO: ${{ vars.SCOOP_BUCKET_REPO || 'IEvangelist/scoop-bucket' }}
+          FILE: bucket/quayside.json
+          SOURCE: package-managers/scoop/bucket/quayside.json
+        run: |
+          docs='See docs/releasing.md ("Scoop").'
+          if [ "$DRY_RUN" = true ]; then
+            result="Dry run: $FILE wasn't published to $REPO."
+            echo "::notice title=Scoop::$result $docs"
+          elif [ -z "$GH_TOKEN" ]; then
+            result="Not published: the SCOOP_BUCKET_TOKEN secret isn't set, so $FILE wasn't written to $REPO."
+            echo "::notice title=Scoop::$result $docs"
+          else
+            gh api "repos/$REPO" --silent || { echo "::error title=Scoop::SCOOP_BUCKET_TOKEN can't read $REPO. $docs"; exit 1; }
+            # Replacing a file takes its blob SHA, which matches git hash-object when nothing changed.
+            sha=$(gh api "repos/$REPO/contents/$FILE" --jq .sha 2>/dev/null) || sha=""
+            if [ "$sha" = "$(git hash-object --no-filters "$SOURCE")" ]; then
+              result="Unchanged: $REPO already has this $FILE."
+              echo "::notice title=Scoop::$result"
+            else
+              args=(-X PUT "repos/$REPO/contents/$FILE" -f "message=quayside: Update to version $VERSION" -f "content=$(base64 < "$SOURCE" | tr -d '\n')")
+              if [ -n "$sha" ]; then args+=(-f "sha=$sha"); fi
+              result="Published $FILE to $REPO: $(gh api "${args[@]}" --jq .commit.html_url)"
+            fi
+          fi
+          echo "$result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          SCHEMA: ${{ steps.schema.outcome }}
+          SCOOP: ${{ steps.scoop.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          LAUNCH: ${{ steps.launch.outcome }}
+          CHECKVER: ${{ steps.checkver.outcome }}
+          UNINSTALL: ${{ steps.uninstall.outcome }}
+          RESULT: ${{ steps.publish.outputs.result }}
+        run: |
+          outcome() { case "$1" in success) echo "✅ Passed" ;; failure) echo "❌ Failed" ;; cancelled) echo "⚪ Cancelled" ;; skipped) echo "⏭️ Skipped" ;; *) echo "➖ Didn't run" ;; esac; }
+          {
+            echo "## Scoop: quayside $VERSION"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| The manifest matches Scoop's schema | $(outcome "$SCHEMA") |"
+            echo "| Scoop installs from its pinned installer | $(outcome "$SCOOP") |"
+            echo "| \`scoop install\` adds quayside.exe $VERSION and its Start menu shortcut | $(outcome "$INSTALL") |"
+            echo "| Quayside runs for 20 seconds | $(outcome "$LAUNCH") |"
+            echo "| \`checkver\` finds this release and \`autoupdate\` writes the same manifest | $(outcome "$CHECKVER") |"
+            echo "| \`scoop uninstall\` removes it | $(outcome "$UNINSTALL") |"
+            echo
+            echo "${RESULT:-Nothing published: a check above failed.}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  chocolatey:
+    name: Chocolatey
+    needs: render
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.render.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-managers-${{ needs.render.outputs.version }}
+          path: package-managers
+      - name: choco pack
+        id: pack
+        run: |
+          choco pack package-managers/chocolatey/quayside.nuspec --outdir package-managers/nupkg --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $nupkg = Join-Path package-managers/nupkg "quayside.$env:VERSION.nupkg"
+          if (!(Test-Path $nupkg)) { throw "choco pack didn't write $nupkg." }
+          "nupkg=$nupkg" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      # The per-machine MSI needs an elevated shell, which the runner's is.
+      - name: choco install
+        id: install
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: |
+          choco install quayside --version $env:VERSION --source (Resolve-Path package-managers/nupkg).Path -y --no-progress
+          if ($LASTEXITCODE -notin 0, 1641, 3010) { exit $LASTEXITCODE }
+          $global:LASTEXITCODE = 0
+          $exe = Join-Path $env:ProgramFiles Quayside\quayside.exe
+          if (!(Test-Path $exe)) { throw "The MSI didn't install $exe." }
+          $info = (Get-Item $exe).VersionInfo
+          if ("$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)" -ne $env:VERSION) { throw "$exe is version $($info.FileVersion), not $env:VERSION." }
+          "exe=$exe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Open the app for 20 seconds
+        id: launch
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          EXE: ${{ steps.install.outputs.exe }}
+        run: |
+          $app = Start-Process -FilePath $env:EXE -PassThru
+          $null = $app.Handle
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) {
+            "::error title=Chocolatey::Quayside quit while starting, with exit code $($app.ExitCode)."
+            exit 1
+          }
+          # A running copy would keep the MSI from removing its files.
+          $folder = Split-Path $env:EXE
+          Get-Process | Where-Object { $_.Path -like "$folder\*" } | Stop-Process -Force
+          $app.WaitForExit(10000) | Out-Null
+      - name: choco uninstall
+        id: uninstall
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          EXE: ${{ steps.install.outputs.exe }}
+        run: |
+          choco uninstall quayside -y --no-progress
+          if ($LASTEXITCODE -notin 0, 1605, 1614, 1641, 3010) { exit $LASTEXITCODE }
+          $global:LASTEXITCODE = 0
+          if (Test-Path $env:EXE) { throw "$env:EXE is still there." }
+          $entries = Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall |
+            Get-ItemProperty -ErrorAction SilentlyContinue | Where-Object DisplayName -EQ Quayside
+          if ($entries) { throw "Windows still lists Quayside as installed." }
+      - name: Publish to the community repository
+        id: publish
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          NUPKG: ${{ steps.pack.outputs.nupkg }}
+        run: |
+          $docs = 'See docs/releasing.md ("Chocolatey").'
+          if ($env:DRY_RUN -eq 'true') {
+            $result = "Dry run: quayside $env:VERSION wasn't pushed to the Chocolatey community repository."
+            "::notice title=Chocolatey::$result $docs"
+          } elseif (!$env:CHOCOLATEY_API_KEY) {
+            $result = "Not published: the CHOCOLATEY_API_KEY secret isn't set, so quayside $env:VERSION wasn't pushed to the Chocolatey community repository."
+            "::notice title=Chocolatey::$result $docs"
+          } else {
+            # The community repository's feed answers 404 for a version it doesn't have. A version
+            # still waiting for moderation may not show up there, and pushing it again fails.
+            $feed = Invoke-WebRequest "https://community.chocolatey.org/api/v2/Packages(Id='quayside',Version='$env:VERSION')" -SkipHttpErrorCheck
+            if ($feed.StatusCode -eq 200) {
+              $result = "Already published: the Chocolatey community repository has quayside $env:VERSION."
+              "::notice title=Chocolatey::$result"
+            } elseif ($feed.StatusCode -ne 404) {
+              throw "Couldn't check the Chocolatey community repository for quayside ${env:VERSION}: HTTP $($feed.StatusCode)."
+            } else {
+              choco push $env:NUPKG --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY --no-progress
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              $result = "Pushed quayside $env:VERSION to the Chocolatey community repository. It's listed once it passes moderation."
+            }
+          }
+          $result
+          "result=$result" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Summary
+        if: always()
+        shell: bash
+        env:
+          PACK: ${{ steps.pack.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          LAUNCH: ${{ steps.launch.outcome }}
+          UNINSTALL: ${{ steps.uninstall.outcome }}
+          RESULT: ${{ steps.publish.outputs.result }}
+        run: |
+          outcome() { case "$1" in success) echo "✅ Passed" ;; failure) echo "❌ Failed" ;; cancelled) echo "⚪ Cancelled" ;; skipped) echo "⏭️ Skipped" ;; *) echo "➖ Didn't run" ;; esac; }
+          {
+            echo "## Chocolatey: quayside $VERSION"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| \`choco pack\` | $(outcome "$PACK") |"
+            echo "| \`choco install\` puts Quayside $VERSION in Program Files with the x64 MSI | $(outcome "$INSTALL") |"
+            echo "| Quayside runs for 20 seconds | $(outcome "$LAUNCH") |"
+            echo "| \`choco uninstall\` removes the MSI | $(outcome "$UNINSTALL") |"
+            echo
+            echo "${RESULT:-Nothing published: a check above failed.}"
+          } >> "$GITHUB_STEP_SUMMARY"
