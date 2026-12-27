@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, Clock, Link2, Rss } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { authors, formatDate, postBySlug, posts, usePost, type Post } from "../blog";
+import { Comments } from "../components/Comments";
 import { DiagramTools } from "../components/Diagrams";
 import { useActiveHeading } from "../components/DocsLayout";
 import { BASE, DownloadButton, Shot } from "../components/ui";
@@ -342,6 +343,7 @@ function BlogPost({ post }: { post: Post }) {
               )}
             </nav>
           )}
+          <Comments key={post.slug} slug={post.slug} />
         </footer>
       </article>
     </main>

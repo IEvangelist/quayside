@@ -6383,6 +6383,27 @@ a.page-menu-item:hover {
   margin-top: var(--s10);
 }
 
+.post-comments {
+  margin-top: var(--s10);
+  padding-top: var(--s8);
+  border-top: var(--hairline) solid var(--line);
+}
+
+.post-comments h2 {
+  margin: 0;
+  font-size: var(--type-h2-doc);
+}
+
+.post-comments p {
+  margin: var(--s2) 0 var(--s6);
+  color: var(--ink-2);
+}
+
+/* Holds the frame's place while giscus loads, so the page doesn't jump. */
+.post-comments .giscus {
+  min-height: 12rem;
+}
+
 @media (max-width: 52rem) {
   .blog,
   .post {

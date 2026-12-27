@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - Eight more docs pages have a diagram: how a cloud network's gateway reaches the cloud, the path from an Aspire AppHost to a deployment, how an extension's UI reaches its backend, how Trivy, Grype and Syft turn an image into one report, how Kubernetes workloads are grouped into apps, what happens when an app starts, the steps of a network trace, and the services Quayside contacts.
 - The Security docs, the README and the website name all three of Trivy, Grype and Syft together.
 - The README and the Install page no longer say Quayside installs with WinGet. It was never published there; download the installer from the latest release.
+- Blog posts have comments and reactions at the end. Sign in with GitHub to join in; each post's thread is a GitHub Discussion in the Quayside repo.
 
 ## [0.11.1] - 2026-12-26
 

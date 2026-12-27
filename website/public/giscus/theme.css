@@ -1,0 +1,134 @@
+/*
+  giscus theme for the blog. The frame can't read the site's CSS, so these are the values of the
+  app's tokens.css (default neutrals, Pink Ink accent with its cyan link color). light.css and
+  dark.css import this and pick the color scheme. Keep them in step with src/styles/tokens.css.
+*/
+
+main {
+  --q-surface-0: light-dark(#fbfbfc, #15181b);
+  --q-surface-1: light-dark(#f0f2f4, #1b1f23);
+  --q-surface-2: light-dark(#ffffff, #22272c);
+  --q-hover: light-dark(#e8ebee, #272d33);
+  --q-pressed: light-dark(#dfe3e7, #2e353c);
+  --q-line: light-dark(#dce0e5, #2c3238);
+  --q-line-strong: light-dark(#c3c9d0, #3d454d);
+  --q-ink: light-dark(#15181c, #e9ecef);
+  --q-ink-2: light-dark(#49515a, #b4bcc4);
+  --q-ink-3: light-dark(#5f6872, #939da7);
+  --q-accent: light-dark(#ca0065, #ff4fa3);
+  --q-accent-hover: light-dark(#9e1453, #ff6fb5);
+  --q-accent-ink: light-dark(#ffffff, #1f0512);
+  --q-accent-soft: light-dark(#fde4ef, #3a1428);
+  --q-link: light-dark(#006e7c, oklch(0.84 0.075 195));
+  --q-ok: light-dark(#18794a, #4fc483);
+  --q-danger: light-dark(#be2930, #f2706f);
+  --q-danger-soft: light-dark(#fbe7e7, #3d1c1d);
+
+  --color-prettylights-syntax-comment: var(--q-ink-3);
+  --color-prettylights-syntax-constant: var(--q-link);
+  --color-prettylights-syntax-entity: var(--q-accent);
+  --color-prettylights-syntax-storage-modifier-import: var(--q-ink);
+  --color-prettylights-syntax-entity-tag: var(--q-ok);
+  --color-prettylights-syntax-keyword: var(--q-accent);
+  --color-prettylights-syntax-string: var(--q-link);
+  --color-prettylights-syntax-variable: var(--q-ink-2);
+  --color-prettylights-syntax-brackethighlighter-unmatched: var(--q-danger);
+  --color-prettylights-syntax-invalid-illegal-text: var(--q-surface-0);
+  --color-prettylights-syntax-invalid-illegal-bg: var(--q-danger);
+  --color-prettylights-syntax-carriage-return-text: var(--q-surface-0);
+  --color-prettylights-syntax-carriage-return-bg: var(--q-danger);
+  --color-prettylights-syntax-string-regexp: var(--q-ok);
+  --color-prettylights-syntax-markup-list: var(--q-ink-2);
+  --color-prettylights-syntax-markup-heading: var(--q-link);
+  --color-prettylights-syntax-markup-italic: var(--q-ink);
+  --color-prettylights-syntax-markup-bold: var(--q-ink);
+  --color-prettylights-syntax-markup-deleted-text: var(--q-danger);
+  --color-prettylights-syntax-markup-deleted-bg: var(--q-danger-soft);
+  --color-prettylights-syntax-markup-inserted-text: var(--q-ok);
+  --color-prettylights-syntax-markup-inserted-bg: var(--q-surface-1);
+  --color-prettylights-syntax-markup-changed-text: var(--q-ink-2);
+  --color-prettylights-syntax-markup-changed-bg: var(--q-surface-1);
+  --color-prettylights-syntax-markup-ignored-text: var(--q-ink-2);
+  --color-prettylights-syntax-markup-ignored-bg: var(--q-surface-1);
+  --color-prettylights-syntax-meta-diff-range: var(--q-accent);
+  --color-prettylights-syntax-brackethighlighter-angle: var(--q-ink-3);
+  --color-prettylights-syntax-sublimelinter-gutter-mark: var(--q-ink-3);
+  --color-prettylights-syntax-constant-other-reference-link: var(--q-link);
+
+  --color-btn-text: var(--q-ink);
+  --color-btn-bg: var(--q-surface-2);
+  --color-btn-border: var(--q-line-strong);
+  --color-btn-shadow: none;
+  --color-btn-inset-shadow: none;
+  --color-btn-hover-bg: var(--q-hover);
+  --color-btn-hover-border: var(--q-line-strong);
+  --color-btn-active-bg: var(--q-pressed);
+  --color-btn-active-border: var(--q-line-strong);
+  --color-btn-selected-bg: var(--q-pressed);
+  --color-btn-primary-text: var(--q-accent-ink);
+  --color-btn-primary-bg: var(--q-accent);
+  --color-btn-primary-border: transparent;
+  --color-btn-primary-shadow: none;
+  --color-btn-primary-inset-shadow: none;
+  --color-btn-primary-hover-bg: var(--q-accent-hover);
+  --color-btn-primary-hover-border: transparent;
+  --color-btn-primary-selected-bg: var(--q-accent-hover);
+  --color-btn-primary-selected-shadow: none;
+  --color-btn-primary-disabled-text: var(--q-ink-3);
+  --color-btn-primary-disabled-bg: var(--q-surface-1);
+  --color-btn-primary-disabled-border: var(--q-line);
+  --color-action-list-item-default-hover-bg: var(--q-hover);
+  --color-segmented-control-bg: var(--q-surface-1);
+  --color-segmented-control-button-bg: var(--q-surface-2);
+  --color-segmented-control-button-selected-border: var(--q-line-strong);
+  --color-fg-default: var(--q-ink);
+  --color-fg-muted: var(--q-ink-2);
+  --color-fg-subtle: var(--q-ink-3);
+  --color-canvas-default: var(--q-surface-2);
+  --color-canvas-overlay: var(--q-surface-2);
+  --color-canvas-inset: var(--q-surface-0);
+  --color-canvas-subtle: var(--q-surface-1);
+  --color-border-default: var(--q-line);
+  --color-border-muted: var(--q-line);
+  --color-neutral-muted: var(--q-hover);
+  --color-accent-fg: var(--q-link);
+  --color-accent-emphasis: var(--q-accent);
+  --color-accent-muted: var(--q-accent-soft);
+  --color-accent-subtle: var(--q-accent-soft);
+  --color-success-fg: var(--q-ok);
+  --color-attention-fg: var(--q-ink-2);
+  --color-attention-muted: var(--q-hover);
+  --color-attention-subtle: var(--q-surface-1);
+  --color-danger-fg: var(--q-danger);
+  --color-danger-muted: var(--q-danger-soft);
+  --color-danger-subtle: var(--q-danger-soft);
+  --color-primer-shadow-inset: none;
+  --color-scale-gray-1: var(--q-hover);
+  --color-scale-blue-1: var(--q-accent-soft);
+  --color-social-reaction-bg-hover: var(--q-hover);
+  --color-social-reaction-bg-reacted-hover: var(--q-accent-soft);
+
+  font-family: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", -apple-system, system-ui, sans-serif;
+}
+
+main :is(code, kbd, pre) {
+  font-family: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+main :is(.gsc-comment-box, .gsc-comment > div, .gsc-reactions-popover, .btn) {
+  border-radius: 5px;
+}
+
+main :is(a, button, textarea):focus-visible {
+  outline: 2px solid var(--q-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+main .pagination-loader-container {
+  background-image: url("https://github.com/images/modules/pulls/progressive-disclosure-line.svg");
+}
+
+main .gsc-loading-image {
+  background-image: url("https://github.githubassets.com/images/mona-loading-default.gif");
+}
