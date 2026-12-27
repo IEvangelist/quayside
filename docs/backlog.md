@@ -2,6 +2,67 @@
 
 Ideas and committed-but-not-started work, grouped by theme. Each item says what it is, why it matters, and where the idea came from. Nothing here is scheduled until it moves into active work.
 
+## Strategic backlog
+
+From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Desktop 1.25, OrbStack 2.3.2 and smaller tools in December 2026, covering adoption blockers, parity gaps and things no desktop container tool does well yet. Each item has a spec in [specs/](specs/) with its evidence, design, tests, performance budget and docs, and [specs/README.md](specs/README.md) has the definition of done they all meet. Items with a flag ship off and are turned on in **Settings** > **Labs**.
+
+| Wave | Item | Flag | Status |
+|---|---|---|---|
+| Foundations | [Strategic backlog in the repository](specs/w0-backlog-doc.md) |  | Done |
+| Foundations | [Split shared files so features land independently](specs/w0-conflict-reducers.md) |  | Done |
+| Foundations | [Labs flags and managed settings](specs/w0-flags-policy.md) |  | Planned |
+| Foundations | [One HTTP layer with proxy and certificate settings](specs/w0-http-proxy-ca.md) |  | Planned |
+| Foundations | [Flow tests, performance guards and CI jobs](specs/w0-test-perf-infra.md) |  | Planned |
+| Parity | [Proxies and certificates inside engines and containers](specs/w1-proxy-engines.md) |  | Planned |
+| Parity | [Image updates you can inspect, verify and roll back](specs/w1-image-updates-trust.md) |  | Planned |
+| Parity | [A shell for containers that have none](specs/w1-debug-shell.md) |  | Planned |
+| Parity | [Docker inside your WSL distros](specs/w1-wsl-integration.md) |  | Planned |
+| Parity | [GPUs for containers](specs/w1-gpu.md) |  | Planned |
+| Parity | [Registry mirrors](specs/w1-registry-mirrors.md) |  | Planned |
+| Parity | [Every published port in one place](specs/w1-endpoints.md) |  | Planned |
+| Parity | [Rename, duplicate, commit and export](specs/w1-container-ops.md) |  | Planned |
+| Parity | [More choices when creating a network](specs/w1-network-options.md) |  | Planned |
+| Parity | [The quayside command line](specs/w1-cli.md) |  | Planned |
+| Parity | [Templates](specs/w1-templates.md) |  | Planned |
+| Parity | [Containerize a folder](specs/w1-containerize.md) |  | Planned |
+| Depth | [Kubernetes on every OS](specs/w2-kube-everywhere.md) |  | Planned |
+| Depth | [A doctor for proxies, VPNs, DNS and certificates](specs/w2-network-doctor.md) |  | Planned |
+| Depth | [WSL disk and memory](specs/w2-wsl-doctor.md) |  | Planned |
+| Depth | [Remote engines over SSH](specs/w2-remote-engines.md) |  | Planned |
+| Depth | [Pods, Kubernetes YAML, Quadlet and secrets for Podman](specs/w2-podman-extras.md) |  | Planned |
+| Depth | [Rest idle engines](specs/w2-resource-saver.md) | `resource-saver` | Planned |
+| Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Planned |
+| Depth | [Bake, builders and build cache options](specs/w2-builds-bake.md) |  | Planned |
+| Depth | [Will this app run on that engine?](specs/w2-portability.md) |  | Planned |
+| Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Planned |
+| Depth | [Dev Containers as apps](specs/w2-devcontainers.md) |  | Planned |
+| Depth | [What changed before it broke](specs/w2-change-timeline.md) | `change-timeline` | Planned |
+| Depth | [Log queries and alert rules](specs/w2-log-queries.md) | `log-alerts` | Planned |
+| Depth | [Compose to Kubernetes, with what changes spelled out](specs/w2-compose-to-k8s.md) |  | Planned |
+| Labs and big bets | [Sandboxes for coding agents](specs/w3-sandboxes-v2.md) |  | Planned |
+| Labs and big bets | [microVM sandboxes on Windows](specs/w3-microvm-windows.md) | `microvm-sandboxes` | Planned |
+| Labs and big bets | [An MCP gateway with approvals](specs/w3-mcp-gateway.md) | `mcp-gateway` | Planned |
+| Labs and big bets | [Local domains with HTTPS](specs/w3-local-domains.md) | `local-domains` | Planned |
+| Labs and big bets | [One stack per git worktree](specs/w3-parallel-stacks.md) | `parallel-stacks` | Planned |
+| Labs and big bets | [Windows containers as a fifth engine](specs/w3-windows-containers.md) | `windows-containers` | Planned |
+| Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Planned |
+| Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Planned |
+| Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Planned |
+| Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Planned |
+| Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |
+| Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Planned |
+| Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Planned |
+| Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Planned |
+| Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Planned |
+| Release engineering | [More ways to install](specs/w4-packaging.md) |  | Planned |
+| Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Planned |
+| Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Planned |
+| Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
+| Finishing | [Accessibility conformance report](specs/w5-vpat.md) |  | Planned |
+| Finishing | [The final docs pass](specs/w5-docs-polish.md) |  | Planned |
+
+These need the maintainer rather than code: a SignPath (or Azure Trusted Signing) account and certificate (#14); an Apple Developer ID and notarization credentials (#54); `WINGET_TOKEN` and the first winget-pkgs review; a Chocolatey API key, a Homebrew tap and a Scoop bucket; the Flathub submission; publishing the extension SDK to npm; a live-suite run on an Apple silicon Mac (#52); and asking Microsoft to list Quayside among WSL containers community tools and Aspire to mention it in its Compose deployment docs.
+
 ## Now
 
 In this order. Production hardening and the first performance pass are done (see [performance.md](performance.md)).

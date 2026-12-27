@@ -10,7 +10,7 @@ Cross-platform Tauri 2 desktop app: WebView2 on Windows, WKWebView on macOS, Web
 
 ## Users
 
-Developers on Windows, macOS and Linux who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. *(Assumed: individual developers on their own machines; team policy and enterprise fleet management are out of scope until confirmed.)*
+Developers on Windows, macOS and Linux who build, run and debug Linux containers as part of daily work: running a Compose stack for a service they're coding against, pulling and pruning images, reading logs when something fails, and checking what's eating memory. They're mid-task in an editor or terminal and switch to the app to answer a question fast, then leave. Teams that roll Quayside out to many machines are planned for too: managed settings, a registry allowlist and organization reporting are in the [strategic backlog](docs/backlog.md#strategic-backlog). *(Assumed: no accounts; organization features work through policy files and the organization's own collector.)*
 
 ## Product Purpose
 
@@ -33,7 +33,8 @@ Engine-honest: one app over two engines, choosing explicitly and never switching
 - Verified on WSLc: container list, start, stop, restart, kill and remove; logs (follow); stats snapshots; inspect; events stream; images, volumes and networks (list, create, remove, prune); pull with per-layer phases; named volumes; Windows bind mounts; localhost port publishing; request traces from inside a container's network namespace (embedded DNS at 127.0.0.11).
 - WSLc limitations: no pause/unpause; `exec -d` blocks; pull reports layer phases but not byte counts; no Docker API of its own (Quayside serves one; see docs/compatibility.md#docker-api).
 - Terminology: "engine" (WSL Containers, Podman), "container", "image", "volume", "network", "Compose project", "machine" (Podman only).
-- Undecided: final product name ("Quayside" is a working name); team and enterprise features; extension marketplace.
+- Undecided: final product name ("Quayside" is a working name).
+- Planned (see the [strategic backlog](docs/backlog.md#strategic-backlog)): managed settings and organization controls, and Quayside's own extension API beside Docker Desktop's extensions.
 
 ## Brand Commitments
 
