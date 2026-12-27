@@ -884,7 +884,7 @@ async fn engine_checks(kind: EngineKind) -> Vec<HealthCheck> {
 }
 
 async fn registry_check(id: &str, label: &str, host: &str) -> HealthCheck {
-    let client = match reqwest::Client::builder().timeout(Duration::from_secs(6)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build() {
+    let client = match crate::http::client(crate::http::Purpose::Api(Duration::from_secs(6))) {
         Ok(c) => c,
         Err(e) => return check(id, label, Health::Error, e.to_string()),
     };
@@ -898,11 +898,38 @@ async fn registry_check(id: &str, label: &str, host: &str) -> HealthCheck {
         }
         Ok(r) => check(id, label, Health::Warn, format!("Answered {} in {ms} ms", r.status())),
         Err(e) if e.is_timeout() => check(id, label, Health::Error, "Didn't answer within 6 seconds".into()),
-        Err(_) => check(id, label, Health::Error, "Unreachable. Check your connection, proxy or VPN.".into()),
+        Err(e) => {
+            let route = match reqwest::Url::parse(&format!("https://{host}/")) {
+                Ok(url) => crate::http::route::route_async(crate::http::config(), url).await,
+                Err(_) => crate::http::route::Route::Direct,
+            };
+            check(id, label, Health::Error, crate::http::probe::explain(&e, &route, host).summary)
+        }
     };
     c.detail = Some(host.into());
     c.duration_ms = Some(ms);
     c
+}
+
+/// The proxy each of the usual addresses goes through, and whether the network inspects HTTPS.
+async fn network_checks() -> Vec<HealthCheck> {
+    use crate::http::inspect::State;
+    let (summary, notes, inspection) = crate::http::commands::diagnostics().await;
+    let mut proxy = check("network-proxy", "Proxy", if notes.is_empty() { Health::Info } else { Health::Warn }, summary);
+    proxy.detail = (!notes.is_empty()).then(|| notes.join(" "));
+    let issuer = inspection.issuer.as_deref().unwrap_or("an unknown authority");
+    let (status, summary) = match inspection.state {
+        State::Public => (Health::Ok, format!("{}'s certificate comes from a public authority", inspection.host)),
+        State::Trusted => (Health::Info, format!("Your network inspects HTTPS, signing it as {issuer}, which this computer trusts")),
+        State::Untrusted => (
+            Health::Error,
+            format!("Your network inspects HTTPS, signing it as {issuer}, which nothing here trusts. Add the certificate in Settings > Network."),
+        ),
+        State::Failed => (Health::Warn, inspection.detail.clone().unwrap_or_else(|| "Couldn't check".into())),
+    };
+    let mut tls = check("network-https", "HTTPS inspection", status, summary);
+    tls.detail = inspection.certificate.as_ref().map(|c| format!("{} · SHA-256 {}", c.subject, c.fingerprint));
+    vec![proxy, tls]
 }
 
 #[cfg(windows)]
@@ -995,15 +1022,17 @@ async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck>
             None => vec![check("engine", "Engine", Health::Warn, "No engine is selected.".into())],
         }
     };
-    let (engine, hub, ghcr, quay, mcr) = tokio::join!(
+    let (engine, hub, ghcr, quay, mcr, network) = tokio::join!(
         engine,
         registry_check("registry-hub", "Docker Hub", "registry-1.docker.io"),
         registry_check("registry-ghcr", "GitHub Container Registry", "ghcr.io"),
         registry_check("registry-quay", "Quay", "quay.io"),
         registry_check("registry-mcr", "Microsoft Artifact Registry", "mcr.microsoft.com"),
+        network_checks(),
     );
     let mut checks = engine;
     checks.extend([hub, ghcr, quay, mcr]);
+    checks.extend(network);
     checks.extend(storage_checks(data_dir));
     checks
 }

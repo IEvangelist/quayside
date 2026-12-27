@@ -176,6 +176,8 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             let data = home::init(&app.path().app_config_dir()?);
+            // Before anything connects: every HTTP client follows the network settings.
+            http::init(&data);
             otel::init(&data);
             telemetry::event(
                 telemetry::Level::Info,
@@ -487,6 +489,15 @@ pub fn run() {
             dockertools::docker_tools_install,
             dockertools::docker_tools_uninstall,
             dockertools::docker_tools_path,
+            http::commands::network_status,
+            http::commands::network_save,
+            http::commands::network_sign_in,
+            http::commands::network_sign_out,
+            http::commands::network_test,
+            http::commands::network_inspect,
+            http::commands::network_cert_add,
+            http::commands::network_cert_trust,
+            http::commands::network_cert_remove,
         ])
         .build(context)
         .expect("error while running Quayside")

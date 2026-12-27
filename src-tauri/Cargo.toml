@@ -32,7 +32,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "net", "io-std"] }
+tokio = { version = "1.54.2", features = ["process", "io-util", "sync", "time", "macros", "rt", "rt-multi-thread", "net", "io-std"] }
 tokio-util = { version = "0.7.20", default-features = false }
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
 thiserror = "2.0.21"
@@ -40,6 +40,13 @@ tauri-plugin-notification = "2.8.1"
 portable-pty = "0.9.0"
 tauri-plugin-dialog = "2"
 reqwest = { version = "0.13", features = ["json", "query"] }
+# Quayside's HTTP layer (src/http): reqwest's own TLS stack, used directly to read the certificate
+# chain a network presents (HTTPS inspection), to trust added certificates alongside the system's,
+# and to tell public roots (Mozilla's list) from a company's own.
+rustls = { version = "0.23", default-features = false, features = ["std", "aws-lc-rs"] }
+rustls-platform-verifier = "0.7"
+rustls-native-certs = "0.8"
+webpki-root-certs = "1"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 oneyaml = "1.3"
 sha2 = "0.11"
@@ -87,9 +94,12 @@ tauri = { version = "2", features = ["tray-icon", "test"] }
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros"] }
 http = "1"
 rmcp = { version = "3.16", default-features = false, features = ["server", "client"] }
+# Certificates for the HTTP layer's tests: a root Quayside is told to trust and one it isn't.
+rcgen = "0.14"
+tokio-rustls = "0.26"
 
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_Debug"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Networking_WinHttp", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Storage_Vhd", "Win32_System_IO", "Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_System_JobObjects", "Win32_System_Com", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_Debug"] }
 # Windows speech recognition for dictation (docs/ai.md). Same version wry uses.
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Globalization", "Media_SpeechRecognition"] }
 # WebView2's preferred color scheme, which frames (extensions) read as prefers-color-scheme. Same versions wry uses.
@@ -106,6 +116,9 @@ keyring-core = "1.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
+# The system's proxy settings and proxy auto-config scripts, through CFNetwork (src/http/system.rs).
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus-secret-service-keyring-store = { version = "1.1", features = ["crypto-rust"] }

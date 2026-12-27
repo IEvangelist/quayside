@@ -27,11 +27,13 @@ The **Overview** tab starts with health checks. Each check is a tile with a lamp
 | The engine, by name | Whether it's installed and ready, with its version and the path to its CLI |
 | Engine response | How long the engine takes to list containers. Over 2 seconds needs attention |
 | Docker Hub, GitHub Container Registry, Quay, Microsoft Artifact Registry | Whether each registry answers, and how fast. Over 1.5 seconds needs attention, and no answer within 6 seconds fails |
+| Proxy | The proxy mode, and the proxy Docker Hub, GitHub Container Registry and Quayside's updates connect through. Needs attention when finding a proxy fell back to connecting directly |
+| HTTPS inspection | Whether Docker Hub's certificate comes from a public authority. When the network signs HTTPS with an authority nothing here trusts, it fails and names the authority |
 | Quayside data folder | Whether Quayside can save its settings there |
 | Free disk space | Free space on the drive with Quayside's data. Under 5 GB needs attention, since pulls and builds may fail |
 | Quayside logs | How many log files there are, their size, and how many days and megabytes Quayside keeps |
 
-When a registry can't be reached, its tile tells you to check your connection, proxy or VPN.
+When a registry can't be reached, its tile says why in words, such as a proxy that asks for a sign-in or a proxy that doesn't answer. [Network settings](/docs/network-settings) has the fixes.
 
 ## Troubleshoot
 

@@ -16048,3 +16048,120 @@ tr[data-expanded] .compat-chevron {
     border-color: CanvasText;
   }
 }
+
+/* ───────────── Network settings ───────────── */
+
+/* The proxy mode with its fields, the connection test and the added certificates, each under its row's text. */
+.network-proxy,
+.network-test,
+.network-certs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.network-mode,
+.network-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.network-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* A mode this platform can't use, or a choice the organization locks, reads as unavailable. */
+.network-mode .segment[data-disabled] {
+  opacity: var(--opacity-half);
+}
+
+.network-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--s3) var(--s4);
+  max-width: 60rem;
+}
+
+.network-bypass {
+  grid-column: 1 / -1;
+}
+
+.network-textarea {
+  min-height: calc(var(--control) * 2);
+  padding-block: var(--s2);
+  line-height: var(--leading-body);
+  resize: vertical;
+}
+
+.network-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+}
+
+.network-note svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--warn);
+}
+
+.network-result {
+  max-width: 60rem;
+}
+
+.network-cert-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 60rem;
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+  list-style: none;
+}
+
+.network-cert {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+}
+
+.network-cert + .network-cert {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.network-cert-text {
+  display: grid;
+  flex: 1;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.network-cert-name {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.network-fingerprint {
+  overflow-wrap: anywhere;
+}
+
+.network-cert-actions {
+  display: flex;
+  flex: none;
+  gap: var(--s1);
+}

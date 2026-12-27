@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, the Flatpak, and collecting details for a bug report.
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
 share: Get Quayside and your engine talking again
 ---
 
@@ -70,6 +70,27 @@ If it still finds nothing, the Flatpak may have lost its permission to start pro
 ## A Compose project outside your home folder fails in the Flatpak
 
 The Flatpak sees your home folder, but not other folders such as `/srv` or `/opt`, so Quayside can't read a Compose file there or check a folder you mount from one. Move the project into your home folder, or give the Flatpak that folder too, such as `flatpak override --user --filesystem=/srv/myapp io.github.ievangelist.Quayside`.
+
+## Behind a corporate proxy
+
+When pulls, Explore, update checks or downloads fail on a company network, open **Settings** > **Network** and press **Test**. It finds the proxy for Docker Hub, GitHub Container Registry and Quayside's updates, connects to each, and says what's wrong:
+
+| The test says | Do this |
+|---|---|
+| Every address connects directly, and none answers | Your network needs a proxy Quayside doesn't know about. Ask your IT team for the proxy's address or its auto-config script, then choose **Manual** or **PAC Script** |
+| Couldn't connect to the proxy, or couldn't find it | Check the proxy's address and port, and that you're on the office network or its VPN |
+| The proxy asks for a sign-in | **Sign In to Proxy…** and enter the user name and password it expects |
+| The proxy asks for Windows sign-in (NTLM or Kerberos) | Set up a relay, below |
+| A certificate signed by an authority this computer doesn't trust | **Add This Certificate**, or add your company's root certificate file with **Add Certificate…** |
+| The proxy wouldn't connect to an address | The proxy blocks it. Ask whoever runs the proxy to allow it |
+
+Quayside's own connections can't sign in to a proxy with NTLM or Kerberos. A local relay such as [Px](https://github.com/genotrance/px) can: it listens on your computer, signs in to the company proxy as you, and passes connections along.
+
+1. Install Px and start it. By default it listens on `127.0.0.1:3128` and finds the company proxy the way Windows does.
+2. In **Settings** > **Network**, choose **Manual** and enter `http://127.0.0.1:3128` as the HTTP proxy.
+3. Press **Test**.
+
+The tools Quayside runs, such as `docker` and `kubectl`, get the relay too. See [Network settings](/docs/network-settings) for every setting.
 
 ## Collect details for a bug report
 

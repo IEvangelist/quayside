@@ -656,11 +656,7 @@ fn client() -> EngineResult<reqwest::Client> {
 }
 
 pub(crate) fn client_with(timeout: Duration) -> EngineResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))
+    crate::http::client(crate::http::Purpose::Api(timeout)).map_err(|e| EngineError::Io(e.to_string()))
 }
 
 fn offline(source: SearchSource, e: impl std::fmt::Display) -> EngineError {

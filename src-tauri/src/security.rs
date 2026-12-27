@@ -434,11 +434,7 @@ const MAX_ARCHIVE: u64 = 300 << 20;
 pub(crate) const MAX_EXECUTABLE: u64 = 1 << 30;
 
 pub(crate) fn http() -> EngineResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(600))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))
+    crate::http::client(crate::http::Purpose::Download(Some(Duration::from_secs(600)))).map_err(|e| EngineError::Io(e.to_string()))
 }
 
 /// Where a tool's Windows build comes from, so one verified installer serves the scanners and Syft.

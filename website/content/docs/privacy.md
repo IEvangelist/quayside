@@ -6,13 +6,15 @@ share: Quayside collects nothing about you
 
 Quayside has no accounts, no telemetry, no analytics and no crash reporting. It doesn't send anything about you or how you use it to David Pine, the Quayside project or anyone else. It will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. This page lists everything it keeps on your PC and every service it contacts.
 
-This policy covers the Quayside desktop app and this website. Last updated December 21, 2026.
+This policy covers the Quayside desktop app and this website. Last updated December 27, 2026.
 
 ## Data on your PC
 
 Quayside keeps its settings, the registries you've used and its own logs in its data and log folders, listed under [Files Quayside keeps](/docs/install#files-quayside-keeps). The logs record each engine command and registry request with its duration and outcome, and keep the last week. Quayside masks passwords, tokens, environment variables, build arguments and URL parameters before it writes a log line, as [Diagnostics](/docs/diagnostics) describes.
 
-Keys you give Quayside, such as an AI provider's API key, go to your operating system's credential store (Windows Credential Manager on Windows). Registry sign-ins stay with the engine and Docker's credential helpers; Quayside borrows a token for each request and doesn't save it.
+Keys you give Quayside, such as an AI provider's API key or a proxy's password, go to your operating system's credential store (Windows Credential Manager on Windows). Registry sign-ins stay with the engine and Docker's credential helpers; Quayside borrows a token for each request and doesn't save it.
+
+[Network settings](/docs/network-settings) keep the proxy mode, proxy addresses and the proxy's user name in `network.json` in Quayside's data folder, and certificates you add as files beside it. Certificates are public, so they aren't in the credential store.
 
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
@@ -36,6 +38,8 @@ Quayside connects to these services only to do something you turned on or asked 
 ::diagram privacy-services | Each service Quayside contacts, when, and what it gets
 
 Each of these services handles requests under its own privacy policy. A local model keeps AI requests on your PC.
+
+Every connection in the table goes through the proxy your network settings choose. The connection test in **Settings** > **Network**, and its check for HTTPS inspection, contact Docker Hub's registry, GitHub Container Registry and the update feed, which are already in the table. When your system's proxy settings detect a proxy automatically, finding it asks your network for a setup script, as your browser does.
 
 Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.
 

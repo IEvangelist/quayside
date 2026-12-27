@@ -12,6 +12,7 @@ import {
   Cpu,
   Database,
   Download,
+  Globe,
   Grid3x3,
   Hammer,
   HardDrive,
@@ -94,6 +95,7 @@ export const docsNav: NavGroup[] = [
       { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },
       { slug: "opentelemetry", title: "OpenTelemetry and Aspire", icon: Radar, parent: "diagnostics", label: "OpenTelemetry" },
       { slug: "settings", title: "Settings", icon: Settings },
+      { slug: "network-settings", title: "Network settings", icon: Globe, parent: "settings", label: "Network" },
     ],
   },
   {

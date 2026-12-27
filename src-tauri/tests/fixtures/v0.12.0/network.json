@@ -1,0 +1,8 @@
+{
+  "mode": "manual",
+  "httpProxy": "http://proxy.contoso.com:8080",
+  "httpsProxy": "",
+  "bypass": ".contoso.com, 10.0.0.0/8, <local>",
+  "pacUrl": "http://wpad.contoso.com/wpad.dat",
+  "username": "build-agent"
+}

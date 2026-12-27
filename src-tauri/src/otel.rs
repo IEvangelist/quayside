@@ -1141,7 +1141,7 @@ fn metrics_body(data: &HashMap<MetricKey, Aggregate>, containers: Option<&Contai
 // ───────────── Exporting ─────────────
 
 fn client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder().timeout(TIMEOUT).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())
+    crate::http::client(crate::http::Purpose::Export(TIMEOUT)).map_err(|e| e.to_string())
 }
 
 /// One OTLP/HTTP request. Deliberately not `send_timed`: exporting must not record more calls.
@@ -1357,7 +1357,6 @@ fn start_exporter() {
     let spawned = std::thread::Builder::new().name("quayside-otel".into()).spawn(|| {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
         runtime.block_on(async {
-            let Ok(client) = client() else { return };
             let mut since_metrics = std::time::Instant::now();
             let mut since_sample: Option<std::time::Instant> = None;
             let mut wait = FLUSH_EVERY;
@@ -1371,6 +1370,11 @@ fn start_exporter() {
                     wait = FLUSH_EVERY;
                     continue;
                 }
+                // Taken each time, so a change to the network settings reaches the exporter.
+                let Ok(client) = client() else {
+                    wait = MAX_BACKOFF;
+                    continue;
+                };
                 wait = if flush(&client).await { FLUSH_EVERY } else { (wait * 2).min(MAX_BACKOFF) };
                 if wait != FLUSH_EVERY || SIGNALS.load(Ordering::Relaxed) & METRICS == 0 {
                     continue;

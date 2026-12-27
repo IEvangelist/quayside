@@ -7,7 +7,7 @@ use std::{
     io::Write,
     path::PathBuf,
     process::Stdio,
-    sync::{Mutex, OnceLock},
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -121,22 +121,13 @@ pub(super) fn sha256(bytes: &[u8]) -> String {
     format!("sha256:{}", hex(Sha256::digest(bytes).as_slice()))
 }
 
-/// One client for every registry read, so connections are reused across requests.
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 /// Bearer tokens by registry host and repository.
 static TOKENS: Mutex<Option<HashMap<String, (Instant, String)>>> = Mutex::new(None);
 
+/// The shared client for registry reads, so connections are reused across requests until the
+/// network settings change.
 fn client() -> EngineResult<reqwest::Client> {
-    if let Some(client) = CLIENT.get() {
-        return Ok(client.clone());
-    }
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(60))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))?;
-    Ok(CLIENT.get_or_init(|| client).clone())
+    crate::http::client(crate::http::Purpose::Registry).map_err(|e| EngineError::Io(e.to_string()))
 }
 
 impl Registry {

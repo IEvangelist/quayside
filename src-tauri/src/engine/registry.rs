@@ -81,7 +81,7 @@ pub fn api_base(server: &str) -> String {
 /// and reads the HTTP status: `Some(true)` when the registry refused these credentials,
 /// `Some(false)` when it took them, `None` when it couldn't be asked.
 pub async fn credentials_rejected(server: &str, username: &str, secret: &str) -> Option<bool> {
-    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build().ok()?;
+    let http = crate::http::client(crate::http::Purpose::Api(std::time::Duration::from_secs(20))).ok()?;
     let base = api_base(server);
     let probe = http.get(&base).send_timed().await.ok()?;
     if probe.status() != reqwest::StatusCode::UNAUTHORIZED {
@@ -205,11 +205,7 @@ fn has_packages_scope(scopes: Option<&str>) -> bool {
 
 async fn github_access(token: &str) -> EngineResult<GithubAccess> {
     let unreachable = |e: &dyn std::fmt::Display| EngineError::Command { message: "Couldn't reach GitHub.".into(), detail: Some(e.to_string()) };
-    let http = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(20))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| unreachable(&e))?;
+    let http = crate::http::client(crate::http::Purpose::Api(std::time::Duration::from_secs(20))).map_err(|e| unreachable(&e))?;
     let reply = http.get("https://api.github.com/user").bearer_auth(token).header("Accept", "application/vnd.github+json").send_timed().await.map_err(|e| unreachable(&e))?;
     if !reply.status().is_success() {
         return Ok(GithubAccess::Rejected);

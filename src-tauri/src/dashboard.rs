@@ -115,11 +115,7 @@ pub async fn otel_dashboard_status(state: tauri::State<'_, AppState>, engine: En
 
 /// Waits until the dashboard answers on its loopback port; any HTTP answer, such as its sign-in redirect, will do.
 async fn ready() -> EngineResult<()> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))?;
+    let client = crate::http::client(crate::http::Purpose::Loopback(Duration::from_secs(3))).map_err(|e| EngineError::Io(e.to_string()))?;
     let deadline = tokio::time::Instant::now() + READY_WAIT;
     while tokio::time::Instant::now() < deadline {
         if client.get(format!("http://127.0.0.1:{UI_PORT}/")).send().await.is_ok() {
@@ -207,7 +203,7 @@ mod live {
     /// From src-tauri: `cargo test --lib -- --ignored dashboard::live --test-threads=1`.
     async fn dashboard_starts_and_only_takes_its_key(b: Backend) {
         let api_key = start_on(&b).await.expect("the dashboard starts");
-        let client = reqwest::Client::new();
+        let client = crate::http::client(crate::http::Purpose::Loopback(Duration::from_secs(10))).unwrap();
         let post = |key: Option<&str>| {
             let mut r = client.post(format!("{OTLP_ENDPOINT}/v1/traces")).header("Content-Type", "application/json").body(r#"{"resourceSpans":[]}"#);
             if let Some(k) = key {
@@ -217,7 +213,7 @@ mod live {
         };
         assert!(post(Some(&api_key)).await.unwrap().status().is_success());
         assert_eq!(post(None).await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
-        let home = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap().get(format!("{UI_URL}/")).send().await.unwrap();
+        let home = client.get(format!("{UI_URL}/")).send().await.unwrap();
         assert!(home.status().is_redirection(), "the dashboard asks for its sign-in token");
         // Starting again reuses the running container.
         assert_eq!(start_on(&b).await.unwrap(), api_key);

@@ -8,7 +8,6 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use serde::Serialize;
@@ -245,11 +244,7 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
     }
     let parent = dest.parent().map(Path::to_path_buf).unwrap_or_else(|| data_dir.to_path_buf());
     fs::create_dir_all(&parent).map_err(io_err)?;
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(io_err)?;
+    let client = crate::http::client(crate::http::Purpose::Download(None)).map_err(io_err)?;
 
     let runner_file = parent.join(format!("sherpa-onnx-v{SHERPA_VERSION}-{runner}.tar.bz2.download"));
     let model_file = parent.join(format!("{}.tar.bz2.download", MODEL.0));

@@ -172,7 +172,7 @@ enum Unreachable {
 }
 
 async fn explain(address: &str) -> Unreachable {
-    let client = match reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION"))).build() {
+    let client = match crate::http::client(crate::http::Purpose::Api(std::time::Duration::from_secs(15))) {
         Ok(c) => c,
         Err(e) => return Unreachable::Offline(e.to_string()),
     };
@@ -205,7 +205,15 @@ fn info(update: &Update, downloaded: bool) -> UpdateInfo {
 pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: UpdateChannel) -> EngineResult<Option<UpdateInfo>> {
     let address = endpoint(channel, std::env::var("QUAYSIDE_UPDATE_ENDPOINT").ok().as_deref());
     let url = address.parse().map_err(|e| failed("read the update address", e))?;
-    let updater = app.updater_builder().endpoints(vec![url]).map_err(|e| failed("set up the updater", e))?.build().map_err(|e| failed("set up the updater", e))?;
+    // The updater builds its own client for the check and the download; it gets the same proxy,
+    // proxy sign-in and added certificates as every other connection.
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url])
+        .map_err(|e| failed("set up the updater", e))?
+        .configure_client(crate::http::configure)
+        .build()
+        .map_err(|e| failed("set up the updater", e))?;
     let found = match updater.check().await {
         Ok(found) => found,
         // The updater only says it couldn't get a valid manifest; ask the server directly why.

@@ -128,3 +128,13 @@ Last measured after structured logs, network diagnostics, the app model, image l
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately |
+
+## Finding the proxy
+
+Every HTTP client Quayside makes asks `src-tauri/src/http/route.rs` which proxy each request goes through. Manual mode, Off and the proxy variables are answered in memory. System mode and PAC Script ask the operating system (WinHTTP, CFNetwork or the desktop's settings) and keep each answer for five minutes per scheme and host, and the usual addresses are looked up in the background at startup.
+
+| Measure | Budget | Now |
+|---|---|---|
+| A cached lookup | Under 0.1 ms | 1.9 µs in a debug build, from `http::route::tests::cached_lookups_take_under_a_tenth_of_a_millisecond` |
+| The first lookup for a host | At most 2 s, then direct with a note | 2.0 to 2.5 s with a lookup that takes 2.6 s, from `http::route::tests::a_slow_lookup_falls_back_to_direct_within_the_cap_and_fills_the_cache_later`. A real WinHTTP lookup on a Windows 11 PC without a proxy: 8 ms first, about 1 ms after (`http::system::tests::live_lookup_timing`) |
+| Idle engine calls | Unchanged | Settings > Network reads its status once when Settings opens and doesn't poll; the HTTPS inspection check runs at most every ten minutes |

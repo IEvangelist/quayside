@@ -222,11 +222,7 @@ pub async fn releases(data_dir: &Path, kind: EngineKind, refresh: bool) -> Engin
 }
 
 pub fn http() -> EngineResult<reqwest::Client> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(600))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| EngineError::Io(e.to_string()))
+    crate::http::client(crate::http::Purpose::Download(Some(Duration::from_secs(600)))).map_err(|e| EngineError::Io(e.to_string()))
 }
 
 /// The installed CLI and server versions, read from each engine's structured version output.

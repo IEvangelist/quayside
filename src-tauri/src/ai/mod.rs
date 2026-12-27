@@ -462,8 +462,11 @@ struct ModelEntry {
     id: String,
 }
 
+/// Listing an endpoint's models: a short call with a small answer.
+const MODEL_LIST: crate::http::Purpose = crate::http::Purpose::Api(Duration::from_secs(10));
+
 async fn endpoint_models(base: &str, key: Option<&str>) -> Result<Vec<String>, String> {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?;
+    let client = crate::http::client(MODEL_LIST).map_err(|e| e.to_string())?;
     list_models(&client, base, key).await
 }
 
@@ -483,7 +486,8 @@ async fn list_models(client: &reqwest::Client, base: &str, key: Option<&str>) ->
         404 => return Err(format!("{base} answered, but doesn't list models there. OpenAI-compatible addresses usually end in /v1.")),
         code => return Err(format!("{base} answered with HTTP {code}.")),
     }
-    let list: ModelList = crate::http::json_capped(response, 4 << 20).await.map_err(|e| format!("The endpoint's model list couldn't be read: {e}"))?;
+    let list: ModelList =
+        crate::http::json_capped(response, MODEL_LIST.max_body()).await.map_err(|e| format!("The endpoint's model list couldn't be read: {e}"))?;
     let mut ids: Vec<String> = list.data.into_iter().map(|m| m.id).collect();
     ids.sort();
     ids.dedup();

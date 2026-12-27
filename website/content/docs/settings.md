@@ -93,6 +93,12 @@ On Podman, the sliders start at the machine's current settings. **Use Default** 
 
 **Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).
 
+## Network
+
+Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script** or **Off**), saves a proxy sign-in, tests the connection to Docker Hub, GitHub Container Registry and Quayside's updates, and adds certificates for a network that inspects HTTPS. The tools Quayside runs, such as `docker` and `kubectl`, get the same settings. See [Network settings](/docs/network-settings).
+
+::shot settings-network | A manual proxy with its sign-in, the connection test and two added certificates
+
 ## Kubernetes
 
 Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses whether its `quayside` context goes into your kubeconfig and whether it starts with Quayside, and downloads kubectl when it isn't on your PATH. See [Kubernetes apps](/docs/kubernetes#quaysides-cluster).

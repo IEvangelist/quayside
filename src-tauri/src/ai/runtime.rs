@@ -9,7 +9,6 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use serde::Serialize;
@@ -184,11 +183,7 @@ pub async fn install(data_dir: &Path, token: &CancellationToken, log: &mut (dyn 
     let net = |e: &dyn std::fmt::Display| EngineError::Command { message: "Couldn't download the Copilot runtime.".into(), detail: Some(e.to_string()) };
 
     log(format!("Downloading the Copilot runtime {RUNTIME_VERSION} ({} MB)…", size >> 20));
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .user_agent(concat!("Quayside/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(io_err)?;
+    let client = crate::http::client(crate::http::Purpose::Download(None)).map_err(io_err)?;
     let fetch = async {
         let mut response = client.get(&url).send_timed().await.and_then(reqwest::Response::error_for_status).map_err(|e| net(&e))?;
         let total = response.content_length().unwrap_or(size);

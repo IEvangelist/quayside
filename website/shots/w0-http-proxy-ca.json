@@ -1,0 +1,19 @@
+[
+  {
+    "id": "settings-network",
+    "alt": "Network settings with a manual proxy, proxy.contoso.com:8080, a list of addresses that skip it, and a sentence saying Docker Hub, GitHub Container Registry and Quayside updates connect through it. Below are the proxy sign-in for build-agent, the connection test, a note that the network inspects HTTPS with a root this computer trusts, and two added certificates, one of them expiring soon.",
+    "route": "?scenario=w0-http-proxy-ca-manual#/settings?section=network",
+    "height": 1000,
+    "settle": 900,
+    "mac": true,
+    "linux": true
+  },
+  {
+    "id": "settings-network-test",
+    "alt": "The connection test after it ran on a network that inspects HTTPS: finding the proxy passed, GitHub Container Registry and Quayside updates answered through proxy.contoso.com:8080, and Docker Hub failed because its certificate was signed by an authority this computer doesn't trust. The verdict names Contoso TLS Inspection Root with its fingerprint and offers Add This Certificate.",
+    "route": "?scenario=w0-http-proxy-ca-intercepted#/settings?section=network",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Test", "exact": true } }, { "wait": 2200 }],
+    "height": 1000,
+    "settle": 600
+  }
+]

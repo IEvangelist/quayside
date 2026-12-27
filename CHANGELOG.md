@@ -13,6 +13,15 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Settings shows how this copy updates: in the Flatpak, **Install updates** becomes **New versions**, with **Notify Me** and **Manual**.
 - **Start Quayside when you sign in** is off in the Flatpak, with how to add Quayside to your desktop's startup applications instead.
 
+### Network settings
+
+- **Settings** > **Network** chooses how Quayside finds a proxy: the system's settings (the default, as before), a manual proxy with a list of addresses that skip it, a proxy auto-config script on Windows and macOS, or no proxy at all. A line under the choice says how Docker Hub, GitHub Container Registry and Quayside's updates connect right now. On Windows, the system's settings now include **Automatically detect settings** and setup scripts.
+- A proxy that asks for a user name and password gets them from **Sign In to Proxy…**; the password stays in your system's credential store. A proxy that wants Windows sign-in (NTLM or Kerberos) gets a clear message and a pointer to a relay such as Px.
+- **Test** connects to Docker Hub, GitHub Container Registry and the update feed through your settings, step by step, and says what's wrong with the fix, including for settings you haven't saved yet.
+- Quayside notices a network that inspects HTTPS with its own certificate authority, names the authority, and offers **Add This Certificate**. **Add Certificate…** adds a company's root certificate from a file, and Quayside trusts it alongside your system's.
+- `docker`, `kubectl`, `helm`, `trivy`, `grype`, `syft` and `cosign` get the same proxy and certificates through `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE`.
+- Diagnostics shows the proxy each of the usual addresses goes through and whether the network inspects HTTPS, and a registry that can't be reached says why, such as a proxy that asks for a sign-in.
+
 ### Fixes
 
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.

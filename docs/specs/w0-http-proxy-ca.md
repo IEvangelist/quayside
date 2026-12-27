@@ -12,12 +12,12 @@ Why: corporate networks block adoption. reqwest 0.13 here already uses rustls wi
 
 Backend:
 - `src-tauri/src/http.rs` becomes the factory. `http::client(Purpose)` sets the timeout, user agent, redirect policy and body caps for each purpose, and every production construction site moves to it: `dashboard.rs:118` and `:210`, `hub.rs:659`, `otel.rs:1144`, `engine/registry.rs:84` and `:208`, `engine/versions.rs:225`, `telemetry.rs:887`, `updates.rs:87`, `layers/remote.rs:133`, `security.rs:437`, `ai/mod.rs:466`, `ai/runtime.rs:187`, `ai/voice/model.rs:248`. Loopback clients keep `no_proxy`.
-- Modes in `network.json`: System (default), Manual (HTTP and HTTPS proxy URLs and a bypass list), PAC URL, and Off. Policy can set and lock each one.
+- Modes in `network.json`: System (default), Manual (HTTP and HTTPS proxy URLs and a bypass list), PAC URL, and Off. Policy can set and lock each one: `http::settings::managed()` is the seam, returning what policy sets for `network.mode`, `network.httpProxy`, `network.httpsProxy`, `network.bypass` and `network.pacUrl` (empty until `policy.rs` reads them), and Settings shows locked values with "Set by your organization".
 - System mode resolves per request through `reqwest::Proxy::custom`:
   - Windows: WinHTTP (`WinHttpGetIEProxyConfigForCurrentUser`, and `WinHttpGetProxyForUrl` with auto-detect and PAC).
   - macOS: CFNetwork (system settings and PAC).
   - Linux: environment variables and the desktop's settings. PAC on Linux is unsupported this round, and the UI says so.
-  - Lookups run in `spawn_blocking` with a 2 s timeout, are cached per scheme and host for 5 minutes, and fall back to direct with a Diagnostics note.
+  - Lookups run on a thread of their own with a 2 s timeout, are cached per scheme and host for 5 minutes, and fall back to direct with a Diagnostics note. (Not `spawn_blocking`: a runtime waits for its blocking tasks when it shuts down, so a lookup the system never answers would hold that up.)
 - Proxy credentials (Basic) live in the keyring. Quayside's own client doesn't support NTLM or Kerberos proxies: a 407 offering them gets a clear message, and the troubleshooting docs point to a local relay such as Px.
 - Added certificates: PEM files you add are stored in the data folder (they're public) and trusted alongside the OS store, through `rustls-platform-verifier`'s extra roots or a rustls config that combines both.
 - Tools Quayside runs (`docker`, `kubectl`, `helm`, `trivy`, `grype`, `syft`, `cosign`) get `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE` from the same settings through `engine/cli.rs`.

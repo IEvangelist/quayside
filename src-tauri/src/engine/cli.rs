@@ -21,7 +21,9 @@ const STDERR_TAIL_BYTES: usize = 64 << 10;
 /// How long to wait for a killed process to be reaped.
 const REAP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Builds a child process that never shows a console window and dies with its owner.
+/// Builds a child process that never shows a console window and dies with its owner. Tools that
+/// make connections of their own (docker, kubectl, helm and the scanners) get Quayside's proxy
+/// and added certificates through their environment (`http::tools`).
 pub fn command(exe: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -29,6 +31,7 @@ pub fn command(exe: &Path, args: &[String]) -> Command {
     if exe.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("wsl")) {
         cmd.env("WSL_UTF8", "1");
     }
+    crate::http::tools::apply(&mut cmd, exe);
     #[cfg(windows)]
     {
         fail_without_asking();
