@@ -79,7 +79,9 @@ To generate one locally, install the same versions of [cargo-cyclonedx](https://
 
 ## WinGet
 
-Quayside's WinGet package is `IEvangelist.Quayside`, and it's install-only. `winget install IEvangelist.Quayside` puts Quayside on a PC, and the app's updater keeps it current from then on. The installer manifest sets `RequireExplicitUpgrade`, so `winget upgrade --all` skips Quayside and never competes with the updater. `winget upgrade IEvangelist.Quayside` still works for someone who asks for it by name.
+Quayside isn't published to WinGet. The tooling below is ready for a first submission, and nothing in the README or the docs should mention `winget install IEvangelist.Quayside` until a winget-pkgs pull request has merged.
+
+The package would be `IEvangelist.Quayside`, install-only. `winget install IEvangelist.Quayside` would put Quayside on a PC, and the app's updater would keep it current from then on. The installer manifest sets `RequireExplicitUpgrade`, so `winget upgrade --all` skips Quayside and never competes with the updater. `winget upgrade IEvangelist.Quayside` still works for someone who asks for it by name.
 
 The manifest lists all four installers, setup.exe first: it's `nullsoft`, installs per user with no admin prompt, and is what the README recommends. The MSI (`wix`, per machine) is there for `winget install IEvangelist.Quayside --scope machine`.
 
