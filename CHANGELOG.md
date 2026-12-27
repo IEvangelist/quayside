@@ -18,6 +18,10 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 
+### Other changes
+
+- The official [MCP Registry](https://registry.modelcontextprotocol.io) lists Quayside's MCP server as `io.github.IEvangelist/quayside`, starting with this release, so MCP clients and catalogs that read the registry can find it. The listing links to the [MCP server docs](https://ievangelist.github.io/quayside/docs/mcp-server), which show how to turn the server on and add it to your agent. ([#69](https://github.com/IEvangelist/quayside/issues/69))
+
 ## [0.11.2] - 2026-12-27
 
 Quayside 0.11.2 keeps the window responsive while it downloads tools and while it reads from a slow disk. It also stops AI keys from hanging on Linux, and the docs gain diagrams you can enlarge and share. A new post, [Scanning images with Trivy, Grype and Syft](https://ievangelist.github.io/quayside/blog/scanning-images-with-trivy-grype-and-syft), walks through the Security page.

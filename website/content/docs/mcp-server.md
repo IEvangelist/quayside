@@ -37,6 +37,10 @@ To do it by hand, open **Copy the configuration yourself** in the Agents section
 | GitHub Copilot CLI | `~/.copilot/mcp-config.json` (`%USERPROFILE%\.copilot\mcp-config.json` on Windows), or `/mcp add` in the CLI |
 | Claude Desktop | `claude_desktop_config.json` (**Settings** > **Developer** > **Edit Config**), then restart Claude |
 
+## The MCP Registry
+
+Quayside's listing in the [official MCP Registry](https://registry.modelcontextprotocol.io), `io.github.IEvangelist/quayside`, comes with the next release, and each Stable release after it updates the listing. MCP clients and catalogs that read the registry can find Quayside there. The server runs inside Quayside, so the listing has no package to install: it links to this page, where the steps above add Quayside to your agent.
+
 ## Tools load as the agent needs them
 
 An agent starts with Quayside's core tools: engines, insights, containers, logs, apps, recent events, `show_in_quayside`, and starting, stopping and restarting containers and apps. When it needs more, it calls `load_toolset` with one or more groups:

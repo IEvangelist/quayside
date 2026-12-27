@@ -78,7 +78,7 @@ Don't add a compare link, a contributor list or a pull request list. The release
 node scripts/version.mjs $v
 ```
 
-This writes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock`. Without `cargo` on PATH the script fails after the first three: set the `quayside` entry's `version` in `src-tauri/Cargo.lock` by hand.
+This writes `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `server.json` (the MCP Registry listing) and `src-tauri/Cargo.lock`. Without `cargo` on PATH the script fails after the first four: set the `quayside` entry's `version` in `src-tauri/Cargo.lock` by hand.
 
 ## 7. Blog post (minor and major releases)
 
@@ -116,7 +116,7 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Its **mcp-registry** job lists the version in the official MCP Registry. A failed listing doesn't fail the run: that job alone shows as failed, with the command that lists it again in its summary. Never move a tag after the release is published.
 
 If a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
 
@@ -130,6 +130,7 @@ gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft
 - The release body ends with the generated footer, and it names any first contributions.
 - `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.
+- For a Stable release, the **mcp-registry / Publish** job's summary says `Listed:` and this prints `$v`: `(Invoke-RestMethod "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.IEvangelist%2Fquayside/versions/latest").server.version`. If the summary says **Not listed**, fix the failed step ([docs/releasing.md](../../../docs/releasing.md#mcp-registry)) and run the command it gives.
 
 ## 12. Submit to WinGet (Stable releases, ask first)
 
@@ -146,4 +147,4 @@ The run submits the release marked Latest, so wait until step 11 shows this rele
 
 ## 13. Report back
 
-Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, or an announcement to post.
+Give the maintainer the release URL, the version, first-time contributors by name, the winget-pkgs pull request if there is one, and anything that needs a person: a draft left behind, a failed check, a version the MCP Registry didn't list, or an announcement to post.

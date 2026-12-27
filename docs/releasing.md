@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)).
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)), and its version in the [MCP Registry](#mcp-registry).
 
 ## Cut a release
 
@@ -18,7 +18,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles, and publishes the release. For a Stable release it then runs the [package managers](#package-managers) workflow. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles, and publishes the release. For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ### Dry run
 
@@ -29,7 +29,7 @@ gh workflow run release.yml --ref main
 gh run watch (gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
 ```
 
-A dry run builds every installer and both Flatpak bundles and keeps them as the run's artifacts for 7 days, makes the SBOMs, and checks the package manager files against the latest release by installing each one on a runner. It never gets the updater's signing key, so it builds without the updater's signed files, and it creates, changes and publishes nothing.
+A dry run builds every installer and both Flatpak bundles and keeps them as the run's artifacts for 7 days, makes the SBOMs, checks the package manager files against the latest release by installing each one on a runner, and checks `server.json` against the MCP Registry. It never gets the updater's signing key, so it builds without the updater's signed files, and it creates, changes and publishes nothing.
 
 ## Write the release notes
 
@@ -238,10 +238,57 @@ Serve that folder, then start the installed app with `QUAYSIDE_UPDATE_ENDPOINT=h
 
 ## MCP Registry
 
-[`server.json`](../server.json) lists Quayside's MCP server in the [official MCP Registry](https://registry.modelcontextprotocol.io). The server ships inside the app rather than as an npm, PyPI, NuGet or OCI package, so the listing has no `packages` and points to the MCP server docs through `websiteUrl`, as the registry's schema allows for servers embedded in a desktop app. `scripts/version.mjs` keeps its version in step with the app. After a Stable release, publish it with the registry's [`mcp-publisher`](https://github.com/modelcontextprotocol/registry/releases) from the repository root, signed in to GitHub as IEvangelist (the `io.github.IEvangelist/` namespace needs that account):
+[`server.json`](../server.json) lists Quayside's MCP server in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.IEvangelist/quayside`. The server ships inside the app rather than as an npm, PyPI, NuGet or OCI package, so the listing has no `packages` and points to the MCP server docs through `websiteUrl`, as the registry's schema allows for servers embedded in a desktop app. Its icon is the website's `logo.svg`. `scripts/version.mjs` sets its version, and the version of any package it lists, with the app's.
+
+[`scripts/server-json.test.mjs`](../scripts/server-json.test.mjs), part of `pnpm test`, checks `server.json` against the registry schema its `$schema` names. The registry publishes each schema at a dated URL and never changes it, so a copy lives in `scripts/mcp-registry/<date>/server.schema.json`. The test also checks the rules the schema can't express: the version matches the app's, the name is under `io.github.<owner>/` for the repository's owner, and the docs page and icon it links to exist. The description is 100 characters, the most the schema allows.
+
+### Publishing
+
+After a Stable release is published, `release.yml` runs [`.github/workflows/mcp-registry.yml`](../.github/workflows/mcp-registry.yml). Its **Publish** job takes `server.json` from the release's tag, makes sure it names the tag's version, and runs [`mcp-publisher`](https://github.com/modelcontextprotocol/registry/releases):
+
+1. `mcp-publisher validate`, the registry's own checks.
+2. `mcp-publisher login github-oidc`, which signs in with the job's GitHub OIDC token. No secret is involved: the registry lets a token from a workflow in a repository IEvangelist owns publish names under `io.github.IEvangelist/`, matching case. This is the only job that asks for `id-token: write`.
+3. `mcp-publisher publish --skip-existing`. Publishing a version the registry already lists, with the same `server.json`, succeeds, so the job is safe to run again.
+4. A read of the new version from the registry, linked from the job's summary.
+
+Preview releases aren't listed, since the registry marks the highest version as the newest and a preview would replace the Stable listing.
+
+The job is `continue-on-error`: when it fails, it's marked failed, but the release run passes and the release stays published. Its summary shows which step failed and the command that lists the release again once that's fixed:
 
 ```powershell
-mcp-publisher validate
-mcp-publisher login github
-mcp-publisher publish
+gh workflow run mcp-registry.yml -f dry_run=false -f tag=v0.12.0   # leave out -f tag for the release marked Latest
 ```
+
+A run by hand starts from main, uses `server.json` at the tag and lists only published Stable releases. It also lists a release that came out before this workflow existed.
+
+A dry run checks a branch's `server.json` without signing in: the version, `mcp-publisher validate` against the registry, that the docs page and icon load, and the version the registry lists now. The release workflow's dry run includes it.
+
+```powershell
+gh workflow run mcp-registry.yml --ref <branch>
+```
+
+Without the workflow, publish from a checkout of the release's tag, signed in to GitHub as IEvangelist: `mcp-publisher login github`, then `mcp-publisher publish --skip-existing`.
+
+| Failure | Fix |
+|---|---|
+| `invalid audience` when signing in | `mcp-publisher` is older than the registry accepts. Update it (below) on main, then run the workflow again. |
+| `403` when publishing | The name in `server.json` isn't under `io.github.IEvangelist/`, or the workflow ran in a repository IEvangelist doesn't own. |
+| The registry already lists the version with different content | A listed version can't change. The next release lists the new `server.json`. |
+| `mcp-publisher validate` reports a deprecated schema | The registry moved to a newer schema. Download it to `scripts/mcp-registry/<date>/server.schema.json`, point `$schema` at it and fix what `pnpm test` reports. The next release lists it. |
+| `server.json at <tag> names version ...` | The release was tagged without `node scripts/version.mjs`. The next release lists the right version. |
+| Publishing runs from main or a release tag | The workflow was started on another branch. Start it from main, the default. |
+
+### Updating mcp-publisher
+
+`mcp-registry.yml` pins `mcp-publisher` by version and SHA-256 in `MCP_PUBLISHER_VERSION` and `MCP_PUBLISHER_SHA256`, and Dependabot doesn't update them. To move to a newer [release](https://github.com/modelcontextprotocol/registry/releases), take the checksum of `mcp-publisher_linux_amd64.tar.gz` from its `registry_<version>_checksums.txt` and check that the registry's release workflow built the archive:
+
+```powershell
+$v = "1.8.45"
+gh release download "v$v" --repo modelcontextprotocol/registry --pattern "mcp-publisher_linux_amd64.tar.gz*" --pattern "registry_${v}_checksums.txt"
+Select-String 'mcp-publisher_linux_amd64\.tar\.gz$' "registry_${v}_checksums.txt"
+cosign verify-blob --bundle mcp-publisher_linux_amd64.tar.gz.sigstore.json `
+  --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v$v" `
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com mcp-publisher_linux_amd64.tar.gz
+```
+
+Set both values in the workflow, then run the dry run from that branch.
