@@ -30,8 +30,25 @@ pub fn command(exe: &Path, args: &[String]) -> Command {
         cmd.env("WSL_UTF8", "1");
     }
     #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    {
+        fail_without_asking();
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
     cmd
+}
+
+/// Has Windows return an error, rather than ask on the desktop, when a program can't start: a
+/// damaged download brings up "Unsupported 16-Bit Application", and until someone closes it that
+/// spawn, and every spawn after it, waits. Child processes inherit the setting.
+#[cfg(windows)]
+pub fn fail_without_asking() {
+    use windows_sys::Win32::System::Diagnostics::Debug::{GetErrorMode, SEM_FAILCRITICALERRORS, SetErrorMode};
+
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    // SAFETY: plain Win32 calls that read and set the process's error mode flags.
+    ONCE.call_once(|| unsafe {
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
+    });
 }
 
 /// Ties a long-lived child (an event stream, a followed log, a Docker API connection) to
@@ -416,6 +433,24 @@ mod tests {
     async fn stderr_keeps_only_its_tail() {
         let tail = read_tail(Some(&b"0123456789"[..]), 4).await.unwrap();
         assert_eq!(tail, b"6789");
+    }
+
+    // On a desktop, a program Windows can't start used to bring up a dialog that held this spawn
+    // and every later one until someone closed it. CI has no desktop to show it on, so the error
+    // mode is checked too.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_program_windows_cant_start_fails_without_a_dialog() {
+        use windows_sys::Win32::System::Diagnostics::Debug::{GetErrorMode, SEM_FAILCRITICALERRORS};
+
+        let dir = std::env::temp_dir().join(format!("quayside-broken-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("broken.exe");
+        std::fs::write(&exe, "not a program").unwrap();
+        assert!(run(&exe, &[], Duration::from_secs(10)).await.is_err());
+        // SAFETY: reads the process's error mode flags.
+        assert_ne!(unsafe { GetErrorMode() } & SEM_FAILCRITICALERRORS, 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]

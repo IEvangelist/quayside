@@ -152,6 +152,9 @@ async fn sample_for_metrics(handle: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash::install();
+    // Every program Quayside starts, not only those through engine::cli, fails without a dialog.
+    #[cfg(windows)]
+    engine::cli::fail_without_asking();
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
     // Debug builds get their own identity, so they never share the installed app's data,
