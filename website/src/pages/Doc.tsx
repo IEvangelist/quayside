@@ -51,7 +51,7 @@ function MarkdownDoc({ slug }: { slug: string }) {
           <p id="app-link-title" className="app-link-title">
             Opening Quayside…
           </p>
-          <p>Your browser may ask before it opens the app. If nothing happens, Quayside isn't installed yet.</p>
+          <p>Your browser may ask before it opens the app. If nothing happens, install Quayside, or update it to 0.11.1 or later and open it once.</p>
           <Link to="/docs/install" onClick={() => setAppLink(null)}>
             Download Quayside
           </Link>

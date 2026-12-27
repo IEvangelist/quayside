@@ -78,9 +78,15 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, urls: &[String]) {
 pub fn setup(app: &tauri::App) {
     use tauri_plugin_deep_link::DeepLinkExt;
     app.manage(Links::default());
-    // Installers register the scheme on Windows and macOS; an AppImage has no installer.
-    #[cfg(all(target_os = "linux", not(debug_assertions)))]
-    let _ = app.deep_link().register_all();
+    // The installer registers the scheme, but a development build, a copy installed before links
+    // existed and an AppImage have none, so the browser has nothing to open. Each start makes this
+    // copy the handler when it isn't (on Windows, under HKCU: no administrator rights needed).
+    #[cfg(any(windows, target_os = "linux"))]
+    if !app.deep_link().is_registered("quayside").unwrap_or(false)
+        && let Err(e) = app.deep_link().register_all()
+    {
+        crate::telemetry::warn("register links", "quayside://", &e.to_string());
+    }
     let handle = app.handle().clone();
     app.deep_link().on_open_url(move |event| open(&handle, &event.urls().iter().map(|u| u.to_string()).collect::<Vec<_>>()));
     if let Ok(Some(urls)) = app.deep_link().get_current() {
