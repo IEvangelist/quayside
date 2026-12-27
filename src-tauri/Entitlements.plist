@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Exceptions to the hardened runtime for the signed macOS app (docs/releasing.md, "macOS").
+  Tauri applies them when it signs, and only then; unsigned builds don't read this file.
+-->
+<plist version="1.0">
+<dict>
+  <!-- Dictation: the window records from the microphone (NSMicrophoneUsageDescription in Info.plist). -->
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <!--
+    Dictation's on-device model: Quayside downloads sherpa-onnx and ONNX Runtime on first use,
+    checks each against a pinned SHA-256 (src-tauri/src/ai/voice/model.rs) and loads them into the
+    app. Library validation would refuse them, since they aren't signed with Quayside's team ID.
+  -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for Quayside's Windows installers (docs/releasing.md, "Windows").
+  Set it as the SignPath project's default artifact configuration. release.yml submits one GitHub
+  artifact, a ZIP of the four installers, and passes the app version as the `version` parameter.
+
+  The MSI is signed deeply: SignPath signs quayside.exe inside it, then the MSI itself. The NSIS
+  installer is signed on the outside only, since SignPath can't sign the app inside it. SignPath
+  Foundation requires the product name and version restrictions on every signed file.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <msi-file path="Quayside_${version}_*_en-US.msi" min-matches="2" max-matches="2" subject="Quayside">
+      <pe-file path="**/quayside.exe" product-name="Quayside" product-version="${version}">
+        <authenticode-sign description="Quayside" description-url="https://ievangelist.github.io/quayside/" />
+      </pe-file>
+      <authenticode-sign description="Quayside" description-url="https://ievangelist.github.io/quayside/" />
+    </msi-file>
+    <pe-file path="Quayside_${version}_*-setup.exe" min-matches="2" max-matches="2" product-name="Quayside" product-version="${version}">
+      <authenticode-sign description="Quayside" description-url="https://ievangelist.github.io/quayside/" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
