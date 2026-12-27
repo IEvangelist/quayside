@@ -4,22 +4,27 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
-### Fixes
+## [0.11.2] - 2026-12-27
 
-- On Linux, saving or reading an AI key or token now fails with an error after 5 seconds when the Secret Service doesn't answer, instead of waiting forever. Keys saved by earlier versions still load.
+Quayside 0.11.2 keeps the window responsive while it downloads tools and while it reads from a slow disk. It also stops AI keys from hanging on Linux, and the docs gain diagrams you can enlarge and share. A new post, [Scanning images with Trivy, Grype and Syft](https://ievangelist.github.io/quayside/blog/scanning-images-with-trivy-grype-and-syft), walks through the Security page.
+
+### Responsiveness
+
+- Quayside stays responsive while it downloads Trivy, Grype, Syft, Dive, Dredge or the docker CLI. Checking and unpacking a download no longer holds up the rest of the app, the Security page asks each scanner its version once instead of every two seconds, and removing a scanner updates the list at once. ([8939739](https://github.com/IEvangelist/quayside/commit/8939739))
+- Quick actions across the app, such as reading a saved scan report or a build log, run off the window's own thread, so a slow disk can't freeze the window while they finish. ([8939739](https://github.com/IEvangelist/quayside/commit/8939739))
 
 ### Docs
 
-- Click any diagram in the docs, or press **Enlarge** under it, to see it in a larger view. **Share** downloads it as an SVG or PNG in the theme you're reading in, copies it as an image, or copies a link straight to it.
-- Eight more docs pages have a diagram: how a cloud network's gateway reaches the cloud, the path from an Aspire AppHost to a deployment, how an extension's UI reaches its backend, how Trivy, Grype and Syft turn an image into one report, how Kubernetes workloads are grouped into apps, what happens when an app starts, the steps of a network trace, and the services Quayside contacts.
-- The Security docs, the README and the website name all three of Trivy, Grype and Syft together.
-- The README and the Install page no longer say Quayside installs with WinGet. It was never published there; download the installer from the latest release.
-- The website uses Google Analytics to count visits, except in browsers that send Do Not Track or Global Privacy Control. The app still sends nothing; the Privacy page lists what the website collects.
-- Blog posts have comments and reactions at the end. Sign in with GitHub to join in; each post's thread is a GitHub Discussion in the Quayside repo.
+- Click any diagram in the docs, or press **Enlarge** under it, to see it in a larger view. **Share** downloads it as an SVG or PNG in the theme you're reading in, copies it as an image, or copies a link straight to it. ([c54e99e](https://github.com/IEvangelist/quayside/commit/c54e99e))
+- Eight more docs pages have a diagram: how a cloud network's gateway reaches the cloud, the path from an Aspire AppHost to a deployment, how an extension's UI reaches its backend, how Trivy, Grype and Syft turn an image into one report, how Kubernetes workloads are grouped into apps, what happens when an app starts, the steps of a network trace, and the services Quayside contacts. ([be3b606](https://github.com/IEvangelist/quayside/commit/be3b606))
+- The Security docs, the README and the website name all three of Trivy, Grype and Syft together. ([be3b606](https://github.com/IEvangelist/quayside/commit/be3b606))
+- The README and the Install page no longer say Quayside installs with WinGet. It was never published there; download the installer from the latest release. ([c63a31a](https://github.com/IEvangelist/quayside/commit/c63a31a))
+- The website uses Google Analytics to count visits, except in browsers that send Do Not Track or Global Privacy Control. The app still sends nothing; the Privacy page lists what the website collects. ([1a757e1](https://github.com/IEvangelist/quayside/commit/1a757e1))
+- Blog posts have comments and reactions at the end. Sign in with GitHub to join in; each post's thread is a GitHub Discussion in the Quayside repo. ([61baef6](https://github.com/IEvangelist/quayside/commit/61baef6))
+
 ### Other fixes
 
-- Quayside stays responsive while it downloads Trivy, Grype, Syft, Dive, Dredge or the docker CLI. Checking and unpacking a download no longer holds up the rest of the app, the Security page asks each scanner its version once instead of every two seconds, and removing a scanner updates the list at once.
-- Quick actions across the app, such as reading a saved scan report or a build log, run off the window's own thread, so a slow disk can't freeze the window while they finish.
+- On Linux, saving or reading an AI key or token now fails with an error after 5 seconds when the Secret Service doesn't answer, instead of waiting forever. Keys saved by earlier versions still load. ([#94](https://github.com/IEvangelist/quayside/pull/94))
 
 ## [0.11.1] - 2026-12-26
 
