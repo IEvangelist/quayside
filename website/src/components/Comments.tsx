@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { SITE } from "./PageActions";
 import { BASE } from "./ui";
 
 /** Each post's comments live in a GitHub Discussion in the Announcements category, so only giscus and maintainers start threads. */
@@ -22,8 +23,15 @@ function shownTheme(): "light" | "dark" {
   return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-/** giscus renders in its own frame, so it loads the site's palette from public/giscus/. */
-const themeUrl = () => new URL(`${BASE}giscus/${shownTheme()}.css`, location.origin).href;
+/**
+ * giscus renders in its own frame and only loads https themes, so a local server can't hand it
+ * public/giscus/. Locally the published copy is used; set VITE_GISCUS_THEME_BASE to try edits first.
+ */
+function themeUrl() {
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const base = (import.meta.env.VITE_GISCUS_THEME_BASE as string | undefined) ?? (local ? `${SITE}giscus/` : new URL(`${BASE}giscus/`, location.origin).href);
+  return `${base}${shownTheme()}.css`;
+}
 
 export function Comments({ slug }: { slug: string }) {
   const host = useRef<HTMLDivElement>(null);
