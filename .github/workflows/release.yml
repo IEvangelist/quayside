@@ -263,8 +263,35 @@ jobs:
           args: --target ${{ matrix.target }}${{ steps.mode.outputs.release == 'false' && ' --config no-updater.json' || '' }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+      # Tauri notarizes the app inside the DMG. Apple recommends notarizing the outermost container
+      # too, so the DMG itself gets a ticket: it's submitted, stapled and put back on the draft
+      # release in place of the one tauri-action uploaded. It isn't an updater file, so no updater
+      # signature changes.
+      - name: Notarize the DMG
+        if: runner.os == 'macOS' && needs.check.outputs.sign_macos == 'true'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ steps.mode.outputs.release }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          dmg=$(find "src-tauri/target/$TARGET/release/bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
+          result=$(xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" \
+            --wait --timeout 1h --output-format json) || true
+          echo "$result"
+          if [ "$(jq -r '.status // empty' <<<"$result" 2>/dev/null)" != Accepted ]; then
+            echo "::error title=macOS signing::Apple didn't accept $(basename "$dmg"). Read why with: xcrun notarytool log $(jq -r '.id // "<submission id>"' <<<"$result" 2>/dev/null)"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          if [ "$RELEASE" = true ]; then gh release upload "$GITHUB_REF_NAME" "$dmg" --clobber; fi
       # Tauri only warns when notarization is skipped, so check what it made before the release
-      # can be published: the app, the app in the DMG and the app in the updater's archive.
+      # can be published: the app, the DMG and the app in it, and the app in the updater's archive.
       - name: Check the signature and notarization
         if: runner.os == 'macOS' && needs.check.outputs.sign_macos == 'true'
         shell: bash
@@ -287,6 +314,8 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe
           retention-days: 7
           if-no-files-found: error
+          # So rerunning a failed build replaces its artifact.
+          overwrite: true
 
   # A Flatpak bundle per architecture, built from source with the script the Flatpak workflow
   # checks (packaging/flatpak/build.sh). The Flatpak runtime brings its own libraries, so these use
@@ -433,6 +462,8 @@ jobs:
           path: unsigned/
           retention-days: 7
           if-no-files-found: error
+          # A rerun after a missed approval uploads it again.
+          overwrite: true
       - id: signpath
         name: Sign with SignPath
         uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
@@ -463,6 +494,7 @@ jobs:
           path: signed/
           retention-days: 7
           if-no-files-found: error
+          overwrite: true
 
   publish:
     needs: [check, build, sbom, flatpak, sign-windows]

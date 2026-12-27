@@ -4,8 +4,8 @@
 # each pass `codesign --verify --deep --strict`, run with the hardened runtime and exactly the
 # entitlements in src-tauri/Entitlements.plist, be accepted by Gatekeeper (`spctl --assess`) as a
 # notarized Developer ID app, and carry a stapled notarization ticket (`xcrun stapler validate`).
-# The DMG's own signature is checked too. Writes a table to the job summary when there is one and
-# exits 1 if any check fails.
+# The DMG itself has to be signed, notarized and stapled too. Writes a table to the job summary
+# when there is one and exits 1 if any check fails.
 #
 #   scripts/verify-macos-signature.sh src-tauri/target/aarch64-apple-darwin/release/bundle
 #
@@ -62,6 +62,15 @@ notarized() {
   [ "$status" -eq 0 ] && grep -q 'source=Notarized Developer ID' <<<"$out"
 }
 
+# A disk image is assessed as something opened, by its own signature.
+notarized_dmg() {
+  local out
+  out=$(spctl --assess --type open --context context:primary-signature --verbose=4 "$1" 2>&1)
+  local status=$?
+  echo "$out"
+  [ "$status" -eq 0 ] && grep -q 'source=Notarized Developer ID' <<<"$out"
+}
+
 check_app() {
   local what=$1 app=$2
   if [ ! -d "$app" ]; then
@@ -84,6 +93,8 @@ codesign --display --verbose=2 "${app:-$bundle/macos/Quayside.app}" 2>&1 | grep 
 dmg=$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
 if [ -n "$dmg" ]; then
   check "DMG" '`codesign --verify`' codesign --verify --verbose=2 "$dmg"
+  check "DMG" '`spctl --assess`: notarized Developer ID' notarized_dmg "$dmg"
+  check "DMG" '`xcrun stapler validate`' xcrun stapler validate "$dmg"
   mkdir -p "$work/dmg"
   if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$work/dmg" "$dmg" >/dev/null; then
     mounted="$work/dmg"

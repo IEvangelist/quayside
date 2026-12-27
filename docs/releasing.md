@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)), and its version in the [MCP Registry](#mcp-registry).
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. Once their secrets are set, SignPath signs the Windows installers and the Mac app is signed and notarized ([Signing](#signing)). A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)), and its version in the [MCP Registry](#mcp-registry).
 
 ## Cut a release
 
@@ -18,7 +18,7 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles, and publishes the release. For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, signs the installers it has secrets for, attaches the SBOMs and the bundles, and publishes the release. When SignPath signs the Windows installers, the run waits for you to [approve the signing request](#approve-a-release). For a Stable release it then runs the [package managers](#package-managers) workflow and lists the version in the [MCP Registry](#mcp-registry). The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
 
 ### Dry run
 
@@ -29,7 +29,7 @@ gh workflow run release.yml --ref main
 gh run watch (gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
 ```
 
-A dry run builds every installer and both Flatpak bundles and keeps them as the run's artifacts for 7 days, makes the SBOMs, checks the package manager files against the latest release by installing each one on a runner, and checks `server.json` against the MCP Registry. It never gets the updater's signing key, so it builds without the updater's signed files, and it creates, changes and publishes nothing.
+A dry run builds every installer and both Flatpak bundles and keeps them as the run's artifacts for 7 days, makes the SBOMs, checks the package manager files against the latest release by installing each one on a runner, and checks `server.json` against the MCP Registry. It never gets the updater's signing key, so it builds without the updater's signed files, and it creates, changes and publishes nothing. Nothing is code signed either: the **Windows signing** and **macOS signing** notices in its summary say what a release would do with the secrets as they're set now.
 
 ## Write the release notes
 
@@ -67,12 +67,7 @@ The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_AR
 
 Each runs in its own build job: `aarch64-apple-darwin` and `x86_64-apple-darwin` side by side on `macos-latest` (two builds in parallel finish far sooner than one universal build, which compiles both in a row), and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` and `aarch64-unknown-linux-gnu` on `ubuntu-22.04-arm` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc; the Arm runner builds natively, with no cross-compiling). The [Flatpak](#flatpak) bundles build in jobs of their own on `ubuntu-24.04` and `ubuntu-24.04-arm`, since the Flatpak brings its own runtime. tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, `linux-aarch64`) to `latest.json`, signed with the same updater key. Macs that installed a universal build update to the build for their own architecture. The smoke test and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
 
-The DMG isn't signed or notarized yet, so Gatekeeper blocks it until the user opens it from the context menu. Signing it needs an Apple Developer Program membership (99 USD a year) and these repository secrets, which tauri-action passes to the bundler:
-
-- `APPLE_CERTIFICATE` (a base64 Developer ID Application `.p12`), `APPLE_CERTIFICATE_PASSWORD` and `APPLE_SIGNING_IDENTITY`.
-- `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`, for notarization.
-
-Add them to the tauri-action step's `env` for the macOS job only. Linux packages need no signing for the updater; the AppImage updates itself, and the `.deb` and `.rpm` update from a new download.
+Once the Apple secrets are set, Tauri signs and notarizes the Mac app and the DMG is notarized too ([macOS](#macos)). Linux packages need no signing for the updater; the AppImage updates itself, and the `.deb` and `.rpm` update from a new download.
 
 ## Flatpak
 
@@ -124,8 +119,161 @@ Quayside isn't on Flathub. Nothing in the README or the docs should mention `fla
 
 ## Signing
 
-- **Update signatures (required).** The updater only installs builds signed with Quayside's key. The public key is in `src-tauri/tauri.conf.json`. The private key is at `%USERPROFILE%\.quayside\updater.key` on the machine that created it, and in the repository secret `TAURI_SIGNING_PRIVATE_KEY`. It has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays unset. Back the key up somewhere safe: if it's lost, existing installs can never update again.
-- **Code signing (not yet).** Installers aren't Authenticode-signed, so a browser download shows a SmartScreen prompt on first run. Updates never do, because Quayside downloads them itself.
+| Signature | Covers | Turned on by | Until then |
+|---|---|---|---|
+| Updater | Every file in `latest.json`. Quayside installs an update only if it verifies with the public key in `src-tauri/tauri.conf.json` | `TAURI_SIGNING_PRIVATE_KEY`, already set | No release goes out without it |
+| Windows code signing | Both MSIs and the `quayside.exe` inside each, and both NSIS installers | SignPath ([Windows](#windows)) | The installers aren't signed, and a browser download shows a SmartScreen prompt on first run |
+| macOS signing and notarization | The app, the DMG and the app in the updater's archive | An Apple Developer ID ([macOS](#macos)) | The app isn't signed or notarized, and Gatekeeper blocks its first launch until it's opened from the context menu |
+
+Each release's **check** job decides what gets signed. A platform is signed when every secret and variable it needs is set, and skipped with a notice in the run's summary while none of them is. When only some are set, the release fails in **check**, before anything is built, with an error that names what's missing. A dry run never signs, and its notices say what a release would do. Updates never show a SmartScreen or Gatekeeper prompt, signed or not, because Quayside downloads them itself.
+
+### Updater signatures
+
+The public key is in `src-tauri/tauri.conf.json`. The private key is at `%USERPROFILE%\.quayside\updater.key` on the machine that created it, and in the repository secret `TAURI_SIGNING_PRIVATE_KEY`. It has no password, so `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` stays unset. Back the key up somewhere safe: if it's lost, existing installs can never update again.
+
+Code signing changes a file's bytes, so a file's updater signature has to be made after it's code signed. On macOS, Tauri signs and notarizes the app before it makes the updater's archive and signs that. SignPath signs the Windows installers after Tauri built them, so when SignPath is set up the Windows builds make no updater files. Once the signed installers are back, **publish** signs each one with `tauri signer sign --app-version`, checks each signature against the key in `tauri.conf.json`, for that file and that version, with [`scripts/updater-manifest.mjs`](../scripts/updater-manifest.mjs), uploads the installers and adds them to `latest.json` the way tauri-action would. A signature the updater would refuse stops the release before it's published.
+
+### Windows
+
+[SignPath Foundation](https://signpath.org) gives open source projects a free code signing certificate, used through [SignPath.io](https://about.signpath.io). The certificate is issued to SignPath Foundation, so Windows names SignPath Foundation as the publisher. SignPath signs only builds it can trace to the repository: the installers reach it as an artifact of the release run, it checks the run that built them, and a person approves every release.
+
+On a release:
+
+1. The two Windows builds keep their installers as artifacts instead of uploading them.
+2. **sign-windows** submits the four installers in one signing request, with the version, through [SignPath's action](https://github.com/SignPath/github-action-submit-signing-request). SignPath signs them as [`packaging/signpath/artifact-configuration.xml`](../packaging/signpath/artifact-configuration.xml) says: the `quayside.exe` inside each MSI, then the MSI, then each NSIS installer. SignPath can't sign the app inside an NSIS installer, so the `.exe` installer is signed on the outside only and the `quayside.exe` it installs isn't signed. The MSI installs a signed one.
+3. The job waits up to four hours for the approval. Then [`scripts/verify-windows-signatures.ps1`](../scripts/verify-windows-signatures.ps1) runs `signtool verify /pa` on every installer and on the `quayside.exe` it reads out of each MSI, and checks that each signature has a timestamp and that one certificate made them all. A failure stops the release before it's published.
+4. **publish** makes the updater signatures and adds the installers to the release ([Updater signatures](#updater-signatures)).
+
+SignPath reads the run with the job's own token, which can only read (`actions: read` and `contents: read`). The jobs that write to the release never hand their token to SignPath.
+
+#### Set up SignPath
+
+1. Apply to [SignPath Foundation](https://signpath.org/apply). Its [conditions](https://signpath.org/terms.html) that touch Quayside:
+   - A "Code signing policy" on the project's home page and download page. The text is below; add it to the README and [Install](../website/content/docs/install.md) once SignPath Foundation accepts the project.
+   - Multi-factor authentication on GitHub and SignPath for everyone with a role in that policy.
+   - The conditions rule out tools that scan a system for exploitable weaknesses, and allow scanning software artifacts during development. Say in the application that the [Security](../website/content/docs/security.md) page is the second kind: it checks container images against vulnerability databases.
+2. Once SignPath Foundation has set up the organization and the project:
+   - Install the [SignPath GitHub App](https://github.com/apps/signpath) on the repository, and link the project to the trusted build system **GitHub.com**.
+   - Make [`packaging/signpath/artifact-configuration.xml`](../packaging/signpath/artifact-configuration.xml) the project's default artifact configuration. Its product name and version restrictions are the metadata rules SignPath Foundation requires.
+   - Add yourself as an approver on the `release-signing` signing policy, add a CI user that can submit to it, and copy that user's API token.
+3. Save the token and the organization ID in the repository. The project and signing policy slugs default to `quayside` and `release-signing`; set `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG` only when SignPath used other names.
+   ```powershell
+   gh secret set SIGNPATH_API_TOKEN --repo IEvangelist/quayside
+   gh variable set SIGNPATH_ORGANIZATION_ID --repo IEvangelist/quayside --body <organization ID>
+   gh variable set SIGNPATH_PROJECT_SLUG --repo IEvangelist/quayside --body <project slug>
+   gh variable set SIGNPATH_SIGNING_POLICY_SLUG --repo IEvangelist/quayside --body <signing policy slug>
+   ```
+4. Run a [dry run](#dry-run). Its **Windows signing** notice says a release would sign.
+
+The code signing policy, for the README and [Install](../website/content/docs/install.md):
+
+```markdown
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [David Pine](https://github.com/IEvangelist)
+- Approvers: [David Pine](https://github.com/IEvangelist)
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See the [privacy policy](https://ievangelist.github.io/quayside/docs/privacy).
+```
+
+#### Approve a release
+
+When a tag's run reaches **sign-windows**, a notice in the run asks for the approval, and SignPath emails the approvers. Open the request in SignPath, check that it names the tag, its commit and the version, and approve it. The job carries on once SignPath has signed the installers. If nobody approves within four hours, the job fails and the release stays a draft: deny the request in SignPath, then run `gh run rerun <run id> --failed` to send a new one.
+
+#### Azure Artifact Signing instead
+
+[Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), formerly Trusted Signing, is a paid Azure service that issues the certificate in your own name once Microsoft has verified your identity. Its [quickstart](https://learn.microsoft.com/azure/artifact-signing/quickstart) says individual developers have to be in the United States or Canada. Switching to it changes **sign-windows** and **check**, and nothing after them:
+
+1. In Azure, create an Artifact Signing account, complete identity validation and create a Public Trust certificate profile.
+2. Register an app in Microsoft Entra ID with a federated credential for this repository's `v*` tags, and give it the **Artifact Signing Certificate Profile Signer** role on the certificate profile. The workflow signs in with GitHub's OIDC token, so there's no secret.
+3. Give **sign-windows** `id-token: write` and replace its SignPath step with the steps below, then have **check** look for these variables instead of the SignPath ones.
+   ```yaml
+   - run: Copy-Item unsigned signed -Recurse
+   - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+     with:
+       client-id: ${{ vars.AZURE_CLIENT_ID }}
+       tenant-id: ${{ vars.AZURE_TENANT_ID }}
+       subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+   - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+     with:
+       endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+       signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+       certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+       files-folder: signed
+       files-folder-filter: msi,exe
+       file-digest: SHA256
+       timestamp-digest: SHA256
+       description: Quayside
+       description-url: https://ievangelist.github.io/quayside/
+   ```
+
+Artifact Signing signs only the files it's given and can't open an MSI, so the check in step 3 of a release would fail on the unsigned `quayside.exe` inside it. Either drop that check for the MSI, or sign the app during the build with Tauri's [`bundle.windows.signCommand`](https://v2.tauri.app/distribute/sign/windows/). With `signCommand`, Tauri signs `quayside.exe` before it packs both installers, so the app inside the NSIS installer is signed too.
+
+### macOS
+
+Signing the Mac app takes an [Apple Developer Program](https://developer.apple.com/programs/) membership, 99 USD a year. On a release, each macOS build:
+
+1. Builds the app. Tauri signs it with the Developer ID certificate, the hardened runtime and [`src-tauri/Entitlements.plist`](../src-tauri/Entitlements.plist), has Apple's notary service check it, staples the ticket, signs the DMG and makes the updater's archive from the signed app.
+2. Notarizes and staples the DMG too, since [Apple recommends](https://developer.apple.com/forums/thread/125512) notarizing the outermost container, and puts it on the draft release in place of the one tauri-action uploaded.
+3. Runs [`scripts/verify-macos-signature.sh`](../scripts/verify-macos-signature.sh). The app, the app inside the DMG and the app inside the updater's archive each have to pass `codesign --verify --deep --strict`, run with the hardened runtime and exactly the entitlements in the file, be accepted by Gatekeeper's `spctl --assess` as notarized, and have a stapled ticket. The DMG has to pass `codesign --verify`, `spctl --assess` and `xcrun stapler validate`. Tauri only warns when it skips notarization, so this check is what keeps an unnotarized build out of a release.
+
+The hardened runtime refuses some things unless the app is entitled to them. Quayside's entitlements:
+
+| Entitlement | Why |
+|---|---|
+| `com.apple.security.device.audio-input` | [Dictation](../website/content/docs/ai.md#dictation) records from the microphone |
+| `com.apple.security.cs.disable-library-validation` | Dictation's on-device model loads sherpa-onnx and ONNX Runtime, which Quayside downloads on first use and checks against pinned SHA-256s. They aren't signed with Quayside's team ID, so library validation would refuse them |
+
+WebKit runs JavaScript in its own process, so the app needs no JIT entitlement.
+
+#### Set up Apple signing
+
+1. Join the Apple Developer Program with the Apple ID that will publish Quayside.
+2. Create a **Developer ID Application** certificate (in Xcode: **Settings** > **Accounts** > **Manage Certificates** > **+**), and export it from Keychain Access, with its private key, as a `.p12` with a password.
+3. Create an [app-specific password](https://support.apple.com/102654) for the Apple ID, which notarization signs in with, and find the team ID in the [membership details](https://developer.apple.com/account).
+4. Save them as repository secrets from a Mac, then delete the `.p12`:
+   ```sh
+   base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE --repo IEvangelist/quayside
+   gh secret set APPLE_CERTIFICATE_PASSWORD --repo IEvangelist/quayside   # the .p12's password
+   gh secret set APPLE_ID --repo IEvangelist/quayside                     # the Apple ID's email address
+   gh secret set APPLE_PASSWORD --repo IEvangelist/quayside               # the app-specific password
+   gh secret set APPLE_TEAM_ID --repo IEvangelist/quayside
+   ```
+5. Run a [dry run](#dry-run). Its **macOS signing** notice says a release would sign.
+
+Tauri reads the signing identity from the certificate, so there's no `APPLE_SIGNING_IDENTITY` to set. Changing the Apple ID's password revokes its app-specific passwords; save a new one as `APPLE_PASSWORD` when that happens.
+
+### Check that signing worked
+
+The release run's summary shows it: **check** lists what's signed, **sign-windows** has a row for every Windows signature, and each macOS build has a table for its app, DMG and updater archive. **publish** runs only when every row passed. To check a published release yourself on Windows:
+
+```powershell
+gh release download v0.12.0 --repo IEvangelist/quayside --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir signed-check
+Get-AuthenticodeSignature signed-check\* | Format-List Path, Status, SignerCertificate, TimeStamperCertificate
+```
+
+`Status` is `Valid` and the signer is SignPath Foundation. On a Mac:
+
+```sh
+gh release download v0.12.0 --repo IEvangelist/quayside --pattern '*_aarch64.dmg'
+spctl --assess --type open --context context:primary-signature -v Quayside_0.12.0_aarch64.dmg
+xcrun stapler validate Quayside_0.12.0_aarch64.dmg
+```
+
+`spctl` says `accepted` with `source=Notarized Developer ID`, and `stapler` says the validate action worked.
+
+### The first signed release
+
+Nothing changes for people until a release is signed, so these wait for that release:
+
+1. Add a line to its `CHANGELOG.md` section saying which installers are now signed.
+2. Download each signed installer in a browser, on a PC or a Mac that has never run Quayside, and note what SmartScreen or Gatekeeper shows.
+3. Change what the docs say about unsigned installers to match: [Install](../website/content/docs/install.md), [Updates](../website/content/docs/updates.md), [Troubleshooting](../website/content/docs/troubleshooting.md) ("SmartScreen warns about the installer"), the README's install section, and the packaging row in [compatibility.md](compatibility.md).
+4. For macOS, remove the caveat from [`packaging/homebrew/quayside.rb`](../packaging/homebrew/quayside.rb) and the sentence about it under [Homebrew](#homebrew), and drop `--except=signing` from the `brew audit` step in `package-managers.yml`.
+5. On a Mac that ran an unsigned copy, update to the signed one and check that dictation and saved AI keys still work, allowing any prompt macOS shows.
+6. Close [#14](https://github.com/IEvangelist/quayside/issues/14) for Windows or [#54](https://github.com/IEvangelist/quayside/issues/54) for macOS.
 
 ## SBOM
 

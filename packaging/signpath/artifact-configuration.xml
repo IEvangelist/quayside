@@ -4,9 +4,9 @@
   Set it as the SignPath project's default artifact configuration. release.yml submits one GitHub
   artifact, a ZIP of the four installers, and passes the app version as the `version` parameter.
 
-  The MSI is signed deeply: SignPath signs quayside.exe inside it, then the MSI itself. The NSIS
-  installer is signed on the outside only, since SignPath can't sign the app inside it. SignPath
-  Foundation requires the product name and version restrictions on every signed file.
+  SignPath signs quayside.exe inside each MSI, then the MSI itself. The NSIS installer is signed on
+  the outside only, since SignPath can't sign the app inside it. SignPath Foundation requires the
+  product name and version restrictions on every signed file.
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
