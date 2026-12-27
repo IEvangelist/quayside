@@ -2,10 +2,10 @@ name: MCP Registry
 
 # Lists Quayside's MCP server in the official MCP Registry (registry.modelcontextprotocol.io) with
 # the server.json of a Stable release. release.yml calls this once a Stable release is published, and
-# its dry run calls the dry run here, which checks server.json without signing in. Run it by hand to
-# list a release again, or as a dry run to check a branch's server.json. A failed publish never fails
-# the release: the job is marked failed, the run isn't, and its summary says how to run it again.
-# docs/releasing.md ("MCP Registry").
+# as a dry run from its own dry run. A dry run checks server.json without signing in: run one by hand
+# to check a branch's server.json, or publish by hand to list a release again. A failed publish never
+# fails the release: the job is marked failed, the run isn't, and the job's summary says how to run
+# it again. docs/releasing.md ("MCP Registry").
 on:
   workflow_call:
     inputs:
@@ -95,6 +95,7 @@ jobs:
       - name: What the registry lists now
         id: listed
         if: ${{ !cancelled() }}
+        continue-on-error: true
         run: |
           name="$(jq -r .name server.json)"
           url="$REGISTRY/v0.1/servers/$(jq -rn --arg n "$name" '$n | @uri')/versions/latest"
@@ -163,8 +164,12 @@ jobs:
             echo "::error title=MCP Registry::Publishing runs from main or a release tag, not $REF. A dry run checks server.json from any branch."
             exit 1
           fi
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=MCP Registry::The tag to list isn't a Stable release tag like v0.12.0."
+            exit 1
+          fi
           release="$(gh release view ${TAG:+"$TAG"} --json tagName,isDraft,isPrerelease,url)" || {
-            echo "::error title=MCP Registry::There's no release ${TAG:-marked Latest} in $GH_REPO."
+            echo "::error title=MCP Registry::$GH_REPO has no published release ${TAG:-marked Latest}."
             exit 1
           }
           tag="$(jq -r .tagName <<< "$release")"
