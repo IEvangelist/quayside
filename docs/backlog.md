@@ -10,8 +10,8 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 |---|---|---|---|
 | Foundations | [Strategic backlog in the repository](specs/w0-backlog-doc.md) |  | Done |
 | Foundations | [Split shared files so features land independently](specs/w0-conflict-reducers.md) |  | Done |
-| Foundations | [Labs flags and managed settings](specs/w0-flags-policy.md) |  | Planned |
-| Foundations | [One HTTP layer with proxy and certificate settings](specs/w0-http-proxy-ca.md) |  | Planned |
+| Foundations | [Labs flags and managed settings](specs/w0-flags-policy.md) |  | Done |
+| Foundations | [One HTTP layer with proxy and certificate settings](specs/w0-http-proxy-ca.md) |  | Done |
 | Foundations | [Flow tests, performance guards and CI jobs](specs/w0-test-perf-infra.md) |  | Planned |
 | Parity | [Proxies and certificates inside engines and containers](specs/w1-proxy-engines.md) |  | Planned |
 | Parity | [Image updates you can inspect, verify and roll back](specs/w1-image-updates-trust.md) |  | Planned |
