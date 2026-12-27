@@ -1,0 +1,11 @@
+# cargo audit (run from the repository root, as CI's native job does) reads this file.
+# Every ignored advisory names why and when the entry comes out.
+
+[advisories]
+ignore = [
+    # zbus 5 stops reading a D-Bus connection when a message header has a field code it doesn't
+    # know: a denial of service on Linux, from a peer on the local session bus. Only zbus 6.9+ is
+    # patched, and tauri-plugin-notification 2.8.1, -opener 2.7.3 and -single-instance 2.5.5 (the
+    # newest) still require zbus 5. Remove this once they move to zbus 6.
+    "RUSTSEC-2026-0724",
+]

@@ -71,6 +71,7 @@ jobs:
               - ".github/skills/writing-whip/**"
             native:
               - "src-tauri/**"
+              - ".cargo/audit.toml"
               - "scripts/ci-summary.mjs"
               - ".github/workflows/ci.yml"
             # The built app: its frontend, its backend and the script that drives it.
