@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Check, Clock, Link2, Rss } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { authors, formatDate, postBySlug, posts, usePost, type Post } from "../blog";
+import { DiagramTools } from "../components/Diagrams";
 import { useActiveHeading } from "../components/DocsLayout";
 import { BASE, DownloadButton, Shot } from "../components/ui";
 import { NotFound } from "./NotFound";
@@ -83,9 +84,18 @@ export function BlogIndex() {
           <h2 id="older-posts">Earlier posts</h2>
           <ol>
             {rest.map((p) => (
-              <li key={p.slug}>
-                <time dateTime={p.meta.date}>{formatDate(p.meta.date)}</time>
-                <div>
+              <li key={p.slug} className="post-card">
+                {p.meta.cover && (
+                  <div className="post-card-art" aria-hidden="true">
+                    <Shot id={p.meta.cover} />
+                  </div>
+                )}
+                <div className="post-card-copy">
+                  <span className="post-card-meta">
+                    <time dateTime={p.meta.date}>{formatDate(p.meta.date)}</time>
+                    <span aria-hidden="true">·</span>
+                    <span>{p.minutes} min read</span>
+                  </span>
                   <h3>
                     <Link to={`/blog/${p.slug}`} className="post-link">
                       {p.meta.title}
@@ -200,7 +210,13 @@ export function BlogPostPage() {
 /** The only hook here is use(), so suspending while the Markdown loads leaves the page's other hooks alone. */
 function PostBody({ slug, onClick }: { slug: string; onClick: (e: MouseEvent<HTMLElement>) => void }) {
   const doc = usePost(slug)!;
-  return <div className="prose post-prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />;
+  const prose = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <div ref={prose} className="prose post-prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
+      <DiagramTools prose={prose} page={{ path: `blog/${slug}`, section: "Quayside blog" }} html={doc.html} />
+    </>
+  );
 }
 
 function Contents({ toc, active }: { toc: { id: string; text: string }[]; active: string | null }) {

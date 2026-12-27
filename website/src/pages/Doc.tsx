@@ -45,7 +45,7 @@ function MarkdownDoc({ slug }: { slug: string }) {
     <DocsLayout slug={slug} title={doc.meta.title ?? slug} description={doc.meta.description} headings={doc.headings} editPath={editPath}>
       {slug === "install" && <DownloadPicker />}
       <div ref={prose} className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
-      <DiagramTools prose={prose} slug={slug} html={doc.html} />
+      <DiagramTools prose={prose} page={{ path: `docs/${slug}`, section: "Quayside docs" }} html={doc.html} />
       <Popover className="app-link-popover" triggerRef={appLinkRef} isOpen={!!appLink} onOpenChange={(open) => !open && setAppLink(null)} placement="bottom start" offset={6}>
         <Dialog className="app-link-dialog" aria-labelledby="app-link-title">
           <p id="app-link-title" className="app-link-title">

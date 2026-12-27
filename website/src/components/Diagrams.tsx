@@ -36,7 +36,13 @@ function viewerMarkup(fig: HTMLElement, title: string) {
   return svg.outerHTML;
 }
 
-function ShareMenu({ id, slug, root }: { id: string; slug: string; root: () => ParentNode | null }) {
+/** Where a diagram's page lives, for its share link: `docs/<slug>` or `blog/<slug>`, and the site section it's in. */
+export interface DiagramPage {
+  path: string;
+  section: string;
+}
+
+function ShareMenu({ id, page, root }: { id: string; page: DiagramPage; root: () => ParentNode | null }) {
   const [status, setStatus] = useState("");
   const [canShare, setCanShare] = useState(false);
   const [canCopyImage, setCanCopyImage] = useState(false);
@@ -50,7 +56,7 @@ function ShareMenu({ id, slug, root }: { id: string; slug: string; root: () => P
     return () => clearTimeout(t);
   }, [status]);
 
-  const url = `${SITE}docs/${slug}#diagram-${id}`;
+  const url = `${SITE}${page.path}#diagram-${id}`;
   const name = `quayside-${id}`;
 
   const onAction = async (key: React.Key) => {
@@ -71,7 +77,7 @@ function ShareMenu({ id, slug, root }: { id: string; slug: string; root: () => P
           await navigator.clipboard.writeText(url);
           return setStatus("Link copied");
         case "share":
-          return await navigator.share({ title: `${title} · Quayside docs`, url }).catch(() => undefined);
+          return await navigator.share({ title: `${title} · ${page.section}`, url }).catch(() => undefined);
       }
     } catch {
       setStatus(key === "image" ? "Couldn't copy the image. Download it instead." : key === "link" ? "Couldn't copy the link." : "Couldn't save the diagram.");
@@ -140,7 +146,7 @@ function ShareMenu({ id, slug, root }: { id: string; slug: string; root: () => P
  * Adds Enlarge and Share to every diagram in a page of rendered Markdown, and opens a diagram in a
  * larger view when it's clicked or enlarged.
  */
-export function DiagramTools({ prose, slug, html }: { prose: RefObject<HTMLElement | null>; slug: string; html: string }) {
+export function DiagramTools({ prose, page, html }: { prose: RefObject<HTMLElement | null>; page: DiagramPage; html: string }) {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const root = () => prose.current;
@@ -176,7 +182,7 @@ export function DiagramTools({ prose, slug, html }: { prose: RefObject<HTMLEleme
               <Maximize2 size={15} aria-hidden="true" />
               Enlarge
             </button>
-            <ShareMenu id={id} slug={slug} root={root} />
+            <ShareMenu id={id} page={page} root={root} />
           </>,
           el,
           id,
@@ -193,7 +199,7 @@ export function DiagramTools({ prose, slug, html }: { prose: RefObject<HTMLEleme
                       {open.title}
                     </Heading>
                     <div className="diagram-dialog-actions">
-                      <ShareMenu id={open.id} slug={slug} root={root} />
+                      <ShareMenu id={open.id} page={page} root={root} />
                       <Button className="icon-button diagram-close" aria-label="Close diagram" onPress={close}>
                         <X size={20} aria-hidden="true" />
                       </Button>
