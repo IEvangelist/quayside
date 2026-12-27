@@ -61,6 +61,8 @@ Quayside reads Deployments, StatefulSets, DaemonSets, Jobs, Pods, Services and P
 
 Labels on the workload or on its pod template both count. Services and claims join the app of the workloads they select or mount; on their own they don't make an app. Jobs a CronJob starts aren't listed.
 
+::diagram k8s-app-name | The first label found names the app
+
 ## Roles and status
 
 Each workload's pod template sets its containers' roles, as Compose apps have them:

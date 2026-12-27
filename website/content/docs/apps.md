@@ -72,6 +72,8 @@ Starting an app from its compose file runs its checks first. They look for missi
 
 When a check finds a problem that will likely stop the app from starting, Quayside asks before going ahead. The dialog lists each problem with its fix, and **Start Anyway** starts the app as written. Warnings and notes don't interrupt the start. If the checks can't run at all, the app starts and the engine reports any error itself.
 
+::diagram app-start-checks | Only a likely blocker stops to ask
+
 > [!TIP]
 > The app's Checks tab runs the same checks without starting anything, with a fix to copy for each finding.
 

@@ -83,7 +83,7 @@ The Layers tab lists every build step with its size, and the files each layer ad
   <img src="docs/images/layers-light.png" alt="The Layers tab for shop-api:latest: each Dockerfile step with its layer size, and the files that layer added">
 </picture>
 
-Scan any image with **Trivy** or **Grype**. Both are free, open source and run on your machine, so your images never leave it. Quayside downloads the scanner for you, then shows severities, what's fixable and which images are actually in use. **Syft** lists each image's packages and writes its SBOM.
+Scan any image with **Trivy**, **Grype** and **Syft**. All three are free, open source and run on your machine, so your images never leave it. Trivy and Grype find known vulnerabilities, and Syft lists each image's packages and writes its SBOM. Quayside downloads them for you, then shows severities, what's fixable and which images are actually in use.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/security-dark.png">

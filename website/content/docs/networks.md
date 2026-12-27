@@ -67,6 +67,8 @@ The trace runs from inside the source container's network, so it sees what that 
 | Connect | Opens a TCP connection, and tells a refused connection from one that timed out. Over UDP, sends a DNS query instead |
 | Send an HTTP request | Requests the target and reads the status line and headers |
 
+::diagram network-trace | Each step a trace runs, from inside the source's network
+
 Each step shows how long it took, and opening a step shows the commands it ran and their output. The trace ends with *Reachable*, *Reachable, with a warning* or *Not reachable*, a sentence about what's wrong, and a fix you can copy. **Copy Report** copies the whole trace as Markdown, and with [AI](/docs/ai) on, **Why?** explains a failed trace.
 
 ### UDP and DNS

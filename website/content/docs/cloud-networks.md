@@ -8,6 +8,8 @@ Cloud networks connect one container network on your PC to a private network som
 
 Quayside runs a small gateway container on the network you pick. The gateway holds the tunnel, over IPsec (IKEv2 with a shared key) or WireGuard, and Quayside adds a route through it to every running container on that network. Nothing changes on the PC itself, and other networks aren't touched.
 
+::diagram cloud-network | The gateway holds the tunnel and answers DNS for the containers on its network
+
 ## Engines
 
 | Engine | Cloud networks |

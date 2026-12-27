@@ -33,6 +33,8 @@ Quayside connects to these services only to do something you turned on or asked 
 | The AI provider you choose | Asking the assistant something, once you've turned [AI](/docs/ai) on | Your question and the details of what's on screen. With **Preview requests before sending** on, you see each request first |
 | Microsoft or Apple speech recognition | [Dictating](/docs/ai#dictation) a question with **Windows Speech** or **macOS Speech** | The audio of what you say. The **On-Device Model** keeps audio on your PC |
 
+::diagram privacy-services | Each service Quayside contacts, when, and what it gets
+
 Each of these services handles requests under its own privacy policy. A local model keeps AI requests on your PC.
 
 Trivy and Grype download their vulnerability databases from their makers when they scan. Extensions you install and containers you run are separate software that can make their own network requests; Quayside doesn't control them.

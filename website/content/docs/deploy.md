@@ -10,6 +10,8 @@ The Deploy page takes an app from an Aspire AppHost to a deployment. Aspire desc
 
 The steps sit on a numbered rail under **Ship an app**. A step shows a check when it's done and turns amber when it needs your attention. Quayside remembers your AppHost and its last publish between visits. **How Deployment Works** in the header opens Aspire's deployment docs.
 
+::diagram aspire-deploy | Run what will ship on your own engine, then deploy from the same AppHost
+
 ## Get the Aspire CLI
 
 Quayside looks for `aspire` on your `PATH` and in `%USERPROFILE%\.aspire\bin`. When it finds the CLI, the step shows its version and a button to check again. Otherwise it shows install commands for PowerShell and WinGet, each with a copy button:

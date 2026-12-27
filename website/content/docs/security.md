@@ -1,10 +1,10 @@
 ---
 title: Security
-description: Scan your images for known vulnerabilities with Trivy or Grype, see which are fixable and which images are in use, and read each report.
+description: Scan your images with Trivy, Grype and Syft for known vulnerabilities and their packages and SBOMs, see which findings are fixable and which images are in use, and read each report.
 share: See which of your images carry known vulnerabilities
 ---
 
-The Security page scans the images on your engine for known vulnerabilities and ranks them riskiest first. Open it from **Security** in the sidebar, or with **Go to Security** in the command palette. Scans run on your PC with Trivy or Grype, both free and open source, and your images never leave it.
+The Security page scans the images on your engine for known vulnerabilities and ranks them riskiest first. Open it from **Security** in the sidebar, or with **Go to Security** in the command palette. Scans run on your PC with Trivy, Grype and Syft, all three free and open source: Trivy and Grype find vulnerabilities, and Syft lists each image's packages and writes its SBOM. Your images never leave your PC.
 
 ::shot security | The Security page with both scanners, totals by severity and scanned images
 
@@ -28,6 +28,8 @@ With both scanners present, every scan runs both and joins what they find, and b
 Below the scanners, **Packages and SBOMs** has a row for [Syft](https://github.com/anchore/syft), also from Anchore. Syft lists the packages installed in an image and writes its SBOM, on the Packages tab of the image's [details page](/docs/image-details#packages). **Get Syft** downloads a fixed Syft release and checks it against the checksum that release published; as with the scanners, the row shows the `winget install` command if you'd rather install it yourself, and a copy Quayside downloaded can be removed there.
 
 When an image's packages are listed, a scan of it reads the saved SBOM instead of exporting the image again, and finds the same vulnerabilities. Trivy matches Debian and Alpine advisories by source package, which it only reads from its own fields, so it gets a copy of Syft's CycloneDX with them added: on `python:3.12-slim` that copy gives the same 217 findings as the image, where Syft's own gave 45. Red Hat-based images are still exported for Trivy, which needs data from the image that no SBOM records.
+
+::diagram security-scan | Trivy, Grype and Syft, from one image to one report
 
 ## Scan images
 

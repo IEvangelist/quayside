@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Docs
 
 - Click any diagram in the docs, or press **Enlarge** under it, to see it in a larger view. **Share** downloads it as an SVG or PNG in the theme you're reading in, copies it as an image, or copies a link straight to it.
+- Eight more docs pages have a diagram: how a cloud network's gateway reaches the cloud, the path from an Aspire AppHost to a deployment, how an extension's UI reaches its backend, how Trivy, Grype and Syft turn an image into one report, how Kubernetes workloads are grouped into apps, what happens when an app starts, the steps of a network trace, and the services Quayside contacts.
+- The Security docs, the README and the website name all three of Trivy, Grype and Syft together.
 
 ## [0.11.1] - 2026-12-26
 
