@@ -552,7 +552,7 @@ export function SettingsPage() {
           hint: [engineSentence(info), versionHint(engineVersions.data, info.kind)].filter(Boolean).join(" "),
           keywords: "engine wsl docker podman machine default version update install upgrade reset clean delete everything factory",
           render: () => (
-            <span style={{ display: "inline-flex", gap: "var(--s3)", alignItems: "center" }}>
+            <span style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "flex-end", gap: "var(--s3)", alignItems: "center" }}>
               <Lamp spec={engineLamp(info.state, active?.kind === info.kind ? connected : true)} />
               <EngineUpdateButton info={info} />
               <EngineReset info={info} />
