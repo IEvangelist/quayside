@@ -84,8 +84,12 @@ describe("withServerVersion", () => {
   });
 
   // scripts/version.mjs rewrites server.json at every release; anything besides the version showing
-  // up in that diff means server.json isn't formatted the way JSON.stringify writes it.
-  it("changes only the version line of server.json", () => {
-    expect(withServerVersion(serverText, "9.8.7")).toBe(serverText.replace(`"version": "${server.version}"`, `"version": "9.8.7"`));
+  // up in that diff means server.json isn't formatted the way JSON.stringify writes it. Windows
+  // checkouts have CRLF line endings, which the rewrite keeps.
+  it("changes only the version line of server.json, in either line ending", () => {
+    const lf = serverText.replace(/\r\n/g, "\n");
+    for (const text of [lf, lf.replace(/\n/g, "\r\n")]) {
+      expect(withServerVersion(text, "9.8.7")).toBe(text.replace(`"version": "${server.version}"`, `"version": "9.8.7"`));
+    }
   });
 });

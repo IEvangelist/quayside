@@ -5,11 +5,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // The MCP Registry listing names the version it describes, and so does each package it lists.
+// Keeps the file's line endings: a Windows checkout has CRLF.
 export function withServerVersion(text, version) {
   const server = JSON.parse(text);
   server.version = version;
   for (const pkg of server.packages ?? []) if ("version" in pkg) pkg.version = version;
-  return `${JSON.stringify(server, null, 2)}\n`;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  return `${JSON.stringify(server, null, 2)}\n`.replace(/\n/g, eol);
 }
 
 function main() {
