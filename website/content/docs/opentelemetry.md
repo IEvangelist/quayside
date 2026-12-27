@@ -45,7 +45,7 @@ Larger steps inside a command get spans of their own, so the time they take is v
 
 Select a span to see its details. Command spans carry `rpc.system` `tauri` and `rpc.method`, the command's name. Engine commands carry `process.executable.name`, `process.command_line` and `process.exit.code`. Network requests carry `http.request.method`, `url.full`, `server.address` and `http.response.status_code`, and Docker client requests carry `http.route`. A failed span has an `exception` event with the error and everything the command printed.
 
-::shot aspire-trace | A Docker client's restart request and the two engine commands it caused, with the restart command's details open
+::shot aspire-trace | A Docker client's restart request and the engine commands it ran, with the restart command's details open
 
 To jump from Quayside to a trace, open a call on the **Calls** tab and select **Open in Dashboard** next to its trace ID.
 
@@ -98,7 +98,7 @@ Warnings in the call log, such as a settings file Quayside couldn't read, are Wa
 
 Each container is its own resource in Aspire, named after the container, with `container.name`, `container.id`, `container.image.name` and `quayside.engine` on it. Quayside samples containers every 15 seconds while metrics are on. The commands it runs to sample them don't appear in the call log or as spans.
 
-::shot aspire-container-memory | Memory use of one container over five minutes, with its other metrics listed beside it
+::shot aspire-container-memory | Memory use of one container over five minutes
 
 ## Choose what to send
 

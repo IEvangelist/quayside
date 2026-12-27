@@ -239,6 +239,12 @@ mod live {
             telemetry::{Call, CallKind, Outcome, Scope, TimedSend},
         };
         let Some(b) = crate::live::backend(EngineKind::Wslc).await else { return };
+        // start_on keeps a dashboard container from an older pull of the same image, so the
+        // screenshots would show an old dashboard. Make it again from the local image; pull
+        // IMAGE first to capture a newer one.
+        if let Some((id, ..)) = find(&b).await.expect("the engine lists containers") {
+            b.remove(ObjectType::Container, &id, true).await.expect("the old dashboard is removed");
+        }
         let api_key = start_on(&b).await.expect("the dashboard starts");
         crate::otel::send_to(OTLP_ENDPOINT, vec![("x-otlp-api-key".into(), api_key)]);
 

@@ -39,14 +39,23 @@ for (const theme of ["light", "dark"]) {
   const page = await context.newPage();
   await page.goto(login);
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
+  let collapsed = false;
   for (const shot of shots.filter((s) => !only || only.includes(s.id))) {
     await page.setViewportSize({ width: 1440, height: shot.height ?? 900 });
     await page.goto(base + shot.path);
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.waitForTimeout(2500);
+    // The telemetry sources list squeezes every page; collapsing it once keeps it collapsed.
+    if (!collapsed) {
+      await page.getByRole("button", { name: "Collapse resource list" }).click();
+      await page.waitForTimeout(800);
+      collapsed = true;
+    }
     if (shot.click) {
       await page.getByText(shot.click.text, { exact: !!shot.click.exact }).first().click();
       await page.waitForTimeout(1200);
+      // The details pane focuses its filter box when it opens.
+      await page.evaluate(() => document.activeElement?.blur());
     }
     // Hovering leaves tooltips and highlights behind; park the pointer in a corner.
     await page.mouse.move(1439, 899);
