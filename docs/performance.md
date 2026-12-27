@@ -174,11 +174,11 @@ A Kubernetes app sits at the budget: anything it adds has to replace a call it m
 
 ## Benches
 
-`pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` and compares each with main's last run on the same kind of runner, in the run's summary.
+`pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` and compares each with main's last run, in the run's summary. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.
 
 | Bench | Work per run | Windows | CI | Throughput |
 |---|---|---|---|---|
-| `logs/parse_100k_lines` | 100,000 lines through the log reader in 1,000-line batches, as following a container does: plain text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go traces, ANSI colors, access logs and syslog | 67.9 ms | 48.2 ms | 1.47 million lines/s |
-| `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 8.56 ms | 11.6 MB/s |
-| `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 176 ms | 252,000 files/s |
-| `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 2.01 ms | 269,000 lines/s |
+| `logs/parse_100k_lines` | 100,000 lines through the log reader in 1,000-line batches, as following a container does: plain text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go traces, ANSI colors, access logs and syslog | 67.9 ms | 37.2 to 48.2 ms | 1.47 million lines/s |
+| `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 6.29 to 8.56 ms | 11.6 MB/s |
+| `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 144 to 176 ms | 252,000 files/s |
+| `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 1.49 to 2.01 ms | 269,000 lines/s |

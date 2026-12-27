@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 
 /** What each group's throughput counts. */
 const UNITS = { logs: "lines", layers: "files", dockerfile: "lines" };
-/** How far from main a mean may move before the table points it out. */
+/** How far a bench may move against the others before the table points it out. */
 export const NOTABLE = 0.1;
 
 /** Every bench criterion recorded under `dir`: its id, time per run in nanoseconds (the slope estimate criterion prints, or the mean), the confidence interval and its throughput. */
@@ -50,17 +50,40 @@ function rate(run) {
   return "";
 }
 
-/** The table: each bench's time now, main's, and the change, pointing out moves past NOTABLE. */
+/**
+ * Hosted runners differ in speed from run to run, which moves every bench together. With three or
+ * more benches run on both sides, their median change is the runner's pace; with fewer, there's no
+ * telling it from the code's.
+ */
+export function paceOf(now, main) {
+  const ratios = [...now].flatMap(([id, run]) => (main.has(id) ? [run.mean / main.get(id).mean] : [])).sort((a, b) => a - b);
+  if (ratios.length < 3) return null;
+  const mid = ratios.length >> 1;
+  return ratios.length % 2 ? ratios[mid] : (ratios[mid - 1] + ratios[mid]) / 2;
+}
+
+const percent = (change) => `${change >= 0 ? "+" : ""}${(change * 100).toFixed(1)}%`;
+
+function intro(pace) {
+  if (pace === null) return "Time per run against main's last run. Hosted runners differ in speed from run to run, so treat a change as a hint and confirm it locally.";
+  const overall = Math.round((pace - 1) * 100);
+  const shift = overall === 0 ? "Overall this run took as long as main's." : `Overall this run took ${Math.abs(overall)}% ${overall < 0 ? "less" : "more"} time than main's, which is the runner's speed when every bench moves together.`;
+  return `Time per run against main's last run. ${shift} The last column takes that out and points out a bench that moved ${NOTABLE * 100}% or more on its own; confirm one locally before acting on it.`;
+}
+
+/** The table: each bench's time now, main's, the change, and the change against the runner's pace, pointing out moves past NOTABLE. */
 export function summary(now, main) {
   const lines = ["## Benches", ""];
   if (!now.size) return `${lines.join("\n")}No bench results were found.\n`;
-  lines.push(main.size ? "Time per run against main's last run. Shared CI machines vary by 10% or so between runs, so treat a single change as a hint and confirm it locally." : "No saved run from main to compare with yet; main saves one on its next push.", "");
-  lines.push("| Bench | Now | Throughput | Main | Change |", "|---|---|---|---|---|");
+  const pace = paceOf(now, main);
+  lines.push(main.size ? intro(pace) : "No saved run from main to compare with yet; main saves one on its next push.", "");
+  lines.push("| Bench | Now | Throughput | Main | Change | Against the others |", "|---|---|---|---|---|---|");
   for (const [id, run] of [...now].sort(([a], [b]) => a.localeCompare(b))) {
     const before = main.get(id);
-    const change = before ? (run.mean - before.mean) / before.mean : null;
-    const mark = change === null ? "" : change >= NOTABLE ? " ⚠️ slower" : change <= -NOTABLE ? " ✅ faster" : "";
-    lines.push(`| \`${id}\` | ${time(run.mean)} (${time(run.low)} to ${time(run.high)}) | ${rate(run)} | ${before ? time(before.mean) : "–"} | ${change === null ? "–" : `${change >= 0 ? "+" : ""}${(change * 100).toFixed(1)}%${mark}`} |`);
+    const change = before ? run.mean / before.mean - 1 : null;
+    const own = change === null || pace === null ? null : (change + 1) / pace - 1;
+    const mark = own === null ? "" : own >= NOTABLE ? " ⚠️ slower" : own <= -NOTABLE ? " ✅ faster" : "";
+    lines.push(`| \`${id}\` | ${time(run.mean)} (${time(run.low)} to ${time(run.high)}) | ${rate(run)} | ${before ? time(before.mean) : "–"} | ${change === null ? "–" : percent(change)} | ${own === null ? "–" : `${percent(own)}${mark}`} |`);
   }
   return `${lines.join("\n")}\n`;
 }

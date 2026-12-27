@@ -192,7 +192,7 @@ Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web
 
 ### Benches
 
-`pnpm bench` (`cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths`) times the code that runs on a user's data, on generated inputs: 100,000 mixed log lines through the log reader, a 200-service Compose file parsed and interpolated, a 50,000-file layer indexed, and every Dockerfile check on a 1,000-line file. Baselines are in [performance.md](performance.md#benches). CI's `perf` job runs them on every change to `src-tauri/` and adds a table to the run's summary comparing each with main's last run. It never fails a change: shared runners vary too much for that, so a slower number is a reason to measure locally. `bench::*` in `src-tauri/src/bench.rs` reaches the hot paths that live in private modules.
+`pnpm bench` (`cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths`) times the code that runs on a user's data, on generated inputs: 100,000 mixed log lines through the log reader, a 200-service Compose file parsed and interpolated, a 50,000-file layer indexed, and every Dockerfile check on a 1,000-line file. Baselines are in [performance.md](performance.md#benches). CI's `perf` job runs them on every change to `src-tauri/` and adds a table to the run's summary comparing each with main's last run. Hosted runners differ in speed, and that moves every bench together: two runs of the same code were 18 to 27% apart. So the table takes the benches' median change out and points out one that moved 10% or more on its own. It never fails a change: a bench it points out is a reason to measure locally. `bench::*` in `src-tauri/src/bench.rs` reaches the hot paths that live in private modules.
 
 ### Features with background work
 
