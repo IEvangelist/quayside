@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Dialog, Popover } from "react-aria-components";
 import { Link, useNavigate, useParams } from "react-router";
 import { CompatMatrix } from "../components/CompatMatrix";
+import { DiagramTools } from "../components/Diagrams";
 import { DocsLayout } from "../components/DocsLayout";
 import { DownloadPicker } from "../components/Downloads";
 import { BASE, Kbd } from "../components/ui";
@@ -30,6 +31,7 @@ function MarkdownDoc({ slug }: { slug: string }) {
   const onInternal = useInternalLinks();
   const [appLink, setAppLink] = useState<HTMLAnchorElement | null>(null);
   const appLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const prose = useRef<HTMLDivElement>(null);
   // A quayside:// link is left to the browser, which hands it to the app; the popover says what to
   // expect, since a browser without Quayside installed does nothing at all.
   const onClick = (e: MouseEvent<HTMLElement>) => {
@@ -42,7 +44,8 @@ function MarkdownDoc({ slug }: { slug: string }) {
   return (
     <DocsLayout slug={slug} title={doc.meta.title ?? slug} description={doc.meta.description} headings={doc.headings} editPath={editPath}>
       {slug === "install" && <DownloadPicker />}
-      <div className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
+      <div ref={prose} className="prose" onClick={onClick} dangerouslySetInnerHTML={{ __html: doc.html }} />
+      <DiagramTools prose={prose} slug={slug} html={doc.html} />
       <Popover className="app-link-popover" triggerRef={appLinkRef} isOpen={!!appLink} onOpenChange={(open) => !open && setAppLink(null)} placement="bottom start" offset={6}>
         <Dialog className="app-link-dialog" aria-labelledby="app-link-title">
           <p id="app-link-title" className="app-link-title">

@@ -166,9 +166,12 @@ export function diagramSvg(id, spec) {
   return `<svg class="dg" viewBox="0 0 ${spec.width} ${spec.height}" width="${spec.width}" height="${spec.height}" style="min-width:${minWidth}px" role="img" aria-labelledby="dg-${id}-title dg-${id}-desc"><title id="dg-${id}-title">${esc(spec.title)}</title><desc id="dg-${id}-desc">${esc(spec.alt)}</desc>${body}</svg>`;
 }
 
-/** A framed figure, scrollable sideways on narrow screens. */
+/**
+ * A framed figure, scrollable sideways on narrow screens. The page fills the empty actions slot
+ * with Enlarge and Share buttons (website/src/components/Diagrams.tsx), and the id makes it linkable.
+ */
 export function diagramFigure(id, spec, caption) {
-  return `<figure class="diagram"><div class="diagram-frame" role="region" aria-label="${esc(spec.title)}" tabindex="0">${diagramSvg(id, spec)}</div>${caption ? `<figcaption>${esc(caption)}</figcaption>` : ""}</figure>`;
+  return `<figure class="diagram" id="diagram-${id}"><div class="diagram-frame" role="region" aria-label="${esc(spec.title)}" tabindex="0">${diagramSvg(id, spec)}</div><div class="diagram-actions" data-diagram="${id}"></div>${caption ? `<figcaption>${esc(caption)}</figcaption>` : ""}</figure>`;
 }
 
 const mq = (s) => String(s).replace(/"/g, "#quot;");

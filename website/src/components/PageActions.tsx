@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button, Header, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Separator } from "react-aria-components";
 import { BASE } from "./ui";
 
-const SITE = "https://ievangelist.github.io/quayside/";
+export const SITE = "https://ievangelist.github.io/quayside/";
 
 type Done = "page" | "link" | null;
 

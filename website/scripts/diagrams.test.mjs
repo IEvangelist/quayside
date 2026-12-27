@@ -7,6 +7,8 @@ describe("diagrams", () => {
     const html = diagramHtml(id);
     expect(html).toContain(`<title id="dg-${id}-title">`);
     expect(html).toContain(`aria-labelledby="dg-${id}-title dg-${id}-desc"`);
+    expect(html).toContain(`<figure class="diagram" id="diagram-${id}">`);
+    expect(html).toContain(`<div class="diagram-actions" data-diagram="${id}"></div>`);
   });
 
   it.each(Object.entries(diagrams))("%s keeps every node's text inside it and every node inside the drawing", (id, spec) => {

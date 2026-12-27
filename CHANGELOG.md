@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Docs
+
+- Click any diagram in the docs, or press **Enlarge** under it, to see it in a larger view. **Share** downloads it as an SVG or PNG in the theme you're reading in, copies it as an image, or copies a link straight to it.
+
 ## [0.11.1] - 2026-12-26
 
 Quayside 0.11.1 fixes layouts that broke on long names and in small windows, starting with Settings, where a long engine version ran over the About card's help links. Paths through the app in the docs also open Quayside on the page they name.
