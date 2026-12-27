@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Fixes
+
+- On Linux, saving or reading an AI key or token now fails with an error after 5 seconds when the Secret Service doesn't answer, instead of waiting forever. Keys saved by earlier versions still load.
+
 ### Docs
 
 - Click any diagram in the docs, or press **Enlarge** under it, to see it in a larger view. **Share** downloads it as an SVG or PNG in the theme you're reading in, copies it as an image, or copies a link straight to it.
