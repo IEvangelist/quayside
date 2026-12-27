@@ -45,7 +45,7 @@ const trace = has("trace");
 const retries = Math.max(0, Number(flag("retries") ?? 0));
 const workers = headed ? 1 : Math.max(1, Number(flag("workers") ?? Math.min(4, Math.max(1, cpus().length - 1))));
 const shard = flag("shard");
-const outDir = resolve(flag("out") ?? join(repo, "e2e", "_flows"));
+const outDir = resolve(flag("out") ?? join(repo, "e2e", "_flows", selfTest ? "selftest" : ""));
 const slowMo = Number(flag("slowmo") ?? 0) || undefined;
 const FLOW_TIMEOUT = 60_000;
 const rel = (path) => relative(repo, path).replaceAll("\\", "/");

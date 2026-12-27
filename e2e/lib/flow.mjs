@@ -30,7 +30,7 @@ export const STATES = ["visible", "hidden", "attached", "detached", "enabled", "
 const WAIT_STATES = ["visible", "hidden", "attached", "detached"];
 const FLOW_KEYS = ["id", "title", "route", "flags", "scenario", "os", "policy", "now", "theme", "viewport", "query", "steps", "skip", "timeout", "ignoreErrors", "outcome", "error"];
 const TARGET_KINDS = ["role", "text", "label", "placeholder", "css", "testId"];
-const TARGET_KEYS = [...TARGET_KINDS, "name", "exact", "within", "nth", "value"];
+const TARGET_KEYS = [...TARGET_KINDS, "name", "exact", "hasText", "within", "nth", "value"];
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const isPlain = (v) => typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof RegExp);
@@ -72,6 +72,7 @@ export function describeTarget(target) {
   else if (target.css !== undefined) text = JSON.stringify(target.css);
   else if (target.testId !== undefined) text = `test id ${quoted(target.testId)}`;
   else text = show(target);
+  if (target.hasText !== undefined) text += ` with text ${quoted(target.hasText)}`;
   if (target.nth !== undefined) text = `${target.nth === "last" ? "the last" : `number ${target.nth + 1} of the`} ${text}`;
   if (target.within !== undefined) text += ` in ${describeTarget(target.within)}`;
   return text;
@@ -149,6 +150,7 @@ function checkTarget(target, where, problems) {
   if (kinds.length !== 1) problems.push(`${where}: a target needs exactly one of ${TARGET_KINDS.join(", ")}, not ${kinds.length ? kinds.join(" and ") : "none"}`);
   for (const key of Object.keys(target)) if (!TARGET_KEYS.includes(key)) problems.push(`${where}: unknown target key "${key}" (use ${TARGET_KEYS.join(", ")})`);
   if (target.name !== undefined && !isText(target.name)) problems.push(`${where}: name is a string or a RegExp`);
+  if (target.hasText !== undefined && !isText(target.hasText)) problems.push(`${where}: hasText is a string or a RegExp`);
   if (target.nth !== undefined && target.nth !== "last" && !(Number.isInteger(target.nth) && target.nth >= 0)) problems.push(`${where}: nth is a number from 0, or "last"`);
   if (target.within !== undefined) checkTarget(target.within, `${where} (within)`, problems);
 }

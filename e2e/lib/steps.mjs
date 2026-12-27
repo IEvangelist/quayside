@@ -30,6 +30,7 @@ export function locate(page, target) {
   else if (target.placeholder !== undefined) loc = scope.getByPlaceholder(target.placeholder, exact);
   else if (target.testId !== undefined) loc = scope.getByTestId(target.testId);
   else loc = scope.locator(target.css);
+  if (target.hasText !== undefined) loc = loc.filter({ hasText: target.hasText });
   return target.nth === "last" ? loc.last() : target.nth !== undefined ? loc.nth(target.nth) : loc;
 }
 
@@ -128,7 +129,15 @@ async function stateProblem(el, state, target) {
       if (focused) return null;
       const where = await el.page().evaluate(() => {
         const a = document.activeElement;
-        return !a || a === document.body ? "nothing" : `${a.localName}${a.getAttribute("aria-label") ? ` "${a.getAttribute("aria-label")}"` : a.textContent?.trim() ? ` "${a.textContent.trim().slice(0, 40)}"` : ""}`;
+        if (!a || a === document.body) return "nothing";
+        const words = (s) => (s ?? "").replace(/\s+/g, " ").trim();
+        const by = a.getAttribute("aria-labelledby");
+        const name =
+          a.getAttribute("aria-label") ||
+          (by ? by.split(/\s+/).map((id) => words(document.getElementById(id)?.innerText)).join(" ") : "") ||
+          (a.labels?.length ? words(a.labels[0].innerText) : "") ||
+          words(a.innerText).slice(0, 50);
+        return `${a.getAttribute("role") ?? a.localName}${name ? ` ${JSON.stringify(name)}` : ""}`;
       });
       return `Expected ${name} to have focus, but focus is on ${where}.`;
     }
@@ -197,11 +206,16 @@ export async function ipcCalls(page, mark = 0) {
 /** The latest IPC call's number, so `expectIpc` can look only at what comes after. */
 export const lastIpc = (page) => page.evaluate(() => window.__quaysideIpc?.at(-1)?.seq ?? 0);
 
-/** Waits for the app to be up: the splash gone and the demo's start-up facts in place. */
+/** Waits for the app to be up: the splash gone, a page in `#main` with its effects run, and the demo's start-up facts in place. */
 export async function appReady(page, timeout = TIMEOUTS.ready) {
   await page.waitForSelector(".splash", { state: "detached", timeout }).catch(() => {
     throw new FlowError(`The app didn't finish starting within ${secs(timeout)}: the splash screen is still up.`);
   });
+  await page.waitForSelector("#main", { state: "attached", timeout }).catch(() => {
+    throw new FlowError(`The app started but showed no page (#main) within ${secs(timeout)}.`);
+  });
+  // Keyboard shortcuts and listeners attach in effects, after the frame that first paints the page.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const demo = await page.evaluate(() => window.__quaysideDemo ?? null);
   if (!demo) throw new FlowError("This demo build predates flows (no window.__quaysideDemo). Rebuild it with pnpm demo:build.");
   return demo;
