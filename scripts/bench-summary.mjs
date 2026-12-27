@@ -12,7 +12,7 @@ const UNITS = { logs: "lines", layers: "files", dockerfile: "lines" };
 /** How far from main a mean may move before the table points it out. */
 export const NOTABLE = 0.1;
 
-/** Every bench criterion recorded under `dir`: its id, mean time per run in nanoseconds, the confidence interval and its throughput. */
+/** Every bench criterion recorded under `dir`: its id, time per run in nanoseconds (the slope estimate criterion prints, or the mean), the confidence interval and its throughput. */
 export function readRuns(dir) {
   const runs = new Map();
   if (!dir || !existsSync(dir)) return runs;
@@ -22,8 +22,9 @@ export function readRuns(dir) {
       if (!statSync(path).isDirectory()) continue;
       if (name === "new" && existsSync(join(path, "estimates.json")) && existsSync(join(path, "benchmark.json"))) {
         const bench = JSON.parse(readFileSync(join(path, "benchmark.json"), "utf8"));
-        const { mean } = JSON.parse(readFileSync(join(path, "estimates.json"), "utf8"));
-        runs.set(bench.full_id ?? relative(dir, at).replaceAll("\\", "/"), { group: bench.group_id, mean: mean.point_estimate, low: mean.confidence_interval.lower_bound, high: mean.confidence_interval.upper_bound, throughput: bench.throughput ?? null });
+        const estimates = JSON.parse(readFileSync(join(path, "estimates.json"), "utf8"));
+        const typical = estimates.slope ?? estimates.mean;
+        runs.set(bench.full_id ?? relative(dir, at).replaceAll("\\", "/"), { group: bench.group_id, mean: typical.point_estimate, low: typical.confidence_interval.lower_bound, high: typical.confidence_interval.upper_bound, throughput: bench.throughput ?? null });
       } else if (name !== "report" && name !== "base" && name !== "change") walk(path);
     }
   };
@@ -53,7 +54,7 @@ function rate(run) {
 export function summary(now, main) {
   const lines = ["## Benches", ""];
   if (!now.size) return `${lines.join("\n")}No bench results were found.\n`;
-  lines.push(main.size ? "Mean time per run against main's last run. Shared CI machines vary by 10% or so between runs, so treat a single change as a hint and confirm it locally." : "No saved run from main to compare with yet; main saves one on its next push.", "");
+  lines.push(main.size ? "Time per run against main's last run. Shared CI machines vary by 10% or so between runs, so treat a single change as a hint and confirm it locally." : "No saved run from main to compare with yet; main saves one on its next push.", "");
   lines.push("| Bench | Now | Throughput | Main | Change |", "|---|---|---|---|---|");
   for (const [id, run] of [...now].sort(([a], [b]) => a.localeCompare(b))) {
     const before = main.get(id);

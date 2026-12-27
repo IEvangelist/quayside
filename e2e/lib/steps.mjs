@@ -3,7 +3,7 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { describeTarget, flowUrl, ipcExpectation, ipcFailure, ipcMet, kindOf, show, STEPS, urlMatches } from "./flow.mjs";
+import { describeTarget, flowUrl, ipcExpectation, ipcFailure, ipcMet, kindOf, normalizeStep, show, STEPS, urlMatches } from "./flow.mjs";
 
 /** A step that didn't hold. Its message is what the report shows. */
 export class FlowError extends Error {}
@@ -40,6 +40,28 @@ export function single(page, target) {
   return isPlain(target) && target.nth !== undefined ? loc : loc.first();
 }
 
+/**
+ * The element a person looking at the screen would mean: the first visible match, and with a dialog
+ * open, the dialog's own (its "Close", not the title bar's). A target with `nth` or `within` says
+ * which it means itself.
+ */
+async function pick(page, target) {
+  if (isPlain(target) && (target.nth !== undefined || target.within !== undefined)) return single(page, target);
+  const loc = locate(page, target);
+  const index = await loc
+    .evaluateAll((els) => {
+      const shown = els.map((el, i) => [el, i]).filter(([el]) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden");
+      if (!shown.length) return 0;
+      for (const dialog of [...document.querySelectorAll("[role=dialog], [role=alertdialog], dialog[open]")].reverse()) {
+        const inside = shown.find(([el]) => dialog.contains(el));
+        if (inside) return inside[1];
+      }
+      return shown[0][1];
+    })
+    .catch(() => 0);
+  return loc.nth(index);
+}
+
 /** Names of the visible elements sharing a missing target's role, so a renamed control is easy to spot. */
 async function nearby(page, target) {
   if (!isPlain(target) || !target.role) return "";
@@ -67,13 +89,15 @@ async function nearby(page, target) {
 
 /** Waits for a target to be visible (or another state) and returns it, or fails saying what's there. */
 async function present(page, target, timeout, state = "visible") {
-  const loc = single(page, target);
+  const all = locate(page, target);
   try {
-    await loc.waitFor({ state, timeout });
-    return loc;
+    if (state === "visible") await all.filter({ visible: true }).first().waitFor({ state, timeout });
+    else await single(page, target).waitFor({ state, timeout });
+    return state === "visible" ? await pick(page, target) : single(page, target);
   } catch {
-    const count = await locate(page, target).count().catch(() => 0);
+    const count = await all.count().catch(() => 0);
     if (count > 0 && state === "visible") throw new FlowError(`${describeTarget(target)} is on the page but not visible after ${secs(timeout)}.`);
+    if (count > 0) throw new FlowError(`${describeTarget(target)} didn't become ${state} within ${secs(timeout)}.`);
     throw new FlowError(`No ${describeTarget(target)} after ${secs(timeout)}.${await nearby(page, target)}`);
   }
 }
@@ -85,6 +109,16 @@ async function actionFailed(error, loc, verb, target) {
   if (!enabled) return new FlowError(`Couldn't ${verb} ${describeTarget(target)}: it stayed disabled.`);
   const lines = String(error.message).split("\n");
   const reason = [...lines].reverse().find((l) => /intercepts pointer events|not stable|not visible|outside of the viewport|detached/.test(l));
+  const cover = await loc
+    .evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (!hit || el.contains(hit) || hit.contains(el)) return null;
+      const label = hit.getAttribute("aria-label") ?? hit.closest("[role=dialog], [role=alertdialog]")?.getAttribute("aria-label");
+      return `${hit.localName}${hit.classList.length ? `.${[...hit.classList].slice(0, 2).join(".")}` : ""}${label ? ` "${label}"` : ""}`;
+    }, null, { timeout: 500 })
+    .catch(() => null);
+  if (cover) return new FlowError(`Couldn't ${verb} ${describeTarget(target)}: ${cover} covers it. Scope the target with within if you meant another match.`);
   return new FlowError(`Couldn't ${verb} ${describeTarget(target)}: ${squash(reason ?? lines[0])}`);
 }
 
@@ -170,7 +204,7 @@ async function expectProblem(page, step) {
     const n = await locate(page, target).count();
     if (!inRange(n, step.count)) return `Expected ${countText(step.count)} × ${name}, found ${n}.`;
   }
-  const el = single(page, target);
+  const el = await pick(page, target);
   const checksContent = step.text !== undefined || step.value !== undefined || step.attr !== undefined;
   const state = step.state ?? (step.count === undefined && !checksContent ? "visible" : undefined);
   if (state) {
@@ -230,7 +264,8 @@ async function settleRoute(page, timeout) {
  * Runs one step. `ctx` carries the flow, the demo's base URL, where images go, the IPC mark for
  * `expectIpc`, and what that mark is (`since`).
  */
-export async function runStep(page, step, ctx) {
+export async function runStep(page, raw, ctx) {
+  const step = normalizeStep(raw);
   const kind = kindOf(step);
   const v = step[kind];
   const timeout = step.timeout ?? (kind.startsWith("expect") ? TIMEOUTS.expect : TIMEOUTS.action);

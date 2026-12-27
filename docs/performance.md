@@ -123,7 +123,7 @@ Last measured after structured logs, network diagnostics, the app model, image l
 
 | Measure | Budget | Now |
 |---|---|---|
-| Idle CLI/min, any page, window visible | 16 | 4 to 16, checked per page in CI by the polling budget test |
+| Idle CLI/min besides stats samples, any page, window visible | 16 | 4 to 16, checked per page in CI by the polling budget test |
 | Stats samples while a page shows CPU or memory | One per 3 s, so at most 20 a minute | 20 from an engine that answers at once; about 11 on WSL Containers, whose `stats` takes longer |
 | Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
@@ -154,7 +154,7 @@ The window asks for the Labs flags once (`features_list`, when the workspace fir
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
 
-Stats samples have a cap of their own, one per `STATS_INTERVAL` (3 s), apart from the 16 a minute everything else shares. Live CPU and memory readings are what the Containers page and a container's Stats tab are for, so they keep sampling every 3 seconds while they show. How many samples land in a minute depends on the engine: one that answers at once, as the demo does, gives 20; WSL Containers' `stats` takes long enough that about 11 land. Counting them inside the 16 would mean sampling every 5 seconds instead.
+Stats samples are counted apart from the 16, under their own cap of one per `STATS_INTERVAL` (3 s). Live CPU and memory readings are what the Containers page and a container's Stats tab are for, and fitting them inside the 16 would slow those charts to one reading every 5 seconds.
 
 | Page | Engine calls a minute, besides stats | Stats samples a minute | While hidden |
 |---|---|---|---|
@@ -171,3 +171,14 @@ Stats samples have a cap of their own, one per `STATS_INTERVAL` (3 s), apart fro
 | Builds, Volumes, Networks, Storage, Security, Explore, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.
+
+## Benches
+
+`pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` and compares each with main's last run on the same kind of runner, in the run's summary.
+
+| Bench | Work per run | Windows | CI | Throughput |
+|---|---|---|---|---|
+| `logs/parse_100k_lines` | 100,000 lines through the log reader in 1,000-line batches, as following a container does: plain text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go traces, ANSI colors, access logs and syslog | 67.9 ms | 48.2 ms | 1.47 million lines/s |
+| `compose/parse_and_interpolate_200_services` | A 200-service Compose file of 189 KB, parsed and its variables interpolated | 15.6 ms | 8.56 ms | 11.6 MB/s |
+| `layers/index_50k_files` | A plain layer tar of 50,000 files, links and whiteouts in 416 folders, read once: every file hashed, the entries indexed and the tar's digest taken | 198 ms | 176 ms | 252,000 files/s |
+| `dockerfile/check_1000_lines` | Every Dockerfile check on a 1,015-line file of 44 stages | 3.77 ms | 2.01 ms | 269,000 lines/s |

@@ -1500,11 +1500,14 @@ const featureModules = import.meta.glob<{ handlers?: Record<string, Handler>; sc
 export const featureConflicts: string[] = [];
 /** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
 export const scenarios: Record<string, string> = { ...BUILT_IN_SCENARIOS };
+/** Ids of feature files that declare no `scenarios`: any `?scenario=<id>-…` is taken to be one of theirs. */
+export const undeclaredScenarioPrefixes: string[] = [];
 for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
   for (const [cmd, handler] of Object.entries(mod.handlers ?? {})) {
     if (cmd in handlers) featureConflicts.push(`${path}: ${cmd}`);
     else handlers[cmd] = handler;
   }
+  if (!mod.scenarios) undeclaredScenarioPrefixes.push(path.replace(/^\.\/features\/|\.ts$/g, ""));
   for (const [id, description] of Object.entries(mod.scenarios ?? {})) {
     if (id in scenarios) featureConflicts.push(`${path}: ?scenario=${id}`);
     else scenarios[id] = description;

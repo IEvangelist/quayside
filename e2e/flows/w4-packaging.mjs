@@ -31,7 +31,7 @@ export const flows = [
     scenario: "w4-packaging-flatpak",
     os: "linux",
     steps: [
-      { expect: { role: "region", name: "Installed from a Flatpak bundle" } },
+      { expect: { text: "This copy is a Flatpak bundle, which can't update itself." } },
       { expect: { role: "radio", name: "Automatic", count: 0 } },
       ...openUpdate,
       { expect: { role: "dialog", name: "Update available" } },

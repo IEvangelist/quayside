@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkFlow, checkFlows, DEFAULT_NOW, describeStep, exitCode, flowUrl, ipcFailure, ipcMet, junitXml, markdownSummary, mismatch, selectFlows, shardOf, urlMatches } from "./lib/flow.mjs";
+import { checkFlow, checkFlows, DEFAULT_NOW, describeStep, exitCode, flowUrl, ipcFailure, ipcMet, junitXml, markdownSummary, mismatch, normalizeStep, selectFlows, shardOf, urlMatches } from "./lib/flow.mjs";
 
 const flow = (over = {}) => ({ id: "pull-image", title: "Pull an image", route: "#/images", steps: [{ click: { role: "button", name: "Pull" } }], ...over });
 const call = (seq, cmd, args = {}) => ({ seq, t: seq, cmd, args });
@@ -34,6 +34,15 @@ describe("checking flows", () => {
 
   it("catches the same id in two files", () => {
     expect(checkFlows([{ file: "a.mjs", flow: flow() }, { file: "b.mjs", flow: flow() }])).toEqual([`Flow id "pull-image" is used in a.mjs and b.mjs`]);
+  });
+
+  it("accepts options written inside the target, as the spec's shape reads", () => {
+    expect(normalizeStep({ expect: { role: "radio", name: "Automatic", count: 0 } })).toEqual({ expect: { role: "radio", name: "Automatic" }, count: 0 });
+    expect(normalizeStep({ expect: { role: "switch", name: "Start", state: "disabled" } })).toEqual({ expect: { role: "switch", name: "Start" }, state: "disabled" });
+    expect(normalizeStep({ expect: { role: "status", text: "Pulled" } })).toEqual({ expect: { role: "status" }, text: "Pulled" });
+    expect(normalizeStep({ expect: { text: "Saved" } })).toEqual({ expect: { text: "Saved" } });
+    expect(checkFlow(flow({ steps: [{ expect: { role: "dialog", count: 0 } }, { waitFor: { css: ".splash", state: "detached" } }] }))).toEqual([]);
+    expect(describeStep({ expect: { role: "button", name: "Update Now", count: 0 } })).toBe('expect 0 × button "Update Now"');
   });
 });
 

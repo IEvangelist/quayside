@@ -3,19 +3,19 @@
 // The clock goes first of all, so `?now=` is in place before any fixture reads the time.
 import "./fixtures/clock";
 import pkg from "../package.json";
-import { scenarios } from "./fixtures/handlers";
+import { scenarios, undeclaredScenarioPrefixes } from "./fixtures/handlers";
 import { installMocks } from "./fixtures/mock";
 import { allFlags, demoOs, fixedNow, flags, policy, scenario } from "./fixtures/params";
 
 declare global {
   interface Window {
     /** What the demo was started with, for flows to check (`e2e/flows.mjs`). */
-    __quaysideDemo?: { scenario: string; scenarios: string[]; os: string; flags: string[]; policy: typeof policy; now: number | null };
+    __quaysideDemo?: { scenario: string; scenarios: string[]; scenarioPrefixes: string[]; os: string; flags: string[]; policy: typeof policy; now: number | null };
   }
 }
 
 installMocks();
-window.__quaysideDemo = { scenario, scenarios: Object.keys(scenarios), os: demoOs, flags: allFlags ? ["all"] : [...flags], policy, now: fixedNow };
+window.__quaysideDemo = { scenario, scenarios: Object.keys(scenarios), scenarioPrefixes: undeclaredScenarioPrefixes, os: demoOs, flags: allFlags ? ["all"] : [...flags], policy, now: fixedNow };
 // A few past updates, so About shows its update history.
 const day = 86_400_000;
 localStorage.setItem(

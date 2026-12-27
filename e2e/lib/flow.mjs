@@ -81,8 +81,28 @@ export function describeTarget(target) {
 /** The step's kind: its one key that names a step. */
 export const kindOf = (step) => Object.keys(step ?? {}).find((k) => k in STEPS);
 
+/** Options a step also accepts inside its target, as `{ expect: { role: "row", count: 3 } }` reads. */
+const NESTED = { expect: ["state", "count", "text", "value", "attr", "timeout"], waitFor: ["state", "timeout"], click: ["button", "modifiers", "double", "force", "timeout"], hover: ["timeout"], focus: ["timeout"] };
+
+/**
+ * A step with options written inside its target moved out beside it, so `{ expect: { role: "radio",
+ * name: "Dark", state: "checked" } }` and `{ expect: { role: "radio", name: "Dark" }, state: "checked" }`
+ * mean the same. `text` stays the target when nothing else names one: `{ expect: { text: "Saved" } }`.
+ */
+export function normalizeStep(step) {
+  const kind = kindOf(step);
+  const target = step?.[kind];
+  if (!NESTED[kind] || !isPlain(target)) return step;
+  const options = NESTED[kind].filter((key) => key in target && !(key === "text" && !TARGET_KINDS.some((k) => k !== "text" && target[k] !== undefined)));
+  if (!options.length) return step;
+  const rest = Object.fromEntries(Object.entries(target).filter(([key]) => !options.includes(key)));
+  const moved = Object.fromEntries(options.filter((key) => step[key] === undefined).map((key) => [key, target[key]]));
+  return { ...step, [kind]: rest, ...moved };
+}
+
 /** A step in a few words, for progress and failures: `click button "Run"`. */
-export function describeStep(step) {
+export function describeStep(raw) {
+  const step = normalizeStep(raw);
   const kind = kindOf(step);
   const v = step[kind];
   switch (kind) {
@@ -155,8 +175,9 @@ function checkTarget(target, where, problems) {
   if (target.within !== undefined) checkTarget(target.within, `${where} (within)`, problems);
 }
 
-function checkStep(step, where, problems) {
-  if (!isPlain(step)) return void problems.push(`${where}: a step is an object such as { click: { role: "button", name: "Run" } }, not ${show(step)}`);
+function checkStep(raw, where, problems) {
+  if (!isPlain(raw)) return void problems.push(`${where}: a step is an object such as { click: { role: "button", name: "Run" } }, not ${show(raw)}`);
+  const step = normalizeStep(raw);
   const kinds = Object.keys(step).filter((k) => k in STEPS);
   if (kinds.length !== 1) {
     const unknown = Object.keys(step).filter((k) => !(k in STEPS));

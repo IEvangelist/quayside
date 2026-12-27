@@ -76,7 +76,7 @@ A step names what it acts on with a target. Prefer roles and names, as a person 
 | `{ css: ".trace" }`, or the string `".trace"` | By CSS selector. |
 | `{ testId: "graph" }` | By `data-testid`. |
 
-Any target can add `hasText` (only matches containing that text, for elements without a name, such as list items), `within` (another target to look inside) and `nth` (a number from 0, or `"last"`). When several elements match, a step acts on the first.
+Any target can add `hasText` (only matches containing that text, for elements without a name, such as list items), `within` (another target to look inside) and `nth` (a number from 0, or `"last"`). When several elements match, a step acts on the first visible one, and with a dialog open, on the dialog's own: `{ click: { role: "button", name: "Close" } }` closes the dialog rather than reaching for the title bar's Close behind it.
 
 ### Steps
 
@@ -100,7 +100,7 @@ Each step is an object with one step key and its options. A step fails after its
 | `emit` | `{ emit: "mcp://confirm-closed", payload: 7 }` | Sends an app event, as the backend would. |
 | `run` | `{ run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }), title: "Shrink the window" }` | A function for anything the other steps can't do. |
 
-`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent).
+`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent). Options can also sit inside the target, so `{ expect: { role: "radio", name: "Preview", count: 0 } }` reads the same as `{ expect: { role: "radio", name: "Preview" }, count: 0 }`; `text` there is the target itself only when nothing else names one.
 
 `expectIpc` checks the commands the UI sent to the backend, from the demo's IPC log. It looks at calls made since the last step that does something (`go`, `click`, `hover`, `focus`, `type`, `fill`, `press`, `emit` or `run`), so it tests what that step caused. `args` matches the arguments it names and ignores the rest; a value can be exact, a pattern, or a function that returns whether it fits. Without `count`, one matching call is enough. `count: 0` asserts nothing matching was called; any other count must match exactly.
 
@@ -153,7 +153,7 @@ The demo reads these from its URL (`demo/fixtures/params.ts`). Flows set them fr
 | `?now=<ISO time>` | The clock starts there and runs on (`demo/fixtures/clock.ts`). |
 | `?ipclog=1` | Every IPC call is kept on `window.__quaysideIpc`, which `expectIpc` reads. |
 
-A feature's fixtures go in `demo/fixtures/features/<id>.ts`, exporting `handlers` and, when it adds any, `scenarios`: each scenario's id and what it shows. Scenario ids start with the feature's id. A handler reads the active one as `scenario` from `demo/fixtures/world.ts`. `src/test/demo.test.ts` fails when two files answer the same command or claim the same scenario, and a flow that names a scenario nobody declared fails before its first step, listing the ones that exist.
+A feature's fixtures go in `demo/fixtures/features/<id>.ts`, exporting `handlers` and, when it adds any, `scenarios`: each scenario's id and what it shows. Scenario ids start with the feature's id. A handler reads the active one as `scenario` from `demo/fixtures/world.ts`. `src/test/demo.test.ts` fails when two files answer the same command or claim the same scenario, and a flow that names a scenario nobody declared fails before its first step, listing the ones that exist. A file that exports no `scenarios` has any `<id>-<state>` scenario taken as its own, unchecked, so declare them to have typos caught.
 
 ```ts
 import { scenario } from "../world";
