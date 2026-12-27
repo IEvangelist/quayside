@@ -5530,8 +5530,19 @@ button.files-crumb[data-focus-visible] {
   padding-right: 0;
 }
 
+/* Center the box in its cell: a block-level head leaves the text baseline, and the box drops the
+   nudge that lines it up with a text label elsewhere. */
+.table .col-select .column-head {
+  display: flex;
+}
+
 .table-check {
+  align-items: center;
   min-height: 0;
+}
+
+.table-check .checkbox-box {
+  margin-top: 0;
 }
 
 .table .react-aria-Row[data-selected] {

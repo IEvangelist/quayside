@@ -4,6 +4,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Fixes
+
+- The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
+
 ## [0.11.2] - 2026-12-27
 
 Quayside 0.11.2 keeps the window responsive while it downloads tools and while it reads from a slow disk. It also stops AI keys from hanging on Linux, and the docs gain diagrams you can enlarge and share. A new post, [Scanning images with Trivy, Grype and Syft](https://ievangelist.github.io/quayside/blog/scanning-images-with-trivy-grype-and-syft), walks through the Security page.
