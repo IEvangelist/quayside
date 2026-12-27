@@ -61,7 +61,7 @@ The automatic image update check is a setting, off by default, rather than a fla
 
 ## Performance
 
-- Idle engine calls stay within [performance.md](../performance.md): 16 a minute with the window visible, 2 while hidden. The polling budget test enforces this per route.
+- Idle engine calls stay within [performance.md](../performance.md): 16 a minute with the window visible, 2 while hidden, with live stats counted apart (one sample every 3 seconds while a page shows CPU or memory). The polling budget test enforces this per route ([testing.md](../testing.md#polling)).
 - Startup JavaScript stays under 900 KB (`scripts/check-bundle.mjs` in CI). New pages and heavy components load lazily.
 - No polling while a feature's page is closed, except flagged background features, each with its own budget in its spec.
 - Long work runs in `spawn_blocking`, streams over Channels in 100 ms batches and can be cancelled.

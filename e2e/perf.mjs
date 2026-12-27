@@ -1,11 +1,15 @@
 // Measures Quayside's startup and idle cost per page against a real build.
 // Usage: node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe [--idle 60] [--out perf.json]
+//        [--features all|<flag>,<flag>] [--pages containers,apps]
 // It launches the exe with remote debugging, waits for the Containers list, then sits on each page for
 // --idle seconds and records engine calls (from Quayside's own call log), renderer CPU time, JS heap
 // and the process tree's CPU and memory. The app is closed at the end.
+// --features turns Labs flags on through QUAYSIDE_FEATURES, so a feature's background work is measured
+// with it on. --out keeps each feature set's run under its own key ("none" without --features), so
+// running with and without a flag into the same file compares them.
 import { chromium } from "playwright-core";
 import { spawn, execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const arg = (name, fallback) => {
@@ -16,6 +20,12 @@ const exe = resolve(arg("exe", "src-tauri/target/release/quayside.exe"));
 const idle = Number(arg("idle", "60")) * 1000;
 const port = Number(arg("port", "9555"));
 const out = arg("out");
+const features = arg("features");
+const pages = arg("pages")
+  ?.split(",")
+  .map((p) => p.trim())
+  .filter(Boolean);
+const key = features ?? "none";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,8 +41,9 @@ function tree(rootPid) {
 }
 
 const started = Date.now();
+// WebView2's debugging endpoint listens on 127.0.0.1 only.
 const child = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...(features ? { QUAYSIDE_FEATURES: features } : {}) },
   stdio: "ignore",
   windowsHide: false,
 });
@@ -65,7 +76,7 @@ const calls = () => page.evaluate(() => window.__TAURI_INTERNALS__.invoke("diagn
 
 const containers = await page.evaluate((e) => window.__TAURI_INTERNALS__.invoke("containers_list", { engine: e }).catch(() => []), arg("engine", "wslc"));
 const api = containers.find?.((c) => /api/.test(c.name))?.id;
-const routes = [
+const allRoutes = [
   ["containers", "#/containers"],
   ["apps", "#/apps"],
   ["images", "#/images"],
@@ -74,6 +85,12 @@ const routes = [
   ["settings", "#/settings"],
   ...(api ? [["logs", `#/containers/${api}?tab=logs`], ["stats", `#/containers/${api}?tab=stats`]] : []),
 ];
+const unknown = (pages ?? []).filter((p) => !allRoutes.some(([name]) => name === p));
+if (unknown.length) {
+  child.kill();
+  throw new Error(`Unknown --pages ${unknown.join(", ")}; pages are ${allRoutes.map(([name]) => name).join(", ")}`);
+}
+const routes = pages ? allRoutes.filter(([name]) => pages.includes(name)) : allRoutes;
 
 const results = [];
 for (const [name, hash] of routes) {
@@ -103,9 +120,26 @@ for (const [name, hash] of routes) {
   console.log(JSON.stringify(results.at(-1)));
 }
 
-const report = { exe, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav }, pages: results };
+const report = { exe, features: key, at: new Date().toISOString(), idleSeconds: idle / 1000, startup: { connectedMs, dataMs, ...nav }, pages: results };
 console.table(results.map(({ operations, ...r }) => r));
 console.log("startup", report.startup);
-if (out) writeFileSync(out, JSON.stringify(report, null, 2));
+if (out) {
+  // Each feature set's run is kept under its own key; a file from before keys becomes the "none" run.
+  const previous = existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : {};
+  const runs = previous.runs ?? (previous.pages ? { none: previous } : {});
+  runs[key] = report;
+  writeFileSync(out, JSON.stringify({ runs }, null, 2));
+  const base = runs.none;
+  if (key !== "none" && base) {
+    console.log(`\nWith ${key} on, against the run without flags:`);
+    console.table(
+      results.map((r) => {
+        const b = base.pages.find((p) => p.page === r.page);
+        const delta = (now, then) => (then === undefined ? "–" : `${now - then >= 0 ? "+" : ""}${Math.round((now - then) * 10) / 10}`);
+        return { page: r.page, cliPerMin: r.cliPerMin, "Δ CLI/min": delta(r.cliPerMin, b?.cliPerMin), cpuPct: r.cpuPct, "Δ CPU %": delta(r.cpuPct, b?.cpuPct), memMB: r.memMB, "Δ MB": delta(r.memMB, b?.memMB) };
+      }),
+    );
+  }
+}
 await browser.close();
 child.kill();

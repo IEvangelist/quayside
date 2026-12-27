@@ -20,12 +20,14 @@ Install with `pnpm install --frozen-lockfile`.
 
 | Check | Command | Runs in CI |
 |---|---|---|
-| Unit and DOM tests, design tokens | `pnpm test` | yes |
+| Unit and DOM tests, design tokens, polling and render budgets | `pnpm test` | yes |
 | Type check and bundle | `pnpm build` | yes |
 | Rust lint | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | yes |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
 | Docs site, including the prose lint | `pnpm demo:build && pnpm site:build` | yes |
 | Accessibility (axe plus Quayside's rules, six modes) | `pnpm demo:build && pnpm a11y:demo` | yes |
+| Flows (journeys through the demo) | `pnpm demo:build && pnpm flows` (`--only <id>` for one) | yes |
+| Benches | `pnpm bench` | yes, for reading only |
 | Live engine tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` (or `::podman`, `::wslc`) | manual (`live.yml`) |
 | Workflow lint | `actionlint` and `zizmor .` | yes |
 
@@ -33,8 +35,11 @@ Run rustfmt only on the files you touch (`rustfmt --check --edition 2024 --confi
 
 ## Tests
 
+[docs/testing.md](../docs/testing.md) covers the layers, how to write a flow, and the budgets.
+
 - New behavior ships with tests that would fail without it. A bug fix ships with a regression test that reproduces the bug.
 - TypeScript tests go in `src/test/` (`*.test.ts`, or `*.dom.test.tsx` for components). Rust tests go in the module's `#[cfg(test)]` block or `src-tauri/tests/`.
+- A user-facing journey gets a flow in `e2e/flows/<id>.mjs`, covering its main path and its off, unsupported, empty and error states.
 - A new or changed persisted type (a state file in the data folder or a `localStorage` key) gets a fixture of the shape it shipped with under `src-tauri/tests/fixtures/<version>/` or `src/test/fixtures/<version>/`, plus a test that loads it. Old fixtures are never edited; users still have those files.
 - A new Tauri command is declared with `#[crate::telemetry::command]`, not `#[tauri::command]` (see [rust.instructions.md](instructions/rust.instructions.md#commands-and-async)), and needs a handler in `demo/fixtures/handlers.ts`, or the demo, the docs screenshots and `a11y:demo` break.
 - Test the edges: empty, error, long text, an engine that isn't running, a missing CLI, a cancelled operation.
@@ -44,7 +49,7 @@ Run rustfmt only on the files you touch (`rustfmt --check --edition 2024 --confi
 
 Before calling a change done:
 
-1. Run every row of the commands table that covers the files you touched. A UI change runs `pnpm test`, `pnpm build` and `pnpm a11y:demo`. A Rust change runs clippy and `cargo test`. A docs change runs `pnpm site:build`.
+1. Run every row of the commands table that covers the files you touched. A UI change runs `pnpm test`, `pnpm build`, `pnpm a11y:demo` and `pnpm flows`. A Rust change runs clippy and `cargo test`. A docs change runs `pnpm site:build`.
 2. When a check fails, compare against `main` before calling it unrelated. Fix anything you caused.
 3. Open the change in the demo (`pnpm demo:dev`, then `http://localhost:1430/#/<route>`) or the app, in light and dark, at the minimum window (960x640) and a wide one.
 4. A change to `.github/workflows/ci.yml` inputs or a new build input needs its glob in the `changes` job's path filters, or CI skips it.

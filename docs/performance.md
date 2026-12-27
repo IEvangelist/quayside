@@ -9,7 +9,7 @@ pnpm tauri build -- --no-bundle
 node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --out perf.json
 ```
 
-`e2e/perf.mjs` launches the build with remote debugging, waits for the Containers list, then sits on each page for `--idle` seconds. It records:
+`e2e/perf.mjs` launches the build with remote debugging, waits for the Containers list, then sits on each page for `--idle` seconds. `--pages containers,apps` measures only those pages, and `--features <flag>` (or `all`) turns Labs flags on through `QUAYSIDE_FEATURES`, so background work is measured with its flag on. With `--out`, each run is kept under its features, and a run with a flag prints its difference from the run without one. It records:
 
 - **CLI/min:** engine processes started per minute, from Quayside's own call log (Diagnostics). Every `wslc`, `docker` or `podman` call costs tens to hundreds of milliseconds and, for WSL Containers, a hop into the VM.
 - **CPU %:** the app and its WebView2 processes, averaged over the window (100% = one core).
@@ -119,15 +119,18 @@ The startup JavaScript grows by 3 KB (845 KB to 848 KB) for how package-managed 
 
 ## Budgets
 
-Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.
+Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle, polling and render budgets fail CI ([testing.md](testing.md#budgets)); the others are re-measured with `e2e/perf.mjs` before a release.
 
 | Measure | Budget | Now |
 |---|---|---|
-| Idle CLI/min, any page, window visible | 16 | 4 to 16 |
-| Idle CLI/min, window hidden or in the tray | 2 | 0 |
+| Idle CLI/min, any page, window visible | 16 | 4 to 16, checked per page in CI by the polling budget test |
+| Stats samples while a page shows CPU or memory | One per 3 s, so at most 20 a minute | 20 from an engine that answers at once; about 11 on WSL Containers, whose `stats` takes longer |
+| Idle CLI/min, window hidden or in the tray | 2 | 0, checked per page in CI by the polling budget test |
 | Idle CPU %, any page | 3 | 0.2 to 2.3 |
 | First data after launch | 1.5 s | 1.0 s |
 | Startup JavaScript | 900 KB | 841 KB, checked in CI by `scripts/check-bundle.mjs`. The command palette's commands and the Pull and Build dialogs load after startup, when the app is idle, and are mounted before anyone opens them (Pull opens in 45 ms after idle, as before). React Aria's strings for languages other than English are left out at build time (`@react-aria/optimize-locales-plugin`, 52 KB). Splitting vendor code into its own chunks made startup larger, not smaller: with any manual chunk group, Rolldown preloads 70-odd shared files (868 to 940 KB), and a desktop app reading from disk gains nothing from caching them separately |
+| Containers page with 200 containers, commits per stats sample | 2, one render that React Aria's table commits twice | 2, checked in CI by the render budget test |
+| Log viewer at 1,000 lines a second, commits per 100 ms batch | 2 | 1.6, checked in CI by the render budget test |
 
 ## Finding the proxy
 
@@ -146,3 +149,25 @@ Quayside reads its managed settings once while it starts, before the window show
 Measured on a Windows 11 PC in a debug build: with no policy anywhere, reading every place takes 0.02 ms, and a policy file with every section, a PEM certificate among them, takes 0.4 to 0.8 ms to read and check. Certificate files the policy names are read on the network's startup thread, not here.
 
 The window asks for the Labs flags once (`features_list`, when the workspace first shows) and keeps the answer. Changes arrive with the backend's `features-changed` event, so neither flags nor policy are polled. `e2e/flows/w0-flags-policy.mjs` checks this: one `features_list` and one `policy_get` at startup, and neither again after a flag goes on, the command palette opens, Settings moves to another section or View Policy opens.
+
+## Polling, page by page
+
+What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
+
+Stats samples have a cap of their own, one per `STATS_INTERVAL` (3 s), apart from the 16 a minute everything else shares. Live CPU and memory readings are what the Containers page and a container's Stats tab are for, so they keep sampling every 3 seconds while they show. How many samples land in a minute depends on the engine: one that answers at once, as the demo does, gives 20; WSL Containers' `stats` takes long enough that about 11 land. Counting them inside the 16 would mean sampling every 5 seconds instead.
+
+| Page | Engine calls a minute, besides stats | Stats samples a minute | While hidden |
+|---|---|---|---|
+| Containers | 4 (`containers_list`) | 20 | 0 |
+| A container's Stats tab | 4 | 20 | 0 |
+| A container's Logs, Inspect and Storage tabs | 4 | 0 | 0 |
+| Apps | 12 (`kube_apps` 6, `containers_list` 4, `apps_list` 2) | 0 | 0 |
+| An app's Graph, Logs and Watch tabs | 6 (`containers_list` 4, `apps_list` 2) | 0 | 0 |
+| A Kubernetes app | 16 (`kube_apps` 12, `containers_list` 4) | 0 | 0 |
+| Kubernetes | 8 (`kube_objects` 4, `containers_list` 4) | 0 | 0 |
+| Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
+| Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
+| Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
+| Builds, Volumes, Networks, Storage, Security, Explore, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+
+A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.

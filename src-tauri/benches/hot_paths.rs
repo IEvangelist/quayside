@@ -1,0 +1,238 @@
+//! Benches for the hot paths that run on a user's data: reading log lines, parsing a Compose file,
+//! indexing an image layer and checking a Dockerfile. Inputs are generated, so every run measures
+//! the same work. `cargo bench --manifest-path src-tauri/Cargo.toml` runs them; docs/performance.md
+//! holds the baselines, and CI's perf job compares each change with main.
+
+use std::{collections::HashMap, fmt::Write as _, hint::black_box, path::Path, time::Duration};
+
+use criterion::{Criterion, Throughput, criterion_group, criterion_main};
+use quayside_lib::{bench, engine::compose, engine::logs::LogStream};
+
+// ───────────── Inputs ─────────────
+
+/// A small deterministic generator, so inputs vary without changing between runs.
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self, n: u64) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 33) % n
+    }
+}
+
+/// `count` lines as `logs --timestamps` writes them, mixing the formats containers write: plain
+/// text, JSON from pino and Serilog, logfmt, .NET console output, Python, Java and Go stack traces,
+/// ANSI colors, access logs and syslog.
+fn log_lines(count: usize) -> Vec<(&'static str, String)> {
+    let mut rng = Lcg(7);
+    let mut out = Vec::with_capacity(count + 8);
+    let mut n = 0u64;
+    while out.len() < count {
+        let stamp = format!("2026-12-21T16:{:02}:{:02}.{:09}Z", (n / 6000) % 60, (n / 100) % 60, (n % 100) * 10_000_000 + rng.next(10_000_000));
+        let kind = rng.next(12);
+        let a = rng.next(500);
+        let b = rng.next(300);
+        let mut push = |stream: &'static str, text: String| out.push((stream, format!("{stamp} {text}")));
+        match kind {
+            0 => push("stdout", format!("INFO  [main] Handled request {n} for /api/orders/{a} in {b} ms")),
+            1 => push(
+                "stdout",
+                format!(
+                    r#"{{"level":30,"time":1797870600{:03},"pid":7,"hostname":"api","msg":"request completed","req":{{"method":"GET","url":"/orders/{a}"}},"res":{{"statusCode":200}},"responseTime":{b}}}"#,
+                    n % 1000
+                ),
+            ),
+            2 => push(
+                "stdout",
+                format!(
+                    r#"{{"@t":"2026-12-21T16:30:00.1234567Z","@mt":"Processed {{OrderId}} in {{Elapsed}} ms","@l":"Warning","OrderId":{n},"Elapsed":{b}.5,"SourceContext":"Shop.Orders"}}"#
+                ),
+            ),
+            3 => push("stdout", format!(r#"time=2026-12-21T16:30:00Z level=info msg="cache hit" key=user:{a} duration={}ms tags="a b c""#, b % 9)),
+            4 => {
+                push("stdout", "info: Microsoft.Hosting.Lifetime[14]".into());
+                push("stdout", format!("      Now listening on: http://[::]:{}", 8000 + a));
+            }
+            5 => {
+                push("stderr", "Traceback (most recent call last):".into());
+                push("stderr", "  File \"/app/main.py\", line 12, in <module>".into());
+                push("stderr", "    run()".into());
+                push("stderr", "  File \"/app/worker.py\", line 88, in run".into());
+                push("stderr", format!("ValueError: bad input {n}"));
+            }
+            6 => {
+                push("stderr", format!("java.lang.IllegalStateException: order {n} is already closed"));
+                push("stderr", "\tat com.example.shop.OrderService.close(OrderService.java:42)".into());
+                push("stderr", "\tat com.example.shop.Api.handle(Api.java:118)".into());
+                push("stderr", "Caused by: java.io.IOException: connection reset".into());
+                push("stderr", "\t... 12 more".into());
+            }
+            7 => push("stdout", format!("\x1b[32minfo\x1b[39m: worker \x1b[1m{}\x1b[22m ready in \x1b[33m{b} ms\x1b[39m", a % 16)),
+            8 => {
+                push("stderr", "panic: runtime error: index out of range [3] with length 3".into());
+                push("stderr", String::new());
+                push("stderr", "goroutine 1 [running]:".into());
+                push("stderr", "main.main()".into());
+                push("stderr", "\t/app/main.go:12 +0x1d".into());
+            }
+            9 => push(
+                "stdout",
+                format!(
+                    r#"172.20.0.{} - - [21/Dec/2026:16:30:00 +0000] "GET /index.html HTTP/1.1" {} 615 "-" "curl/8.5.0""#,
+                    a % 250,
+                    [200, 304, 404][(b % 3) as usize]
+                ),
+            ),
+            10 => push("stdout", format!("<34>1 2026-12-21T16:30:00.003Z web app {a} ID47 - user {b} signed in")),
+            _ => push("stdout", format!("2026-12-21 16:30:00.000 UTC [1] LOG:  checkpoint complete: wrote {a} buffers")),
+        }
+        n += 1;
+    }
+    out.truncate(count);
+    out
+}
+
+/// A Compose file with `services` services, written the way large ones are: shared settings through
+/// anchors, variables with defaults, builds, ports, health checks, dependencies, volumes and limits.
+fn compose_file(services: usize) -> String {
+    let mut s = String::from(
+        "name: platform\nx-logging: &logging\n  driver: json-file\n  options:\n    max-size: 10m\n    max-file: \"3\"\nservices:\n  db:\n    image: postgres:17-alpine\n    environment:\n      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}\n    volumes:\n      - pgdata:/var/lib/postgresql/data\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U postgres\"]\n      interval: 10s\n    logging: *logging\n",
+    );
+    for i in 0..services {
+        let _ = write!(
+            s,
+            "  svc-{i:03}:\n    image: ${{REGISTRY:-registry.example.com}}/team-{team}/svc-{i:03}:${{TAG:-latest}}\n    build:\n      context: ./services/svc-{i:03}\n      dockerfile: Dockerfile\n      args:\n        VERSION: ${{VERSION:-1.0.{i}}}\n    ports:\n      - \"${{HOST_IP:-127.0.0.1}}:{port}:8080\"\n    environment:\n      SERVICE_NAME: svc-{i:03}\n      DATABASE_URL: postgres://${{DB_USER:-app}}:${{DB_PASSWORD:-secret}}@db:5432/app\n      LOG_LEVEL: ${{LOG_LEVEL:-info}}\n      PEER: http://svc-{peer:03}:8080\n    depends_on:\n      db:\n        condition: service_healthy\n    healthcheck:\n      test: [\"CMD\", \"curl\", \"-f\", \"http://localhost:8080/health\"]\n      interval: 10s\n      timeout: 3s\n      retries: 5\n    volumes:\n      - svc-{i:03}-data:/var/lib/data\n      - ./config/svc-{i:03}:/etc/svc:ro\n    networks:\n      - backend\n    labels:\n      com.example.team: team-{team}\n    logging: *logging\n    deploy:\n      resources:\n        limits:\n          cpus: \"0.5\"\n          memory: 256M\n",
+            team = i % 8,
+            port = 18000 + i,
+            peer = (i + 1) % services,
+        );
+    }
+    s.push_str("networks:\n  backend:\n  frontend:\nvolumes:\n  pgdata:\n");
+    for i in 0..services {
+        let _ = writeln!(s, "  svc-{i:03}-data:");
+    }
+    s
+}
+
+fn folder(tar: &mut tar::Builder<Vec<u8>>, path: &str) {
+    let mut h = tar::Header::new_gnu();
+    h.set_entry_type(tar::EntryType::Directory);
+    h.set_mode(0o755);
+    h.set_size(0);
+    h.set_cksum();
+    tar.append_data(&mut h, path, std::io::empty()).expect("a folder entry");
+}
+
+/// A layer tar of `files` entries in a few hundred folders: regular files of up to 4 KB, with
+/// symbolic links and whiteouts among them, the way a package manager's layer looks.
+fn layer_tar(files: usize) -> Vec<u8> {
+    let mut rng = Lcg(42);
+    let mut tar = tar::Builder::new(Vec::with_capacity(files * 2600));
+    let folders = (files / 120).max(1);
+    for d in 0..folders {
+        folder(&mut tar, &format!("usr/lib/pkg-{d:03}"));
+    }
+    let body: Vec<u8> = (0..4096u32).map(|i| (i * 31 % 251) as u8).collect();
+    for i in 0..files {
+        let dir = format!("usr/lib/pkg-{:03}", i % folders);
+        let mut h = tar::Header::new_gnu();
+        h.set_mode(0o644);
+        h.set_mtime(1_797_870_600);
+        if i % 50 == 0 {
+            h.set_entry_type(tar::EntryType::Symlink);
+            h.set_size(0);
+            tar.append_link(&mut h, format!("{dir}/lib-{i}.so.1"), format!("lib-{}.so", i + 1)).expect("a link entry");
+        } else if i % 97 == 0 {
+            h.set_size(0);
+            h.set_cksum();
+            tar.append_data(&mut h, format!("{dir}/.wh.old-{i}.so"), std::io::empty()).expect("a whiteout");
+        } else {
+            let size = rng.next(body.len() as u64) as usize;
+            h.set_size(size as u64);
+            h.set_cksum();
+            tar.append_data(&mut h, format!("{dir}/{}-{i}.so", ["lib", "mod", "data", "share"][i % 4]), &body[..size]).expect("a file entry");
+        }
+    }
+    tar.into_inner().expect("a finished tar")
+}
+
+/// A multi-stage Dockerfile of about `lines` lines: arguments, stages copying from each other,
+/// installs with continuations, heredocs, environment, labels and comments.
+fn dockerfile(lines: usize) -> String {
+    let mut s = String::from("# syntax=docker/dockerfile:1\nARG NODE_VERSION=22\nARG DEBIAN=bookworm\n");
+    let mut stage = 0;
+    while s.lines().count() < lines {
+        let from = if stage == 0 { "node:${NODE_VERSION}-${DEBIAN}".to_string() } else { format!("stage-{}", stage - 1) };
+        let _ = write!(
+            s,
+            "\n# Stage {stage}: builds part {stage} of the app.\nFROM {from} AS stage-{stage}\nWORKDIR /app/part-{stage}\nENV PART={stage} \\\n    NODE_ENV=production\nLABEL org.opencontainers.image.title=\"part {stage}\"\nCOPY package*.json ./\nRUN apt-get update && \\\n    apt-get install -y curl git build-essential && \\\n    npm ci --omit=dev\nRUN <<EOF\nset -e\necho building part {stage}\nnpm run build -- --part {stage}\nEOF\nCOPY --from=stage-{stage} /app/part-{stage}/dist ./dist\nADD https://example.com/assets/part-{stage}.tar.gz /tmp/\nRUN chmod -R 777 /app/part-{stage} && rm -rf /tmp/*\nEXPOSE {port}\nHEALTHCHECK --interval=30s CMD curl -f http://localhost:{port}/health || exit 1\nUSER node\nCMD npm start -- --part {stage}\n",
+            port = 3000 + stage,
+        );
+        stage += 1;
+    }
+    s
+}
+
+// ───────────── Benches ─────────────
+
+fn logs(c: &mut Criterion) {
+    let lines = log_lines(100_000);
+    let mut group = c.benchmark_group("logs");
+    group.sample_size(20).measurement_time(Duration::from_secs(10)).throughput(Throughput::Elements(lines.len() as u64));
+    group.bench_function("parse_100k_lines", |b| {
+        b.iter(|| {
+            let (mut stdout, mut stderr) = (LogStream::default(), LogStream::default());
+            let mut out = Vec::with_capacity(1024);
+            let mut parsed = 0;
+            for (i, (stream, raw)) in lines.iter().enumerate() {
+                let follower = if *stream == "stdout" { &mut stdout } else { &mut stderr };
+                follower.push(stream, raw, &mut out);
+                // The follow loop sends a batch every 100 ms, about every thousand lines at this rate.
+                if i % 1000 == 999 {
+                    stdout.tick(&mut out);
+                    stderr.tick(&mut out);
+                    parsed += black_box(&out).len();
+                    out.clear();
+                }
+            }
+            stdout.finish(&mut out);
+            stderr.finish(&mut out);
+            parsed + black_box(out).len()
+        })
+    });
+    group.finish();
+}
+
+fn compose_files(c: &mut Criterion) {
+    let source = compose_file(200);
+    let vars: HashMap<String, String> =
+        [("TAG", "2026.12"), ("LOG_LEVEL", "debug"), ("REGISTRY", "ghcr.io/example")].into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+    let (file, dir) = (Path::new("bench/compose.yaml"), Path::new("bench"));
+    let parsed = compose::parse(&source, file, dir, &vars).expect("the generated compose file parses");
+    assert_eq!(parsed.services.len(), 201);
+    let mut group = c.benchmark_group("compose");
+    group.sample_size(30).throughput(Throughput::Bytes(source.len() as u64));
+    group.bench_function("parse_and_interpolate_200_services", |b| b.iter(|| compose::parse(black_box(&source), file, dir, &vars).map(|p| p.services.len())));
+    group.finish();
+}
+
+fn layers(c: &mut Criterion) {
+    let tar = layer_tar(50_000);
+    assert!(bench::index_layer(&tar, false).expect("the generated layer indexes") > 49_000);
+    let mut group = c.benchmark_group("layers");
+    group.sample_size(20).measurement_time(Duration::from_secs(10)).throughput(Throughput::Elements(50_000));
+    group.bench_function("index_50k_files", |b| b.iter(|| bench::index_layer(black_box(&tar), false)));
+    group.finish();
+}
+
+fn dockerfiles(c: &mut Criterion) {
+    let source = dockerfile(1_000);
+    assert!(bench::dockerfile_findings(&source) > 0);
+    let mut group = c.benchmark_group("dockerfile");
+    group.sample_size(30).throughput(Throughput::Elements(source.lines().count() as u64));
+    group.bench_function("check_1000_lines", |b| b.iter(|| bench::dockerfile_findings(black_box(&source))));
+    group.finish();
+}
+
+criterion_group!(benches, logs, compose_files, layers, dockerfiles);
+criterion_main!(benches);

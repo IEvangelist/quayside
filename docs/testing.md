@@ -1,0 +1,207 @@
+# Testing
+
+Every change is tested at the layer closest to it, and every layer runs in CI. This page is for contributors: the layers, how to write a flow, and the budgets the tests hold.
+
+## Layers
+
+| Layer | Tool | Run it | In CI |
+|---|---|---|---|
+| Unit | Rust `#[cfg(test)]`, Vitest | `cargo test --manifest-path src-tauri/Cargo.toml`, `pnpm test` | `native`, `web` |
+| DOM | Testing Library in jsdom (`src/test/*.dom.test.tsx`) | `pnpm test` | `web` |
+| Budgets | The polling and render budget tests (`src/test/perf/`) | `pnpm test` | `web` |
+| Flows | The flow runner over the demo (`e2e/flows.mjs`) | `pnpm demo:build && pnpm flows` | `flows`, two shards |
+| Accessibility | `e2e/a11y-demo.mjs`, six modes | `pnpm demo:build && pnpm a11y:demo` | `a11y` |
+| Live engines | `src-tauri/src/live.rs` and module live tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` | `live.yml`, by hand |
+| Smoke | `e2e/smoke.mjs` on the Windows release build | `pnpm tauri build --no-bundle`, then `node e2e/smoke.mjs --exe src-tauri/target/release/quayside.exe` | `smoke` |
+| Benches | criterion (`src-tauri/benches/hot_paths.rs`) | `pnpm bench` | `perf`, for reading only |
+| App performance | `e2e/perf.mjs` on a release build | see [performance.md](performance.md#measuring) | By hand before landing background work |
+
+The demo (`demo/`) is the real UI with its backend replaced by fixtures in `demo/fixtures`. Flows, the accessibility audit, the budget tests and the docs screenshots all run on it, so a new command needs a fixture before any of them can reach the page that calls it.
+
+## Flows
+
+A flow is a journey a person takes through the app, written as steps, each checked as it runs. Flows live in `e2e/flows/<id>.mjs`, one file per spec in [docs/specs](specs/), and `e2e/flows/core.mjs` covers what Quayside did before the backlog. A file exports `flows`, and optionally `a11y`: extra routes for the accessibility audit, in the shape of `ROUTES` in `e2e/a11y-demo.mjs`.
+
+```js
+export const flows = [
+  {
+    id: "pull-image",
+    title: "Find an image by searching and pull it",
+    route: "#/images",
+    steps: [
+      { press: "Control+Shift+D" },
+      { expect: { role: "dialog", name: "Pull an Image" } },
+      { type: "redis", into: { role: "textbox", name: "Image" } },
+      { click: { role: "option", name: /^library\/redis Official/ } },
+      { click: { role: "button", name: "Pull library/redis:latest" } },
+      { expectIpc: { cmd: "image_pull", args: { reference: "library/redis:latest" } } },
+      { expect: { role: "alertdialog", name: "Pulled library/redis:latest" }, timeout: 20_000 },
+      { shot: "pulled" },
+    ],
+  },
+];
+```
+
+Cover the main journey, then the states around it: the feature off, an engine that can't do it, nothing to show, and a failure. Each of those is usually a scenario (see below) and a short flow of its own.
+
+### A flow
+
+| Key | Required | What it does |
+|---|---|---|
+| `id` | yes | Kebab-case, unique across every file. `--only` matches it. |
+| `title` | yes | What the person does, as a sentence. |
+| `route` | yes | Where it starts, such as `#/containers` or `?scenario=welcome#/`. |
+| `scenario` | | A demo scenario, such as `sandboxes`. |
+| `flags` | | Labs flags turned on, as a list of ids, or `"all"`. |
+| `policy` | | A managed policy: a fixture's name for one, or the policy as an object. |
+| `os` | | `windows` (the default), `mac` or `linux`. |
+| `theme` | | `light` (the default) or `dark`. |
+| `now` | | Where the clock starts, an ISO time. Flows start at 2026-12-21T16:30:00Z unless they set it; `null` uses the real clock. |
+| `viewport` | | `{ width, height }`, 1280x800 by default. Use 960x640 to check the smallest window. |
+| `query` | | Any other demo switch, as `{ name: value }`. |
+| `timeout` | | Milliseconds for the whole flow, 60,000 by default. |
+| `ignoreErrors` | | Strings or patterns for page errors this flow expects. |
+| `skip` | | Why the flow doesn't run yet. It's reported as skipped. |
+
+### Targets
+
+A step names what it acts on with a target. Prefer roles and names, as a person or a screen reader finds them, over CSS.
+
+| Target | Finds |
+|---|---|
+| `{ role: "button", name: "Run" }` | By role and accessible name. A string name matches part of the name; add `exact: true` for all of it, or use a pattern such as `/^Run/`. |
+| `{ text: "Pulled" }` | By visible text. |
+| `{ label: "Name" }` | A field by its label. |
+| `{ placeholder: "Search" }` | A field by its placeholder. |
+| `{ css: ".trace" }`, or the string `".trace"` | By CSS selector. |
+| `{ testId: "graph" }` | By `data-testid`. |
+
+Any target can add `hasText` (only matches containing that text, for elements without a name, such as list items), `within` (another target to look inside) and `nth` (a number from 0, or `"last"`). When several elements match, a step acts on the first.
+
+### Steps
+
+Each step is an object with one step key and its options. A step fails after its timeout: 10 seconds for actions and 5 for expectations, or `timeout` in milliseconds.
+
+| Step | Example | Options |
+|---|---|---|
+| `go` | `{ go: "#/images" }` | A route starting with `?` reloads the demo with those switches. |
+| `click` | `{ click: { role: "button", name: "Stop" } }` | `button` (`"right"`), `modifiers`, `double`, `force` |
+| `hover`, `focus` | `{ hover: { role: "row", name: /shop-web-1/ } }` | |
+| `type` | `{ type: "redis", into: { label: "Image" } }` | Without `into`, types into whatever has focus. `delay` between keys. |
+| `fill` | `{ fill: { label: "Name" }, value: "web" }` | Replaces a field's text in one go. |
+| `press` | `{ press: "Control+K" }` | `on`: a target to press it on. |
+| `wait` | `{ wait: 300 }` | Milliseconds. Prefer `waitFor` or `expect`, which wait for exactly what you need. |
+| `waitFor` | `{ waitFor: ".graph-canvas" }` | `state`: `visible` (default), `hidden`, `attached`, `detached` |
+| `expect` | `{ expect: { role: "row" }, count: 6 }` | `state`, `count` (a number or `{ min, max }`), `text`, `value`, `attr` |
+| `expectUrl` | `{ expectUrl: "#/apps/shop" }` | A route without a query matches any query. A pattern also works. |
+| `expectIpc` | `{ expectIpc: { cmd: "image_pull", args: { reference: "redis" } } }` | `count` |
+| `shot` | `{ shot: "review" }` | `of`: a target to capture alone; `full`: the whole page. |
+| `axe` | `{ axe: { include: "[role=dialog]" } }` | `include`, `exclude` (CSS), `disable` (rule ids) |
+| `emit` | `{ emit: "mcp://confirm-closed", payload: 7 }` | Sends an app event, as the backend would. |
+| `run` | `{ run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }), title: "Shrink the window" }` | A function for anything the other steps can't do. |
+
+`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent).
+
+`expectIpc` checks the commands the UI sent to the backend, from the demo's IPC log. It looks at calls made since the last step that does something (`go`, `click`, `hover`, `focus`, `type`, `fill`, `press`, `emit` or `run`), so it tests what that step caused. `args` matches the arguments it names and ignores the rest; a value can be exact, a pattern, or a function that returns whether it fits. Without `count`, one matching call is enough. `count: 0` asserts nothing matching was called; any other count must match exactly.
+
+`shot` saves an image to `e2e/_flows/shots/<flow id>/` for a person to look at. Nothing compares them, so add one at each state worth reviewing. A fixed clock and no animation keep them the same between runs.
+
+The runner also fails a flow when the page throws, when the UI calls a command no fixture answers, when the view crashes, and when the flow names a scenario the demo doesn't know.
+
+### Running them
+
+```powershell
+pnpm demo:build                                  # after changing the app or the demo
+pnpm flows                                       # every flow, four at a time
+pnpm flows --only pull-image,core                # by flow id or file id; part of an id also matches
+pnpm flows --only pull-image --headed --slowmo 300   # watch it, one step at a time
+pnpm flows --only pull-image --trace             # keep a Playwright trace when it fails
+pnpm flows --url http://localhost:1430/          # against pnpm demo:dev, without rebuilding
+pnpm flows --list                                # what would run
+```
+
+`--shard 1/2` runs one share, as CI does, and `--retries 1` tries a failed flow again, reporting it as flaky when the retry passes. Results go to `e2e/_flows/`: `report.json`, `junit.xml`, `summary.md`, a screenshot of each failure in `failures/`, traces in `traces/` and the `shot` images in `shots/`. The server and the browser stay on 127.0.0.1.
+
+A failure names the step, says what it expected and what the page had, and lists the last commands the UI sent:
+
+```text
+✗ Review what a sandbox can reach, cancel, then approve and start it [review-sandbox] in e2e/flows/core.mjs
+    Step 13 of 14: expect listitem with text "untrusted-pr" to read "Running"
+    Expected listitem with text "untrusted-pr" to read "Running", but it reads "untrusted-pr docker.io/library/python:3.13-slim gVisor (runsc) No network 1 folder Stopped".
+    At #/sandboxes
+    Last IPC calls:
+      - sandbox_start { engine: "docker", id: "5e6f7a8b", approve: "1c9d3edeaaed6df527c91d089481adcf" }
+      - sandboxes_list { engine: "docker" }
+    Screenshot: e2e/_flows/failures/review-sandbox.png
+    Run it again: node e2e/flows.mjs --only review-sandbox --headed
+```
+
+A target that isn't there lists what is ("No button "Pull" after 10 s. Visible buttons: "Back", "Forward", "Pull Image", …"), and an `expectIpc` that doesn't match shows each call to that command and where its arguments differ ("action is "stop", not "start").
+
+`pnpm flows --self-test` runs `e2e/flows-selftest.mjs`, flows built to fail in known ways, and passes only when the runner catches each one with the right message. CI runs it before the real flows.
+
+## Demo switches and scenarios
+
+The demo reads these from its URL (`demo/fixtures/params.ts`). Flows set them from their keys; screenshots and audit routes write them into the route.
+
+| Switch | Effect |
+|---|---|
+| `?scenario=<id>` | A prepared state, such as `welcome` (no engine chosen) or `long` (every name very long). |
+| `?os=mac`, `?os=linux` | The Mac or Linux app. |
+| `?flags=a,b`, `?flags=all` | Labs flags on from the start. Fixtures ask with `flagOn(id)`. |
+| `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it or spelled out. |
+| `?now=<ISO time>` | The clock starts there and runs on (`demo/fixtures/clock.ts`). |
+| `?ipclog=1` | Every IPC call is kept on `window.__quaysideIpc`, which `expectIpc` reads. |
+
+A feature's fixtures go in `demo/fixtures/features/<id>.ts`, exporting `handlers` and, when it adds any, `scenarios`: each scenario's id and what it shows. Scenario ids start with the feature's id. A handler reads the active one as `scenario` from `demo/fixtures/world.ts`. `src/test/demo.test.ts` fails when two files answer the same command or claim the same scenario, and a flow that names a scenario nobody declared fails before its first step, listing the ones that exist.
+
+```ts
+import { scenario } from "../world";
+import { flagOn } from "../params";
+
+export const scenarios = { "resource-saver-asleep": "Resource saver has stopped the idle engine" };
+
+export const handlers = {
+  resource_saver_status: () => ({ enabled: flagOn("resource-saver"), asleep: scenario === "resource-saver-asleep" }),
+};
+```
+
+## Budgets
+
+The numbers come from [performance.md](performance.md), and each has a test that fails when a change breaks it.
+
+### Polling
+
+`src/test/perf/polling.dom.test.tsx` renders the whole app over the demo's fixtures with fake timers, opens every page and the tabs that poll, and sits on each for a simulated minute with the window showing, then another with it hidden. It counts the IPC calls that reach an engine or a cluster: any command that takes an `engine` argument, every `kube_*` command, and `engines_detect`, except the few that read only Quayside's own records (listed in the test). The budget is 16 a minute while showing and 2 while hidden. Live stats are counted apart: a page showing CPU or memory takes one sample every 3 seconds, so up to 20 a minute.
+
+A failure names the route and each command's count:
+
+```text
+/apps: 40 engine calls a minute while showing, besides stats (apps_list ×30, kube_apps ×6, containers_list ×4); the budget is 16
+```
+
+`QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about 10 seconds.
+
+### Rendering
+
+`src/test/perf/render.dom.test.tsx` counts React commits with a Profiler. The Containers page with 200 containers renders once per stats sample, and twice per list refresh (its spinner showing, then gone). Each of those renders commits twice, because React Aria's table rebuilds its rows after the page renders, so 5 samples and a refresh allow 14 commits. The log viewer, fed 1,000 lines a second in 100 ms batches, commits at most twice per batch: once for the lines, once for the list following them.
+
+### Startup and bundle
+
+Startup JavaScript stays under 900 KB: `scripts/check-bundle.mjs` fails the `web` job past it, and the summary shows what a change adds against main. New pages are lazy routes.
+
+### Benches
+
+`pnpm bench` (`cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths`) times the code that runs on a user's data, on generated inputs: 100,000 mixed log lines through the log reader, a 200-service Compose file parsed and interpolated, a 50,000-file layer indexed, and every Dockerfile check on a 1,000-line file. Baselines are in [performance.md](performance.md#benches). CI's `perf` job runs them on every change to `src-tauri/` and adds a table to the run's summary comparing each with main's last run. It never fails a change: shared runners vary too much for that, so a slower number is a reason to measure locally. `bench::*` in `src-tauri/src/bench.rs` reaches the hot paths that live in private modules.
+
+### Features with background work
+
+A feature that polls, streams or works in the background measures the release build with its flag on and off, and adds a row to [performance.md](performance.md):
+
+```powershell
+pnpm tauri build -- --no-bundle
+node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --pages containers,apps --out perf.json
+node e2e/perf.mjs --exe src-tauri/target/release/quayside.exe --idle 60 --pages containers,apps --out perf.json --features resource-saver
+```
+
+`--features` sets `QUAYSIDE_FEATURES` for the app. Each run is kept in `perf.json` under its features (`none` without the flag), and the second run prints how each page changed against the first.

@@ -34,12 +34,13 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 ## Checks
 
 ```powershell
-pnpm test                         # includes tokens.test.ts
+pnpm test                         # includes tokens.test.ts and the polling and render budgets
 pnpm demo:build
 pnpm a11y:demo                    # axe + pointer, focus, overlap, cut-off, spill and table rules in six modes
 pnpm a11y:demo --only <route>     # one route while iterating
+pnpm flows --only <id>            # a feature's journeys through the demo (docs/testing.md)
 ```
 
 The six modes are `light`, `dark`, `forced`, `reduced`, `text200` (1920x1080) and `narrow` (960x640, compact). A finding fails the run. Fix it or, if it's a deliberate exception, add it to "Left as they are" in `docs/accessibility.md` with the reason.
 
-A new Tauri command needs a handler in `demo/fixtures/handlers.ts`, or `a11y:demo` can't load the page.
+A new Tauri command needs a handler in `demo/fixtures/handlers.ts` or a feature's `demo/fixtures/features/<id>.ts`, or `a11y:demo` and the flows can't load the page.

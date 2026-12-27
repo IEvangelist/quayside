@@ -4,4 +4,4 @@ One file per feature, `<id>.ts`, named after its spec in [docs/specs](../../../d
 
 `handlers.ts` merges every file here. A command already answered elsewhere is reported in `featureConflicts`, and `src/test/demo.test.ts` fails on it.
 
-Scenarios read `scenario` from `../world.ts` and start with the feature's id, such as `?scenario=labs-locked`.
+Scenarios read `scenario` from `../world.ts` and start with the feature's id, such as `?scenario=labs-locked`. Declare each one in `scenarios`, an export mapping its id to what it shows: flows check theirs against it, and two files claiming one id fail `src/test/demo.test.ts`. `../params.ts` reads the other switches flows set: `flagOn(id)` for `?flags=`, `policy` for `?policy=`. [docs/testing.md](../../../docs/testing.md#demo-switches-and-scenarios) has an example.

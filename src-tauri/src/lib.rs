@@ -2,6 +2,8 @@ mod chrome;
 mod ai;
 mod apps;
 mod appmodel;
+#[doc(hidden)]
+pub mod bench;
 mod builds;
 mod cloudnet;
 mod security;

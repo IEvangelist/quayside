@@ -30,11 +30,14 @@ jobs:
       native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
       smoke: ${{ github.event_name != 'pull_request' || steps.filter.outputs.smoke == 'true' }}
       a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
+      flows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flows == 'true' }}
+      perf: ${{ github.event_name != 'pull_request' || steps.filter.outputs.perf == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
       smoke_count: ${{ steps.filter.outputs.smoke_count }}
       a11y_count: ${{ steps.filter.outputs.a11y_count }}
+      flows_count: ${{ steps.filter.outputs.flows_count }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -57,8 +60,14 @@ jobs:
               - "scripts/check-bundle.mjs"
               - "scripts/ci-summary.mjs"
               - "scripts/lockfile-registry.mjs"
+              - "scripts/bench-summary*.mjs"
               # The app's Compatibility page reads the matrix.
               - "docs/compatibility.md"
+              # Unit tests run the app over the demo's fixtures (the polling and render budgets among
+              # them) and check the flow runner's own logic.
+              - "demo/**"
+              - "e2e/lib/**"
+              - "e2e/*.test.mjs"
             # The demo and the docs site render the app's own components and read the docs,
             # changelog and app version.
             site:
@@ -85,13 +94,31 @@ jobs:
               - "vite.config.ts"
               - "src-tauri/**"
               - "e2e/smoke.mjs"
-            # The demo app the accessibility audit drives: the app's UI over mocked IPC.
+            # The demo app the accessibility audit drives: the app's UI over mocked IPC. Features add
+            # audit routes in e2e/flows/<id>.mjs.
             a11y:
               - *shared
               - "src/**"
               - "public/**"
               - "demo/**"
               - "e2e/a11y-demo.mjs"
+              - "e2e/lib/**"
+              - "e2e/flows/**"
+            # Journeys through the demo app (e2e/flows.mjs) and the runner that drives them.
+            flows:
+              - *shared
+              - "src/**"
+              - "public/**"
+              - "demo/**"
+              - "e2e/flows.mjs"
+              - "e2e/flows-selftest.mjs"
+              - "e2e/flows/**"
+              - "e2e/lib/**"
+            # The benches and the code they measure.
+            perf:
+              - "src-tauri/**"
+              - "scripts/bench-summary.mjs"
+              - ".github/workflows/ci.yml"
 
   web:
     needs: changes
@@ -380,9 +407,101 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Journeys through the demo app (e2e/flows.mjs, docs/testing.md): each flow drives the real UI over
+  # mocked IPC and checks what it shows and which commands it calls. The runner first proves it
+  # catches failures (--self-test). Shards run side by side; a flow that fails is tried once more and
+  # reported as flaky if it passes then.
+  flows:
+    needs: changes
+    if: needs.changes.outputs.flows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the demo app
+        run: pnpm demo:build
+      - name: The runner catches failures
+        if: matrix.shard == 1
+        run: node e2e/flows.mjs --self-test
+      - name: Flows
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node e2e/flows.mjs --shard "$SHARD/2" --retries 1 --trace
+      - name: Keep the reports, failure screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flows-shard-${{ matrix.shard }}
+          path: e2e/_flows/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The criterion benches (src-tauri/benches, docs/performance.md), against main's last run. For
+  # reading only: shared runners vary too much for a number to fail a change, so this job isn't part
+  # of "CI passed".
+  perf:
+    needs: changes
+    if: needs.changes.outputs.perf == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      CRITERION_HOME: ${{ github.workspace }}/.criterion
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      # Its own cache: benches build with the release profile. Only main saves.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Main's last run
+        if: github.event_name != 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .criterion-main
+          key: bench-baseline-${{ github.event.pull_request.base.sha }}
+          restore-keys: bench-baseline-
+      - name: Benches
+        run: cargo bench --manifest-path src-tauri/Cargo.toml --bench hot_paths
+      - name: Summary
+        if: always()
+        run: node scripts/bench-summary.mjs .criterion .criterion-main
+      - name: Keep this run as main's
+        if: github.event_name == 'push'
+        run: rm -rf .criterion-main && cp -r .criterion .criterion-main
+      - if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .criterion-main
+          key: bench-baseline-${{ github.sha }}
+
   ci:
     name: CI passed
-    needs: [changes, web, site, native, smoke, a11y]
+    needs: [changes, web, site, native, smoke, a11y, flows]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -394,11 +513,13 @@ jobs:
           NATIVE: ${{ needs.native.result }}
           SMOKE: ${{ needs.smoke.result }}
           A11Y: ${{ needs.a11y.result }}
+          FLOWS: ${{ needs.flows.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
           SMOKE_COUNT: ${{ needs.changes.outputs.smoke_count }}
           A11Y_COUNT: ${{ needs.changes.outputs.a11y_count }}
+          FLOWS_COUNT: ${{ needs.changes.outputs.flows_count }}
         run: |
           icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
           why() {
@@ -417,6 +538,7 @@ jobs:
             echo "| Native (Windows, Linux, macOS) | $(icon "$NATIVE") | $(why "$NATIVE_COUNT" "in src-tauri") |"
             echo "| Smoke test (Windows release build) | $(icon "$SMOKE") | $(why "$SMOKE_COUNT" "in the app") |"
             echo "| Accessibility (demo app, six modes) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
+            echo "| Flows (demo app, two shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:

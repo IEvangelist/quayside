@@ -12,7 +12,7 @@ mod cache;
 mod compare;
 mod efficiency;
 mod history;
-mod index;
+pub(crate) mod index;
 pub mod oci;
 pub(crate) mod remote;
 mod tree;
