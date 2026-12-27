@@ -1,13 +1,15 @@
 name: Release
 
 # Push a tag like v0.2.0 (Stable) or v0.2.0-preview.1 (Preview) to build installers for Windows,
-# macOS and Linux, the Flatpak bundles and the updater manifest. See docs/releasing.md.
+# macOS and Linux, the Flatpak bundles and the updater manifest. A Stable release then goes to the
+# package managers and the MCP Registry. See docs/releasing.md.
 on:
   push:
     tags: ["v*"]
   # A dry run from any branch: every installer and both Flatpak bundles are built and kept as the
   # run's artifacts, without the signing key and without touching a release. It also checks the
-  # package manager files against the latest release. docs/releasing.md ("Dry run").
+  # package manager files against the latest release, and the branch's server.json against the MCP
+  # Registry. docs/releasing.md ("Dry run").
   workflow_dispatch:
 
 permissions:
@@ -340,3 +342,22 @@ jobs:
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
       CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+
+  # Lists a Stable release in the official MCP Registry with server.json, signing in with GitHub
+  # OIDC once the release is published. A failed publish leaves the release and this run as they
+  # are, with a summary that says how to list it again. A dry run checks server.json against the
+  # registry without signing in. docs/releasing.md ("MCP Registry").
+  mcp-registry:
+    needs: [check, publish]
+    if: >-
+      !cancelled() && needs.check.outputs.prerelease == 'false' &&
+      (needs.publish.result == 'success' || (needs.check.outputs.dry_run == 'true' && needs.publish.result == 'skipped'))
+    permissions:
+      contents: read
+      # Only the called workflow's publish job asks for it, and a dry run skips that job.
+      id-token: write # mcp-publisher login github-oidc
+    # actionlint doesn't read GitHub's newer `$/` form for this repository yet.
+    uses: ./.github/workflows/mcp-registry.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.check.outputs.dry_run == 'false' && github.ref_name || '' }}
+      dry_run: ${{ needs.check.outputs.dry_run == 'true' }}

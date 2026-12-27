@@ -1,0 +1,287 @@
+name: MCP Registry
+
+# Lists Quayside's MCP server in the official MCP Registry (registry.modelcontextprotocol.io) with
+# the server.json of a Stable release. release.yml calls this once a Stable release is published, and
+# its dry run calls the dry run here, which checks server.json without signing in. Run it by hand to
+# list a release again, or as a dry run to check a branch's server.json. A failed publish never fails
+# the release: the job is marked failed, the run isn't, and its summary says how to run it again.
+# docs/releasing.md ("MCP Registry").
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v0.12.0. Empty in a dry run.
+        type: string
+        default: ""
+      dry_run:
+        description: Check server.json without signing in or publishing
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to list, like v0.12.0. Empty for the release marked Latest.
+        type: string
+        default: ""
+      dry_run:
+        description: Check this branch's server.json without signing in or publishing. Ignores the tag.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Pinned by version and checksum, and Dependabot doesn't move it. To update, take a release's
+  # version and the SHA-256 of mcp-publisher_linux_amd64.tar.gz from its registry_<version>_checksums.txt
+  # (docs/releasing.md, "MCP Registry").
+  MCP_PUBLISHER_VERSION: 1.8.45
+  MCP_PUBLISHER_SHA256: bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83
+  REGISTRY: https://registry.modelcontextprotocol.io
+
+jobs:
+  # The dry run checks the server.json of the commit it runs on, so a branch can check its own.
+  check:
+    name: Check server.json
+    if: inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version
+        id: version
+        run: |
+          app="$(jq -r .version src-tauri/tauri.conf.json)"
+          listed="$(jq -r .version server.json)"
+          echo "version=$listed" >> "$GITHUB_OUTPUT"
+          if [ "$listed" != "$app" ]; then
+            echo "::error title=MCP Registry::server.json names version $listed, but the app is $app. Run node scripts/version.mjs $app."
+            exit 1
+          fi
+      - name: Install mcp-publisher
+        id: install
+        if: ${{ !cancelled() }}
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 --max-time 120 -o "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" mcp-publisher
+          rm "$archive"
+      # The registry's own validation: its schema and the rules the schema can't express.
+      - name: mcp-publisher validate
+        id: validate
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ./mcp-publisher validate server.json
+      # The registry accepts a listing whose pages don't load, so a broken one only warns.
+      - name: Links
+        id: links
+        if: ${{ !cancelled() }}
+        run: |
+          broken=""
+          while IFS= read -r url; do
+            if ! curl -fsSI --retry 2 --max-time 20 -o /dev/null "$url"; then
+              echo "::warning title=MCP Registry::$url doesn't load. The listing links to it."
+              broken="$broken $url"
+            fi
+          done < <(jq -r '.websiteUrl, (.icons // [])[].src' server.json)
+          echo "broken=${broken# }" >> "$GITHUB_OUTPUT"
+      - name: What the registry lists now
+        id: listed
+        if: ${{ !cancelled() }}
+        run: |
+          name="$(jq -r .name server.json)"
+          url="$REGISTRY/v0.1/servers/$(jq -rn --arg n "$name" '$n | @uri')/versions/latest"
+          code="$(curl -sS --retry 2 --max-time 20 -o latest.json -w '%{http_code}' "$url" || true)"
+          case "$code" in
+            200) line="The registry lists $name $(jq -r .server.version latest.json) now ($(jq -r '._meta["io.modelcontextprotocol.registry/official"].status // "unknown"' latest.json))." ;;
+            404) line="The registry doesn't list $name yet." ;;
+            *) line="The registry didn't say what it lists for $name (HTTP ${code:-none})." ;;
+          esac
+          echo "$line"
+          echo "line=$line" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.version.outcome }}
+          LISTED: ${{ steps.version.outputs.version }}
+          INSTALL: ${{ steps.install.outcome }}
+          VALIDATE: ${{ steps.validate.outcome }}
+          LINKS: ${{ steps.links.outcome }}
+          BROKEN: ${{ steps.links.outputs.broken }}
+          NOW: ${{ steps.listed.outputs.line }}
+        run: |
+          outcome() { case "$1" in success) echo "✅ Passed" ;; failure) echo "❌ Failed" ;; cancelled) echo "⚪ Cancelled" ;; skipped) echo "⏭️ Skipped" ;; *) echo "➖ Didn't run" ;; esac; }
+          links="$(outcome "$LINKS")"
+          if [ "$LINKS" = success ] && [ -n "$BROKEN" ]; then links="⚠️ Doesn't load: $BROKEN"; fi
+          {
+            echo "## MCP Registry dry run: server.json at $GITHUB_REF_NAME"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| server.json names the app's version${LISTED:+, $LISTED} | $(outcome "$VERSION") |"
+            echo "| mcp-publisher $MCP_PUBLISHER_VERSION, checksum matches | $(outcome "$INSTALL") |"
+            echo "| \`mcp-publisher validate\` against the registry | $(outcome "$VALIDATE") |"
+            echo "| The docs page and icon it links to load | $links |"
+            echo
+            if [ -n "$NOW" ]; then echo "$NOW"; echo; fi
+            echo "This is a dry run: nothing signed in to the registry or published to it."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A failed publish marks this job failed but leaves the run, and the release, as they are.
+    continue-on-error: true
+    permissions:
+      contents: read
+      # The registry lets this job's GitHub OIDC token publish names under io.github.<repository owner>/.
+      id-token: write # mcp-publisher login github-oidc
+    concurrency:
+      group: mcp-registry-publish
+      cancel-in-progress: false
+    steps:
+      # Publishes only from a release tag (release.yml) or main (by hand), and only a published
+      # Stable release: the registry would mark a preview as the newest version.
+      - name: Find the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != refs/heads/main ] && [[ "$REF" != refs/tags/v* ]]; then
+            echo "::error title=MCP Registry::Publishing runs from main or a release tag, not $REF. A dry run checks server.json from any branch."
+            exit 1
+          fi
+          release="$(gh release view ${TAG:+"$TAG"} --json tagName,isDraft,isPrerelease,url)" || {
+            echo "::error title=MCP Registry::There's no release ${TAG:-marked Latest} in $GH_REPO."
+            exit 1
+          }
+          tag="$(jq -r .tagName <<< "$release")"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ "$(jq -r '.isDraft or .isPrerelease' <<< "$release")" != false ]; then
+            echo "::error title=MCP Registry::$tag isn't a published Stable release. Only Stable releases are listed."
+            exit 1
+          fi
+          { echo "tag=$tag"; echo "version=${tag#v}"; echo "url=$(jq -r .url <<< "$release")"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+          sparse-checkout: /server.json
+          sparse-checkout-cone-mode: false
+      - name: Version
+        id: version
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          listed="$(jq -r .version server.json)"
+          echo "name=$(jq -r .name server.json)" >> "$GITHUB_OUTPUT"
+          if [ "$listed" != "$VERSION" ]; then
+            echo "::error title=MCP Registry::server.json at $TAG names version $listed, not $VERSION."
+            exit 1
+          fi
+      - name: Install mcp-publisher
+        id: install
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 --max-time 120 -o "$archive" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" mcp-publisher
+          rm "$archive"
+      - name: mcp-publisher validate
+        id: validate
+        run: ./mcp-publisher validate server.json
+      - name: Sign in with GitHub OIDC
+        id: login
+        run: ./mcp-publisher login github-oidc
+      # --skip-existing makes a second run of the same release succeed instead of failing on a
+      # version the registry already has, as long as server.json is the same.
+      - name: Publish
+        id: publish
+        run: ./mcp-publisher publish --skip-existing server.json
+      # A version can take a moment to show up in the registry's reads after it's published.
+      - name: Read it back
+        id: confirm
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          url="$REGISTRY/v0.1/servers/$(jq -rn --arg n "$NAME" '$n | @uri')/versions/$VERSION"
+          for attempt in 1 2 3 4 5 6; do
+            code="$(curl -sS --retry 2 --max-time 20 -o listing.json -w '%{http_code}' "$url" || true)"
+            if [ "$code" = 200 ] || [ "$attempt" = 6 ]; then break; fi
+            sleep 10
+          done
+          if [ "$code" != 200 ] || ! jq -e --arg v "$VERSION" '.server.version == $v' listing.json > /dev/null; then
+            echo "::error title=MCP Registry::The registry doesn't return $NAME $VERSION (HTTP ${code:-none}) at $url"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          jq -r '._meta["io.modelcontextprotocol.registry/official"] | "status=\(.status // "unknown")", "latest=\(.isLatest // false)"' listing.json >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: always()
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          NAME: ${{ steps.version.outputs.name }}
+          RELEASE: ${{ steps.release.outcome }}
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          LISTED_VERSION: ${{ steps.version.outcome }}
+          INSTALL: ${{ steps.install.outcome }}
+          VALIDATE: ${{ steps.validate.outcome }}
+          LOGIN: ${{ steps.login.outcome }}
+          PUBLISH: ${{ steps.publish.outcome }}
+          CONFIRM: ${{ steps.confirm.outcome }}
+          LISTING: ${{ steps.confirm.outputs.url }}
+          STATUS: ${{ steps.confirm.outputs.status }}
+          LATEST: ${{ steps.confirm.outputs.latest }}
+        run: |
+          outcome() { case "$1" in success) echo "✅ Passed" ;; failure) echo "❌ Failed" ;; cancelled) echo "⚪ Cancelled" ;; skipped) echo "⏭️ Skipped" ;; *) echo "➖ Didn't run" ;; esac; }
+          tag="${TAG:-$INPUT_TAG}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || tag=""
+          rerun="gh workflow run mcp-registry.yml -f dry_run=false${tag:+ -f tag=$tag}"
+          if [ "$CHECKOUT" = failure ]; then LISTED_VERSION=failure; fi
+          {
+            echo "## MCP Registry: ${NAME:-Quayside} ${VERSION:-${tag:-release}}"
+            echo
+            echo "| Step | Result |"
+            echo "|---|---|"
+            echo "| ${tag:-The release} is a published Stable release | $(outcome "$RELEASE") |"
+            echo "| server.json at ${tag:-the tag} names its version | $(outcome "$LISTED_VERSION") |"
+            echo "| mcp-publisher $MCP_PUBLISHER_VERSION, checksum matches | $(outcome "$INSTALL") |"
+            echo "| \`mcp-publisher validate\` | $(outcome "$VALIDATE") |"
+            echo "| Signed in with GitHub OIDC | $(outcome "$LOGIN") |"
+            echo "| \`mcp-publisher publish --skip-existing\` | $(outcome "$PUBLISH") |"
+            echo "| The registry returns ${VERSION:-the version} | $(outcome "$CONFIRM") |"
+            echo
+            if [ "$CONFIRM" = success ]; then
+              echo "Listed: [$NAME $VERSION]($LISTING), $STATUS$( [ "$LATEST" = true ] && echo ", marked latest" )."
+            else
+              echo "### Not listed"
+              echo
+              echo "The GitHub release isn't affected. Fix the step that failed above, then list ${tag:-the release} again:"
+              echo
+              echo '```'
+              echo "$rerun"
+              echo '```'
+              echo
+              echo "Running it again is safe: the registry accepts the same server.json for a version it already lists. docs/releasing.md (\"MCP Registry\") has the failures seen so far and their fixes."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$CONFIRM" != success ]; then
+            echo "::error title=MCP Registry::${tag:-The release} isn't listed in the MCP Registry. The release is fine. To try again: $rerun"
+          fi
