@@ -25,7 +25,7 @@ Install with `pnpm install --frozen-lockfile`.
 | Rust lint | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | yes |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml` | yes |
 | Docs site, including the prose lint | `pnpm demo:build && pnpm site:build` | yes |
-| Accessibility (axe plus Quayside's rules, six modes) | `pnpm demo:build && pnpm a11y:demo` | no, run it locally |
+| Accessibility (axe plus Quayside's rules, six modes) | `pnpm demo:build && pnpm a11y:demo` | yes |
 | Live engine tests | `cargo test --lib -- --ignored ::docker --test-threads=1` from `src-tauri/` (or `::podman`, `::wslc`) | manual (`live.yml`) |
 | Workflow lint | `actionlint` and `zizmor .` | yes |
 

@@ -82,6 +82,18 @@ export const engines: EngineInfo[] = onLinux
   { kind: "podman", displayName: "Podman", state: { kind: "stopped", version: "5.6.2", machine: "podman-machine-default" }, executable: "C:\\Program Files\\RedHat\\Podman\\podman.exe", capabilities: capabilities("podman") },
 ];
 
+/**
+ * ?scenario=long gives every name, path and version an unusually long value, so the accessibility
+ * audit catches layouts that only hold up for short strings (About's engine line, #93).
+ */
+const LONG = scenario === "long";
+export const LONG_NAME = "customer-orders-reconciliation-service-with-a-really-long-compose-project-name";
+if (LONG) {
+  for (const e of engines) {
+    if ("version" in e.state && e.state.version) e.state = { ...e.state, version: `${e.state.version} (Docker Engine - Community, build 4f6e2a1-dirty) in colima-integration-tests-profile` };
+  }
+}
+
 // ───────────── Networks ─────────────
 
 interface NetDef {
@@ -103,6 +115,8 @@ const NETS: NetDef[] = [
   { name: "shop_frontend", driver: "bridge", builtin: false, internal: false, subnet: "172.20.0.0/16", gateway: "172.20.0.1", createdAgo: 6 * DAY, project: "shop", key: "frontend" },
   { name: "shop_backend", driver: "bridge", builtin: false, internal: false, subnet: "172.21.0.0/16", gateway: "172.21.0.1", createdAgo: 6 * DAY, project: "shop", key: "backend" },
 ];
+
+if (LONG) NETS.push({ name: `${LONG_NAME}_internal-message-bus-network`, driver: "bridge", builtin: false, internal: true, subnet: "172.30.0.0/16", gateway: "172.30.0.1", createdAgo: 2 * DAY, project: LONG_NAME, key: "internal-message-bus-network" });
 
 export const networks: Network[] = NETS.map((n) => ({ id: hex(`net:${n.name}`), name: n.name, driver: n.driver, internal: n.internal, ipv6: false, builtin: n.builtin, createdAt: ago(n.createdAgo) }));
 
@@ -303,6 +317,33 @@ const DEFS: ContainerDef[] = [
     pids: 0,
   },
 ];
+
+if (LONG) {
+  const net = `${LONG_NAME}_internal-message-bus-network`;
+  DEFS.push({
+    name: `${LONG_NAME}-reconciliation-worker-replica-1`,
+    image: "registry.internal.contoso-enterprise-platform.example.com/finance/customer-orders-reconciliation-service:2026.12.24-rc.3-linux-amd64",
+    command: "/usr/local/bin/reconcile --source=postgres://orders-primary.internal:5432/orders --target=s3://contoso-finance-ledger-exports/reconciliation --batch-size=5000 --verbose",
+    state: "running",
+    health: "healthy",
+    upFor: 26 * HOUR,
+    createdAgo: 26 * HOUR + 4 * MIN,
+    ports: [port(48080, 8080), port(48443, 8443), port(49090, 9090)],
+    project: LONG_NAME,
+    service: "reconciliation-worker",
+    networks: [net],
+    ips: { [net]: "172.30.0.2" },
+    env: ["RECONCILIATION_LEDGER_EXPORT_BUCKET_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=contosofinanceledgerexports;EndpointSuffix=core.windows.net"],
+    mounts: [{ type: "volume", name: `${LONG_NAME}_reconciliation-scratch-data`, source: `/var/lib/docker/volumes/${LONG_NAME}_reconciliation-scratch-data/_data`, target: "/var/lib/reconciliation/scratch/intermediate-results", rw: true }],
+    restart: "unless-stopped",
+    user: "reconciliation-service-account",
+    workdir: "/opt/contoso/finance/customer-orders-reconciliation-service",
+    cpu: 12.4,
+    mem: 412_000_000,
+    limit: 2_147_483_648,
+    pids: 48,
+  });
+}
 
 export const containerId = (name: string) => hex(`container:${name}`);
 
@@ -506,6 +547,8 @@ const VOLS: VolumeDef[] = [
   { name: "scratch-home", createdAgo: 5 * DAY, size: 1_920_000, labels: {} },
   { name: "9f3c1e2d7a5b48d0b6e4c2a1f8d7e6c5b4a39281706f5e4d3c2b1a0f9e8d7c6b", createdAgo: 21 * DAY, size: 44_000_000, labels: { "com.docker.volume.anonymous": "" } },
 ];
+
+if (LONG) VOLS.push({ name: `${LONG_NAME}_reconciliation-scratch-data`, createdAgo: 2 * DAY, size: 3_400_000_000, labels: { "com.docker.compose.project": LONG_NAME, "com.docker.compose.volume": "reconciliation-scratch-data" } });
 
 export const volumes: Volume[] = VOLS.map((v) => ({ name: v.name, driver: "local", mountpoint: `/var/lib/docker/volumes/${v.name}/_data`, createdAt: ago(v.createdAgo) }));
 

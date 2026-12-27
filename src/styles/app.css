@@ -3027,7 +3027,8 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .settings {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
+  /* The section list stays beside the content at every supported size, narrowing with the page. */
+  grid-template-columns: clamp(8.5rem, 24cqi, 12rem) minmax(0, 1fr);
   gap: var(--s8);
   align-items: start;
 }
@@ -3037,13 +3038,19 @@ input[type="search"]::-webkit-search-cancel-button {
   top: var(--s5);
   display: grid;
   gap: var(--s0);
+  /* Short windows scroll the list itself rather than cut its last links off. */
+  max-height: calc(100vh - 8rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .settings-link {
   width: 100%;
+  min-width: 0;
   border: 0;
   background: transparent;
   text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -3072,6 +3079,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .settings-rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r3);
   background: var(--surface-2);
@@ -3129,7 +3137,14 @@ input[type="search"]::-webkit-search-cancel-button {
 
 @container page (max-width: 44rem) {
   .settings {
-    grid-template-columns: 1fr;
+    gap: var(--s5);
+  }
+}
+
+/* Below every supported size (a phone-width demo), the list goes above the content. */
+@container page (max-width: 30rem) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--s4);
   }
 
@@ -3137,6 +3152,7 @@ input[type="search"]::-webkit-search-cancel-button {
     position: static;
     display: flex;
     flex-wrap: wrap;
+    max-height: none;
   }
 }
 
@@ -5398,19 +5414,18 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-2);
 }
 
+/* Chips show whole, so a long tag wraps inside its chip instead of losing its end. */
 .tag-chip {
   display: inline-block;
   max-width: 100%;
-  overflow: hidden;
   padding: var(--hairline) var(--s2);
   border: var(--hairline) solid var(--line);
   border-radius: var(--r1);
   background: var(--surface-1);
   color: var(--ink-2);
   font-size: var(--text-xs);
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   vertical-align: middle;
-  white-space: nowrap;
 }
 
 .run-row-limits {
@@ -8304,6 +8319,12 @@ button.step-row[data-focus-visible] {
   white-space: pre;
 }
 
+/* The code block grows with its longest line, so the snippet's scroller scrolls all of it. */
+.net-snippet-code pre {
+  width: max-content;
+  min-width: 100%;
+}
+
 .net-snippet-code span {
   color: light-dark(var(--shiki-light), var(--shiki-dark));
 }
@@ -8380,8 +8401,16 @@ button.step-row[data-focus-visible] {
   inset-inline-end: var(--s1);
 }
 
+/* At least as wide as its field, wider when a suggestion needs it, never past the window. */
 .combo-popover {
-  width: var(--trigger-width);
+  width: max-content;
+  min-width: var(--trigger-width);
+  max-width: min(36rem, calc(100vw - 2rem));
+}
+
+.combo-popover .menu-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .trace-note {
@@ -11702,6 +11731,8 @@ a.graph-node[data-hovered] {
 
 .about-body > section {
   display: grid;
+  /* An implicit auto track would grow to the longest value and push past the section. */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--s2);
   padding: var(--s4);
@@ -11737,6 +11768,7 @@ a.graph-node[data-hovered] {
 
 .about-details {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
 }
 
@@ -11745,6 +11777,7 @@ a.graph-node[data-hovered] {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s4);
+  min-width: 0;
   padding: calc(var(--s1) + var(--hairline)) 0;
   border-top: var(--hairline) dashed var(--line);
 }
@@ -11759,14 +11792,13 @@ a.graph-node[data-hovered] {
   font-size: var(--text-sm);
 }
 
+/* Long engine strings wrap so the whole value stays readable. */
 .about-details dd {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   font-size: var(--text-sm);
   text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .about-help {

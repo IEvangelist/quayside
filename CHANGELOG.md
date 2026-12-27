@@ -7,6 +7,14 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 ### Links from the docs into the app
 
 - Paths through the app in the docs, such as **Extensions** > **Marketplace** or **Settings** > **Docker API**, are links that open Quayside on that page. If Quayside isn't installed, the link offers the download instead.
+### Layout fixes
+
+- In **Settings > About**, a long engine version, such as Docker Engine in Colima, wraps inside the System column instead of running under **Get help**. ([#93](https://github.com/IEvangelist/quayside/issues/93))
+- Settings keeps its section list beside the content at every window size Quayside supports, and the list scrolls on its own when the window is short. Before, it moved above the content in small windows and scrolled away. ([#93](https://github.com/IEvangelist/quayside/issues/93))
+- A long setting no longer makes every row in its card wider than the card at the smallest window size. ([#93](https://github.com/IEvangelist/quayside/issues/93))
+- The suggestions under the image picker in **Compare With** widen to fit a long image name instead of letting it run out of the list. ([#93](https://github.com/IEvangelist/quayside/issues/93))
+- A long image tag wraps inside its chip on the Images page instead of losing its end, and the Containers page shows a long container name in full on hover. ([#93](https://github.com/IEvangelist/quayside/issues/93))
+- Long lines in the sandbox hand-off snippet scroll with the rest of the code. ([#93](https://github.com/IEvangelist/quayside/issues/93))
 
 ## [0.11.0] - 2026-12-26
 

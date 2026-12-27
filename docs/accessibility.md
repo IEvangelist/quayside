@@ -21,24 +21,27 @@ pnpm a11y
 
 | Mode | Window | Checks |
 |---|---|---|
-| `light` | 1280×800 | axe, pointer cursor, focus ring and Focus Not Obscured on a Tab walk, overlapping controls, content cut off by the window |
+| `light` | 1280×800 | axe, pointer cursor, focus ring and Focus Not Obscured on a Tab walk, overlap, content cut off by the window, spill |
 | `dark` | 1280×800 | axe (contrast) |
 | `forced` | 1280×800, `forced-colors: active` | focus ring on a Tab walk with shadows dropped, controls drawn only by their background |
 | `reduced` | 1280×800, `prefers-reduced-motion` | anything still animating |
-| `text200` | 1920×1080, root font size 200% | overlapping controls, content cut off by the window, tables |
-| `narrow` | 960×640, compact density | axe, overlapping controls, content cut off by the window, tables |
+| `text200` | 1920×1080, root font size 200% | overlap, content cut off by the window, spill, tables |
+| `narrow` | 960×640, compact density | axe, overlap, content cut off by the window, spill, tables |
 
 Text at 200% sets the root font size, which is what Quayside's own **Text size** setting changes, so every `rem` (type, spacing, controls, column minimums) scales as it would.
+
+The demo's `?scenario=long` gives the engines, a container, its Compose project, image, volume and network names, paths and versions far longer than usual. The `long-*` routes visit the pages that show them, because a layout that holds for `shop-web-1` can still break for a real registry path (#93).
 
 The rules beyond axe:
 
 - **Pointer:** every element with a click handler, and every button, link, tab, menu item, option, switch, checkbox, radio or tree item, has `cursor: pointer` (or an I-beam where a click starts typing), and no child resets it. Disabled controls and rows that do nothing (an empty folder) are skipped.
 - **Focus:** Tab through each page from the main pane; each stop must show an outline or ring (in forced colors, an outline, since shadows are dropped) and be at least partly visible.
-- **Overlap:** no two visible controls overlap, except a field's own adornments, content scrolling under a sticky header, and drawers, popovers and toasts laid over the page.
+- **Overlap:** no two visible controls overlap, and no line of text overlaps another line or a control, measured as drawn and cut to whatever clips it. Allowed: a field's own adornments, content scrolling under a sticky header, and drawers, popovers and toasts laid over the page.
 - **Cut off:** nothing runs past the window edge without a scrollable ancestor.
+- **Spill:** no text or control runs out the side of a box that neither scrolls nor clips it. This is what a grid track or flex item sized to its longest word does. Quiet buttons that hang into the gutter by a negative margin are allowed that much.
 - **Tables:** in every table cell, chips and badges (tags, ports, endpoints, lamps) show whole; links and names may truncate only with an ellipsis and their full text on hover. This is the `keep` column rule in `src/lib/columns.ts` at narrow widths and large text.
 
-Results go to `e2e/_a11y/report.json` (ignored by git), with an ARIA snapshot and the live regions of the log viewer, layer tree, file history, trace, AI answer, approval card and Ask dock, for the screen reader review. The script exits 1 on any finding (`--report-only` always exits 0).
+Results go to `e2e/_a11y/report.json` (ignored by git), with an ARIA snapshot and the live regions of the log viewer, layer tree, file history, trace, AI answer, approval card and Ask dock, for the screen reader review. The script exits 1 on any finding (`--report-only` always exits 0). CI's `a11y` job runs it on every change to the app's UI or the demo, one job per mode, and keeps the report and screenshots when a mode fails.
 
 ### Screen readers
 

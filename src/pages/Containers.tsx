@@ -203,7 +203,7 @@ function ContainerTable({
                         <Cell textValue={c.name}>
                           <span className="cell-primary">
                             <Link className="cell-title" href={`/containers/${encodeURIComponent(c.id)}`} style={{ color: "var(--ink)", textDecoration: "none" }}>
-                              {c.name}
+                              <span title={c.name}>{c.name}</span>
                             </Link>
                             <span className="cell-sub">
                               {c.composeService ? `${c.composeService} · ` : ""}

@@ -26,7 +26,8 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 - Tables fit their content and drop low-priority columns before they overflow. Chips and badges show whole; names truncate with an ellipsis and full text on hover (the `keep` rule in `src/lib/columns.ts`).
 - Boxes that must never scroll use `overflow: clip`, not `hidden`.
 - Nothing overlaps another control or runs past the window edge without a scrollable parent.
-- The sidebar collapses to an icon rail under 860px. Settings stacks under 44rem of page width. New pages follow the same breakpoints.
+- The sidebar collapses to an icon rail under 860px. Settings keeps its section list beside the content at every supported size, narrowing it with the page. New pages follow the same breakpoints.
+- A grid whose column holds text gets `minmax(0, 1fr)`, not an implicit `auto` track or a bare `1fr`, so a long value can't widen the column past its box (#93).
 - The docs site (`website/src/`) is read on phones too. Check new pages at 375px wide for horizontal scroll and tap targets.
 
 ## Checks
@@ -34,7 +35,7 @@ The release gate is WCAG 2.2 AA on every route, at every supported window size, 
 ```powershell
 pnpm test                         # includes tokens.test.ts
 pnpm demo:build
-pnpm a11y:demo                    # axe + pointer, focus, overlap, cut-off and table rules in six modes
+pnpm a11y:demo                    # axe + pointer, focus, overlap, cut-off, spill and table rules in six modes
 pnpm a11y:demo --only <route>     # one route while iterating
 ```
 

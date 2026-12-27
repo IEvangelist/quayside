@@ -64,6 +64,12 @@ const BUILD = "51e0b8c3-7d2f-4a69-b0e4-9f3c6a1d8e25";
 const BUILD_LOG = "c27a9f05-e84b-4b1d-8f36-0a5e9d4c2b17";
 const DOCKERFILE = `#/builds/dockerfile?path=${encodeURIComponent("C:\\src\\storefront\\api\\Dockerfile")}`;
 const SETTINGS = ["about", "updates", "appearance", "engines", "resources", "registries", "docker-api", "kubernetes", "startup", "notifications", "logs", "keyboard", "backup"];
+// What ?scenario=long adds; kept in step with demo/fixtures/world.ts and images.ts.
+const LONG = "customer-orders-reconciliation-service-with-a-really-long-compose-project-name";
+const LONG_CONTAINER = `${LONG}-reconciliation-worker-replica-1`;
+const LONG_IMAGE = "registry.internal.contoso-enterprise-platform.example.com/finance/customer-orders-reconciliation-service:2026.12.24-rc.3-linux-amd64";
+const LONG_VOLUME = `${LONG}_reconciliation-scratch-data`;
+const LONG_NETWORK = `${LONG}_internal-message-bus-network`;
 
 /**
  * Each entry: `id`, the `route` (hash, optionally with a ?scenario= search before it) and `steps` that
@@ -157,6 +163,22 @@ const ROUTES = [
   { id: "kube-setup", route: "?scenario=kube-setup#/kubernetes" },
   { id: "kube-setup-popover", route: "?scenario=kube-setup#/apps", steps: [{ click: { role: "button", name: "Kubernetes", exact: true } }, { wait: 400 }] },
   { id: "update-dialog", route: "#/settings?section=updates", steps: [{ click: { role: "button", name: "Check Now" } }, { wait: 700 }, { click: { role: "button", name: /^Get / } }] },
+  // Very long names, paths and versions (demo/fixtures/world.ts), for layouts that only fit short ones.
+  ...[
+    ["settings-about", "#/settings?section=about"],
+    ["settings-engines", "#/settings?section=engines"],
+    ["containers", "#/containers"],
+    ...["logs", "network", "inspect", "storage"].map((tab) => [`container-${tab}`, `#/containers/${encodeURIComponent(LONG_CONTAINER)}?tab=${tab}`]),
+    ["apps", "#/apps"],
+    ["images", "#/images"],
+    ["image", img(LONG_IMAGE)],
+    ["volumes", "#/volumes"],
+    ["volume", `#/volumes/${encodeURIComponent(LONG_VOLUME)}`],
+    ["networks-list", "#/networks?view=list"],
+    ["network", `#/networks/${encodeURIComponent(LONG_NETWORK)}`],
+    ["storage", "#/storage"],
+    ["diagnostics", "#/diagnostics"],
+  ].map(([id, route]) => ({ id: `long-${id}`, route: `?scenario=long${route}` })),
 ];
 
 const routes = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.startsWith(`${o}-`) || r.id.includes(o))) : ROUTES;
@@ -165,13 +187,13 @@ const routes = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.s
 
 /** What each mode sets up and which checks it runs. */
 const MODE = {
-  light: { theme: "light", viewport: { width: 1280, height: 800 }, checks: ["axe", "cursor", "focus", "overlap", "clip"] },
+  light: { theme: "light", viewport: { width: 1280, height: 800 }, checks: ["axe", "cursor", "focus", "overlap", "clip", "spill"] },
   dark: { theme: "dark", viewport: { width: 1280, height: 800 }, checks: ["axe"] },
   forced: { theme: "dark", viewport: { width: 1280, height: 800 }, forced: true, checks: ["focus", "forced"] },
   reduced: { theme: "light", viewport: { width: 1280, height: 800 }, reduced: true, checks: ["motion"] },
   // WCAG 1.4.4 at the window size people use: the root font size is what Quayside's own text size setting changes.
-  text200: { theme: "light", viewport: { width: 1920, height: 1080 }, rootFont: "200%", checks: ["clip", "overlap", "tables"] },
-  narrow: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", checks: ["axe", "clip", "overlap", "tables"] },
+  text200: { theme: "light", viewport: { width: 1920, height: 1080 }, rootFont: "200%", checks: ["clip", "overlap", "spill", "tables"] },
+  narrow: { theme: "light", viewport: { width: 960, height: 640 }, density: "compact", checks: ["axe", "clip", "overlap", "spill", "tables"] },
 };
 
 // Transitions would leave focus mid-flight when it's checked; reduced motion keeps them to see what still moves.
@@ -311,6 +333,115 @@ function inPageAudit(checks) {
         const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
         const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
         if (w > 3 && h > 3) issues.push({ check: "overlap", target: `${path(a)}  ×  ${path(b)}`, detail: `"${text(a)}" and "${text(b)}" overlap by ${Math.round(w)}×${Math.round(h)}px` });
+      }
+    }
+
+    // Text running into other text or a control: a long value that grew past its column (#93). Each
+    // line of text is measured as drawn, cut to whatever clips it, so ellipsized text doesn't count.
+    const clips = new Map();
+    const clipOf = (el) => {
+      if (clips.has(el)) return clips.get(el);
+      let box = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+      const s = css(el);
+      if (s.position !== "fixed" && el.parentElement && el.parentElement !== document.documentElement) box = { ...clipOf(el.parentElement) };
+      if (s.overflowX !== "visible" || s.overflowY !== "visible") {
+        const r = el.getBoundingClientRect();
+        if (s.overflowX !== "visible") (box.left = Math.max(box.left, r.left)), (box.right = Math.min(box.right, r.right));
+        if (s.overflowY !== "visible") (box.top = Math.max(box.top, r.top)), (box.bottom = Math.min(box.bottom, r.bottom));
+      }
+      clips.set(el, box);
+      return box;
+    };
+    const items = list.map((el, i) => ({ el, rect: rects[i], label: text(el) }));
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const words = n.textContent.trim();
+      const host = n.parentElement;
+      if (!words || !host || host.closest("svg, script, style, noscript, [aria-hidden=true], .visually-hidden, .xterm, .graph-canvas, .cm-editor")) continue;
+      if (hiddenFromUser(host) || behindModal(host)) continue;
+      const box = clipOf(host);
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) {
+        const rect = { left: Math.max(r.left, box.left), top: Math.max(r.top, box.top), right: Math.min(r.right, box.right), bottom: Math.min(r.bottom, box.bottom) };
+        if (rect.right - rect.left > 2 && rect.bottom - rect.top > 2) items.push({ el: host, rect, label: words.replace(/\s+/g, " ").slice(0, 60), run: true });
+      }
+    }
+    // Bucket by position so each item is only compared with its neighbours.
+    const CELL = 96;
+    const grid = new Map();
+    const seen = new Set();
+    items.forEach((it, i) => {
+      for (let x = Math.floor(it.rect.left / CELL); x <= Math.floor(it.rect.right / CELL); x++)
+        for (let y = Math.floor(it.rect.top / CELL); y <= Math.floor(it.rect.bottom / CELL); y++) {
+          const key = `${x},${y}`;
+          for (const j of grid.get(key) ?? []) {
+            const other = items[j];
+            if (!it.run && !other.run) continue; // control pairs were compared above
+            const a = other.el;
+            const b = it.el;
+            if (a === b || a.contains(b) || b.contains(a)) continue;
+            if (pinned(a) !== pinned(b)) continue;
+            const w = Math.min(it.rect.right, other.rect.right) - Math.max(it.rect.left, other.rect.left);
+            const h = Math.min(it.rect.bottom, other.rect.bottom) - Math.max(it.rect.top, other.rect.top);
+            if (w <= 3 || h <= 3) continue;
+            const id = `${path(a)}  ×  ${path(b)}`;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            issues.push({ check: "overlap", target: id, detail: `"${other.label}" and "${it.label}" overlap by ${Math.round(w)}×${Math.round(h)}px` });
+          }
+          grid.set(key, [...(grid.get(key) ?? []), i]);
+        }
+    });
+  }
+
+  if (checks.includes("spill")) {
+    // Content running past a parent that neither scrolls nor clips it: the window-edge `clip` check,
+    // one container in. This is what a grid track or flex item sized to its longest word does (#93).
+    const reported = [];
+    const seen = new Set();
+    const floating = (s) => s.position === "absolute" || s.position === "fixed";
+    for (const el of document.querySelectorAll("body *")) {
+      if (el.closest("svg") && el.localName !== "svg") continue;
+      if (hiddenFromUser(el) || el.closest(".visually-hidden, .xterm, .graph-canvas, .cm-editor")) continue;
+      const textNodes = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+      if (!textNodes.length && !el.matches(INTERACTIVE) && el.localName !== "svg") continue;
+      const s = css(el);
+      if (floating(s)) continue;
+      // The box, plus any of its own text that runs out of it when nothing clips that text.
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      if (s.overflowX === "visible" && s.overflowY === "visible") {
+        for (const n of textNodes) {
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const r = range.getBoundingClientRect();
+          if (r.width && r.height) (left = Math.min(left, r.left)), (top = Math.min(top, r.top)), (right = Math.max(right, r.right)), (bottom = Math.max(bottom, r.bottom));
+        }
+      }
+      if (right - left < 2 || bottom - top < 2) continue;
+      if (reported.some((p) => p.contains(el))) continue;
+      // Quiet buttons and summaries hang into the gutter by a negative margin on purpose.
+      let hang = 0;
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const as = css(a);
+        if (a !== el && (as.overflowX !== "visible" || as.overflowY !== "visible")) break;
+        hang += Math.max(0, -parseFloat(as.marginLeft) || 0, -parseFloat(as.marginRight) || 0);
+        if (a === el) continue;
+        if (as.display === "inline" || as.display === "contents") continue;
+        const ar = a.getBoundingClientRect();
+        // Sideways only: content taller than a box scrolls with the page, and the overlap check
+        // catches it when it paints over what comes next.
+        const dx = Math.max(right - ar.right, ar.left - left);
+        if (dx > hang + 3) {
+          const key = `${path(el)} in ${path(a)}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            reported.push(el);
+            issues.push({ check: "spill", target: path(el), detail: `"${text(el)}" runs ${Math.round(dx)}px past the side of ${path(a)}` });
+          }
+          break;
+        }
+        if (floating(as)) break;
       }
     }
   }

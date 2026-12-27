@@ -730,6 +730,19 @@ IMAGES.push({
   steps: IMAGES[0].steps.map((s) => (s.instruction.includes("npm cache clean") ? { instruction: s.instruction.replace(" && npm cache clean --force", ""), files: [...(s.files ?? []), ...NPM_CACHE] } : s)),
 });
 
+// ?scenario=long (see world.ts): an image whose registry path, name and tag are all unusually long.
+if (typeof location !== "undefined" && new URLSearchParams(location.search).get("scenario") === "long") {
+  const ubuntu = IMAGES.find((i) => i.seed === "ubuntu")!;
+  IMAGES.push({
+    ...ubuntu,
+    repository: "registry.internal.contoso-enterprise-platform.example.com/finance/customer-orders-reconciliation-service",
+    tag: "2026.12.24-rc.3-linux-amd64",
+    seed: "long-reconciliation",
+    createdAgo: 2 * DAY,
+    registry: true,
+  });
+}
+
 // ───────────── Derived views ─────────────
 
 export interface BuiltImage {
