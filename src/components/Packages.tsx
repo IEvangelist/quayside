@@ -65,14 +65,12 @@ export function useSyftInstall() {
       confirmLabel: "Download Syft",
     });
     if (!ok) return;
-    runTask(engine, "Get Syft", (id, onOutput) => api.sbomInstall(id, onOutput), { title: "Syft is ready", invalidate: [] });
-    // The tool isn't engine-scoped; refresh it when the download finishes.
-    const timer = window.setInterval(() => {
-      void queryClient.invalidateQueries({ queryKey: ["sbom", "tool"] }).then(() => {
-        if (queryClient.getQueryData(["sbom", "tool"])) window.clearInterval(timer);
-      });
-    }, 2000);
-    window.setTimeout(() => window.clearInterval(timer), 10 * 60_000);
+    runTask(engine, "Get Syft", (id, onOutput) => api.sbomInstall(id, onOutput), {
+      title: "Syft is ready",
+      invalidate: [],
+      // The tool isn't engine-scoped, so it's refreshed by its own key once the job is done.
+      after: () => void queryClient.invalidateQueries({ queryKey: ["sbom", "tool"] }),
+    });
   };
   return { install, getting };
 }

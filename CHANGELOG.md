@@ -16,6 +16,10 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 - The README and the Install page no longer say Quayside installs with WinGet. It was never published there; download the installer from the latest release.
 - The website uses Google Analytics to count visits, except in browsers that send Do Not Track or Global Privacy Control. The app still sends nothing; the Privacy page lists what the website collects.
 - Blog posts have comments and reactions at the end. Sign in with GitHub to join in; each post's thread is a GitHub Discussion in the Quayside repo.
+### Other fixes
+
+- Quayside stays responsive while it downloads Trivy, Grype, Syft, Dive, Dredge or the docker CLI. Checking and unpacking a download no longer holds up the rest of the app, the Security page asks each scanner its version once instead of every two seconds, and removing a scanner updates the list at once.
+- Quick actions across the app, such as reading a saved scan report or a build log, run off the window's own thread, so a slow disk can't freeze the window while they finish.
 
 ## [0.11.1] - 2026-12-26
 

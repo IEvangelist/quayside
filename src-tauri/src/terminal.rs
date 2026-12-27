@@ -217,7 +217,7 @@ pub(crate) fn open_session(
     Ok(())
 }
 
-#[crate::telemetry::command]
+#[crate::telemetry::command(main_thread)]
 pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data: String) -> EngineResult<()> {
     let closed = || EngineError::InvalidInput("That terminal has closed.".into());
     let input = terminals.0.lock_safe().get(&session_id).map(|s| s.input.clone()).ok_or_else(closed)?;
@@ -228,7 +228,7 @@ pub fn terminal_write(terminals: State<'_, Terminals>, session_id: String, data:
     }
 }
 
-#[crate::telemetry::command]
+#[crate::telemetry::command(main_thread)]
 pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols: u16, rows: u16) -> EngineResult<()> {
     if let Some(session) = terminals.0.lock_safe().get(&session_id) {
         session.master.resize(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
@@ -236,7 +236,7 @@ pub fn terminal_resize(terminals: State<'_, Terminals>, session_id: String, cols
     Ok(())
 }
 
-#[crate::telemetry::command]
+#[crate::telemetry::command(main_thread)]
 pub fn terminal_close(terminals: State<'_, Terminals>, session_id: String) {
     let session = terminals.0.lock_safe().remove(&session_id);
     if let Some(mut session) = session {

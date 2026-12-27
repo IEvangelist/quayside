@@ -122,15 +122,12 @@ export function useSecurityActions() {
       confirmLabel: `Download ${s.name}`,
     });
     if (!ok) return;
-    runTask(engine, `Get ${s.name}`, (id, onOutput) => api.securityInstall(id, onOutput, kind), { title: `${s.name} is ready`, invalidate: [] });
-    // The scanner list isn't engine-scoped; refresh it when the download finishes.
-    const timer = window.setInterval(() => {
-      void queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }).then(() => {
-        const list = queryClient.getQueryData<{ kind: string }[]>(["security", "scanners"]);
-        if (list?.some((x) => x.kind === kind)) window.clearInterval(timer);
-      });
-    }, 2000);
-    window.setTimeout(() => window.clearInterval(timer), 10 * 60_000);
+    runTask(engine, `Get ${s.name}`, (id, onOutput) => api.securityInstall(id, onOutput, kind), {
+      title: `${s.name} is ready`,
+      invalidate: [],
+      // The scanner list isn't engine-scoped, so it's refreshed by its own key once the job is done.
+      after: () => void queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }),
+    });
   };
   return { scan, scanning, install };
 }
@@ -212,7 +209,11 @@ export function ScannerCard() {
                     icon={Trash}
                     label={`Remove Quayside's copy of ${s.name}`}
                     tooltip={`Remove Quayside's copy of ${s.name}`}
-                    onPress={() => void api.securityUninstall(kind).then(() => queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }))}
+                    onPress={() => {
+                      // The row updates at once; the list is checked again once the file is gone.
+                      queryClient.setQueryData<{ kind: ScannerKind }[]>(["security", "scanners"], (list) => list?.filter((x) => x.kind !== kind));
+                      void api.securityUninstall(kind).finally(() => queryClient.invalidateQueries({ queryKey: ["security", "scanners"] }));
+                    }}
                   />
                 )
               ) : isWindows ? (

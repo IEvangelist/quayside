@@ -12,6 +12,9 @@
 //! of the window's call, whose outcome comes from its `Result` when it returns one. `Caller::run`
 //! boxes an async body's future, so the command's own future stays small however much state the
 //! body holds.
+//!
+//! A synchronous command runs off the main thread (`#[tauri::command(async)]`), so it can't freeze
+//! the window. `#[command(main_thread)]` keeps one there, in the order its calls arrive.
 
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -29,6 +32,20 @@ pub fn command(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 fn expand(attr: proc_macro2::TokenStream, outer: ItemFn) -> syn::Result<proc_macro2::TokenStream> {
     let ItemFn { attrs, vis, sig, block, .. } = outer;
+    // Tauri runs a plain `fn` command on the main thread, where anything slow (a file read, a
+    // process, a lock) freezes the window. So a synchronous command runs on Tauri's async runtime
+    // unless it's marked `main_thread`, which only calls whose order matters (keystrokes to a
+    // terminal) or that drive the window itself should be.
+    let main_thread = attr.to_string().trim() == "main_thread";
+    let attr = match (main_thread, sig.asyncness.is_some(), attr.is_empty()) {
+        (true, true, _) => {
+            return Err(syn::Error::new(sig.asyncness.span(), "`main_thread` is for synchronous commands; an async one already runs off the main thread."));
+        }
+        (true, false, _) => proc_macro2::TokenStream::new(),
+        (false, false, true) => quote!(async),
+        (false, false, false) => quote!(#attr, async),
+        (false, true, _) => attr,
+    };
     // The inner function takes the parameters as written; the outer one binds them to plain names
     // (Tauri reads each argument by its name, so those stay) and passes them through.
     let mut inner_sig = sig.clone();

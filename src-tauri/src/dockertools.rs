@@ -461,9 +461,17 @@ async fn download_tools(data_dir: &Path, tools: &[Tool], token: &CancellationTok
             bytes = download => bytes.map_err(|e| net(&e))?,
             () = token.cancelled() => return Err(EngineError::Cancelled),
         };
-        let exe = unpack(tool, &pin, bytes)?;
-        write_executable(&path_of(data_dir, tool), &exe)?;
-        log(format!("{name} {} verified and installed", pin.version));
+        let version = pin.version;
+        let target = path_of(data_dir, tool);
+        // Checking and unpacking runs on the blocking pool, off the async workers the window uses.
+        tokio::task::spawn_blocking(move || -> EngineResult<()> {
+            let exe = unpack(tool, &pin, bytes)?;
+            write_executable(&target, &exe)?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| EngineError::Io(e.to_string()))??;
+        log(format!("{name} {version} verified and installed"));
     }
     Ok(())
 }

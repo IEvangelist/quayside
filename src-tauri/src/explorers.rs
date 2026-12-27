@@ -203,25 +203,30 @@ pub async fn install(data_dir: &Path, kind: ExplorerKind, token: &CancellationTo
         bytes = download => bytes.map_err(|e| net(&e))?,
         () = token.cancelled() => return Err(EngineError::Cancelled),
     };
-    let exe = unpack(kind, &pin, bytes)?;
-    log("Checksum verified".into());
-
+    let version = pin.version;
     let dir = tools_dir(data_dir);
-    fs::create_dir_all(&dir)?;
-    let file = exe_name(kind.exe());
-    let tmp = dir.join(format!("{file}.download"));
-    let result = (|| {
-        let mut out = fs::File::create(&tmp)?;
-        std::io::Write::write_all(&mut out, &exe)?;
-        out.sync_all()?;
-        drop(out);
-        fs::rename(&tmp, dir.join(&file))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    result?;
-    log(format!("{name} {} is ready", pin.version));
+    // Checking and writing a large executable runs on the blocking pool, off the async workers.
+    tokio::task::spawn_blocking(move || -> EngineResult<()> {
+        let exe = unpack(kind, &pin, bytes)?;
+        fs::create_dir_all(&dir)?;
+        let file = exe_name(kind.exe());
+        let tmp = dir.join(format!("{file}.download"));
+        let result = (|| {
+            let mut out = fs::File::create(&tmp)?;
+            std::io::Write::write_all(&mut out, &exe)?;
+            out.sync_all()?;
+            drop(out);
+            fs::rename(&tmp, dir.join(&file))
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(result?)
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))??;
+    log("Checksum verified".into());
+    log(format!("{name} {version} is ready"));
     Ok(())
 }
 

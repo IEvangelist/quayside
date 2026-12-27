@@ -113,8 +113,14 @@ async fn fetch(name: &str, pin: &Pinned, token: &CancellationToken, log: Log<'_>
         bytes = download => bytes.map_err(|e| net(&e))?,
         () = token.cancelled() => return Err(EngineError::Cancelled),
     };
-    let sha = sha256_hex(&bytes);
-    if sha != pin.sha256 {
+    let expected = pin.sha256;
+    let (bytes, sha) = tokio::task::spawn_blocking(move || {
+        let sha = sha256_hex(&bytes);
+        (bytes, sha)
+    })
+    .await
+    .map_err(|e| EngineError::Io(e.to_string()))?;
+    if sha != expected {
         return Err(EngineError::Command { message: format!("{name} didn't match its checksum, so Quayside didn't use it."), detail: Some(format!("expected {}\ngot {sha}", pin.sha256)) });
     }
     Ok(bytes)

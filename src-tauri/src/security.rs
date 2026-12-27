@@ -7,6 +7,7 @@
 //! its own data folder (nothing system-wide), verifies the SHA-256 from the release's checksum
 //! file, and uses it from there.
 
+use crate::locks::LockExt;
 use crate::telemetry::TimedSend;
 use std::{
     fs,
@@ -369,21 +370,47 @@ pub(crate) async fn locate(data_dir: &Path, exe: &str) -> Option<(PathBuf, bool,
     let managed = tools_dir(data_dir).join(exe_name(exe));
     let winget = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Microsoft").join("WinGet").join("Links").join(exe_name(exe)));
     let fallbacks: Vec<String> = winget.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    let fallback_refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
-    let (path, is_managed) = if managed.is_file() { (Some(managed), true) } else { (find_executable(exe, &fallback_refs), false) };
+    let name = exe.to_string();
+    // Searching PATH touches the disk once per folder, some of which can be slow network shares.
+    let (path, is_managed) = tokio::task::spawn_blocking(move || {
+        let fallback_refs: Vec<&str> = fallbacks.iter().map(String::as_str).collect();
+        if managed.is_file() { (Some(managed), true) } else { (find_executable(&name, &fallback_refs), false) }
+    })
+    .await
+    .ok()?;
     let path = path?;
-    let version = crate::engine::cli::run(&path, &["--version".to_string()], Duration::from_secs(20)).await.ok().and_then(|o| parse_version(&o));
+    let version = version_of(&path).await;
     Some((path, is_managed, version))
+}
+
+/// A tool's `--version` answer, for the copy at a path with this size and modified time.
+type VersionSeen = (PathBuf, u64, Option<std::time::SystemTime>, Option<String>);
+
+/// What `<tool> --version` said, by path, size and modified time. Starting a tool can take seconds
+/// (Windows scans a new executable on its first run), and the scanner list is read on every visit
+/// to Security, so each copy of a tool is asked once.
+static VERSIONS: std::sync::Mutex<Vec<VersionSeen>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) async fn version_of(path: &Path) -> Option<String> {
+    let meta = fs::metadata(path).ok();
+    let (len, modified) = (meta.as_ref().map_or(0, fs::Metadata::len), meta.and_then(|m| m.modified().ok()));
+    if let Some((.., cached)) = VERSIONS.lock_safe().iter().find(|(p, l, m, _)| p == path && *l == len && *m == modified) {
+        return cached.clone();
+    }
+    let version = crate::engine::cli::run(path, &["--version".to_string()], Duration::from_secs(20)).await.ok().and_then(|o| parse_version(&o));
+    let mut cache = VERSIONS.lock_safe();
+    cache.retain(|(p, ..)| p != path);
+    cache.push((path.to_path_buf(), len, modified, version.clone()));
+    version
 }
 
 /// Installed scanners, Quayside's own copy first.
 pub async fn detect(data_dir: &Path) -> Vec<Scanner> {
-    let mut found = Vec::new();
-    for kind in [ScannerKind::Trivy, ScannerKind::Grype] {
-        let Some((path, managed, version)) = locate(data_dir, kind.exe()).await else { continue };
-        found.push(Scanner { kind, path: path.to_string_lossy().into_owned(), version, managed });
-    }
-    found
+    let (trivy, grype) = tokio::join!(locate(data_dir, ScannerKind::Trivy.exe()), locate(data_dir, ScannerKind::Grype.exe()));
+    [(ScannerKind::Trivy, trivy), (ScannerKind::Grype, grype)]
+        .into_iter()
+        .filter_map(|(kind, found)| found.map(|(path, managed, version)| Scanner { kind, path: path.to_string_lossy().into_owned(), version, managed }))
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -525,21 +552,41 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
         () = token.cancelled() => return Err(EngineError::Cancelled),
     };
 
-    let actual = sha256_hex(&bytes);
+    // Hashing and unpacking a 100 MB archive takes seconds; it runs on the blocking pool so the
+    // async workers stay free for everything else the window asks for meanwhile.
+    let blocking = |e: tokio::task::JoinError| EngineError::Io(e.to_string());
+    let (bytes, actual) = tokio::task::spawn_blocking(move || {
+        let actual = sha256_hex(&bytes);
+        (bytes, actual)
+    })
+    .await
+    .map_err(blocking)?;
     if actual != expected {
         return Err(EngineError::Command { message: format!("The {name} download didn't match its published checksum, so Quayside discarded it."), detail: Some(format!("expected {expected}, got {actual}")) });
     }
     log("Checksum verified".into());
 
     let exe = exe_name(spec.exe);
+    let dir = tools_dir(data_dir);
+    let installed = dir.join(&exe);
+    tokio::task::spawn_blocking(move || unpack(bytes, name, &exe, &dir)).await.map_err(blocking)??;
+    // A new executable's first start waits on the antivirus scan; that wait belongs to this job,
+    // not to whoever next opens Security.
+    log(format!("Checking {name} runs…"));
+    let _ = version_of(&installed).await;
+    log(format!("{name} {version} is ready"));
+    Ok(())
+}
+
+/// Copies the executable out of a verified archive into the tools folder.
+fn unpack(bytes: Vec<u8>, name: &str, exe: &str, dir: &Path) -> EngineResult<()> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| EngineError::Io(e.to_string()))?;
-    let entry = archive.by_name(&exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
+    let entry = archive.by_name(exe).map_err(|_| EngineError::Command { message: format!("The {name} download didn't contain {exe}."), detail: None })?;
     let too_large = || EngineError::Command { message: format!("{exe} in the {name} download is larger than Quayside allows."), detail: None };
     if entry.size() > MAX_EXECUTABLE {
         return Err(too_large());
     }
-    let dir = tools_dir(data_dir);
-    fs::create_dir_all(&dir).map_err(|e| EngineError::Io(e.to_string()))?;
+    fs::create_dir_all(dir).map_err(|e| EngineError::Io(e.to_string()))?;
     let tmp = dir.join(format!("{exe}.download"));
     // The declared size can lie, so the copy itself is capped too.
     let written = fs::File::create(&tmp).and_then(|mut out| {
@@ -549,15 +596,13 @@ pub(crate) async fn install_release(data_dir: &Path, spec: &ReleaseSpec, token: 
     });
     let result = match written {
         Ok(n) if n > MAX_EXECUTABLE => Err(too_large()),
-        Ok(_) => fs::rename(&tmp, dir.join(&exe)).map_err(|e| EngineError::Io(e.to_string())),
+        Ok(_) => fs::rename(&tmp, dir.join(exe)).map_err(|e| EngineError::Io(e.to_string())),
         Err(e) => Err(EngineError::Io(e.to_string())),
     };
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
-    result?;
-    log(format!("{name} {version} is ready"));
-    Ok(())
+    result
 }
 
 /// Removes Quayside's own copy of a scanner (never one installed another way).
@@ -791,6 +836,22 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_tool_is_asked_its_version_once_until_it_changes() {
+        let dir = std::env::temp_dir().join(format!("quayside-version-{}-{}", std::process::id(), now_ms()));
+        fs::create_dir_all(&dir).unwrap();
+        // Not a program: asking it anything fails, so a version can only come from the cache.
+        let tool = dir.join(exe_name("not-a-tool"));
+        fs::write(&tool, "x").unwrap();
+        let meta = fs::metadata(&tool).unwrap();
+        VERSIONS.lock_safe().push((tool.clone(), meta.len(), meta.modified().ok(), Some("9.9.9".into())));
+        assert_eq!(version_of(&tool).await.as_deref(), Some("9.9.9"));
+
+        fs::write(&tool, "a new copy").unwrap();
+        assert_eq!(version_of(&tool).await, None, "a replaced file is asked again");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn reads_scan_reports_written_by_0_1_0() {
