@@ -15,7 +15,7 @@ export const APP_LINKS = {
   "Settings > Updates": "/settings?section=updates",
   "Settings > Appearance": "/settings?section=appearance",
   "Settings > Engines": "/settings?section=engines",
-  "Settings > Engine resources": "/settings?section=engines",
+  "Settings > Engine resources": "/settings?section=resources",
   "Settings > Engines > Move…": "/move",
   "Settings > Docker API": "/settings?section=docker-api",
   "Settings > Docker API > Get the docker CLI": "/settings?section=docker-api",
