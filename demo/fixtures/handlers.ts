@@ -95,65 +95,8 @@ import {
   volumeUsers,
   volumes,
 } from "./world";
-
-type Args = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-export type Handler = (args: Args) => unknown;
-
-// ───────────── Plumbing ─────────────
-
-interface Internals {
-  runCallback: (id: number, data: unknown) => void;
-  invoke: (cmd: string, args?: unknown) => Promise<unknown>;
-}
-const internals = () => (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
-
-const sent = new WeakMap<object, number>();
-/** Sends one message over a Channel the UI passed in, in order. */
-function sender<T>(channel: unknown) {
-  return (message: T) => {
-    const ch = channel as { id: number };
-    if (!ch || typeof ch.id !== "number") return;
-    const index = sent.get(ch) ?? 0;
-    sent.set(ch, index + 1);
-    internals().runCallback(ch.id, { index, message });
-  };
-}
-
-const cancelled: EngineErrorPayload = { code: "cancelled", message: "Cancelled", detail: null };
-const jobs = new Map<string, () => void>();
-
-/** A cancellable job: `body` starts work and returns its cleanup. */
-function job<T>(jobId: string | undefined, body: (resolve: (value: T) => void, reject: (error: EngineErrorPayload) => void) => () => void): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let cleanup: () => void = () => undefined;
-    let over = false;
-    const finish = () => {
-      over = true;
-      if (jobId) jobs.delete(jobId);
-      cleanup();
-    };
-    if (jobId) jobs.set(jobId, () => !over && (finish(), reject(cancelled)));
-    cleanup = body(
-      (v) => !over && (finish(), resolve(v)),
-      (e) => !over && (finish(), reject(e)),
-    );
-  });
-}
-
-/** Runs `steps` one after another, `gap` ms apart, then resolves with `result()`. */
-function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)[], result: () => T): Promise<T> {
-  return job<T>(jobId, (resolve) => {
-    let i = 0;
-    const timer = window.setInterval(() => {
-      if (i < steps.length) steps[i++]();
-      else {
-        window.clearInterval(timer);
-        resolve(result());
-      }
-    }, gap);
-    return () => window.clearInterval(timer);
-  });
-}
+import { internals, job, jobs, sender, timeline, type Args, type Handler } from "./plumbing";
+export type { Args, Handler };
 
 let generation = 1;
 let installedExtensions = demoExtensions;
@@ -1546,6 +1489,19 @@ export const handlers: Record<string, Handler> = {
   "plugin:event|emit_to": noop,
 };
 
+/**
+ * Fixtures for one feature each, in ./features/<id>.ts, each exporting `handlers`. Keeping them out
+ * of this file lets features land without editing it. A command answered twice keeps the first
+ * answer and is listed in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty.
+ */
+const featureModules = import.meta.glob<{ handlers?: Record<string, Handler> }>("./features/*.ts", { eager: true });
+export const featureConflicts: string[] = [];
+for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [cmd, handler] of Object.entries(mod.handlers ?? {})) {
+    if (cmd in handlers) featureConflicts.push(`${path}: ${cmd}`);
+    else handlers[cmd] = handler;
+  }
+}
 /** Plugin commands answered by family, for window and webview calls the app makes but doesn't read. */
 const families: [string, Handler][] = [
   ["plugin:window|", noop],
@@ -1567,4 +1523,3 @@ export function dispatch(cmd: string, args: Args = {}) {
   }
   return null;
 }
-

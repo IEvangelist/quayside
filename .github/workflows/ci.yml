@@ -1,12 +1,14 @@
 name: CI
 
 # Pull requests only run the jobs their changes need; pushes to main run everything, which keeps
-# the caches PRs restore from warm. Require the "CI passed" check in branch protection: it reports
-# on every run, and skipped jobs count as passing.
+# the caches PRs restore from warm. A manual run (gh workflow run ci.yml --ref <branch>) also runs
+# everything, so a branch can be checked in full before it lands. Require the "CI passed" check in
+# branch protection: it reports on every run, and skipped jobs count as passing.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,11 +25,11 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      web: ${{ github.event_name == 'push' || steps.filter.outputs.web == 'true' }}
-      site: ${{ github.event_name == 'push' || steps.filter.outputs.site == 'true' }}
-      native: ${{ github.event_name == 'push' || steps.filter.outputs.native == 'true' }}
-      smoke: ${{ github.event_name == 'push' || steps.filter.outputs.smoke == 'true' }}
-      a11y: ${{ github.event_name == 'push' || steps.filter.outputs.a11y == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      site: ${{ github.event_name != 'pull_request' || steps.filter.outputs.site == 'true' }}
+      native: ${{ github.event_name != 'pull_request' || steps.filter.outputs.native == 'true' }}
+      smoke: ${{ github.event_name != 'pull_request' || steps.filter.outputs.smoke == 'true' }}
+      a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
@@ -116,7 +118,7 @@ jobs:
         run: pnpm build
       # The size main had, from its last CI run, so the summary can show what this change adds.
       - name: Startup bundle size on main
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'push'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .bundle-baseline
@@ -401,6 +403,7 @@ jobs:
           icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
           why() {
             if [ "$EVENT" = push ]; then echo "Pushes to main run everything"
+            elif [ "$EVENT" = workflow_dispatch ]; then echo "Manual runs run everything"
             elif [ "${1:-0}" -gt 0 ]; then echo "$1 changed $( [ "$1" = 1 ] && echo file || echo files ) $2"
             else echo "Nothing $2 changed"; fi
           }

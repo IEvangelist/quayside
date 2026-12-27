@@ -1,0 +1,64 @@
+/**
+ * Helpers every fixture shares: streaming over a Channel the UI passed in, cancellable jobs and timed
+ * sequences. Feature fixtures in ./features import these instead of reaching into handlers.ts.
+ */
+import type { EngineErrorPayload } from "../../src/lib/api";
+
+export type Args = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export type Handler = (args: Args) => unknown;
+
+// ───────────── Plumbing ─────────────
+
+interface Internals {
+  runCallback: (id: number, data: unknown) => void;
+  invoke: (cmd: string, args?: unknown) => Promise<unknown>;
+}
+export const internals = () => (window as unknown as { __TAURI_INTERNALS__: Internals }).__TAURI_INTERNALS__;
+
+const sent = new WeakMap<object, number>();
+/** Sends one message over a Channel the UI passed in, in order. */
+export function sender<T>(channel: unknown) {
+  return (message: T) => {
+    const ch = channel as { id: number };
+    if (!ch || typeof ch.id !== "number") return;
+    const index = sent.get(ch) ?? 0;
+    sent.set(ch, index + 1);
+    internals().runCallback(ch.id, { index, message });
+  };
+}
+
+export const cancelled: EngineErrorPayload = { code: "cancelled", message: "Cancelled", detail: null };
+export const jobs = new Map<string, () => void>();
+
+/** A cancellable job: `body` starts work and returns its cleanup. */
+export function job<T>(jobId: string | undefined, body: (resolve: (value: T) => void, reject: (error: EngineErrorPayload) => void) => () => void): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let cleanup: () => void = () => undefined;
+    let over = false;
+    const finish = () => {
+      over = true;
+      if (jobId) jobs.delete(jobId);
+      cleanup();
+    };
+    if (jobId) jobs.set(jobId, () => !over && (finish(), reject(cancelled)));
+    cleanup = body(
+      (v) => !over && (finish(), resolve(v)),
+      (e) => !over && (finish(), reject(e)),
+    );
+  });
+}
+
+/** Runs `steps` one after another, `gap` ms apart, then resolves with `result()`. */
+export function timeline<T>(jobId: string | undefined, gap: number, steps: (() => void)[], result: () => T): Promise<T> {
+  return job<T>(jobId, (resolve) => {
+    let i = 0;
+    const timer = window.setInterval(() => {
+      if (i < steps.length) steps[i++]();
+      else {
+        window.clearInterval(timer);
+        resolve(result());
+      }
+    }, gap);
+    return () => window.clearInterval(timer);
+  });
+}

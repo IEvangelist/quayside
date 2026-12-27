@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handlers } from "../../demo/fixtures/handlers";
+import { featureConflicts, handlers } from "../../demo/fixtures/handlers";
 
 const sources = import.meta.glob<string>(["../**/*.{ts,tsx}", "!../test/**"], { query: "?raw", import: "default", eager: true });
 
@@ -15,5 +15,11 @@ describe("demo build", () => {
     expect(viaCall).toContain("ai_settings");
     expect(direct).toContain("window_snap_layouts");
     expect(commands.filter((c) => !(c in handlers))).toEqual([]);
+  });
+
+  // Feature fixtures live in demo/fixtures/features/*.ts; one answering a command another already
+  // answers would be silently ignored.
+  it("answers each command from one fixture", () => {
+    expect(featureConflicts).toEqual([]);
   });
 });

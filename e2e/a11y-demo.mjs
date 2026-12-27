@@ -8,10 +8,10 @@
 // Exits 1 when anything fails; --report-only always exits 0.
 import { AxeBuilder } from "@axe-core/playwright";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -180,6 +180,19 @@ const ROUTES = [
     ["diagnostics", "#/diagnostics"],
   ].map(([id, route]) => ({ id: `long-${id}`, route: `?scenario=long${route}` })),
 ];
+
+// Features add audit routes of their own as an `a11y` export from e2e/flows/<id>.mjs, so they don't
+// all edit this list.
+const flowsDir = join(repo, "e2e", "flows");
+if (existsSync(flowsDir)) {
+  for (const name of readdirSync(flowsDir).filter((n) => n.endsWith(".mjs")).sort()) {
+    const { a11y = [] } = await import(pathToFileURL(join(flowsDir, name)).href);
+    for (const route of a11y) {
+      if (ROUTES.some((r) => r.id === route.id)) throw new Error(`Audit route "${route.id}" from e2e/flows/${name} is already listed.`);
+      ROUTES.push(route);
+    }
+  }
+}
 
 const routes = only ? ROUTES.filter((r) => only.some((o) => r.id === o || r.id.startsWith(`${o}-`) || r.id.includes(o))) : ROUTES;
 
