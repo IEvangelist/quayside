@@ -104,6 +104,19 @@ So on WSL Containers a re-read does exactly the work of a first read, and the en
 | Committing a read's layers on a busy disk | 0.29 to 0.92 s | 5 to 61 ms, usually 5 to 7 |
 | WSL Containers re-read after eviction, quiet machine | 0.65 to 0.83 s | 0.66 to 0.79 s (bound by `wslc save`) |
 
+## The Flatpak's host bridge
+
+Inside the [Flatpak](releasing.md#flatpak), every engine command runs on the host through `host-run` and `flatpak-spawn --host`, which costs a round trip over D-Bus on each call. `packaging/flatpak/e2e.sh` times 20 `docker version` calls through the bridge against the same call made on the host, and fails above 50 ms added. On GitHub's runners, the range over four or five runs of the Flatpak workflow:
+
+| Runner | On the host, median | Through the bridge, median | p95 | Added |
+|---|---|---|---|---|
+| `ubuntu-24.04` (x64) | 16-21 ms | 27.5-37 ms | 30-38 ms | 11-16 ms |
+| `ubuntu-24.04-arm` | 11-17 ms | 18-29 ms | 19-30 ms | 7-12 ms |
+
+At the 16 engine calls a minute Quayside allows itself with the window open, that's at most 0.3 s of extra waiting a minute, off the window's thread. Finding a program on the host is one more bridged call, made at most once a minute per program, or after 5 seconds for one that wasn't there. The bundles are 13 MB for x64 and 11 MB for Arm64; the GNOME runtime they run on comes from Flathub once and is shared with other apps.
+
+The startup JavaScript grows by 3 KB (845 KB to 848 KB) for how package-managed copies update. The update command and its highlighting load only in copies that show it.
+
 ## Budgets
 
 Last measured after structured logs, network diagnostics, the app model, image layers and watch landed. What each release is held to. The bundle budget fails CI; the others are re-measured with `e2e/perf.mjs` before a release.

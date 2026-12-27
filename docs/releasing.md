@@ -1,6 +1,6 @@
 # Releasing Quayside
 
-Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture.
+Releases are built by [`.github/workflows/release.yml`](../.github/workflows/release.yml) when a version tag is pushed. Each one produces Windows installers (NSIS `.exe` and `.msi`, x64 and ARM64), preview builds for macOS (a `.dmg` each for Apple silicon and Intel) and Linux (`.AppImage`, `.deb` and `.rpm`, x64 and Arm64, and a Flatpak bundle for each), a signed `latest.json` that the app's updater reads, and a CycloneDX SBOM per Windows architecture. A Stable release then updates the Homebrew tap, the Scoop bucket and the Chocolatey package, once each is set up ([Package managers](#package-managers)).
 
 ## Cut a release
 
@@ -18,7 +18,18 @@ The full checklist, in order, is [.github/skills/release/SKILL.md](../.github/sk
    git push origin main v0.2.0
    ```
 
-The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform, attaches the SBOMs, and publishes the release. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+The workflow checks that the tag matches the app version and that the changelog has a section for it, runs the tests, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles, and publishes the release. For a Stable release it then runs the [package managers](#package-managers) workflow. The release build is smoke-tested earlier, in CI, so tag a commit whose CI passed (see [Smoke test](#smoke-test)). Submitting it to WinGet is a separate, manual workflow (see [WinGet](#winget)).
+
+### Dry run
+
+Before tagging a release that changes the build, the packaging or a workflow, run the release from its branch:
+
+```powershell
+gh workflow run release.yml --ref main
+gh run watch (gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId') --exit-status
+```
+
+A dry run builds every installer and both Flatpak bundles and keeps them as the run's artifacts for 7 days, makes the SBOMs, and checks the package manager files against the latest release by installing each one on a runner. It never gets the updater's signing key, so it builds without the updater's signed files, and it creates, changes and publishes nothing.
 
 ## Write the release notes
 
@@ -52,7 +63,7 @@ The script asks for the debugging port two ways: `WEBVIEW2_ADDITIONAL_BROWSER_AR
 
 ## macOS and Linux
 
-Each runs in its own build job: `aarch64-apple-darwin` and `x86_64-apple-darwin` side by side on `macos-latest` (two builds in parallel finish far sooner than one universal build, which compiles both in a row), and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` and `aarch64-unknown-linux-gnu` on `ubuntu-22.04-arm` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc; the Arm runner builds natively, with no cross-compiling). tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, `linux-aarch64`) to `latest.json`, signed with the same updater key. Macs that installed a universal build update to the build for their own architecture. The smoke test and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
+Each runs in its own build job: `aarch64-apple-darwin` and `x86_64-apple-darwin` side by side on `macos-latest` (two builds in parallel finish far sooner than one universal build, which compiles both in a row), and `x86_64-unknown-linux-gnu` on `ubuntu-22.04` and `aarch64-unknown-linux-gnu` on `ubuntu-22.04-arm` (the oldest supported Ubuntu, so the AppImage and packages work with older glibc; the Arm runner builds natively, with no cross-compiling). The [Flatpak](#flatpak) bundles build in jobs of their own on `ubuntu-24.04` and `ubuntu-24.04-arm`, since the Flatpak brings its own runtime. tauri-action adds their entries (`darwin-aarch64`, `darwin-x86_64`, `linux-x86_64`, `linux-aarch64`) to `latest.json`, signed with the same updater key. Macs that installed a universal build update to the build for their own architecture. The smoke test and the SBOMs stay Windows only. Platform settings come from `src-tauri/tauri.macos.conf.json` and `src-tauri/tauri.linux.conf.json`, which Tauri merges over `tauri.conf.json`.
 
 The DMG isn't signed or notarized yet, so Gatekeeper blocks it until the user opens it from the context menu. Signing it needs an Apple Developer Program membership (99 USD a year) and these repository secrets, which tauri-action passes to the bundler:
 
@@ -61,10 +72,53 @@ The DMG isn't signed or notarized yet, so Gatekeeper blocks it until the user op
 
 Add them to the tauri-action step's `env` for the macOS job only. Linux packages need no signing for the updater; the AppImage updates itself, and the `.deb` and `.rpm` update from a new download.
 
+## Flatpak
+
+[`packaging/flatpak/io.github.ievangelist.Quayside.yml`](../packaging/flatpak/io.github.ievangelist.Quayside.yml) builds Quayside from source on the GNOME runtime (`org.gnome.Platform` 51), with the SDK's Rust and Node extensions, and libayatana-appindicator from Flathub's [shared modules](https://github.com/flathub/shared-modules) for the tray icon. [`packaging/flatpak/build.sh`](../packaging/flatpak/build.sh) does the whole build: it installs the runtime, the SDK, its extensions and Flathub's own flatpak-builder (`org.flatpak.Builder`), checks out the shared modules at a pinned commit, writes the AppStream metainfo with the notes of the last ten releases from `CHANGELOG.md` (`metainfo.mjs`), builds, and with `--bundle` writes a single-file bundle. `release.yml` runs it on `ubuntu-24.04` and `ubuntu-24.04-arm` and attaches `Quayside_<version>_x86_64.flatpak` and `Quayside_<version>_aarch64.flatpak` to the release.
+
+The ID is `io.github.ievangelist.Quayside`, a code hosting ID: Flathub only accepts a domain the project controls, and Quayside has none. Tauri's identifier, `dev.quayside.app`, stays as it is, so the data folder and the single-instance lock are the same as other Linux installs.
+
+The sandbox has no engine CLIs, so Quayside runs them on the host. `cli::find_executable` asks the host where a program is (`src-tauri/src/flatpak.rs`) and hands back a one-line script in the app's cache that runs it through [`host-run`](../packaging/flatpak/host-run.sh) and `flatpak-spawn --host`. That covers every way Quayside starts a program, terminals included. `host-run` passes on the variables engine CLIs read (`DOCKER_*`, `CONTAINER_HOST`, `KUBECONFIG`, the proxy variables and a few more) and nothing else, works in the same folder when it's under home, and ends the host process when Quayside's side ends. The launcher points `TMPDIR` at the app's cache, so a file a host command writes, such as an image exported for a scan, has the same path in the sandbox. The MCP socket goes in `$XDG_RUNTIME_DIR/app/io.github.ievangelist.Quayside`, the one runtime folder all of the app's instances share, and agents are configured to start Quayside with the command Flatpak exports for it. Inside the Flatpak, Quayside doesn't install updates (`update_source` says so and the UI shows how to update) and **Start Quayside when you sign in** is off.
+
+| Permission | Why |
+|---|---|
+| `--talk-name=org.freedesktop.Flatpak` | Runs `docker`, `podman`, `kubectl`, package managers and `pkexec` on the host |
+| `--filesystem=home` | Compose projects, build contexts, bind mounts, `~/.quayside`, `~/.docker` and `~/.kube`; a path handed to a host command must name the same file there |
+| `--filesystem=/run/docker.sock`, `xdg-run/docker.sock`, `xdg-run/podman:create` | The engine sockets, for the tools Quayside downloads and runs inside the sandbox (Trivy, Grype, Syft, kubectl) |
+| `--own-name=dev.quayside.app.SingleInstance` | Tauri's single-instance plugin names its D-Bus service after Quayside's identifier |
+| `--talk-name=org.kde.StatusNotifierWatcher`, `--filesystem=xdg-run/tray-icon:create` | The tray icon |
+| `--talk-name=org.freedesktop.Notifications`, `--talk-name=org.freedesktop.secrets` | Notifications, and AI keys and registry tokens in the keyring |
+
+[`.github/workflows/flatpak.yml`](../.github/workflows/flatpak.yml) builds both architectures when `packaging/flatpak/` or `flatpak.rs` changes, every week, and by hand (`gh workflow run flatpak.yml --ref <branch>`). After building it runs [`e2e.sh`](../packaging/flatpak/e2e.sh) against the runner's Docker Engine and Podman: the bridge runs `docker` and `podman` on the host and passes exit codes, standard input and engine variables through, keeps other variables in the sandbox, and ends the host program when its sandbox side is killed; then Quayside starts in the sandbox, an agent reaches it through `flatpak run ... mcp`, and it finds both engines and lists the host's containers. It also times the bridge against the same call on the host ([performance.md](performance.md#the-flatpaks-host-bridge)) and runs Flathub's linter on the manifest, the metainfo and the built repository. The manifest passes with one warning, `finish-args-flatpak-spawn-access`, which Flathub reviews as an exception. Two errors about screenshots in the built repository are expected: only Flathub's own build mirrors screenshots. Any other error fails the job.
+
+To build and try it on a Linux desktop:
+
+```sh
+packaging/flatpak/build.sh --install
+flatpak run io.github.ievangelist.Quayside
+packaging/flatpak/e2e.sh          # needs docker, podman, xvfb-run and jq
+```
+
+### Flathub
+
+Quayside isn't on Flathub. Nothing in the README or the docs should mention `flatpak install flathub io.github.ievangelist.Quayside` until the submission has merged. Submitting it is one-time work for the maintainer:
+
+1. Flathub accepts development tools like Quayside only when upstream submits them and commits to supporting the Flatpak. Submit from the IEvangelist account, which also verifies the `io.github.ievangelist` ID.
+2. Make the manifest build offline from source, as Flathub requires. Starting from this one: replace the `type: dir` source with `type: git` (the repository URL, the release tag and its commit), remove `build-args: [--share=network]`, add pnpm as an `archive` source per architecture (its standalone release, with `sha256` and `only-arches`), and change `echo bundle` to `echo flathub` so Quayside says Flathub updates it. Generate the dependencies with [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools) at that tag and add both files to the module's sources:
+   ```sh
+   python3 cargo/flatpak-cargo-generator.py <quayside>/src-tauri/Cargo.lock -o cargo-sources.json
+   flatpak-node-generator pnpm <quayside>/pnpm-lock.yaml -o node-sources.json
+   ```
+   Then set `CARGO_HOME: /run/build/quayside/cargo` and `CARGO_NET_OFFLINE: "true"`, and install with `pnpm install --offline --frozen-lockfile`. Write the metainfo with `node packaging/flatpak/metainfo.mjs --out <dir>` and add it as a `file` source. This offline build hasn't run yet; build it with `flatpak run org.flatpak.Builder --user --force-clean builddir io.github.ievangelist.Quayside.yml` before submitting.
+3. Fork [flathub/flathub](https://github.com/flathub/flathub), branch from `new-pr`, add the manifest, the two generated files and [flathub/shared-modules](https://github.com/flathub/shared-modules) as a git submodule named `shared-modules`, and open a pull request against `new-pr`. In its description, explain each permission with the reasons in the table above, and ask for the exception the linter's `finish-args-flatpak-spawn-access` warning needs: Quayside runs the host's engine CLIs, which a sandbox doesn't have.
+4. Once a reviewer approves, Flathub creates `flathub/io.github.ievangelist.Quayside` and invites the account. Each Stable release then needs a pull request there with the new tag, commit and generated files.
+5. After the first build is on Flathub, add it to [Install](../website/content/docs/install.md), [Updates](../website/content/docs/updates.md) and the README. Quayside already tells Flathub copies to update with `flatpak update`.
+
 ## Channels
 
 - **Stable** reads `releases/latest/download/latest.json`. GitHub's "latest" skips prereleases, so a tag like `v0.2.0` reaches Stable.
 - **Preview** reads the `channel-preview` release, which the workflow points at every new build, stable or not. Tag a preview as `v0.3.0-preview.1`; it's published as a prerelease and only Preview users get it.
+- Copies installed with Scoop or from Flathub always check Stable and show no **Channel** choice, because the bucket and Flathub get Stable releases only. Flatpak bundles keep the choice, since every release, previews included, attaches them.
 
 ## Signing
 
@@ -76,6 +130,47 @@ Add them to the tauri-action step's `env` for the macOS job only. Linux packages
 Each release has a CycloneDX 1.6 SBOM per architecture, `Quayside_<version>_x64.cdx.json` and `Quayside_<version>_arm64.cdx.json`. Each lists the Rust crates compiled into that architecture's build (from `cargo cyclonedx --target <triple> --no-build-deps`, so `[build-dependencies]` are left out) and the npm packages the frontend ships (from `pnpm sbom --prod --lockfile-only`, reading `pnpm-lock.yaml`). The two are merged under a `Quayside` component with `cyclonedx merge`, and the result is validated against the schema before it's attached. The tool versions are pinned in the workflow's `sbom` job, and pnpm's in `package.json`.
 
 To generate one locally, install the same versions of [cargo-cyclonedx](https://github.com/CycloneDX/cyclonedx-rust-cargo/releases) and [cyclonedx-cli](https://github.com/CycloneDX/cyclonedx-cli/releases) and run the job's script from the repository root with Git Bash, setting `VERSION` and `GITHUB_REPOSITORY` first.
+
+## Package managers
+
+Homebrew, Scoop and Chocolatey aren't live yet. Their files are ready, and nothing in the README or the docs should offer them as a way to install Quayside until each one has published a release. Each needs a one-time setup by the maintainer, below.
+
+| Package manager | Template | Publishes to | Secret | Updates installed copies |
+|---|---|---|---|---|
+| Homebrew (macOS) | [`packaging/homebrew/quayside.rb`](../packaging/homebrew/quayside.rb) | `Casks/quayside.rb` in the tap, [IEvangelist/homebrew-tap](https://github.com/IEvangelist/homebrew-tap) | `HOMEBREW_TAP_TOKEN` | The app's updater: the cask says `auto_updates true`, so `brew upgrade` leaves Quayside alone |
+| Scoop (Windows) | [`packaging/scoop/quayside.json`](../packaging/scoop/quayside.json) | `bucket/quayside.json` in the bucket, [IEvangelist/scoop-bucket](https://github.com/IEvangelist/scoop-bucket) | `SCOOP_BUCKET_TOKEN` | `scoop update quayside`; Quayside sees it's a Scoop copy and doesn't install updates itself |
+| Chocolatey (Windows) | [`packaging/chocolatey/`](../packaging/chocolatey) | The [community repository](https://community.chocolatey.org/packages/quayside) | `CHOCOLATEY_API_KEY` | The app's updater, through the per-machine MSI the package installs |
+
+[`scripts/package-managers.mjs`](../scripts/package-managers.mjs) fills in each template from a Stable release: the version and every installer's SHA-256, from the digests GitHub recorded when they were uploaded. [`.github/workflows/package-managers.yml`](../.github/workflows/package-managers.yml) then installs each package on a runner (the cask on macOS, the Scoop manifest and the Chocolatey package on Windows), opens Quayside for 20 seconds, uninstalls it, and publishes. A package whose secret isn't set is skipped, with a notice in the run's log and summary saying which secret is missing. `release.yml` runs the workflow after each Stable release; run it by hand to publish a release again, such as after setting up a secret:
+
+```powershell
+gh workflow run package-managers.yml                              # dry run of the Latest release: writes and installs, publishes nothing
+gh workflow run package-managers.yml -f tag=v0.12.0 -f dry_run=false
+```
+
+The tap's and the bucket's repositories default to IEvangelist/homebrew-tap and IEvangelist/scoop-bucket; the `HOMEBREW_TAP_REPO` and `SCOOP_BUCKET_REPO` repository variables change them.
+
+### Homebrew
+
+1. Create a public repository named `homebrew-tap` under the IEvangelist account (Homebrew finds `IEvangelist/homebrew-tap` as the tap `ievangelist/tap`), with a README and an empty `Casks` folder.
+2. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for that repository only, with **Contents** read and write, and save it: `gh secret set HOMEBREW_TAP_TOKEN --repo IEvangelist/quayside`.
+3. Run the workflow with `-f dry_run=false` for the latest release. Then `brew install --cask ievangelist/tap/quayside` installs it.
+
+Until the Mac app is signed and notarized, Gatekeeper blocks its first launch from Homebrew as it does from the DMG, and the cask's caveat says how to open it.
+
+### Scoop
+
+1. Create a public repository named `scoop-bucket` under the IEvangelist account, with a README and an empty `bucket` folder. Scoop's [bucket template](https://github.com/ScoopInstaller/BucketTemplate) adds a workflow that checks for new versions on its own; the manifest's `checkver` and `autoupdate` work with it, but the release workflow updates the bucket anyway.
+2. Create a fine-grained token for that repository only, with **Contents** read and write, and save it: `gh secret set SCOOP_BUCKET_TOKEN --repo IEvangelist/quayside`.
+3. Run the workflow with `-f dry_run=false`. Then `scoop bucket add quayside https://github.com/IEvangelist/scoop-bucket` and `scoop install quayside/quayside` install it.
+
+### Chocolatey
+
+1. Create an account on [community.chocolatey.org](https://community.chocolatey.org/account/Register), then copy its API key from the account page and save it: `gh secret set CHOCOLATEY_API_KEY --repo IEvangelist/quayside`.
+2. Run the workflow with `-f dry_run=false`. The first version of a new package waits for a moderator's review, which can take days; later versions usually pass the automated checks on their own. Answer review comments on the package's page.
+3. Once it's approved, `choco install quayside` installs it.
+
+When a package manager publishes its first release, add it to [Install](../website/content/docs/install.md) and the README, and for Scoop, add it to [Updates](../website/content/docs/updates.md) next to the Flatpak, since Quayside leaves a Scoop copy's updates to Scoop.
 
 ## WinGet
 
@@ -112,6 +207,15 @@ winget validate --manifest target\winget\manifests\i\IEvangelist\Quayside\<versi
 ```
 
 Submitting every Stable release is optional, since installed copies update themselves. Each submission moves `winget install` to that version, so new installs start closer to current.
+
+### First submission checklist
+
+1. Wait until the release you'll submit is published and marked Latest, with its four Windows installers attached (step 11 of the [release checklist](../.github/skills/release/SKILL.md)).
+2. Create a 7-day `WINGET_TOKEN` ([Set up the token](#set-up-the-token)).
+3. Run the dry run, download the `winget-manifests-<version>` artifact, and check `PackageIdentifier`, the four installers and their `ProductCode` values. On Windows, `winget validate` the folder too.
+4. Run it with `-f dry_run=false` and open the winget-pkgs pull request from the log.
+5. Sign Microsoft's CLA if its bot asks, from the token's account, and answer the moderator's comments there.
+6. After it merges, check `winget search quayside` and `winget install IEvangelist.Quayside` on a PC without Quayside, then add WinGet to [Install](../website/content/docs/install.md) and the README.
 
 ## Testing an update locally
 

@@ -14,7 +14,7 @@ Where your containers come ashore. A fast, good-looking desktop app for running 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2a2433?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%C2%B7%20arm64-2a2433?style=flat-square)](https://github.com/IEvangelist/quayside/releases/latest)
 [![macOS](https://img.shields.io/badge/macOS-preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
-[![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
+[![Linux](https://img.shields.io/badge/Linux-x64%20%C2%B7%20arm64%20%C2%B7%20preview-2a2433?style=flat-square)](https://ievangelist.github.io/quayside/docs/install)
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/IEvangelist/quayside?style=flat-square&label=openssf%20scorecard)](https://scorecard.dev/viewer/?uri=github.com/IEvangelist/quayside)
 
 ### [Download &rarr;](https://github.com/IEvangelist/quayside/releases/latest) &nbsp;·&nbsp; [Read the docs &rarr;](https://ievangelist.github.io/quayside/)
@@ -156,7 +156,7 @@ Grab `Quayside_x.y.z_x64-setup.exe` (or `arm64`) from the [latest release](https
 > [!NOTE]
 > The installers aren't code-signed yet, so SmartScreen may warn on first run. Choose **More info**, then **Run anyway**. Updates are signed and verified by the app.
 
-Previews for macOS (`Quayside_x.y.z_aarch64.dmg` for Apple silicon and `Quayside_x.y.z_x64.dmg` for Intel, not signed or notarized yet) and Linux (`.AppImage`, `.deb` and `.rpm` for x64 and Arm64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
+Previews for macOS (`Quayside_x.y.z_aarch64.dmg` for Apple silicon and `Quayside_x.y.z_x64.dmg` for Intel, not signed or notarized yet) and Linux (`.AppImage`, `.deb`, `.rpm` and a Flatpak bundle for x64 and Arm64) come with each release; see [Install](https://ievangelist.github.io/quayside/docs/install).
 
 ## Build from source
 

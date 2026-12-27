@@ -54,7 +54,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Planned |
 | Labs and big bets | [Localization infrastructure](specs/w3-i18n-infra.md) | `preview-languages` | Planned |
 | Release engineering | [Signed installers and a notarized Mac app](specs/w4-signing.md) |  | Planned |
-| Release engineering | [More ways to install](specs/w4-packaging.md) |  | Planned |
+| Release engineering | [More ways to install](specs/w4-packaging.md) |  | Done |
 | Release engineering | [Install, upgrade and uninstall checks in CI](specs/w4-install-tests.md) |  | Planned |
 | Release engineering | [Publish to the MCP Registry](specs/w4-mcp-registry.md) |  | Planned |
 | Finishing | [Every string through the catalog](specs/w5-i18n-sweep.md) | `preview-languages` | Planned |
@@ -132,7 +132,7 @@ Shipped as View Manifest in Explore (`src/pages/ExploreManifest.tsx`, `src-tauri
 ## Distribution and updates
 
 - **Windows distribution: shipped.** NSIS and MSI installers for x64 and ARM64, signed updates, Stable and Preview channels (see docs/releasing.md). Installers aren't Authenticode-signed. SBOMs ship with each release.
-- **macOS and Linux distribution: preview.** `release.yml` builds unsigned Apple silicon and Intel DMGs and an x64 AppImage, deb and rpm next to the Windows installers, each in `latest.json`. Still to do: signing and notarizing the DMG (an Apple Developer ID; see docs/releasing.md), Linux Arm64, Flatpak, and checking install, upgrade and uninstall on each OS.
+- **macOS and Linux distribution: preview.** `release.yml` builds unsigned Apple silicon and Intel DMGs, and an AppImage, deb and rpm for x64 and Arm64, next to the Windows installers, each in `latest.json`, plus a Flatpak bundle per architecture built from source (`packaging/flatpak`). Homebrew, Scoop and Chocolatey packages are ready and publish once their accounts exist (docs/releasing.md). Still to do: signing and notarizing the DMG (an Apple Developer ID; see docs/releasing.md), the Flathub submission, and checking install, upgrade and uninstall on each OS.
 - **Self-update: shipped** for Windows, the macOS app and the Linux AppImage (`.deb` and `.rpm` update by downloading the new package). Automatic, Notify Me or Manual; an update dialog with notes and progress; restarts wait for running jobs; history in About.
 
 ## Platform and compatibility

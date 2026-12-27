@@ -4,6 +4,15 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### A Flatpak for Linux
+
+Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppImage, `.deb` and `.rpm`. Install it with `flatpak install --user` and the bundle's file name ([#55](https://github.com/IEvangelist/quayside/issues/55)).
+
+- Quayside in the Flatpak runs the `docker`, `podman` and `kubectl` already on your computer, on the host, and reaches the Docker and Podman sockets, so it works with the engine you have.
+- A Flatpak bundle can't update itself. Quayside still tells you when a new version is out, and the update dialog has **Download Bundle** and the command that installs it over the copy you have, keeping your settings.
+- Settings shows how this copy updates: in the Flatpak, **Install updates** becomes **New versions**, with **Notify Me** and **Manual**.
+- **Start Quayside when you sign in** is off in the Flatpak, with how to add Quayside to your desktop's startup applications instead.
+
 ### Fixes
 
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.

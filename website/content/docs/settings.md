@@ -48,7 +48,7 @@ Other registries, and anyone who prefers to paste a token, use **Use an access t
 | Setting | What it does |
 |---|---|
 | Check for updates | **Check Now** looks for a newer version. When one is available it becomes **Get** plus the version, then **Restart to Update** once downloaded |
-| Install updates | **Automatic** (default) downloads in the background and asks before restarting. **Notify Me** only tells you. **Manual** waits for you to check |
+| Install updates | **Automatic** (default) downloads in the background and asks before restarting. **Notify Me** only tells you. **Manual** waits for you to check. In the Flatpak it's **New versions**, with **Notify Me** and **Manual** |
 | Channel | **Stable** (default) gets features once they've settled. **Preview** gets them as soon as they're built |
 
 See [Updates](/docs/updates).
@@ -99,7 +99,7 @@ Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses w
 
 ## Startup
 
-**Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
+**Start Quayside when you sign in** opens Quayside in the notification area (the menu bar on macOS) when you sign in. It isn't available in the [Flatpak](/docs/install#flatpak), where your desktop's startup applications do the same. **Keep running when the window closes** (on by default) leaves Quayside in the notification area, watching your containers. **Quit Quayside** is in the icon's menu there.
 
 ::engines Tray icon
 

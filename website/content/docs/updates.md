@@ -1,6 +1,6 @@
 ---
 title: Updates
-description: How Quayside checks for, downloads and installs signed updates on the Stable or Preview channel, and how to choose when it does.
+description: How Quayside checks for, downloads and installs signed updates on the Stable or Preview channel, how to choose when it does, and how the Flatpak updates.
 share: Signed updates on the Stable or Preview channel
 ---
 
@@ -47,6 +47,18 @@ If a pull, build, scan or other task is still running, Quayside waits for it to 
 ## After an update
 
 When Quayside opens on a new version, a toast names it, with **What's New** to open that release on GitHub. **Settings** > **About** shows **Up to date** beside the version, or the available version as a button, and an **Update history** table. Each row names the version, links it to its release notes, shows the version you updated from and when you installed it, and has **Changes** to open every change between the two on GitHub. The version you're running and preview builds are marked.
+
+## Flatpak
+
+Quayside installed from a Flatpak bundle doesn't install updates itself, because Flatpak owns its files. It still checks for new versions on your channel and tells you about them. In **Settings** > **Updates**, a note says the bundle can't update itself, and **Install updates** becomes **New versions**, with **Notify Me** and **Manual**. When a check finds a new version, the update dialog shows its release notes, **Download Bundle** opens the new release's bundle on GitHub, and the command under it installs that bundle over the one you have, keeping your settings:
+
+```sh
+flatpak install --user Quayside_x.y.z_x86_64.flatpak
+```
+
+::shot settings-updates-flatpak | Updates in Settings for the Flatpak, after a check found a newer version
+
+See [Install](/docs/install#flatpak) for the Flatpak itself.
 
 ## Signed updates
 

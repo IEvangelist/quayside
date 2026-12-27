@@ -91,6 +91,8 @@ npx vitest run scripts/release-notes.test.mjs
 pnpm site:build                 # prose lint, changelog and version on the site
 ```
 
+If the release changes the build, the packaging or a workflow, run the release workflow's dry run from main first (`gh workflow run release.yml --ref main`; [docs/releasing.md](../../../docs/releasing.md#dry-run)) and wait for it to pass.
+
 Preview the notes after the commit in step 9 by tagging locally: `git tag "v$v"; node scripts/release-notes.mjs $v`. Read the section, then the compare link, contributors, first contributions and pull requests. If you change anything, amend the commit and move the local tag (`git tag -f "v$v"`).
 
 ## 9. Commit and push main
@@ -114,7 +116,7 @@ $run = gh run list --workflow release.yml --limit 1 --json databaseId --jq '.[0]
 gh run watch $run --exit-status
 ```
 
-`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform, attaches the SBOMs and publishes. Never move a tag after the release is published.
+`release.yml` checks that the tag matches `tauri.conf.json` and that the changelog has the section, builds every platform and the Flatpak bundles, attaches the SBOMs and the bundles and publishes. For a Stable release its **Package managers** job then installs and publishes the Homebrew, Scoop and Chocolatey packages; one whose secret isn't set yet is skipped with a notice, which isn't a failure. Never move a tag after the release is published.
 
 If a build fails, the release stays a draft. Delete the draft and the tag (`gh release delete "v$v" --yes; git push origin ":refs/tags/v$v"`), fix the problem on main, and go back to step 9.
 
@@ -124,7 +126,7 @@ If a build fails, the release stays a draft. Delete the draft and the tag (`gh r
 gh release view "v$v" --json isDraft,isPrerelease,url,assets --jq '{url, isDraft, isPrerelease, assets: [.assets[].name]}'
 ```
 
-- Not a draft. Stable releases aren't prereleases. `latest.json`, the Windows `.exe` and `.msi` for x64 and arm64, both macOS `.dmg` files, Linux `.AppImage`, `.deb` and `.rpm` for both architectures, and both `.cdx.json` SBOMs are attached.
+- Not a draft. Stable releases aren't prereleases. `latest.json`, the Windows `.exe` and `.msi` for x64 and arm64, both macOS `.dmg` files, Linux `.AppImage`, `.deb` and `.rpm` for both architectures, both `.flatpak` bundles, and both `.cdx.json` SBOMs are attached.
 - The release body ends with the generated footer, and it names any first contributions.
 - `release.yml` dispatches the **Website** workflow. Once it finishes, the site shows the new version: `(Invoke-WebRequest https://ievangelist.github.io/quayside/).Content -match [regex]::Escape($v)`.
 - `/docs/release-notes` on the site has the new section, and the blog post (if any) is live.

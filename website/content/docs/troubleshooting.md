@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, and collecting details for a bug report.
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a view that crashed, a failed update, the Flatpak, and collecting details for a bug report.
 share: Get Quayside and your engine talking again
 ---
 
@@ -60,6 +60,16 @@ Quayside shows this message box before it exits after an internal error. If the 
 ## An update won't download or install
 
 "Couldn't reach the update server. Check your connection." means Quayside couldn't reach GitHub. "There's no release on this channel yet." means the channel you picked has nothing published. A failed download or install leaves your current version in place, and the update dialog's **Try Again** downloads it again. See [Updates](/docs/updates).
+
+## The Flatpak doesn't find Docker Engine or Podman
+
+In the [Flatpak](/docs/install#flatpak), Quayside runs your engine's commands on the host through `flatpak-spawn --host`. Check that the engine answers in a terminal first, with `docker version` or `podman version`, then press **Check Again** on the welcome screen.
+
+If it still finds nothing, the Flatpak may have lost its permission to start programs on the host. `flatpak override --user --reset io.github.ievangelist.Quayside` restores the permissions it shipped with, including talking to `org.freedesktop.Flatpak`.
+
+## A Compose project outside your home folder fails in the Flatpak
+
+The Flatpak sees your home folder, but not other folders such as `/srv` or `/opt`, so Quayside can't read a Compose file there or check a folder you mount from one. Move the project into your home folder, or give the Flatpak that folder too, such as `flatpak override --user --filesystem=/srv/myapp io.github.ievangelist.Quayside`.
 
 ## Collect details for a bug report
 

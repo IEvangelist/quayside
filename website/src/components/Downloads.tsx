@@ -45,6 +45,9 @@ const families = (a: Release["assets"]): { id: Family; label: string; files: Fil
       ...(a.appImageArm ? [{ asset: a.appImageArm, label: "AppImage for Arm64", note: "Preview. Any Arm64 Linux with WebKitGTK 4.1, and it updates itself" }] : []),
       ...(a.debArm ? [{ asset: a.debArm, label: ".deb for Arm64", note: "Preview. Ubuntu, Debian and their relatives" }] : []),
       ...(a.rpmArm ? [{ asset: a.rpmArm, label: ".rpm for Arm64", note: "Preview. Fedora, openSUSE and their relatives" }] : []),
+      // Flatpak bundles start with the release after 0.11.2; until then the rows stay hidden.
+      ...(a.flatpak ? [{ asset: a.flatpak, label: "Flatpak for x64", note: "Preview. Any x64 Linux with Flatpak, using the engine on your computer" }] : []),
+      ...(a.flatpakArm ? [{ asset: a.flatpakArm, label: "Flatpak for Arm64", note: "Preview. Any Arm64 Linux with Flatpak, using the engine on your computer" }] : []),
     ],
   },
 ];

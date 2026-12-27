@@ -22,6 +22,9 @@ function pickAssets(assets) {
     appImageArm: find(/_aarch64\.AppImage$/i),
     debArm: find(/_arm64\.deb$/i),
     rpmArm: find(/\.aarch64\.rpm$/i),
+    // Flatpak bundles start with the release after 0.11.2.
+    flatpak: find(/_x86_64\.flatpak$/i),
+    flatpakArm: find(/_aarch64\.flatpak$/i),
   };
 }
 
