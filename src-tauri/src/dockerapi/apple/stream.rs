@@ -1399,7 +1399,7 @@ pub(super) async fn bridge(target: &Arc<Target>) -> Result<u16, Response<Body>> 
         return Ok(port);
     }
     let failed = |e: std::io::Error| proxy::error(StatusCode::INTERNAL_SERVER_ERROR, format!("Quayside couldn't open a Docker API for Apple's containers: {e}"));
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0)).await.map_err(failed)?;
+    let listener = tokio::net::TcpListener::bind((super::ANY_ADDRESS, 0)).await.map_err(failed)?;
     let opened = listener.local_addr().map_err(failed)?.port();
     let target = target.clone();
     tokio::spawn(async move {

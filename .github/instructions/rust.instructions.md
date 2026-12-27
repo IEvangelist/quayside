@@ -19,6 +19,7 @@ Live engine tests are generated per engine by `on_every_engine!` in `src-tauri/s
 - Unit tests sit in the module's `#[cfg(test)] mod tests`. Fixtures for persisted state go in `src-tauri/tests/fixtures/<version>/` and are never edited once shipped.
 - Parse functions get tests against real CLI and API output, including the odd shapes older engine versions return.
 - A fix for an engine-specific bug gets a test that pins that engine's output.
+- Tests listen on 127.0.0.1 only. A socket on `0.0.0.0` or `::` brings up Windows' firewall prompt, once for every new test binary path.
 
 ## Commands and async
 

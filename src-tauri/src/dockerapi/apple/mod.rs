@@ -590,9 +590,14 @@ pub(super) fn find_image<'a>(all: &'a [Value], reference: &str) -> Option<&'a Va
     all.iter().find(|i| convert::image_id(i).trim_start_matches("sha256:").starts_with(hex))
 }
 
+/// Where Quayside listens for Apple's containers: every address, since they reach this Mac from
+/// their VMs. Apple's containers run only on macOS; elsewhere this code runs only in unit tests,
+/// which listen on loopback so they don't open a port to the network or set off a firewall prompt.
+const ANY_ADDRESS: &str = if cfg!(target_os = "macos") { "0.0.0.0" } else { "127.0.0.1" };
+
 /// A free port on this Mac for a container to publish.
 fn free_port(ip: Option<&str>, proto: &str) -> Result<u16, Response<Body>> {
-    let address = ip.unwrap_or("0.0.0.0");
+    let address = ip.unwrap_or(ANY_ADDRESS);
     let port = if proto == "udp" {
         std::net::UdpSocket::bind((address, 0)).and_then(|s| s.local_addr())
     } else {
