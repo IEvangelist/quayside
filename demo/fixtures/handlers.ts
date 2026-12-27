@@ -96,6 +96,7 @@ import {
   volumes,
 } from "./world";
 import { internals, job, jobs, sender, timeline, type Args, type Handler } from "./plumbing";
+import { BUILT_IN_SCENARIOS } from "./params";
 export type { Args, Handler };
 
 let generation = 1;
@@ -1490,16 +1491,23 @@ export const handlers: Record<string, Handler> = {
 };
 
 /**
- * Fixtures for one feature each, in ./features/<id>.ts, each exporting `handlers`. Keeping them out
- * of this file lets features land without editing it. A command answered twice keeps the first
- * answer and is listed in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty.
+ * Fixtures for one feature each, in ./features/<id>.ts, each exporting `handlers` and, when it adds
+ * any, `scenarios` (`?scenario=` id → what it shows). Keeping them out of this file lets features
+ * land without editing it. A command or scenario claimed twice keeps the first claim and is listed
+ * in `featureConflicts`, which `src/test/demo.test.ts` requires to be empty.
  */
-const featureModules = import.meta.glob<{ handlers?: Record<string, Handler> }>("./features/*.ts", { eager: true });
+const featureModules = import.meta.glob<{ handlers?: Record<string, Handler>; scenarios?: Record<string, string> }>("./features/*.ts", { eager: true });
 export const featureConflicts: string[] = [];
+/** Every scenario the demo knows, built in or from a feature, with what it shows. Flows check theirs against it. */
+export const scenarios: Record<string, string> = { ...BUILT_IN_SCENARIOS };
 for (const [path, mod] of Object.entries(featureModules).sort(([a], [b]) => a.localeCompare(b))) {
   for (const [cmd, handler] of Object.entries(mod.handlers ?? {})) {
     if (cmd in handlers) featureConflicts.push(`${path}: ${cmd}`);
     else handlers[cmd] = handler;
+  }
+  for (const [id, description] of Object.entries(mod.scenarios ?? {})) {
+    if (id in scenarios) featureConflicts.push(`${path}: ?scenario=${id}`);
+    else scenarios[id] = description;
   }
 }
 /** Plugin commands answered by family, for window and webview calls the app makes but doesn't read. */

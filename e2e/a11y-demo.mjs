@@ -7,14 +7,11 @@
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Exits 1 when anything fails; --report-only always exits 0.
 import { AxeBuilder } from "@axe-core/playwright";
-import { createServer } from "node:http";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { dirname, extname, join, normalize, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
 
-const repo = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const argv = process.argv.slice(2);
 const flag = (name) => {
   const i = argv.indexOf(`--${name}`);
@@ -33,28 +30,8 @@ for (const m of modes) if (!ALL_MODES.includes(m)) throw new Error(`Unknown mode
 // ───────────── Server ─────────────
 
 let base = flag("url");
-let server = null;
-if (!base) {
-  const dist = join(repo, "dist-demo");
-  if (!existsSync(join(dist, "index.html"))) {
-    console.error(`No demo build at ${dist}. Run \`pnpm demo:build\` first, or pass --url.`);
-    process.exit(1);
-  }
-  const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".wasm": "application/wasm" };
-  server = createServer(async (req, res) => {
-    const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
-    let file = normalize(join(dist, path));
-    if (!file.startsWith(dist + sep) && file !== dist) return void res.writeHead(403).end();
-    if (path.endsWith("/") || !existsSync(file)) file = join(dist, "index.html");
-    try {
-      res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" }).end(await readFile(file));
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}/`;
-}
+const server = base ? null : await serveDemo();
+base ??= server.base;
 if (!base.endsWith("/")) base += "/";
 
 // ───────────── What to visit ─────────────
@@ -619,15 +596,6 @@ function inPageFocus(forced) {
 
 // ───────────── Run ─────────────
 
-async function launch() {
-  if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
-  try {
-    return await chromium.launch({ channel: "msedge", headless: true });
-  } catch (error) {
-    return chromium.launch({ channel: "chrome", headless: true }).catch(() => Promise.reject(error));
-  }
-}
-
 function locate(page, target) {
   if (typeof target === "string") return page.locator(target).first();
   return page.getByRole(target.role, { name: target.name, exact: target.exact }).first();
@@ -717,7 +685,7 @@ async function runSteps(page, steps = []) {
   }
 }
 
-const browser = await launch();
+const browser = await launchBrowser();
 const results = [];
 const probes = {};
 const add = (route, mode, check, target, detail) => results.push({ route, mode, check, target, detail });
@@ -803,7 +771,7 @@ for (const modeName of modes) {
 }
 
 await browser.close();
-server?.close();
+await server?.close();
 
 // ───────────── Report ─────────────
 
