@@ -303,7 +303,8 @@ impl Detection {
             display_name: self.kind.display_name(),
             state: self.state.clone(),
             executable: self.exe.as_ref().map(|p| {
-                let mut shown = p.display().to_string();
+                // In a Flatpak, the host's program rather than the script that runs it there.
+                let mut shown = crate::flatpak::for_host(p).display().to_string();
                 for arg in &self.prefix {
                     shown.push(' ');
                     shown.push_str(arg);

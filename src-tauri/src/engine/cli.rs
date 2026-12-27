@@ -313,8 +313,12 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-/// Finds an executable on PATH, then in the provided well-known locations.
+/// Finds an executable on PATH, then in the provided well-known locations. Inside a Flatpak the
+/// program is the host's, run through a script (`crate::flatpak`).
 pub fn find_executable(name: &str, fallbacks: &[&str]) -> Option<PathBuf> {
+    if crate::flatpak::active() {
+        return crate::flatpak::host_program(name, fallbacks);
+    }
     let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     std::env::var_os("PATH")
         .into_iter()

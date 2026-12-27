@@ -86,6 +86,9 @@ where
     let pty = native_pty_system().openpty(PtySize { rows: 50, cols: 240, pixel_width: 0, pixel_height: 0 }).map_err(|e| EngineError::Io(e.to_string()))?;
     let mut command = CommandBuilder::new(exe);
     command.args(args);
+    // In a Flatpak the program runs on the host (crate::flatpak), and it can only take this terminal
+    // as its own, which carries Ctrl+C and size changes to it, if nothing in the sandbox has.
+    command.set_controlling_tty(!crate::flatpak::active());
     let mut child = pty.slave.spawn_command(command).map_err(|e| EngineError::Io(e.to_string()))?;
     drop(pty.slave);
     let mut killer = child.clone_killer();

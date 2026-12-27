@@ -14,6 +14,7 @@ mod dockertools;
 pub mod engine;
 mod explorers;
 mod extensions;
+mod flatpak;
 mod http;
 mod hub;
 mod insights;
@@ -312,6 +313,7 @@ pub fn run() {
             updates::update_check,
             updates::update_download,
             updates::update_install,
+            updates::update_source,
             commands::security_scanners,
             commands::security_install,
             commands::security_uninstall,

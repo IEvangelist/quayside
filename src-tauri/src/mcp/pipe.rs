@@ -267,9 +267,13 @@ mod unix {
         unsafe { libc::getuid() }
     }
 
-    /// A private folder for the socket: the user's runtime folder where there is one.
+    /// A private folder for the socket: the user's runtime folder where there is one. A Flatpak
+    /// gives each of its instances a runtime folder of its own, so there it's the one they share,
+    /// where `quayside mcp` (another instance) finds it.
     fn dir() -> PathBuf {
-        let base = std::env::var_os("XDG_RUNTIME_DIR")
+        let base = crate::flatpak::shared_runtime_dir()
+            .map(PathBuf::into_os_string)
+            .or_else(|| std::env::var_os("XDG_RUNTIME_DIR"))
             .or_else(|| std::env::var_os("TMPDIR"))
             .map(PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);

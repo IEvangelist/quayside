@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ievangelist.Quayside</id>
+  <name>Quayside</name>
+  <summary>Run and manage your containers</summary>
+  <developer id="io.github.ievangelist">
+    <name>David Pine</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <launchable type="desktop-id">io.github.ievangelist.Quayside.desktop</launchable>
+  <url type="homepage">https://ievangelist.github.io/quayside/</url>
+  <url type="help">https://ievangelist.github.io/quayside/docs/introduction</url>
+  <url type="bugtracker">https://github.com/IEvangelist/quayside/issues</url>
+  <url type="vcs-browser">https://github.com/IEvangelist/quayside</url>
+
+  <description>
+    <p>
+      Quayside is a desktop app for containers. It runs and manages containers, images, volumes,
+      networks and Compose apps on Docker Engine or Podman, without Docker Desktop or an account,
+      and it sends no telemetry.
+    </p>
+    <p>
+      Quayside uses the Docker Engine or Podman already on your computer: in the Flatpak, it runs
+      their command-line tools on the host.
+    </p>
+    <ul>
+      <li>Containers grouped by Compose project, with health, published ports and live CPU and memory</li>
+      <li>Compose apps drawn as a graph of their services, networks and start order</li>
+      <li>Live logs with search, and a terminal inside any running container</li>
+      <li>Image layers, vulnerability scans with Trivy and Grype, and package lists with Syft</li>
+      <li>Kubernetes clusters, Docker Desktop extensions and an MCP server for coding agents</li>
+    </ul>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Containers grouped by Compose project, with live CPU and memory</caption>
+      <image>https://raw.githubusercontent.com/IEvangelist/quayside/main/docs/images/containers-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A Compose app drawn as a graph of its services</caption>
+      <image>https://raw.githubusercontent.com/IEvangelist/quayside/main/docs/images/app-graph-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Live logs for a container</caption>
+      <image>https://raw.githubusercontent.com/IEvangelist/quayside/main/docs/images/logs-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A vulnerability scan of an image</caption>
+      <image>https://raw.githubusercontent.com/IEvangelist/quayside/main/docs/images/security-dark.png</image>
+    </screenshot>
+  </screenshots>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#fde4ef</color>
+    <color type="primary" scheme_preference="dark">#3a1428</color>
+  </branding>
+
+  <content_rating type="oars-1.1"/>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">640</display_length>
+  </requires>
+
+  <keywords>
+    <keyword>Docker</keyword>
+    <keyword>Podman</keyword>
+    <keyword>Compose</keyword>
+    <keyword>Kubernetes</keyword>
+    <keyword>Containers</keyword>
+  </keywords>
+
+  <provides>
+    <binary>quayside</binary>
+  </provides>
+
+  <!-- packaging/flatpak/metainfo.mjs fills this in from CHANGELOG.md when the Flatpak is built. -->
+  <releases/>
+</component>

@@ -61,6 +61,94 @@ pub struct DownloadProgress {
     pub total: Option<u64>,
 }
 
+/// How this copy of Quayside was installed, which decides what updates it.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum InstallKind {
+    /// Quayside's installer, app, AppImage or package, which Quayside updates itself.
+    Installer,
+    /// A Flatpak bundle from a release, which the next release's bundle replaces.
+    FlatpakBundle,
+    /// A Flatpak from a remote such as Flathub, which Flatpak updates.
+    Flatpak,
+    /// A Scoop install, which Scoop updates.
+    Scoop,
+}
+
+/// Who updates this copy, for the Updates settings and the update dialog.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSource {
+    pub kind: InstallKind,
+    /// Whether Quayside downloads and installs its own updates.
+    pub self_updates: bool,
+    /// The Flatpak's ID, for `flatpak update`.
+    pub app_id: Option<String>,
+    /// The Flatpak's architecture as release files name it, to pick a bundle to download.
+    pub arch: Option<String>,
+}
+
+/// Worked out once: how Quayside was installed doesn't change while it runs.
+pub fn source() -> &'static UpdateSource {
+    static SOURCE: std::sync::OnceLock<UpdateSource> = std::sync::OnceLock::new();
+    SOURCE.get_or_init(|| {
+        let flatpak = crate::flatpak::info();
+        let kind = kind_of(std::env::current_exe().ok().as_deref(), flatpak.map(|_| crate::flatpak::from_bundle()), &scoop_roots());
+        UpdateSource {
+            kind,
+            self_updates: kind == InstallKind::Installer,
+            app_id: flatpak.map(|f| f.app_id.clone()),
+            arch: flatpak.and_then(|f| f.arch.clone()),
+        }
+    })
+}
+
+/// `flatpak_bundle` is `Some` inside a Flatpak, saying whether it came from a bundle file.
+fn kind_of(exe: Option<&std::path::Path>, flatpak_bundle: Option<bool>, scoop_roots: &[String]) -> InstallKind {
+    match flatpak_bundle {
+        Some(true) => return InstallKind::FlatpakBundle,
+        Some(false) => return InstallKind::Flatpak,
+        None => {}
+    }
+    // Scoop keeps each app under <root>\apps\<name>\<version>, with `current` pointing at the newest.
+    let exe = exe.map(|p| p.to_string_lossy().replace('/', "\\").to_ascii_lowercase()).unwrap_or_default();
+    if scoop_roots.iter().any(|root| exe.starts_with(&format!("{}\\apps\\quayside\\", root.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()))) {
+        return InstallKind::Scoop;
+    }
+    InstallKind::Installer
+}
+
+/// Where Scoop installs apps for this user and for the whole PC.
+fn scoop_roots() -> Vec<String> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let user = var("SCOOP").or_else(|| var("USERPROFILE").map(|home| format!("{home}\\scoop")));
+    let global = var("SCOOP_GLOBAL").or_else(|| var("ProgramData").map(|data| format!("{data}\\scoop")));
+    user.into_iter().chain(global).collect()
+}
+
+/// Refuses to download or install when something else updates this copy.
+fn self_updating() -> EngineResult<()> {
+    let source = source();
+    let reason = match source.kind {
+        InstallKind::Installer => return Ok(()),
+        InstallKind::FlatpakBundle => "This copy of Quayside is a Flatpak bundle. Install the new release's bundle to update it.".to_string(),
+        InstallKind::Flatpak => {
+            format!("Flatpak updates this copy of Quayside. Run flatpak update {}.", source.app_id.as_deref().unwrap_or("io.github.ievangelist.Quayside"))
+        }
+        InstallKind::Scoop => "Scoop updates this copy of Quayside. Run scoop update quayside.".to_string(),
+    };
+    Err(EngineError::Unsupported(reason))
+}
+
+/// How this copy was installed and whether Quayside updates it itself.
+#[crate::telemetry::command]
+pub fn update_source() -> UpdateSource {
+    source().clone()
+}
+
 fn failed(what: &str, e: impl std::fmt::Display) -> EngineError {
     let detail = e.to_string();
     // A missing manifest means nothing has been published on this channel yet.
@@ -152,6 +240,7 @@ pub async fn update_check(app: AppHandle, updates: State<'_, Updates>, channel: 
 /// until `update_install`, so a download can finish in the background and wait for a restart.
 #[crate::telemetry::command]
 pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Updates>, job_id: String, on_progress: Channel<DownloadProgress>) -> EngineResult<()> {
+    self_updating()?;
     let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
     if updates.downloaded.lock_safe().as_ref().is_some_and(|(v, _)| *v == update.version) {
         return Ok(());
@@ -184,6 +273,7 @@ pub async fn update_download(state: State<'_, AppState>, updates: State<'_, Upda
 /// passively and opens the new version; elsewhere Quayside restarts itself.
 #[crate::telemetry::command]
 pub fn update_install(app: AppHandle, updates: State<'_, Updates>) -> EngineResult<()> {
+    self_updating()?;
     let update = updates.pending.lock_safe().clone().ok_or_else(|| EngineError::InvalidInput("Check for updates first.".into()))?;
     let (version, bytes) = updates.downloaded.lock_safe().take().ok_or_else(|| EngineError::InvalidInput("Download the update first.".into()))?;
     if version != update.version {
@@ -212,6 +302,20 @@ mod tests {
         assert!(matches!(classify(404), Unreachable::NothingPublished));
         assert!(matches!(classify(200), Unreachable::BadManifest));
         assert!(matches!(classify(503), Unreachable::Status(503)));
+    }
+
+    #[test]
+    fn package_managers_update_their_own_copies() {
+        use std::path::Path;
+        let roots = [r"C:\Users\me\scoop".to_string(), r"C:\ProgramData\scoop".to_string()];
+        let kind = |exe: &str, flatpak: Option<bool>| kind_of(Some(Path::new(exe)), flatpak, &roots);
+        assert_eq!(kind(r"C:\Users\me\AppData\Local\Quayside\quayside.exe", None), InstallKind::Installer);
+        assert_eq!(kind(r"C:\Users\me\scoop\apps\quayside\current\quayside.exe", None), InstallKind::Scoop);
+        assert_eq!(kind(r"c:/programdata/SCOOP/apps/quayside/0.12.0/quayside.exe", None), InstallKind::Scoop);
+        assert_eq!(kind(r"C:\Users\me\scoop\apps\quayside-preview\current\quayside.exe", None), InstallKind::Installer, "another app's folder");
+        assert_eq!(kind("/app/libexec/quayside/quayside", Some(true)), InstallKind::FlatpakBundle);
+        assert_eq!(kind("/app/libexec/quayside/quayside", Some(false)), InstallKind::Flatpak);
+        assert_eq!(kind_of(None, None, &[]), InstallKind::Installer);
     }
 
     #[test]

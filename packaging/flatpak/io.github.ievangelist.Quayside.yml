@@ -1,0 +1,91 @@
+# Quayside as a Flatpak, built from this checkout. `packaging/flatpak/build.sh` prepares the inputs
+# and runs flatpak-builder; the Flatpak workflow checks it, and release.yml attaches the bundles it
+# makes to each release. docs/releasing.md ("Flatpak") covers both and the Flathub submission.
+#
+# The ID is a code hosting ID because Flathub only accepts a domain the project controls, and
+# Quayside has no domain of its own. Tauri's identifier (dev.quayside.app) stays as it is.
+id: io.github.ievangelist.Quayside
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.node24
+command: quayside
+build-options:
+  # flatpak-builder before 1.4.3 (Ubuntu 24.04 has 1.4.2) lets CMake pick lib64, where nothing finds
+  # the tray libraries; naming the libdir makes every version use /app/lib.
+  libdir: /app/lib
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Compose files, build contexts, bind mounts, ~/.quayside, ~/.docker and ~/.kube are in the home
+  # folder, and a path Quayside hands to an engine CLI on the host must name the same file there.
+  - --filesystem=home
+  # The engine sockets, for the tools Quayside downloads and runs inside the sandbox (Trivy, Grype,
+  # Syft, kubectl). Engine CLIs themselves run on the host.
+  - --filesystem=/run/docker.sock
+  - --filesystem=xdg-run/docker.sock
+  - --filesystem=xdg-run/podman:create
+  # Engine CLIs, package managers and pkexec run on the host through flatpak-spawn --host.
+  - --talk-name=org.freedesktop.Flatpak
+  # The tray icon: its images go to $XDG_RUNTIME_DIR/tray-icon, where the desktop's tray reads them.
+  - --filesystem=xdg-run/tray-icon:create
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  # AI keys and registry tokens in the desktop's keyring.
+  - --talk-name=org.freedesktop.secrets
+  # Tauri's single-instance plugin names its D-Bus service after Quayside's identifier.
+  - --own-name=dev.quayside.app.SingleInstance
+modules:
+  # Tauri's tray loads libayatana-appindicator at run time, and the GNOME runtime doesn't have it.
+  # build.sh checks out flathub/shared-modules here at a pinned commit.
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+
+  - name: quayside
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin:/run/build/quayside/pnpm/bin
+      env:
+        CARGO_HOME: /run/build/quayside/cargo
+        # The Copilot SDK would download its CLI at build time; Quayside fetches it on first use.
+        COPILOT_SKIP_CLI_DOWNLOAD: "1"
+      # pnpm and cargo download packages while building. A Flathub build can't reach the network,
+      # so it uses generated sources instead (docs/releasing.md, "Flathub").
+      build-args:
+        - --share=network
+    build-commands:
+      - npm install --global --prefix /run/build/quayside/pnpm "$(node -p "require('./package.json').packageManager")"
+      - pnpm install --frozen-lockfile
+      # tauri build runs `pnpm build` (its beforeBuildCommand) and embeds the result.
+      - pnpm tauri build --no-bundle --ci
+      - install -Dm755 src-tauri/target/release/quayside /app/libexec/quayside/quayside
+      - install -Dm755 packaging/flatpak/quayside.sh /app/bin/quayside
+      - install -Dm755 packaging/flatpak/host-run.sh /app/libexec/quayside/host-run
+      # How this copy is installed, which decides how Quayside offers updates (src-tauri/src/flatpak.rs):
+      # a bundle is replaced by the next release's bundle. Flathub's manifest writes `flathub`.
+      - mkdir -p /app/share/quayside && echo bundle > /app/share/quayside/origin
+      - install -Dm644 packaging/flatpak/io.github.ievangelist.Quayside.desktop -t /app/share/applications
+      - install -Dm644 packaging/flatpak/build/io.github.ievangelist.Quayside.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 src-tauri/icons/32x32.png /app/share/icons/hicolor/32x32/apps/io.github.ievangelist.Quayside.png
+      - install -Dm644 src-tauri/icons/64x64.png /app/share/icons/hicolor/64x64/apps/io.github.ievangelist.Quayside.png
+      - install -Dm644 src-tauri/icons/128x128.png /app/share/icons/hicolor/128x128/apps/io.github.ievangelist.Quayside.png
+      - install -Dm644 src-tauri/icons/128x128@2x.png /app/share/icons/hicolor/256x256/apps/io.github.ievangelist.Quayside.png
+      - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/io.github.ievangelist.Quayside.png
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - node_modules
+          - dist
+          - dist-demo
+          - src-tauri/target
+          - website/dist
+          - packaging/flatpak/.flatpak-builder
+          - packaging/flatpak/builddir
+          - packaging/flatpak/repo
+          - packaging/flatpak/shared-modules

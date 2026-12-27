@@ -144,6 +144,9 @@ pub(crate) fn open_session(
     let pty = native_pty_system().openpty(size(cols, rows)).map_err(|e| EngineError::Io(e.to_string()))?;
     let mut command = CommandBuilder::new(exe);
     command.args(args);
+    // In a Flatpak the program runs on the host (crate::flatpak), and it can only take this terminal
+    // as its own, which carries Ctrl+C and size changes to it, if nothing in the sandbox has.
+    command.set_controlling_tty(!crate::flatpak::active());
     let mut child = pty.slave.spawn_command(command).map_err(|e| EngineError::Io(e.to_string()))?;
     drop(pty.slave);
     let killer = child.clone_killer();

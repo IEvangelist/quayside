@@ -352,7 +352,7 @@ pub fn status(data_dir: &Path) -> Status {
         plugins_linked: plugins_linked(data_dir),
         on_path: on_path(data_dir),
         can_edit_path: cfg!(windows),
-        other_docker: other.map(|p| p.display().to_string()),
+        other_docker: other.map(|p| crate::flatpak::for_host(&p).display().to_string()),
     }
 }
 

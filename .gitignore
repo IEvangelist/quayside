@@ -26,6 +26,15 @@ dist-ssr
 # Scratch scripts and captures from local runs
 e2e/_*
 
+# Package builds: the Flatpak (packaging/flatpak/build.sh) and the package manager files
+# (scripts/package-managers.mjs, scripts/winget.ps1)
+packaging/flatpak/.flatpak-builder
+packaging/flatpak/build
+packaging/flatpak/builddir
+packaging/flatpak/repo
+packaging/flatpak/shared-modules
+/target
+
 # Docs website: generated data, screenshots and builds
 website/src/generated
 website/public/shots

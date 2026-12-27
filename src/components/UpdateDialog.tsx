@@ -4,17 +4,52 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useActivity } from "../lib/activity";
 import { formatBytes, pluralize } from "../lib/format";
-import { useUpdates } from "../lib/updates";
+import { useUpdates, type ManagedUpdate } from "../lib/updates";
 import { Banner, Button } from "./ui";
 
 // Markdown rendering (marked and DOMPurify) isn't needed until there are notes to show.
 const MarkdownView = lazy(() => import("./FilePreview").then((m) => ({ default: m.MarkdownView })));
+const UpdateCommand = lazy(() => import("./UpdateCommand"));
 
 const RELEASES = "https://github.com/IEvangelist/quayside/releases";
 
+/** What to do when Flatpak or Scoop installs the update instead of Quayside. */
+function ManagedSteps({ managed }: { managed: ManagedUpdate }) {
+  return (
+    <div className="update-managed">
+      <p className="muted">{managed.how}</p>
+      <Suspense fallback={null}>
+        <UpdateCommand managed={managed} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** For a bundle, Later and the download; otherwise the command above is the next step, so just Close. */
+function ManagedActions({ managed, close }: { managed: ManagedUpdate; close: () => void }) {
+  const { download } = managed;
+  return (
+    <div className="dialog-actions">
+      {download ? (
+        <>
+          <Button onPress={close}>Later</Button>
+          <Button variant="primary" icon={Download} autoFocus onPress={() => void openUrl(download)}>
+            Download Bundle
+          </Button>
+        </>
+      ) : (
+        <Button variant="primary" autoFocus onPress={close}>
+          Close
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /**
  * The one place an update happens: what's new, then download, then restart. A restart waits for
- * running jobs (pulls, builds, scans) unless you choose to restart anyway.
+ * running jobs (pulls, builds, scans) unless you choose to restart anyway. When Flatpak or Scoop
+ * installed Quayside, it says how they update it instead.
  */
 export function UpdateDialog() {
   const u = useUpdates();
@@ -73,6 +108,8 @@ export function UpdateDialog() {
                   </p>
                 )}
 
+                {u.managed && <ManagedSteps managed={u.managed} />}
+
                 {u.status === "downloading" && (
                   <div className="progress update-progress" role="group" aria-label="Download">
                     <div className="progress-track" role="progressbar" aria-label="Downloading the update" aria-valuemin={0} aria-valuemax={100} aria-valuenow={fraction == null ? undefined : Math.round(fraction * 100)}>
@@ -100,44 +137,48 @@ export function UpdateDialog() {
                   </Banner>
                 )}
               </div>
-              <div className="dialog-actions">
-                {u.status === "downloading" ? (
-                  <Button onPress={u.cancelDownload}>Cancel Download</Button>
-                ) : (
-                  <Button onPress={close} isDisabled={u.status === "installing"}>
-                    Later
-                  </Button>
-                )}
-                {u.status === "ready" ? (
-                  waiting ? (
-                    <Button variant="primary" icon={RotateCw} onPress={() => void u.install()}>
-                      Restart Now
+              {u.managed ? (
+                <ManagedActions managed={u.managed} close={close} />
+              ) : (
+                <div className="dialog-actions">
+                  {u.status === "downloading" ? (
+                    <Button onPress={u.cancelDownload}>Cancel Download</Button>
+                  ) : (
+                    <Button onPress={close} isDisabled={u.status === "installing"}>
+                      Later
+                    </Button>
+                  )}
+                  {u.status === "ready" ? (
+                    waiting ? (
+                      <Button variant="primary" icon={RotateCw} onPress={() => void u.install()}>
+                        Restart Now
+                      </Button>
+                    ) : (
+                      <Button variant="primary" icon={RotateCw} autoFocus onPress={() => setRestartWhenDone(true)}>
+                        Restart and Update
+                      </Button>
+                    )
+                  ) : u.status === "installing" ? (
+                    <Button variant="primary" isPending>
+                      Restarting
                     </Button>
                   ) : (
-                    <Button variant="primary" icon={RotateCw} autoFocus onPress={() => setRestartWhenDone(true)}>
-                      Restart and Update
+                    <Button
+                      variant="primary"
+                      icon={Download}
+                      autoFocus
+                      isPending={u.status === "downloading"}
+                      isDisabled={u.status === "downloading"}
+                      onPress={() => {
+                        setRestartWhenDone(true);
+                        void u.download();
+                      }}
+                    >
+                      {u.status === "error" ? "Try Again" : "Update Now"}
                     </Button>
-                  )
-                ) : u.status === "installing" ? (
-                  <Button variant="primary" isPending>
-                    Restarting
-                  </Button>
-                ) : (
-                  <Button
-                    variant="primary"
-                    icon={Download}
-                    autoFocus
-                    isPending={u.status === "downloading"}
-                    isDisabled={u.status === "downloading"}
-                    onPress={() => {
-                      setRestartWhenDone(true);
-                      void u.download();
-                    }}
-                  >
-                    {u.status === "error" ? "Try Again" : "Update Now"}
-                  </Button>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </Dialog>

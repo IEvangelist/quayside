@@ -147,7 +147,8 @@ async fn query(exe: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn real(exe: &Path) -> PathBuf {
-    std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf())
+    // Inside a Flatpak the program is the host's, and only the host can follow its links.
+    crate::flatpak::host_real_path(exe).unwrap_or_else(|| std::fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf()))
 }
 
 /// Whether the Docker CLI's current context is a Colima VM.
@@ -288,7 +289,8 @@ async fn linux(kind: EngineKind, action: InstallAction, token: &CancellationToke
     let script = linux_script(kind, action).ok_or_else(|| EngineError::Unsupported(format!("Quayside can't install {} here.", kind.display_name())))?;
     let sh = cli::find_executable("sh", &["/bin/sh", "/usr/bin/sh"]).unwrap_or_else(|| PathBuf::from("/bin/sh"));
     log("Your desktop will ask for your password to install packages as root.".into());
-    let args = vec![sh.display().to_string(), "-c".into(), script.into()];
+    // pkexec runs on the host from a Flatpak, so it gets the host's sh, not the script that reaches it.
+    let args = vec![crate::flatpak::for_host(&sh).display().to_string(), "-c".into(), script.into()];
     install::stream(&pkexec, &args, token, log).await?;
     if kind == EngineKind::Docker && action == InstallAction::Install {
         log("Sign out and back in so your account can use Docker without sudo.".into());

@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type EngineErrorPayload, type UpdateInfo } from "./api";
+import { api, type EngineErrorPayload, type UpdateInfo, type UpdateSource } from "./api";
 import { useActivity } from "./activity";
 import { usePreferences } from "./preferences";
 import { isRecord, readJson, writeJson } from "./storage";
@@ -47,6 +47,71 @@ export const releaseUrl = (version: string) => `${REPO}/releases/tag/v${version}
 /** Every change between two versions, on GitHub. */
 export const compareUrl = (from: string, to: string) => `${REPO}/compare/v${from}...v${to}`;
 
+/** How a copy that Quayside doesn't update itself gets updated, for Settings and the update dialog. */
+export interface ManagedUpdate {
+  /** How it was installed, as Settings labels it. */
+  installed: string;
+  /** What updates it: Flatpak or Scoop. */
+  by: string;
+  /** What to do about it, in a sentence or two. */
+  how: string;
+  /** The command that updates it, when there's a version to name or no version is needed. */
+  command: string | null;
+  shell: "shellscript" | "powershell";
+  /** A Flatpak bundle's next bundle, on GitHub. */
+  download: string | null;
+  /** Why this copy checks the Stable channel whatever the setting says, or null when previews reach it. */
+  stableOnly: string | null;
+}
+
+/**
+ * Who updates this copy when Quayside doesn't (a Flatpak or Scoop install), or null when Quayside
+ * does. `version` is the new version, once a check has found one.
+ */
+export function managedUpdate(source: UpdateSource | null, version: string | null): ManagedUpdate | null {
+  if (!source || source.selfUpdates) return null;
+  switch (source.kind) {
+    case "flatpak-bundle": {
+      const file = version ? `Quayside_${version}_${source.arch ?? "x86_64"}.flatpak` : null;
+      return {
+        installed: "Installed from a Flatpak bundle",
+        by: "Flatpak",
+        how: file
+          ? "This copy is a Flatpak bundle, which can't update itself. Download the new bundle and open it, or install it with:"
+          : "This copy is a Flatpak bundle, which can't update itself. Install the bundle from each new release; Quayside tells you when one is out.",
+        command: file && `flatpak install --user ${file}`,
+        shell: "shellscript",
+        download: file && `${REPO}/releases/download/v${version}/${file}`,
+        stableOnly: null,
+      };
+    }
+    case "flatpak":
+      return {
+        installed: "Installed with Flatpak",
+        by: "Flatpak",
+        how: version
+          ? "Flatpak installs updates for this copy. Update Quayside from your software center, or run:"
+          : "Flatpak updates this copy, from your software center or with flatpak update. Quayside tells you when a new version is out.",
+        command: `flatpak update ${source.appId ?? "io.github.ievangelist.Quayside"}`,
+        shell: "shellscript",
+        download: null,
+        stableOnly: "Flathub has stable releases only, so this copy checks the Stable channel. Previews come as Flatpak bundles on the GitHub releases page.",
+      };
+    case "scoop":
+      return {
+        installed: "Installed with Scoop",
+        by: "Scoop",
+        how: version ? "Scoop installs updates for this copy. Run:" : "Scoop updates this copy with scoop update. Quayside tells you when a new version is out.",
+        command: "scoop update quayside",
+        shell: "powershell",
+        download: null,
+        stableOnly: "Scoop's bucket has stable releases only, so this copy checks the Stable channel. Previews come as installers on the GitHub releases page.",
+      };
+    default:
+      return null;
+  }
+}
+
 /** Numeric comparison of dotted versions, ignoring any prerelease suffix. */
 export function newerThan(a: string, b: string) {
   const parts = (v: string) => v.split(/[-+]/)[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
@@ -63,6 +128,10 @@ interface UpdatesValue {
   lastChecked: number | null;
   history: UpdateHistoryEntry[];
   currentVersion: string | null;
+  /** How this copy was installed; null until Quayside has said. */
+  source: UpdateSource | null;
+  /** Who updates this copy when Quayside doesn't, for the version found if there is one. */
+  managed: ManagedUpdate | null;
   dialogOpen: boolean;
   setDialogOpen: (open: boolean) => void;
   /** Checks now; a manual check reports "up to date" and errors, an automatic one stays quiet. */
@@ -84,10 +153,18 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<Stored>(readStored);
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [source, setSource] = useState<UpdateSource | null>(null);
   const jobId = useRef<string | null>(null);
   const busy = useRef(false);
   const mode = preferences.updateMode;
-  const channel = preferences.updateChannel;
+  // Flathub and Scoop get stable releases only, so a preview would name a version they can't install.
+  const channel = managedUpdate(source, null)?.stableOnly ? "stable" : preferences.updateChannel;
+
+  useEffect(() => {
+    void api.updateSource().then(setSource, () => setSource(null));
+  }, []);
+  // Flatpak and Scoop install their own updates, so Automatic only tells you about them.
+  const selfUpdates = source?.selfUpdates ?? true;
 
   // After an update, say so once and remember it in the history.
   useEffect(() => {
@@ -149,7 +226,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
         setStored(readStored());
         setInfo(found);
         setStatus(found ? (found.downloaded ? "ready" : "available") : "current");
-        if (found && !manual && mode === "notify") {
+        if (found && !manual && (mode === "notify" || (mode === "auto" && !selfUpdates))) {
           notify({ tone: "info", title: `Quayside ${found.version} is available`, action: { label: "View Update", run: () => setDialogOpen(true) } }, "info");
         }
         if (!found && manual) notify({ tone: "ok", title: "Quayside is up to date" }, "info");
@@ -160,9 +237,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
         busy.current = false;
       }
       // Automatic mode fetches in the background, then asks for a restart.
-      if (found && !found.downloaded && mode === "auto" && !manual) await download();
+      if (found && !found.downloaded && mode === "auto" && !manual && selfUpdates) await download();
     },
-    [channel, mode, notify, download],
+    [channel, mode, notify, download, selfUpdates],
   );
 
   // A finished background download asks once for a restart.
@@ -218,6 +295,8 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       lastChecked: stored.lastChecked ?? null,
       history: stored.history,
       currentVersion,
+      source,
+      managed: managedUpdate(source, info?.version ?? null),
       dialogOpen,
       setDialogOpen,
       check,
@@ -225,7 +304,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       cancelDownload,
       install,
     }),
-    [status, info, progress, error, stored, currentVersion, dialogOpen, check, download, cancelDownload, install],
+    [status, info, progress, error, stored, currentVersion, source, dialogOpen, check, download, cancelDownload, install],
   );
   return <UpdatesContext.Provider value={value}>{children}</UpdatesContext.Provider>;
 }

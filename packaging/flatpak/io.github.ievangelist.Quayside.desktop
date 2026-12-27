@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Quayside
+GenericName=Container Manager
+Comment=Run and manage containers on Docker Engine and Podman
+Exec=quayside %u
+Icon=io.github.ievangelist.Quayside
+Terminal=false
+Categories=Development;
+Keywords=docker;podman;container;compose;kubernetes;image;volume;
+MimeType=x-scheme-handler/quayside;
+StartupNotify=true
+StartupWMClass=quayside

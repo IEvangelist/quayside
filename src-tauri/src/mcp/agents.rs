@@ -188,7 +188,7 @@ pub fn write(path: &Path, agent: Agent, command: &str) -> Result<(), String> {
 }
 
 fn command() -> EngineResult<String> {
-    std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| EngineError::Io(format!("Quayside couldn't find its own program: {e}")))
+    super::own_command().ok_or_else(|| EngineError::Io("Quayside couldn't find its own program.".into()))
 }
 
 fn setup(places: &Places, agent: Agent, command: &str) -> AgentSetup {

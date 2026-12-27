@@ -402,7 +402,9 @@ export const api = {
     channel.onmessage = onProgress;
     return call<void>("update_download", { jobId, onProgress: channel });
   },
-  updateInstall: () => call<void>("update_install"),  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
+  updateInstall: () => call<void>("update_install"),
+  updateSource: () => call<UpdateSource>("update_source"),
+  repositoryInfo: (repository: string) => call<RepoInfo>("repository_info", { repository }),
   ghcrBrowse: (owner: string) => call<GhcrListing>("ghcr_browse", { owner }),
   registryCatalog: (server: string) => call<string[]>("registry_catalog", { server }),
   engineResources: (engine: EngineKind) => call<EngineResources>("engine_resources", { engine }),
@@ -1698,6 +1700,19 @@ export interface UpdateInfo {
   dateMs: number | null;
   notes: string | null;
   downloaded: boolean;
+}
+
+/** How this copy of Quayside was installed, which decides what updates it. */
+export type InstallKind = "installer" | "flatpak-bundle" | "flatpak" | "scoop";
+
+export interface UpdateSource {
+  kind: InstallKind;
+  /** Whether Quayside downloads and installs its own updates. */
+  selfUpdates: boolean;
+  /** The Flatpak's ID, for `flatpak update`. */
+  appId: string | null;
+  /** The Flatpak's architecture as release files name it, to pick the bundle to download. */
+  arch: string | null;
 }
 
 /** Quayside's MCP server, as Settings shows it. */

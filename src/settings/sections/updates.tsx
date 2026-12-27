@@ -1,10 +1,14 @@
 import { Download, RefreshCw } from "lucide-react";
+import { lazy, Suspense } from "react";
 import { Button } from "../../components/ui";
 import { formatRelative } from "../../lib/format";
 import { usePreferences } from "../../lib/preferences";
-import { useUpdates } from "../../lib/updates";
+import { managedUpdate, useUpdates } from "../../lib/updates";
 import { Choice } from "../controls";
-import type { SettingsSection } from "../types";
+import type { SettingRow, SettingsSection } from "../types";
+
+// Only Flatpak and Scoop copies show the command, so it loads when one does.
+const UpdateCommand = lazy(() => import("../../components/UpdateCommand"));
 
 export const id = "updates";
 export const order = 30;
@@ -53,6 +57,9 @@ function UpdateStatusLine() {
 
 export function useSection(): SettingsSection {
   const { preferences, update } = usePreferences();
+  const { source } = useUpdates();
+  // Flatpak and Scoop install updates for their copies; Quayside only tells you about them.
+  const managed = managedUpdate(source, null);
   return {
     id,
     title: "Updates",
@@ -65,41 +72,78 @@ export function useSection(): SettingsSection {
         render: () => <UpdateCheck />,
         preview: () => <UpdateStatusLine />,
       },
-      {
-        id: "update-mode",
-        label: "Install updates",
-        hint: "Automatic downloads in the background and asks before restarting. Notify only tells you. Manual waits for you to check.",
-        keywords: "automatic auto background download notify manual",
-        render: () => (
-          <Choice
-            label="Install updates"
-            value={preferences.updateMode}
-            onChange={(updateMode) => update({ updateMode })}
-            options={[
-              { id: "auto", label: "Automatic" },
-              { id: "notify", label: "Notify Me" },
-              { id: "manual", label: "Manual" },
-            ]}
-          />
-        ),
-      },
-      {
-        id: "update-channel",
-        label: "Channel",
-        hint: "Preview gets new features first, as soon as they're built. Stable gets them once they've settled.",
-        keywords: "channel preview beta stable insider prerelease",
-        render: () => (
-          <Choice
-            label="Update channel"
-            value={preferences.updateChannel}
-            onChange={(updateChannel) => update({ updateChannel })}
-            options={[
-              { id: "stable", label: "Stable" },
-              { id: "preview", label: "Preview" },
-            ]}
-          />
-        ),
-      },
+      ...(managed
+        ? [
+            {
+              id: "update-source",
+              label: managed.installed,
+              hint: managed.how,
+              keywords: "flatpak flathub bundle scoop package manager installed update command",
+              note: !managed.command,
+              wide: !!managed.command,
+              render: () => (
+                <Suspense fallback={null}>
+                  <UpdateCommand managed={managed} />
+                </Suspense>
+              ),
+            } satisfies SettingRow,
+            {
+              id: "update-mode",
+              label: "New versions",
+              hint: "Notify Me checks in the background and tells you. Manual waits for you to check.",
+              keywords: "automatic auto background notify manual",
+              render: () => (
+                <Choice
+                  label="New versions"
+                  value={preferences.updateMode === "manual" ? "manual" : "notify"}
+                  onChange={(updateMode) => update({ updateMode })}
+                  options={[
+                    { id: "notify", label: "Notify Me" },
+                    { id: "manual", label: "Manual" },
+                  ]}
+                />
+              ),
+            } satisfies SettingRow,
+          ]
+        : [
+            {
+              id: "update-mode",
+              label: "Install updates",
+              hint: "Automatic downloads in the background and asks before restarting. Notify only tells you. Manual waits for you to check.",
+              keywords: "automatic auto background download notify manual",
+              render: () => (
+                <Choice
+                  label="Install updates"
+                  value={preferences.updateMode}
+                  onChange={(updateMode) => update({ updateMode })}
+                  options={[
+                    { id: "auto", label: "Automatic" },
+                    { id: "notify", label: "Notify Me" },
+                    { id: "manual", label: "Manual" },
+                  ]}
+                />
+              ),
+            } satisfies SettingRow,
+          ]),
+      managed?.stableOnly
+        ? ({ id: "update-channel", label: "Channel", hint: managed.stableOnly, keywords: "channel preview beta stable insider prerelease", note: true, render: () => null } satisfies SettingRow)
+        : {
+            id: "update-channel",
+            label: "Channel",
+            hint: "Preview gets new features first, as soon as they're built. Stable gets them once they've settled.",
+            keywords: "channel preview beta stable insider prerelease",
+            render: () => (
+              <Choice
+                label="Update channel"
+                value={preferences.updateChannel}
+                onChange={(updateChannel) => update({ updateChannel })}
+                options={[
+                  { id: "stable", label: "Stable" },
+                  { id: "preview", label: "Preview" },
+                ]}
+              />
+            ),
+          },
     ],
   };
 }

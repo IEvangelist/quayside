@@ -80,9 +80,11 @@ pub fn setup(app: &tauri::App) {
     app.manage(Links::default());
     // The installer registers the scheme, but a development build, a copy installed before links
     // existed and an AppImage have none, so the browser has nothing to open. Each start makes this
-    // copy the handler when it isn't (on Windows, under HKCU: no administrator rights needed).
+    // copy the handler when it isn't (on Windows, under HKCU: no administrator rights needed). A
+    // Flatpak's desktop file registers it on the host; from inside the sandbox there's nothing to do.
     #[cfg(any(windows, target_os = "linux"))]
-    if !app.deep_link().is_registered("quayside").unwrap_or(false)
+    if !crate::flatpak::active()
+        && !app.deep_link().is_registered("quayside").unwrap_or(false)
         && let Err(e) = app.deep_link().register_all()
     {
         crate::telemetry::warn("register links", "quayside://", &e.to_string());

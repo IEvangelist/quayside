@@ -140,6 +140,12 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
 }
 
+/// The program an agent runs as `<program> mcp`. Inside a Flatpak, Quayside's own path exists
+/// only in the sandbox, so it's the command Flatpak exports to start the app from the host.
+pub(crate) fn own_command() -> Option<String> {
+    crate::flatpak::launcher().or_else(|| std::env::current_exe().ok()).map(|p| p.display().to_string())
+}
+
 impl Mcp {
     /// Agents connected right now, for the metrics.
     pub(crate) fn agent_count(&self) -> usize {
@@ -153,7 +159,7 @@ impl Mcp {
             listening: inner.listening,
             error: inner.error.clone(),
             clients: inner.clients.values().cloned().collect(),
-            command: std::env::current_exe().ok().map(|p| p.display().to_string()),
+            command: own_command(),
             address: pipe::address().ok(),
             tools: tools::SPECS
                 .iter()
