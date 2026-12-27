@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+/**
+ * Render budgets from docs/performance.md, counted as React commits: the Containers page with 200
+ * containers commits once per stats sample, and the log viewer taking 1,000 lines a second commits at
+ * most once per batch the backend sends (it sends one every 100 ms).
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render } from "@testing-library/react";
+import { Profiler, type ReactNode } from "react";
+import { MemoryRouter } from "react-router";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Handler } from "../../../demo/fixtures/handlers";
+import type { Container, ContainerStats, LogLine } from "../../lib/api";
+
+let handlers: Record<string, Handler>;
+let Providers: (props: { children: ReactNode }) => ReactNode;
+
+/** Runs the app for `ms` of simulated time, a step at a time, so each step's renders and effects land before the next. */
+async function run(ms: number, step = 100) {
+  for (let left = ms; left > 0; left -= step) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(step, left));
+    });
+  }
+}
+
+const calls = () => window.__quaysideIpc ?? [];
+const last = () => calls().at(-1)?.seq ?? 0;
+
+beforeAll(async () => {
+  class Inert {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", Inert);
+  vi.stubGlobal("IntersectionObserver", Inert);
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  Element.prototype.scrollTo = () => {};
+  Element.prototype.scrollIntoView = () => {};
+
+  const { installMocks } = await import("../../../demo/fixtures/mock");
+  installMocks({ log: true });
+  handlers = (await import("../../../demo/fixtures/handlers")).handlers;
+  const { ActivityProvider } = await import("../../lib/activity");
+  const { EngineProvider, useEngine } = await import("../../lib/engine");
+  const { PreferencesProvider } = await import("../../lib/preferences");
+  const { UiProvider } = await import("../../lib/ui");
+  await Promise.all([import("../../pages/Containers"), import("../../components/LogViewer")]);
+
+  // Pages render once an engine is connected, as App.tsx's Workspace does.
+  function Connected({ children }: { children: ReactNode }) {
+    const { phase, active } = useEngine();
+    return phase === "ready" && active ? children : null;
+  }
+  Providers = ({ children }) => (
+    <PreferencesProvider>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/containers"]}>
+          <ActivityProvider>
+            <EngineProvider>
+              <UiProvider>
+                <main id="main">
+                  <Connected>{children}</Connected>
+                </main>
+              </UiProvider>
+            </EngineProvider>
+          </ActivityProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </PreferencesProvider>
+  );
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
+}, 60_000);
+
+afterEach(cleanup);
+afterAll(() => vi.useRealTimers());
+
+describe("render budgets", () => {
+  it("commits the Containers page once per stats sample with 200 containers", async () => {
+    const { ContainersPage } = await import("../../pages/Containers");
+    const { STATS_INTERVAL } = await import("../../lib/queries");
+    const template = (handlers.containers_list({}) as Container[]).find((c) => c.state === "running")!;
+    const many: Container[] = Array.from({ length: 200 }, (_, i) => ({ ...template, id: `${i.toString(16).padStart(4, "0")}${"ab".repeat(30)}`, name: `load-${i}`, composeProject: i < 100 ? "load" : null, composeService: i < 100 ? `svc-${i}` : null }));
+    let sample = 0;
+    // Engines take a moment to answer, so a fetch starting and ending are separate moments, as in the app.
+    const later = <T,>(value: T, ms: number) => new Promise<T>((done) => setTimeout(() => done(value), ms));
+    handlers.containers_list = () => later(many.map((c) => ({ ...c })), 300);
+    handlers.containers_stats = () => {
+      sample++;
+      return later(
+        many.map(
+          (c, i): ContainerStats => ({ id: c.id, name: c.name, cpuPercent: ((i * 7 + sample * 13) % 1000) / 10, memoryUsedBytes: (64 + ((i + sample) % 32)) << 20, memoryLimitBytes: 2 << 30, netRxBytes: sample * 4096, netTxBytes: sample * 1024, blockReadBytes: 0, blockWriteBytes: 0, pids: 1 + (sample % 5) }),
+        ),
+        800,
+      );
+    };
+    let commits = 0;
+    render(
+      <Providers>
+        <Profiler id="containers" onRender={() => void commits++}>
+          <ContainersPage />
+        </Profiler>
+      </Providers>,
+    );
+    // The list, then a first sample or two.
+    await run(2 * STATS_INTERVAL, 500);
+    expect(document.body.textContent).toContain("load-199");
+
+    const [before, from] = [commits, last()];
+    await run(6 * STATS_INTERVAL, 500);
+    const made = calls().filter((c) => c.seq > from);
+    const samples = made.filter((c) => c.cmd === "containers_stats").length;
+    const lists = made.filter((c) => c.cmd === "containers_list").length;
+    const committed = commits - before;
+    expect(samples).toBeGreaterThanOrEqual(5);
+    // The page renders once per sample, and twice per list refresh (its spinner showing, then gone).
+    // Each render commits twice, because React Aria's table rebuilds its rows after the page renders.
+    const allowed = 2 * (samples + 2 * lists);
+    expect(committed, `${committed} commits of the Containers page for ${samples} stats samples and ${lists} list refreshes; ${allowed} allowed`).toBeLessThanOrEqual(allowed);
+    expect(committed, "The Containers page should show every sample").toBeGreaterThanOrEqual(samples);
+  }, 60_000);
+
+  it("commits the log viewer at most once per batch at 1,000 lines a second", async () => {
+    const { Logs } = await import("../../components/LogViewer");
+    const BATCH_MS = 100;
+    const PER_BATCH = 100;
+    const BATCHES = 50;
+    let batches = 0;
+    const start = Date.UTC(2026, 11, 21, 16, 30);
+    const line = (n: number): LogLine => ({
+      stream: n % 9 === 0 ? "stderr" : "stdout",
+      timestamp: new Date(start + n).toISOString(),
+      text: n % 3 === 0 ? `{"level":"info","msg":"request ${n}","path":"/api/orders/${n % 50}","ms":${n % 40}}` : `${n % 11 === 0 ? "WARN" : "INFO"} worker handled job ${n} in ${n % 300} ms`,
+      level: n % 11 === 0 ? "warn" : "info",
+    });
+    const sources = [
+      {
+        id: "flood",
+        name: "flood",
+        state: "running" as const,
+        // A live stream: it stays open after the last batch, as a quiet container's does.
+        follow: (_tail: number, _job: string, onLines: (lines: LogLine[]) => void) =>
+          new Promise<void>(() => {
+            const timer = setInterval(() => {
+              onLines(Array.from({ length: PER_BATCH }, (_, i) => line(batches * PER_BATCH + i)));
+              if (++batches === BATCHES) clearInterval(timer);
+            }, BATCH_MS);
+          }),
+      },
+    ];
+    let commits = 0;
+    render(
+      <Providers>
+        <Profiler id="logs" onRender={() => void commits++}>
+          <Logs sources={sources} label="flood" initialTail={1_000} emptyText="No logs yet." />
+        </Profiler>
+      </Providers>,
+    );
+    await run(BATCHES * BATCH_MS + 2_000, 50);
+    expect(batches).toBe(BATCHES);
+    // Batches are rendered on the next frame, so at most one commit for the lines and one for the list
+    // following them to the newest; a commit per line would be a hundred times that.
+    expect(commits, `${commits} commits for ${BATCHES} batches of ${PER_BATCH} lines`).toBeLessThanOrEqual(2 * BATCHES);
+    expect(commits, "The log viewer should show the stream as it arrives").toBeGreaterThanOrEqual(BATCHES / 2);
+  }, 60_000);
+});

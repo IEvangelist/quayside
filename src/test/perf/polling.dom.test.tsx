@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+/**
+ * The polling budget in docs/performance.md, held for every page: left open with nothing happening, a
+ * page may cost at most 16 engine calls a minute while the window shows and 2 while it's hidden. The
+ * whole app renders over the demo's fixtures with fake timers, sits on each route for a simulated
+ * minute, and counts the IPC calls that reach an engine or a cluster. A page or feature that polls
+ * more fails here, naming the route and the commands.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { IpcCall } from "../../../demo/fixtures/mock";
+
+/**
+ * Engine calls a minute a page may make, from docs/performance.md. Live stats are held apart: a page
+ * showing CPU or memory takes one sample per STATS_INTERVAL, and how many of those land in a minute
+ * depends on how fast the engine answers (about 11 on WSL Containers, 20 on one that answers at once,
+ * as the demo does). Every other call counts against `visible`; while hidden, everything counts.
+ */
+const BUDGET = { visible: 16, hidden: 2 };
+/** Live readings, counted against one sample per STATS_INTERVAL. */
+const SAMPLING = new Set(["containers_stats"]);
+/** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
+const SETTLE_MS = 5_000;
+
+/** Commands that take an engine but only read Quayside's own records. */
+const LOCAL = new Set(["builds_list", "security_reports", "watch_list", "app_notes", "registries_list", "insights_detect"]);
+
+/** Whether a call reaches an engine (a CLI process or an API request) or a Kubernetes cluster. */
+function engineCall({ cmd, args }: Pick<IpcCall, "cmd" | "args">) {
+  if (LOCAL.has(cmd)) return false;
+  return typeof args.engine === "string" || cmd.startsWith("kube_") || cmd === "engines_detect";
+}
+
+/** Every page, and the tabs that poll something of their own. The terminal needs a canvas, which jsdom lacks. */
+const ROUTES = [
+  "/containers",
+  "/containers/shop-api-1?tab=logs",
+  "/containers/shop-api-1?tab=stats",
+  "/containers/shop-api-1?tab=inspect",
+  "/containers/shop-db-1?tab=storage",
+  "/apps",
+  "/apps/shop?tab=graph",
+  "/apps/shop?tab=logs",
+  "/apps/shop?tab=watch",
+  "/apps/k8s/shop/shop",
+  "/kubernetes",
+  "/images",
+  "/images/shop-api%3Alatest",
+  "/builds",
+  "/volumes",
+  "/volumes/shop_pgdata",
+  "/networks",
+  "/networks/shop_backend",
+  "/storage",
+  "/sandboxes",
+  "/security",
+  "/explore",
+  "/deploy",
+  "/extensions",
+  "/ai",
+  "/diagnostics",
+  "/settings",
+];
+
+let visibility: DocumentVisibilityState = "visible";
+let navigate: (to: string) => void = () => {};
+
+function Navigator() {
+  navigate = useNavigate();
+  return null;
+}
+
+/** Runs the app for `ms` of simulated time, a second at a time, so each second's renders and effects land before the next. */
+async function run(ms: number) {
+  for (let left = ms; left > 0; left -= 1000) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(Math.min(1000, left));
+    });
+  }
+}
+
+function show(state: DocumentVisibilityState) {
+  visibility = state;
+  document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+}
+
+const calls = () => window.__quaysideIpc ?? [];
+const last = () => calls().at(-1)?.seq ?? 0;
+
+/** The engine calls made since `seq`, counted by command, with live stats samples apart. */
+function engineCallsSince(seq: number) {
+  const counts = new Map<string, number>();
+  for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
+  const all = [...counts.values()].reduce((a, b) => a + b, 0);
+  const samples = [...counts].filter(([cmd]) => SAMPLING.has(cmd)).reduce((a, [, n]) => a + n, 0);
+  return { all, polls: all - samples, samples, counts };
+}
+
+const breakdown = (counts: Map<string, number>) =>
+  [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([cmd, n]) => `${cmd} ×${n}`)
+    .join(", ");
+
+beforeAll(async () => {
+  class Inert {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+  vi.stubGlobal("ResizeObserver", Inert);
+  vi.stubGlobal("IntersectionObserver", Inert);
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+  // jsdom has no canvas, scrolling or font loading; pages that use them do nothing with them here.
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  Element.prototype.scrollTo = () => {};
+  Element.prototype.scrollIntoView = () => {};
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => visibility === "hidden" });
+  if (!("fonts" in document)) Object.defineProperty(document, "fonts", { configurable: true, value: { ready: Promise.resolve(), addEventListener() {}, removeEventListener() {} } });
+
+  const { installMocks } = await import("../../../demo/fixtures/mock");
+  installMocks({ log: true });
+  // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
+  await Promise.all([
+    import("../../pages/ContainerDetail"),
+    import("../../pages/ImageDetail"),
+    import("../../pages/Compare"),
+    import("../../pages/Images"),
+    import("../../pages/Builds"),
+    import("../../pages/DockerfileWorkbench"),
+    import("../../pages/Apps"),
+    import("../../pages/KubeApp"),
+    import("../../pages/KubeBrowser"),
+    import("../../pages/Explore"),
+    import("../../pages/Extensions"),
+    import("../../pages/ExploreFiles"),
+    import("../../pages/ExploreManifest"),
+    import("../../pages/Deploy"),
+    import("../../pages/Ai"),
+    import("../../pages/Security"),
+    import("../../pages/Resources"),
+    import("../../pages/Diagnostics"),
+    import("../../pages/Compatibility"),
+    import("../../pages/Settings"),
+    import("../../pages/Storage"),
+    import("../../pages/Move"),
+    import("../../pages/VolumeDetail"),
+    import("../../pages/NetworkDetail"),
+    import("../../pages/Sandboxes"),
+    import("../../lib/insightsRunner"),
+    import("../../lib/backgroundDiagnosis"),
+    import("../../components/ai/AskDock"),
+    import("../../components/PaletteBody"),
+  ]);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
+}, 60_000);
+
+afterAll(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("the polling budget", () => {
+  it("holds on every page, with the window showing and hidden", async () => {
+    const { App } = await import("../../App");
+    const { ActivityProvider } = await import("../../lib/activity");
+    const { EngineProvider } = await import("../../lib/engine");
+    const { PreferencesProvider } = await import("../../lib/preferences");
+    const { UiProvider } = await import("../../lib/ui");
+    const { UpdatesProvider } = await import("../../lib/updates");
+    const { ContextMenuProvider } = await import("../../lib/contextMenu");
+    // As src/main.tsx builds it, with a memory router in place of the hash router.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: (failures, error) => failures < 1 && (error as { code?: string }).code !== "engineChanged", refetchOnWindowFocus: true } } });
+    render(
+      <PreferencesProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/containers"]}>
+            <ActivityProvider>
+              <EngineProvider>
+                <UpdatesProvider>
+                  <UiProvider>
+                    <ContextMenuProvider>
+                      <Navigator />
+                      <App />
+                    </ContextMenuProvider>
+                  </UiProvider>
+                </UpdatesProvider>
+              </EngineProvider>
+            </ActivityProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </PreferencesProvider>,
+    );
+    await run(SETTLE_MS);
+
+    const { STATS_INTERVAL } = await import("../../lib/queries");
+    const maxSamples = 60_000 / STATS_INTERVAL;
+    const results: { route: string; polls: number; samples: number; hidden: number; showing: string; whileHidden: string }[] = [];
+    for (const route of ROUTES) {
+      await act(async () => navigate(route));
+      await run(SETTLE_MS);
+      const shown = document.querySelector("main h1, main [role=heading]")?.textContent ?? null;
+      expect(shown, `${route} rendered a page`).toBeTruthy();
+
+      let from = last();
+      await run(60_000);
+      const visible = engineCallsSince(from);
+
+      show("hidden");
+      await run(SETTLE_MS);
+      from = last();
+      await run(60_000);
+      const hidden = engineCallsSince(from);
+      show("visible");
+
+      results.push({ route, polls: visible.polls, samples: visible.samples, hidden: hidden.all, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
+    }
+
+    // QUAYSIDE_POLLING_REPORT=1 prints every route's counts, for docs/performance.md.
+    const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+    if (env.QUAYSIDE_POLLING_REPORT) console.table(results);
+    const over = results.flatMap((r) => [
+      ...(r.polls > BUDGET.visible ? [`${r.route}: ${r.polls} engine calls a minute while showing, besides stats (${r.showing}); the budget is ${BUDGET.visible}`] : []),
+      ...(r.samples > maxSamples ? [`${r.route}: ${r.samples} stats samples a minute (${r.showing}); one every ${STATS_INTERVAL / 1000} s is ${maxSamples}`] : []),
+      ...(r.hidden > BUDGET.hidden ? [`${r.route}: ${r.hidden} engine calls a minute while hidden (${r.whileHidden}); the budget is ${BUDGET.hidden}`] : []),
+    ]);
+    expect(over).toEqual([]);
+  }, 120_000);
+});
