@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "vite";
+import { analyticsTag } from "./analytics.mjs";
 import { launch, renderCards } from "./og.mjs";
 import { writeMarkdown } from "./markdown-export.mjs";
 
@@ -32,7 +33,7 @@ await Promise.all([
 ]);
 
 const { render, routes, shares, markdownInput, feed } = await import(pathToFileURL(join(ssr, "entry-server.js")).href);
-const template = readFileSync(join(dist, "index.html"), "utf8");
+const template = readFileSync(join(dist, "index.html"), "utf8").replace("</head>", `${analyticsTag(process.env.GA_MEASUREMENT_ID)}</head>`);
 
 async function page(path, file) {
   const { html, head } = await render(path);

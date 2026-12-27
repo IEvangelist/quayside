@@ -51,6 +51,10 @@ Shots land in `website/public/shots/` and aren't committed; CI captures them on 
 
 To check cards locally, build with `SITE_URL=http://localhost:4322/quayside/`, run `pnpm site:preview`, and open a page in an OpenGraph previewer.
 
+## Analytics
+
+When `GA_MEASUREMENT_ID` is set, `site:build` adds the Google Analytics tag (`website/scripts/analytics.mjs`) to every page. The Pages workflow reads it from the `GA_MEASUREMENT_ID` repository variable; without it, the site builds with no tag. The tag doesn't load in browsers that send Do Not Track or Global Privacy Control. Keep the [privacy page](../website/content/docs/privacy.md) in step with what it collects.
+
 ## Search
 
 Ctrl+K or / opens search. The index (`website/src/search-index.ts`) is built from every doc's sections, the compatibility matrix, the shortcuts and the landing features, and loads the first time search opens. New Markdown pages are indexed automatically.

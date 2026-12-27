@@ -43,7 +43,7 @@ The [MCP server](/docs/mcp-server) listens only on your PC. An agent you connect
 
 ## This website
 
-The website is static pages on GitHub Pages. It sets no cookies, runs no analytics and loads no trackers. Your browser's local storage keeps your light or dark theme and your recent searches, and they stay in your browser. GitHub receives each page request, including your IP address, as its [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) describes.
+The website is static pages on GitHub Pages. It uses Google Analytics to count visits and see which pages people read: each page loads Google's tag, which sets cookies and sends Google the page address, the page you came from, your browser, your screen size and your IP address, as Google's [privacy policy](https://policies.google.com/privacy) describes. If your browser sends Do Not Track or Global Privacy Control, the tag never loads. The Quayside app has none of this. Your browser's local storage keeps your light or dark theme and your recent searches, and they stay in your browser. GitHub receives each page request, including your IP address, as its [privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) describes.
 
 ## Bug reports and contributions
 
