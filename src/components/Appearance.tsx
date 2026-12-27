@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button as AriaButton, Label, ListBox, ListBoxItem, Popover, Radio, RadioGroup, Select, SelectValue } from "react-aria-components";
 import { fontChoices, fontStack, type FontRole } from "../lib/fonts";
+import { SettingLocked } from "../lib/policy";
 import { palettes, type Palette } from "../lib/preferences";
 
 /** A tiny Quayside window drawn with whatever palette tokens are in scope. */
@@ -51,8 +52,9 @@ function MiniWindow() {
 
 /** Palettes as live thumbnails, drawn in whichever theme (light or dark) is showing now. */
 export function PalettePicker({ value, onChange }: { value: Palette; onChange: (p: Palette) => void }) {
+  const locked = useContext(SettingLocked);
   return (
-    <RadioGroup className="palette-grid" aria-label="Palette" value={value} onChange={(v) => onChange(v as Palette)} orientation="horizontal">
+    <RadioGroup className="palette-grid" aria-label="Palette" value={value} onChange={(v) => onChange(v as Palette)} orientation="horizontal" isDisabled={locked}>
       {palettes.map((p) => (
         <Radio key={p.id} value={p.id} className="palette-card" aria-label={`${p.label}: ${p.hint}`}>
           <span className="palette-thumb" data-palette-preview={p.id}>
@@ -126,11 +128,13 @@ export function FontPicker({
   onPreview?: (family: string | null) => void;
 }) {
   const choices = fontChoices(role, value);
+  const locked = useContext(SettingLocked);
   return (
     <div className="font-picker">
       <Select
         className="field"
         aria-label={label}
+        isDisabled={locked}
         selectedKey={value || "default"}
         onSelectionChange={(k) => onChange(k === "default" ? "" : String(k))}
         onOpenChange={(open) => !open && onPreview?.(null)}

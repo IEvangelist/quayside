@@ -26,6 +26,8 @@ export const APP_LINKS = {
   "Settings > Logs": "/settings?section=logs",
   "Settings > Keyboard": "/settings?section=keyboard",
   "Settings > Backup": "/settings?section=backup",
+  "Settings > Labs": "/settings?section=labs",
+  "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
 };
 

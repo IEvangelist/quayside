@@ -1765,6 +1765,8 @@ export interface McpStatus {
   address: string | null;
   /** read answers at once; change asks first; destroy always asks. */
   tools: { name: string; title: string; effect: "read" | "change" | "destroy" }[];
+  /** Where an organization's managed settings turn the server on or off, which then can't be changed here. */
+  managed?: string | null;
 }
 
 export type McpDecision = "allow" | "allowSession" | "deny";

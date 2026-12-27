@@ -88,11 +88,25 @@ impl Policies {
         self.0.get(scope).copied().unwrap_or_default()
     }
 
+    /// The level the user saved for a scope, if they saved one.
+    pub fn saved(&self, scope: &str) -> Option<Level> {
+        self.0.get(scope).copied()
+    }
+
     pub fn set(&mut self, scope: &str, level: Level) {
         if level == Level::Ask {
             self.0.remove(scope);
         } else {
             self.0.insert(scope.to_string(), level);
+        }
+    }
+
+    /// `set`, except that Ask First is kept when an organization's default would otherwise apply.
+    pub fn set_over(&mut self, scope: &str, level: Level, organization: Option<Level>) {
+        if level == Level::Ask && organization.is_some_and(|o| o != Level::Ask) {
+            self.0.insert(scope.to_string(), level);
+        } else {
+            self.set(scope, level);
         }
     }
 
@@ -107,6 +121,23 @@ pub fn refusal(target: &str) -> String {
     format!(
         "The user set {target} to read only for agents in Quayside, so this was refused and nothing was done. Don't try again or look for another way to make this change; tell the user, who can change it on Quayside's AI page."
     )
+}
+
+/// The level an organization's managed settings (`mcp.defaultPolicy`) give a scope the user
+/// hasn't set: one level for engines, one for Kubernetes contexts and one for sandboxes.
+pub fn organization_default(managed: &crate::policy::Policy, scope: &str) -> Option<Level> {
+    let kind = if scope.starts_with("k8s:") {
+        "kube"
+    } else if scope.starts_with("sandbox:") {
+        "sandbox"
+    } else {
+        "engine"
+    };
+    match managed.mcp_default(kind)? {
+        "allowChanges" => Some(Level::AllowChanges),
+        "readOnly" => Some(Level::ReadOnly),
+        _ => Some(Level::Ask),
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +156,24 @@ mod tests {
         for level in [Level::Ask, Level::AllowChanges, Level::ReadOnly] {
             assert_eq!(decide(level, Read), Verdict::Ask, "a read that asks (data leaving the PC) keeps asking");
         }
+    }
+
+    #[test]
+    fn an_organization_default_fills_scopes_the_user_left_alone() {
+        let managed =
+            crate::policy::from_value("policy.json", serde_json::json!({ "mcp": { "defaultPolicy": { "kube": "readOnly", "engine": "allowChanges" } } }));
+        assert_eq!(organization_default(&managed, "k8s:prod"), Some(Level::ReadOnly));
+        assert_eq!(organization_default(&managed, &confirm::engine_scope(EngineKind::Docker)), Some(Level::AllowChanges));
+        assert_eq!(organization_default(&managed, "sandbox:abc123"), None);
+        assert_eq!(organization_default(&crate::policy::Policy::default(), "k8s:prod"), None);
+        let mut saved = Policies::default();
+        saved.set("k8s:prod", Level::AllowChanges);
+        assert_eq!(saved.saved("k8s:prod"), Some(Level::AllowChanges), "the user's own choice comes first");
+        assert_eq!(saved.saved("k8s:dev"), None);
+        saved.set_over("k8s:prod", Level::Ask, organization_default(&managed, "k8s:prod"));
+        assert_eq!(saved.saved("k8s:prod"), Some(Level::Ask), "Ask First is kept over a default that isn't");
+        saved.set_over("engine:Podman", Level::Ask, None);
+        assert_eq!(saved.saved("engine:Podman"), None, "without one, Ask First still isn't stored");
     }
 
     #[test]

@@ -28,16 +28,21 @@ pub enum Mode {
 impl<'de> Deserialize<'de> for Mode {
     /// A mode a newer Quayside wrote reads as System rather than losing the whole file.
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        Ok(match String::deserialize(d)?.as_str() {
-            "manual" => Mode::Manual,
-            "pac" => Mode::Pac,
-            "off" => Mode::Off,
-            _ => Mode::System,
-        })
+        Ok(Mode::parse(&String::deserialize(d)?))
     }
 }
 
 impl Mode {
+    /// A mode by the name `network.json` and policies use; anything else is System.
+    pub fn parse(name: &str) -> Self {
+        match name {
+            "manual" => Mode::Manual,
+            "pac" => Mode::Pac,
+            "off" => Mode::Off,
+            _ => Mode::System,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Mode::System => "System",
@@ -176,6 +181,7 @@ pub struct Pinned<T> {
 
 /// What managed settings set for the network. An unlocked value is the starting point until
 /// someone saves their own; a locked one always wins and Settings shows it with a lock.
+/// Certificates are always trusted, and Settings lists them with a lock.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Managed {
     pub mode: Option<Pinned<Mode>>,
@@ -183,6 +189,8 @@ pub struct Managed {
     pub https_proxy: Option<Pinned<String>>,
     pub bypass: Option<Pinned<String>>,
     pub pac_url: Option<Pinned<String>>,
+    /// PEM text, or full paths to PEM or DER files (`certs::from_policy` reads them).
+    pub certificates: Vec<String>,
 }
 
 /// Which values policy locks, as Settings shows them.
@@ -196,12 +204,24 @@ pub struct Locks {
     pub pac_url: bool,
 }
 
-/// The network's managed settings. This is the seam for managed settings (w0-flags-policy):
-/// once `policy.rs` lands, it reads the policy's `settings` keys `network.mode`,
-/// `network.httpProxy`, `network.httpsProxy`, `network.bypass` and `network.pacUrl` (each a value
-/// and `locked`) into `Managed`. Until then nothing is managed.
+/// The network's managed settings, from the policy in effect (`policy.rs`).
 pub fn managed() -> Managed {
-    Managed::default()
+    from_policy(&crate::policy::current())
+}
+
+/// What a policy's `network` keys set: `mode`, `httpProxy`, `httpsProxy`, `bypass` and `pacUrl`,
+/// each locked unless the policy gives it as `{ "value": …, "locked": false }`, and
+/// `certificates`. `policy.rs` has already checked every value.
+pub fn from_policy(policy: &crate::policy::Policy) -> Managed {
+    let text = |key: &str| policy.pinned(key).and_then(|(value, locked, _)| value.as_str().map(|v| Pinned { value: v.to_string(), locked }));
+    Managed {
+        mode: text("network.mode").map(|p| Pinned { value: Mode::parse(&p.value), locked: p.locked }),
+        http_proxy: text("network.httpProxy"),
+        https_proxy: text("network.httpsProxy"),
+        bypass: text("network.bypass"),
+        pac_url: text("network.pacUrl"),
+        certificates: policy.strings("network.certificates").map(|(items, _)| items).unwrap_or_default(),
+    }
 }
 
 impl Managed {
@@ -318,5 +338,30 @@ mod tests {
         assert_eq!(s.http_proxy, "http://proxy.contoso.com:8080");
         assert_eq!(s.username, "build-agent");
         assert!(s.validated().is_ok());
+    }
+
+    #[test]
+    fn a_policy_sets_and_locks_the_network() {
+        let value: serde_json::Value = crate::persist::fixtures::load("v0.12.0/policy.json");
+        let managed = from_policy(&crate::policy::from_value("/etc/quayside/policy.json", value));
+        assert_eq!(managed.mode, Some(Pinned { value: Mode::Manual, locked: true }));
+        assert_eq!(managed.http_proxy, Some(Pinned { value: "http://proxy.contoso.com:8080".into(), locked: true }));
+        assert_eq!(managed.https_proxy, None);
+        assert_eq!(managed.pac_url, Some(Pinned { value: "http://wpad.contoso.com/wpad.dat".into(), locked: false }));
+        assert_eq!(managed.certificates.len(), 1);
+        assert_eq!(managed.locks(), Locks { mode: true, http_proxy: true, bypass: true, ..Default::default() });
+
+        let saved = NetworkSettings { mode: Mode::Off, http_proxy: "mine:3128".into(), pac_url: "http://mine/wpad.dat".into(), ..Default::default() };
+        let applied = managed.apply(Some(&saved));
+        assert_eq!(
+            (applied.mode, applied.http_proxy.as_str(), applied.bypass.as_str()),
+            (Mode::Manual, "http://proxy.contoso.com:8080", ".contoso.com, 10.0.0.0/8, <local>")
+        );
+        assert_eq!(applied.pac_url, "http://mine/wpad.dat", "a starting value doesn't replace what was saved");
+        assert_eq!(managed.apply(None).pac_url, "http://wpad.contoso.com/wpad.dat");
+        assert!(applied.validated().is_ok(), "what policy sets is something Settings would save");
+        assert!(managed.check(&applied, &NetworkSettings { bypass: String::new(), ..applied.clone() }).is_err());
+        assert!(managed.check(&applied, &NetworkSettings { pac_url: "http://other/wpad.dat".into(), ..applied.clone() }).is_ok());
+        assert_eq!(from_policy(&crate::policy::Policy::default()), Managed::default(), "no policy manages nothing");
     }
 }

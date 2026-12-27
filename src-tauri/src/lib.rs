@@ -14,6 +14,7 @@ mod dockertools;
 pub mod engine;
 mod explorers;
 mod extensions;
+mod features;
 mod flatpak;
 mod http;
 mod hub;
@@ -35,6 +36,7 @@ mod host;
 mod persist;
 pub mod pins;
 mod places;
+mod policy;
 mod preflight;
 mod sbom;
 mod pty;
@@ -176,9 +178,12 @@ pub fn run() {
             main_window(app)?;
             telemetry::init(app.path().app_log_dir()?);
             let data = home::init(&app.path().app_config_dir()?);
+            // Managed settings before anything they set or lock is read, the network included.
+            policy::init();
             // Before anything connects: every HTTP client follows the network settings.
             http::init(&data);
             otel::init(&data);
+            features::init(&data);
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -498,6 +503,9 @@ pub fn run() {
             http::commands::network_cert_add,
             http::commands::network_cert_trust,
             http::commands::network_cert_remove,
+            features::features_list,
+            features::features_set,
+            policy::policy_get,
         ])
         .build(context)
         .expect("error while running Quayside")

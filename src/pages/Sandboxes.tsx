@@ -13,6 +13,7 @@ import { api, engineNames, type EngineErrorPayload, type McpPolicyLevel, type Sa
 import { useActiveKind, useEngine } from "../lib/engine";
 import { formatRelative, pluralize } from "../lib/format";
 import { MCP_AGENTS, MCP_POLICIES_KEY, MCP_POLICY_LEVELS, mcpPolicyLevel, useMcpPolicies, useMcpStatus } from "../lib/mcp";
+import { mcpDefault, usePolicy } from "../lib/policy";
 import { platform } from "../lib/platform";
 import { hostProblem, isolationKey, networkSummary, parseHosts, runtimeLabel, sandboxesKey, sandboxSnippet, useSandboxes, useSandboxIsolation } from "../lib/sandboxes";
 import { useUi } from "../lib/ui";
@@ -324,12 +325,13 @@ function HandOffDialog({ sandbox, onClose }: { sandbox: Sandbox; onClose: () => 
   const refresh = useRefresh();
   const status = useMcpStatus();
   const policies = useMcpPolicies();
+  const managed = usePolicy();
   const { notify } = useActivity();
   const [agent, setAgent] = useState<SandboxAgent>(sandbox.agent?.agent ?? "vscode");
   const [key, setKey] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const target = { kind: "sandbox" as const, id: sandbox.id };
-  const level = mcpPolicyLevel(policies.data ?? [], target);
+  const level = mcpPolicyLevel(policies.data ?? [], target, mcpDefault(managed, "sandbox") ?? "ask");
   const command = status.data?.command ?? "quayside";
   const where = MCP_AGENTS.find((a) => a.id === agent)?.where;
 

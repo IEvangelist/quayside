@@ -89,6 +89,7 @@ export function useSection(): SettingsSection {
             } satisfies SettingRow,
             {
               id: "update-mode",
+              keys: ["updateMode"],
               label: "New versions",
               hint: "Notify Me checks in the background and tells you. Manual waits for you to check.",
               keywords: "automatic auto background notify manual",
@@ -108,6 +109,7 @@ export function useSection(): SettingsSection {
         : [
             {
               id: "update-mode",
+              keys: ["updateMode"],
               label: "Install updates",
               hint: "Automatic downloads in the background and asks before restarting. Notify only tells you. Manual waits for you to check.",
               keywords: "automatic auto background download notify manual",
@@ -129,6 +131,7 @@ export function useSection(): SettingsSection {
         ? ({ id: "update-channel", label: "Channel", hint: managed.stableOnly, keywords: "channel preview beta stable insider prerelease", note: true, render: () => null } satisfies SettingRow)
         : {
             id: "update-channel",
+            keys: ["updateChannel"],
             label: "Channel",
             hint: "Preview gets new features first, as soon as they're built. Stable gets them once they've settled.",
             keywords: "channel preview beta stable insider prerelease",

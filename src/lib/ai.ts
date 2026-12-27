@@ -63,6 +63,8 @@ export interface AiView {
   runtime: RuntimeStatus;
   /** "GitHub Copilot · Auto" once the provider is set up and the runtime is here. */
   ready: string | null;
+  /** The providers an organization's managed settings allow (none when it turned AI off), and where it says so. */
+  managed?: { allowed: ProviderKind[]; source: string } | null;
 }
 
 export interface CopilotStatus {

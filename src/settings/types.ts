@@ -9,6 +9,8 @@ export interface SettingRow {
   render: () => ReactNode;
   wide?: boolean;
   isSwitch?: { key: keyof Preferences };
+  /** The preferences the row's control sets, so a policy's lock shows on it and disables it. */
+  keys?: (keyof Preferences)[];
   /** A small tag after the label, such as "In use". */
   tag?: string;
   /** Extra content under the hint, such as a font sample. */

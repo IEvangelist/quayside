@@ -146,8 +146,14 @@ impl Ai {
         }))
     }
 
+    /// The settings in effect: the saved ones, with the provider off while an organization's
+    /// managed settings don't allow it. The saved choice comes back once they do.
     fn settings(&self) -> AiSettings {
-        self.0.settings.lock_safe().clone()
+        let mut settings = self.0.settings.lock_safe().clone();
+        if settings.provider != ProviderKind::Off && crate::policy::current().ai_refusal(provider_id(settings.provider)).is_some() {
+            settings.provider = ProviderKind::Off;
+        }
+        settings
     }
 
     fn home(&self) -> EngineResult<PathBuf> {
@@ -164,6 +170,7 @@ impl Ai {
             credential_store: secrets::SUPPORTED,
             runtime: runtime::status(&self.0.dir),
             ready: self.plan().ok().filter(|_| runtime::locate(&self.0.dir).is_some()).map(|p| format!("{} · {}", p.label, p.model_label)),
+            managed: managed(&crate::policy::current()),
         }
     }
 
@@ -311,6 +318,33 @@ pub struct AiView {
     runtime: RuntimeStatus,
     /// Where assists go and with which model, once the provider is fully set up: "GitHub Copilot · Auto".
     ready: Option<String>,
+    /// What an organization's managed settings allow, when they limit AI.
+    managed: Option<AiManaged>,
+}
+
+/// The providers an organization allows (none when it turned AI off), and where it says so.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiManaged {
+    allowed: Vec<String>,
+    source: String,
+}
+
+fn managed(policy: &crate::policy::Policy) -> Option<AiManaged> {
+    if let Some((true, source)) = policy.boolean("ai.off") {
+        return Some(AiManaged { allowed: Vec::new(), source: source.to_string() });
+    }
+    policy.strings("ai.allowedProviders").map(|(allowed, source)| AiManaged { allowed, source: source.to_string() })
+}
+
+/// A provider's name in `ai.json` and in managed settings.
+fn provider_id(kind: ProviderKind) -> &'static str {
+    match kind {
+        ProviderKind::Off => "off",
+        ProviderKind::Copilot => "copilot",
+        ProviderKind::OpenAi => "openAi",
+        ProviderKind::Local => "local",
+    }
 }
 
 #[crate::telemetry::command]
@@ -320,6 +354,11 @@ pub fn ai_settings(ai: State<'_, Ai>) -> AiView {
 
 #[crate::telemetry::command]
 pub async fn ai_settings_save(ai: State<'_, Ai>, mut settings: AiSettings) -> EngineResult<AiView> {
+    if settings.provider != ProviderKind::Off
+        && let Some(reason) = crate::policy::current().ai_refusal(provider_id(settings.provider))
+    {
+        return Err(EngineError::InvalidInput(reason));
+    }
     settings.version = provider::SETTINGS_VERSION;
     let previous = ai.settings();
     persist::write_json(&ai.0.dir.join("ai.json"), &settings).map_err(|e| EngineError::Io(format!("Quayside couldn't save the AI settings: {e}")))?;

@@ -22,6 +22,12 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - `docker`, `kubectl`, `helm`, `trivy`, `grype`, `syft` and `cosign` get the same proxy and certificates through `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE`.
 - Diagnostics shows the proxy each of the usual addresses goes through and whether the network inspects HTTPS, and a registry that can't be reached says why, such as a proxy that asks for a sign-in.
 
+### Labs and managed settings
+
+- A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. Labs stays empty until the first of these features ships. See [Labs](https://ievangelist.github.io/quayside/docs/labs).
+- Organizations can preset or lock Quayside's settings, turn Labs features on or off or hide them, lock the update channel and how updates install, set the proxy and add certificates Quayside and its tools trust, limit the AI providers people can pick, and turn the MCP server on or off. Quayside reads the policy from `HKLM\SOFTWARE\Policies\Quayside` and `HKCU\SOFTWARE\Policies\Quayside` (Group Policy or Intune), a macOS configuration profile, or `/etc/quayside/policy.json`. A locked setting shows a lock, and Reset leaves it alone. Settings > About lists the whole policy under View Policy with secrets masked, and Diagnostics names any key Quayside skipped. See [Managed settings](https://ievangelist.github.io/quayside/docs/managed-settings).
+- Test runs can start Quayside with Labs features on through `QUAYSIDE_FEATURES` (`all`, or a list of ids). Diagnostics says when it's set.
+
 ### Fixes
 
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.

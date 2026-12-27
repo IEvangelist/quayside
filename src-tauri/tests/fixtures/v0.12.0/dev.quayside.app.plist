@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PayloadUUID</key>
+	<string>6F2D1C7E-3B1A-4E7C-9A51-2C0D8B9E4F10</string>
+	<key>version</key>
+	<integer>1</integer>
+	<key>features</key>
+	<dict>
+		<key>local-domains</key>
+		<string>off</string>
+	</dict>
+	<key>updates</key>
+	<dict>
+		<key>mode</key>
+		<string>notify</string>
+	</dict>
+	<key>ai</key>
+	<dict>
+		<key>allowedProviders</key>
+		<array>
+			<string>copilot</string>
+			<string>local</string>
+		</array>
+	</dict>
+	<key>registries</key>
+	<dict>
+		<key>requireSigned</key>
+		<true/>
+	</dict>
+	<key>settings</key>
+	<dict>
+		<key>theme</key>
+		<dict>
+			<key>value</key>
+			<string>dark</string>
+			<key>locked</key>
+			<false/>
+		</dict>
+	</dict>
+</dict>
+</plist>

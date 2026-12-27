@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { emit } from "@tauri-apps/api/event";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -9,6 +10,7 @@ import { installMocks } from "../../demo/fixtures/mock";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
 import type { Inspection, NetworkStatus } from "../lib/network";
+import { POLICY_EVENT } from "../lib/policy";
 import { PreferencesProvider } from "../lib/preferences";
 import { UiProvider } from "../lib/ui";
 import { UpdatesProvider } from "../lib/updates";
@@ -149,5 +151,20 @@ describe("Settings > Network", () => {
     expect(remove).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith({ fingerprint: cert.fingerprint }));
+  }, 30_000);
+
+  it("lists an organization's certificate with a lock instead of Remove, and reads again when the policy changes", async () => {
+    const later = Date.now() + 1e10;
+    const org = { fingerprint: "cd".repeat(32), subject: "Contoso TLS Inspection Root", issuer: "Contoso TLS Inspection Root", notBeforeMs: 0, notAfterMs: later, selfSigned: true, managed: true };
+    const mine = { fingerprint: "ab".repeat(32), subject: "Contoso Build Mirror CA", issuer: "Contoso Enterprise Root", notBeforeMs: 0, notAfterMs: later, selfSigned: false };
+    const read = answer("network_status", () => ({ ...status(), certificates: [org, mine] }));
+    const section = await renderNetwork();
+    const list = section.getByRole("list", { name: "Added certificates" });
+    expect(within(list).getByText("Added by your organization")).toBeTruthy();
+    expect(within(list).queryByRole("button", { name: "Remove Contoso TLS Inspection Root" })).toBeNull();
+    expect(within(list).getByRole("button", { name: "Remove Contoso Build Mirror CA" })).toBeTruthy();
+    const before = read.mock.calls.length;
+    await emit(POLICY_EVENT);
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(before));
   }, 30_000);
 });

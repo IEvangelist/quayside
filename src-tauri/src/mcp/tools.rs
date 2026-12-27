@@ -496,14 +496,33 @@ pub fn toolset(name: &str) -> Option<&'static Toolset> {
     TOOLSETS.iter().find(|t| t.name == name)
 }
 
+/// Tools that belong to a Labs feature: listed, and callable, only while it's on. A feature adds
+/// its tools here as it lands; they go in a toolset, never the core.
+pub const LABS: &[(&str, crate::features::FeatureId)] = &[];
+
+/// The Labs feature a tool belongs to, if any.
+pub fn feature_of(name: &str) -> Option<crate::features::FeatureId> {
+    LABS.iter().find(|(tool, _)| *tool == name).map(|(_, feature)| *feature)
+}
+
+/// Whether a tool is offered now: a Labs feature's tools need it on.
+pub fn open(name: &str) -> bool {
+    feature_of(name).is_none_or(crate::features::enabled)
+}
+
+/// The toolsets with something to offer now.
+fn offered(open: &impl Fn(&str) -> bool) -> impl Iterator<Item = &'static Toolset> {
+    TOOLSETS.iter().filter(move |t| t.tools.iter().any(|name| open(name)))
+}
+
 /// Not in SPECS: only an MCP connection has a list to add to.
 pub const LOAD_TOOLSET: &str = "load_toolset";
 
-fn load_toolset_tool() -> Tool {
-    let sets: Vec<String> = TOOLSETS.iter().map(|t| format!("{}: {}", t.name, t.summary)).collect();
+fn load_toolset_tool(open: &impl Fn(&str) -> bool) -> Tool {
+    let sets: Vec<String> = offered(open).map(|t| format!("{}: {}", t.name, t.summary)).collect();
     let description =
         format!("Adds a group of Quayside's tools to your list and returns them. Load one when the tools you have don't cover the task. {}.", sets.join("; "));
-    let names: Vec<&str> = TOOLSETS.iter().map(|t| t.name).collect();
+    let names: Vec<&str> = offered(open).map(|t| t.name).collect();
     let schema =
         object(json!({ "toolsets": { "type": "array", "items": { "type": "string", "enum": names }, "minItems": 1, "uniqueItems": true } }), &["toolsets"]);
     let schema = match schema {
@@ -515,15 +534,28 @@ fn load_toolset_tool() -> Tool {
         .with_annotations(ToolAnnotations::with_title("Load Tools").read_only(true).open_world(false))
 }
 
-/// The toolsets an agent asked for, checked. Unknown names say which ones exist.
+/// The toolsets an agent asked for, checked. Unknown names say which ones exist, and a toolset of a
+/// Labs feature that's off says so.
 pub fn toolset_args(args: Option<&JsonObject>) -> Result<Vec<&'static Toolset>, String> {
-    let known = || TOOLSETS.iter().map(|t| t.name).collect::<Vec<_>>().join(", ");
+    toolset_args_where(args, &open)
+}
+
+fn toolset_args_where(args: Option<&JsonObject>, open: &impl Fn(&str) -> bool) -> Result<Vec<&'static Toolset>, String> {
+    let known = || offered(open).map(|t| t.name).collect::<Vec<_>>().join(", ");
     let list = args.and_then(|a| a.get("toolsets")).and_then(Value::as_array).filter(|l| !l.is_empty());
     let list = list.ok_or_else(|| format!("Give toolsets, a list of one or more of: {}.", known()))?;
     let mut sets = Vec::new();
     for item in list {
         let name = item.as_str().unwrap_or_default();
         let set = toolset(name).ok_or_else(|| format!("Quayside has no toolset named {}. Toolsets: {}.", visible(name), known()))?;
+        if !set.tools.iter().any(|tool| open(tool)) {
+            return Err(set
+                .tools
+                .iter()
+                .find_map(|tool| feature_of(tool))
+                .map(crate::features::refusal)
+                .unwrap_or_else(|| format!("The {} toolset is off.", set.name)));
+        }
         if !sets.iter().any(|s: &&Toolset| s.name == set.name) {
             sets.push(set);
         }
@@ -540,11 +572,16 @@ pub fn listed(name: &str, loaded: &[&str]) -> bool {
 }
 
 /// The tools a connection lists: the core ones and its loaded toolsets, with load_toolset while
-/// any toolset is still to load. Every tool when `loaded` holds them all.
+/// any toolset is still to load. Every tool when `loaded` holds them all. A Labs feature's tools
+/// are left out while it's off.
 pub fn listed_catalog(loaded: &[&str]) -> Vec<Tool> {
-    let mut tools: Vec<Tool> = SPECS.iter().filter(|s| listed(s.name, loaded)).map(|s| tool(s, schema(s.name))).collect();
-    if TOOLSETS.iter().any(|t| !loaded.contains(&t.name)) {
-        tools.push(load_toolset_tool());
+    listed_catalog_where(loaded, &open)
+}
+
+fn listed_catalog_where(loaded: &[&str], open: &impl Fn(&str) -> bool) -> Vec<Tool> {
+    let mut tools: Vec<Tool> = SPECS.iter().filter(|s| listed(s.name, loaded) && open(s.name)).map(|s| tool(s, schema(s.name))).collect();
+    if offered(open).any(|t| !loaded.contains(&t.name)) {
+        tools.push(load_toolset_tool(open));
     }
     tools
 }
@@ -554,6 +591,7 @@ pub fn loaded_reply(sets: &[&Toolset]) -> String {
     let added: Vec<Value> = sets
         .iter()
         .flat_map(|t| t.tools.iter())
+        .filter(|name| open(name))
         .filter_map(|name| spec(name))
         .map(|s| json!({ "name": s.name, "description": s.description, "inputSchema": schema(s.name) }))
         .collect();
@@ -1273,6 +1311,9 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
     let Some(spec) = spec(name) else {
         return Err(Stop::Invalid(format!("Quayside has no tool named {name}.")));
     };
+    if let Some(feature) = feature_of(name).filter(|f| !crate::features::enabled(*f)) {
+        return Err(Stop::Invalid(crate::features::refusal(feature)));
+    }
     match name {
         "get_engines" => {
             parse::<NoArgs>(args)?;
@@ -1432,7 +1473,7 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
-    Ok(json!({ "active": ctx.host.active(), "engines": engines }))
+    Ok(json!({ "active": ctx.host.active(), "engines": engines, "labs": crate::features::enabled_ids() }))
 }
 
 /// The AI page's insights, without the app's one-click steps (they're buttons in Quayside).
@@ -3639,6 +3680,39 @@ mod tests {
             assert!(spec(kube).unwrap().description.contains("Kubernetes"), "{kube} says it takes Kubernetes apps");
         }
         assert!(input_schema("get_app").to_string().contains("k8s/<namespace>/<name>"));
+    }
+
+    #[test]
+    fn a_labs_features_tools_stay_out_of_lists_and_toolsets_while_its_off() {
+        let network = toolset("network").unwrap();
+        let open = |name: &str| !network.tools.contains(&name);
+        let names = |tools: Vec<Tool>| tools.into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>();
+        let every: Vec<&str> = TOOLSETS.iter().map(|t| t.name).collect();
+
+        let listed = names(listed_catalog_where(&every, &open));
+        assert!(listed.iter().all(|n| !network.tools.contains(&n.as_str())), "{listed:?}");
+        assert!(listed.contains(&"list_images".to_string()));
+        assert!(!listed.contains(&LOAD_TOOLSET.to_string()), "with every other toolset loaded there's nothing left to load");
+
+        let fresh = listed_catalog_where(&[], &open);
+        let load = fresh.iter().find(|t| t.name == LOAD_TOOLSET).unwrap();
+        let description = load.description.as_deref().unwrap_or_default();
+        assert!(description.contains("images:") && !description.contains("network:"), "{description}");
+        assert!(!load.input_schema.get("properties").unwrap().to_string().contains("\"network\""));
+
+        let Err(refused) = toolset_args_where(json!({ "toolsets": ["network"] }).as_object(), &open) else { panic!("an off toolset loads") };
+        assert_eq!(refused, "The network toolset is off.");
+        assert!(toolset_args_where(json!({ "toolsets": ["images"] }).as_object(), &open).is_ok());
+        assert_eq!(names(listed_catalog_where(&every, &|_: &str| true)).len(), SPECS.len(), "with nothing gated, every tool lists");
+    }
+
+    #[test]
+    fn every_labs_tool_is_a_tool_in_a_toolset() {
+        for (name, _) in LABS {
+            assert!(spec(name).is_some(), "{name} is a tool");
+            assert!(!CORE_TOOLS.contains(name), "{name}: a Labs feature's tools go in a toolset, never the core");
+        }
+        assert!(SPECS.iter().all(|s| open(s.name) || feature_of(s.name).is_some()));
     }
 
     #[test]

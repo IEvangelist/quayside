@@ -27,6 +27,8 @@ import { useEngine } from "../lib/engine";
 import { useKubeStatus } from "../lib/kube";
 import { sandboxesKey } from "../lib/sandboxes";
 import { Snippet } from "./Snippet";
+import { LockTag } from "./LockTag";
+import { mcpDefault, usePolicy } from "../lib/policy";
 import { Button, Segmented, SwitchControl } from "./ui";
 
 export function McpSwitch() {
@@ -37,6 +39,7 @@ export function McpSwitch() {
     <SwitchControl
       label="MCP server"
       isSelected={data?.enabled ?? false}
+      isDisabled={!!data?.managed}
       onChange={async (enabled) => {
         client.setQueryData<McpStatus>(KEY, (s) => (s ? { ...s, enabled } : s));
         try {
@@ -69,6 +72,7 @@ export function McpStatusLine() {
             : "Listening.";
   return (
     <span className="setting-hint mcp-status" data-tone={data.error ? "danger" : on ? "ok" : undefined} aria-live="polite">
+      {data.managed && <LockTag source={data.managed} />}
       <span>{line}</span>
       {on && agents.length > 0 && (
         <span className="mcp-clients">
@@ -326,6 +330,7 @@ export function McpPolicies() {
   const { engines, active } = useEngine();
   const kube = useKubeStatus();
   const { data: policies } = useMcpPolicies();
+  const managed = usePolicy();
   const sandboxes = useQuery({ queryKey: sandboxesKey(active?.kind ?? "wslc"), queryFn: () => api.sandboxes(active!.kind), enabled: !!active });
   if (!policies) return null;
   const rows = mcpPolicyTargets(engines, kube.data?.kubectl ? (kube.data.context ?? kube.data.current) : null, policies, sandboxes.data ?? []);
@@ -348,7 +353,7 @@ export function McpPolicies() {
           </span>
           <Segmented<McpPolicyLevel>
             label={`Agents on ${r.label}`}
-            value={mcpPolicyLevel(policies, r.target)}
+            value={mcpPolicyLevel(policies, r.target, mcpDefault(managed, r.target.kind) ?? "ask")}
             options={MCP_POLICY_LEVELS}
             onChange={(level) => void set(r.target, level, r.label)}
           />

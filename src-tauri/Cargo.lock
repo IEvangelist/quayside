@@ -3621,6 +3621,7 @@ dependencies = [
  "libloading",
  "notify",
  "oneyaml",
+ "plist",
  "portable-pty",
  "quayside-macros",
  "rcgen",

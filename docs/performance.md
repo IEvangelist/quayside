@@ -138,3 +138,11 @@ Every HTTP client Quayside makes asks `src-tauri/src/http/route.rs` which proxy 
 | A cached lookup | Under 0.1 ms | 1.9 µs in a debug build, from `http::route::tests::cached_lookups_take_under_a_tenth_of_a_millisecond` |
 | The first lookup for a host | At most 2 s, then direct with a note | 2.0 to 2.5 s with a lookup that takes 2.6 s, from `http::route::tests::a_slow_lookup_falls_back_to_direct_within_the_cap_and_fills_the_cache_later`. A real WinHTTP lookup on a Windows 11 PC without a proxy: 8 ms first, about 1 ms after (`http::system::tests::live_lookup_timing`) |
 | Idle engine calls | Unchanged | Settings > Network reads its status once when Settings opens and doesn't poll; the HTTPS inspection check runs at most every ten minutes |
+
+## Labs flags and managed settings
+
+Quayside reads its managed settings once while it starts, before the window shows; the budget is 10 ms. `policy::tests::reading_a_policy_file_takes_well_under_ten_milliseconds` holds a full policy file's read and parse to it (the median of 21 reads, in a debug build), and the real read's time shows in Diagnostics under **Managed settings** and in the `policy.read` log record. On Windows, opening a registry key that isn't there takes microseconds, so a computer without a policy pays almost nothing.
+
+Measured on a Windows 11 PC in a debug build: with no policy anywhere, reading every place takes 0.02 ms, and a policy file with every section, a PEM certificate among them, takes 0.4 to 0.8 ms to read and check. Certificate files the policy names are read on the network's startup thread, not here.
+
+The window asks for the Labs flags once (`features_list`, when the workspace first shows) and keeps the answer. Changes arrive with the backend's `features-changed` event, so neither flags nor policy are polled. `e2e/flows/w0-flags-policy.mjs` checks this: one `features_list` and one `policy_get` at startup, and neither again after a flag goes on, the command palette opens, Settings moves to another section or View Policy opens.

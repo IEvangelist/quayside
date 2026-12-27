@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fontStack } from "./fonts";
+import { usePolicy, type PolicyView } from "./policy";
 import { isRecord, readJson, writeJson } from "./storage";
 
 export type Theme = "system" | "light" | "dark";
@@ -178,39 +179,103 @@ function load(): Preferences {
   return { ...defaultPreferences, ...sanitizePreferences(readJson<unknown>(STORAGE_KEY, null)) };
 }
 
+/** What an organization's policy does to preferences: values it locks, and values a new install starts with and Reset goes back to. */
+export interface ManagedPreferences {
+  locked: Partial<Preferences>;
+  recommended: Partial<Preferences>;
+  /** Where each of those keys is set: a registry key or a file. */
+  sources: Partial<Record<keyof Preferences, string>>;
+}
+
+/** A policy value as the preference's own type: registry DWORDs of 0 and 1 for switches, numbers written as text. */
+function coerce(fallback: unknown, value: unknown): unknown {
+  if (typeof fallback === "boolean") {
+    if (value === 0 || value === "0" || value === "false") return false;
+    if (value === 1 || value === "1" || value === "true") return true;
+  }
+  if (typeof fallback === "number" && typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return value;
+}
+
+/** The preferences a policy sets. A value Quayside can't use, such as an unknown theme, is left out. */
+export function managedPreferences(policy: PolicyView | null): ManagedPreferences {
+  const out: ManagedPreferences = { locked: {}, recommended: {}, sources: {} };
+  for (const setting of policy?.settings ?? []) {
+    if (!(setting.key in defaultPreferences)) continue;
+    const key = setting.key as keyof Preferences;
+    const clean = sanitizePreferences({ [key]: coerce(defaultPreferences[key], setting.value) });
+    if (!(key in clean)) continue;
+    Object.assign(setting.locked ? out.locked : out.recommended, { [key]: clean[key] });
+    out.sources[key] = setting.source;
+  }
+  return out;
+}
+
+const NOT_MANAGED: ManagedPreferences = { locked: {}, recommended: {}, sources: {} };
+
 interface PreferencesContextValue {
+  /** In effect: your choices, with any the organization locks set its way. */
   preferences: Preferences;
+  /** Changes your choices; a locked key keeps the organization's value. */
   update: (patch: Partial<Preferences>) => void;
+  /** Puts keys back to their defaults (the organization's starting values first), skipping locked ones. */
   reset: (keys?: (keyof Preferences)[]) => void;
   replace: (next: Partial<Preferences>) => void;
+  /** Where Reset goes: Quayside's defaults with the organization's starting values over them. */
+  defaults: Preferences;
+  managed: ManagedPreferences;
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
+/** `patch` without the keys `locked` holds. */
+function unlocked(patch: Partial<Preferences>, locked: Partial<Preferences>): Partial<Preferences> {
+  return Object.fromEntries(Object.entries(patch).filter(([key]) => !(key in locked))) as Partial<Preferences>;
+}
+
 export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState<Preferences>(load);
+  // A first launch has nothing saved yet; it starts from the organization's starting values, once.
+  const [fresh] = useState(() => readJson<unknown>(STORAGE_KEY, null) === null);
+  const [stored, setStored] = useState<Preferences>(load);
+  const policy = usePolicy();
+  const managed = useMemo(() => (policy ? managedPreferences(policy) : NOT_MANAGED), [policy]);
+  const preferences = useMemo(() => ({ ...stored, ...managed.locked }), [stored, managed]);
+  const defaults = useMemo(() => ({ ...defaultPreferences, ...managed.recommended }), [managed]);
+  const current = useRef({ managed, defaults });
+  current.current = { managed, defaults };
+
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!fresh || seeded.current || !policy) return;
+    seeded.current = true;
+    if (Object.keys(managed.recommended).length > 0) setStored((p) => ({ ...p, ...managed.recommended }));
+  }, [fresh, policy, managed]);
 
   useEffect(() => {
-    writeJson(STORAGE_KEY, preferences);
+    writeJson(STORAGE_KEY, stored);
+  }, [stored]);
+  useEffect(() => {
     applyAppearance(preferences);
   }, [preferences]);
 
-  const update = useCallback((patch: Partial<Preferences>) => setPreferences((p) => ({ ...p, ...patch })), []);
+  const update = useCallback((patch: Partial<Preferences>) => setStored((p) => ({ ...p, ...unlocked(patch, current.current.managed.locked) })), []);
   const reset = useCallback(
     (keys?: (keyof Preferences)[]) =>
-      setPreferences((p) => {
-        if (!keys) return defaultPreferences;
+      setStored((p) => {
+        const { managed, defaults } = current.current;
         const next = { ...p };
-        for (const key of keys) (next as Record<string, unknown>)[key] = defaultPreferences[key];
+        for (const key of keys ?? (Object.keys(defaults) as (keyof Preferences)[])) {
+          if (!(key in managed.locked)) (next as Record<string, unknown>)[key] = defaults[key];
+        }
         return next;
       }),
     [],
   );
   const replace = useCallback((next: Partial<Preferences>) => {
-    setPreferences({ ...defaultPreferences, ...sanitizePreferences(next) });
+    setStored({ ...current.current.defaults, ...sanitizePreferences(next) });
   }, []);
 
-  const value = useMemo(() => ({ preferences, update, reset, replace }), [preferences, update, reset, replace]);
+  const value = useMemo(() => ({ preferences, update, reset, replace, defaults, managed }), [preferences, update, reset, replace, defaults, managed]);
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }
 
@@ -218,6 +283,17 @@ export function usePreferences() {
   const context = useContext(PreferencesContext);
   if (!context) throw new Error("usePreferences must be used inside PreferencesProvider");
   return context;
+}
+
+/** One preference: its value in effect, whether the organization locks it and where, and a setter that leaves a locked one alone. */
+export function useSetting<K extends keyof Preferences>(key: K): { value: Preferences[K]; locked: boolean; source: string | null; set: (value: Preferences[K]) => void } {
+  const { preferences, update, managed } = usePreferences();
+  return {
+    value: preferences[key],
+    locked: key in managed.locked,
+    source: managed.sources[key] ?? null,
+    set: (value) => update({ [key]: value } as Partial<Preferences>),
+  };
 }
 
 export function useReducedMotion(): boolean {

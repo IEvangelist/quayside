@@ -13,6 +13,8 @@ Quayside is an MCP server. Turn it on and the agent you already use, GitHub Copi
 
 Open the **AI** page (<kbd>Ctrl</kbd> <kbd>I</kbd>) and switch on **MCP server** in the Agents section. Nothing listens on the network: agents start Quayside with `mcp` as its argument, and that process reaches the running app through a channel only your account can open: a named pipe on Windows, or a Unix socket in a private folder on macOS and Linux. Quayside has to be running with the server on.
 
+When your organization turns the server on or off through [managed settings](/docs/managed-settings), the switch shows a lock and "Set by your organization", and you can't change it here.
+
 ## Add Quayside to your agent
 
 The Agents section has **Add to VS Code**, **Add to Copilot CLI** and **Add to Claude Desktop**. VS Code opens the server for you to review and install. For the Copilot CLI and Claude Desktop, Quayside writes its own entry into the agent's configuration file and leaves every other server in it alone; start a new Copilot CLI session or restart Claude afterwards. When an agent runs Quayside from an older location, the button reads **Update**.
@@ -66,7 +68,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 
 | Tool | What it returns |
 |---|---|
-| `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active |
+| `get_engines` | The engines Quayside found, whether each is ready, what each can do and which one is active, with the [Labs](/docs/labs) features that are on |
 | `get_insights` | What Quayside's own checks noticed, most serious first, the same list as Insights on the AI page: restart loops, crashes, out-of-memory kills, failing health checks, fixable vulnerabilities, port conflicts, space to reclaim and more, each with its evidence and a recommendation. Memory and CPU insights need the stats Quayside samples while its window shows |
 | `list_containers` | Containers with their state, health, image, ports and Compose app |
 | `list_images`, `list_volumes`, `list_networks` | Images with tags, sizes and usage; volumes; networks |
@@ -156,6 +158,8 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | **Ask First** (the default) | Every change asks, as above |
 | **Allow Changes** | Changes in the first column run without a dialog, and Recent activity shows "Allowed by your policy". Everything in the second column still asks |
 | **Read Only** | Changes and deletions are refused at once; the agent is told nothing happened and not to try again. This also overrides anything you allowed for the session |
+
+Your organization's [managed settings](/docs/managed-settings) can set the policy an engine, a Kubernetes context or a sandbox starts with. It applies until you choose another.
 
 Reading a manifest from a registry none of your images come from asks under every policy, and so does pulling from one, whether `pull_image` or `run_container` pulls. Policies apply to agents only; Quayside's own assistant always asks.
 

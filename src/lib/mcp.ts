@@ -103,8 +103,9 @@ const sameTarget = (a: McpPolicyTarget, b: McpPolicyTarget) =>
       ? b.kind === "kube" && a.context === b.context
       : b.kind === "sandbox" && a.id === b.id;
 
-export function mcpPolicyLevel(policies: McpPolicy[], target: McpPolicyTarget): McpPolicyLevel {
-  return policies.find((p) => sameTarget(p.target, target))?.level ?? "ask";
+/** The saved level for a target, or `fallback` (Ask First, or the organization's default) when there isn't one. */
+export function mcpPolicyLevel(policies: McpPolicy[], target: McpPolicyTarget, fallback: McpPolicyLevel = "ask"): McpPolicyLevel {
+  return policies.find((p) => sameTarget(p.target, target))?.level ?? fallback;
 }
 
 /** The saved policies after setting one; Ask First isn't stored. */

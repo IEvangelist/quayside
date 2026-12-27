@@ -33,6 +33,8 @@ pub struct CertInfo {
     pub not_after_ms: i64,
     /// Its own issuer: a root.
     pub self_signed: bool,
+    /// From the organization's policy: always trusted, and it can't be removed here.
+    pub managed: bool,
 }
 
 /// An added certificate: its DER bytes and what they say.
@@ -103,7 +105,55 @@ pub fn read(der: &[u8]) -> Result<CertInfo, String> {
         not_before_ms: parsed.not_before_ms,
         not_after_ms: parsed.not_after_ms,
         self_signed: parsed.self_signed,
+        managed: false,
     })
+}
+
+/// The certificates an organization's policy adds (`network.certificates`): PEM text, or full
+/// paths to PEM or DER files. A path can be on a slow share, so this runs off the startup path. A
+/// certificate that can't be read is skipped and logged; the rest still apply.
+pub fn from_policy(items: &[String]) -> Vec<Cert> {
+    let mut out: Vec<Cert> = Vec::new();
+    for item in items {
+        let pem = item.contains(BEGIN);
+        let bytes = if pem {
+            Ok(item.as_bytes().to_vec())
+        } else {
+            fs::metadata(item)
+                .map_err(|e| e.to_string())
+                .and_then(|m| if m.len() > MAX_FILE { Err("it's bigger than 1 MB".to_string()) } else { fs::read(item).map_err(|e| e.to_string()) })
+        };
+        let read_all = |bytes: Vec<u8>| -> Result<Vec<Cert>, String> {
+            parse_file(&bytes)?.into_iter().map(|der| read(&der).map(|info| Cert { der, info: CertInfo { managed: true, ..info } })).collect()
+        };
+        match bytes.and_then(read_all) {
+            Ok(certs) => {
+                for cert in certs {
+                    if !out.iter().any(|c| c.info.fingerprint == cert.info.fingerprint) {
+                        out.push(cert);
+                    }
+                }
+            }
+            Err(e) => {
+                let what = if pem { "A PEM certificate in the policy".to_string() } else { item.clone() };
+                crate::telemetry::warn("read certificate", &what, &format!("Skipped {what} from managed settings: {e}"));
+            }
+        }
+    }
+    out.truncate(MAX_CERTS);
+    out
+}
+
+/// Everything Quayside trusts besides the system's store: the organization's certificates first,
+/// then the ones added here that the organization doesn't also add.
+pub fn trusted(data_dir: &Path, policy: &[Cert]) -> Vec<Cert> {
+    let mut all = policy.to_vec();
+    for cert in load(data_dir) {
+        if !all.iter().any(|c| c.info.fingerprint == cert.info.fingerprint) {
+            all.push(cert);
+        }
+    }
+    all
 }
 
 /// The added certificates, oldest file first. Files that no longer read are skipped and logged.
@@ -415,6 +465,27 @@ pub(crate) mod tests {
         assert_eq!(loaded[0].info.subject, "Contoso TLS Inspection Root");
         assert_eq!(loaded[0].info.fingerprint, "88f6af03a968e5825d41ed496aced8e877fe454493675d2811cd22b6a6c9da86");
         assert!(loaded[0].info.self_signed);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn a_policys_certificates_read_from_pem_or_a_file_and_come_first() {
+        let file = "certificates/88f6af03a968e5825d41ed496aced8e877fe454493675d2811cd22b6a6c9da86.pem";
+        let path = crate::persist::fixtures::path(&format!("v0.12.0/{file}"));
+        let pem = fs::read_to_string(&path).unwrap();
+        let missing = std::env::temp_dir().join("quayside-no-such-certificate.cer");
+        let items = [pem, path.display().to_string(), missing.display().to_string()];
+        let policy = from_policy(&items);
+        assert_eq!(policy.len(), 1, "the same certificate twice is one, and a missing file is skipped");
+        assert!(policy[0].info.managed);
+        assert_eq!(policy[0].info.subject, "Contoso TLS Inspection Root");
+
+        // Added here as well: listed once, as the organization's.
+        let data = crate::persist::fixtures::state_dir(&[(&format!("v0.12.0/{file}"), file)]);
+        let all = trusted(&data, &policy);
+        assert_eq!(all.len(), 1);
+        assert!(all[0].info.managed);
+        assert!(!trusted(&data, &[])[0].info.managed, "without the policy it's the one added here");
         let _ = fs::remove_dir_all(&data);
     }
 }

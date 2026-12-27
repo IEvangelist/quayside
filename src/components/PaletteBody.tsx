@@ -1,16 +1,17 @@
 import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, FileCode, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Database, Download, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, ListChecks, Monitor, Moon, Network, PanelLeft, Puzzle, Route, Search, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, type AppModel, type Container, type WatchStatus } from "../lib/api";
+import { api, type AppModel, type Container, type EngineErrorPayload, type WatchStatus } from "../lib/api";
 import { PlayIcon, StopIcon, type IconType } from "./ui";
 import { useActivity } from "../lib/activity";
 import { useEngine } from "../lib/engine";
+import { featureCommands, featuresApi, FEATURES_KEY, useFeatures } from "../lib/features";
 import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
@@ -33,7 +34,9 @@ export function PaletteBody({ close }: { close: () => void }) {
   const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
   const { engines, active, select } = useEngine();
-  const { update } = usePreferences();
+  const { update, managed } = usePreferences();
+  const themeLocked = "theme" in managed.locked;
+  const features = useFeatures().data;
   const { notify, jobs } = useActivity();
   const aiOn = useAiOn();
   const onScreen = useExplainables();
@@ -102,10 +105,30 @@ export function PaletteBody({ close }: { close: () => void }) {
           icon: Monitor,
           run: () => void select(e.kind).catch((err: { message: string }) => notify({ tone: "danger", title: `Couldn't switch to ${e.displayName}`, description: err.message }, "failure")),
         })),
-      { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
-      { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
-      { id: "theme-system", label: `Match ${osName} Theme`, icon: Monitor, run: () => update({ theme: "system" }) },
+      ...(themeLocked
+        ? []
+        : [
+            { id: "theme-light", label: "Use Light Theme", icon: Sun, run: () => update({ theme: "light" }) },
+            { id: "theme-dark", label: "Use Dark Theme", icon: Moon, run: () => update({ theme: "dark" }) },
+            { id: "theme-system", label: `Match ${osName} Theme`, icon: Monitor, run: () => update({ theme: "system" }) },
+          ]),
     ];
+    // Turn On sends a flag that's never been on to Labs first, so its card says what it changes.
+    const labs: Command[] = featureCommands(features).map((c) => ({
+      id: `labs-${c.id}`,
+      label: c.label,
+      icon: FlaskConical,
+      run: () =>
+        c.asks
+          ? navigate(`/settings?section=labs&confirm=${c.id}`)
+          : void featuresApi.set(c.id, c.on).then(
+              (view) => {
+                queryClient.setQueryData(FEATURES_KEY, view);
+                notify({ tone: "ok", title: `${c.title} is ${c.on ? "on" : "off"}` }, "info");
+              },
+              (err: EngineErrorPayload) => notify({ tone: "danger", title: `Couldn't turn ${c.on ? "on" : "off"} ${c.title}`, description: err.message }, "failure"),
+            ),
+    }));
     const containerCommands: Command[] = containers.flatMap((c) => {
       const running = c.state === "running";
       return [
@@ -146,9 +169,10 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(explain.length ? [{ id: "explain", title: "AI", items: explain }] : []),
       { id: "go", title: "Go to", items: go },
       { id: "actions", title: "Actions", items: actions },
+      ...(labs.length ? [{ id: "labs", title: "Labs", items: labs }] : []),
       ...(containerCommands.length ? [{ id: "containers", title: "Containers", items: containerCommands }] : []),
     ];
-  }, [active, aiOn, app, containers, engines, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
+  }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
   const shown = useMemo(
     () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),

@@ -209,6 +209,21 @@ async fn notify_list_changed(context: &RequestContext<RoleServer>) {
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), context.peer.notify_tool_list_changed()).await;
 }
 
+/// Tells the agent its tool list changed when a Labs feature with tools turns on or off. It ends
+/// once the agent has gone, which it notices at the next change.
+async fn follow_labs(peer: rmcp::Peer<RoleServer>, loaded: Arc<Mutex<Vec<&'static str>>>) {
+    let names = |loaded: &Mutex<Vec<&'static str>>| tools::listed_catalog(&loaded.lock_safe()).into_iter().map(|t| t.name.to_string()).collect::<Vec<_>>();
+    let mut changes = crate::features::subscribe();
+    let mut listed = names(&loaded);
+    while changes.changed().await.is_ok() && !peer.is_transport_closed() {
+        let now = names(&loaded);
+        if now != listed {
+            listed = now;
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), peer.notify_tool_list_changed()).await;
+        }
+    }
+}
+
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         let instructions = if self.bound.is_some() { SANDBOX_INSTRUCTIONS } else { INSTRUCTIONS };
@@ -231,6 +246,9 @@ impl ServerHandler for Session {
             ],
         );
         (self.on_named)(self.id, &agent);
+        if self.bound.is_none() && !tools::LABS.is_empty() {
+            tokio::spawn(follow_labs(context.peer.clone(), self.loaded.clone()));
+        }
         self.negotiate_initialize(&request)
     }
 

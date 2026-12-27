@@ -20,6 +20,7 @@ export function useSection(): SettingsSection {
       switchRow("logWrap", "Wrap long lines", "Turn off to scroll long lines horizontally."),
       {
         id: "log-max-lines",
+        keys: ["logMaxLines"],
         label: "Container log history",
         hint: "Quayside keeps the newest lines and trims older ones as new lines arrive, so long-running containers stay fast. The engine still has the full log.",
         keywords: "log logs cap limit lines history window trim buffer",
@@ -38,6 +39,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "diagnostics-retention",
+        keys: ["diagnosticsDays", "diagnosticsMaxMb"],
         label: "Quayside's own logs",
         hint: "The Diagnostics call log on disk. Older days are removed first, and today's log is always kept.",
         keywords: "diagnostics logs retention days size disk cap",

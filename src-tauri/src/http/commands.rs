@@ -73,7 +73,7 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 async fn status(data_dir: &Path) -> EngineResult<NetworkStatus> {
     let config = super::config();
     let dir = data_dir.to_path_buf();
-    let certificates = blocking(move || certs::load(&dir).into_iter().map(|c| c.info).collect()).await?;
+    let certificates = blocking(move || certs::trusted(&dir, &super::policy_certs()).into_iter().map(|c| c.info).collect()).await?;
     let routes = super::routes(config.clone())
         .await
         .into_iter()
@@ -256,7 +256,11 @@ pub async fn network_cert_trust(state: State<'_, AppState>, fingerprint: String)
 async fn add(data_dir: &Path, bytes: Vec<u8>, from: &'static str) -> EngineResult<NetworkStatus> {
     let dir = data_dir.to_path_buf();
     let result = blocking(move || {
-        let ders = certs::parse_file(&bytes)?;
+        let policy = super::policy_certs();
+        let ders: Vec<Vec<u8>> = certs::parse_file(&bytes)?.into_iter().filter(|der| !policy.iter().any(|c| c.der == *der)).collect();
+        if ders.is_empty() {
+            return Err("Your organization already adds that certificate.".to_string());
+        }
         let added = certs::add(&dir, ders)?;
         refresh_certs(&dir);
         Ok::<_, String>(added)
@@ -272,10 +276,14 @@ async fn add(data_dir: &Path, bytes: Vec<u8>, from: &'static str) -> EngineResul
 
 #[crate::telemetry::command]
 pub async fn network_cert_remove(state: State<'_, AppState>, fingerprint: String) -> EngineResult<NetworkStatus> {
+    let fingerprint = fingerprint.trim().to_ascii_lowercase();
+    if super::policy_certs().iter().any(|c| c.info.fingerprint == fingerprint) {
+        return Err(EngineError::InvalidInput("Your organization adds this certificate, so it can't be removed here.".into()));
+    }
     let data_dir = state.data_dir();
     let dir = data_dir.clone();
     blocking(move || {
-        certs::remove(&dir, fingerprint.trim())?;
+        certs::remove(&dir, &fingerprint)?;
         refresh_certs(&dir);
         Ok::<_, String>(())
     })
@@ -284,9 +292,9 @@ pub async fn network_cert_remove(state: State<'_, AppState>, fingerprint: String
     status(&data_dir).await
 }
 
-/// Rewrites the tools' bundle and puts the added certificates in effect.
+/// Rewrites the tools' bundle and puts the added certificates, and the organization's, in effect.
 fn refresh_certs(data_dir: &Path) {
-    let added = certs::load(data_dir);
+    let added = certs::trusted(data_dir, &super::policy_certs());
     let bundle = certs::write_bundle(data_dir, &added);
     super::reload_with(data_dir, super::config().password.clone(), bundle, added);
 }

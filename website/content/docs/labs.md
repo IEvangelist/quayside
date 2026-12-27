@@ -1,0 +1,46 @@
+---
+title: Labs
+description: Features that change your system, need administrator rights, open a listener or run in the background stay off until you turn them on in Settings > Labs.
+share: Features you turn on yourself
+---
+
+Some features change your system, need administrator rights, open a listener or run in the background. Quayside ships each one off, in **Settings** > **Labs**, and turns it on only when you do. Every feature says what it changes before it changes anything.
+
+::shot settings-labs | Labs before any feature has arrived: what it holds, and a link to this page
+
+## Turn a feature on
+
+Open **Settings** > **Labs**, or type "Turn On" and the feature's name in the [command palette](/docs/command-palette). Each feature shows its name with a **PREVIEW** chip, a sentence on what it does, and **What changes**, which lists each change with an icon, such as "Listens on 127.0.0.1 ports 80 and 443" or "Asks for administrator rights once". **Docs** opens its own page on this site.
+
+The first time you turn a feature on, a card under it repeats what changes, with **Cancel** and **Turn On**. **Cancel** has focus, so <kbd>Enter</kbd> and <kbd>Esc</kbd> both leave the feature off. After that first time, the switch turns it on and off without asking, and so does the palette.
+
+A feature that needs a restart says "Restart Quayside to finish turning it on" until you do, and keeps working the way it did when Quayside started.
+
+## A switch that won't move
+
+| The row says | Because |
+|---|---|
+| Set by your organization | Your organization's [managed settings](/docs/managed-settings) turn the feature on or off. Hover the lock to see where |
+| Turned on by QUAYSIDE_FEATURES | Quayside started with the `QUAYSIDE_FEATURES` variable, which holds the feature on |
+| Windows only, or another reason | The feature can't run on this computer, and the row says why |
+
+An organization can also hide a feature. Labs then says how many it hides.
+
+## Agents
+
+A feature's [MCP server](/docs/mcp-server) tools are listed only while it's on. An agent that calls one while it's off is told the feature is off and that you can turn it on in Labs, and nothing runs. `get_engines` lists the Labs features that are on.
+
+## QUAYSIDE_FEATURES
+
+Test and CI runs can start Quayside with features on, without touching Settings:
+
+| Value | Turns on |
+|---|---|
+| `all` | Every feature in Labs |
+| `<id>,<id>` | The features you name, by the id on each one's page |
+
+The variable never overrides managed settings. While it's set, Labs names the features it holds on, and [Diagnostics](/docs/diagnostics) shows it under **Labs**, with any name it doesn't recognize.
+
+## Features in Labs
+
+No features are in Labs yet. Each arrives here with what it does, what it changes and a link to its own page.

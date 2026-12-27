@@ -1,10 +1,12 @@
 ---
 title: Settings
-description: Each Settings section in order, covering version details, registries, updates, appearance, engine resources, startup, notifications, logs and backup.
+description: Each Settings section in order, covering version details, registries, updates, appearance, engine resources, startup, notifications, logs, backup and Labs.
 share: Themes, engine limits, sign-ins and log retention
 ---
 
 Settings holds Quayside's preferences and the facts about your install. Open it from **Settings** in the sidebar, press <kbd>Ctrl</kbd> <kbd>,</kbd>, or type "Open Settings" in the command palette. Selecting a section in the list on the left scrolls to it. Changes apply as you make them, and once anything in a section differs from the default, a button such as **Reset Appearance** appears beside its title.
+
+When your organization manages Quayside, a setting it locks shows a lock and "Set by your organization", its control is unavailable, and **Reset** leaves it alone. See [Managed settings](/docs/managed-settings).
 
 Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, such as "cpu" or "token".
 
@@ -13,6 +15,8 @@ Press <kbd>Ctrl</kbd> <kbd>F</kbd> to search labels, hints and related words, su
 ## About
 
 About shows the Quayside version with **Release Notes** and **View on GitHub**, and under **System**, the engine, platform, WebView2 and Tauri versions, with **Copy**. **Report a bug** opens a GitHub issue with those details filled in, and **Diagnostics** opens [Diagnostics](/docs/diagnostics). After Quayside updates itself, **Update history** lists each version change, linked to its release notes.
+
+When your organization manages Quayside, About starts with **Managed by your organization**. **View Policy** lists each key the organization set, with its value and where it's set.
 
 ## Registries
 
@@ -135,3 +139,7 @@ Keyboard lists the global shortcuts. See [Keyboard shortcuts](/docs/keyboard-sho
 ## Backup
 
 **Copy Settings** puts your settings on the clipboard as JSON. **Import from Clipboard** reads that JSON back and replaces your current settings, keeping the default for any value it doesn't recognize.
+
+## Labs
+
+Labs holds features that change your system, need administrator rights, open a listener or run in the background. Each is off until you turn it on, and says what it changes first. See [Labs](/docs/labs).

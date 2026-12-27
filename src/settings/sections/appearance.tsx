@@ -1,9 +1,10 @@
 import { Check, Monitor, Moon, Sun } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Radio, RadioGroup } from "react-aria-components";
 import { FontPicker, FontSample, PalettePicker } from "../../components/Appearance";
 import type { FontRole } from "../../lib/fonts";
 import { osName, platform } from "../../lib/platform";
+import { SettingLocked } from "../../lib/policy";
 import { accents, usePreferences, type Accent, type Preferences } from "../../lib/preferences";
 import { Choice, switchRow } from "../controls";
 import type { SettingsSection } from "../types";
@@ -13,9 +14,10 @@ export const order = 40;
 
 /** Accent colors as swatches: the color is the choice; the row's tag names the current one. */
 function AccentPicker({ value, onChange }: { value: Accent; onChange: (a: Accent) => void }) {
+  const locked = useContext(SettingLocked);
   return (
     <div className="accent-picker">
-      <RadioGroup className="accent-swatches" aria-label="Accent color" value={value} onChange={(v) => onChange(v as Accent)} orientation="horizontal">
+      <RadioGroup className="accent-swatches" aria-label="Accent color" value={value} onChange={(v) => onChange(v as Accent)} orientation="horizontal" isDisabled={locked}>
         {accents.map((a) => (
           <Radio key={a.id} value={a.id} className="accent-swatch" data-swatch={a.id} aria-label={a.label}>
             {({ isSelected }) => (
@@ -49,6 +51,7 @@ export function useSection(): SettingsSection {
     rows: [
       {
         id: "theme",
+        keys: ["theme"],
         label: "Theme",
         hint: `System follows your ${osName} light or dark setting${platform === "windows" ? ", including high contrast" : ""}.`,
         keywords: "dark light mode color scheme",
@@ -67,6 +70,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "palette",
+        keys: ["palette"],
         label: "Palette",
         hint: "The neutrals behind everything: surfaces, lines and text. Each has a light and a dark side.",
         keywords: "theme colors scheme high contrast warm cool neutral",
@@ -75,6 +79,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "accent",
+        keys: ["accent"],
         label: "Accent color",
         hint: "Used for primary actions, selection and progress.",
         keywords: "colour highlight",
@@ -83,6 +88,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "accent-reach",
+        keys: ["accentReach"],
         label: "Accent reach",
         hint: "Subtle keeps the accent to controls. Tinted adds a wash of it to the title bar, sidebar and status bar. Vivid also fills the status bar and the current page in the sidebar.",
         keywords: "accent colour color tint chrome title bar sidebar status bar vivid subtle",
@@ -101,6 +107,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "text-size",
+        keys: ["textScale"],
         label: "Text size",
         hint: `Scales text, spacing and controls together, so layouts keep their proportions. 100% is the default; 200% meets WCAG's resize-text level without ${osName} display scaling.`,
         keywords: "font size zoom bigger smaller scale accessibility",
@@ -122,6 +129,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "font-ui",
+        keys: ["fontUi"],
         label: "Interface font",
         hint: "Menus, tables, buttons and headings.",
         keywords: "typeface family font chrome",
@@ -130,6 +138,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "font-mono",
+        keys: ["fontMono"],
         label: "Code font",
         hint: "Logs, the terminal, files and identifiers. New terminals pick it up.",
         keywords: "monospace typeface family font logs terminal ligatures",
@@ -138,6 +147,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "font-prose",
+        keys: ["fontProse"],
         label: "Reading font",
         hint: "READMEs and markdown previews.",
         keywords: "serif typeface family font prose readme markdown",
@@ -146,6 +156,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "density",
+        keys: ["density"],
         label: "Density",
         hint: "Compact fits more rows on screen and hides secondary row details.",
         keywords: "compact comfortable rows spacing",
@@ -163,6 +174,7 @@ export function useSection(): SettingsSection {
       },
       {
         id: "motion",
+        keys: ["motion"],
         label: "Motion",
         hint: `Reduce turns off transitions and spinners. System follows ${osName}'s ${platform === "windows" ? "animation effects" : "reduce motion"} setting.`,
         keywords: "animation reduce accessibility",

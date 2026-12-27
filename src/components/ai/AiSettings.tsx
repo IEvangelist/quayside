@@ -24,6 +24,7 @@ import { useEngine } from "../../lib/engine";
 import { formatBytes } from "../../lib/format";
 import { readString, writeString } from "../../lib/storage";
 import { useUi } from "../../lib/ui";
+import { LockTag } from "../LockTag";
 import { Button, FormDialog, SwitchControl } from "../ui";
 
 /** A setup row on the AI page, in the same shape as a Settings row. */
@@ -75,11 +76,25 @@ const PROVIDER_HINT: Record<ProviderKind, string> = {
   local: "Assists ask a model server running on this PC, so requests stay here. Nothing goes to GitHub.",
 };
 
-export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
+/** What the Provider row says and blocks when an organization's managed settings turn AI off or allow only some providers. */
+export function managedProviders(managed: AiView["managed"], provider: ProviderKind): { note: string | null; disabled: ProviderKind[] | undefined; lock: string | null } {
+  if (!managed) return { note: null, disabled: undefined, lock: null };
+  const allowed = PROVIDERS.filter((p) => managed.allowed.includes(p.id)).map((p) => p.label);
+  return {
+    note:
+      allowed.length === 0
+        ? "Your organization turned off AI in Quayside."
+        : `Your organization allows ${allowed.length === 1 ? allowed[0] : `${allowed.slice(0, -1).join(", ")} or ${allowed[allowed.length - 1]}`} here.`,
+    disabled: PROVIDERS.map((p) => p.id).filter((id) => id !== "off" && !managed.allowed.includes(id)),
+    lock: provider === "off" && allowed.length === 0 ? "Set by your organization" : "Limited by your organization",
+  };
+}
+
+export function Choice<T extends string>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; disabled?: T[] }) {
   return (
     <RadioGroup className="segmented choice" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
       {options.map((o) => (
-        <Radio key={o.id} value={o.id} className="segment">
+        <Radio key={o.id} value={o.id} className="segment" isDisabled={disabled?.includes(o.id)}>
           {o.label}
         </Radio>
       ))}
@@ -205,22 +220,29 @@ export function useAiSection(): { id: string; title: string; rows: AiRow[]; read
             ? { state: "setup", line: "Almost ready: sign in to GitHub below." }
             : { state: "ready", line: view.ready };
 
+  // The organization's managed settings can turn AI off or allow only some providers.
+  const managedAi = managedProviders(view.managed, provider);
   rows.push({
     id: "ai-provider",
     label: "Provider",
-    hint: PROVIDER_HINT[provider],
-    keywords: "ai artificial intelligence copilot openai azure foundry ollama local model llm assist explain provider ready status",
-    preview: () =>
-      section.readiness.state === "setup" && (
-        <span className="setting-hint ai-status" data-tone="warn" role="status">
-          {section.readiness.line}
-        </span>
-      ),
+    hint: managedAi.note && provider === "off" ? managedAi.note : PROVIDER_HINT[provider],
+    keywords: "ai artificial intelligence copilot openai azure foundry ollama local model llm assist explain provider ready status managed organization policy",
+    preview: () => (
+      <>
+        {view.managed && managedAi.lock && <LockTag source={view.managed.source} label={managedAi.lock} />}
+        {section.readiness.state === "setup" && (
+          <span className="setting-hint ai-status" data-tone="warn" role="status">
+            {section.readiness.line}
+          </span>
+        )}
+      </>
+    ),
     render: () => (
       <Choice
         label="AI provider"
         value={provider}
         options={PROVIDERS}
+        disabled={managedAi.disabled}
         onChange={(next) => {
           save({ provider: next });
           if (provider === "off" && next !== "off" && !readString(ANNOUNCED)) {

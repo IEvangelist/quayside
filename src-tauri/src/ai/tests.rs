@@ -657,3 +657,14 @@ async fn local_model_live() {
     ai.stop().await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+#[test]
+fn an_organization_can_turn_ai_off_or_limit_its_providers() {
+    assert_eq!(managed(&crate::policy::Policy::default()), None);
+    let off = crate::policy::from_value("policy.json", serde_json::json!({ "ai": { "off": true, "allowedProviders": ["copilot"] } }));
+    assert_eq!(managed(&off), Some(AiManaged { allowed: Vec::new(), source: "policy.json".into() }), "off wins over a list");
+    let local = crate::policy::from_value("policy.json", serde_json::json!({ "ai": { "allowedProviders": ["local"] } }));
+    assert_eq!(managed(&local).map(|m| m.allowed), Some(vec!["local".to_string()]));
+    assert!(local.ai_refusal(provider_id(ProviderKind::Copilot)).is_some());
+    assert_eq!(local.ai_refusal(provider_id(ProviderKind::Local)), None);
+    assert_eq!(provider_id(ProviderKind::OpenAi), "openAi");
+}

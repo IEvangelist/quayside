@@ -2,8 +2,10 @@ import { NoResults } from "../components/NoResults";
 import { RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, Switch } from "react-aria-components";
+import { LockTag } from "../components/LockTag";
 import { Button, SearchFilter } from "../components/ui";
-import { defaultPreferences, usePreferences, type Preferences } from "../lib/preferences";
+import { usePreferences, type Preferences } from "../lib/preferences";
+import { SettingLocked } from "../lib/policy";
 import { Section } from "../components/Section";
 import { useNavigate, useSearchParams } from "react-router";
 import { PageHeading } from "../components/PageHeading";
@@ -34,7 +36,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 const stickyHead = (main: HTMLElement) => main.querySelector<HTMLElement>(".page > .page-header")?.offsetHeight ?? 0;
 
 export function SettingsPage() {
-  const { preferences, update, reset } = usePreferences();
+  const { preferences, update, reset, defaults, managed } = usePreferences();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [currentSection, setCurrentSection] = useState("about");
@@ -155,14 +157,21 @@ export function SettingsPage() {
             </NoResults>
           )}
           {filtered.map((section) => {
-            const modified = section.resetKeys?.some((k) => JSON.stringify(preferences[k]) !== JSON.stringify(defaultPreferences[k])) ?? false;
-            const text = (row: SettingRow) => (
+            // A locked setting can't be reset, and doesn't count as changed.
+            const resettable = section.resetKeys?.filter((k) => !(k in managed.locked));
+            const modified = resettable?.some((k) => JSON.stringify(preferences[k]) !== JSON.stringify(defaults[k])) ?? false;
+            const lockOf = (row: SettingRow) => {
+              const key = (row.keys ?? []).find((k) => k in managed.locked);
+              return key ? (managed.sources[key] ?? "your organization's policy") : null;
+            };
+            const text = (row: SettingRow, lock: string | null) => (
               <span className="setting-text">
                 <span className="setting-label">
                   <span>
                     <Highlight text={row.label} query={query} />
                   </span>
                   {row.tag && <span className="setting-tag">{row.tag}</span>}
+                  {lock && <LockTag source={lock} />}
                 </span>
                 {row.hint && (
                   <span className="setting-hint">
@@ -184,22 +193,25 @@ export function SettingsPage() {
                 titleClassName=""
                 actions={
                   modified && (
-                    <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(section.resetKeys)}>
+                    <Button size="sm" variant="quiet" icon={RotateCcw} onPress={() => reset(resettable)}>
                       Reset {section.title}
                     </Button>
                   )
                 }
               >
                 <div className="settings-rows" data-layout={section.grid ? "grid" : undefined}>
-                  {section.rows.map((row) =>
-                    row.isSwitch ? (
+                  {section.rows.map((row) => {
+                    const lock = lockOf(row);
+                    return row.isSwitch ? (
                       <Switch
                         key={row.id}
                         className="setting switch"
                         isSelected={Boolean(preferences[row.isSwitch.key])}
+                        isDisabled={!!lock}
+                        data-locked={lock ? "" : undefined}
                         onChange={(v) => update({ [row.isSwitch!.key]: v } as Partial<Preferences>)}
                       >
-                        {text(row)}
+                        {text(row, lock)}
                         <span className="switch-track" aria-hidden="true">
                           <span className="switch-thumb" />
                         </span>
@@ -213,12 +225,12 @@ export function SettingsPage() {
                         <Highlight text={row.hint ?? row.label} query={query} />
                       </p>
                     ) : (
-                      <div key={row.id} className={row.wide ? "setting setting-wide" : "setting"}>
-                        {text(row)}
-                        {row.render()}
+                      <div key={row.id} className={row.wide ? "setting setting-wide" : "setting"} data-locked={lock ? "" : undefined}>
+                        {text(row, lock)}
+                        <SettingLocked.Provider value={!!lock}>{row.render()}</SettingLocked.Provider>
                       </div>
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
               </Section>
             );

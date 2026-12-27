@@ -65,19 +65,21 @@ const THEMES: Record<Theme, { label: string; icon: LucideIcon; next: Theme }> = 
 
 /** Cycles System, Light and Dark; the icon shows the current mode. Cross-fades unless motion is reduced. */
 function ThemeToggle() {
-  const { preferences, update } = usePreferences();
+  const { preferences, update, managed } = usePreferences();
   const reduced = useReducedMotion();
   const current = THEMES[preferences.theme];
   const next = THEMES[current.next];
+  const locked = "theme" in managed.locked;
   const apply = () => {
     flushSync(() => update({ theme: current.next }));
     document.documentElement.dataset.theme = current.next;
   };
   return (
     <IconButton
-      label={`Theme: ${current.label}. Switch to ${next.label}`}
-      tooltip={`${current.label} theme · switch to ${next.label}`}
+      label={locked ? `Theme: ${current.label}, set by your organization` : `Theme: ${current.label}. Switch to ${next.label}`}
+      tooltip={locked ? `${current.label} theme · set by your organization` : `${current.label} theme · switch to ${next.label}`}
       icon={current.icon}
+      isDisabled={locked}
       onPress={() => {
         if (!reduced && document.startViewTransition) document.startViewTransition(apply).ready.catch(() => {});
         else apply();

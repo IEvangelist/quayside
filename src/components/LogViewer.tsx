@@ -224,9 +224,9 @@ function Styled({ text, styles, query }: { text: string; styles?: LogStyle[]; qu
   );
 }
 
-function InlineSwitch({ label, isSelected, onChange }: { label: string; isSelected: boolean; onChange: (v: boolean) => void }) {
+function InlineSwitch({ label, isSelected, isDisabled, onChange }: { label: string; isSelected: boolean; isDisabled?: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Switch className="switch" isSelected={isSelected} onChange={onChange} style={{ minHeight: 0, gap: "var(--s2)" }}>
+    <Switch className="switch" isSelected={isSelected} isDisabled={isDisabled} onChange={onChange} style={{ minHeight: 0, gap: "var(--s2)" }}>
       <span className="switch-track" aria-hidden="true">
         <span className="switch-thumb" />
       </span>
@@ -360,7 +360,7 @@ export function LogViewer({ containerId, containerName, state }: { containerId: 
  * in time order (an app's services).
  */
 export function Logs({ sources, label, initialTail, emptyText }: { sources: LogSource[]; label: string; initialTail: number; emptyText: string }) {
-  const { preferences, update } = usePreferences();
+  const { preferences, update, managed } = usePreferences();
   const { notify } = useActivity();
   const maxLines = preferences.logMaxLines;
   const wrap = preferences.logWrap;
@@ -536,8 +536,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
         ...(entry && canOpen(entry) ? [{ id: "details", label: open.has(entry.id) ? "Hide Details" : "Show Details", icon: ChevronRight }] : []),
         { id: "all", label: copyAllLabel, icon: Copy, disabled: shown.length === 0, separatorBefore: !!entry },
         { id: "follow", label: follow ? "Stop Following" : "Follow Latest", icon: ArrowDown, separatorBefore: true },
-        { id: "time", label: showTime ? "Hide Timestamps" : "Show Timestamps", icon: Clock },
-        { id: "wrap", label: wrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText },
+        { id: "time", label: showTime ? "Hide Timestamps" : "Show Timestamps", icon: Clock, disabled: "logTimestamps" in managed.locked },
+        { id: "wrap", label: wrap ? "Don't Wrap Lines" : "Wrap Lines", icon: WrapText, disabled: "logWrap" in managed.locked },
         { id: "clear", label: "Clear", icon: Eraser, separatorBefore: true, disabled: entries.length === 0 },
       ],
       onAction: (id) => {
@@ -595,8 +595,8 @@ export function Logs({ sources, label, initialTail, emptyText }: { sources: LogS
             {summary.label}
           </span>
         )}
-        <InlineSwitch label="Timestamps" isSelected={showTime} onChange={(v) => update({ logTimestamps: v })} />
-        <InlineSwitch label="Wrap Lines" isSelected={wrap} onChange={(v) => update({ logWrap: v })} />
+        <InlineSwitch label="Timestamps" isSelected={showTime} isDisabled={"logTimestamps" in managed.locked} onChange={(v) => update({ logTimestamps: v })} />
+        <InlineSwitch label="Wrap Lines" isSelected={wrap} isDisabled={"logWrap" in managed.locked} onChange={(v) => update({ logWrap: v })} />
         <span className="toolbar-spacer" />
         <ButtonGroup label="Errors">
           <IconButton size="sm" variant="default" icon={ChevronUp} label="Previous Error" tooltip="Previous Error (Shift+F8)" isDisabled={errorIndexes.length === 0} onPress={() => jump(-1)} />

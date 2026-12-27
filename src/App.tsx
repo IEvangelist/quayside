@@ -14,6 +14,7 @@ import { Toasts } from "./components/Toasts";
 import { McpConfirm } from "./components/McpConfirm";
 import { Button } from "./components/ui";
 import { useEngine } from "./lib/engine";
+import { useFeatures } from "./lib/features";
 import { useAiOn } from "./lib/ai";
 import { toggleAsk, useAsk } from "./lib/ask";
 import { useActivity } from "./lib/activity";
@@ -378,6 +379,8 @@ function Workspace() {
   useTrayBridge();
   useOtelBridge();
   usePreloadPages();
+  // Labs flags, read once and kept fresh by their event, so nothing gated waits on them later.
+  useFeatures();
   useShortcuts({
     palette: () => setPaletteOpen(true),
     back: () => canGoBack() && navigate(-1),

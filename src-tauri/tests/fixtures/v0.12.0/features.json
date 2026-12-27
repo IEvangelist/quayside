@@ -1,0 +1,4 @@
+{
+  "on": ["resource-saver", "energy"],
+  "confirmed": ["resource-saver", "energy", "local-domains"]
+}

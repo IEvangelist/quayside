@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "features": {
+    "local-domains": "off",
+    "mcp-gateway": "hidden",
+    "energy": "on"
+  },
+  "settings": {
+    "theme": { "value": "dark", "locked": false },
+    "logWrap": true
+  },
+  "registries": {
+    "allow": ["mcr.microsoft.com", "ghcr.io/contoso", "*.azurecr.io"],
+    "mirrors": { "docker.io": ["https://mirror.contoso.com"] },
+    "requireSigned": ["https://github.com/contoso/*"]
+  },
+  "updates": { "channel": "stable", "mode": "notify" },
+  "network": {
+    "mode": "manual",
+    "httpProxy": "http://proxy.contoso.com:8080",
+    "bypass": [".contoso.com", "10.0.0.0/8", "<local>"],
+    "pacUrl": { "value": "http://wpad.contoso.com/wpad.dat", "locked": false },
+    "certificates": ["-----BEGIN CERTIFICATE-----\nMIIBtDCCAVqgAwIBAgIUJwQcVI0Ho78ToP0sYn3sGBmrOngwCgYIKoZIzj0EAwIw\nODEkMCIGA1UEAwwbQ29udG9zbyBUTFMgSW5zcGVjdGlvbiBSb290MRAwDgYDVQQK\nDAdDb250b3NvMB4XDTI2MTIyNzE5MTUzOVoXDTM2MTIyNDE5MTUzOVowODEkMCIG\nA1UEAwwbQ29udG9zbyBUTFMgSW5zcGVjdGlvbiBSb290MRAwDgYDVQQKDAdDb250\nb3NvMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4zw52pgzyXfcsI9f1h2X71YU\nGLW0cBzOQI5voG9Vd1WkOSmWQ9BovtIRBCxIdiD99btqv21F4Qvlyn6uHRsHRqNC\nMEAwHQYDVR0OBBYEFF0ln8QlxB2non4NDj0yqL7aiBqnMA8GA1UdEwEB/wQFMAMB\nAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMCA0gAMEUCIQD1JnNPfzAWDjt6\nrVrW1xWPkqYIbXgBNtzzjSgOlIaPhwIgeyNhsp6syOChXmzl489J1gWOZm6m609V\naG7IWMcfRxE=\n-----END CERTIFICATE-----\n"]
+  },
+  "ai": { "allowedProviders": ["copilot", "local"] },
+  "mcp": { "enabled": true, "defaultPolicy": { "engine": "ask", "kube": "readOnly" } },
+  "tools": { "mirror": "https://tools.contoso.com/quayside" },
+  "reporting": {
+    "endpoint": "https://collector.contoso.com/v1/quayside",
+    "headers": { "Authorization": "Bearer replace-with-your-token" },
+    "interval": 60
+  }
+}

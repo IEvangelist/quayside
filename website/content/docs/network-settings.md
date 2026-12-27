@@ -4,7 +4,7 @@ description: Proxies, proxy auto-config scripts, a proxy sign-in and added certi
 share: Proxies and company certificates, set once for Quayside and its tools
 ---
 
-Quayside connects to container registries, GitHub and its update feed. On a company network those connections often have to go through a proxy, and some networks also inspect HTTPS, signing it again with the company's own certificate authority. **Settings** > **Network** sets both up once, for Quayside and for the tools it runs.
+Quayside connects to container registries, GitHub and its update feed. On a company network those connections often have to go through a proxy, and some networks also inspect HTTPS, signing it again with the company's own certificate authority. **Settings** > **Network** sets both up once, for Quayside and for the tools it runs. Your organization can set them for you through [managed settings](/docs/managed-settings); what it locks shows a lock and "Set by your organization".
 
 ::shot settings-network | Settings > Network with a manual proxy, its sign-in, the connection test and two added certificates
 
@@ -80,6 +80,8 @@ Quayside checks when Settings opens (at most every ten minutes), when a test mee
 ## Add certificates
 
 **Add Certificate…** adds the certificates in a PEM file (`.pem`, `.crt`) or a DER file (`.cer`, `.der`). Quayside trusts them alongside the certificates your system trusts, without changing the system's store. Each one shows its name, who issued it, when it expires and its SHA-256 fingerprint, with a lamp that turns to a warning 30 days before it expires. Quayside refuses a file that holds a private key.
+
+Certificates your organization adds through [managed settings](/docs/managed-settings) are in the same list, marked "Added by your organization". Quayside always trusts them, and they can't be removed here.
 
 ## The tools Quayside runs
 

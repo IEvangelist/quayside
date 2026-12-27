@@ -16165,3 +16165,389 @@ tr[data-expanded] .compat-chevron {
   flex: none;
   gap: var(--s1);
 }
+
+/* ───────────── Labs and managed settings ───────────── */
+
+/* A lock beside what an organization's policy (or QUAYSIDE_FEATURES) holds in place. */
+.setting-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+}
+
+.setting-lock svg {
+  flex: none;
+}
+
+/* A locked or unavailable control keeps its current value readable and dims the rest. */
+.segmented .segment[data-disabled]:not([data-selected]),
+.switch[data-disabled] .switch-track,
+.palette-card[data-disabled]:not([data-selected]),
+.accent-swatch[data-disabled]:not([data-selected]) {
+  opacity: var(--opacity-half);
+}
+
+/* One flag: its name and PREVIEW, what it does, its switch, then What changes and its docs. */
+.labs-flag {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+
+.labs-flag-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2) var(--s6);
+}
+
+.labs-flag-text {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.labs-flag-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--weight-emphasis);
+}
+
+.labs-chip {
+  padding: 0 var(--s1);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--r1);
+  color: var(--ink-2);
+  font-size: var(--text-3xs);
+  line-height: var(--leading-chip);
+}
+
+.labs-flag-summary {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.labs-flag-reason,
+.labs-flag-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.labs-flag-reason {
+  color: var(--ink-3);
+}
+
+.labs-flag-pending {
+  color: var(--info);
+}
+
+.labs-flag :is(.labs-flag-reason, .labs-flag-pending) svg {
+  flex: none;
+}
+
+.labs-switch {
+  margin-top: var(--s0);
+}
+
+.labs-flag-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s4);
+}
+
+.labs-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 1.5rem;
+  padding: 0 var(--s1) 0 0;
+  border: 0;
+  border-radius: var(--r1);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.labs-disclosure[data-hovered] {
+  color: var(--ink);
+}
+
+.labs-disclosure[data-focus-visible] {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: var(--hairline);
+}
+
+.labs-disclosure-chevron {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.labs-disclosure[aria-expanded="true"] .labs-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.labs-docs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+}
+
+.labs-effects {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.labs-effects li {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.labs-effects li svg {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* The first Turn On: what changes, then Cancel (focused) or Turn On, like an approval card. */
+.labs-confirm {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: var(--hairline) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+}
+
+.labs-confirm-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.labs-confirm-detail {
+  display: grid;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.labs-confirm-detail p {
+  margin: 0;
+}
+
+.labs-confirm-note {
+  color: var(--ink-2);
+}
+
+.labs-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+/* Nothing in Labs yet: what it's for, honestly, and where to read more. */
+.labs-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s4);
+  padding: var(--s5) var(--s4);
+}
+
+.labs-empty-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+}
+
+.labs-empty-text {
+  display: grid;
+  gap: var(--s1);
+  max-width: 72ch;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.labs-empty-text p {
+  margin: 0;
+}
+
+.labs-empty-title {
+  color: var(--ink);
+  font-weight: var(--weight-emphasis);
+}
+
+.labs-empty-text .link {
+  justify-self: start;
+}
+
+/* View Policy: where the policy comes from, its keys by section, then anything skipped. */
+/* The keys scroll; the title and the buttons stay put at any window height. */
+.policy-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--s6));
+  overflow: clip;
+}
+
+.policy-modal > .dialog {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.policy-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: var(--s4);
+  min-height: 0;
+  margin-inline: calc(-1 * var(--ring));
+  padding-inline: var(--ring);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.policy-body:focus-visible {
+  outline: var(--ring) solid var(--focus);
+  outline-offset: calc(-1 * var(--ring));
+  border-radius: var(--r2);
+}
+
+.policy-body p {
+  margin: 0;
+}
+
+.policy-sources,
+.policy-skipped {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.policy-sources li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.policy-sources li svg,
+.policy-skipped-icon {
+  flex: none;
+}
+
+.policy-where {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.policy-group {
+  display: grid;
+  gap: var(--s2);
+}
+
+.policy-group-title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.policy-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-sm);
+}
+
+.policy-table :is(th, td) {
+  padding: var(--s1) var(--s2);
+  border-top: var(--hairline) solid var(--line);
+  text-align: start;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.policy-table thead th {
+  border-top: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-emphasis);
+}
+
+.policy-table thead th:first-child {
+  width: 38%;
+}
+
+.policy-table thead th:nth-child(3) {
+  width: 30%;
+}
+
+.policy-table th[scope="row"] {
+  font-weight: var(--weight-regular);
+}
+
+.policy-table .policy-table-group th {
+  padding-top: var(--s3);
+  border-top: 0;
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+.policy-where-cell {
+  color: var(--ink-2);
+}
+
+.policy-where-cell .truncate {
+  display: block;
+}
+
+.policy-masked {
+  margin-inline-start: var(--s2);
+}
+
+.policy-skipped li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+}
+
+.policy-skipped-icon {
+  align-self: center;
+  color: var(--warn);
+}
+
+.policy-note {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}

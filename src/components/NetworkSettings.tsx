@@ -55,10 +55,10 @@ function useApply() {
   };
 }
 
-export function LockNote() {
+export function LockNote({ children = "Set by your organization" }: { children?: string }) {
   return (
     <span className="network-lock">
-      <Lock size={14} aria-hidden="true" /> Set by your organization
+      <Lock size={14} aria-hidden="true" /> {children}
     </span>
   );
 }
@@ -431,7 +431,7 @@ function CertificateRow({ cert, onRemove }: { cert: CertificateInfo; onRemove: (
       </span>
       <span className="network-cert-actions">
         <CopyButton value={formatFingerprint(cert.fingerprint)} label={`Copy ${cert.subject}'s fingerprint`} />
-        <IconButton label={`Remove ${cert.subject}`} icon={Trash2} onPress={onRemove} />
+        {cert.managed ? <LockNote>Added by your organization</LockNote> : <IconButton label={`Remove ${cert.subject}`} icon={Trash2} onPress={onRemove} />}
       </span>
     </li>
   );

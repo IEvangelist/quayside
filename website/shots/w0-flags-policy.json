@@ -1,0 +1,21 @@
+[
+  {
+    "id": "settings-labs",
+    "alt": "Settings open on Labs before any feature has arrived: a flask beside No features in Labs right now, a sentence saying features that change your system, need administrator rights, open a listener or run in the background arrive here first, off until you turn them on, and a link to learn about Labs.",
+    "route": "#/settings?section=labs",
+    "settle": 900
+  },
+  {
+    "id": "settings-managed",
+    "alt": "Updates settings on a computer an organization manages: Install updates on Notify Me and the channel on Stable, each marked with a lock and Set by your organization, with their choices unavailable.",
+    "route": "?policy=org#/settings?section=updates",
+    "settle": 900
+  },
+  {
+    "id": "settings-managed-policy",
+    "alt": "The Managed settings dialog from View Policy: the policy comes from HKLM\\SOFTWARE\\Policies\\Quayside for every user of the computer, then its keys by section (settings, updates, registries, AI, the MCP server and reporting) with each value, the reporting header masked, and Read Again and Close.",
+    "route": "?policy=org#/settings?section=about",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "View Policy" } }, { "wait": 400 }],
+    "height": 900
+  }
+]

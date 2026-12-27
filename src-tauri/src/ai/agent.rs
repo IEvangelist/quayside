@@ -296,10 +296,12 @@ impl Runner {
         self.usage.lock_safe().usage()
     }
 
-    /// Every Quayside tool, for the session to offer the model.
+    /// Every Quayside tool that's offered now, for the session to offer the model. A Labs feature's
+    /// tools wait until it's on.
     pub fn tools(self: &Arc<Self>) -> Vec<Tool> {
         tools::SPECS
             .iter()
+            .filter(|s| tools::open(s.name))
             .map(|s| {
                 let mut tool = Tool::new(s.name)
                     .with_description(s.description)

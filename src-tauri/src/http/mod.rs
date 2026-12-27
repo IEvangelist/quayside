@@ -219,15 +219,16 @@ pub fn configure(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
 /// Where the credential store keeps the proxy's password.
 const PASSWORD: &str = "network/proxy-password";
 
-/// Reads the network settings and added certificates at startup. The password, the tools'
-/// certificate bundle and the first proxy lookups follow on a thread of their own, so a slow
-/// credential store or network never holds up the window.
+/// Reads the network settings and added certificates at startup. The password, the policy's
+/// certificate files, the tools' certificate bundle and the first proxy lookups follow on a thread
+/// of their own, so a slow credential store, share or network never holds up the window.
 pub fn init(data_dir: &Path) {
     let wants_password = !reload(data_dir, None).settings.username.is_empty();
     let dir = data_dir.to_path_buf();
     let _ = std::thread::Builder::new().name("network-init".into()).spawn(move || {
         let password = if wants_password { crate::ai::secrets::get_named(PASSWORD).ok().flatten() } else { None };
-        let added = certs::load(&dir);
+        let policy = read_policy_certs();
+        let added = certs::trusted(&dir, &policy);
         let bundle = certs::write_bundle(&dir, &added);
         if password.is_some() || bundle.is_some() {
             reload_with(&dir, password, bundle, added);
@@ -236,12 +237,33 @@ pub fn init(data_dir: &Path) {
     });
 }
 
+/// The certificates the organization's policy adds, as last read.
+static POLICY_CERTS: RwLock<Vec<certs::Cert>> = RwLock::new(Vec::new());
+
+pub fn policy_certs() -> Vec<certs::Cert> {
+    POLICY_CERTS.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
+
+fn read_policy_certs() -> Vec<certs::Cert> {
+    let read = certs::from_policy(&settings::managed().certificates);
+    *POLICY_CERTS.write().unwrap_or_else(std::sync::PoisonError::into_inner) = read.clone();
+    read
+}
+
+/// Puts a policy read again in effect: its proxy settings and its certificates, for Quayside and
+/// the tools' bundle.
+pub fn policy_changed(data_dir: &Path) {
+    let added = certs::trusted(data_dir, &read_policy_certs());
+    let bundle = certs::write_bundle(data_dir, &added);
+    reload_with(data_dir, config().password.clone(), bundle, added);
+}
+
 /// Reads the saved settings and certificates again and puts them in effect, keeping the password
 /// unless `password` replaces it.
 pub fn reload(data_dir: &Path, password: Option<Option<String>>) -> Arc<Config> {
     let current = config();
     let password = password.unwrap_or_else(|| current.password.clone());
-    let added = certs::load(data_dir);
+    let added = certs::trusted(data_dir, &policy_certs());
     let bundle = if added.is_empty() { None } else { Some(certs::bundle_path(data_dir)).filter(|p| p.exists()).or_else(|| current.bundle.clone()) };
     reload_with(data_dir, password, bundle, added)
 }

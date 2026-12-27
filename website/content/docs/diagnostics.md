@@ -32,6 +32,8 @@ The **Overview** tab starts with health checks. Each check is a tile with a lamp
 | Quayside data folder | Whether Quayside can save its settings there |
 | Free disk space | Free space on the drive with Quayside's data. Under 5 GB needs attention, since pulls and builds may fail |
 | Quayside logs | How many log files there are, their size, and how many days and megabytes Quayside keeps |
+| Managed settings | Shown when your organization has a policy for Quayside: how many keys it sets and where, how long reading it took, and any key Quayside skipped and why. See [Managed settings](/docs/managed-settings) |
+| Labs | Shown while `QUAYSIDE_FEATURES` is set: which [Labs](/docs/labs) features it turns on, and any name it doesn't recognize |
 
 When a registry can't be reached, its tile says why in words, such as a proxy that asks for a sign-in or a proxy that doesn't answer. [Network settings](/docs/network-settings) has the fixes.
 
@@ -39,7 +41,7 @@ When a registry can't be reached, its tile says why in words, such as a proxy th
 
 | Tool | What it does |
 |---|---|
-| **Export…** | Saves a diagnostics bundle: a zip with Quayside's version, your operating system, every engine Quayside can find, the health checks, recent calls and the daily log files. Secrets are masked. Attach it to a bug report |
+| **Export…** | Saves a diagnostics bundle: a zip with Quayside's version, your operating system, every engine Quayside can find, the health checks, which Labs features are on, any managed settings, recent calls and the daily log files. Secrets are masked. Attach it to a bug report |
 | **Clear Logs** | After you confirm, deletes the call log on this page and Quayside's log files. Engines and their own logs aren't affected |
 | **Reset…** | After you confirm, puts appearance, notifications, startup and remembered choices back to their defaults, and forgets which engine and registries you used. Your engines, containers, images, volumes and registry sign-ins aren't touched. Quayside reloads afterward |
 

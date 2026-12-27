@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Input, Radio, RadioGroup, TextField } from "react-aria-components";
 import { formatCount } from "../lib/format";
+import { SettingLocked } from "../lib/policy";
 import type { Preferences } from "../lib/preferences";
 import type { SettingRow } from "./types";
 
@@ -11,13 +12,15 @@ export const switchRow = (key: keyof Preferences, label: string, hint?: string):
   label,
   hint,
   isSwitch: { key },
+  keys: [key],
   render: () => null,
 });
 
 /** One of a few mutually exclusive choices, as a joined segmented control. */
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; icon?: LucideIcon }[]; onChange: (v: T) => void }) {
+  const locked = useContext(SettingLocked);
   return (
-    <RadioGroup className="segmented choice" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal">
+    <RadioGroup className="segmented choice" aria-label={label} value={value} onChange={(v) => onChange(v as T)} orientation="horizontal" isDisabled={locked}>
       {options.map((o) => {
         const Icon = o.icon;
         return (
@@ -53,6 +56,7 @@ export function NumberChoice({
   onChange: (v: number) => void;
 }) {
   const isPreset = presets.some((p) => p.value === value);
+  const locked = useContext(SettingLocked);
   const [custom, setCustom] = useState(!isPreset);
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
@@ -72,6 +76,7 @@ export function NumberChoice({
         className="segmented choice"
         aria-label={label}
         orientation="horizontal"
+        isDisabled={locked}
         value={custom ? "custom" : String(value)}
         onChange={(v) => {
           if (v === "custom") return setCustom(true);
@@ -89,7 +94,7 @@ export function NumberChoice({
         </Radio>
       </RadioGroup>
       {custom && (
-        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}>
+        <TextField className="number-choice-field" aria-label={`${label}, custom`} value={draft} onChange={setDraft} onBlur={commit} isDisabled={locked} onKeyDown={(e) => (e.key === "Enter" ? commit() : e.continuePropagation())}>
           <Input className="input num" inputMode="numeric" />
           <span className="subtle">
             {unit} · {formatCount(min)}–{formatCount(max)}

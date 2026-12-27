@@ -10,7 +10,9 @@ This policy covers the Quayside desktop app and this website. Last updated Decem
 
 ## Data on your PC
 
-Quayside keeps its settings, the registries you've used and its own logs in its data and log folders, listed under [Files Quayside keeps](/docs/install#files-quayside-keeps). The logs record each engine command and registry request with its duration and outcome, and keep the last week. Quayside masks passwords, tokens, environment variables, build arguments and URL parameters before it writes a log line, as [Diagnostics](/docs/diagnostics) describes.
+Quayside keeps its settings, the registries you've used and its own logs in its data and log folders, listed under [Files Quayside keeps](/docs/install#files-quayside-keeps). The logs record each engine command and registry request with its duration and outcome, and keep the last week. Quayside masks passwords, tokens, environment variables, build arguments and URL parameters before it writes a log line, as [Diagnostics](/docs/diagnostics) describes. Which [Labs](/docs/labs) features you turned on is in `features.json` in the data folder.
+
+When your organization manages Quayside, the policy it deploys ([managed settings](/docs/managed-settings)) stays on your computer. Quayside reads it and doesn't send it anywhere. **View Policy** and support bundles show it with its secret values masked.
 
 Keys you give Quayside, such as an AI provider's API key or a proxy's password, go to your operating system's credential store (Windows Credential Manager on Windows). Registry sign-ins stay with the engine and Docker's credential helpers; Quayside borrows a token for each request and doesn't save it.
 

@@ -1034,6 +1034,8 @@ async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck>
     checks.extend([hub, ghcr, quay, mcr]);
     checks.extend(network);
     checks.extend(storage_checks(data_dir));
+    checks.extend(crate::policy::health_checks());
+    checks.extend(crate::features::health_checks());
     checks
 }
 
@@ -1041,7 +1043,8 @@ async fn health(data_dir: &Path, engine: Option<EngineKind>) -> Vec<HealthCheck>
 
 const BUNDLE_README: &str = "Quayside diagnostics bundle
 
-summary.json   Quayside and OS versions, every engine Quayside can find, and the health checks.
+summary.json   Quayside and OS versions, every engine Quayside can find, the health checks,
+               which Labs features are on, and any managed settings (secrets masked).
 calls.json     Recent engine commands, streams and registry requests, with timings.
 logs/          Quayside's daily call logs (the last week).
 
@@ -1077,6 +1080,8 @@ pub async fn diagnostics_export(
         "activeEngine": engine,
         "engines": detections,
         "health": checks,
+        "labs": crate::features::view(),
+        "managedSettings": crate::policy::current().view(),
         "app": client,
     });
 

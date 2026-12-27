@@ -1,6 +1,10 @@
 import { Channel } from "@tauri-apps/api/core";
-import { useQuery } from "@tanstack/react-query";
+import { listen } from "@tauri-apps/api/event";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { call } from "./api";
+import { bindListener } from "./listen";
+import { POLICY_EVENT } from "./policy";
 
 /** Network settings: the proxy, its sign-in and added certificates (`src-tauri/src/http`). */
 
@@ -51,6 +55,8 @@ export interface CertificateInfo {
   notBeforeMs: number;
   notAfterMs: number;
   selfSigned: boolean;
+  /** From the organization's policy: always trusted, and it can't be removed here. */
+  managed?: boolean;
 }
 
 export interface NetworkStatus {
@@ -131,6 +137,9 @@ export const INSPECTION_KEY = ["network", "inspection"];
 
 /** The settings in effect and how the usual addresses connect. Read when Settings opens; no polling. */
 export function useNetwork() {
+  const client = useQueryClient();
+  // A policy read again can set or lock the proxy, or add certificates.
+  useEffect(() => bindListener(listen(POLICY_EVENT, () => void client.invalidateQueries({ queryKey: NETWORK_KEY })), POLICY_EVENT), [client]);
   return useQuery({ queryKey: NETWORK_KEY, queryFn: networkApi.status, staleTime: 60_000, refetchOnWindowFocus: false });
 }
 

@@ -13,6 +13,7 @@ import { pluralize } from "../lib/format";
 import { SortableColumn, TableFrame } from "../lib/list";
 import { useUi } from "../lib/ui";
 import { CopyButton } from "./DetailLayout";
+import { LockTag } from "./LockTag";
 import { Banner, Button, EmptyState, IconButton, SearchFilter, Segmented, SkeletonRows } from "./ui";
 import { useColumnLayout, type ColumnSpec } from "../lib/columns";
 
@@ -137,7 +138,7 @@ export function ScannerCard() {
   const scanners = useScanners();
   const { install } = useSecurityActions();
   const { jobs } = useActivity();
-  const { preferences, update } = usePreferences();
+  const { preferences, update, managed } = usePreferences();
   const queryClient = useQueryClient();
   const isWindows = navigator.userAgent.includes("Windows");
 
@@ -162,10 +163,12 @@ export function ScannerCard() {
         </span>
         <span className="toolbar-spacer" />
         {found.length > 1 && <span className="subtle" aria-hidden="true">Scan with</span>}
+        {found.length > 1 && "scanWith" in managed.locked && <LockTag source={managed.sources.scanWith ?? "your organization's policy"} />}
         {found.length > 1 && (
           <Segmented<PreferredScanner>
             label="Scan with"
             value={choice}
+            isDisabled={"scanWith" in managed.locked}
             onChange={(scanWith) => update({ scanWith })}
             options={[{ id: "all", label: "All" }, ...found.map((x) => ({ id: x.kind, label: SCANNERS[x.kind].name }))]}
           />

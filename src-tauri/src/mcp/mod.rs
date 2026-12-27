@@ -134,6 +134,8 @@ pub struct Status {
     /// The pipe (or socket) the app listens on.
     address: Option<String>,
     tools: Vec<ToolInfo>,
+    /// Where an organization's policy turns the server on or off, which the user then can't change.
+    managed: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -163,6 +165,7 @@ impl Mcp {
             address: pipe::address().ok(),
             tools: tools::SPECS
                 .iter()
+                .filter(|s| tools::open(s.name))
                 .map(|s| ToolInfo {
                     name: s.name,
                     title: s.title,
@@ -173,18 +176,26 @@ impl Mcp {
                     },
                 })
                 .collect(),
+            managed: managed_enabled().map(|(_, source)| source),
         }
     }
+}
+
+/// Whether an organization's policy turns the server on or off, and where it says so.
+fn managed_enabled() -> Option<(bool, String)> {
+    crate::policy::current().boolean("mcp.enabled").map(|(on, source)| (on, source.to_string()))
 }
 
 fn emit_status(app: &AppHandle) {
     let _ = app.emit(EVENT_STATUS, ());
 }
 
-/// Loads the saved choice and starts listening if the user turned the server on.
+/// Loads the saved choice and starts listening if the user turned the server on, or the
+/// organization's policy did.
 pub fn setup(app: &AppHandle, config_dir: PathBuf) {
     let settings = config_dir.join("mcp.json");
-    let enabled = persist::load_json::<Settings>(&settings).is_some_and(|s| s.enabled);
+    let saved = persist::load_json::<Settings>(&settings).is_some_and(|s| s.enabled);
+    let enabled = managed_enabled().map_or(saved, |(on, _)| on);
     let policies_file = config_dir.join("mcp-policies.json");
     let policies = Mutex::new(persist::load_json::<policy::Policies>(&policies_file).unwrap_or_default());
     app.manage(Mcp {
@@ -415,7 +426,8 @@ impl tools::Host for AppHost {
     }
 
     fn policy(&self, scope: &str) -> policy::Level {
-        self.app.state::<Mcp>().policies.lock_safe().level(scope)
+        let saved = self.app.state::<Mcp>().policies.lock_safe().saved(scope);
+        saved.or_else(|| policy::organization_default(&crate::policy::current(), scope)).unwrap_or_default()
     }
 
     fn app_action(&self, engine: EngineKind, op: &AppOp, stage: AppStage) {
@@ -450,6 +462,9 @@ pub fn mcp_status(mcp: tauri::State<'_, Mcp>) -> Status {
 /// Turns the server on or off and remembers the choice. Turning it off disconnects every agent.
 #[crate::telemetry::command]
 pub fn mcp_set_enabled(app: AppHandle, mcp: tauri::State<'_, Mcp>, enabled: bool) -> EngineResult<Status> {
+    if managed_enabled().is_some() {
+        return Err(EngineError::InvalidInput("Your organization manages the MCP server, so it can't be turned on or off here.".into()));
+    }
     persist::write_json(&mcp.settings, &Settings { enabled }).map_err(|e| EngineError::Io(format!("Couldn't save the MCP setting: {e}")))?;
     mcp.enabled.store(enabled, Ordering::SeqCst);
     if enabled {
@@ -477,13 +492,18 @@ pub fn mcp_policies(mcp: tauri::State<'_, Mcp>) -> Vec<policy::Entry> {
 #[crate::telemetry::command]
 pub fn mcp_set_policy(mcp: tauri::State<'_, Mcp>, target: policy::Target, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
     let scope = target.scope().ok_or_else(|| EngineError::InvalidInput("That isn't a Kubernetes context name or a sandbox.".into()))?;
-    save_policy(&mcp, &scope, level)
+    let organization = policy::organization_default(&crate::policy::current(), &scope);
+    change_policies(&mcp, |p| p.set_over(&scope, level, organization))
 }
 
 fn save_policy(mcp: &Mcp, scope: &str, level: policy::Level) -> EngineResult<Vec<policy::Entry>> {
+    change_policies(mcp, |p| p.set(scope, level))
+}
+
+fn change_policies(mcp: &Mcp, change: impl FnOnce(&mut policy::Policies)) -> EngineResult<Vec<policy::Entry>> {
     let mut policies = mcp.policies.lock_safe();
     let mut next = policies.clone();
-    next.set(scope, level);
+    change(&mut next);
     persist::write_json(&mcp.policies_file, &next).map_err(|e| EngineError::Io(format!("Couldn't save the agent policy: {e}")))?;
     *policies = next;
     Ok(policies.entries())

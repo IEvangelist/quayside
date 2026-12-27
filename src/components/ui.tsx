@@ -164,11 +164,13 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  isDisabled,
 }: {
   label: string;
   value: T;
   options: { id: T; label: string }[];
   onChange: (value: T) => void;
+  isDisabled?: boolean;
 }) {
   return (
     <ToggleButtonGroup
@@ -176,6 +178,7 @@ export function Segmented<T extends string>({
       aria-label={label}
       selectionMode="single"
       disallowEmptySelection
+      isDisabled={isDisabled}
       selectedKeys={[value]}
       onSelectionChange={(keys) => {
         const next = [...keys][0];

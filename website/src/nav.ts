@@ -1,5 +1,6 @@
 import {
   BellRing,
+  Building2,
   Cloud,
   Bot,
   Box,
@@ -12,6 +13,7 @@ import {
   Cpu,
   Database,
   Download,
+  FlaskConical,
   Globe,
   Grid3x3,
   Hammer,
@@ -96,6 +98,8 @@ export const docsNav: NavGroup[] = [
       { slug: "opentelemetry", title: "OpenTelemetry and Aspire", icon: Radar, parent: "diagnostics", label: "OpenTelemetry" },
       { slug: "settings", title: "Settings", icon: Settings },
       { slug: "network-settings", title: "Network settings", icon: Globe, parent: "settings", label: "Network" },
+      { slug: "labs", title: "Labs", icon: FlaskConical, parent: "settings" },
+      { slug: "managed-settings", title: "Managed settings", icon: Building2, parent: "settings" },
     ],
   },
   {
