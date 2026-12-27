@@ -4,7 +4,7 @@ The release gate is WCAG 2.2 AA everywhere: keyboard, Narrator, Windows contrast
 
 ## Checking
 
-Two scripts run axe (WCAG 2.0, 2.1 and 2.2, levels A and AA) plus Quayside's own rules.
+Two scripts run axe (WCAG 2.0, 2.1 and 2.2, levels A and AA) plus Quayside's own rules. Against the demo, axe leaves out React Aria's hidden live region: when a button that announced a pending action goes away, the announcements left there still point at it for 7 seconds after a screen reader has read them, and axe would count each one as an image without a name.
 
 ```powershell
 # Against the web demo: the real UI over mocked IPC (demo/fixtures). No app needed.

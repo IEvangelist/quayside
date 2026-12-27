@@ -57,10 +57,10 @@ jobs:
               - "vite.config.ts"
               - "website/scripts/html-text*.mjs"
               - "website/scripts/contributors*.mjs"
-              - "scripts/check-bundle.mjs"
-              - "scripts/ci-summary.mjs"
-              - "scripts/lockfile-registry.mjs"
-              - "scripts/bench-summary*.mjs"
+              # Their tests run in pnpm test, and scripts/server-json.test.mjs checks server.json.
+              - "scripts/**"
+              - "packaging/**"
+              - "server.json"
               # The app's Compatibility page reads the matrix.
               - "docs/compatibility.md"
               # Unit tests run the app over the demo's fixtures (the polling and render budgets among

@@ -44,6 +44,14 @@ describe("checking flows", () => {
     expect(checkFlow(flow({ steps: [{ expect: { role: "dialog", count: 0 } }, { waitFor: { css: ".splash", state: "detached" } }] }))).toEqual([]);
     expect(describeStep({ expect: { role: "button", name: "Update Now", count: 0 } })).toBe('expect 0 × button "Update Now"');
   });
+
+  it("reads text beside a role in waitFor as it does in expect, and knows read-only fields", () => {
+    expect(normalizeStep({ waitFor: { role: "alert", text: "SOCKS proxies aren't supported" } })).toEqual({ waitFor: { role: "alert" }, text: "SOCKS proxies aren't supported" });
+    expect(normalizeStep({ waitFor: { text: "connect directly" } })).toEqual({ waitFor: { text: "connect directly" } });
+    expect(describeStep({ waitFor: { role: "alert", text: "SOCKS" } })).toBe('wait for alert to read "SOCKS"');
+    expect(checkFlow(flow({ steps: [{ waitFor: { role: "alert", text: "SOCKS" } }, { expect: { role: "textbox", name: "HTTP proxy", state: "readonly" } }] }))).toEqual([]);
+    expect(checkFlow(flow({ steps: [{ waitFor: { role: "alert", text: "SOCKS", state: "hidden" } }] }))[0]).toMatch(/text doesn't go with state "hidden"/);
+  });
 });
 
 describe("a flow's URL", () => {

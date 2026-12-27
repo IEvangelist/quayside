@@ -6,11 +6,10 @@
 //        [--modes light,dark,forced,reduced,text200,narrow] [--shots <dir>] [--tabs 30] [--json <file>]
 // Without --url it serves dist-demo itself. CHROME_PATH overrides the browser; otherwise Edge (or Chrome).
 // Exits 1 when anything fails; --report-only always exits 0.
-import { AxeBuilder } from "@axe-core/playwright";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
+import { axeFor, launchBrowser, repo, serveDemo } from "./lib/demo.mjs";
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -723,7 +722,7 @@ for (const modeName of modes) {
     await settle(page, { quiet: true });
 
     if (mode.checks.includes("axe")) {
-      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      const { violations } = await axeFor(page).analyze();
       for (const v of violations) {
         for (const n of v.nodes.slice(0, 4)) {
           // Scrolled content slides under the pinned page header; a target caught there isn't too small.

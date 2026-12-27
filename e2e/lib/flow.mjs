@@ -12,7 +12,7 @@ export const STEPS = {
   fill: ["value", "timeout"],
   press: ["on", "timeout"],
   wait: [],
-  waitFor: ["state", "timeout"],
+  waitFor: ["state", "text", "timeout"],
   expect: ["state", "count", "text", "value", "attr", "timeout"],
   expectUrl: ["timeout"],
   expectIpc: ["timeout"],
@@ -26,7 +26,7 @@ export const ACTIONS = new Set(["go", "click", "hover", "focus", "type", "fill",
 /** Where a flow's clock starts unless it sets `now` (null for the real clock), so its review images read the same on every run. */
 export const DEFAULT_NOW = "2026-12-21T16:30:00Z";
 export const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
-export const STATES = ["visible", "hidden", "attached", "detached", "enabled", "disabled", "checked", "unchecked", "focused", "editable", "expanded", "collapsed", "selected", "pressed"];
+export const STATES = ["visible", "hidden", "attached", "detached", "enabled", "disabled", "checked", "unchecked", "focused", "editable", "readonly", "expanded", "collapsed", "selected", "pressed"];
 const WAIT_STATES = ["visible", "hidden", "attached", "detached"];
 const FLOW_KEYS = ["id", "title", "route", "flags", "scenario", "os", "policy", "now", "theme", "viewport", "query", "steps", "skip", "timeout", "ignoreErrors", "outcome", "error"];
 const TARGET_KINDS = ["role", "text", "label", "placeholder", "css", "testId"];
@@ -82,7 +82,7 @@ export function describeTarget(target) {
 export const kindOf = (step) => Object.keys(step ?? {}).find((k) => k in STEPS);
 
 /** Options a step also accepts inside its target, as `{ expect: { role: "row", count: 3 } }` reads. */
-const NESTED = { expect: ["state", "count", "text", "value", "attr", "timeout"], waitFor: ["state", "timeout"], click: ["button", "modifiers", "double", "force", "timeout"], hover: ["timeout"], focus: ["timeout"] };
+const NESTED = { expect: ["state", "count", "text", "value", "attr", "timeout"], waitFor: ["state", "text", "timeout"], click: ["button", "modifiers", "double", "force", "timeout"], hover: ["timeout"], focus: ["timeout"] };
 
 /**
  * A step with options written inside its target moved out beside it, so `{ expect: { role: "radio",
@@ -122,7 +122,7 @@ export function describeStep(raw) {
     case "wait":
       return `wait ${v} ms`;
     case "waitFor":
-      return `wait for ${describeTarget(v)}${step.state && step.state !== "visible" ? ` to be ${step.state}` : ""}`;
+      return `wait for ${describeTarget(v)}${step.state && step.state !== "visible" ? ` to be ${step.state}` : ""}${step.text !== undefined ? ` to read ${quoted(step.text)}` : ""}`;
     case "expect":
       return `expect ${describeExpect(step)}`;
     case "expectUrl":
@@ -199,6 +199,10 @@ function checkStep(raw, where, problems) {
     case "waitFor":
       checkTarget(v, where, problems);
       if (kind === "waitFor" && step.state !== undefined && !WAIT_STATES.includes(step.state)) problems.push(`${where}: waitFor's state is one of ${WAIT_STATES.join(", ")}`);
+      if (kind === "waitFor" && step.text !== undefined) {
+        if (!isText(step.text)) problems.push(`${where}: text is a string or a RegExp`);
+        else if (step.state === "hidden" || step.state === "detached") problems.push(`${where}: waitFor reads the text of something on the page, so text doesn't go with state "${step.state}"`);
+      }
       if (step.button !== undefined && !["left", "right", "middle"].includes(step.button)) problems.push(`${where}: button is left, right or middle`);
       break;
     case "type":

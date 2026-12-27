@@ -1,15 +1,14 @@
 // The flow runner's browser side: finding targets and running each step against the demo, with
 // failures that say what was expected, what the page showed instead and what it has nearby.
-import { AxeBuilder } from "@axe-core/playwright";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { axeFor } from "./demo.mjs";
 import { describeTarget, flowUrl, ipcExpectation, ipcFailure, ipcMet, kindOf, normalizeStep, show, STEPS, urlMatches } from "./flow.mjs";
 
 /** A step that didn't hold. Its message is what the report shows. */
 export class FlowError extends Error {}
 
 export const TIMEOUTS = { action: 10_000, expect: 5_000, ready: 20_000 };
-const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const secs = (ms) => `${(ms / 1000).toFixed(ms < 1000 ? 1 : 0)} s`;
@@ -177,6 +176,10 @@ async function stateProblem(el, state, target) {
     }
     case "editable":
       return (await el.isEditable({ timeout: 1000 })) ? null : `Expected ${name} to be editable, but it's read-only or disabled.`;
+    case "readonly": {
+      const readOnly = await el.evaluate((e) => e.readOnly === true || e.getAttribute("aria-readonly") === "true");
+      return readOnly ? null : `Expected ${name} to be read-only, but it ${(await el.isDisabled({ timeout: 1000 })) ? "is disabled instead" : "can be edited"}.`;
+    }
     case "expanded":
     case "collapsed": {
       const expanded = (await aria("aria-expanded")) === "true";
@@ -321,6 +324,7 @@ export async function runStep(page, raw, ctx) {
       await page.waitForTimeout(v);
       return;
     case "waitFor":
+      if (step.text !== undefined) return void fail(await until(() => expectProblem(page, { expect: v, text: step.text, state: step.state ?? "visible" }), timeout));
       await present(page, v, timeout, step.state ?? "visible");
       return;
     case "expect":
@@ -370,7 +374,7 @@ export async function runStep(page, raw, ctx) {
     }
     case "axe": {
       const options = isPlain(v) ? v : {};
-      let builder = new AxeBuilder({ page }).withTags(AXE_TAGS);
+      let builder = axeFor(page);
       if (options.include) builder = builder.include(options.include);
       if (options.exclude) builder = builder.exclude(options.exclude);
       if (options.disable) builder = builder.disableRules(options.disable);

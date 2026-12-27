@@ -91,7 +91,7 @@ Each step is an object with one step key and its options. A step fails after its
 | `fill` | `{ fill: { label: "Name" }, value: "web" }` | Replaces a field's text in one go. |
 | `press` | `{ press: "Control+K" }` | `on`: a target to press it on. |
 | `wait` | `{ wait: 300 }` | Milliseconds. Prefer `waitFor` or `expect`, which wait for exactly what you need. |
-| `waitFor` | `{ waitFor: ".graph-canvas" }` | `state`: `visible` (default), `hidden`, `attached`, `detached` |
+| `waitFor` | `{ waitFor: ".graph-canvas" }` | `state`: `visible` (default), `hidden`, `attached`, `detached`; `text`, as for `expect` |
 | `expect` | `{ expect: { role: "row" }, count: 6 }` | `state`, `count` (a number or `{ min, max }`), `text`, `value`, `attr` |
 | `expectUrl` | `{ expectUrl: "#/apps/shop" }` | A route without a query matches any query. A pattern also works. |
 | `expectIpc` | `{ expectIpc: { cmd: "image_pull", args: { reference: "redis" } } }` | `count` |
@@ -100,7 +100,7 @@ Each step is an object with one step key and its options. A step fails after its
 | `emit` | `{ emit: "mcp://confirm-closed", payload: 7 }` | Sends an app event, as the backend would. |
 | `run` | `{ run: ({ page }) => page.setViewportSize({ width: 960, height: 640 }), title: "Shrink the window" }` | A function for anything the other steps can't do. |
 
-`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent). Options can also sit inside the target, so `{ expect: { role: "radio", name: "Preview", count: 0 } }` reads the same as `{ expect: { role: "radio", name: "Preview" }, count: 0 }`; `text` there is the target itself only when nothing else names one.
+`expect` retries until it holds or times out. With no options it waits for the target to be visible. `state` is one of `visible`, `hidden`, `attached`, `detached`, `enabled`, `disabled`, `checked`, `unchecked`, `focused`, `editable`, `readonly`, `expanded`, `collapsed`, `selected` and `pressed`. `text` matches part of the element's text, or a pattern; `value` is a field's value; `attr` maps attribute names to values (`null` for absent). Options can also sit inside the target, so `{ expect: { role: "radio", name: "Preview", count: 0 } }` reads the same as `{ expect: { role: "radio", name: "Preview" }, count: 0 }`; `text` there is the target itself only when nothing else names one, so `{ waitFor: { role: "alert", text: "isn't supported" } }` waits for the alert to say so.
 
 `expectIpc` checks the commands the UI sent to the backend, from the demo's IPC log. It looks at calls made since the last step that does something (`go`, `click`, `hover`, `focus`, `type`, `fill`, `press`, `emit` or `run`), so it tests what that step caused. `args` matches the arguments it names and ignores the rest; a value can be exact, a pattern, or a function that returns whether it fits. Without `count`, one matching call is enough. `count: 0` asserts nothing matching was called; any other count must match exactly.
 

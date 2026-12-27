@@ -1,5 +1,7 @@
-// The demo build (dist-demo/, the real UI over mocked IPC) served on 127.0.0.1, and a Chromium to
-// drive it. Shared by the accessibility audit (e2e/a11y-demo.mjs) and the flow runner (e2e/flows.mjs).
+// The demo build (dist-demo/, the real UI over mocked IPC) served on 127.0.0.1, a Chromium to drive
+// it, and the axe check both run. Shared by the accessibility audit (e2e/a11y-demo.mjs) and the flow
+// runner (e2e/flows.mjs).
+import { AxeBuilder } from "@axe-core/playwright";
 import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -9,6 +11,13 @@ import { chromium } from "playwright-core";
 
 export const repo = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 export const demoDist = join(repo, "dist-demo");
+
+/**
+ * axe over the page with WCAG 2.2 AA's rules. React Aria's hidden live region is left out: a button
+ * that finishes a pending action and then goes away leaves its announcements pointing at its id for
+ * 7 s after screen readers have read them, and axe would count each as an image without a name.
+ */
+export const axeFor = (page) => new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).exclude("[data-live-announcer]");
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
