@@ -62,6 +62,7 @@ const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod bake;
 mod craft;
+mod energy;
 mod kubernetes;
 mod podman;
 mod remote;
@@ -582,6 +583,11 @@ pub const SPECS: &[Spec] = &[
     ),
     reader("get_resource_saver", "Get Resource Saver", "Whether the engine in use rests when idle, when it rests next, and its last rest and wake."),
     changer("rest_engine", "Rest Engine", "Stops the idle engine in use to free memory; anything that needs it wakes it. Asks the user first.", false),
+    reader(
+        "get_energy",
+        "Get Energy Estimates",
+        "Estimated watts of each engine's processes and the busiest containers, flagging engines busy with no container running.",
+    ),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -698,6 +704,7 @@ pub const TOOLSETS: &[Toolset] = &[
     Toolset { name: "wsl", summary: "WSL disks and memory", tools: &["get_wsl_storage"] },
     Toolset { name: "podman", summary: "pods, Kubernetes YAML, secrets", tools: &["list_pods", "pod_action", "generate_kube", "play_kube", "list_secrets"] },
     Toolset { name: "saver", summary: "rest the idle engine to free memory", tools: &["get_resource_saver", "rest_engine"] },
+    Toolset { name: "energy", summary: "power engines and containers use, estimated", tools: &["get_energy"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -711,6 +718,7 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("get_log_alerts", crate::features::FeatureId::LogAlerts),
     ("get_resource_saver", crate::features::FeatureId::ResourceSaver),
     ("rest_engine", crate::features::FeatureId::ResourceSaver),
+    ("get_energy", crate::features::FeatureId::Energy),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -1974,6 +1982,10 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "rest_engine" => boxed(move || async move {
             parse::<NoArgs>(args)?;
             saver::rest(ctx, spec, consent).await
+        }),
+        "get_energy" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            energy::get(ctx).await.map(render)
         }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }

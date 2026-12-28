@@ -48,7 +48,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Labs and big bets | [USB and serial devices for containers](specs/w3-usb-devices.md) | `usb-devices` | Planned |
 | Labs and big bets | [Local models](specs/w3-local-models.md) | `local-models` | Planned |
 | Labs and big bets | [Registry allowlist, organization reporting, offline bundles](specs/w3-enterprise.md) | `org-reporting` | Planned |
-| Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Planned |
+| Labs and big bets | [Energy estimates](specs/w3-energy.md) | `energy` | Done |
 | Labs and big bets | [Every engine at once](specs/w3-engine-overview.md) |  | Planned |
 | Labs and big bets | [Linux machines and snapshots](specs/w3-linux-machines.md) | `linux-machines` | Planned |
 | Labs and big bets | [Quayside's own extension API](specs/w3-extension-api.md) | `quayside-extensions` | Planned |

@@ -66,6 +66,7 @@ Insights come right after Ask Quayside on the AI page. They're patterns Quayside
 
 - A container stuck in a restart loop, crashing with an error, killed for running out of memory or failing its health check
 - Memory close to its limit or growing steadily, or CPU maxed out, from the usage Quayside samples while you have it open
+- An engine that keeps a CPU busy with no container running, on Windows and macOS, while [energy estimates](/docs/container-details#on-battery) are on in Labs
 - Space you can get back: unnamed images, the build cache, stopped containers, unused volumes and images no container uses
 - A drive holding the engine's data or Quayside's with under 5 GB free (or under 5% of a big drive). An engine whose disk can't grow turns its file system read-only, and the errors from inside its VM don't say why
 - Images whose last scan found serious vulnerabilities that have fixes

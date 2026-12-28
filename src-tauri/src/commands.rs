@@ -238,8 +238,10 @@ pub async fn engine_install(
 
 #[crate::telemetry::command]
 pub async fn containers_list(state: State<'_, AppState>, engine: EngineKind) -> EngineResult<Vec<Container>> {
-    let list = state.backend_for(engine)?.containers().await?;
+    let backend = state.backend_for(engine)?;
+    let list = backend.containers().await?;
     crate::timeline::saw(engine, &list);
+    crate::energy::saw(&backend, &list);
     Ok(list)
 }
 

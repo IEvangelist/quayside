@@ -285,6 +285,7 @@ pub fn notes(engine: &RemoteEngine) -> Vec<Capability> {
         no("engine.data", format!("{name} keeps its images and volumes on {host}. Move them there with the engine's own settings.")),
         no("engine.resources", format!("{name} gets its CPU and memory from {host}. Set them there.")),
         no("engine.restart", format!("Restart the engine on {host}, for example with sudo systemctl restart {}.", engine.kind.program())),
+        no("stats.energy", format!("{name} runs on another computer, so Quayside can't estimate the energy its containers use.")),
     ];
     if engine.kind == RemoteKind::Podman {
         let why = format!("Podman on {name} runs its commands on {host}, so files on this computer don't reach it.");

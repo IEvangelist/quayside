@@ -1,5 +1,5 @@
 import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Upload, Keyboard, Sparkles, Wrench, X, RotateCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
 import { layerFill, pullFraction, traceSummary, transferFraction, transferSummary, useActivity, type Job } from "../lib/activity";
 import { doctorHref, imageTarget, isNetworkError, transferReference } from "../lib/doctorLinks";
@@ -16,6 +16,10 @@ import { useAssist } from "./ai/Assist";
 import { aiStateLine, jobFacts, useAi } from "../lib/ai";
 import { mcpStateLine, useMcpStatus } from "../lib/mcp";
 import { saverLamp, timeText, useSaverActive } from "../lib/resourceSaver";
+import { useFeature } from "../lib/features";
+
+/** Energy estimates' note, loaded only while its Labs flag is on. */
+const EnergyStatus = lazy(() => import("./EnergyStatus"));
 
 function useNow(active: boolean, interval = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -404,6 +408,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
   const resting = saver && saver.phase === "resting" && !saver.error ? `Resting since ${timeText(saver.sinceMs)}. Quayside wakes it when something needs it.` : null;
   const current = jobs.find((j) => j.status === "running");
   const version = activeInfo?.state.kind === "ready" ? activeInfo.state.version : null;
+  const energy = useFeature("energy");
 
   return (
     <footer className="statusbar" aria-label="Status">
@@ -425,6 +430,11 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
         </span>
       </span>
       <RemoteStatus />
+      {energy && (
+        <Suspense fallback={null}>
+          <EnergyStatus />
+        </Suspense>
+      )}
       <span className="statusbar-spacer" />
       {(updates.status === "ready" || updates.status === "downloading") && (
         <AriaButton className="statusbar-button statusbar-update" onPress={() => updates.setDialogOpen(true)}>

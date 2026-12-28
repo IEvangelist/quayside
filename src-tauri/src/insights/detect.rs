@@ -642,6 +642,63 @@ fn wsl_memory_held(o: &Observed, g: &Gathered, out: &mut Vec<Insight>) {
     out.push(i);
 }
 
+fn watts(w: f64) -> String {
+    if w < 0.01 {
+        "under 0.01 W".into()
+    } else if w < 10.0 {
+        format!("{w:.2} W")
+    } else {
+        format!("{w:.0} W")
+    }
+}
+
+/// Engines in a VM that kept a CPU busy with no container running, as energy estimates sampled
+/// them: the engine in use, or another one idling beside it. Resource saver can stop such an engine
+/// once it's in Labs; until then the insight doesn't mention it.
+fn engine_idle_cpu(g: &Gathered, out: &mut Vec<Insight>) {
+    for e in g.energy.iter().filter(|e| e.rests && e.resource_saver != Some(true)) {
+        let name = e.engine.display_name();
+        let percent = (e.cpu * 100.0).round().max(1.0);
+        let span = minutes(e.minutes.saturating_mul(60_000));
+        let whose = if e.shared { format!("{}, which {name} shares with your other WSL distros,", e.label) } else { e.label.clone() };
+        let mut recommendation = match e.resource_saver {
+            Some(false) => "Turn on Resource saver in Settings > Labs.".to_string(),
+            _ => "Stop the engine while you don't need it.".to_string(),
+        };
+        if e.shared {
+            recommendation.push_str(" Something in another distro may be what keeps WSL's VM busy, so check those too.");
+        }
+        let key = serde_json::to_value(e.engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let cost = if e.measured { format!("{}, as macOS counts it", watts(e.watts)) } else { format!("about {} by Quayside's estimate", watts(e.watts)) };
+        let mut i = insight(
+            InsightKind::EngineIdleCpu,
+            &key,
+            if e.on_battery { Severity::Warning } else { Severity::Info },
+            engine_subject(e.engine),
+            format!("{name} keeps a CPU busy with nothing running"),
+            format!("{whose} used {percent:.0}% of a CPU for {span} while no container ran: {cost}."),
+            &recommendation,
+        );
+        i.evidence.push(format!("{}: {percent:.0}% of a CPU on average, over {} samples", e.label, e.samples));
+        i.evidence.push(if e.measured {
+            format!("{}, from macOS's count of its processes' energy", watts(e.watts))
+        } else {
+            format!("About {}, estimated from CPU time and a {:.0} W {} processor", watts(e.watts), e.rated_w, if e.laptop { "laptop" } else { "desktop" })
+        });
+        if e.on_battery {
+            i.evidence.push(match e.draw_w {
+                Some(draw) => format!("On battery, drawing {}", watts(draw)),
+                None => "On battery".to_string(),
+            });
+        }
+        i.action = match e.resource_saver {
+            Some(false) => open("/settings?section=labs".into(), "Open Labs"),
+            _ => open("/settings?section=engines".into(), "Open Engines"),
+        };
+        out.push(i);
+    }
+}
+
 /// Why a pull failed on the network, from the engine's error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PullTrouble {
@@ -1298,7 +1355,7 @@ fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 28] = [
+const ORDER: [InsightKind; 29] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
@@ -1309,6 +1366,7 @@ const ORDER: [InsightKind; 28] = [
     InsightKind::DataDiskFull,
     InsightKind::WslDiskBloat,
     InsightKind::WslMemoryHeld,
+    InsightKind::EngineIdleCpu,
     InsightKind::Unhealthy,
     InsightKind::Crashed,
     InsightKind::LogAlert,
@@ -1336,6 +1394,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     data_disk_full(g, &mut out);
     wsl_disk_bloat(g, &mut out);
     wsl_memory_held(o, g, &mut out);
+    engine_idle_cpu(g, &mut out);
     pull_network(engine, g, &mut out);
     docker_pipes(g, &mut out);
     containers(o, g, now, &mut out);

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "stats-energy",
+    "alt": "The Stats tab for shop-api-1 on battery, with energy estimates on in Labs. Under the CPU, memory and network charts, Energy (estimated) charts the watts this container's CPU time costs, with its peak and, at this rate, its share of the battery an hour. Beside it, WSL Containers' VM (estimated) charts what the engine's VM draws, about 1.1 W at 31% of a CPU, and how much of that this container is. A line under them says the figures are estimated from CPU time and a model of a 28 W laptop processor, that Quayside measures the processor's power from the battery once the load has moved enough, and that energy is sampled every 10 seconds while the tab is open.",
+    "route": "?scenario=w3-energy-battery&flags=energy#/containers/shop-api-1?tab=stats",
+    "height": 1000,
+    "settle": 21000,
+    "mac": {
+      "alt": "On a Mac on battery, the Stats tab for shop-api-1 on Apple Containers. Energy (estimated) charts the watts this container's CPU time costs, with its peak and, at this rate, its share of the battery an hour. Beside it, Apple Containers' VMs charts what macOS measured them drawing, 0.90 W at 28% of a CPU, and how much of that this container is. A line under them says engines' figures are macOS's own energy counts and containers' are estimated from their CPU time."
+    },
+    "linux": {
+      "alt": "On Linux on battery, the Stats tab for shop-api-1 on Docker Engine. Energy (estimated) charts the watts this container's CPU time costs, beside Docker Engine's processes (estimated), about 1.8 W at 26% of a CPU. A line under them says the figures are estimated from CPU time and a model of a 28 W laptop processor, and that only root can read the processor's energy counter (RAPL) on this computer."
+    }
+  },
+  {
+    "id": "status-energy",
+    "alt": "On battery, the status bar notes Docker Engine busy while idle, and its popover, Energy on battery, says the computer draws 11 W with 64% left. WSL Containers runs containers, its VM at 31% of a CPU, about 1.1 W and 1.9% of the battery an hour. Docker Engine is busy while idle: WSL's VM, shared with the other WSL distros, has kept 6% of a CPU busy for 14 minutes with no container running, about 0.21 W and 0.4% of the battery an hour. Each row has a sparkline. A line says the figures are estimated from CPU time and a model of a 28 W laptop processor, and every figure is an estimate unless it says measured, above Open Insight.",
+    "route": "?scenario=w3-energy-battery&flags=energy#/containers",
+    "steps": [
+      {
+        "wait": 900
+      },
+      {
+        "click": {
+          "role": "button",
+          "name": "/busy while idle/"
+        }
+      },
+      {
+        "wait": 500
+      }
+    ],
+    "settle": 700,
+    "mac": {
+      "alt": "On a Mac on battery, the status bar notes Docker Engine busy while idle, and its popover says the Mac draws 11 W with 64% left. Apple Containers' VMs run containers at 28% of a CPU, 0.90 W as macOS measured it. Docker Engine's VM has kept 7% of a CPU busy for 14 minutes with no container running, 0.22 W measured and 0.3% of the battery an hour. Each row has a sparkline, above Open Insight."
+    }
+  },
+  {
+    "id": "insight-engine-idle",
+    "alt": "The AI page's insights, with a warning that Docker Engine keeps a CPU busy with nothing running: WSL's VM, which Docker Engine shares with the other WSL distros, used 6% of a CPU for 14 minutes while no container ran, about 0.21 W by Quayside's estimate. It recommends stopping the engine while it isn't needed and checking the other distros, with Open Engines. What Quayside saw lists 6% of a CPU over 85 samples, about 0.21 W estimated with a 28 W laptop processor, and the battery drawing 11 W.",
+    "route": "?scenario=w3-energy-battery&flags=energy#/ai?insight=engineIdleCpu%3Adocker",
+    "steps": [
+      {
+        "wait": 1500
+      },
+      {
+        "click": "li[data-focus] .insight-evidence summary"
+      },
+      {
+        "wait": 300
+      }
+    ],
+    "settle": 900
+  }
+]

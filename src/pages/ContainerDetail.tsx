@@ -35,6 +35,8 @@ import { useFeature } from "../lib/features";
 
 // Loaded on first open, so the startup bundle pays nothing for the change timeline.
 const TimelinePanel = lazy(() => import("../components/Timeline").then((m) => ({ default: m.TimelinePanel })));
+// Loaded only while energy estimates are on in Labs.
+const EnergyStats = lazy(() => import("../components/EnergyStats"));
 
 const isActive = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
 
@@ -52,6 +54,7 @@ function StatsPanel({ container }: { container: Container }) {
   const stats = useStats(running);
   const history = useStatsHistory(container.id);
   const engine = useEngine().active?.kind;
+  const energy = useFeature("energy");
   const slow = useAssist({
     label: "Why Is It Slow?",
     subject: container.name,
@@ -92,6 +95,11 @@ function StatsPanel({ container }: { container: Container }) {
         <Chart label="Network out" value={`${formatBytes(tx.at(-1) ?? 0)}/s`} samples={tx} note={`${formatBytes(current.netTxBytes)} total`} formatScale={(v) => `${formatBytes(v)}/s`} />
       </div>
       <GpuStats container={container} />
+      {energy && engine && (
+        <Suspense fallback={null}>
+          <EnergyStats engine={engine} history={history} cpuPercent={current.cpuPercent} />
+        </Suspense>
+      )}
       <p className="subtle" style={{ fontSize: "var(--text-xs)" }}>
         Sampled every {STATS_INTERVAL / 1000} seconds while Quayside is visible. {current.pids} {current.pids === 1 ? "process" : "processes"} running.
       </p>

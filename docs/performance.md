@@ -465,6 +465,21 @@ The [Portability tab](../website/content/docs/app-details.md#portability), the c
 | The idle clock | Under 1 µs an event | 82 ns an event with its request: 822 µs (799 to 850 µs) for 10,000, from the `saver/track_10k_events_and_requests` bench, and 397 µs on CI's Linux runner |
 | Startup JavaScript | 900 KB, as for every page | 893 KB, 7 KB more than main's 886 KB (`scripts/check-bundle.mjs`): the gate every call passes and the banner. Its Settings section loads with Settings |
 
+## Energy estimates
+
+[Energy estimates](../website/content/docs/container-details.md#energy) read this computer's own counters, never the engine, and only while the `energy` flag is on; with it off, the background task waits for the flag and reads nothing. The containers that run come from the list every page already reads and from the event stream. Measured on the Windows 11 test PC (16 CPUs, about 570 processes) in a debug build while other sessions' Rust builds kept its CPU at around 90%:
+
+| Measure | Budget | Now |
+|---|---|---|
+| Engine calls | Unchanged | None more on any page. The polling budget test runs every route with `energy` on and holds each to the counts in [Polling, page by page](#polling-page-by-page) |
+| Energy samples | Every 10 s, only on battery or while a Stats tab shows | 6 `energy_sample` calls a minute on a container's Stats tab, none on any other route, none while hidden, and no reads of `energy_status` beyond the first (the polling budget test). On battery the backend samples every 10 s on its own and tells the window only when what it would show changes |
+| One sample: every process's CPU time, the computer's and the battery's | Under 100 ms | 19 to 22 ms at best and 21 to 28 ms at the median of 11, over three runs of `energy::probe::tests::a_look_takes_well_under_a_tenth_of_a_second` with the CPU at 94%. The test holds the best of 11 to the budget on every OS in CI, since on a busy computer the slower looks wait for a CPU. 20 to 22 ms in `energy::live` beside a busy container on Docker Desktop 29.10.2 and WSL Containers 3.1.0. A first sample takes two looks a second apart |
+| The power check: battery or mains | Every 30 s while the flag is on | 12 to 14 µs at best of 11, in the same test |
+| Memory | An hour of samples | 360 samples per engine and 120 calibration readings, freed when the flag goes off |
+| Startup JavaScript | 900 KB | 893 KB, 321 bytes more than main's (`scripts/check-bundle.mjs`). The Stats charts (2 KB), the status bar note (3.5 KB) and the helpers they share (2.5 KB) load only while the flag is on |
+
+`e2e/perf.mjs --features energy` wasn't run: the test PC runs an installed Quayside, which a second build hands itself to. CI's smoke test runs the release build on every page with every Labs flag on.
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

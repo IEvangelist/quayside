@@ -204,6 +204,40 @@ The Stats tab charts CPU, memory, network in and network out as they change, wit
 
 A container with an NVIDIA GPU also gets a chart of the GPU's use and one of its memory, read every 2 seconds while the tab is open. See [GPU use](/docs/gpus#gpu-use).
 
+### Energy
+
+::shot stats-energy | The Stats tab on battery: Energy (estimated) charts what this container's CPU time costs in watts, beside what WSL Containers' VM draws in all
+
+With **Energy estimates** on in [Labs](/docs/labs), the Stats tab adds two charts. **Energy (estimated)** is the power this container's CPU time costs, with its peak and, on battery, the share of the battery it takes in an hour at this rate. The chart beside it is its engine's processes on this computer, such as WSL Containers' VM, with the CPU they keep busy and how much of that is this container. A line under them says where the figures come from. Quayside reads them every 10 seconds while the tab is open.
+
+Every figure is an estimate unless it says measured. Quayside estimates power from CPU time and a model of this computer's processor:
+
+- A processor's power follows its load along the curve Teads measured across server processors, the one Boavizta uses: 12% of its rated power at idle, 32% at 10% load, 75% at half load and 102% at full load ([Teads Engineering, 2021](https://medium.com/teads-engineering/building-an-aws-ec2-carbon-emissions-dataset-3f0fd76c98ac)).
+- The rated power is 28 W on a computer with a battery, the base power of Intel's [Core Ultra 7 155H](https://www.intel.com/content/www/us/en/products/sku/236847/intel-core-ultra-7-processor-155h-24m-cache-up-to-4-80-ghz/specifications.html) and the default TDP of AMD's [Ryzen AI 7 PRO 350](https://www.amd.com/en/products/processors/laptop/ryzen-pro/ai-300-series/amd-ryzen-ai-7-pro-350.html). Without a battery it's 65 W, the base power of Intel's [Core i5-14400](https://www.intel.com/content/www/us/en/products/sku/236788/intel-core-i5-processor-14400-20m-cache-up-to-4-70-ghz/specifications.html).
+- A container or an engine costs its share, by CPU time, of the power the computer's work adds over idle. Idle power is left out.
+
+Where this computer measures power, Quayside uses that, without asking for administrator rights:
+
+| OS | Measured | Needs |
+|---|---|---|
+| Windows | The processor's rated power, from how the battery's discharge rate follows the load | Running on battery, with enough change in load to tell the processor from the screen and the rest |
+| macOS | Each engine VM's energy, as macOS counts it for every process (`proc_pid_rusage`) | Nothing |
+| Linux | The processor's power, from its energy counter (RAPL, in `/sys/class/powercap`) | Read access for your user. Most distros keep it for root since [CVE-2020-8694](https://nvd.nist.gov/vuln/detail/CVE-2020-8694) |
+
+Without a measured source, the line under the charts says the figures come from CPU time and the model, and why nothing measures them, such as no battery to measure with. See [Energy figures stay estimates](/docs/troubleshooting#energy-figures-stay-estimates).
+
+A [remote engine](/docs/engines#remote-engines)'s containers run on another computer, so their Stats tab says Quayside can't estimate their energy.
+
+### On battery
+
+::shot status-energy | On battery, the status bar notes Docker Engine busy while idle, and its popover lists what each engine's processes draw
+
+On battery, Quayside also reads every 10 seconds when no Stats tab is open, to find an engine that keeps a CPU busy with no container running. Once one has used at least 3% of a CPU that way for 2 minutes, the status bar names it, such as **Docker Engine busy while idle**. The note's popover lists each engine's processes with what they use and the battery's draw, and **Open Insight** opens the insight about it. Quayside knows what runs on the engine in use, and on another engine for 30 minutes after it last listed that engine's containers, such as when you switched from it. On mains power, Quayside checks the power source every 30 seconds and reads engines' processes only while a Stats tab is open.
+
+::shot insight-engine-idle | The insight on the AI page: Docker Engine's side of WSL's VM used 6% of a CPU for 14 minutes while no container ran
+
+On Windows and macOS, where engines run in a VM, the same finding is an [insight](/docs/ai#insights) on the AI page: a warning on battery and a note on mains power. For the engine in use, it recommends turning on [Resource saver](/docs/engines#resource-saver), which stops an idle engine and starts it again when something needs it; while Resource saver is on, that engine gets no insight. For another engine, it recommends stopping the engine while you don't need it. Docker Engine and Podman in WSL share WSL's VM with your other WSL distros, so their insight says to check those distros too.
+
 ## Inspect
 
 The Inspect tab shows the engine's full JSON description of the container, formatted and searchable. Use it for anything the other tabs don't cover.

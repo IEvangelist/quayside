@@ -88,6 +88,9 @@ pub enum InsightKind {
     WslMemoryHeld,
     /// Another account or a sandboxed program holds a pipe Docker clients use (`dockerapi::holder`).
     DockerPipeTaken,
+    /// An engine with no container running kept a CPU busy, as energy estimates saw it (`energy`,
+    /// behind the `energy` flag).
+    EngineIdleCpu,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,6 +361,36 @@ pub struct Gathered {
     pub wsl: Option<WslFacts>,
     /// Docker API pipes someone else holds (Windows).
     pub pipes: Vec<crate::dockerapi::holder::TakenPipe>,
+    /// Engines that kept a CPU busy with no container running, as energy estimates last sampled them.
+    pub energy: Vec<EnergyFacts>,
+}
+
+/// An engine that kept a CPU busy with no container running (`energy`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EnergyFacts {
+    pub engine: EngineKind,
+    /// Whose processes: "WSL Containers' VM", "WSL's VM".
+    pub label: String,
+    /// They also run work that isn't the engine's, as WSL's VM runs your other distros.
+    pub shared: bool,
+    /// macOS counted the energy, so `watts` is measured.
+    pub measured: bool,
+    /// CPUs' worth of work and watts, averaged over the quiet stretch.
+    pub cpu: f64,
+    pub watts: f64,
+    pub minutes: u64,
+    pub samples: usize,
+    pub on_battery: bool,
+    /// What the computer drew from its battery at the last sample.
+    pub draw_w: Option<f64>,
+    /// The processor's power at full load the estimate used.
+    pub rated_w: f64,
+    pub laptop: bool,
+    /// The engine runs in a VM that can be stopped while it's idle; native Linux engines don't.
+    pub rests: bool,
+    /// Resource saver, for the engine in use while it's in Labs: whether it's on. None for another
+    /// engine, which Resource saver doesn't rest.
+    pub resource_saver: Option<bool>,
 }
 
 /// WSL's disks and memory as the Storage page last read them (`wsldoctor`).
@@ -818,6 +851,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
         updates: updates(data_dir, engine),
         wsl: crate::wsldoctor::facts(engine),
         pipes: crate::dockerapi::taken(),
+        energy: crate::energy::facts(),
     };
     detect::detect(engine, observed, &gathered, now)
 }

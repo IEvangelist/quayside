@@ -5,6 +5,7 @@ import { pipeInsights } from "./features/sec-dockerapi-pipe";
 import { pullInsight } from "./features/w1-proxy-engines";
 import { logAlertInsights } from "./features/w2-log-queries";
 import { wslInsights } from "./features/w2-wsl-doctor";
+import { energyInsights } from "./features/w3-energy";
 
 type Observed = {
   containers?: { id: string; name: string; image: string; state: string; status: string }[];
@@ -65,6 +66,7 @@ export function demoInsights(engine: EngineKind, observed: Observed | undefined)
   out.push(...logAlertInsights(engine));
   out.push(...wslInsights(engine));
   out.push(...pipeInsights());
+  out.push(...energyInsights());
   const rank = { problem: 2, warning: 1, info: 0 };
   return out.sort((a, b) => rank[b.severity] - rank[a.severity]);
 }

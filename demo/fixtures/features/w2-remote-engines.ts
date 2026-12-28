@@ -93,6 +93,7 @@ function notes(e: RemoteEngine): EngineInfo["capabilities"] {
     no("engine.data", `${e.name} keeps its images and volumes on ${e.host}. Move them there with the engine's own settings.`),
     no("engine.resources", `${e.name} gets its CPU and memory from ${e.host}. Set them there.`),
     no("engine.restart", `Restart the engine on ${e.host}, for example with sudo systemctl restart ${program(e.kind)}.`),
+    no("stats.energy", `${e.name} runs on another computer, so Quayside can't estimate the energy its containers use.`),
   ];
   if (e.kind === "podman") {
     const why = `Podman on ${e.name} runs its commands on ${e.host}, so files on this computer don't reach it.`;

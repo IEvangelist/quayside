@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### Energy estimates (Labs)
+
+With **Energy estimates** on in **Settings** > **Labs**, Quayside estimates the power your engines and containers use.
+
+- A container's Stats tab charts what its CPU time costs in watts beside what its engine's processes draw, such as WSL Containers' VM, and on battery the share of the battery it takes in an hour at that rate. Every figure says it's an estimate unless the computer measured it.
+- Estimates come from CPU time and a model of a 28 W laptop or 65 W desktop processor, along the load curve Teads measured. Where the computer measures power without administrator rights, Quayside uses it: the battery's discharge on Windows, macOS's own count of each engine VM's energy, and the processor's energy counter (RAPL) on Linux when your user can read it.
+- On battery, the status bar names an engine that keeps a CPU busy with no container running, and its popover lists what each engine's processes draw. On Windows and macOS, an insight on the AI page says the same and recommends Resource saver for the engine in use, or stopping another engine.
+- Quayside reads every 10 seconds only on battery or while a Stats tab is open, adds no calls to the engine, and keeps the last hour in memory. While it's off, nothing is read.
+- Agents can read the same figures with `get_energy` in the MCP server's new `energy` toolset, and `quayside energy` prints them in a terminal.
+
 ### WSL disks and memory
 
 On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.

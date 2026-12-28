@@ -25,6 +25,14 @@ const SAMPLING = new Set(["containers_stats"]);
 /** GPU use, read for a container's Stats tab only (src/lib/gpus.ts): at most one a GPU_SAMPLE_INTERVAL there, none anywhere else. */
 const GPU_SAMPLING = "gpu_sample";
 const GPU_ROUTE = "/containers/ollama?tab=stats";
+/**
+ * Energy estimates, sampled for a container's Stats tab only (src/lib/energy.ts): at most one an
+ * ENERGY_SAMPLE_INTERVAL there, none anywhere else. Their status is read once, then kept by events.
+ * Neither takes an engine: they read this computer's own counters.
+ */
+const ENERGY_SAMPLING = "energy_sample";
+const ENERGY_STATUS = "energy_status";
+const ENERGY_ROUTES = new Set(["/containers/shop-api-1?tab=stats", GPU_ROUTE]);
 /** How long a page settles before the minute starts: first loads and lazy chunks don't count, as in e2e/perf.mjs. */
 const SETTLE_MS = 5_000;
 
@@ -118,14 +126,16 @@ function show(state: DocumentVisibilityState) {
 const calls = () => window.__quaysideIpc ?? [];
 const last = () => calls().at(-1)?.seq ?? 0;
 
-/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU samples (which take no engine) on their own. */
+/** The engine calls made since `seq`, counted by command, with live stats samples apart, and GPU and energy samples (which take no engine) on their own. */
 function engineCallsSince(seq: number) {
   const counts = new Map<string, number>();
   for (const c of calls()) if (c.seq > seq && engineCall(c)) counts.set(c.cmd, (counts.get(c.cmd) ?? 0) + 1);
   const all = [...counts.values()].reduce((a, b) => a + b, 0);
   const samples = [...counts].filter(([cmd]) => SAMPLING.has(cmd)).reduce((a, [, n]) => a + n, 0);
   const gpu = calls().filter((c) => c.seq > seq && c.cmd === GPU_SAMPLING).length;
-  return { all, polls: all - samples, samples, gpu, counts };
+  const energy = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_SAMPLING).length;
+  const energyReads = calls().filter((c) => c.seq > seq && c.cmd === ENERGY_STATUS).length;
+  return { all, polls: all - samples, samples, gpu, energy, energyReads, counts };
 }
 
 const breakdown = (counts: Map<string, number>) =>
@@ -158,7 +168,7 @@ beforeAll(async () => {
 
   // A world with an NVIDIA GPU and a container using it, so the GPU route has something to sample,
   // and Labs features with tabs, polling or background work of their own on, so their routes count too.
-  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver");
+  window.history.replaceState(null, "", "/?scenario=w1-gpu-nvidia&flags=change-timeline,resource-saver,energy");
   const { installMocks } = await import("../../../demo/fixtures/mock");
   installMocks({ log: true });
   // Every page's chunk, loaded before the clock is faked: a lazy route then renders from the module cache.
@@ -197,6 +207,8 @@ beforeAll(async () => {
     import("../../components/ai/AskDock"),
     import("../../components/PaletteBody"),
     import("../../components/Timeline"),
+    import("../../components/EnergyStats"),
+    import("../../components/EnergyStatus"),
   ]);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "Date", "requestAnimationFrame", "cancelAnimationFrame"] });
 }, 60_000);
@@ -241,9 +253,24 @@ describe("the polling budget", () => {
 
     const { STATS_INTERVAL } = await import("../../lib/queries");
     const { GPU_SAMPLE_INTERVAL } = await import("../../lib/gpus");
+    const { ENERGY_SAMPLE_INTERVAL } = await import("../../lib/energy");
     const maxSamples = 60_000 / STATS_INTERVAL;
     const maxGpuSamples = 60_000 / GPU_SAMPLE_INTERVAL;
-    const results: { route: string; polls: number; samples: number; gpu: number; hidden: number; hiddenGpu: number; measured: number; showing: string; whileHidden: string }[] = [];
+    const maxEnergySamples = 60_000 / ENERGY_SAMPLE_INTERVAL;
+    const results: {
+      route: string;
+      polls: number;
+      samples: number;
+      gpu: number;
+      energy: number;
+      energyReads: number;
+      hidden: number;
+      hiddenGpu: number;
+      hiddenEnergy: number;
+      measured: number;
+      showing: string;
+      whileHidden: string;
+    }[] = [];
     for (const route of ROUTES) {
       const entered = last();
       await act(async () => navigate(route));
@@ -263,7 +290,20 @@ describe("the polling budget", () => {
       const measured = calls().filter((c) => c.seq > entered && STORAGE_ONLY.has(c.cmd)).length;
       show("visible");
 
-      results.push({ route, polls: visible.polls, samples: visible.samples, gpu: visible.gpu, hidden: hidden.all, hiddenGpu: hidden.gpu, measured, showing: breakdown(visible.counts), whileHidden: breakdown(hidden.counts) });
+      results.push({
+        route,
+        polls: visible.polls,
+        samples: visible.samples,
+        gpu: visible.gpu,
+        energy: visible.energy,
+        energyReads: visible.energyReads + hidden.energyReads,
+        hidden: hidden.all,
+        hiddenGpu: hidden.gpu,
+        hiddenEnergy: hidden.energy,
+        measured,
+        showing: breakdown(visible.counts),
+        whileHidden: breakdown(hidden.counts),
+      });
     }
 
     // QUAYSIDE_POLLING_REPORT=1 prints every route's counts, for docs/performance.md.
@@ -276,6 +316,10 @@ describe("the polling budget", () => {
       ...(r.gpu > (r.route === GPU_ROUTE ? maxGpuSamples : 0) ? [`${r.route}: ${r.gpu} GPU samples a minute; only a GPU container's Stats tab reads them, one every ${GPU_SAMPLE_INTERVAL / 1000} s`] : []),
       ...(r.hiddenGpu > 0 ? [`${r.route}: ${r.hiddenGpu} GPU samples a minute while hidden`] : []),
       ...(r.route === GPU_ROUTE && r.gpu === 0 ? [`${r.route}: no GPU samples while showing`] : []),
+      ...(r.energy > (ENERGY_ROUTES.has(r.route) ? maxEnergySamples : 0) ? [`${r.route}: ${r.energy} energy samples a minute; only a container's Stats tab takes them, one every ${ENERGY_SAMPLE_INTERVAL / 1000} s`] : []),
+      ...(r.hiddenEnergy > 0 ? [`${r.route}: ${r.hiddenEnergy} energy samples a minute while hidden`] : []),
+      ...(ENERGY_ROUTES.has(r.route) && r.energy === 0 ? [`${r.route}: no energy samples while showing, with energy estimates on`] : []),
+      ...(r.energyReads > 0 ? [`${r.route}: ${r.energyReads} energy status reads over two minutes; it's read once and kept fresh by its event`] : []),
       ...(r.measured > (r.route === "/storage" ? STORAGE_LOOKS : 0) ? [`${r.route}: ${r.measured} WSL breakdowns over two minutes; only Storage measures WSL, ${STORAGE_LOOKS} looks as it opens`] : []),
       ...(r.route === "/storage" && r.measured === 0 ? [`${r.route}: no WSL breakdown, so the WSL sections didn't load`] : []),
     ]);

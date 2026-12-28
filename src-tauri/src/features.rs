@@ -329,14 +329,14 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::Energy,
         title: "Energy estimates",
-        summary: "Estimates the power engines and containers use, from CPU time and this device's power model.",
+        summary: "Estimates the power engines and containers use from their CPU time and a power model of this computer.",
         effects: &[fx(Background, "Samples power and CPU use every 10 seconds on battery")],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "container-details#energy",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::LinuxMachines,
@@ -744,6 +744,11 @@ mod tests {
         Meta { shipped: true, ..*meta(id) }
     }
 
+    /// A copy of a flag before it shipped, for the rules about those, whichever flags have shipped.
+    fn unshipped(id: FeatureId) -> Meta {
+        Meta { shipped: false, ..*meta(id) }
+    }
+
     fn policy(value: serde_json::Value) -> Policy {
         policy::from_value("policy.json", value)
     }
@@ -791,7 +796,7 @@ mod tests {
         let feature = evaluate(&energy, &store, &Policy::default(), &Env::default(), WINDOWS);
         assert!(!feature.on && feature.confirmed, "turning it off keeps it confirmed, so on again doesn't ask");
         assert!(
-            !evaluate(meta(FeatureId::Energy), &read, &Policy::default(), &Env::default(), WINDOWS).on,
+            !evaluate(&unshipped(FeatureId::Energy), &read, &Policy::default(), &Env::default(), WINDOWS).on,
             "a choice can't turn on a flag that hasn't shipped"
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -812,7 +817,10 @@ mod tests {
         let on = policy(json!({ "features": { "energy": "on" } }));
         let feature = evaluate(&energy, &Store::default(), &on, &Env::default(), WINDOWS);
         assert!(feature.on && matches!(feature.lock, Some(Lock::Policy { rule: Rule::On, .. })));
-        assert!(!evaluate(meta(FeatureId::Energy), &Store::default(), &on, &Env::default(), WINDOWS).on, "a policy can't turn on a flag that hasn't shipped");
+        assert!(
+            !evaluate(&unshipped(FeatureId::Energy), &Store::default(), &on, &Env::default(), WINDOWS).on,
+            "a policy can't turn on a flag that hasn't shipped"
+        );
 
         let hidden = policy(json!({ "features": { "energy": "hidden" } }));
         let feature = evaluate(&energy, &chosen, &hidden, &Env::default(), WINDOWS);
@@ -828,10 +836,13 @@ mod tests {
         let feature = evaluate(&energy, &Store::default(), &Policy::default(), &all, WINDOWS);
         assert!(feature.on && matches!(&feature.lock, Some(Lock::Environment { value }) if value == "all"));
         assert!(check_change(&feature, false).unwrap_err().to_string().contains("QUAYSIDE_FEATURES turns Energy estimates on"));
-        assert!(!evaluate(meta(FeatureId::Energy), &Store::default(), &Policy::default(), &all, WINDOWS).on, "all leaves flags that haven't shipped off");
+        assert!(!evaluate(&unshipped(FeatureId::Energy), &Store::default(), &Policy::default(), &all, WINDOWS).on, "all leaves flags that haven't shipped off");
 
         let named = Env::parse(Some(" energy, Local-Models ;warp-drive "));
-        assert!(evaluate(meta(FeatureId::Energy), &Store::default(), &Policy::default(), &named, WINDOWS).on, "naming a flag turns it on before it ships");
+        assert!(
+            evaluate(&unshipped(FeatureId::Energy), &Store::default(), &Policy::default(), &named, WINDOWS).on,
+            "naming a flag turns it on before it ships"
+        );
         assert!(evaluate(meta(FeatureId::LocalModels), &Store::default(), &Policy::default(), &named, WINDOWS).on);
         assert!(!evaluate(meta(FeatureId::UsbDevices), &Store::default(), &Policy::default(), &named, WINDOWS).on);
         assert_eq!(named.unknown, ["warp-drive"]);
@@ -864,7 +875,7 @@ mod tests {
 
     #[test]
     fn labs_refuses_flags_that_havent_shipped() {
-        let feature = evaluate(meta(FeatureId::Energy), &Store::default(), &Policy::default(), &Env::default(), WINDOWS);
+        let feature = evaluate(&unshipped(FeatureId::Energy), &Store::default(), &Policy::default(), &Env::default(), WINDOWS);
         assert_eq!(check_change(&feature, true).unwrap_err().to_string(), "Energy estimates isn't in Labs yet.");
     }
 

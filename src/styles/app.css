@@ -20457,6 +20457,153 @@ tr[data-expanded] .compat-chevron {
   font-size: var(--text-xs);
 }
 
+/* ───────────── Energy estimates ───────────── */
+
+/* A container's Stats tab: its estimate and its engine's, under the other charts, with how they're made. */
+.energy-stats {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* Two charts a row, so an engine's name and its note fit on a line beside the container's. */
+.energy-stats .charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container page (max-width: 32rem) {
+  .energy-stats .charts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.energy-stats-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.energy-stats-note svg {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--ink-3);
+}
+
+.energy-stats-caption {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+/* The status bar's note, on battery, when an engine keeps a CPU busy with nothing running. */
+.statusbar-energy {
+  min-width: 0;
+  color: var(--warn);
+}
+
+.statusbar-energy svg {
+  flex: none;
+}
+
+:root[data-reach="vivid"] .statusbar-energy {
+  color: var(--accent-ink);
+}
+
+.popover.popover-energy {
+  width: min(24rem, 92vw);
+}
+
+.energy-pop {
+  display: grid;
+  outline: none;
+}
+
+.energy-pop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+  padding: var(--s3) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.energy-pop-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.energy-pop-draw {
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.energy-engines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* An engine's row: its name and lamp, what it's doing, then its watts beside a line of the last minutes. */
+.energy-engine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s0-5) var(--s3);
+  padding: var(--s2) var(--s4);
+  border-bottom: var(--hairline) solid var(--line);
+}
+
+.energy-engine-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.energy-engine-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.energy-engine-line {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.energy-engine-figures {
+  font-size: var(--text-xs);
+}
+
+.energy-pop-source {
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.energy-pop-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  padding: var(--s2) var(--s4);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-1);
+}
+
 /* Apply's preview: each file written or removed and each command run, then what restarting stops. */
 .engine-changes {
   display: grid;

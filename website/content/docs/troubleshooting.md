@@ -60,6 +60,19 @@ If a disk still looks large after compacting, its engine wasn't running when it 
 
 Linux keeps files it has read in memory as cache, and WSL holds on to that memory until the cache is dropped, so `vmmemWSL` in Task Manager can hold gigabytes while little runs. **Reclaim Now** in **Storage** > **WSL memory** gives the cache back now, and **Give memory back to Windows** in **Settings** > **WSL memory** keeps WSL doing it on its own. **Memory for WSL** caps what it can take; both apply after WSL restarts. [Storage](/docs/storage#wsl-memory) has the details.
 
+## Energy figures stay estimates
+
+[Energy estimates](/docs/container-details#energy) come from CPU time and a model of a 28 W laptop or 65 W desktop processor until this computer measures power. The line under a container's energy charts says when nothing measures it, and why:
+
+| The line says | Why |
+|---|---|
+| "This PC has no battery to measure the processor's power with." | A desktop's figures stay estimates |
+| "Quayside measures the processor's power from the battery once the load has moved enough to tell it from the screen and the rest." | Readings on battery count only once the computer has been both busy and quiet. Keep working on battery with the Stats tab open |
+| "Only root can read the processor's energy counter (RAPL) on this computer." | Most Linux distros keep the counter for root since [CVE-2020-8694](https://nvd.nist.gov/vuln/detail/CVE-2020-8694), and Quayside doesn't run as root |
+| "Quayside didn't find Podman's processes on this computer, so only the container is estimated." | Quayside finds an engine by its processes: WSL's and WSL Containers' VMs and Docker Desktop's and Podman's helpers on Windows, the engines' VMs on macOS, and `dockerd`, `containerd` and `conmon` with their containers on Linux. An engine in a VM it doesn't know has no chart of its own |
+
+The status bar's note about an engine busy while idle shows only on battery, after the engine has used at least 3% of a CPU for 2 minutes with no container running. Quayside knows that nothing runs on the engine in use; on another engine, only for 30 minutes after it last listed that engine's containers.
+
 ## A request fails after switching engines
 
 "The active engine changed before this request finished. Try again." means you switched engines while something was still running against the old one. Quayside stops that request so it can't act on the new engine, and you can run it again.

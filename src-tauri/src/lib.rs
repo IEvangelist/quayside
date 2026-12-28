@@ -17,6 +17,7 @@ pub mod distros;
 mod dockerapi;
 mod dockertools;
 mod endpoints;
+mod energy;
 pub mod engine;
 mod explorers;
 mod extensions;
@@ -214,6 +215,8 @@ pub fn run() {
             timeline::init(app.handle(), &data);
             // Alert rules too: they follow logs only while theirs is.
             logalerts::init(app.handle(), &data);
+            // And energy estimates sample only while theirs is.
+            energy::init(app.handle());
             telemetry::event(
                 telemetry::Level::Info,
                 "quayside.started",
@@ -725,6 +728,8 @@ pub fn run() {
             saver::commands::resource_saver_touch,
             saver::commands::engine_rest,
             saver::commands::engine_wake,
+            energy::energy_status,
+            energy::energy_sample,
             timeline::commands::timeline_list,
             timeline::commands::timeline_status,
             timeline::commands::timeline_clear,

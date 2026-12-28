@@ -576,6 +576,61 @@ fn wsl_insights_wait_for_the_storage_page() {
     assert!(run(EngineKind::Docker, &Observed::default(), &Gathered::default()).is_empty(), "no reading, no insight: nothing is measured for them");
 }
 
+// ───────────── Engines busy while idle ─────────────
+
+fn idle_engine(engine: EngineKind, resource_saver: Option<bool>, shared: bool) -> Gathered {
+    let label = if shared { "WSL's VM" } else { "WSL Containers' VM" };
+    let facts = crate::insights::EnergyFacts {
+        engine,
+        label: label.into(),
+        shared,
+        measured: false,
+        cpu: 0.06,
+        watts: 0.21,
+        minutes: 12,
+        samples: 72,
+        on_battery: true,
+        draw_w: Some(11.4),
+        rated_w: 28.0,
+        laptop: true,
+        rests: true,
+        resource_saver,
+    };
+    Gathered { energy: vec![facts], ..Default::default() }
+}
+
+#[test]
+fn an_engine_busy_with_nothing_running_suggests_resource_saver_once_its_in_labs() {
+    let found = run(EngineKind::Wslc, &Observed::default(), &idle_engine(EngineKind::Wslc, Some(false), false));
+    assert_eq!(kinds(&found), [InsightKind::EngineIdleCpu]);
+    let i = &found[0];
+    assert_eq!((i.id.as_str(), i.severity), ("engineIdleCpu:wslc", Severity::Warning), "a warning on battery");
+    assert_eq!(i.title, "WSL Containers keeps a CPU busy with nothing running");
+    assert_eq!(i.detail, "WSL Containers' VM used 6% of a CPU for 12 minutes while no container ran: about 0.21 W by Quayside's estimate.");
+    assert_eq!(i.recommendation, "Turn on Resource saver in Settings > Labs.");
+    assert_eq!(i.action, Some(Action::Open { href: "/settings?section=labs".into(), label: "Open Labs".into() }));
+    assert_eq!(i.evidence.last().map(String::as_str), Some("On battery, drawing 11 W"));
+
+    // Another engine idling beside the one in use is said too; before Resource saver is in Labs, the insight doesn't name it.
+    let beside = run(EngineKind::Wslc, &Observed::default(), &idle_engine(EngineKind::Docker, None, true));
+    assert_eq!((beside[0].id.as_str(), beside[0].subject.name.as_str()), ("engineIdleCpu:docker", "Docker Engine"));
+    assert!(beside[0].detail.starts_with("WSL's VM, which Docker Engine shares with your other WSL distros, used 6% of a CPU"), "{}", beside[0].detail);
+    assert!(!beside[0].recommendation.contains("Resource saver") && beside[0].recommendation.contains("another distro"));
+    assert_eq!(beside[0].action, Some(Action::Open { href: "/settings?section=engines".into(), label: "Open Engines".into() }));
+
+    assert!(run(EngineKind::Wslc, &Observed::default(), &idle_engine(EngineKind::Wslc, Some(true), false)).is_empty(), "Resource saver already stops it");
+    let mut native = idle_engine(EngineKind::Docker, None, false);
+    native.energy[0].rests = false;
+    assert!(run(EngineKind::Docker, &Observed::default(), &native).is_empty(), "a native Linux engine has no VM to stop");
+    let mut plugged_in = idle_engine(EngineKind::Wslc, None, false);
+    plugged_in.energy[0].on_battery = false;
+    assert_eq!(run(EngineKind::Wslc, &Observed::default(), &plugged_in)[0].severity, Severity::Info);
+    let mut counted = idle_engine(EngineKind::Podman, None, false);
+    counted.energy[0].measured = true;
+    let mac = run(EngineKind::Podman, &Observed::default(), &counted);
+    assert!(mac[0].detail.ends_with("while no container ran: 0.21 W, as macOS counts it."), "{}", mac[0].detail);
+}
+
 // ───────────── Pulls that fail on the network ─────────────
 
 fn pulls(message: &str, network: crate::insights::NetworkFacts) -> Gathered {
