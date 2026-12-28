@@ -105,11 +105,11 @@ export const flows = [
     id: "labs-empty",
     title: "Labs says what it's for when nothing is in it, and how many features the organization hides",
     route: "#/settings?section=labs",
-    policy: { version: 1, features: { "change-timeline": "hidden", "log-alerts": "hidden" } },
+    policy: "hide-labs",
     steps: [
       { waitFor: { text: "No features in Labs right now" } },
       { expect: { role: "switch", within: "#settings-labs" }, count: 0 },
-      { expect: { text: "Your organization hides 2 features here." } },
+      { expect: { text: /Your organization hides \d+ features? here\./ } },
       { expect: { role: "link", name: "Learn about Labs" } },
     ],
   },

@@ -113,6 +113,8 @@ const POLICIES: Record<string, { source: string; policy: Raw; unknown?: [string,
     unknown: [["updates.chanel", "Quayside doesn't know this key."]],
     issues: [["features.energy", "Expected \"on\", \"off\" or \"hidden\"."]],
   },
+  // Every flag that has shipped, so Labs is empty however many there are.
+  "hide-labs": { source: HKLM, policy: { version: 1, features: Object.fromEntries(shippedFlags().map((f) => [f.id, "hidden"])) } },
 };
 
 const SETTING_ALIASES: [string, string][] = [
