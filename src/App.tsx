@@ -6,6 +6,7 @@ import { Button as AriaButton, RouterProvider } from "react-aria-components";
 import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } from "react-router";
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
+import { ContainerOpsHost } from "./components/ContainerOps";
 import { AssistHost } from "./components/ai/Assist";
 import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
 import { EngineSwitcher } from "./components/EngineSwitcher";
@@ -467,6 +468,7 @@ function Workspace() {
         </ErrorBoundary>
       </main>
       <AskDockSlot />
+      <ContainerOpsHost />
       <StatusBarSlot />
     </div>
   );

@@ -5789,6 +5789,176 @@ button.files-crumb[data-focus-visible] {
   font-size: var(--text-sm);
 }
 
+/* ───────────── Duplicate: ports, volumes and what comes along (docs/specs/w1-container-ops.md) ───────────── */
+
+.ops-ports,
+.ops-mounts,
+.ops-left-out ul {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-port {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+}
+
+.ops-port-host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.ops-port-host .input {
+  width: 6rem;
+}
+
+.ops-port-was {
+  font-size: var(--text-sm);
+}
+
+.ops-port-problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.ops-mount {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.ops-mount-icon {
+  color: var(--ink-3);
+}
+
+.ops-mount-what {
+  display: grid;
+  min-width: 0;
+}
+
+.ops-mount-target {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ops-mount-source {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.ops-mount-mode {
+  font-size: var(--text-sm);
+}
+
+.ops-mount-name,
+.ops-mount .ops-note {
+  grid-column: 2 / -1;
+}
+
+.ops-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.ops-note[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.ops-note svg,
+.ops-left-out svg {
+  flex: none;
+  margin-block-start: 0.2em;
+}
+
+.ops-kept,
+.ops-left-out {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.ops-kept h3,
+.ops-left-out h3 {
+  margin: 0;
+}
+
+/* What the copy keeps, as a manifest: stencil labels over values, two or three to a row. */
+.ops-kept-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  gap: var(--s3) var(--s4);
+  margin: 0;
+  padding: var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.ops-kept-item {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.ops-kept-item[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.ops-kept-item dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+.ops-kept-item dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+/* The dialog scrolls under its buttons, which stay in view at the smallest window. */
+.ops-duplicate > .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-raised);
+  margin: 0 calc(var(--s5) * -1) calc(var(--s5) * -1);
+  padding: var(--s3) var(--s5) var(--s5);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+}
+
+.ops-left-out li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.ops-left-out svg {
+  color: var(--ink-3);
+}
+
 
 :root[data-activity="open"] .toast-region {
   right: calc(var(--s4) + min(var(--popover-w), 92vw) + var(--s3));

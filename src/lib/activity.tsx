@@ -47,6 +47,14 @@ export const toastQueue = new ToastQueue<ToastContent>({
 
 export type JobStatus = "running" | "succeeded" | "failed" | "cancelled";
 
+export interface Transfer {
+  bytes: number;
+  total: number | null;
+}
+
+/** A task's work: it reports output lines, and bytes when it moves a file. */
+export type TaskStart = (jobId: string, onOutput: (line: string) => void, onTransfer: (transfer: Transfer) => void) => Promise<unknown>;
+
 /** A request trace running as a job, so it keeps going when you leave the page that started it. */
 export interface TraceJob {
   /** Which panel shows it: a container, an app, or the trace dialog. */
@@ -65,6 +73,8 @@ export interface Job {
   progress?: PullProgress;
   build?: BuildProgress;
   trace?: TraceJob;
+  /** Bytes a task has written so far, and how many it expects when it knows. */
+  transfer?: Transfer;
   output: string[];
   error?: EngineErrorPayload;
   startedAt: number;
@@ -92,7 +102,7 @@ interface ActivityContextValue {
   runTask: (
     engine: EngineKind,
     title: string,
-    start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
+    start: ImageFileOp | TaskStart,
     done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
   ) => void;
   prepare: (engine: EngineKind, title: string) => Promise<EngineInfo | null>;
@@ -284,13 +294,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (
       engine: EngineKind,
       title: string,
-      start: ImageFileOp | ((jobId: string, onOutput: (line: string) => void) => Promise<void>),
+      start: ImageFileOp | TaskStart,
       done: { title: string; action?: ToastContent["action"]; invalidate?: string[]; quiet?: () => boolean; quietFailure?: () => boolean; after?: () => void },
     ) => {
       const id = crypto.randomUUID();
       addJob({ id, kind: "task", title, engine, status: "running", output: [], startedAt: Date.now() });
       const onOutput = (line: string) => patchJob(id, (job) => ({ output: [...job.output, line].slice(-MAX_OUTPUT_LINES) }));
-      (typeof start === "function" ? start(id, onOutput) : api.imageFileJob(engine, start, id, onOutput))
+      const onTransfer = (transfer: Transfer) => patchJob(id, { transfer });
+      (typeof start === "function" ? start(id, onOutput, onTransfer) : api.imageFileJob(engine, start, id, onOutput))
         .then(() => {
           finish(id, "succeeded");
           for (const key of done.invalidate ?? ["images"]) void queryClient.invalidateQueries({ queryKey: [engine, key] });
@@ -509,4 +520,17 @@ export function layerFill(layer: PullProgress["layers"][number]): number {
 export function pullFraction(progress: PullProgress | undefined): number | null {
   if (!progress || progress.layers.length === 0) return null;
   return progress.layers.reduce((sum, layer) => sum + layerFill(layer), 0) / progress.layers.length;
+}
+
+/** How far a file is written, kept under 1 until the job ends since the expected size is an estimate. Null when there's no size. */
+export function transferFraction(transfer: Transfer | undefined): number | null {
+  if (!transfer?.total) return null;
+  return Math.min(0.99, transfer.bytes / transfer.total);
+}
+
+/** "45 MB of about 168 MB", or "45 MB written" while the size is unknown. */
+export function transferSummary(transfer: Transfer | undefined, format: (bytes: number) => string): string {
+  if (!transfer || transfer.bytes === 0) return "Starting…";
+  if (!transfer.total) return `${format(transfer.bytes)} written`;
+  return `${format(transfer.bytes)} of about ${format(transfer.total)}`;
 }

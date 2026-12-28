@@ -62,3 +62,10 @@ export function timeline<T>(jobId: string | undefined, gap: number, steps: (() =
     return () => window.clearInterval(timer);
   });
 }
+
+/**
+ * Answers for the native save dialog (`plugin:dialog|save`, called with its `options`). A feature
+ * pushes one that returns a path for the dialogs it opens; the first path wins, and with none the
+ * dialog counts as cancelled, as it did before features could answer it.
+ */
+export const saveAnswers: ((options: Args) => string | null | undefined)[] = [];

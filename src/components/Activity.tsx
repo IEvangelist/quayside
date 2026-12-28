@@ -1,7 +1,7 @@
 import { Bell, CircleCheck, CircleX, Download, Hammer, LoaderCircle, Route, Upload, Keyboard, Sparkles, Wrench, X, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Dialog, DialogTrigger, Heading, Link, Popover, Tab, TabList, TabPanel, Tabs, Tooltip, TooltipTrigger } from "react-aria-components";
-import { layerFill, pullFraction, traceSummary, useActivity, type Job } from "../lib/activity";
+import { layerFill, pullFraction, traceSummary, transferFraction, transferSummary, useActivity, type Job } from "../lib/activity";
 import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
@@ -74,6 +74,8 @@ export function jobSummary(job: Job): string {
   if (job.kind === "push" && job.status === "succeeded") return `Pushed ${pluralize(job.progress?.layers.length ?? 0, "layer")}.`;
   if (job.kind === "pull" || job.kind === "push") return pullSummary(job);
   if (job.kind === "trace") return traceSummary(job);
+  if (job.transfer && job.status === "succeeded") return `${formatBytes(job.transfer.bytes)} written.`;
+  if (job.transfer && job.status === "running") return transferSummary(job.transfer, formatBytes);
   if (job.status === "succeeded") return "Done.";
   return job.output.at(-1) ?? "Working…";
 }
@@ -204,6 +206,30 @@ export function LayerBlocks({ job }: { job: Job }) {
     </div>
   );
 }
+/** A file being written: one track that fills by bytes, or slides while the size is unknown. */
+export function TransferTrack({ job }: { job: Job }) {
+  const fraction = transferFraction(job.transfer);
+  const summary = transferSummary(job.transfer, formatBytes);
+  if (fraction == null) {
+    return (
+      <div className="xfer">
+        <div className="xfer-track xfer-indeterminate" role="progressbar" aria-label={`${job.title} progress`} aria-valuetext={summary}>
+          <span />
+        </div>
+      </div>
+    );
+  }
+  const percent = Math.round(fraction * 100);
+  return (
+    <div className="xfer">
+      <div className="xfer-head">
+        <span className="xfer-pct num">{percent}%</span>
+      </div>
+      <SegmentTrack segments={[{ key: "bytes", weight: 1, fill: fraction, state: "running", title: summary }]} label={`${job.title} progress`} valueText={summary} percent={percent} />
+    </div>
+  );
+}
+
 function JobRow({ job, now }: { job: Job; now: number }) {
   const { cancel } = useActivity();
   const running = job.status === "running";
@@ -240,6 +266,11 @@ function JobRow({ job, now }: { job: Job; now: number }) {
       {job.kind === "build" && (running || job.status === "failed") && (
         <div className="job-progress">
           <BuildSteps job={job} />
+        </div>
+      )}
+      {running && job.kind === "task" && job.transfer && (
+        <div className="job-progress">
+          <TransferTrack job={job} />
         </div>
       )}
       {(job.kind === "prepare" || job.kind === "task") && job.output.length > 0 && (running || job.status === "failed") && (

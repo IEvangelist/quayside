@@ -190,6 +190,11 @@ fn a_duplicate_copies_what_the_original_was_created_with_on_docker() {
     assert_eq!(spec.restart.as_deref(), Some("on-failure"));
     assert!(s.left_out.iter().any(|l| l.contains("limit of 3 restarts")), "{:?}", s.left_out);
     assert_eq!((spec.cpus, spec.memory_bytes), (Some(0.5), Some(64 << 20)));
+    // What the window lists as coming along, with raw values it formats itself.
+    let kept: Vec<(&str, &str)> = s.kept.iter().map(|k| (k.key, k.value.as_str())).collect();
+    for entry in [("image", "alpine:3.21"), ("env", "2"), ("restart", "on-failure"), ("cpus", "0.5"), ("memory", "67108864"), ("terminal", "")] {
+        assert!(kept.contains(&entry), "{entry:?} in {kept:?}");
+    }
     let health = spec.health.as_ref().unwrap();
     assert_eq!((health.command.as_deref(), health.interval.as_deref(), health.retries), (Some("wget -qO- http://localhost/ || exit 1"), Some("30s"), Some(3)));
     assert_eq!((spec.dns.clone(), spec.dns_search.clone()), (strings(&["1.1.1.1"]), strings(&["corp.example"])));

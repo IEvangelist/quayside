@@ -1,6 +1,6 @@
-import { Boxes, Gauge, Gpu as GpuIcon, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Boxes, Ellipsis, Gauge, Gpu as GpuIcon, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState, lazy, Suspense } from "react";
-import { Breadcrumb, Breadcrumbs, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
+import { Breadcrumb, Breadcrumbs, Button as AriaButton, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { ContainerArt } from "../components/art";
 import { Chart, JsonView } from "../components/Inspect";
@@ -19,7 +19,8 @@ import { RunDialog, type EditTarget } from "../components/RunDialog";
 import { GpuFact, GpuStats } from "../components/GpuStats";
 import { useContainersGpus } from "../lib/gpus";
 import { useActiveKind } from "../lib/engine";
-import { Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
+import { containerOpsMenu, runContainerOp } from "../components/ContainerOps";
+import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
 import { STATS_INTERVAL, useContainerAction, useContainers, useInspect, useRemove, useStats, useStatsHistory, type StatsSample } from "../lib/queries";
@@ -141,7 +142,8 @@ export function ContainerDetailPage() {
   const summary = useMemo(() => (inspect.data ? summarizeContainer(inspect.data) : null), [inspect.data]);
   const imageInspect = useInspect("image", container?.image);
   const [editing, setEditing] = useState<EditTarget | null>(null);
-  const engine = useEngine().active?.kind;
+  const { active: activeEngine, activeInfo } = useEngine();
+  const engine = activeEngine?.kind;
   const activeKind = useActiveKind();
   const ids = useMemo(() => (container ? [container.id] : []), [container?.id]);
   const gpus = useContainersGpus(ids)(container?.id ?? "");
@@ -256,9 +258,22 @@ export function ContainerDetailPage() {
                 }
               }}
             />
-            <Button icon={Pencil} isDisabled={!canEdit} onPress={() => openEditor()}>
-              Edit…
-            </Button>
+            <ButtonGroup label="Container actions">
+              <Button icon={Pencil} isDisabled={!canEdit} onPress={() => openEditor()}>
+                Edit…
+              </Button>
+              <ActionMenu
+                label={`More actions for ${container.name}`}
+                actions={containerOpsMenu(activeInfo, false)}
+                onAction={(id) => runContainerOp(container, id)}
+                trigger={
+                  <AriaButton className="btn" aria-label={`More actions for ${container.name}`}>
+                    <Ellipsis size={16} aria-hidden="true" />
+                    <span className="btn-label">More</span>
+                  </AriaButton>
+                }
+              />
+            </ButtonGroup>
             {active ? (
               <ButtonGroup label="Lifecycle">
                 <Button

@@ -1,10 +1,13 @@
 import { Channel } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
-import { call, supportOf, type Container, type EngineInfo, type EngineKind } from "./api";
+import { call, supportOf, type Container, type EngineInfo, type EngineKind, type Image } from "./api";
+import { formatBytes, pluralize } from "./format";
+import { restartPolicyLabel } from "./inspect";
 
 /** Rename, duplicate, commit and export (docs/specs/w1-container-ops.md): the backend calls, and what the row menu, detail header and palette share. */
 
-export type ContainerOp = "rename" | "duplicate" | "commit" | "export";
+export const CONTAINER_OPS = ["rename", "duplicate", "commit", "export"] as const;
+export type ContainerOp = (typeof CONTAINER_OPS)[number];
 
 export interface CommitSpec {
   /** The new image's name, like `web:debug`. */
@@ -119,22 +122,19 @@ export function suggestedReference(container: Pick<Container, "name">): string {
   return `${repo}:snapshot`;
 }
 
+/** Whether an image already has this name, reading `web` as `web:latest` and Docker Hub's prefixes as optional. */
+export function referenceTaken(images: readonly Pick<Image, "repository" | "tag">[], reference: string): boolean {
+  const key = (r: string) => {
+    const bare = r.trim().replace(/^docker\.io\/(library\/)?/, "");
+    return /:[^/]+$/.test(bare) ? bare : `${bare}:latest`;
+  };
+  const wanted = key(reference);
+  return images.some((i) => !!i.repository && !!i.tag && key(`${i.repository}:${i.tag}`) === wanted);
+}
+
 /** A file name for an export: the container's name, safe on every OS. */
 export function exportFileName(container: Pick<Container, "name">): string {
   return `${container.name.replace(/[\\/:*?"<>|]+/g, "-")}.tar`;
-}
-
-/** "45 MB of 168 MB", or "45 MB written" until the engine says how big the container is. */
-export function exportSummary(progress: ExportProgress | undefined, format: (bytes: number) => string): string {
-  if (!progress || progress.bytes === 0) return "Starting the export…";
-  if (!progress.total) return `${format(progress.bytes)} written`;
-  return `${format(progress.bytes)} of about ${format(progress.total)}`;
-}
-
-/** How far an export has got, as a fraction kept under 1 until it ends: the size is an estimate. */
-export function exportFraction(progress: ExportProgress | undefined): number | null {
-  if (!progress?.total) return null;
-  return Math.min(0.99, progress.bytes / progress.total);
 }
 
 /** Whether the engine can do an op, and why not. */
@@ -157,19 +157,138 @@ export const OP_LABELS: Record<ContainerOp, string> = {
   export: "Export Filesystem…",
 };
 
+// ───────────── Duplicate ─────────────
+
+const KEPT_LABELS: Record<string, string> = {
+  image: "Image",
+  env: "Environment",
+  labels: "Labels",
+  entrypoint: "Entrypoint",
+  command: "Command",
+  user: "User",
+  workdir: "Working folder",
+  hostname: "Hostname",
+  terminal: "Terminal",
+  health: "Health check",
+  restart: "Restart policy",
+  limits: "Limits",
+  networks: "Networks",
+  dns: "DNS",
+  hosts: "Hosts",
+  capabilities: "Capabilities",
+  runtime: "Runtime",
+  init: "Init process",
+  privileged: "Privileged",
+  readOnly: "Read-only files",
+};
+
+/** What the copy keeps, as the dialog lists it: CPUs and memory joined as Limits, and the networks it joins. */
+export function keptFacts(plan: Pick<DuplicatePlan, "kept" | "networks">): { key: string; label: string; value: string }[] {
+  const facts: { key: string; label: string; value: string }[] = [];
+  const limits: string[] = [];
+  for (const { key, value } of plan.kept) {
+    if (key === "cpus") limits.push(`${value} ${Number(value) === 1 ? "CPU" : "CPUs"}`);
+    else if (key === "memory") limits.push(formatBytes(Number(value)));
+    else {
+      const shown =
+        key === "env" ? pluralize(Number(value), "variable")
+        : key === "labels" ? pluralize(Number(value), "label")
+        : key === "restart" ? (restartPolicyLabel[value] ?? value)
+        : key === "terminal" ? "Interactive"
+        : value || "On";
+      facts.push({ key, label: KEPT_LABELS[key] ?? key, value: shown });
+    }
+  }
+  if (limits.length) facts.push({ key: "limits", label: KEPT_LABELS.limits, value: limits.join(" · ") });
+  if (plan.networks.length) facts.push({ key: "networks", label: KEPT_LABELS.networks, value: plan.networks.join(", ") });
+  return facts;
+}
+
+export const portKey = (p: Pick<PlannedPort, "containerPort" | "protocol">) => `${p.containerPort}/${p.protocol}`;
+
+/** The form's starting values: the plan's name and free ports, and every named volume shared under a free name of its own. */
+export function duplicateDraft(plan: DuplicatePlan) {
+  return {
+    name: plan.name,
+    ports: Object.fromEntries(plan.ports.map((p) => [portKey(p), p.suggested ? String(p.suggested) : ""])) as Record<string, string>,
+    volumes: Object.fromEntries(plan.mounts.filter((m) => m.kind === "volume").map((m) => [m.target, { mode: "share" as MountMode, name: m.newName ?? "" }])) as Record<
+      string,
+      { mode: MountMode; name: string }
+    >,
+    start: plan.running,
+  };
+}
+
+export type DuplicateDraft = ReturnType<typeof duplicateDraft>;
+
+/** What's wrong with each host port the form has, by port key. Empty lets the engine pick one. */
+export function portProblems(plan: DuplicatePlan, ports: Record<string, string>): Record<string, string> {
+  const problems: Record<string, string> = {};
+  const seen = new Map<string, string>();
+  for (const p of plan.ports) {
+    const key = portKey(p);
+    const text = (ports[key] ?? "").trim();
+    if (!text) continue;
+    const n = Number(text);
+    if (!/^\d+$/.test(text) || n < 1 || n > 65535) problems[key] = "Use a port from 1 to 65535, or leave it empty for any free one.";
+    else if (plan.running && n === p.hostPort) problems[key] = `${plan.source} uses ${n}. Choose another.`;
+    else {
+      const slot = `${p.hostIp ?? ""}:${n}/${p.protocol}`;
+      const other = seen.get(slot);
+      if (other) problems[key] = `${other} uses ${n} too. Give each port its own.`;
+      else seen.set(slot, key);
+    }
+  }
+  return problems;
+}
+
+/** Every problem in the form, keyed by field: `name`, a port key, or `volume:<target>`. */
+export function duplicateProblems(plan: DuplicatePlan, draft: DuplicateDraft, containers: readonly string[], volumes: readonly string[]): Record<string, string> {
+  const problems: Record<string, string> = { ...portProblems(plan, draft.ports) };
+  const name = containerNameProblem(draft.name, containers);
+  if (name) problems.name = name;
+  const fresh: string[] = [];
+  for (const [target, choice] of Object.entries(draft.volumes)) {
+    if (choice.mode === "share") continue;
+    const problem = volumeNameProblem(choice.name, [...volumes, ...fresh]);
+    if (problem) problems[`volume:${target}`] = fresh.includes(choice.name.trim()) ? "Another volume here has this name. Give each its own." : problem;
+    fresh.push(choice.name.trim());
+  }
+  return problems;
+}
+
+/** The request for the backend from the form. */
+export function duplicateRequest(plan: DuplicatePlan, draft: DuplicateDraft): DuplicateRequest {
+  return {
+    name: draft.name.trim(),
+    ports: plan.ports.map((p) => {
+      const text = (draft.ports[portKey(p)] ?? "").trim();
+      return { containerPort: p.containerPort, protocol: p.protocol, hostPort: text ? Number(text) : null };
+    }),
+    volumes: Object.entries(draft.volumes).map(([target, choice]) => ({ target, mode: choice.mode, name: choice.mode === "share" ? null : choice.name.trim() })),
+    start: draft.start,
+  };
+}
+
 /**
  * The palette's commands for container ops: every op for the container whose page is open, and
- * for the others only once something is typed, so the palette stays short when it opens.
+ * for the others only once something is typed, so the palette stays short when it opens. Ops the
+ * engine can't do are left out.
  */
-export function paletteOps(containers: readonly Container[], onScreen: string | null, typed: boolean): { op: ContainerOp; container: Container; label: string }[] {
-  const ops: ContainerOp[] = ["rename", "duplicate", "commit", "export"];
+export function paletteOps(
+  containers: readonly Container[],
+  onScreen: string | null,
+  typed: boolean,
+  info: EngineInfo | undefined,
+): { op: ContainerOp; container: Container; label: string }[] {
   const label: Record<ContainerOp, (name: string) => string> = {
     rename: (n) => `Rename ${n}…`,
     duplicate: (n) => `Duplicate ${n}…`,
     commit: (n) => `Commit ${n} to an Image…`,
     export: (n) => `Export ${n}'s Filesystem…`,
   };
-  const shown = containers.filter((c) => typed || c.id === onScreen || c.name === onScreen);
+  const ops = CONTAINER_OPS.filter((op) => opSupport(info, op).ok);
+  const shown = containers.filter((c) => typed || c.id === onScreen || c.name === onScreen || (!!onScreen && c.id.startsWith(onScreen)));
   return shown.flatMap((container) => ops.map((op) => ({ op, container, label: label[op](container.name) })));
 }
 

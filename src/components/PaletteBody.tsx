@@ -17,6 +17,8 @@ import { usePreferences } from "../lib/preferences";
 import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
 import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
+import { containerOnScreen, openContainerOp, paletteOps } from "../lib/containerOps";
+import { OP_ICONS } from "./ContainerOps";
 import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
 import { osName, shortcutText } from "../lib/platform";
@@ -27,6 +29,13 @@ type Section = PaletteSection<Command>;
 
 const NO_CONTAINERS: Container[] = [];
 
+/** The container ops section goes after the AI section (when there is one), ahead of Go to. */
+function withContainerOps(sections: Section[], ops: Section | null): Section[] {
+  if (!ops) return sections;
+  const at = sections[0]?.id === "explain" ? 1 : 0;
+  return [...sections.slice(0, at), ops, ...sections.slice(at)];
+}
+
 /** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
 export function PaletteBody({ close }: { close: () => void }) {
   const [typed, setTyped] = useState("");
@@ -35,7 +44,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   const { openPull, setActivityOpen, toggleSidebar, openSignIn, openBuild } = useUi();
   const { sidebarRail } = useUiFlags();
   const updates = useUpdates();
-  const { engines, active, select } = useEngine();
+  const { engines, active, activeInfo, select } = useEngine();
   const { update, managed } = usePreferences();
   const themeLocked = "theme" in managed.locked;
   const features = useFeatures().data;
@@ -203,9 +212,25 @@ export function PaletteBody({ close }: { close: () => void }) {
     ];
   }, [active, aiOn, app, containers, engines, features, jobs, navigate, notify, onScreen, openPull, queryClient, select, setActivityOpen, sidebarRail, templates, themeLocked, toggleSidebar, openSignIn, openBuild, update, updates, watchLabel, watchOn]);
 
+  // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
+  // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.
+  const typedAny = query.trim() !== "";
+  const containerOps = useMemo((): Section | null => {
+    const onScreenId = containerOnScreen(pathname);
+    const items: Command[] = paletteOps(containers, onScreenId, typedAny, activeInfo).map(({ op, container, label }) => ({
+      id: `op-${op}-${container.id}`,
+      label,
+      icon: OP_ICONS[op],
+      run: () => openContainerOp(op, container),
+    }));
+    if (!items.length) return null;
+    const here = !typedAny && containers.find((c) => c.id === onScreenId || c.name === onScreenId || (!!onScreenId && c.id.startsWith(onScreenId)));
+    return { id: "container-ops", title: here ? here.name : "Container actions", items };
+  }, [activeInfo, containers, pathname, typedAny]);
+
   const shown = useMemo(
-    () => withAsk(filterSections(sections, query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),
-    [sections, query, contains, aiOn],
+    () => withAsk(filterSections(withContainerOps(sections, containerOps), query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),
+    [sections, containerOps, query, contains, aiOn],
   );
   const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);
 

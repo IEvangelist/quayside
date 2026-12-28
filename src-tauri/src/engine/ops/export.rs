@@ -129,7 +129,7 @@ async fn stream(
     token: &CancellationToken,
     progress: &mut (dyn FnMut(ExportProgress) + Send),
 ) -> EngineResult<u64> {
-    let file = tokio::fs::File::create(partial).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", partial.display())))?;
+    let file = tokio::fs::File::create(partial).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", path.display())))?;
     let mut out = tokio::io::BufWriter::with_capacity(1 << 20, file);
     let mut child = cli::command(&backend.exe, args).spawn()?;
     cli::contain(&child);
@@ -175,7 +175,7 @@ async fn stream(
             read = stdout.read(&mut buf) => match read {
                 Ok(0) => break,
                 Ok(n) => {
-                    out.write_all(&buf[..n]).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", partial.display())))?;
+                    out.write_all(&buf[..n]).await.map_err(|e| EngineError::Io(format!("Quayside couldn't write {}: {e}", path.display())))?;
                     status.bytes += n as u64;
                     if sent.elapsed() >= TICK {
                         sent = Instant::now();

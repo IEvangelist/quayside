@@ -382,18 +382,28 @@ if (scenario.startsWith("w1-debug-shell")) {
   });
 }
 
+/** Names given with Rename, by the name each container was defined with. Its ID stays, as an engine's does. */
+const renamed = new Map<string, string>();
+/** What a container is called now. */
+export const nameOf = (def: ContainerDef) => renamed.get(def.name) ?? def.name;
+
+export function renameContainer(id: string, name: string) {
+  const def = defOf(id);
+  if (def) renamed.set(def.name, name);
+}
+
 /** Live state, so start/stop in the demo sticks. */
 const live = new Map<string, { state: ContainerState; health: Health | null; since: number }>();
 for (const c of DEFS) live.set(c.name, { state: c.state, health: c.health, since: ago(c.upFor) });
 
 export function setState(id: string, state: ContainerState) {
-  const def = DEFS.find((c) => containerId(c.name) === id || c.name === id);
+  const def = DEFS.find((c) => containerId(c.name) === id || nameOf(c) === id);
   if (!def) return;
   live.set(def.name, { state, health: state === "running" ? def.health : null, since: Math.floor(Date.now() / 1000) });
 }
 
 export function defOf(id: string) {
-  return DEFS.find((c) => containerId(c.name) === id || c.name === id || containerId(c.name).startsWith(id));
+  return DEFS.find((c) => containerId(c.name) === id || nameOf(c) === id || containerId(c.name).startsWith(id));
 }
 
 function statusOf(def: ContainerDef) {
@@ -409,7 +419,7 @@ export function containerList(): Container[] {
     const s = live.get(def.name)!;
     return {
       id: containerId(def.name),
-      name: def.name,
+      name: nameOf(def),
       image: def.image,
       command: def.command,
       state: s.state,
@@ -498,7 +508,7 @@ export function containerInspect(id: string) {
     ResolvConfPath: `/var/lib/docker/containers/${containerId(def.name)}/resolv.conf`,
     HostnamePath: `/var/lib/docker/containers/${containerId(def.name)}/hostname`,
     LogPath: `/var/lib/docker/containers/${containerId(def.name)}/${containerId(def.name)}-json.log`,
-    Name: `/${def.name}`,
+    Name: `/${nameOf(def)}`,
     RestartCount: 0,
     Driver: "overlayfs",
     Platform: "linux",
@@ -572,7 +582,7 @@ export function containerStats(): ContainerStats[] {
     const rate = def.service === "web" || def.service === "api" ? 52_000 : def.service === "db" ? 31_000 : 6_000;
     return {
       id: containerId(def.name),
-      name: def.name,
+      name: nameOf(def),
       cpuPercent: Number(cpu.toFixed(2)),
       memoryUsedBytes: Math.round(mem),
       memoryLimitBytes: def.limit,
@@ -618,7 +628,7 @@ export function volumeUsers(name: string): VolumeUser[] {
   return DEFS.flatMap((def) =>
     def.mounts
       .filter((m) => m.type === "volume" && m.name === name)
-      .map((m) => ({ id: containerId(def.name), name: def.name, running: live.get(def.name)?.state === "running", destination: m.target, readOnly: !m.rw })),
+      .map((m) => ({ id: containerId(def.name), name: nameOf(def), running: live.get(def.name)?.state === "running", destination: m.target, readOnly: !m.rw })),
   );
 }
 
@@ -650,7 +660,7 @@ export function networkInspect(name: string) {
 export function networkMembers(name: string): NetworkMember[] {
   return DEFS.filter((d) => d.networks.includes(name)).map((d) => {
     const running = live.get(d.name)?.state === "running";
-    return { id: containerId(d.name), name: d.name, running, ip: running ? (d.ips[name] ?? null) : null, mac: running ? mac(`${d.name}:${name}`) : null, aliases: d.service ? [d.service, d.name] : [] };
+    return { id: containerId(d.name), name: nameOf(d), running, ip: running ? (d.ips[name] ?? null) : null, mac: running ? mac(`${d.name}:${name}`) : null, aliases: d.service ? [d.service, d.name] : [] };
   });
 }
 
@@ -702,7 +712,7 @@ export function shopApp(): AppModel {
       role: "main",
       sidecarOf: null,
       containerId: containerId(def.name),
-      containerName: def.name,
+      containerName: nameOf(def),
       image: def.image,
       build: s.build,
       state: state.state,
@@ -1006,7 +1016,7 @@ export function blogProject(): ComposeProject {
 // ───────────── Mounts ─────────────
 
 export function mountsFor(scope: { kind: "container"; id: string } | { kind: "app"; name: string; file: string | null }): { sources: MountSource[] } {
-  const inScope = (d: ContainerDef) => (scope.kind === "container" ? containerId(d.name) === scope.id || d.name === scope.id : d.project === scope.name);
+  const inScope = (d: ContainerDef) => (scope.kind === "container" ? containerId(d.name) === scope.id || nameOf(d) === scope.id : d.project === scope.name);
   const scoped = DEFS.filter(inScope);
   const keys = new Map<string, MountSource>();
   for (const d of scoped) {

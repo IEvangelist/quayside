@@ -414,8 +414,11 @@ pub fn source(c: &Value, image: Option<&Value>, kind: EngineKind) -> EngineResul
         Some(quota / number(c, "/HostConfig/CpuPeriod").filter(|p| *p > 0.0).unwrap_or(100_000.0))
     });
     spec.memory_bytes = number(c, "/HostConfig/Memory").filter(|m| *m > 0.0).map(|m| m as u64);
-    if spec.cpus.is_some() || spec.memory_bytes.is_some() {
-        keep("limits", String::new());
+    if let Some(cpus) = spec.cpus {
+        keep("cpus", ((cpus * 100.0).round() / 100.0).to_string());
+    }
+    if let Some(memory) = spec.memory_bytes {
+        keep("memory", memory.to_string());
     }
     spec.dns = texts(c, "/HostConfig/Dns");
     spec.dns_search = texts(c, "/HostConfig/DnsSearch");

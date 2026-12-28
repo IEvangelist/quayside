@@ -1,0 +1,518 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Ban,
+  Check,
+  CopyPlus,
+  Cpu,
+  Folder,
+  Globe,
+  HardDrive,
+  HeartPulse,
+  Layers,
+  Lock,
+  MemoryStick,
+  Network,
+  Power,
+  RefreshCcw,
+  Server,
+  Shield,
+  SquareTerminal,
+  Tag,
+  Terminal,
+  TriangleExclamationPoint,
+  User,
+  Variable,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useState, type FocusEvent, type FormEvent } from "react";
+import { Checkbox, Dialog, FieldError, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
+import { useLocation, useNavigate } from "react-router";
+import { supportOf, type Container, type EngineErrorPayload } from "../lib/api";
+import { useActivity } from "../lib/activity";
+import {
+  closeContainerOp,
+  containerNameProblem,
+  duplicateDraft,
+  duplicateProblems,
+  duplicateRequest,
+  keptFacts,
+  opsApi,
+  portKey,
+  referenceTaken,
+  suggestedReference,
+  useOpenContainerOp,
+  type CommitSpec,
+  type DuplicateDraft,
+  type DuplicatePlan,
+  type MountMode,
+  type PlannedMount,
+} from "../lib/containerOps";
+import { useEngine } from "../lib/engine";
+import { useContainers, useImages, useVolumes } from "../lib/queries";
+import { validateNewReference } from "./ImageActions";
+import { Banner, Button, FormDialog, Segmented, SkeletonRows } from "./ui";
+
+/**
+ * The Rename, Duplicate and Commit dialogs (docs/specs/w1-container-ops.md), loaded the first time
+ * one opens. Each is mounted only while it's open, so the lists it reads stop updating when it closes.
+ */
+export default function ContainerOpsDialogs() {
+  const opened = useOpenContainerOp();
+  if (opened?.op === "rename") return <RenameDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
+  if (opened?.op === "commit") return <CommitDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
+  if (opened?.op === "duplicate") return <DuplicateDialog key={opened.key} container={opened.container} onClose={closeContainerOp} />;
+  return null;
+}
+
+interface DialogProps {
+  container: Container;
+  onClose: () => void;
+}
+
+/** Selects a prefilled name on focus, so typing replaces it. */
+const selectAll = (event: FocusEvent<HTMLInputElement>) => event.currentTarget.select();
+
+function CheckRow({ label, hint, isSelected, onChange }: { label: string; hint?: string; isSelected: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <Checkbox className="checkbox" isSelected={isSelected} onChange={onChange}>
+      {({ isSelected: on }) => (
+        <>
+          <span className="checkbox-box" aria-hidden="true">
+            {on && <Check size={12} strokeWidth={3} />}
+          </span>
+          <span>
+            {label}
+            {hint && <span className="subtle"> · {hint}</span>}
+          </span>
+        </>
+      )}
+    </Checkbox>
+  );
+}
+
+function RenameDialog({ container, onClose }: DialogProps) {
+  const engine = useEngine().active?.kind;
+  const names = (useContainers().data ?? []).map((c) => c.name);
+  const queryClient = useQueryClient();
+  const { notify } = useActivity();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [name, setName] = useState(container.name);
+  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<EngineErrorPayload | null>(null);
+  const [pending, setPending] = useState(false);
+  const app = container.composeProject;
+  return (
+    <FormDialog
+      isOpen
+      onOpenChange={(open) => !open && !pending && onClose()}
+      title={`Rename ${container.name}`}
+      submitLabel="Rename"
+      isPending={pending}
+      onSubmit={async () => {
+        const problem = containerNameProblem(name, names, container.name);
+        setError(problem);
+        if (problem || !engine) return false;
+        const next = name.trim();
+        setPending(true);
+        setFailure(null);
+        try {
+          await opsApi.rename(engine, container.id, next);
+          await queryClient.invalidateQueries({ queryKey: [engine, "containers"] });
+          // A page opened by the old name follows the container to its ID, which doesn't change.
+          if (pathname === `/containers/${encodeURIComponent(container.name)}`) navigate(`/containers/${encodeURIComponent(container.id)}`, { replace: true });
+          notify({ tone: "ok", title: `Renamed ${container.name} to ${next}` }, "success");
+          onClose();
+          return true;
+        } catch (e) {
+          setFailure(e as EngineErrorPayload);
+          return false;
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      {failure && (
+        <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't rename ${container.name}`}>
+          {failure.message}
+        </Banner>
+      )}
+      <p className="muted" style={{ margin: 0 }}>
+        {container.state === "running" ? "It keeps running, with the same ID, settings and files." : "It keeps its ID, settings and files."}
+      </p>
+      <TextField className="field" value={name} onChange={(v) => (setName(v), setError(null))} isInvalid={!!error} autoFocus name="container-name">
+        <Label className="field-label">New name</Label>
+        <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
+        <FieldError className="field-error">{error}</FieldError>
+      </TextField>
+      {app && (
+        <Banner tone="warn" icon={TriangleExclamationPoint} title={`Part of ${app}`} quiet>
+          {app} finds it by name, so starting {app} again makes another {container.name}.
+        </Banner>
+      )}
+    </FormDialog>
+  );
+}
+
+function CommitDialog({ container, onClose }: DialogProps) {
+  const { active, activeInfo } = useEngine();
+  const engine = active?.kind;
+  const images = useImages().data ?? [];
+  const { runTask } = useActivity();
+  const [reference, setReference] = useState(() => suggestedReference(container));
+  const [message, setMessage] = useState("");
+  const [author, setAuthor] = useState("");
+  const [pause, setPause] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const details = supportOf(activeInfo, "containers.commitDetails");
+  const noDetails = details?.support === "unsupported" ? details.reason : null;
+  const running = container.state === "running";
+  const taken = !validateNewReference(reference) && referenceTaken(images, reference);
+  return (
+    <FormDialog
+      isOpen
+      onOpenChange={(open) => !open && onClose()}
+      title={`Commit ${container.name} to an Image`}
+      submitLabel="Commit"
+      onSubmit={() => {
+        const problem = validateNewReference(reference);
+        setError(problem);
+        if (problem || !engine) return false;
+        const ref = reference.trim();
+        const spec: CommitSpec = {
+          reference: ref,
+          message: noDetails ? null : message.trim() || null,
+          author: noDetails ? null : author.trim() || null,
+          pause: !noDetails && running && pause,
+        };
+        runTask(engine, `Commit ${container.name} to ${ref}`, (jobId, onOutput) => opsApi.commit(engine, container.id, spec, jobId, onOutput), {
+          title: `Committed ${container.name} to ${ref}`,
+          action: { label: "View Image", href: `/images/${encodeURIComponent(ref)}` },
+          invalidate: ["images"],
+        });
+        onClose();
+        return true;
+      }}
+    >
+      <p className="muted" style={{ margin: 0 }}>
+        Saves the files in {container.name} as a new image you can run, tag or push. Volumes and mounted folders stay out of it.
+      </p>
+      <TextField className="field" value={reference} onChange={(v) => (setReference(v), setError(null))} isInvalid={!!error} autoFocus name="image-name">
+        <Label className="field-label">Image name</Label>
+        <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
+        {taken && (
+          <Text slot="description" className="field-description">
+            An image already has this name. The name moves to the new image, and the old one stays under its ID.
+          </Text>
+        )}
+        <FieldError className="field-error">{error}</FieldError>
+      </TextField>
+      <TextField className="field" value={message} onChange={setMessage} isDisabled={!!noDetails} name="commit-message">
+        <Label className="field-label">Message</Label>
+        <Input className="input" placeholder="What changed…" autoComplete="off" />
+      </TextField>
+      <TextField className="field" value={author} onChange={setAuthor} isDisabled={!!noDetails} name="commit-author">
+        <Label className="field-label">Author</Label>
+        <Input className="input" placeholder="Name <you@example.com>…" autoComplete="off" />
+      </TextField>
+      {noDetails && <p className="field-description">{noDetails}</p>}
+      {running && !noDetails && <CheckRow label={`Pause ${container.name} while saving`} hint="its files can't change halfway" isSelected={pause} onChange={setPause} />}
+    </FormDialog>
+  );
+}
+
+const KEPT_ICONS: Record<string, LucideIcon> = {
+  image: Layers,
+  env: Variable,
+  labels: Tag,
+  entrypoint: SquareTerminal,
+  command: SquareTerminal,
+  user: User,
+  workdir: Folder,
+  hostname: Server,
+  terminal: Terminal,
+  health: HeartPulse,
+  restart: RefreshCcw,
+  limits: Cpu,
+  networks: Network,
+  dns: Globe,
+  hosts: Globe,
+  capabilities: Shield,
+  runtime: Cpu,
+  init: Power,
+  privileged: Shield,
+  readOnly: Lock,
+};
+
+const MODES: { id: MountMode; label: string }[] = [
+  { id: "share", label: "Share" },
+  { id: "copy", label: "Copy" },
+  { id: "empty", label: "Empty" },
+];
+
+function DuplicateDialog({ container, onClose }: DialogProps) {
+  const engine = useEngine().active?.kind;
+  const { runTask } = useActivity();
+  const containers = useContainers().data ?? [];
+  const volumes = useVolumes().data ?? [];
+  const plan = useQuery({
+    queryKey: [engine, "duplicate-plan", container.id],
+    queryFn: () => opsApi.duplicatePlan(engine!, container.id),
+    enabled: !!engine,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const [draft, setDraft] = useState<DuplicateDraft | null>(null);
+  useEffect(() => {
+    if (plan.data) setDraft((current) => current ?? duplicateDraft(plan.data));
+  }, [plan.data]);
+  const ready = plan.data && draft ? { plan: plan.data, draft } : null;
+  const problems = ready
+    ? duplicateProblems(
+        ready.plan,
+        ready.draft,
+        containers.map((c) => c.name),
+        volumes.map((v) => v.name),
+      )
+    : {};
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready || !engine || Object.keys(problems).length) return;
+    const request = duplicateRequest(ready.plan, ready.draft);
+    runTask(engine, `Duplicate ${ready.plan.source}`, (jobId, onOutput) => opsApi.duplicate(engine, container.id, request, jobId, onOutput), {
+      title: `Duplicated ${ready.plan.source} as ${request.name}`,
+      action: { label: "View Container", href: `/containers/${encodeURIComponent(request.name)}` },
+      invalidate: ["containers", "volumes"],
+    });
+    onClose();
+  };
+
+  return (
+    <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && onClose()} isDismissable>
+      <Modal className="modal modal-wide">
+        <Dialog className="dialog">
+          <form className="run-form ops-duplicate" onSubmit={submit} noValidate>
+            <div>
+              <Heading slot="title" className="dialog-title">
+                Duplicate {container.name}
+              </Heading>
+              <p className="muted mono" translate="no">
+                {plan.data?.image ?? container.image}
+              </p>
+            </div>
+            {plan.isError && (
+              <Banner tone="danger" icon={TriangleExclamationPoint} title={`Couldn't read ${container.name}'s settings`}>
+                {(plan.error as unknown as EngineErrorPayload).message}
+              </Banner>
+            )}
+            {plan.isPending && <SkeletonRows rows={3} label={`Reading ${container.name}'s settings`} />}
+            {ready && (
+              <DuplicateForm
+                plan={ready.plan}
+                draft={ready.draft}
+                problems={problems}
+                onChange={(patch) => setDraft((current) => (current ? { ...current, ...patch } : current))}
+              />
+            )}
+            <div className="dialog-actions">
+              <Button onPress={onClose}>Cancel</Button>
+              <Button type="submit" variant="primary" icon={CopyPlus} isDisabled={!ready}>
+                Duplicate
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+function DuplicateForm({
+  plan,
+  draft,
+  problems,
+  onChange,
+}: {
+  plan: DuplicatePlan;
+  draft: DuplicateDraft;
+  problems: Record<string, string>;
+  onChange: (patch: Partial<DuplicateDraft>) => void;
+}) {
+  // The image is under the title already.
+  const facts = keptFacts(plan).filter((f) => f.key !== "image");
+  const copy = draft.name.trim() || "The copy";
+  return (
+    <>
+      <TextField className="field" value={draft.name} onChange={(name) => onChange({ name })} isInvalid={!!problems.name} autoFocus name="copy-name">
+        <Label className="field-label">Name</Label>
+        <Input className="input mono" spellCheck={false} autoComplete="off" onFocus={selectAll} />
+        <FieldError className="field-error">{problems.name}</FieldError>
+      </TextField>
+
+      {plan.ports.length > 0 && (
+        <fieldset className="run-section">
+          <legend className="field-label">Ports</legend>
+          <Text className="field-description">Each keeps its address and moves to a free host port. Leave one empty for any free port.</Text>
+          <ul className="ops-ports">
+            {plan.ports.map((p) => {
+              const key = portKey(p);
+              const problem = problems[key];
+              const address = p.hostIp && p.hostIp !== "0.0.0.0" && p.hostIp !== "::" ? p.hostIp : null;
+              return (
+                <li key={key} className="ops-port">
+                  <span className="ops-port-host">
+                    {address && (
+                      <span className="mono subtle" translate="no">
+                        {address}:
+                      </span>
+                    )}
+                    <Input
+                      className="input mono"
+                      aria-label={`Host port for ${key}`}
+                      inputMode="numeric"
+                      placeholder="Any…"
+                      value={draft.ports[key] ?? ""}
+                      onChange={(e) => onChange({ ports: { ...draft.ports, [key]: e.target.value } })}
+                      aria-invalid={!!problem || undefined}
+                      aria-describedby={problem ? `ops-port-${key}` : undefined}
+                    />
+                  </span>
+                  <span className="subtle" aria-hidden="true">
+                    →
+                  </span>
+                  <span className="mono" translate="no">
+                    {key}
+                  </span>
+                  <span className="subtle ops-port-was">{p.hostPort ? `${plan.source} has ${p.hostPort}` : "Picked by the engine"}</span>
+                  {problem && (
+                    <p className="field-error ops-port-problem" id={`ops-port-${key}`} role="alert">
+                      {problem}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
+      )}
+
+      {plan.mounts.length > 0 && (
+        <fieldset className="run-section">
+          <legend className="field-label">Volumes and folders</legend>
+          <ul className="ops-mounts">
+            {plan.mounts.map((m) => (
+              <MountRow
+                key={m.target}
+                mount={m}
+                plan={plan}
+                copy={copy}
+                choice={draft.volumes[m.target]}
+                problem={problems[`volume:${m.target}`]}
+                onChoose={(choice) => onChange({ volumes: { ...draft.volumes, [m.target]: choice } })}
+              />
+            ))}
+          </ul>
+        </fieldset>
+      )}
+
+      {facts.length > 0 && (
+        <section className="ops-kept" aria-labelledby="ops-kept-title">
+          <h3 id="ops-kept-title" className="field-label">
+            Comes along
+          </h3>
+          <dl className="ops-kept-list">
+            {facts.map((f) => {
+              const Icon = KEPT_ICONS[f.key] ?? Layers;
+              return (
+                <div key={f.key} className="ops-kept-item" data-wide={f.value.length > 36 || undefined}>
+                  <dt>
+                    <Icon size={14} aria-hidden="true" />
+                    {f.label}
+                  </dt>
+                  <dd className="mono truncate" translate="no" title={f.value}>
+                    {f.value}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
+      )}
+
+      {plan.leftOut.length > 0 && (
+        <section className="ops-left-out" aria-labelledby="ops-left-out-title">
+          <h3 id="ops-left-out-title" className="field-label">
+            Left out
+          </h3>
+          <ul>
+            {plan.leftOut.map((line) => (
+              <li key={line}>
+                <Ban size={14} aria-hidden="true" />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <CheckRow label="Start it after creating it" hint={plan.running ? `${plan.source} is running` : `${plan.source} is stopped`} isSelected={draft.start} onChange={(start) => onChange({ start })} />
+    </>
+  );
+}
+
+function MountRow({
+  mount,
+  plan,
+  copy,
+  choice,
+  problem,
+  onChoose,
+}: {
+  mount: PlannedMount;
+  plan: DuplicatePlan;
+  copy: string;
+  choice: { mode: MountMode; name: string } | undefined;
+  problem: string | undefined;
+  onChoose: (choice: { mode: MountMode; name: string }) => void;
+}) {
+  const Icon = mount.kind === "bind" ? Folder : mount.kind === "tmpfs" ? MemoryStick : HardDrive;
+  const source =
+    mount.kind === "volume" || mount.kind === "bind" ? (
+      <span className="mono ops-mount-source truncate" translate="no" title={mount.source}>
+        {mount.source}
+      </span>
+    ) : (
+      <span className="subtle ops-mount-source">{mount.kind === "tmpfs" ? "Memory, starts empty" : "A new volume of its own, empty"}</span>
+    );
+  return (
+    <li className="ops-mount">
+      <Icon className="ops-mount-icon" size={16} aria-hidden="true" />
+      <span className="ops-mount-what">
+        <span className="mono ops-mount-target" translate="no">
+          {mount.target}
+        </span>
+        {source}
+      </span>
+      {mount.kind === "volume" && choice ? (
+        <Segmented<MountMode> label={`How ${copy} gets ${mount.source}`} value={choice.mode} options={MODES} onChange={(mode) => onChoose({ ...choice, mode })} />
+      ) : (
+        <span className="subtle ops-mount-mode">{mount.kind === "bind" ? (mount.readOnly ? "Shared, read-only" : "Shared") : "New"}</span>
+      )}
+      {mount.kind === "volume" && choice?.mode === "share" && !mount.readOnly && plan.running && (
+        <p className="ops-note" data-tone="warn">
+          <TriangleExclamationPoint size={14} aria-hidden="true" />
+          <span>Both containers write to it. For a database, choose Copy or Empty.</span>
+        </p>
+      )}
+      {mount.kind === "volume" && choice && choice.mode !== "share" && (
+        <TextField className="field ops-mount-name" value={choice.name} onChange={(name) => onChoose({ ...choice, name })} isInvalid={!!problem} name={`volume-${mount.target}`}>
+          <Label className="field-label-sm">{choice.mode === "copy" ? `New volume, a copy of ${mount.source}` : "New empty volume"}</Label>
+          <Input className="input mono" spellCheck={false} autoComplete="off" />
+          <FieldError className="field-error">{problem}</FieldError>
+        </TextField>
+      )}
+    </li>
+  );
+}

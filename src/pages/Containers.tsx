@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Button as AriaButton, Cell, Link, Row, Table, TableBody, TableHeader } from "react-aria-components";
 import { useNavigate } from "react-router";
 import { ContainerArt } from "../components/art";
+import { containerOpsMenu, runContainerOp } from "../components/ContainerOps";
 import { containerLamp, IdCode, Lamp, Ports, statusText } from "../components/status";
 import { ActionMenu, Banner, Button, EmptyState, IconButton, PlayIcon, SearchFilter, Segmented, SkeletonRows, StopIcon, type MenuAction } from "../components/ui";
 import { api, engineCli, supportOf, type Container, type ContainerAction, type ContainerStats, type EngineErrorPayload } from "../lib/api";
@@ -78,12 +79,14 @@ function useContainerCommands() {
           },
         ]),
     { id: "kill", label: "Kill", icon: Zap, disabled: !isActive(c) },
+    ...containerOpsMenu(activeInfo),
     { id: "copy", label: "Copy ID", icon: Copy, separatorBefore: true },
     { id: "remove", label: "Remove…", icon: Trash, danger: true, separatorBefore: true },
     ];
   };
 
   const run = async (c: Container, id: string) => {
+    if (runContainerOp(c, id)) return;
     switch (id) {
       case "explain": {
         const trouble = containerTrouble(c) ?? "stopped";

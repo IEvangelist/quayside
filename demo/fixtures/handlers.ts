@@ -95,7 +95,7 @@ import {
   volumeUsers,
   volumes,
 } from "./world";
-import { internals, job, jobs, sender, timeline, type Args, type Handler } from "./plumbing";
+import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type Handler } from "./plumbing";
 import { BUILT_IN_SCENARIOS } from "./params";
 export type { Args, Handler };
 
@@ -1489,7 +1489,7 @@ export const handlers: Record<string, Handler> = {
   "plugin:notification|request_permission": () => "denied",
   "plugin:notification|notify": noop,
   "plugin:dialog|open": (a) => dialogAnswers[(a.options as { title?: string } | undefined)?.title ?? ""]?.() ?? null,
-  "plugin:dialog|save": noop,
+  "plugin:dialog|save": (a) => saveAnswers.map((answer) => answer(a.options ?? {})).find((path) => !!path) ?? null,
   "plugin:dialog|message": noop,
   "plugin:dialog|ask": () => false,
   "plugin:dialog|confirm": () => false,
