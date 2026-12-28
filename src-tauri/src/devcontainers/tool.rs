@@ -110,6 +110,16 @@ pub fn route(backend: &Backend, reach: &Reach) -> Result<Route, String> {
     if backend.kind == EngineKind::Apple && backend.prefix.is_empty() {
         return Err("Rebuild drives Apple's containers with Quayside's docker CLI, which isn't set up yet. Set it up in Settings > Engines.".into());
     }
+    // The CLI mounts the folder from this computer into the container.
+    if !crate::engine::proxy::containers::folders_reach(backend) {
+        return Err(match backend.remote() {
+            Some(place) => format!(
+                "Rebuild mounts the dev container's folder from this computer, which {} on {} can't reach. Rebuild it with an engine on this computer.",
+                place.name, place.host
+            ),
+            None => "Rebuild mounts the dev container's folder from this computer, and the engine Quayside uses runs on another one. Rebuild it with an engine on this computer.".into(),
+        });
+    }
     let direct = match backend.kind {
         EngineKind::Docker | EngineKind::Podman | EngineKind::Apple if crate::engine::wsl::distro_of(&backend.prefix).is_none() => {
             match backend.prefix.as_slice() {
@@ -600,6 +610,19 @@ mod tests {
         assert_eq!(apple.env, [("DOCKER_HOST".to_string(), "unix:///tmp/q/apple.sock".to_string())]);
         let not_yet = route(&backend(EngineKind::Apple, "/usr/local/bin/container", &[]), &none).unwrap_err();
         assert!(not_yet.contains("isn't set up yet"), "{not_yet}");
+    }
+
+    #[test]
+    fn a_remote_engine_cant_mount_the_folder_from_this_computer() {
+        let prefix = ["--host", "npipe:////./pipe/quayside-remote-d3vc0a7a"];
+        crate::engine::remote::place(
+            &prefix.map(str::to_string),
+            crate::engine::remote::RemoteRef { id: "d3vc0a7a".into(), name: "build-box".into(), host: "10.0.0.7".into() },
+        );
+        let refused = route(&backend(EngineKind::Docker, "docker", &prefix), &Reach { api: None, docker_cli: None });
+        crate::engine::remote::unplace("d3vc0a7a");
+        let why = refused.unwrap_err();
+        assert!(why.contains("folder from this computer") && why.contains("build-box on 10.0.0.7"), "{why}");
     }
 
     #[test]

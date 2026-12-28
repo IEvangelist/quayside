@@ -60,6 +60,8 @@ Until it's installed, the Rebuild dialog says so, with the command to copy, and 
 
 The CLI drives a Docker-compatible CLI. On Docker Engine, Docker Desktop and Podman, it uses the engine's own CLI, with the context or host Quayside uses. WSL Containers and Docker Engine in a WSL distro have no CLI on Windows that the Dev Container CLI can use, so Rebuild goes through Quayside's [Docker API](/docs/docker-api) with the docker CLI. Turn the API on in **Settings** > **Docker API**, and get the docker CLI there if you don't have it.
 
+Rebuild mounts the dev container's folder from this computer, so it's off on a [remote engine](/docs/engines#remote-engines), with the reason in the dialog.
+
 ## Starting, stopping and removing
 
 Stop and Start act on the dev container's container, or on its whole Compose project, as `docker stop` and `docker start` would. VS Code runs `postStartCommand` when it starts a container itself; Start from Quayside doesn't, and Rebuild runs them all.

@@ -50,6 +50,7 @@ fn sample(engine: EngineKind) -> PathBuf {
 /// How the CLI reaches the engine: its own CLI, or for WSL Containers, Quayside's Docker API on a
 /// private pipe with the docker CLI on PATH.
 async fn route(b: &Backend) -> Option<Route> {
+    #[cfg(windows)]
     if b.kind == EngineKind::Wslc {
         let Some(docker) = crate::engine::cli::find_executable("docker", &[]) else {
             eprintln!("skipped: WSL Containers needs the docker CLI on PATH for this test");
