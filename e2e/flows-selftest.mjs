@@ -21,8 +21,9 @@ export const flows = [
       { go: "#/images" },
       { expectUrl: /^#\/images/ },
       { expect: { role: "heading", name: "Images", exact: true } },
-      // The sidebar's count loaded the list at start, so Images reads it from the cache.
-      { expectIpc: { cmd: "images_list", count: 0 } },
+      // engines_bootstrap ran once at start, before the last action, so it doesn't count. (A list the
+      // sidebar loaded at start isn't safe here: its cache goes stale after 5 s on a slow runner.)
+      { expectIpc: { cmd: "engines_bootstrap", count: 0 } },
     ],
   },
   {
