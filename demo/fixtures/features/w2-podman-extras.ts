@@ -381,7 +381,19 @@ data:
 const volumes = new Set(world ? ["ledger-pgdata"] : []);
 const docs = (yaml: string) => yaml.split(/^---[ \t]*$/m).map((d) => d.replace(/^\s*#.*$/gm, "").trim()).filter(Boolean);
 const top = (doc: string, key: string) => new RegExp(`^${key}:[ \\t]*(\\S+)`, "m").exec(doc)?.[1];
-const metaName = (doc: string) => /^metadata:[^\n]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+name:[ \t]*(\S+)/m.exec(`${doc}\n`)?.[1];
+/** The first indented `name:` under a top-level `metadata:` block. */
+function metaName(doc: string): string | undefined {
+  const lines = doc.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].startsWith("metadata:")) continue;
+    for (const line of lines.slice(i + 1)) {
+      if (!/^[ \t]/.test(line)) break;
+      const name = /^[ \t]+name:[ \t]*(\S+)/.exec(line)?.[1];
+      if (name) return name;
+    }
+  }
+  return undefined;
+}
 
 /** What the backend's plan (src-tauri/src/podman/kube.rs) makes of the YAML, read well enough for the demo's files. */
 function kubePlan(yaml: string, replace: boolean): KubePlan {
