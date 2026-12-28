@@ -444,17 +444,18 @@ export const diagrams = {
 
   "privacy-services": {
     title: "The services Quayside contacts, and what each one gets",
-    alt: "Quayside contacts outside services only for something you turned on or asked for. GitHub, for updates and tool downloads, gets standard HTTPS requests and your token if you signed in. Container registries and their mirrors get your sign-in for each one when you browse, pull or push. Docker Hub's search gets your search terms. dl.k8s.io gets HTTPS requests for kubectl. The AI provider you choose gets your question and what's on screen, which you can preview first. Windows or macOS speech recognition gets the audio when you dictate with it. The MCP server, a local model and on-device dictation stay on your PC.",
+    alt: "Quayside contacts outside services only for something you turned on or asked for. GitHub, for updates and tool downloads, gets standard HTTPS requests and your token if you signed in. Container registries and their mirrors get your sign-in for each one when you browse, pull or push. Docker Hub's search gets your search terms. dl.k8s.io gets HTTPS requests for kubectl. The AI provider you choose gets your question and what's on screen, which you can preview first. Windows or macOS speech recognition gets the audio when you dictate with it. The hosts of remote engines you add get SSH connections, signed in with your agent or key file. The MCP server, a local model and on-device dictation stay on your PC.",
     width: 620,
-    height: 446,
+    height: 514,
     nodes: [
-      { id: "quayside", x: 16, y: 174, w: 150, h: 80, title: "Quayside", sub: ["only when you", "turn it on or ask"], kind: "accent" },
+      { id: "quayside", x: 16, y: 212, w: 150, h: 80, title: "Quayside", sub: ["only when you", "turn it on or ask"], kind: "accent" },
       { id: "github", x: 336, y: 16, w: 268, h: 56, title: "GitHub", sub: "HTTPS; your token if signed in" },
       { id: "registries", x: 336, y: 84, w: 268, h: 56, title: "Registries and their mirrors", sub: "your sign-in for each one" },
       { id: "hub", x: 336, y: 152, w: 268, h: 56, title: "Docker Hub", sub: "your search terms" },
       { id: "k8s", x: 336, y: 220, w: 268, h: 56, title: "dl.k8s.io", sub: "HTTPS requests for kubectl" },
       { id: "ai", x: 336, y: 288, w: 268, h: 64, title: "Your AI provider", sub: ["your question and what's on", "screen, which you can preview"] },
       { id: "speech", x: 336, y: 364, w: 268, h: 56, title: "Speech recognition", sub: "audio, with Windows or macOS Speech" },
+      { id: "remote", x: 336, y: 432, w: 268, h: 56, title: "Remote engines' hosts", sub: "SSH, with your agent or key file" },
     ],
     edges: [
       { from: "quayside.r", to: "github.l", mid: 230, labelAt: [283, 44], label: "updates, tools" },
@@ -463,8 +464,9 @@ export const diagrams = {
       { from: "quayside.r", to: "k8s.l", mid: 230, labelAt: [283, 248], label: "kubectl" },
       { from: "quayside.r", to: "ai.l", mid: 230, labelAt: [283, 320], label: "AI questions" },
       { from: "quayside.r", to: "speech.l", mid: 230, labelAt: [283, 392], label: "dictation" },
+      { from: "quayside.r", to: "remote.l", mid: 230, labelAt: [283, 460], label: "engines" },
     ],
-    notes: [{ x: 16, y: 438, text: "The MCP server, a local model and on-device dictation stay on your PC." }],
+    notes: [{ x: 16, y: 506, text: "The MCP server, a local model and on-device dictation stay on your PC." }],
   },
 };
 

@@ -2,7 +2,7 @@ import { NoResults } from "./NoResults";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ArrowLeft, Box, ChevronLeft, ChevronRight, Download, Ellipsis, Eye, FolderOpen, FolderUp, HardDrive, Lock, RefreshCw, Trash, TriangleExclamationPoint, Upload } from "lucide-react";
+import { ArrowLeft, Box, ChevronLeft, ChevronRight, Download, Ellipsis, Eye, FolderOpen, FolderUp, HardDrive, Info, Lock, RefreshCw, Trash, TriangleExclamationPoint, Upload } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Button as AriaButton,
@@ -19,9 +19,9 @@ import {
   TooltipTrigger,
 } from "react-aria-components";
 import { useSearchParams } from "react-router";
-import { api, type ContainerState, type FileEntry, type FileSource } from "../lib/api";
+import { api, supportOf, type ContainerState, type FileEntry, type FileSource } from "../lib/api";
 import { useActivity } from "../lib/activity";
-import { useActiveKind } from "../lib/engine";
+import { useActiveKind, useEngine } from "../lib/engine";
 import { describeAccess, fileType } from "../lib/fileTypes";
 import { formatBytes, formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { matches, SortableColumn, sortBy, useListState, TableFrame } from "../lib/list";
@@ -137,6 +137,9 @@ function AccessCell({ entry }: { entry: FileEntry }) {
 export function FileBrowser({ target: where }: { target: FilesTarget }) {
   const containerName = where.name;
   const engine = useActiveKind();
+  const { activeInfo } = useEngine();
+  const filesSupport = supportOf(activeInfo, "files.local");
+  const filesElsewhere = filesSupport?.support === "unsupported" ? filesSupport.reason : null;
   const queryClient = useQueryClient();
   const { notify } = useActivity();
   const { confirm } = useUi();
@@ -279,6 +282,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
   };
 
   const download = async (entry: FileEntry, dir = path) => {
+    if (filesElsewhere) return;
     const from = join(dir, entry.name);
     const destination = entry.isDir
       ? await open({ directory: true, title: `Choose where to save the ${entry.name} folder` })
@@ -485,7 +489,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
               ]}
               onAction={(id) => void upload(id === "folder")}
               trigger={
-                <AriaButton className="btn" isDisabled={busy !== null}>
+                <AriaButton className="btn" isDisabled={busy !== null || !!filesElsewhere}>
                   <Upload size={16} aria-hidden="true" />
                   Upload
                 </AriaButton>
@@ -494,6 +498,12 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
           </>
         )}
       </div>
+
+      {filesElsewhere && (
+        <Banner tone="info" icon={Info} title="Upload and Download need an engine that reaches this computer's files">
+          {filesElsewhere}
+        </Banner>
+      )}
 
       <div className="explorer-body">
         {files.isPending ? (
@@ -523,7 +533,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
             source={source}
             dir={path}
             entry={openEntry}
-            onDownload={() => void download(openEntry)}
+            onDownload={filesElsewhere ? undefined : () => void download(openEntry)}
             nav={
               siblings.length > 1 && (
                 <span className="pager" role="group" aria-label="Files in this folder">
@@ -610,7 +620,7 @@ export function FileBrowser({ target: where }: { target: FilesTarget }) {
                                       ...(entry.isDir
                                         ? [{ id: "open", label: "Open", icon: FolderOpen, disabled: empty, hint: empty ? "Empty" : undefined }]
                                         : [{ id: "open", label: "Open", icon: Eye }]),
-                                      { id: "download", label: entry.isDir ? "Download Folder…" : "Download…", icon: Download },
+                                      { id: "download", label: entry.isDir ? "Download Folder…" : "Download…", icon: Download, disabled: !!filesElsewhere },
                                       { id: "delete", label: "Delete…", icon: Trash, danger: true, separatorBefore: true },
                                     ]}
                                     onAction={(id) => void (id === "download" ? download(entry) : id === "delete" ? remove(entry) : activate(entry))}

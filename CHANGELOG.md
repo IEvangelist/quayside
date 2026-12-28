@@ -141,6 +141,17 @@ A container's row menu, the **More** menu on its page and the command palette no
 - **Export Filesystem…** writes a container's files to a `.tar` file you choose, with the bytes written against the container's size in Activity. **Cancel** leaves no file behind.
 - Agents can rename a container and commit one to an image through the MCP server's new `containers` toolset. Both ask you first.
 
+### Remote engines over SSH
+
+- Docker Engine or Podman on another computer, such as a Linux build server, can be the engine. **Add Remote Engine…**, at the foot of the engine switcher, in **Settings** > **Remote engines**, on the welcome screen and in the command palette, takes a host from your SSH config or one you type, the user and port, and your SSH agent or a key file. See [Remote engines](https://ievangelist.github.io/quayside/docs/engines#remote-engines) ([orbstack/orbstack#222](https://github.com/orbstack/orbstack/issues/222), [podman-desktop/podman-desktop#15000](https://github.com/podman-desktop/podman-desktop/issues/15000)).
+- **Test Connection** shows each step as it finishes: the SSH client, signing in, the engine and its version, its API and the round-trip time, with a fix for the step that fails. Nothing is saved until the test passes.
+- Quayside connects only to hosts whose key you trust. The first test of a host shows its key's fingerprint to compare with the host's own, and **Trust and Test Again** records it in Quayside's own `known_hosts` file, never in `~/.ssh`. Every `ssh` command runs with `BatchMode=yes`, so nothing waits for a password or a passphrase.
+- A remote engine in use has a REMOTE chip in the engine switcher and the status bar, where a lamp shows the round trip to its host. Published ports link to that host.
+- Folder mounts from this computer, moving the engine's data, setting its resources and restarting it are off with the reason. On Podman, so are builds and copying files from this computer, because its commands run on the host.
+- Docker Engine reuses one SSH connection for its API calls, events and Docker API clients, and a list refresh doesn't sign in again. Each engine also gets a Docker context or Podman connection named after it, for your terminal.
+- On Windows, a stopped or disabled OpenSSH Authentication Agent service is named in the test, with the command an administrator can run to start it.
+- Agents can list remote engines and test one through the MCP server's new `remote` toolset.
+
 ### Fixes
 
 - On Windows, `quayside` and `quayside mcp` no longer talk to a pipe that a sandboxed program running as you made under Quayside's name while Quayside wasn't running. They already refused one owned by another account.

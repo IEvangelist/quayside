@@ -114,17 +114,21 @@ fn view(engine: RemoteEngine, active: Option<&str>) -> RemoteView {
         None => (EngineState::Unreachable { version: None, reason: "Not checked yet.".into() }, None),
     };
     let state = if active == Some(engine.id.as_str()) && !state.is_ready() { EngineState::Ready { version: String::new() } } else { state };
-    RemoteView {
-        label: engine.label(),
-        info: info(&engine, state, Some(engine.url())),
-        latency: heartbeat::last(&engine.id),
-        checked_ms,
-        engine,
-    }
+    RemoteView { label: engine.label(), info: info(&engine, state, Some(engine.url())), latency: heartbeat::last(&engine.id), checked_ms, engine }
 }
 
 fn active_remote(state: &AppState) -> Option<String> {
     state.active().and_then(|a| a.remote).map(|r| r.id)
+}
+
+/// Every remote engine as last read, for agents (`mcp::tools::remote`).
+pub(crate) fn views(active: Option<&str>) -> Vec<RemoteView> {
+    super::list().into_iter().map(|e| view(e, active)).collect()
+}
+
+/// A saved engine's connection, checked as a test reads it.
+pub(crate) fn checked_of(engine: &RemoteEngine) -> Checked {
+    checked(engine)
 }
 
 async fn overview(state: &AppState) -> Overview {
@@ -164,7 +168,14 @@ pub async fn remote_engines_check(state: State<'_, AppState>, force: bool) -> En
 }
 
 fn checked(engine: &RemoteEngine) -> Checked {
-    Checked { name: engine.name.clone(), kind: engine.kind, host: engine.host.clone(), user: engine.user.clone(), port: engine.port, identity: engine.identity.clone() }
+    Checked {
+        name: engine.name.clone(),
+        kind: engine.kind,
+        host: engine.host.clone(),
+        user: engine.user.clone(),
+        port: engine.port,
+        identity: engine.identity.clone(),
+    }
 }
 
 fn target_of(engine: &RemoteEngine, data: &Path) -> EngineResult<Target> {
@@ -239,7 +250,10 @@ pub async fn remote_engine_test(state: State<'_, AppState>, draft: Draft, job_id
         crate::telemetry::Level::Info,
         "remote.tested",
         format_args!("Tested {}", checked.name),
-        &[("quayside.engine", checked.kind.display_name().into()), ("outcome", report.verdict.as_ref().map(|v| format!("{:?}", v.status).to_lowercase()).unwrap_or_default())],
+        &[
+            ("quayside.engine", checked.kind.display_name().into()),
+            ("outcome", report.verdict.as_ref().map(|v| format!("{:?}", v.status).to_lowercase()).unwrap_or_default()),
+        ],
     );
     Ok(report)
 }
@@ -282,6 +296,9 @@ pub async fn remote_engine_add(
         Some(id) => Some(existing.iter().find(|e| &e.id == id).cloned().ok_or_else(|| EngineError::InvalidInput("That remote engine is gone.".into()))?),
         None => None,
     };
+    if existing.iter().any(|e| Some(&e.id) != id.as_ref() && e.name.eq_ignore_ascii_case(&checked.name)) {
+        return Err(EngineError::InvalidInput(format!("There's already a remote engine called {}. Choose another name.", checked.name)));
+    }
     if let Some(previous) = &previous
         && active_remote(&state).as_deref() == Some(previous.id.as_str())
     {
@@ -307,7 +324,12 @@ pub async fn remote_engine_add(
     engine.terminal = add_terminal(&engine).await;
     super::save(engine.clone())?;
     set_state(&engine.id, EngineState::Ready { version: String::new() });
-    crate::telemetry::event(crate::telemetry::Level::Info, "remote.added", format_args!("Added {}", engine.name), &[("quayside.engine", engine.kind.display_name().into())]);
+    crate::telemetry::event(
+        crate::telemetry::Level::Info,
+        "remote.added",
+        format_args!("Added {}", engine.name),
+        &[("quayside.engine", engine.kind.display_name().into())],
+    );
     if use_now {
         select(&app, &state, &engine).await?;
     }

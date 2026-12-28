@@ -206,7 +206,9 @@ impl Target {
         let words: Vec<String> = words.iter().map(|w| w.to_string()).collect();
         let args = self.command(Mode::Normal, &words, false);
         let out = cli::capture(&self.ssh, &args, timeout).await.map_err(|e| Failure::Other(e.to_string()))?;
-        if !out.success && let Some(failure) = explain(&out.stderr) {
+        if !out.success
+            && let Some(failure) = explain(&out.stderr)
+        {
             return Err(failure);
         }
         Ok(out)
@@ -222,9 +224,13 @@ pub enum Failure {
     /// Nothing trusts the host's key yet.
     HostKeyUnknown,
     /// The host's key isn't the one trusted for it.
-    HostKeyChanged { offending: Option<String> },
+    HostKeyChanged {
+        offending: Option<String>,
+    },
     /// The host turned down every way ssh offered to sign in.
-    Denied { methods: String },
+    Denied {
+        methods: String,
+    },
     Refused,
     TimedOut,
     Unresolved,
@@ -245,9 +251,8 @@ pub fn explain(stderr: &str) -> Option<Failure> {
     let lower = stderr.to_lowercase();
     let line_with = |needle: &str| stderr.lines().find(|l| l.to_lowercase().contains(needle)).map(|l| l.trim().to_string());
     if lower.contains("remote host identification has changed") || (lower.contains("host key for") && lower.contains("has changed")) {
-        let offending = stderr
-            .lines()
-            .find_map(|l| l.split_once(" key in ").filter(|(head, _)| head.contains("Offending")).map(|(_, tail)| tail.trim().to_string()));
+        let offending =
+            stderr.lines().find_map(|l| l.split_once(" key in ").filter(|(head, _)| head.contains("Offending")).map(|(_, tail)| tail.trim().to_string()));
         return Some(Failure::HostKeyChanged { offending });
     }
     if lower.contains("host key is known for") || lower.contains("host key verification failed") {
@@ -266,7 +271,11 @@ pub fn explain(stderr: &str) -> Option<Failure> {
     if lower.contains("session open refused by peer") || lower.contains("mux_client_request_session") {
         return Some(Failure::SessionsFull);
     }
-    if lower.contains("could not resolve hostname") || lower.contains("name or service not known") || lower.contains("nodename nor servname") || lower.contains("no such host") {
+    if lower.contains("could not resolve hostname")
+        || lower.contains("name or service not known")
+        || lower.contains("nodename nor servname")
+        || lower.contains("no such host")
+    {
         return Some(Failure::Unresolved);
     }
     if lower.contains("connection refused") {
@@ -378,6 +387,15 @@ fn short_type(algorithm: &str) -> String {
     }
 }
 
+/// Where sshd keeps its host key of this type, for comparing fingerprints on the host itself.
+pub fn host_key_file(key_type: &str) -> &'static str {
+    match key_type {
+        "RSA" => "/etc/ssh/ssh_host_rsa_key.pub",
+        "ECDSA" => "/etc/ssh/ssh_host_ecdsa_key.pub",
+        _ => "/etc/ssh/ssh_host_ed25519_key.pub",
+    }
+}
+
 /// The SHA-256 fingerprint of a base64 key blob: `SHA256:` and unpadded base64.
 pub fn fingerprint_of(blob_base64: &str) -> Option<String> {
     let blob = base64::engine::general_purpose::STANDARD.decode(blob_base64.trim()).ok()?;
@@ -437,7 +455,9 @@ pub async fn probe(target: &Target, scratch_dir: &Path) -> Result<Probe, Failure
     let lines: Vec<String> = written.lines().map(str::trim).filter(|l| known_hosts_key(l).is_some()).map(str::to_string).collect();
     if lines.is_empty() {
         if !out.success && !out.stderr.to_lowercase().contains("permission denied") {
-            return Err(Failure::Other(cli::meaningful_lines(&out.stderr).first().map(|l| l.to_string()).unwrap_or_else(|| "ssh stopped without saying why.".into())));
+            return Err(Failure::Other(
+                cli::meaningful_lines(&out.stderr).first().map(|l| l.to_string()).unwrap_or_else(|| "ssh stopped without saying why.".into()),
+            ));
         }
         return Ok(Probe::Known);
     }
@@ -476,7 +496,9 @@ pub fn verbose_facts(stderr: &str) -> (Option<HostKey>, Option<String>) {
         let fingerprint = parts.next()?.to_string();
         Some(HostKey { key_type: short_type(algorithm), fingerprint })
     });
-    let method = stderr.lines().find_map(|l| l.split_once(" using \"").and_then(|(head, tail)| head.contains("Authenticated to").then(|| tail.trim_end_matches(['"', '.']).to_string())));
+    let method = stderr.lines().find_map(|l| {
+        l.split_once(" using \"").and_then(|(head, tail)| head.contains("Authenticated to").then(|| tail.trim_end_matches(['"', '.']).to_string()))
+    });
     (key, method)
 }
 
@@ -544,7 +566,9 @@ pub fn keys(ssh_dir: &Path) -> Vec<KeyFile> {
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Agent {
-    Ready { keys: usize },
+    Ready {
+        keys: usize,
+    },
     /// Running, without keys.
     Empty,
     /// Not running. On Windows, the OpenSSH Authentication Agent service is stopped.
@@ -593,7 +617,10 @@ pub fn control_dir() -> Option<PathBuf> {
         use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
         // SAFETY: getuid has no preconditions and can't fail.
         let uid = unsafe { libc::getuid() };
-        let base = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty() && cfg!(target_os = "linux")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/tmp"));
+        let base = std::env::var_os("XDG_RUNTIME_DIR")
+            .filter(|d| !d.is_empty() && cfg!(target_os = "linux"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"));
         let dir = base.join(format!("quayside-{uid}"));
         if dir.join("c-").display().to_string().len() + 40 + 17 >= 100 {
             return None;
@@ -691,7 +718,10 @@ mod tests {
     fn ssh_errors_read_as_reasons() {
         let cases: &[(&str, &str)] = &[
             ("No ED25519 host key is known for build-box and you have requested strict checking.\r\nHost key verification failed.\r\n", "hostKeyUnknown"),
-            ("@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\nOffending ED25519 key in C:\\Users\\dev/.ssh/known_hosts:3\r\nHost key verification failed.", "hostKeyChanged"),
+            (
+                "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\r\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\r\nOffending ED25519 key in C:\\Users\\dev/.ssh/known_hosts:3\r\nHost key verification failed.",
+                "hostKeyChanged",
+            ),
             ("dev@build-box: Permission denied (publickey,password).", "denied"),
             ("ssh: connect to host build-box port 22: Connection refused", "refused"),
             ("ssh: connect to host 10.9.9.9 port 22: Connection timed out", "timedOut"),
@@ -699,8 +729,14 @@ mod tests {
             ("ssh: Could not resolve hostname nope: Name or service not known", "unresolved"),
             ("ssh: connect to host 10.9.9.9 port 22: Network is unreachable", "unreachable"),
             ("kex_exchange_identification: Connection closed by remote host", "closed"),
-            ("C:\\Users\\dev/.ssh/config: line 4: Bad configuration option: usekeychain\r\nC:\\Users\\dev/.ssh/config: terminating, 1 bad configuration options", "badConfig"),
-            ("Bad permissions. Try removing permissions for user: BUILTIN\\Users on file C:/Users/dev/.ssh/id_build.\r\nLoad key \"C:/Users/dev/.ssh/id_build\": bad permissions", "keyUnusable"),
+            (
+                "C:\\Users\\dev/.ssh/config: line 4: Bad configuration option: usekeychain\r\nC:\\Users\\dev/.ssh/config: terminating, 1 bad configuration options",
+                "badConfig",
+            ),
+            (
+                "Bad permissions. Try removing permissions for user: BUILTIN\\Users on file C:/Users/dev/.ssh/id_build.\r\nLoad key \"C:/Users/dev/.ssh/id_build\": bad permissions",
+                "keyUnusable",
+            ),
             ("mux_client_request_session: session request failed: Session open refused by peer", "sessionsFull"),
         ];
         for (stderr, code) in cases {
@@ -723,7 +759,10 @@ mod tests {
         let line = "build-box ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKc4JlSTW2NGVzZq6/tpDvS4UeYoDJrjKcb9tf36Z8rn";
         let key = known_hosts_key(line).unwrap();
         assert_eq!(key, HostKey { key_type: "ED25519".into(), fingerprint: "SHA256:IEwnHRbROYs6CsckwcvQ2VlNlqxKPGNdidSPACyCflA".into() });
-        assert_eq!(fingerprint_of("AAAAC3NzaC1lZDI1NTE5AAAAIFvPHeQ3L9NGpPUkrBFbweM5SEbAOXGECOpV9RmO+iC1").as_deref(), Some("SHA256:eIFpvd+G7tIfrrbfjX1PfeAoOTdsrpw7I1l/Sw36Iug"));
+        assert_eq!(
+            fingerprint_of("AAAAC3NzaC1lZDI1NTE5AAAAIFvPHeQ3L9NGpPUkrBFbweM5SEbAOXGECOpV9RmO+iC1").as_deref(),
+            Some("SHA256:eIFpvd+G7tIfrrbfjX1PfeAoOTdsrpw7I1l/Sw36Iug")
+        );
         assert_eq!(known_hosts_key("|1|c2FsdA==|aGFzaA== ecdsa-sha2-nistp256 AAAAE2VjZHNh").map(|k| k.key_type), Some("ECDSA".into()));
         assert_eq!(known_hosts_key("# comment"), None);
         assert_eq!(known_hosts_key("@revoked * ssh-rsa AAAA"), None);

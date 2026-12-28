@@ -1,10 +1,10 @@
 ---
 title: Choose an engine
-description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, picks the one to open with, starts, sets up, installs and updates them, and switches between them.
+description: How Quayside finds WSL Containers, Docker Engine, Podman and Apple's containers, picks the one to open with, starts, sets up, installs and updates them, switches between them, and reaches engines on other computers over SSH.
 share: One app over WSL Containers, Docker Engine, Podman and Apple's containers
 ---
 
-Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
+Quayside runs Linux containers on an engine you already have: WSL Containers, Docker Engine or Podman, and on a Mac with Apple silicon, Apple's containers. It can also use Docker Engine or Podman on another computer, over SSH. The first time it opens, the welcome screen shows a card for each engine with whether it's ready and the next step for it. After that, the engine switcher at the top of the sidebar names the engine in use and lets you change it, and **Settings** > **Engines** lists all of them.
 
 ::shot welcome | The welcome screen, with a card for each engine and whether it's ready
 
@@ -165,6 +165,76 @@ You can also switch from **Settings** > **Engines**, which has a row for each en
 Below the engines, **GPUs** lists this computer's GPUs and what each engine can give containers, with **Check GPU** to prove it. See [GPUs](/docs/gpus).
 
 Each engine keeps its own containers, images and volumes, so after a switch every page shows what the new engine has. A Compose app's Watch stops when you switch, because it follows one engine's containers. If a request was still running against the old engine, it stops with "The active engine changed before this request finished. Try again."
+
+## Remote engines
+
+Docker Engine or Podman on another computer works as an engine too, such as a Linux build server or a machine with a bigger GPU. Quayside reaches it over SSH with the OpenSSH client on this computer, and signs in the way `ssh` does in a terminal: with your SSH agent or a key file, and with what `~/.ssh/config` says for the host. It never asks for a password or a passphrase.
+
+::shot remote-engine-add | Add a Remote Engine after its test: every step passed, and Docker Engine 27.3.1 on build-box is 2 ms away
+
+### Add a remote engine
+
+Select **Add Remote Engine…** at the foot of the engine switcher. It's also in **Settings** > **Remote engines**, on the welcome screen and in the command palette.
+
+1. Choose **Docker Engine** or **Podman**.
+2. Pick a host from your SSH config, or type a name or address. Pasting `ssh://dev@build-box:2222` fills in the user and port as well.
+3. Leave **User** and **Port** empty to use your SSH config's, or else your user name here and port 22.
+4. Under **Sign in with**, choose **SSH agent**, or **Key file** and one of the private keys in `~/.ssh`. **Choose File…** finds a key somewhere else.
+5. Select **Test Connection**.
+
+The test shows each step as it finishes:
+
+| Step | What it checks |
+|---|---|
+| SSH client | `ssh` is on this computer, and the agent holds a key when you sign in with it |
+| SSH connects | The host's key is one this computer trusts, and the host accepts the sign-in |
+| Engine found | `docker` or `podman` is on the `PATH` that SSH sessions get |
+| Version | Docker Engine 24 or later, or Podman 5.0 or later, answers |
+| API reachable | `docker system dial-stdio` or `podman system dial-stdio` reaches the engine's API |
+| Round-trip time | The median of five echoes over the connection |
+
+A failed step says what `ssh` reported and how to fix it, and **Copy Report** copies the test as Markdown. Once the test passes, **Add** saves the engine, and **Add and Use** saves it and switches to it.
+
+### Trust a host key
+
+Quayside connects only to a host whose key this computer already trusts. The first time you test a host, the test stops at **SSH connects** and shows the key the host offered, with its SHA-256 fingerprint split into blocks of eight characters. Compare it with the fingerprint the host shows for itself: run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` there. **Trust and Test Again** records that key, and only that key, in Quayside's own `known_hosts` file, then runs the test again. Keys already in your `~/.ssh/known_hosts` count as trusted, and Quayside never writes to that file.
+
+::shot remote-engine-host-key | A new host's key, with its fingerprint in blocks to compare and Trust and Test Again
+
+When a host's key changes, the test stops with ssh's warning. If the host was reinstalled, remove its old key from the `known_hosts` file the warning names, then test again. If it wasn't, don't connect: something may be between you and the host.
+
+### Use a remote engine
+
+The engine switcher lists remote engines under this computer's, each with a REMOTE chip, its host and its state. Quayside reads each one's state over SSH when the switcher opens, at most once a minute. While a remote engine is in use, the switcher and the status bar show the chip, and the status bar shows the round trip as a lamp: filled with the time in milliseconds, **Slow** from 150 ms, and **No answer** when a check fails. Quayside measures it every 30 seconds, over the connection that's already open.
+
+::shot engine-switcher-remote | The engine switcher with build-box in use 2 ms away, and gpu-lab, Podman on another host, ready to use
+
+Published ports link to the remote host instead of `localhost`. A port the engine publishes only on its own loopback address, `127.0.0.1`, can't be reached from here, so it has no link.
+
+What needs this computer's files, or reaches into the engine's host, is turned off with the reason:
+
+- Mounting a folder from this computer. Named volumes work, and so do folders on the host given as absolute paths, such as `/srv/app`. A Compose app that mounts folders from this computer won't start there.
+- Moving the engine's data, setting its CPUs and memory, restarting it and resetting it. Do these on the host.
+- On Podman, building images, uploading and downloading a container's files, and the debug shell's Copy In, because Podman's commands run on the host.
+
+Builds work on Docker Engine, which receives the build context over the connection. Watch copies changed files to apps on either engine; its rebuild actions build an image, so they need Docker Engine.
+
+### The connection
+
+- For Docker Engine, Quayside runs `docker system dial-stdio` on the host over SSH and serves the engine's API on a private pipe on this computer (a socket on macOS and Linux) that only you can open. Its own docker CLI calls, the event stream and the [Docker API](/docs/docker-api) all go through it. Idle connections stay open for 4 minutes, so refreshing a list doesn't sign in again.
+- For Podman, Quayside runs `podman` on the host over SSH, and reaches its API with `podman system dial-stdio` when the host's Podman socket is on.
+- Every `ssh` command runs with `BatchMode=yes`, so a missing key, or a key that needs its passphrase, fails with a message instead of waiting for input. On macOS and Linux, commands to one host share a connection, which closes 2 minutes after the last one.
+- For your terminal, Quayside makes a Docker context, or a Podman connection when this computer has Podman, named after the engine, so `docker --context quayside-build-box ps` works. Removing the engine removes it.
+
+### SSH on Windows
+
+Windows 10 and 11 include the OpenSSH client. If yours doesn't have it, turn on **OpenSSH Client** in Windows' **Settings** > **System** > **Optional features**. Signing in with the agent needs the **OpenSSH Authentication Agent** service running, and Windows disables it by default. The test says when it's off and shows the command an administrator can run to start it; Quayside never changes the service itself.
+
+```powershell
+Get-Service ssh-agent | Set-Service -StartupType Automatic -PassThru | Start-Service
+```
+
+A key without a passphrase works without the agent: choose it under **Key file**.
 
 ## Verified on every engine
 

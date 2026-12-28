@@ -169,7 +169,8 @@ export function FilePreview({
   source: FileSource;
   dir: string;
   entry: FileEntry;
-  onDownload: () => void;
+  /** Absent when files can't be copied to this computer from the engine (Podman on another computer). */
+  onDownload?: () => void;
   /** Previous/next controls, shown at the end of the header. */
   nav?: ReactNode;
 }) {
@@ -258,7 +259,7 @@ export function FilePreview({
           label="Copy path"
           onPress={() => void navigator.clipboard.writeText(path).then(() => notify({ tone: "ok", title: "Copied path" }, "info"))}
         />
-        <IconButton size="sm" icon={Download} label="Download…" onPress={onDownload} />
+        {onDownload && <IconButton size="sm" icon={Download} label="Download…" onPress={onDownload} />}
         <Button
           size="sm"
           icon={ExternalLink}

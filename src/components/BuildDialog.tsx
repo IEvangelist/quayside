@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, FileCode, Folder, Hammer, Plus, X } from "lucide-react";
+import { Check, FileCode, Folder, Hammer, Plus, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button as AriaButton, Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { useUi } from "../lib/ui";
 import { validateNewReference } from "./ImageActions";
 import { useNavigate } from "react-router";
 import { craftApi, findingCounts, workbenchHref } from "../lib/craft";
-import { Button, IconButton } from "./ui";
+import { Banner, Button, IconButton } from "./ui";
 
 type ArgRow = { id: number; key: string; value: string };
 type SecretRow = { id: number; name: string; file: string };
@@ -82,6 +82,8 @@ export function BuildDialog({
   const secretsUnsupported = secretsSupport?.support === "unsupported" ? secretsSupport.reason : null;
   const platformSupport = supportOf(activeInfo, "builds.platforms");
   const platformUnsupported = platformSupport?.support === "unsupported" ? platformSupport.reason : null;
+  const contextSupport = supportOf(activeInfo, "builds.context");
+  const contextUnsupported = contextSupport?.support === "unsupported" ? contextSupport.reason : null;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -145,7 +147,7 @@ export function BuildDialog({
 
   const submit = () => {
     setSubmitted(true);
-    if (contextProblem || tagProblem || argProblem || secretProblem || platformProblem) return;
+    if (contextUnsupported || contextProblem || tagProblem || argProblem || secretProblem || platformProblem) return;
     const id = build(engine, {
       context: context.trim(),
       dockerfile: dockerfile.trim() || undefined,
@@ -181,6 +183,12 @@ export function BuildDialog({
                 Same as <span className="mono">{engineCli[engine]} build</span>. Progress shows in Activity, step by step.
               </p>
             </div>
+
+            {contextUnsupported && (
+              <Banner tone="warn" icon={TriangleExclamationPoint} title={`${activeInfo?.displayName ?? "This engine"} can't build from this computer`}>
+                {contextUnsupported}
+              </Banner>
+            )}
 
             <div className="field">
               <span className="field-label" id="build-context-label">
@@ -366,7 +374,7 @@ export function BuildDialog({
 
             <div className="dialog-actions">
               <Button onPress={onClose}>Cancel</Button>
-              <Button type="submit" variant="primary" icon={Hammer}>
+              <Button type="submit" variant="primary" icon={Hammer} isDisabled={!!contextUnsupported}>
                 Build
               </Button>
             </div>

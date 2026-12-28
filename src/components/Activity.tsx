@@ -7,6 +7,7 @@ import { useEngine } from "../lib/engine";
 import { useUi } from "../lib/ui";
 import { formatBytes, formatCount, formatRelative, pluralize } from "../lib/format";
 import { engineLamp, Lamp } from "./status";
+import { RemoteStatus } from "./RemoteEngines";
 import { Button, IconButton, Kbd } from "./ui";
 import { RecentLog } from "./RecentLog";
 import { useUpdates } from "../lib/updates";
@@ -420,6 +421,7 @@ export function StatusBar({ activityOpen, onActivityOpenChange }: { activityOpen
           {activeInfo ? `${activeInfo.displayName}${version ? ` ${version}` : ""}` : "No engine"} · {lamp.label}
         </span>
       </span>
+      <RemoteStatus />
       <span className="statusbar-spacer" />
       {(updates.status === "ready" || updates.status === "downloading") && (
         <AriaButton className="statusbar-button statusbar-update" onPress={() => updates.setDialogOpen(true)}>

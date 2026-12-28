@@ -120,9 +120,16 @@ impl Host {
         let script = start_script(kind);
         // From here on the container goes with `host`, however the test ends.
         let mut host = Host { engine: engine.clone(), name: name.clone(), port: 0, dir, key };
-        run(&engine, &["run", "--detach", "--privileged", "--name", &name, "--publish", "127.0.0.1::22", "--env", &env, "--entrypoint", "sh", tag, "-c", &script]).await;
+        run(
+            &engine,
+            &["run", "--detach", "--privileged", "--name", &name, "--publish", "127.0.0.1::22", "--env", &env, "--entrypoint", "sh", tag, "-c", &script],
+        )
+        .await;
         let published = run(&engine, &["port", &name, "22/tcp"]).await;
-        host.port = published.lines().find_map(|l| l.trim().rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok())).unwrap_or_else(|| panic!("no published port: {published}"));
+        host.port = published
+            .lines()
+            .find_map(|l| l.trim().rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()))
+            .unwrap_or_else(|| panic!("no published port: {published}"));
         host
     }
 
@@ -250,7 +257,11 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
     let echoed = run(&backend, &["exec", &name, "echo", "it's here"]).await;
     assert_eq!(echoed.trim(), "it's here", "words reach the container as they were");
     // A folder on this computer can't be mounted there.
-    let local = RunSpec { image: ALPINE.into(), volumes: vec![VolumeSpec { source: host.dir.display().to_string(), target: "/x".into(), read_only: false }], ..Default::default() };
+    let local = RunSpec {
+        image: ALPINE.into(),
+        volumes: vec![VolumeSpec { source: host.dir.display().to_string(), target: "/x".into(), read_only: false }],
+        ..Default::default()
+    };
     assert!(backend.args_run(&local).is_err() || !cfg!(windows), "a Windows folder never reaches the host");
 
     // One long-lived event stream follows the engine; stopping the container shows up on it.
@@ -303,8 +314,12 @@ async fn remote_over_ssh(host_engine: Backend, kind: RemoteKind) {
         let config = host.dir.join("docker-config");
         let context = contexts::terminal_name(&engine.name);
         assert_eq!(contexts::add_docker_context(&config, &context, &engine.url(), &engine.name), Ok(true));
-        let inspected =
-            std::process::Command::new(&backend.exe).arg("--config").arg(&config).args(["context", "inspect", &context, "--format", "{{.Endpoints.docker.Host}}"]).output().unwrap();
+        let inspected = std::process::Command::new(&backend.exe)
+            .arg("--config")
+            .arg(&config)
+            .args(["context", "inspect", &context, "--format", "{{.Endpoints.docker.Host}}"])
+            .output()
+            .unwrap();
         assert_eq!(String::from_utf8_lossy(&inspected.stdout).trim(), engine.url());
         contexts::remove_docker_context(&config, &context).unwrap();
     }

@@ -833,6 +833,13 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 async fn decide(backend: &Backend, id: &str) -> EngineResult<(Value, Option<Value>, DebugOptions)> {
     let (inspect, image) = inspect_both(backend, id).await?;
     let mut options = options_for(backend.kind, &inspect, image.as_ref());
+    // Podman on another computer runs `cp` there, where this computer's BusyBox isn't.
+    if let Some(refusal) = super::remote::refusal(backend, "containers.debug.copy") {
+        for way in options.ways.iter_mut().filter(|w| w.strategy == Strategy::Copy) {
+            way.support = Support::Unsupported { reason: refusal.to_string() };
+        }
+        options.recommended = options.ways.iter().find(|w| w.support == Support::Available).map(|w| w.strategy);
+    }
     if copy_needs_tar(backend.kind) && refused(&options, Strategy::Copy).is_none() {
         let probe = vec!["exec".to_string(), text(&inspect, "/Id").unwrap_or(id).to_string(), "tar".into(), "--help".into()];
         if backend.run(probe, PROBE_TIMEOUT).await.is_err() {

@@ -500,6 +500,11 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let what = arg("name").or_else(|| arg("template")).unwrap_or_else(|| "a template".into());
             pair(format!("Launching {what}"), format!("Launched {what}"))
         }
+        "list_remote_engines" => verb("Listing", "Listed", "remote engines"),
+        "test_remote_engine" => {
+            let engine = arg("engine").unwrap_or_else(|| "a remote engine".into());
+            verb("Testing", "Tested", &format!("the connection to {engine}"))
+        }
         "list_containers" => match arg("app") {
             Some(a) => verb("Listing", "Listed", &format!("{a}'s containers")),
             None => verb("Listing", "Listed", "containers"),

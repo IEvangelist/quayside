@@ -3,6 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, engineNames, type ActiveEngine, type ConnectionChange, type EngineEvent, type EngineInfo, type EngineKind, type EngineErrorPayload } from "./api";
 import { bindListener } from "./listen";
+import { remoteApi, setPortHost, useRemoteEngines, REMOTE_KEY, type RemoteRef, type RemoteView } from "./remoteEngines";
 
 type Phase = "loading" | "ready" | "error";
 
@@ -12,6 +13,10 @@ interface EngineContextValue {
   engines: EngineInfo[];
   active: ActiveEngine | null;
   activeInfo: EngineInfo | undefined;
+  /** The remote engine in use, when the engine is on another computer. */
+  remote: RemoteRef | null;
+  /** Remote engines added in Quayside, with their state. */
+  remotes: RemoteView[];
   connected: boolean;
   disconnectReason: string | null;
   /** The disconnect error's code, such as "sessionStuck". */
@@ -19,6 +24,8 @@ interface EngineContextValue {
   /** True while Quayside itself is restarting the engine, so losing contact is expected. */
   restarting: boolean;
   select: (kind: EngineKind) => Promise<void>;
+  /** Switches to a remote engine. */
+  selectRemote: (id: string) => Promise<void>;
   /** Reconnects to the active engine now instead of waiting for the next automatic retry. */
   reconnect: () => Promise<void>;
   /** Restarts the active engine and reconnects once it answers. */
@@ -69,7 +76,7 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   const [phase, setPhase] = useState<Phase>("loading");
   const [bootError, setBootError] = useState<EngineErrorPayload | null>(null);
   const [engines, setEngines] = useState<EngineInfo[]>([]);
-  const [active, setActive] = useState<ActiveEngine | null>(null);
+  const [active, setActiveState] = useState<ActiveEngine | null>(null);
   const [connected, setConnected] = useState(true);
   const [disconnectReason, setDisconnectReason] = useState<string | null>(null);
   const [disconnectCode, setDisconnectCode] = useState<string | null>(null);
@@ -81,6 +88,23 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
   const connectedRef = useRef(true);
   const onDisconnectRef = useRef(onDisconnect);
   onDisconnectRef.current = onDisconnect;
+  const remoteEngines = useRemoteEngines();
+  const remotes = useMemo(() => remoteEngines.data?.engines ?? [], [remoteEngines.data]);
+  // Port links go to the remote engine's host while it's in use, set before the new engine's pages
+  // render. Moving between two engines of one kind (Docker here and Docker on build-box) keeps
+  // their lists' keys, so what the last one listed goes rather than show for the new one.
+  const setActive = useCallback(
+    (next: ActiveEngine | null) => {
+      const previous = activeRef.current;
+      setPortHost(next?.remote?.host ?? null);
+      if (previous && next && previous.kind === next.kind && (previous.remote?.id ?? null) !== (next.remote?.id ?? null)) {
+        queryClient.removeQueries({ queryKey: [next.kind] });
+      }
+      activeRef.current = next;
+      setActiveState(next);
+    },
+    [queryClient],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -179,10 +203,28 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
     [refresh],
   );
 
+  const selectRemote = useCallback(
+    async (id: string) => {
+      let next: ActiveEngine;
+      try {
+        next = await remoteApi.select(id);
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: REMOTE_KEY });
+      }
+      setActive(next);
+      connectedRef.current = true;
+      setConnected(true);
+      setDisconnectReason(null);
+      setDisconnectCode(null);
+    },
+    [queryClient],
+  );
+
   const reconnect = useCallback(async () => {
     const current = activeRef.current;
-    if (current) await select(current.kind);
-  }, [select]);
+    if (current?.remote) await selectRemote(current.remote.id);
+    else if (current) await select(current.kind);
+  }, [select, selectRemote]);
 
   const restart = useCallback(async () => {
     const current = activeRef.current;
@@ -210,19 +252,22 @@ export function EngineProvider({ children, onDisconnect }: { children: ReactNode
       bootError,
       engines,
       active,
-      activeInfo: engines.find((e) => e.kind === active?.kind),
+      activeInfo: active?.remote ? remotes.find((r) => r.id === active.remote?.id)?.info : engines.find((e) => e.kind === active?.kind),
+      remote: active?.remote ?? null,
+      remotes,
       connected,
       disconnectReason,
       disconnectCode,
       restarting,
       select,
+      selectRemote,
       reconnect,
       restart,
       refresh,
       retryBoot: () => setBootAttempt((n) => n + 1),
       replaceInfo,
     }),
-    [phase, bootError, engines, active, connected, disconnectReason, disconnectCode, restarting, select, reconnect, restart, refresh, replaceInfo],
+    [phase, bootError, engines, active, remotes, connected, disconnectReason, disconnectCode, restarting, select, selectRemote, reconnect, restart, refresh, replaceInfo],
   );
 
   return <EngineContext.Provider value={value}>{children}</EngineContext.Provider>;

@@ -346,6 +346,22 @@ Measured with `savepoints::live::a_gigabyte_save_point_is_quick` (1,000 files of
 
 While seven other builds kept the PC busy, the same save point took 8.2 to 28.3 s on Docker Desktop and 7.1 to 21.5 s on WSL Containers, so the live test holds the budget only with `QUAYSIDE_LIVE_BUDGETS=1` and prints its time otherwise. Finding the containers that use a volume reads every container once: one `ps` and one `inspect` of them all, whose cost grows with the number of containers on the engine (97 here).
 
+## Remote engines
+
+A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH round trips, so Quayside keeps its connections open and asks the host only for what the window shows. The budgets are held by the live tests (`engine::remote::live`) with `QUAYSIDE_LIVE_BUDGETS=1` and printed otherwise. The quiet-PC times are from the test PC with nothing else running; the busy ones are from the same PC with its CPU at 100% from parallel Rust builds.
+
+| Measure | Budget | Now |
+|---|---|---|
+| Connection test, all six steps | 15 s | 1.4 to 2.3 s on a quiet PC; 15.0 s (Docker Engine 29.10.2) and 12.5 s (Podman 5.8.9) on a busy one, where each step took 1 to 7 s. On Windows each step signs in again, since Windows' OpenSSH can't share a connection (`ControlMaster`); on macOS and Linux the steps share one, kept for 2 minutes |
+| Test to an unknown host key | 10 s | 1.1 and 3.8 s on the busy PC: the test stops at the second step |
+| Connecting and the first list | 10 s | 0.6 to 0.9 s on a quiet PC; 1.3 and 1.7 s on a busy one |
+| A kill seen on the event stream | 5 s | 0.4 s on a quiet PC; 3.1 and 3.6 s on a busy one. One event stream follows the engine in use, so lists change without polling |
+| Echo round trip, the status bar's latency | Median under 150 ms, where the lamp turns Slow | 1 to 2 ms on a quiet PC; 15 and 28 ms on a busy one (median of 5, through Docker Desktop's port forwarding) |
+| SSH sessions for list refreshes | Connections kept, not one sign-in per call | 10 refreshes used 1 `dial-stdio` session on the host. The pipe keeps up to 4 idle connections for 4 minutes (`forward::MAX_IDLE_CONNECTIONS`, `MAX_IDLE`) |
+| Latency readings | No polling | One SSH session runs `cat` on the host while the engine is in use; every 30 s Quayside times a line's echo and sends it to the window as `remote://latency`. A reading that takes over 10 s is dropped |
+| Engines not in use | Read at most once a minute | `remote_engines_check` reads each one when the switcher or **Settings > Remote engines** opens, unless it was read in the last minute; **Check Again** and **Check Now** read them all. The engine in use isn't asked |
+| Startup JavaScript | 900 KB, as for every page | 868 KB, about 9 KB more than without remote engines (`scripts/check-bundle.mjs`): the switcher's cards, the status bar's chip and the Settings section. Add a Remote Engine (20 KB) loads when it first opens |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

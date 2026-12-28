@@ -4,6 +4,7 @@ import { registerMenu, useMenuScope } from "../lib/contextMenu";
 import { Button as AriaButton } from "react-aria-components";
 import type { PortBinding } from "../lib/api";
 import { useActivity } from "../lib/activity";
+import { portHost, portsAreRemote } from "../lib/remoteEngines";
 import { openPort, portUrl } from "./status";
 import { IconButton } from "./ui";
 
@@ -134,7 +135,7 @@ function LiveEndpoint({ url, children }: { url: string; children: ReactNode }) {
 
 function hostLabel(p: PortBinding) {
   const ip = p.hostIp;
-  const host = !ip || ip === "0.0.0.0" || ip === "::" || ip === "127.0.0.1" ? "localhost" : ip.includes(":") ? `[${ip}]` : ip;
+  const host = portsAreRemote() ? (portHost(ip) ?? ip) : !ip || ip === "0.0.0.0" || ip === "::" || ip === "127.0.0.1" ? "localhost" : ip.includes(":") ? `[${ip}]` : ip;
   return `${host}:${p.hostPort}`;
 }
 
@@ -171,8 +172,14 @@ export function Endpoints({ ports, running }: { ports: PortBinding[]; running: b
           </>
         );
         if (!url || !running) {
+          const elsewhere = portsAreRemote() && portHost(p.hostIp) == null;
           return (
-            <li key={key} className="endpoint" data-state="idle" title={running ? `${p.protocol.toUpperCase()} port, not a web address` : "Start the container to open this port"}>
+            <li
+              key={key}
+              className="endpoint"
+              data-state="idle"
+              title={elsewhere ? "Published on the remote host's loopback, so only that computer reaches it" : running ? `${p.protocol.toUpperCase()} port, not a web address` : "Start the container to open this port"}
+            >
               {body}
             </li>
           );

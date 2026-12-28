@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { call, type Container, type EngineKind, type PortBinding } from "./api";
 import { useActiveKind } from "./engine";
 import { useContainers } from "./queries";
+import { portHost, portsAreRemote } from "./remoteEngines";
 import { isRecord, readJson, writeJson } from "./storage";
 
 /**
@@ -362,6 +363,7 @@ export interface WebPort {
 }
 
 function hostOf(hostIp: string | null): string {
+  if (portsAreRemote()) return portHost(hostIp) ?? (hostIp ?? "");
   const ip = (hostIp ?? "").replace(/^\[|\]$/g, "");
   if (!ip || ip === "0.0.0.0" || ip === "::" || ip === "*" || /^127\./.test(ip)) return "localhost";
   return ip.includes(":") ? `[${ip}]` : ip;
@@ -370,10 +372,13 @@ function hostOf(hostIp: string | null): string {
 /** A container's published TCP ports a browser could open, one per container port. */
 export function webPorts(ports: PortBinding[]): WebPort[] {
   const out: WebPort[] = [];
+  const remote = portsAreRemote();
   for (const p of ports) {
     if (p.hostPort == null || p.protocol !== "tcp" || out.some((w) => w.containerPort === p.containerPort)) continue;
+    // A port on a remote engine's loopback isn't reachable from here.
+    if (remote && portHost(p.hostIp) == null) continue;
     const address = `${hostOf(p.hostIp)}:${p.hostPort}`;
-    out.push({ containerPort: p.containerPort, hostPort: p.hostPort, url: `http://${address}`, address, check: loopbackCheck(p.hostIp, p.hostPort) });
+    out.push({ containerPort: p.containerPort, hostPort: p.hostPort, url: `http://${address}`, address, check: remote ? null : loopbackCheck(p.hostIp, p.hostPort) });
   }
   return out;
 }

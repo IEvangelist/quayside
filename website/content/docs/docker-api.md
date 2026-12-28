@@ -55,6 +55,8 @@ What WSL Containers can't do is refused with the reason rather than ignored: pri
 
 Requests go straight to the engine's own API: Docker Engine's through `docker system dial-stdio`, and Podman's through its machine's pipe. When Docker Engine runs in a WSL distro, folders from this PC in a create request become the distro's `/mnt/<drive>` paths. A container that mounts the socket or pipe a client reached Quayside on, as Testcontainers' Ryuk does, gets Docker Engine's `/var/run/docker.sock` instead, because Quayside's socket answers only you and Ryuk runs as root. Podman's API lists its default network as `bridge` but only creates containers on it by its own name, so a create that names `bridge` gets `podman`.
 
+A [remote engine](/docs/engines#remote-engines) in use answers here too: requests go over SSH to `docker system dial-stdio` or `podman system dial-stdio` on its host. Folders in a create request are folders on that host, since this computer's don't reach it.
+
 ## On Apple containers
 
 Apple's `container` has no Docker API, so on a Mac with Apple silicon Quayside answers Docker's API for it. Each request becomes `container` commands, and their output comes back in Docker's shapes. Quayside's own screens go through the same translation with its copy of the docker CLI, so a container made with `docker run` or Compose shows up in Quayside, and one made in Quayside shows up in `docker ps`.

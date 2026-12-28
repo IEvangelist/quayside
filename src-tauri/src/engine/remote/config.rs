@@ -179,8 +179,7 @@ fn expand_include(pattern: &str, ssh_dir: &Path, list: &mut dyn FnMut(&Path) -> 
         return vec![path];
     }
     let Some(dir) = path.parent() else { return Vec::new() };
-    let mut matches: Vec<PathBuf> =
-        list(dir).into_iter().filter(|p| p.file_name().is_some_and(|n| wildcard(&name, &n.to_string_lossy()))).collect();
+    let mut matches: Vec<PathBuf> = list(dir).into_iter().filter(|p| p.file_name().is_some_and(|n| wildcard(&name, &n.to_string_lossy()))).collect();
     matches.sort();
     matches
 }
