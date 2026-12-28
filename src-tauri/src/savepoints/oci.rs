@@ -149,6 +149,24 @@ fn unreachable(registry: &str, e: impl std::fmt::Display) -> EngineError {
     EngineError::Command { message: format!("Couldn't reach {registry}."), detail: Some(e.to_string()) }
 }
 
+/// Where an upload continues: a Location on the registry itself, relative or absolute. Every
+/// request carries the registry's credentials, so one that points anywhere else, or from HTTPS to
+/// HTTP, ends the upload.
+fn continue_at(base: &str, registry: &str, location: Option<&str>) -> EngineResult<String> {
+    let location = location.ok_or_else(|| EngineError::Command { message: format!("{registry} didn't say where to upload."), detail: None })?;
+    let origin = base.split("/v2/").next().unwrap_or_default();
+    if !(location.starts_with("http://") || location.starts_with("https://")) {
+        return Ok(format!("{origin}{}{location}", if location.starts_with('/') { "" } else { "/" }));
+    }
+    if location.strip_prefix(origin).is_some_and(|rest| rest.starts_with('/')) {
+        return Ok(location.to_string());
+    }
+    Err(EngineError::Command {
+        message: format!("{registry} said to go on uploading at another address, so Quayside stopped rather than send it your sign-in."),
+        detail: None,
+    })
+}
+
 /// Talks to one repository for a push, signing in when the registry asks.
 struct Pusher {
     http: reqwest::Client,
@@ -251,18 +269,8 @@ impl Pusher {
 
     /// Where an upload continues, from a response's Location.
     fn location(&self, response: &reqwest::Response) -> EngineResult<String> {
-        let location = response
-            .headers()
-            .get(header::LOCATION)
-            .and_then(|h| h.to_str().ok())
-            .ok_or_else(|| EngineError::Command { message: format!("{} didn't say where to upload.", self.image.registry), detail: None })?;
-        Ok(if location.starts_with("http://") || location.starts_with("https://") {
-            location.to_string()
-        } else {
-            let base = base(&self.image);
-            let origin = base.split("/v2/").next().unwrap_or_default();
-            format!("{origin}{}{location}", if location.starts_with('/') { "" } else { "/" })
-        })
+        let header = response.headers().get(header::LOCATION).and_then(|h| h.to_str().ok());
+        continue_at(&base(&self.image), &self.image.registry, header)
     }
 
     async fn start_upload(&mut self) -> EngineResult<String> {
@@ -534,4 +542,21 @@ pub async fn probe(reference: &str, volume: &str) -> EngineResult<String> {
     let location = tokio::time::timeout(PROBE_TIMEOUT, pusher.start_upload()).await.map_err(|_| EngineError::Timeout(PROBE_TIMEOUT.as_secs()))??;
     let _ = pusher.send(Method::DELETE, &location, None, &[], None).await;
     Ok(format!("{} lets Quayside write to {}.", image.registry, image.repository))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_upload_goes_on_only_at_the_registry_itself() {
+        let base = "https://registry.example.com/v2/backups/data";
+        let at = |location: &str| continue_at(base, "registry.example.com", Some(location));
+        assert_eq!(at("/v2/backups/data/blobs/uploads/1?_state=x").unwrap(), "https://registry.example.com/v2/backups/data/blobs/uploads/1?_state=x");
+        assert_eq!(at("https://registry.example.com/v2/u/2").unwrap(), "https://registry.example.com/v2/u/2");
+        for away in ["https://registry.example.com.evil.io/v2/u/3", "https://evil.io/v2/u/3", "http://registry.example.com/v2/u/3"] {
+            assert!(at(away).is_err(), "{away} would get the registry's credentials");
+        }
+        assert!(continue_at(base, "registry.example.com", None).is_err());
+    }
 }

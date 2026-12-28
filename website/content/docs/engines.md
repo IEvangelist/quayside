@@ -187,7 +187,7 @@ The test shows each step as it finishes:
 | Step | What it checks |
 |---|---|
 | SSH client | `ssh` is on this computer, and the agent holds a key when you sign in with it |
-| SSH connects | The host's key is one this computer trusts, and the host accepts the sign-in |
+| SSH connects | The host's key is one this computer trusts, the host accepts the sign-in, and the account's login shell reads quoted words as sh, bash, zsh, dash and fish do |
 | Engine found | `docker` or `podman` is on the `PATH` that SSH sessions get |
 | Version | Docker Engine 24 or later, or Podman 5.0 or later, answers |
 | API reachable | `docker system dial-stdio` or `podman system dial-stdio` reaches the engine's API |

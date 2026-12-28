@@ -174,6 +174,7 @@ WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 
 | _host_ didn't accept the key | Put your public key in `~/.ssh/authorized_keys` on the host, for the user you connect as, or add your key to the agent with `ssh-add` |
 | The key needs its passphrase, and Quayside never asks for one | Run `ssh-add` with the key, which asks for the passphrase once, then sign in with **SSH agent** |
 | ssh won't use the key because other accounts can read it | On Windows, the test shows an `icacls` command that gives only your account access. On macOS and Linux, run `chmod 600` on the key |
+| The login shell on _host_ changed a word Quayside sent | Quayside quotes each word of a command for sh, bash, zsh, dash and fish. Make one of them the account's login shell, for example with `chsh -s /bin/bash`, then test again |
 | Windows' OpenSSH Authentication Agent service is disabled | An administrator can start it with the command the test shows. A key without a passphrase works without it, under **Key file** |
 | There's no `docker` command on _host_, at least not on the `PATH` SSH sessions get | Install the engine there. SSH runs commands without your login profile, so a `docker` your profile adds to `PATH` isn't found: link it into `/usr/local/bin` |
 | The docker CLI there can't open the daemon's socket | Add the user you connect as to the `docker` group (`sudo usermod -aG docker dev`), then test again |

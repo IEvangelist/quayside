@@ -134,13 +134,25 @@ pub fn parse(raw: &str) -> EngineResult<Typed> {
 
 /// One word for the host's shell: as it is when it's plainly safe, otherwise in single quotes.
 /// `ssh` joins its command into one line that the account's login shell reads, so every word
-/// Quayside sends is quoted this way and reaches the program exactly as it was.
+/// Quayside sends is quoted this way and reaches the program exactly as it was. A quote or a
+/// backslash goes between quoted parts, escaped: fish reads `\'` and `\\` as escapes even inside
+/// single quotes, so neither may appear in them.
 pub fn quote(word: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_-./:=@%+,".contains(c);
     if !word.is_empty() && word.chars().all(plain) && !word.starts_with(['=', '%']) {
         return word.to_string();
     }
-    format!("'{}'", word.replace('\'', r"'\''"))
+    let mut quoted = String::with_capacity(word.len() + 2);
+    quoted.push('\'');
+    for c in word.chars() {
+        match c {
+            '\'' => quoted.push_str(r"'\''"),
+            '\\' => quoted.push_str(r"'\\'"),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('\'');
+    quoted
 }
 
 #[cfg(test)]
@@ -210,15 +222,22 @@ mod tests {
         assert_eq!(quote("#x"), "'#x'");
         assert_eq!(quote("a;b"), "'a;b'");
         assert_eq!(quote("=x"), "'=x'");
+        assert_eq!(quote(r"C:\x"), r"'C:'\\'x'");
+        assert_eq!(quote(r"\';reboot;#"), r"''\\''\'';reboot;#'", "fish would end the quote at \\'");
     }
 
     #[cfg(unix)]
     #[test]
-    fn quoted_words_round_trip_through_a_real_shell() {
-        let words = ["plain", "two words", "it's", "$(echo nope)", "`x`", "a\"b", "\\", "*", "", "{{json .}}", "~", "!x"];
+    fn quoted_words_round_trip_through_every_shell_here() {
+        let words = ["plain", "two words", "it's", "$(echo nope)", "`x`", "a\"b", "\\", r"\'", r"a\\'b", "*", "", "{{json .}}", "~", "!x"];
         let line = words.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" ");
-        let out = std::process::Command::new("sh").arg("-c").arg(format!("for w in {line}; do printf '%s\\n' \"$w\"; done")).output().unwrap();
-        let printed = String::from_utf8(out.stdout).unwrap();
-        assert_eq!(printed.lines().collect::<Vec<_>>(), words);
+        let mut tried = 0;
+        for shell in ["sh", "bash", "dash", "zsh", "fish"] {
+            let Ok(out) = std::process::Command::new(shell).arg("-c").arg(format!("printf '%s\\n' {line}")).output() else { continue };
+            tried += 1;
+            let printed = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(printed.lines().collect::<Vec<_>>(), words, "{shell}");
+        }
+        assert!(tried > 0, "no shell to try");
     }
 }

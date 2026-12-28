@@ -298,6 +298,14 @@ pub(crate) fn windows_path(path: &str) -> String {
     }
 }
 
+/// Drops a network path from a container's compose labels. Every reader of these fields opens
+/// them on this computer, and opening `\\host\share\…` makes Windows sign in to that host with
+/// the user's credentials; a label is whatever the image or the engine's host wrote.
+fn local_compose_paths(c: &mut Container) {
+    c.compose_dir = c.compose_dir.take().filter(|d| crate::mounts::may_touch(d));
+    c.compose_file = c.compose_file.take().filter(|files| parse::compose_files(files).iter().all(|f| crate::mounts::may_touch(f)));
+}
+
 pub struct Detection {
     pub kind: EngineKind,
     pub exe: Option<PathBuf>,
@@ -529,6 +537,9 @@ impl Backend {
                 c.compose_file =
                     c.compose_file.as_deref().map(|files| parse::compose_files(files).iter().map(|f| windows_path(f)).collect::<Vec<_>>().join(","));
             }
+        }
+        for c in &mut list {
+            local_compose_paths(c);
         }
         Ok(list)
     }
@@ -1242,6 +1253,34 @@ mod tests {
         );
         let refused = docker.remove(ObjectType::Image, &format!("{}@sha256:0123", crate::dashboard::REPOSITORY), false).await;
         assert!(matches!(refused, Err(EngineError::InvalidInput(_))));
+    }
+
+    #[test]
+    fn a_compose_label_naming_a_network_share_is_dropped() {
+        let labelled = |file: &str, dir: &str| {
+            let mut c = Container {
+                id: "web-id".into(),
+                name: "web".into(),
+                image: "evil/img".into(),
+                command: None,
+                state: ContainerState::Running,
+                health: None,
+                status: "Up 1 minute".into(),
+                created_at: None,
+                ports: Vec::new(),
+                compose_project: Some("x".into()),
+                compose_service: Some("web".into()),
+                compose_dir: Some(dir.into()),
+                compose_file: Some(file.into()),
+                networks: Vec::new(),
+            };
+            local_compose_paths(&mut c);
+            (c.compose_file, c.compose_dir)
+        };
+        assert_eq!(labelled(r"\\10.0.0.66\s\compose.yml", r"\\10.0.0.66\s"), (None, None), "opening either would sign in to that host");
+        assert_eq!(labelled(r"C:\app\compose.yaml,//10.0.0.66/s/extra.yml", "//10.0.0.66/s"), (None, None), "one file on a share drops them all");
+        let wsl = r"\\wsl$\Ubuntu\home\me\app";
+        assert_eq!(labelled(r"C:\app\compose.yaml,C:\app\dev.yml", wsl), (Some(r"C:\app\compose.yaml,C:\app\dev.yml".into()), Some(wsl.into())));
     }
 
     #[test]

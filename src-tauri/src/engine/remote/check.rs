@@ -29,6 +29,10 @@ use crate::engine::{
     podman,
 };
 
+/// A word with the characters shells read differently. Signing in prints it back, so a login shell
+/// that doesn't read `uri::quote`'s quoting is found before Quayside sends it any command.
+const QUOTING_PROBE: &str = r#"q'u\o"t e$d*;#!"#;
+
 /// What someone typed in Add Remote Engine, before it's checked.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -481,7 +485,8 @@ async fn steps(
         }
         Ok(Probe::Known) => {}
     }
-    let args = target.command(Mode::Verbose, &["true".to_string()], false);
+    let echo = ["printf", "%s", QUOTING_PROBE];
+    let args = target.command(Mode::Verbose, &echo.map(String::from), false);
     let signed_in = tokio::select! {
         _ = cancel.cancelled() => return Err(cancelled()),
         out = crate::engine::cli::capture(&target.ssh, &args, ssh::QUICK) => out,
@@ -494,8 +499,18 @@ async fn steps(
             )
         });
         let verdict = fail(report.step("connect"), started, &failure, host, key.as_deref());
-        report.step("connect").evidence = vec![Evidence { command: shown(&target, &["true"]), output: tail(&out.stderr) }];
+        report.step("connect").evidence = vec![Evidence { command: shown(&target, &echo), output: tail(&out.stderr) }];
         return Err(verdict);
+    }
+    if !out.stdout.ends_with(QUOTING_PROBE) {
+        let step = report.step("connect");
+        step.status = StepStatus::Fail;
+        step.elapsed_ms = ms(started);
+        step.summary = format!("The login shell on {host} changed a word Quayside sent, so commands wouldn't reach the engine as written.");
+        let fix = "Make the account's login shell sh, bash, zsh, dash or fish (for example, chsh -s /bin/bash), then test again.".to_string();
+        step.explanation = Some(fix.clone());
+        step.evidence = vec![Evidence { command: shown(&target, &echo), output: tail(&out.stdout) }];
+        return Err(Verdict { status: StepStatus::Fail, summary: step.summary.clone(), fix: Some(fix), snippet: None, next: None });
     }
     let (host_key, method) = ssh::verbose_facts(&out.stderr);
     let step = report.step("connect");
@@ -505,7 +520,7 @@ async fn steps(
     let how = method.map(|m| format!(" with {m}")).unwrap_or_default();
     let which = host_key.map(|k| format!("; host key {} {}", k.key_type, k.fingerprint)).unwrap_or_default();
     step.summary = format!("Signed in{who}{how}{which}");
-    step.evidence = vec![Evidence { command: shown(&target, &["true"]), output: String::new() }];
+    step.evidence = vec![Evidence { command: shown(&target, &echo), output: String::new() }];
     send(report);
 
     // ── Engine found ──

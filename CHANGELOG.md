@@ -64,6 +64,7 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - **Backups** sends a volume to a folder as a `.tar.zst` archive with a checksum, or to a registry as an OCI artifact, optionally encrypted with an age passphrase kept in your system's credential store. Schedules back a volume up to a folder every hour, day or week and keep the newest few. **Import Backup…** reads one back, or a `.tar` from **Export…**, into a new volume or over this one.
 - Agents can list, take and restore save points through the MCP server's `system` toolset. Restoring always asks you first.
 - `quayside volumes` lists volumes with their save points from a terminal. `save-point`, `back-up` and `restore` do what the window does, and `restore` says what it replaces and asks unless given `--yes`. See [Volumes](https://ievangelist.github.io/quayside/docs/volumes#from-a-terminal).
+- A backup pushed to a registry stops if the registry says to go on uploading at another address, instead of sending your sign-in there.
 
 ### Labs and managed settings
 
@@ -170,6 +171,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - Agents can list remote engines and test one through the MCP server's new `remote` toolset.
 - `quayside status` names a remote engine in use, and `quayside engines` lists it on a row of its own, with its host. `quayside engine use` switches to a remote engine by its name or ID.
 - With the change timeline on, a remote engine's apps and containers keep timelines apart from those on this computer's engine of the same kind.
+- Commands for Podman on another computer are quoted so that fish reads them as sh and bash do, and **SSH connects** checks that the account's login shell gives a quoted word back unchanged before Quayside sends it any command.
 
 ### Kubernetes on any OS
 
@@ -195,6 +197,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.
 - The Terminal tab no longer prints Docker Desktop's "What's next" suggestions after a command fails.
 - Reading an image's layers from the engine no longer fails now and then with an error from `docker save` after the whole image was read. Quayside left the archive's last closing block unread, and the engine could fail writing it.
+- Quayside no longer opens a compose file on a network share (`\\host\share`) that only a container's labels name, such as one an image's labels or a remote engine's host set. On Windows, opening one made Windows sign in to that host with your credentials. A compose file you open yourself still opens from anywhere.
 - A search in Settings that matches a word in a section's note, such as Labs' or Network's, marks the word inside its sentence. The rest of the note used to split around it.
 - On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
 - A row of tabs that doesn't fit, as at 200% text or in a narrow window, scrolls sideways. The last tabs used to run under the buttons beside them, such as **Focus on This Panel**.
