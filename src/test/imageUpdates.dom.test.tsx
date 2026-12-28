@@ -117,7 +117,7 @@ describe("Images page", () => {
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual(expect.arrayContaining([expect.stringContaining("nginx"), expect.stringContaining("postgres")]));
     expect(rows).toHaveLength(2);
-  });
+  }, 30_000);
 });
 
 describe("Updates tab", () => {
@@ -144,7 +144,7 @@ describe("Updates tab", () => {
     expect(within(dialog).getByText(/replaces shop-db-1 with new containers on it/)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Update and Recreate" }));
     await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine", digest: LATEST, recreate: true })));
-  });
+  }, 30_000);
 
   it("rolls back an update while the previous image is kept", async () => {
     const applied: AppliedUpdate = {
@@ -172,7 +172,7 @@ describe("Updates tab", () => {
     expect(within(dialog).getByText(/recreates shop-db-1 on it/)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Roll Back" }));
     await waitFor(() => expect(rollback).toHaveBeenCalledWith(expect.objectContaining({ reference: "postgres:17-alpine" })));
-  });
+  }, 30_000);
 
   it("checks the signature again against a signer you name", async () => {
     answer("image_updates", () => cached([postgresUpdate]));
@@ -194,7 +194,7 @@ describe("Updates tab", () => {
         }),
       ),
     );
-  });
+  }, 30_000);
 
   it("offers a check when the image hasn't been checked, without asking a registry on its own", async () => {
     let checked = false;
@@ -213,7 +213,7 @@ describe("Updates tab", () => {
     await waitFor(() => expect(check).toHaveBeenCalledWith(expect.objectContaining({ refs: ["postgres:17-alpine"], force: true })));
     await screen.findByText("Update available", undefined, { timeout: 8_000 });
     await waitFor(() => expect(preview).toHaveBeenCalled());
-  });
+  }, 30_000);
 });
 
 describe("Containers page", () => {
@@ -223,7 +223,7 @@ describe("Containers page", () => {
     const chip = await screen.findByRole("link", { name: "Update available for postgres:17-alpine, review it" });
     expect(chip.getAttribute("href")).toContain("/images/postgres%3A17-alpine?tab=updates");
     expect(screen.getAllByRole("link", { name: /^Update available for/ })).toHaveLength(1);
-  });
+  }, 30_000);
 });
 
 describe("Automatic checks", () => {

@@ -39,7 +39,7 @@ const IMAGE_COLUMNS: ImageColumn[] = [
 ];
 
 /** Once any image has been checked, the Updates column joins after Tag. */
-const UPDATE_COLUMN: ImageColumn = { id: "update", label: "Updates", className: "col-update", min: 112, max: 240, hide: 1 };
+const UPDATE_COLUMN: ImageColumn = { id: "update", label: "Updates", className: "col-update", min: 112, max: 240, hide: 1, keep: true };
 const WITH_UPDATES: ImageColumn[] = [...IMAGE_COLUMNS.slice(0, 3), UPDATE_COLUMN, ...IMAGE_COLUMNS.slice(3)];
 
 const reference = imageReference;
