@@ -1602,6 +1602,14 @@ a.port:hover {
   vertical-align: middle;
 }
 
+/* Text alone in a cell stops at the cell's edge. Inline, its box ran on under the next column, where
+   accessibility checks read it as covering that column's links (an image name over a port link). */
+.table .react-aria-Cell > span.mono[title]:not([role]) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .table .react-aria-Row:last-child .react-aria-Cell {
   border-bottom: 0;
 }
