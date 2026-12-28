@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
-pub use duplicate::{DuplicatePlan, DuplicateRequest, MountMode, PlannedMount, PlannedPort, VolumeChoice};
+pub use duplicate::{DuplicatePlan, DuplicateRequest, MountMode, PlannedMount, PlannedPort, Source, VolumeChoice, source};
 pub use export::{ExportProgress, export_path};
 
 use super::{

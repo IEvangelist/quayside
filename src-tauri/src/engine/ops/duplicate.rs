@@ -545,6 +545,12 @@ pub fn source(c: &Value, image: Option<&Value>, kind: EngineKind) -> EngineResul
         let shown = if kind == MountKind::Bind { shown_path(&source) } else { source };
         s.mounts.push(PlannedMount { kind, source: shown, target: target.to_string(), read_only, new_name: None });
     }
+    // Podman's secrets, mounted as files: the copy gets the same secrets by name.
+    for secret in c.pointer("/Config/Secrets").and_then(Value::as_array).into_iter().flatten() {
+        if let Some(name) = text(secret, "/Name") {
+            spec.secrets.push(crate::podman::secrets::SecretMount { name: name.to_string(), ..Default::default() });
+        }
+    }
 
     let mode = text(c, "/HostConfig/NetworkMode").unwrap_or("default");
     let defaults = ["bridge", "default", "podman", "slirp4netns", "pasta", "private"];

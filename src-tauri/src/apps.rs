@@ -232,6 +232,8 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
         runtime: None,
         tty: false,
         interactive: false,
+        pod: None,
+        secrets: Vec::new(),
     })
 }
 

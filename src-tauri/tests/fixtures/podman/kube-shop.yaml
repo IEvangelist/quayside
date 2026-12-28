@@ -1,0 +1,87 @@
+# The shop, as Kubernetes objects for `podman kube play`.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: shop
+  labels:
+    app: shop
+spec:
+  containers:
+    - name: web
+      image: docker.io/library/nginx:1.29-alpine
+      ports:
+        - containerPort: 80
+          hostPort: 8080
+    - name: api
+      image: shop-api:latest
+      env:
+        - name: DB_HOST
+          value: localhost
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: shop-data
+    - name: site
+      hostPath:
+        path: /srv/site
+---
+# Only a comment in this document.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 3
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      initContainers:
+        - name: migrate
+          image: shop-api:latest
+      containers:
+        - name: worker
+          image: ghcr.io/example/worker:2.1
+          ports:
+            - containerPort: 9000
+              hostPort: 9000
+              protocol: UDP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: shop-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop-db
+stringData:
+  password: example-only
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-settings
+data:
+  MODE: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop

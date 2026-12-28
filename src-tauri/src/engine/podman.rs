@@ -75,6 +75,7 @@ pub fn notes(info: &str) -> Vec<Capability> {
             notes.push(Capability { feature, support: Support::Unsupported { reason: super::networks::PODMAN_ROOTLESS_LAN.into() } });
         }
     }
+    notes.extend(crate::podman::notes(&value));
     notes
 }
 
@@ -368,6 +369,8 @@ mod tests {
 
     #[test]
     fn machine_notes_come_from_podman_info() {
+        // Checkpoint's notes depend on whether CRIU is installed here; `podman::tests` checks them.
+        let notes = |info: &str| notes(info).into_iter().filter(|n| n.feature != crate::podman::CHECKPOINT).collect::<Vec<_>>();
         let rootless = notes(r#"{"host":{"cgroupControllers":[],"security":{"rootless":true}},"version":{"Version":"5.8.11"}}"#);
         // On Linux, rootless Podman can't put containers on the LAN either; elsewhere no engine in a
         // VM can, so there's nothing more to note.

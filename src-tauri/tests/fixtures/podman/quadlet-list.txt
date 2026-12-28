@@ -1,0 +1,57 @@
+dir=/home/you/.config/containers/systemd
+==> file cache.container
+# Written by Quayside from the container cache on 2026-12-27.
+[Unit]
+Description=cache
+
+[Container]
+ContainerName=cache
+Image=docker.io/library/redis:8-alpine
+PublishPort=127.0.0.1:6379:6379/tcp
+Volume=cache-data:/data
+
+[Service]
+Restart=always
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target
+
+<== quayside
+==> file db.volume
+[Volume]
+VolumeName=db-data
+<== quayside
+==> file web.container
+[Unit]
+Description=The shop's web front end
+
+[Container]
+Image=docker.io/library/nginx:1.29-alpine
+PublishPort=8080:80
+Environment="GREETING=hello there"
+<== quayside
+==> systemctl
+Id=cache.service
+Description=cache
+LoadState=loaded
+ActiveState=active
+SubState=running
+Result=success
+ActiveEnterTimestamp=Sun 2026-12-27 09:52:10 CST
+
+Id=db-volume.service
+Description=db-volume.service
+LoadState=loaded
+ActiveState=inactive
+SubState=dead
+Result=success
+ActiveEnterTimestamp=n/a
+
+Id=web.service
+Description=web.service
+LoadState=not-found
+ActiveState=inactive
+SubState=dead
+Result=success
+ActiveEnterTimestamp=n/a

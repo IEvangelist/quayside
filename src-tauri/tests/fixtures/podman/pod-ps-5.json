@@ -1,0 +1,58 @@
+[
+  {
+    "Cgroup": "user.slice",
+    "Containers": [
+      {
+        "Id": "3f5d2c1b0a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c",
+        "Names": "shop-api",
+        "Status": "exited",
+        "RestartCount": 1
+      },
+      {
+        "Id": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d",
+        "Names": "1c2d3e4f5a6b-infra",
+        "Status": "running",
+        "RestartCount": 0
+      },
+      {
+        "Id": "5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f",
+        "Names": "shop-web",
+        "Status": "running",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-27T09:41:12.381022714-06:00",
+    "Id": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
+    "InfraId": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a0f9e8d",
+    "Name": "shop",
+    "Namespace": "",
+    "Networks": [
+      "podman"
+    ],
+    "Status": "Degraded",
+    "Labels": {}
+  },
+  {
+    "Cgroup": "user.slice",
+    "Containers": [
+      {
+        "Id": "7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a",
+        "Names": "4d5e6f7a8b9c-infra",
+        "Status": "created",
+        "RestartCount": 0
+      }
+    ],
+    "Created": "2026-12-28T08:02:44.10021831Z",
+    "Id": "4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+    "InfraId": "7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a",
+    "Name": "batch",
+    "Namespace": "",
+    "Networks": [
+      "podman"
+    ],
+    "Status": "Created",
+    "Labels": {
+      "app": "batch"
+    }
+  }
+]

@@ -44,6 +44,7 @@ mod host;
 mod persist;
 pub mod pins;
 mod places;
+mod podman;
 mod policy;
 mod portability;
 mod preflight;
@@ -687,6 +688,29 @@ pub fn run() {
             engine::ops::commands::container_duplicate,
             engine::ops::commands::container_commit,
             engine::ops::commands::container_export,
+            podman::commands::podman_pods,
+            podman::commands::podman_pod,
+            podman::commands::podman_pod_action,
+            podman::commands::podman_pod_remove,
+            podman::commands::podman_pod_plan,
+            podman::commands::podman_pod_create,
+            podman::commands::podman_kube_plan,
+            podman::commands::podman_kube_play,
+            podman::commands::podman_kube_generate,
+            podman::commands::podman_kube_save,
+            podman::commands::podman_kube_read,
+            podman::commands::podman_secrets,
+            podman::commands::podman_secret_create,
+            podman::commands::podman_secret_remove,
+            podman::commands::podman_quadlet_status,
+            podman::commands::podman_quadlet_units,
+            podman::commands::podman_quadlet_preview,
+            podman::commands::podman_quadlet_install,
+            podman::commands::podman_quadlet_action,
+            podman::commands::podman_quadlet_remove,
+            podman::commands::podman_checkpoint,
+            podman::commands::podman_restore,
+            endpoints::inside::endpoints_inside,
             features::features_list,
             features::features_set,
             timeline::commands::timeline_list,

@@ -35,6 +35,7 @@ pub mod volumes;
 pub mod wsl;
 mod wslc;
 
+pub(crate) use podman::machines as podman_machines;
 pub(crate) use wslc::note_renamed;
 pub(crate) use wslc::remember_renames;
 pub(crate) use wslc::restart_fallback_here;
@@ -186,6 +187,12 @@ pub struct RunSpec {
     /// Keeps the process's input open (`--interactive`).
     #[serde(default)]
     pub interactive: bool,
+    /// The Podman pod the container joins (`--pod`); its ports and network are the pod's.
+    #[serde(default)]
+    pub pod: Option<String>,
+    /// Podman secrets the container gets, as files or environment variables (`--secret`).
+    #[serde(default)]
+    pub secrets: Vec<crate::podman::secrets::SecretMount>,
 }
 
 #[derive(Clone, Debug, Default, serde::Deserialize)]
@@ -409,6 +416,7 @@ pub fn capabilities(kind: EngineKind) -> Vec<Capability> {
     capabilities.extend(networks::create_support(kind));
     capabilities.extend(ops::capabilities(kind));
     capabilities.push(Capability { feature: crate::netdiag::doctor::SOURCE_CAPABILITY, support: crate::netdiag::doctor::source_support(kind) });
+    capabilities.extend(crate::podman::capabilities(kind));
     capabilities
 }
 
@@ -970,6 +978,8 @@ impl Backend {
                 EngineKind::Docker | EngineKind::Podman => args.extend(["--runtime".into(), operand(runtime, "runtime")?]),
             }
         }
+        crate::podman::pods::args_pod(self.kind, spec, args)?;
+        crate::podman::secrets::args_secrets(self.kind, &spec.secrets, args)?;
         Ok(())
     }
 

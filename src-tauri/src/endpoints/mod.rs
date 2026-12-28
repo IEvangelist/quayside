@@ -13,6 +13,7 @@
 //! of its own. `collect` lists the containers itself, for callers without a list: agents, and the
 //! `quayside ports` command once the command line lands (docs/specs/w1-cli.md).
 
+pub mod inside;
 pub mod owners;
 pub mod probe;
 pub mod reserved;

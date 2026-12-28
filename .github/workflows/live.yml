@@ -93,6 +93,28 @@ jobs:
           # `podman compose` hands off to docker-compose, which talks to Podman's API socket.
           mkdir -p "$XDG_RUNTIME_DIR/podman"
           nohup "$(brew --prefix)/bin/podman" system service --time=0 "unix://$XDG_RUNTIME_DIR/podman/podman.sock" > /dev/null 2>&1 &
+      # Quadlet: systemd runs Podman's generator for ~/.config/containers/systemd, and the services it
+      # writes run /usr/bin/podman. Ubuntu's own Podman 4.9 has both, so point them at Homebrew's,
+      # the Podman the suite tests. The Quadlet live test then fails rather than skips.
+      - name: Quadlet for Homebrew's Podman
+        if: inputs.engine == 'podman' && inputs.cluster == 'none'
+        shell: bash
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          quadlet="$(brew --prefix podman)/libexec/podman/quadlet"
+          if [ ! -x "$quadlet" ]; then
+            echo "::warning::Homebrew's Podman has no $quadlet, so the Quadlet live test skips"
+            exit 0
+          fi
+          if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          fi
+          sudo mkdir -p /etc/systemd/user-generators
+          sudo ln -sf "$quadlet" /etc/systemd/user-generators/podman-user-generator
+          sudo ln -sf "$(brew --prefix)/bin/podman" /usr/bin/podman
+          systemctl --user daemon-reload
+          systemctl --user is-system-running || true
+          echo "QUAYSIDE_LIVE_QUADLET=1" >> "$GITHUB_ENV"
       - name: Engine versions
         run: |
           docker version
