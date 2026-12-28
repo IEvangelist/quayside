@@ -221,7 +221,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       setError(null);
       let found: UpdateInfo | null = null;
       try {
-        found = await api.updateCheck(channel);
+        found = await api.updateCheck(channel, manual);
         writeStored({ lastChecked: Date.now() });
         setStored(readStored());
         setInfo(found);

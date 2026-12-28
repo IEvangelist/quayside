@@ -1426,9 +1426,10 @@ export const handlers: Record<string, Handler> = {
   quayside_reset: noop,
 
   // Updates
-  update_check: () => {
-    // Only a check someone asked for finds an update, so background checks never interrupt a screenshot.
-    const asked = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive || scenario === "update";
+  update_check: (a) => {
+    // Only a check someone asked for finds an update, so a background check never interrupts a flow
+    // or a screenshot. The app says which it is; the real command doesn't read it.
+    const asked = a.manual === true || scenario === "update";
     return new Promise((r) => setTimeout(() => r(asked ? updateInfo() : null), 300));
   },
   update_download: (a) => {

@@ -408,7 +408,8 @@ export const api = {
   cloudLinkDisconnect: (engine: EngineKind, id: string) => call<void>("cloudnet_disconnect", { engine, id }),
   cloudLinkApply: (engine: EngineKind, id: string) => call<MemberResult[]>("cloudnet_apply", { engine, id }),
   cloudLinkDelete: (engine: EngineKind, id: string) => call<void>("cloudnet_delete", { engine, id }),
-  updateCheck: (channel: UpdateChannel) => call<UpdateInfo | null>("update_check", { channel }),
+  /** `manual` says someone asked; the command doesn't read it, and the demo finds an update only then. */
+  updateCheck: (channel: UpdateChannel, manual = false) => call<UpdateInfo | null>("update_check", { channel, manual }),
   updateDownload: (jobId: string, onProgress: (p: { downloaded: number; total: number | null }) => void) => {
     const channel = new Channel<{ downloaded: number; total: number | null }>();
     channel.onmessage = onProgress;

@@ -133,7 +133,7 @@ describe("who updates Quayside", () => {
         );
         await waitFor(() => expect(seen.current?.source).toEqual(installed));
         await act(() => seen.current!.check(true));
-        expect(updateCheck).toHaveBeenLastCalledWith(channel);
+        expect(updateCheck).toHaveBeenLastCalledWith(channel, true);
         cleanup();
       }
     } finally {
