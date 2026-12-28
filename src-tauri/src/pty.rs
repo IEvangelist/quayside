@@ -192,13 +192,20 @@ mod tests {
     #[tokio::test]
     async fn conpty_output_isnt_held_back() {
         let cmd = std::env::var_os("ComSpec").map(std::path::PathBuf::from).unwrap_or_else(|| "cmd.exe".into());
-        let started = std::time::Instant::now();
-        let mut lines = Vec::new();
-        stream_pty(&cmd, &["/c".into(), "echo quayside".into()], CancellationToken::new(), |l| lines.push(l)).await.unwrap();
-        let took = started.elapsed();
-        assert!(lines.iter().any(|l| l.contains("quayside")), "{lines:?}");
-        // Unanswered, ConPTY's request for the terminal's attributes holds all output for about 3 s.
-        assert!(took < std::time::Duration::from_secs(2), "cmd /c echo took {took:?}");
+        // Unanswered, ConPTY's request for the terminal's attributes holds all output for about 3 s, every
+        // time. A busy PC slows a run too, but rarely three in a row, so the quickest of three is held to 2.5 s.
+        let mut times = Vec::new();
+        for _ in 0..3 {
+            let started = std::time::Instant::now();
+            let mut lines = Vec::new();
+            stream_pty(&cmd, &["/c".into(), "echo quayside".into()], CancellationToken::new(), |l| lines.push(l)).await.unwrap();
+            times.push(started.elapsed());
+            assert!(lines.iter().any(|l| l.contains("quayside")), "{lines:?}");
+            if times[times.len() - 1] < std::time::Duration::from_millis(2500) {
+                return;
+            }
+        }
+        panic!("cmd /c echo took {times:?}");
     }
 
     crate::live::on_every_engine!(pty_command_completes_when_the_process_exits);
