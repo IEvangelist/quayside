@@ -79,9 +79,11 @@ SQL Server and the Service Bus emulator run on x64 PCs only, and MongoDB 8 needs
 
 The catalog is [templates/catalog.json](https://github.com/IEvangelist/quayside/blob/main/templates/catalog.json) in Quayside's repository, and [templates/README.md](https://github.com/IEvangelist/quayside/blob/main/templates/README.md) explains how to add a template.
 
-## Agents
+## Agents and scripts
 
 The [MCP server](/docs/mcp-server)'s `templates` toolset lists the catalog and what's launched, and launches a template after asking you. An agent's launch opens its ports on 127.0.0.1 only and runs as a job in Activity. The agent gets connection strings with the passwords masked, and `show_in_quayside` can open a launch's connection panel for you. An agent can't accept a license or type a token, so launch SQL Server and the emulators with licenses from Quayside once, and LocalStack from Quayside each time.
+
+From a terminal, [`quayside templates`](/docs/command-line) lists the catalog and what you've launched, and `quayside templates launch postgres` says what it will create, asks, launches it and prints its ports and connection strings with the passwords masked. `--name` picks the name, `--no-volume` skips keeping its data, and `--accept-license` accepts a template's licenses where a script can't answer the question. LocalStack's token is typed on the Templates page.
 
 ## Files Quayside keeps
 

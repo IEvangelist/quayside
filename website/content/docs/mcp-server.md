@@ -155,7 +155,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
 | `create_network`, which makes bridge networks only. Given `free` as the subnet, it picks one no network or route here uses, VPNs included; a subnet the agent picks that a route or VPN covers is named in the request, and one another network uses is refused | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
-| `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents)) | |
+| `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
 
 **Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
 
