@@ -1,0 +1,45 @@
+[
+  {
+    "id": "volume-save-points",
+    "alt": "The Save Points tab of the shop_pgdata volume, with 4 save points. Newest first: one from 26 minutes ago, before Apply Changes to shop, taken with shop_redis-data and restored together; one from 20 hours ago holding what was there before a restore; one taken by you yesterday with the note Before the orders migration, tagged Restored 20 hours ago; and one from 3 days ago, before updating postgres:17-alpine. Each shows its size, how long the copy took, and Restore. A line at the bottom says automatic save points are on, keeping the newest 3 for each volume.",
+    "route": "#/volumes/shop_pgdata?tab=savepoints",
+    "steps": [{ "wait": 600 }],
+    "settle": 700
+  },
+  {
+    "id": "volume-save-point-restore",
+    "alt": "Restore shop_pgdata?, over the Save Points tab. Everything in shop_pgdata now is replaced with the save point's copy, with its size and when it was taken. shop-db-1 stops while the data is copied, and starts again after. Keep a save point of what's there now is ticked, so the restore can be undone. Restore is the red button beside Cancel.",
+    "route": "#/volumes/shop_pgdata?tab=savepoints",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Restore…", "nth": 2 } }, { "wait": 600 }],
+    "settle": 600
+  },
+  {
+    "id": "volume-backups",
+    "alt": "The Backups tab of shop_pgdata. The schedule backs it up every day to C:\\Users\\dev\\Backups, keeps 7, is encrypted, and last wrote a 14.2 MB archive 15 hours ago. Recent backups lists two scheduled, encrypted .tar.zst.age archives in that folder and one sent to ghcr.io/dev/backups, each with its size before and after compression and Restore. Import Backup and Back Up are at the top.",
+    "route": "#/volumes/shop_pgdata?tab=backups",
+    "steps": [{ "wait": 600 }],
+    "settle": 700
+  },
+  {
+    "id": "volume-back-up",
+    "alt": "Back Up a Volume, sending shop_pgdata to the folder C:\\Users\\dev\\Backups. Encrypt with a passphrase is ticked, using the passphrase kept for shop_pgdata in Windows Credential Manager, and Stop shop-db-1 while it's read is ticked, for a consistent copy of the database. Back Up is the main button.",
+    "route": "#/volumes/shop_pgdata?tab=backups",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "Back Up…" } },
+      { "wait": 300 },
+      { "click": { "role": "button", "name": "Choose…" } },
+      { "click": { "text": "Encrypt with a passphrase" } },
+      { "click": { "text": "Stop shop-db-1 while it's read" } },
+      { "wait": 300 }
+    ],
+    "settle": 600
+  },
+  {
+    "id": "settings-save-points",
+    "alt": "Settings, Save points and volume backups. Take save points on their own is on. Automatic save points to keep for each volume is 3, Skip volumes larger than is 1 GB, and Room for save points is 10 GB. A note says Quayside never takes a save point that would leave less than 5% of the engine's disk free. Save points on WSL Containers: 6 save points, 246 MB. Below, the daily backup schedule for shop_pgdata and its kept passphrase.",
+    "route": "#/settings?section=save-points",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  }
+]

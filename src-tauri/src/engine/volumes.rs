@@ -116,7 +116,7 @@ fn split_host_file(path: &str) -> EngineResult<(String, String)> {
 
 /// A volume's name, refusing anything the engine would read as a folder on the host instead
 /// (`C:\Users\me`, `/etc`, `./data`), which would let a helper delete or copy host files.
-fn volume_name(name: &str) -> EngineResult<String> {
+pub(crate) fn volume_name(name: &str) -> EngineResult<String> {
     let name = operand(name, "volume")?;
     let mut chars = name.chars();
     let ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric()) && chars.all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
@@ -243,19 +243,50 @@ impl Backend {
         Ok(self.inspect_all_containers().await?.map(|out| mounts_by_volume(&out)).unwrap_or_default())
     }
 
+    /// The containers that mount any of `volumes`, from one listing and one `inspect` of them all.
+    pub(crate) async fn containers_using(&self, volumes: &[String]) -> EngineResult<Vec<super::model::Container>> {
+        let all = self.containers().await?;
+        let Some(out) = self.inspect_containers(all.iter().map(|c| c.id.clone()).collect()).await? else {
+            return Ok(Vec::new());
+        };
+        let names: std::collections::BTreeSet<String> = volumes.iter().flat_map(|v| users_of(&out, v)).map(|u| u.name).collect();
+        Ok(all.into_iter().filter(|c| names.contains(&c.name)).collect())
+    }
+
     /// `inspect` of every container at once, or `None` when there are none.
     async fn inspect_all_containers(&self) -> EngineResult<Option<String>> {
         let ids: Vec<String> = self.containers().await?.into_iter().map(|c| c.id).collect();
-        if ids.is_empty() {
-            return Ok(None);
+        self.inspect_containers(ids).await
+    }
+
+    /// `inspect` of these containers at once, or `None` when there are none. A container removed
+    /// between the listing and the inspect fails the whole call, so ids the engine says are gone
+    /// are dropped and the rest asked again.
+    async fn inspect_containers(&self, mut ids: Vec<String>) -> EngineResult<Option<String>> {
+        for _ in 0..3 {
+            if ids.is_empty() {
+                return Ok(None);
+            }
+            let mut args: Vec<String> = if self.kind == super::model::EngineKind::Podman {
+                vec!["container".into(), "inspect".into()]
+            } else {
+                vec!["inspect".into(), "--type".into(), "container".into()]
+            };
+            args.extend(ids.iter().cloned());
+            match self.run(args, QUERY_TIMEOUT).await {
+                Ok(out) => return Ok(Some(out)),
+                Err(EngineError::Command { message, detail }) => {
+                    let said = format!("{message}\n{}", detail.as_deref().unwrap_or_default());
+                    let gone = |id: &String| said.contains(id.as_str()) && said.to_ascii_lowercase().contains("no such");
+                    if !ids.iter().any(gone) {
+                        return Err(EngineError::Command { message, detail });
+                    }
+                    ids.retain(|id| !gone(id));
+                }
+                Err(e) => return Err(e),
+            }
         }
-        let mut args: Vec<String> = if self.kind == super::model::EngineKind::Podman {
-            vec!["container".into(), "inspect".into()]
-        } else {
-            vec!["inspect".into(), "--type".into(), "container".into()]
-        };
-        args.extend(ids);
-        Ok(Some(self.run(args, QUERY_TIMEOUT).await?))
+        Err(EngineError::Command { message: "Containers kept disappearing while Quayside read them. Try again.".into(), detail: None })
     }
 
     /// Full argument list for an export, import or clone job. Clone expects the target to exist.

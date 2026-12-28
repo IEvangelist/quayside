@@ -582,7 +582,7 @@ pub async fn catalog(server: &str) -> EngineResult<Vec<String>> {
 
 /// Looks for a saved sign-in: Docker's config and credential helpers, then the provider CLI
 /// (`gh`, `az`, `aws`, `gcloud`) for registries that have one. Nothing is stored by Quayside.
-async fn credentials(registry: &str) -> Option<Credentials> {
+pub(crate) async fn credentials(registry: &str) -> Option<Credentials> {
     if let Some(config) = docker_config_path().and_then(|p| std::fs::read_to_string(p).ok()) {
         let (inline, helper) = from_docker_config(&config, registry);
         if inline.is_some() {

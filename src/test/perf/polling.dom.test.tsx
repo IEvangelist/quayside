@@ -59,6 +59,8 @@ const ROUTES = [
   "/builds/containerize?path=C%3A%5Csrc%5Ccatalog",
   "/volumes",
   "/volumes/shop_pgdata",
+  "/volumes/shop_pgdata?tab=savepoints",
+  "/volumes/shop_pgdata?tab=backups",
   "/networks",
   "/networks/shop_backend",
   "/ports",

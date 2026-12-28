@@ -32,6 +32,7 @@ import { WelcomePage } from "./pages/Welcome";
 import { useRestartEngine } from "./components/EngineResources";
 import { useTrayBridge } from "./lib/tray";
 import { useOtelBridge } from "./lib/otel";
+import { useSavePointBridge } from "./lib/savepoints";
 import { Splash } from "./components/Splash";
 
 /** Every page but Containers (where Quayside opens) loads on demand, keeping startup light. */
@@ -389,6 +390,7 @@ function Workspace() {
 
   useTrayBridge();
   useOtelBridge();
+  useSavePointBridge();
   usePreloadPages();
   // Labs flags, read once and kept fresh by their event, so nothing gated waits on them later.
   useFeatures();

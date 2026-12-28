@@ -523,7 +523,13 @@ impl Backend {
         Ok(images)
     }
 
+    /// Volumes, without the hidden ones that hold save points (`crate::savepoints`).
     pub async fn volumes(&self) -> EngineResult<Vec<Volume>> {
+        Ok(self.all_volumes().await?.into_iter().filter(|v| !crate::savepoints::is_save_point(&v.name)).collect())
+    }
+
+    /// Every volume, save points included.
+    pub async fn all_volumes(&self) -> EngineResult<Vec<Volume>> {
         let out = self.run(self.args_list(ObjectType::Volume), QUERY_TIMEOUT).await?;
         Ok(if docker_style(self.kind) { wslc::volumes(&out) } else { podman::volumes(&out) })
     }
@@ -972,7 +978,16 @@ impl Backend {
             PruneTarget::Containers => strings(&["container", "prune", "--force"]),
             PruneTarget::DanglingImages => strings(&["image", "prune", "--force"]),
             PruneTarget::UnusedImages => strings(&["image", "prune", "--all", "--force"]),
-            PruneTarget::Volumes => strings(&["volume", "prune", "--force"]),
+            PruneTarget::Volumes => {
+                // Podman, and Docker Engine before 23.0, prune named volumes too, so save points
+                // (`crate::savepoints`) are kept out by their label. WSL Containers prunes only
+                // anonymous volumes.
+                let mut args = strings(&["volume", "prune", "--force"]);
+                if matches!(self.kind, EngineKind::Podman | EngineKind::Docker) {
+                    args.extend(["--filter".into(), format!("label!={}", crate::savepoints::LABEL)]);
+                }
+                args
+            }
             PruneTarget::Networks => strings(&["network", "prune", "--force"]),
             PruneTarget::BuildCache => self.args_prune_build_cache(false)?,
         };

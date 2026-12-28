@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Boxes, Calendar, Copy, Download, FolderInput, HardDrive, Trash, TriangleExclamationPoint, Upload } from "lucide-react";
+import { Bookmark, Boxes, Calendar, Copy, Download, FolderInput, HardDrive, Trash, TriangleExclamationPoint, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Breadcrumb, Breadcrumbs, FieldError, Input, Label, Link, Tab, TabList, TabPanel, Tabs, Text, TextField, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -10,6 +10,7 @@ import { Collapsible, FocusToggle, useDetailFocus } from "../components/DetailFo
 import { CopyButton, DetailHeader, Fact, Facts, MetaItem } from "../components/DetailLayout";
 import { FileBrowser } from "../components/Files";
 import { JsonView } from "../components/Inspect";
+import { BackupsTab, SavePointsTab } from "../components/SavePoints";
 import { Lamp } from "../components/status";
 import { Banner, Button, ButtonGroup, EmptyState, FormDialog, IconButton, SkeletonRows } from "../components/ui";
 import { api } from "../lib/api";
@@ -17,6 +18,7 @@ import { useActivity } from "../lib/activity";
 import { useActiveKind } from "../lib/engine";
 import { formatDateTime, formatRelative, pluralize } from "../lib/format";
 import { useInspect, useRemove, useVolumes } from "../lib/queries";
+import { useSavePoints } from "../lib/savepoints";
 import { useUi } from "../lib/ui";
 
 const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
@@ -86,9 +88,19 @@ export function VolumeDetailPage() {
   const { confirm, setActivityOpen } = useUi();
   const focus = useDetailFocus();
   const [cloning, setCloning] = useState<string | null>(null);
+  const [taking, setTaking] = useState(false);
   const users = useQuery({ queryKey: [engine, "volumes", "users", name], queryFn: () => api.volumeUsers(engine, name), staleTime: 5_000 });
+  const saved = useSavePoints(engine);
+  const savedHere = (saved.data?.savePoints ?? []).filter((p) => p.volume === name).length;
   const volume = volumes.data?.find((v) => v.name === name);
   const tab = params.get("tab") ?? "files";
+  // The Volumes list's row menu opens the take dialog here with ?do=take.
+  const doing = params.get("do");
+  useEffect(() => {
+    if (doing !== "take") return;
+    setTaking(true);
+    setParams((p) => (p.delete("do"), p), { replace: true });
+  }, [doing, setParams]);
 
   if (volumes.isPending) {
     return (
@@ -193,6 +205,16 @@ export function VolumeDetailPage() {
                   Clone…
                 </Button>
               </ButtonGroup>
+              <Button
+                variant="primary"
+                icon={Bookmark}
+                onPress={() => {
+                  setTaking(true);
+                  if (tab !== "savepoints") setParams((p) => (p.set("tab", "savepoints"), p), { replace: true });
+                }}
+              >
+                Take Save Point…
+              </Button>
             </>
           }
         />
@@ -225,6 +247,12 @@ export function VolumeDetailPage() {
             <Tab id="users" className="tab">
               Used By{inUse.length ? ` (${inUse.length})` : ""}
             </Tab>
+            <Tab id="savepoints" className="tab">
+              Save Points{savedHere ? ` (${savedHere})` : ""}
+            </Tab>
+            <Tab id="backups" className="tab">
+              Backups
+            </Tab>
             <Tab id="inspect" className="tab">
               Inspect
             </Tab>
@@ -255,6 +283,12 @@ export function VolumeDetailPage() {
               ))}
             </ul>
           )}
+        </TabPanel>
+        <TabPanel id="savepoints" className="tab-panel">
+          <SavePointsTab volume={name} users={inUse} taking={taking} onTaking={setTaking} />
+        </TabPanel>
+        <TabPanel id="backups" className="tab-panel">
+          <BackupsTab volume={name} users={inUse} />
         </TabPanel>
         <TabPanel id="inspect" className="tab-panel">
           {inspect.error ? (

@@ -31,7 +31,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Depth | [Remote engines over SSH](specs/w2-remote-engines.md) |  | Planned |
 | Depth | [Pods, Kubernetes YAML, Quadlet and secrets for Podman](specs/w2-podman-extras.md) |  | Planned |
 | Depth | [Rest idle engines](specs/w2-resource-saver.md) | `resource-saver` | Planned |
-| Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Planned |
+| Depth | [Save points and backups](specs/w2-volume-backups.md) |  | Done |
 | Depth | [Bake, builders and build cache options](specs/w2-builds-bake.md) |  | Planned |
 | Depth | [Will this app run on that engine?](specs/w2-portability.md) |  | Planned |
 | Depth | [Test sessions](specs/w2-testcontainers.md) | `testcontainers-control` | Planned |

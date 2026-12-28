@@ -59,6 +59,7 @@ const BUILD_LOG_TAIL: u64 = 16 << 10;
 
 mod craft;
 mod sandbox;
+mod savepoints;
 mod templates;
 
 // ───────────── What the server needs from the app ─────────────
@@ -452,6 +453,20 @@ pub const SPECS: &[Spec] = &[
         "Writes that draft into the folder, replacing files only with overwrite. Shows each diff and asks first.",
         false,
     ),
+    reader("list_save_points", "List Save Points", "Save points of volumes: copies Quayside keeps on the engine, newest first, with why each was taken."),
+    changer(
+        "take_save_point",
+        "Take Save Point",
+        "Copies a volume, or every volume of an app, into a save point that restore_save_point can put back. Asks the user first.",
+        false,
+    ),
+    Spec {
+        name: "restore_save_point",
+        title: "Restore Save Point",
+        description: "Puts a save point (or a group's id) back over its volume, stopping the containers that use it meanwhile and keeping a save point of what was there. Asks the user first.",
+        effect: Effect::Destroy,
+        open_world: false,
+    },
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -530,8 +545,19 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "system",
-        summary: "volumes, container stats, GPUs, run and remove containers, run commands in them",
-        tools: &["list_volumes", "remove_volume", "get_container_stats", "get_gpus", "exec_in_container", "run_container", "remove_container"],
+        summary: "volumes and their save points, container stats, GPUs, run and remove containers, run commands in them",
+        tools: &[
+            "list_volumes",
+            "remove_volume",
+            "get_container_stats",
+            "get_gpus",
+            "exec_in_container",
+            "run_container",
+            "remove_container",
+            "list_save_points",
+            "take_save_point",
+            "restore_save_point",
+        ],
     },
     Toolset {
         name: "sandbox",
@@ -905,6 +931,16 @@ fn schema(name: &str) -> Value {
             json!({ "image": { "type": "string", "description": "The image reference, such as nginx:latest." }, "scanner": { "type": "string", "enum": ["trivy", "grype"], "description": "One scanner only; every installed one when left out." } }),
             &["image"],
         ),
+        "list_save_points" => object(json!({ "volume": { "type": "string" } }), &[]),
+        "take_save_point" => object(
+            json!({
+                "volume": { "type": "string" },
+                "app": { "type": "string", "description": "Instead of volume: all of an app's volumes." },
+                "hold": { "type": "string", "enum": ["running", "paused", "stopped"], "description": "What their containers do meanwhile. Default running." }
+            }),
+            &[],
+        ),
+        "restore_save_point" => object(json!({ "save_point": { "type": "string", "description": "An id or group from list_save_points." } }), &["save_point"]),
         _ => object(json!({}), &[]),
     }
 }
@@ -1606,6 +1642,9 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
             tokio::task::spawn_blocking(move || craft::propose(a)).await.map_err(|e| Stop::Invalid(e.to_string()))?
         }
         "write_container_files" => Box::pin(craft::write(ctx, spec, parse(args)?, consent)).await,
+        "list_save_points" => savepoints::list(ctx, parse(args)?).await.map(render),
+        "take_save_point" => Box::pin(savepoints::take(ctx, spec, parse(args)?, consent)).await,
+        "restore_save_point" => Box::pin(savepoints::restore(ctx, spec, parse(args)?, consent)).await,
         _ => Err(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
@@ -2742,7 +2781,14 @@ async fn app_action(ctx: &Ctx, spec: &Spec, app: &str, remove_volumes: bool, con
     ctx.host.app_action(engine, &op, AppStage::Before);
     let mut log = job.logger();
     let scope = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).tool(spec.name);
-    let result = crate::timeline::app_op(engine, &model.name, action, remove_volumes, scope, crate::apps::run(&backend, &op, &job.token, &mut log)).await;
+    let work = crate::apps::run(&backend, &op, &job.token, &mut log);
+    // Changes an agent applies get a save point of the data a recreated service mounts.
+    let work: std::pin::Pin<Box<dyn Future<Output = EngineResult<()>> + Send + '_>> = if action == AppAction::Up {
+        Box::pin(crate::savepoints::guarding(engine, crate::savepoints::Trigger::Agent { app: model.name.clone(), client: ctx.client.clone() }, work))
+    } else {
+        Box::pin(work)
+    };
+    let result = crate::timeline::app_op(engine, &model.name, action, remove_volumes, scope, work).await;
     job.finish(&result);
     result?;
     ctx.host.app_action(engine, &op, AppStage::Succeeded);
@@ -3126,7 +3172,10 @@ async fn rebuild_service(ctx: &Ctx, spec: &Spec, a: ServiceArgs, consent: &mut O
     let job = Job::start(ctx, engine, "task", format!("Rebuild {service} in {app}"), format!("Rebuilt {service} in {app}"))?;
     let mut log = job.logger();
     let scope = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).kind(crate::timeline::Kind::Rebuild).tool(spec.name);
-    let result = crate::timeline::by(scope.clone(), crate::apps::rebuild_service(&backend, &project, &service, &job.token, &mut log)).await;
+    // The data a recreated service mounts gets a save point first, under the agent's name.
+    let trigger = crate::savepoints::Trigger::Agent { app: app.clone(), client: ctx.client.clone() };
+    let work = crate::savepoints::guarding(engine, trigger, crate::apps::rebuild_service(&backend, &project, &service, &job.token, &mut log));
+    let result = crate::timeline::by(scope.clone(), work).await;
     if let Err(e) = &result
         && !matches!(e, EngineError::Cancelled)
         && !scope.recorded.load(std::sync::atomic::Ordering::Relaxed)
@@ -4242,7 +4291,18 @@ mod tests {
         let destroy: Vec<&str> = SPECS.iter().filter(|s| s.effect == Effect::Destroy).map(|s| s.name).collect();
         assert_eq!(
             destroy,
-            ["remove_container", "scale_workload", "edit_app_file", "undo_app_file_edit", "remove_app", "remove_image", "remove_volume", "prune_build_cache", "exec_in_container"],
+            [
+                "remove_container",
+                "scale_workload",
+                "edit_app_file",
+                "undo_app_file_edit",
+                "remove_app",
+                "remove_image",
+                "remove_volume",
+                "prune_build_cache",
+                "exec_in_container",
+                "restore_save_point",
+            ],
             "deleting, overwriting and scaling always ask"
         );
         let effect = |name: &str| spec(name).map(|s| s.effect);

@@ -26,7 +26,9 @@ When you turn Docker on in a [WSL distro](/docs/wsl-integration), Quayside write
 
 The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, keeps a file for each app and container in the `timeline` folder of Quayside's data folder: up to 5 MB each, with entries for 30 days. An entry holds what happened, when and who did it: the container, app and service names, image references and IDs, exit codes, the name an agent gave, and compose file diffs with environment values masked. For each app it also keeps a copy of the compose file as Quayside last read and applied it, masked the same way, to show what changed since. While the change timeline is off, Quayside records nothing. Turning it off offers to delete what it kept, **Clear…** on a Timeline tab deletes one timeline, and deleting the `timeline` folder deletes them all.
 
-Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
+[Save points and backups](/docs/volumes#save-points) are listed in `savepoints.json` in the data folder: each save point's volume, size and why it was taken, where each backup went, the schedules, and an id for each backup passphrase you kept. The passphrases themselves go to the credential store. A backup's manifest and a registry backup's annotations hold the volume's name, labels and sizes, never a passphrase.
+
+Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
 
@@ -42,7 +44,8 @@ Quayside connects to these services only to do something you turned on or asked 
 |---|---|---|
 | GitHub (`github.com`, `api.github.com`) | Checking for and downloading [updates](/docs/updates); downloading Trivy, Grype, Syft, the AI runtime or the dictation model; checking engine versions | Standard HTTPS requests. With a GitHub sign-in, your token for that request |
 | Container registries (Docker Hub, `ghcr.io`, `mcr.microsoft.com`, `quay.io` and any you add) | Browsing, pulling or pushing images and reading manifests in [Explore](/docs/explore), and launching a [template](/docs/templates), whose images your engine pulls | Your sign-in for that registry, if you have one |
-| Docker Hub's registry (`registry-1.docker.io`) | Opening a [debug shell](/docs/container-details#debug-shells): your engine pulls the toolbox image, or Quayside downloads BusyBox for Copy In, once | Standard HTTPS requests for the pinned image or file |
+| Docker Hub's registry (`registry-1.docker.io`) | Opening a [debug shell](/docs/container-details#debug-shells): your engine pulls the toolbox image, or Quayside downloads BusyBox for Copy In, once. Taking a [save point](/docs/volumes#save-points) or a backup the first time, when your engine pulls the BusyBox image that copies the data | Standard HTTPS requests for the pinned image or file |
+| The registry you [back a volume up to](/docs/volumes#backups) | **Back Up…** to a registry, **Check Access**, and importing a backup from it | The volume's archive, encrypted when you chose a passphrase, with its name, labels and sizes, and your sign-in for that registry |
 | Registry [mirrors](/docs/settings#mirrors) you or your organization set | Reading an image from a registry that has mirrors, and checking that each mirror answers when Settings > Registries opens | The names of the images Quayside reads through it, and your sign-in for the mirror, if you have one. Never your sign-in for the registry it mirrors |
 | Docker Hub (`hub.docker.com`) | Searching images and the [extensions](/docs/extensions) catalog | Your search terms |
 | Kubernetes (`dl.k8s.io`) | Downloading `kubectl` for [Kubernetes apps](/docs/kubernetes) | Standard HTTPS requests |

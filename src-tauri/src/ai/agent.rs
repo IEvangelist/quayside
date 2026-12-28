@@ -563,6 +563,15 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             let volume = arg("volume").unwrap_or_else(|| "the volume".into());
             verb("Removing", "Removed", &format!("the volume {volume}"))
         }
+        "list_save_points" => match arg("volume") {
+            Some(v) => verb("Listing", "Listed", &format!("save points of {v}")),
+            None => verb("Listing", "Listed", "save points"),
+        },
+        "take_save_point" => {
+            let what = arg("volume").or_else(|| arg("app").map(|a| format!("{a}'s volumes"))).unwrap_or_else(|| "a volume".into());
+            pair(format!("Taking a save point of {what}"), format!("Took a save point of {what}"))
+        }
+        "restore_save_point" => verb("Restoring", "Restored", "a save point"),
         "prune_build_cache" => verb("Clearing", "Cleared", "the build cache"),
         "rebuild_image" => pair("Building the image again".into(), "Built the image again".into()),
         "start_container" => verb("Starting", "Started", &container),

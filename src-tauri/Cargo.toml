@@ -56,6 +56,8 @@ sha2 = "0.11"
 tar = { version = "0.4.47", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 zstd = { version = "0.14", default-features = false }
+# Volume backups (src/savepoints) encrypt with a passphrase, in age's scrypt format, when asked.
+age = { version = "0.13", default-features = false }
 # Dictation's on-device speech model and its runner ship as .tar.bz2 (pure-Rust bzip2).
 bzip2 = "0.6"
 # Loads the downloaded sherpa-onnx C API, so dictation's model stays loaded and streams.

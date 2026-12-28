@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
+import { Bookmark, Copy, DatabaseBackup, Ellipsis, Eraser, Plus, Route, Trash } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button as AriaButton, Cell, FieldError, Input, Label, Link, Row, Table, TableBody, TableHeader, Text, TextField } from "react-aria-components";
 import { useNavigate, useSearchParams } from "react-router";
@@ -254,12 +254,19 @@ export function VolumesPage() {
                                   label={`Actions for ${v.name}`}
                                   actions={[
                                     { id: "copy", label: "Copy Name", icon: Copy },
+                                    { id: "savepoint", label: "Take Save Point…", icon: Bookmark, separatorBefore: true },
+                                    { id: "backup", label: "Back Up…", icon: DatabaseBackup },
                                     { id: "remove", label: "Delete…", icon: Trash, danger: true, separatorBefore: true },
                                   ]}
                                   onAction={async (id) => {
                                     if (id === "copy") {
                                       await navigator.clipboard.writeText(v.name);
                                       notify({ tone: "ok", title: "Copied volume name" }, "info");
+                                      return;
+                                    }
+                                    if (id === "savepoint" || id === "backup") {
+                                      const at = id === "savepoint" ? "tab=savepoints&do=take" : "tab=backups&do=backup";
+                                      navigate(`/volumes/${encodeURIComponent(v.name)}?${at}`);
                                       return;
                                     }
                                     const ok = await confirm({

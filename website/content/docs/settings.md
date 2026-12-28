@@ -130,6 +130,21 @@ Once an engine is in use, this section sets what it may use. Changes apply when 
 
 On Podman, the sliders start at the machine's current settings. **Use Default** puts a slider back to its default. Docker Engine's resources are set where it runs: in `.wslconfig` for a WSL distro, or on the host for a remote engine.
 
+## Save points and volume backups
+
+Quayside takes a [save point](/docs/volumes#save-points) of a volume on its own before Apply Changes, an image update or an agent recreates a container that uses it. This section sets how much room they take:
+
+::shot settings-save-points | Automatic save points on, keeping 3 for each volume, skipping volumes over 1 GB and stopping at 10 GB in all
+
+| Setting | Default |
+|---|---|
+| Take save points on their own | On |
+| Automatic save points to keep for each volume | 3. The ones you take stay until you delete them |
+| Skip volumes larger than | 1 GB |
+| Room for save points | 10 GB for every save point on an engine. The oldest automatic ones go first, and each volume keeps its newest |
+
+Whatever the settings, Quayside doesn't take a save point that would leave less than 5% of the engine's disk free (at least 2 GB, at most 10 GB). The section also shows how many save points the engine has and their size, every [backup schedule](/docs/volumes#on-a-schedule) with its last run, and the backup passphrases kept in your OS's credential store, each with **Forget**. A passphrase a schedule uses can't be forgotten until the schedule goes or stops encrypting.
+
 ## Docker API
 
 **Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).

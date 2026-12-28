@@ -977,7 +977,14 @@ pub async fn app_job(app: AppHandle, state: State<'_, AppState>, engine: EngineK
         let _ = on_output.send(line);
     };
     let scope = crate::timeline::Scope::new(crate::timeline::Actor::You);
-    let result = crate::timeline::app_op(engine, &op.name, op.action, op.remove_volumes, scope, crate::apps::run(&backend, &op, &token, &mut log)).await;
+    let work = crate::apps::run(&backend, &op, &token, &mut log);
+    // Apply Changes takes a save point of the data a recreated service mounts (crate::savepoints).
+    let work: std::pin::Pin<Box<dyn Future<Output = EngineResult<()>> + Send + '_>> = if op.action == crate::apps::AppAction::Up {
+        Box::pin(crate::savepoints::guarding(engine, crate::savepoints::Trigger::ApplyChanges { app: op.name.clone() }, work))
+    } else {
+        Box::pin(work)
+    };
+    let result = crate::timeline::app_op(engine, &op.name, op.action, op.remove_volumes, scope, work).await;
     state.finish_job(&job_id);
     if result.is_ok() {
         crate::watch::after_app_action(&app, engine, &op.name, op.file.as_deref(), op.action).await;

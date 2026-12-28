@@ -599,6 +599,15 @@ async fn converge_into(
                 report.recreated(&service.name, name, reason);
                 stop_hooks(backend, Some(project), c, log).await;
                 run.replacing(&c.id, &c.name);
+                // Inside Apply Changes, the data it mounts gets a save point first (crate::savepoints).
+                // Its stop is this run's, and so is the removal after it, however long the copy took.
+                let saved = crate::savepoints::before_recreate(backend, info.as_ref(), &c.id, token).await;
+                if !saved.is_empty() {
+                    for line in saved.lines() {
+                        log(format!("{label} | {line}"));
+                    }
+                    run.replacing(&c.id, &c.name);
+                }
                 backend.remove(ObjectType::Container, &c.id, true).await?;
             } else {
                 report.created(&service.name, name);

@@ -1,0 +1,21 @@
+{
+  "format": "quayside.volume-backup",
+  "version": 1,
+  "volume": "shop_pgdata",
+  "engine": "docker",
+  "createdMs": 1798459200000,
+  "created": "2026-12-28T12:00:00Z",
+  "labels": {
+    "com.docker.compose.project": "shop",
+    "com.docker.compose.volume": "pgdata"
+  },
+  "archive": "shop_pgdata-20261228-120000.tar.zst.age",
+  "mediaType": "application/vnd.quayside.volume.v1.tar+zstd+age",
+  "bytes": 18400000,
+  "sha256": "sha256:3e5a7b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a6b2e0a8f1c4d",
+  "tarBytes": 62100000,
+  "encrypted": true,
+  "key": "9f3c1e2d7a5b48d0",
+  "schedule": "s4f1c2a9b7e3d",
+  "quayside": "0.12.0"
+}

@@ -192,6 +192,20 @@ The [change timeline](/docs/app-details#timeline) credits a change to you, Watch
 
 A terminal that was open before you installed Quayside keeps its old `PATH`, so open a new one. If that doesn't find `quayside` either, **Settings** > **Command line** says what a new terminal runs, and offers **Add to PATH** when Quayside isn't on it. [Command line](/docs/command-line#troubleshooting) covers the rest, such as another `quayside` coming first.
 
+## A save point or backup didn't happen
+
+The notification or the job in [Activity](/docs/activity) says why:
+
+| It says | Do this |
+|---|---|
+| _volume_ holds more than the limit for automatic save points | Take one yourself with **Take Save Point…**, which has no size limit, or raise **Skip volumes larger than** in [Settings](/docs/settings#save-points-and-volume-backups) |
+| A copy would leave less than _n_ Quayside keeps free | Delete save points you don't need on the volume's Save Points tab, or free space on the engine's disk ([Storage](/docs/storage)) or on the drive it lives on |
+| Save points on _engine_ use _n_ of the limit | Delete older save points, or raise **Room for save points** in Settings |
+| _engine_ can't pause containers | Choose **Stop while copying** or **Keep running** |
+| _folder_ isn't there | A scheduled backup skips a folder that's missing, such as one on an unplugged drive. Plug it in, or change the schedule's folder |
+| The passphrase doesn't open this backup | Type the passphrase the backup was made with. Nobody can recover a forgotten one, and without it the backup can't be read |
+| _registry_ didn't let Quayside push | Sign in with an account that can write there, in **Settings** > **Registries** or with `docker login`, then try **Check Access** again |
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

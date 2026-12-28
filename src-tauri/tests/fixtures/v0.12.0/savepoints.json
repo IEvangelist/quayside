@@ -1,0 +1,114 @@
+{
+  "settings": {
+    "automatic": true,
+    "keep": 3,
+    "maxTotalBytes": 10000000000,
+    "maxVolumeBytes": 1000000000
+  },
+  "savePoints": [
+    {
+      "id": "quayside-sp-shop_pgdata-20261228-151402",
+      "engine": "docker",
+      "volume": "shop_pgdata",
+      "createdMs": 1798470842000,
+      "sizeBytes": 61300000,
+      "trigger": { "kind": "applyChanges", "app": "shop" },
+      "group": "g19b6a1c2f50a1b2",
+      "app": "shop",
+      "hold": "stopped",
+      "held": ["shop-db-1"],
+      "labels": {
+        "com.docker.compose.project": "shop",
+        "com.docker.compose.volume": "pgdata"
+      },
+      "xattrFiles": 0,
+      "tookMs": 3820
+    },
+    {
+      "id": "quayside-sp-shop_pgdata-20261227-093011",
+      "engine": "docker",
+      "volume": "shop_pgdata",
+      "createdMs": 1798363811000,
+      "sizeBytes": 58900000,
+      "trigger": { "kind": "manual" },
+      "app": "shop",
+      "hold": "paused",
+      "held": ["shop-db-1", "shop-api-1"],
+      "labels": {
+        "com.docker.compose.project": "shop",
+        "com.docker.compose.volume": "pgdata"
+      },
+      "xattrFiles": 2,
+      "tookMs": 3410,
+      "restoredMs": 1798367411000,
+      "note": "Before the orders migration"
+    },
+    {
+      "id": "quayside-sp-scratch-home-20261228-160000",
+      "engine": "wslc",
+      "volume": "scratch-home",
+      "createdMs": 1798473600000,
+      "sizeBytes": 1920000,
+      "trigger": { "kind": "restore", "from": "quayside-sp-scratch-home-20261226-120000" },
+      "hold": "running",
+      "held": [],
+      "labels": {},
+      "xattrFiles": 0,
+      "tookMs": 1210
+    }
+  ],
+  "schedules": [
+    {
+      "id": "s4f1c2a9b7e3d",
+      "engine": "docker",
+      "volume": "shop_pgdata",
+      "folder": "D:\\Backups\\shop",
+      "every": "day",
+      "keep": 7,
+      "key": "9f3c1e2d7a5b48d0",
+      "stop": false,
+      "enabled": true,
+      "createdMs": 1798200000000,
+      "nextMs": 1798545600000,
+      "last": {
+        "atMs": 1798459200000,
+        "status": "done",
+        "message": "Backed up shop_pgdata (18.4 MB).",
+        "file": "D:\\Backups\\shop\\shop_pgdata-20261228-120000.tar.zst.age",
+        "bytes": 18400000
+      }
+    }
+  ],
+  "backups": [
+    {
+      "id": "shop_pgdata-20261228-120000",
+      "engine": "docker",
+      "volume": "shop_pgdata",
+      "createdMs": 1798459200000,
+      "destination": { "kind": "folder", "file": "D:\\Backups\\shop\\shop_pgdata-20261228-120000.tar.zst.age" },
+      "bytes": 18400000,
+      "tarBytes": 62100000,
+      "encrypted": true,
+      "schedule": "s4f1c2a9b7e3d",
+      "tookMs": 6900
+    },
+    {
+      "id": "ghcr.io/contoso/backups:shop_pgdata-20261227-180000@sha256:6b2e0a8f1c4d3e5a7b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a",
+      "engine": "docker",
+      "volume": "shop_pgdata",
+      "createdMs": 1798394400000,
+      "destination": {
+        "kind": "registry",
+        "reference": "ghcr.io/contoso/backups:shop_pgdata-20261227-180000",
+        "digest": "sha256:6b2e0a8f1c4d3e5a7b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a"
+      },
+      "bytes": 17900000,
+      "tarBytes": 60800000,
+      "encrypted": false,
+      "tookMs": 11200
+    }
+  ],
+  "keys": [
+    { "id": "9f3c1e2d7a5b48d0", "volume": "shop_pgdata", "createdMs": 1798200000000 }
+  ]
+}

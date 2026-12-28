@@ -53,7 +53,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
 | `network` | Networks and creating them, ports, network findings, request traces, the proxy and registry mirrors |
-| `system` | Volumes, container stats, GPUs, running and removing containers, and commands in containers |
+| `system` | Volumes and their save points, container stats, GPUs, running and removing containers, and commands in containers |
 | `containers` | Renaming a container, and committing one to an image |
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
@@ -85,6 +85,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
 | `get_gpus` | Your [GPUs](/docs/gpus), what the active engine can give containers (CUDA, DirectX 12, `/dev/dri`) or what it needs first, and which containers have GPUs |
+| `list_save_points` | The [save points](/docs/volumes#save-points) of the active engine's volumes, newest first: when and why each was taken, its size, its note and the group it was taken with |
 | `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
 | `list_app_files`, `read_app_file` | An app's compose files, Dockerfiles, `.dockerignore` and `.env` files (only in its folder and build folders), or a recorded build's folder and Dockerfile, with every `.env` value and anything secret hidden. Files in build folders outside the app's own folder can be read but not edited |
 | `get_disk_usage` | Disk use by kind, what can be reclaimed, the largest images and what uses them, stopped containers, volumes with what mounts them, and the BuildKit builders from `docker buildx ls` |
@@ -150,6 +151,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `pull_image`, `scan_image` | `remove_app`, which deletes volumes only if the agent asked for that |
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
+| `take_save_point`, of one volume or every volume of an app, running, paused or stopped while it copies | `restore_save_point`, which names the volumes it replaces and the containers that stop, and keeps a save point of what's there first so the restore can be undone |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
 | `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names), can't use the host's network, and gives the container every GPU only when asked (`gpus: "all"`) and the engine can | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container. With `debug: true`, for an image without a shell or without the program, the command runs with BusyBox's tools as a [debug shell](/docs/container-details#debug-shells) does, and the dialog says which way: a toolbox beside the container, or BusyBox copied in and removed afterwards. The result's `debug.filesAt` says where the container's files are |
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
@@ -158,6 +160,8 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `rename_container`, which says when the container's app finds it by name, and `commit_container`, which names the image and says when it pauses the container | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
+
+Before `apply_app_changes` or `rebuild_service` recreates a container that uses a volume, Quayside takes a [save point](/docs/volumes#before-risky-changes) of it, as **Apply Changes** does, and its notification names the agent.
 
 **Allow for This Session** lets that agent do the same thing again, on the same engine or Kubernetes context, without asking until it disconnects. Removing anything, editing a file, running a command in a container or scaling a workload never offers it.
 

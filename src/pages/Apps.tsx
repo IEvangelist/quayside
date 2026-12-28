@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Rocket,
   Blocks,
+  Bookmark,
   Check,
   Download,
   LoaderCircle,
@@ -57,6 +58,7 @@ import { PageHeading } from "../components/PageHeading";
 import { InsightMark } from "../components/InsightMark";
 import { topInsightFor, useInsights } from "../lib/insights";
 import { KubeControls, KubeNotices } from "../components/Kube";
+import { AppSavePointDialog } from "../components/SavePoints";
 import { canRestart, kubeHref, objectName, useKubeApps, useKubeJob, useKubeStatus } from "../lib/kube";
 import { useFeature } from "../lib/features";
 
@@ -681,6 +683,8 @@ export function AppDetailPage() {
   // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
   const timeline = useFeature("change-timeline") || tab === "timeline";
   const live = useMemo(() => services.flatMap((s) => (s.containerId && s.containerName ? [{ name: s.containerName, id: s.containerId }] : [])), [services]);
+  const [saving, setSaving] = useState(false);
+  const appVolumes = useMemo(() => [...new Set(services.flatMap((s) => s.mounts.flatMap((m) => (m.kind === "volume" && m.volume ? [m.volume] : []))))].sort(), [services]);
 
   if (missing === "checking") {
     return (
@@ -773,6 +777,7 @@ export function AppDetailPage() {
           actions={
             <>
               {created && <IconButton icon={Trash} label={`Remove ${name}`} tooltip="Remove app" isDisabled={!!working} onPress={() => void actions.remove(app)} />}
+              {created && appVolumes.length > 0 && <IconButton icon={Bookmark} label={`Take a save point of ${name}`} tooltip="Take save point" isDisabled={!!working} onPress={() => setSaving(true)} />}
               {hasWatchRules(app.watch) && <WatchToggle app={app} status={watchStatus} />}
               <ButtonGroup label="App lifecycle">
                 <Button icon={StopIcon} isDisabled={app.running === 0 || !!working} onPress={() => actions.run(app, "stop")}>
@@ -802,6 +807,13 @@ export function AppDetailPage() {
         />
         {explain.panel}
         {harden.panel}
+        <AppSavePointDialog
+          app={name}
+          volumes={appVolumes}
+          running={services.filter((s) => s.state === "running").map((s) => s.containerName ?? s.name)}
+          isOpen={saving}
+          onClose={() => setSaving(false)}
+        />
         <Facts label={`About ${name}`}>
           {app.file && (
             <Fact icon={FileText} label="Compose file" wide action={<CopyButton value={app.file} label="Copy compose file path" />}>

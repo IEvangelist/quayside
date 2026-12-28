@@ -91,6 +91,12 @@ export interface Notice {
 
 type NotifyCategory = "success" | "failure" | "disconnect" | "info";
 
+/** A scheduled backup's job, as `savepoint://job` reports it. */
+type SavePointJobEvent =
+  | { phase: "started"; jobId: string; engine: EngineKind; title: string }
+  | { phase: "progress"; jobId: string; line: string }
+  | { phase: "finished"; jobId: string; engine: EngineKind; title: string; status: "done" | "failed" | "skipped"; message: string; schedule: string; volume: string };
+
 interface ActivityContextValue {
   jobs: Job[];
   notices: Notice[];
@@ -469,6 +475,34 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
         }),
         "mcp://job",
+      ),
+      // Scheduled volume backups run in the background (src-tauri/src/savepoints/schedule.rs).
+      bindListener(
+        listen<SavePointJobEvent>("savepoint://job", ({ payload: e }) => {
+          if (e.phase === "started") {
+            addJob({ id: e.jobId, kind: "task", title: e.title, engine: e.engine, status: "running", output: [], startedAt: Date.now() });
+          } else if (e.phase === "progress") {
+            const step = e.line.split(" · ")[0];
+            patchJob(e.jobId, (job) => ({ output: [...(job.output.at(-1)?.startsWith(step) ? job.output.slice(0, -1) : job.output), e.line].slice(-MAX_OUTPUT_LINES) }));
+          } else {
+            const ok = e.status === "done";
+            patchJob(e.jobId, (job) => ({ output: [...job.output, e.message].slice(-MAX_OUTPUT_LINES) }));
+            finish(e.jobId, ok ? "succeeded" : "failed", ok ? undefined : { code: "command", message: e.status === "skipped" ? `Skipped. ${e.message}` : e.message, detail: null });
+            void queryClient.invalidateQueries({ queryKey: [e.engine, "backups"] });
+            if (!ok) {
+              notify(
+                {
+                  tone: e.status === "skipped" ? "warn" : "danger",
+                  title: e.status === "skipped" ? `Skipped the scheduled backup of ${e.volume}` : `The scheduled backup of ${e.volume} failed`,
+                  description: e.message,
+                  action: { label: "View Backups", href: `/volumes/${encodeURIComponent(e.volume)}?tab=backups` },
+                },
+                "failure",
+              );
+            }
+          }
+        }),
+        "savepoint://job",
       ),
     ];
     return () => offs.forEach((off) => off());

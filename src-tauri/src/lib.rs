@@ -46,6 +46,7 @@ mod preflight;
 mod sbom;
 mod pty;
 mod sandbox;
+mod savepoints;
 mod state;
 mod storage;
 mod streams;
@@ -231,6 +232,8 @@ pub fn run() {
             app.manage(ai);
             mcp::setup(app.handle(), data.clone());
             dockerapi::setup(app.handle(), data.clone());
+            // Save points' records and limits, and the backup schedules, which wait until one is due.
+            savepoints::init(data.clone(), app.handle().clone());
             // After every state the command line's methods read is managed.
             cli::server::setup(app.handle());
             kube::cluster::setup(data);
@@ -456,6 +459,25 @@ pub fn run() {
             commands::volume_file_delete,
             commands::volume_users,
             commands::volume_job,
+            savepoints::commands::savepoints_list,
+            savepoints::commands::savepoint_take,
+            savepoints::commands::savepoint_take_app,
+            savepoints::commands::savepoint_restore_plan,
+            savepoints::commands::savepoint_restore,
+            savepoints::commands::savepoint_delete,
+            savepoints::commands::savepoint_settings,
+            savepoints::commands::savepoint_settings_save,
+            savepoints::commands::backup_run,
+            savepoints::commands::backup_probe,
+            savepoints::commands::backup_inspect,
+            savepoints::commands::backup_import,
+            savepoints::commands::backups_list,
+            savepoints::commands::backup_schedules,
+            savepoints::commands::backup_schedule_save,
+            savepoints::commands::backup_schedule_remove,
+            savepoints::commands::backup_schedule_run,
+            savepoints::commands::backup_keys,
+            savepoints::commands::backup_key_forget,
             commands::container_files,
             commands::container_copy_from,
             commands::container_copy_to,

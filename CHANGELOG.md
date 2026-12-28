@@ -43,6 +43,13 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - Compose files' `gpus:` and GPU device reservations start services with GPUs on every engine, and an app's checks say before it starts when the engine can't give a service what it asks for. Editing a container keeps its GPUs, which recreating it used to drop.
 - When NVIDIA's container toolkit stops a container from starting, Quayside says why in plain words. Agents can read your GPUs with the MCP server's new `get_gpus` tool, and `run_container` can give a container every GPU.
 
+### Save points and backups
+
+- A volume's page has **Save Points**: a copy of the volume on the same engine, taken in seconds and restored in place. **Take Save Point…** stops, pauses or leaves running the containers using it while it copies, and takes a note. **Restore…** names what it replaces and which containers stop, and keeps a save point of what was there so the restore can be undone too. An app's page takes one of every volume the app mounts, restored together.
+- Quayside takes a save point on its own before **Apply Changes**, an image update or an agent recreates a container that uses a volume, and a notification says so with **Restore…**. It keeps the newest 3 for each volume, skips volumes over 1 GB, stops at 10 GB in all, and never takes one that would leave less than 5% of the engine's disk free. **Settings** > **Save points and volume backups** changes the limits or turns them off.
+- **Backups** sends a volume to a folder as a `.tar.zst` archive with a checksum, or to a registry as an OCI artifact, optionally encrypted with an age passphrase kept in your system's credential store. Schedules back a volume up to a folder every hour, day or week and keep the newest few. **Import Backup…** reads one back, or a `.tar` from **Export…**, into a new volume or over this one.
+- Agents can list, take and restore save points through the MCP server's `system` toolset. Restoring always asks you first.
+
 ### Labs and managed settings
 
 - A new Labs section in Settings holds features that change your system, need administrator rights, open a listener or run in the background, each off until you turn it on. The first time you turn one on, a card says what it changes, with Cancel focused, and the command palette offers Turn On and Turn Off for each. See [Labs](https://ievangelist.github.io/quayside/docs/labs).

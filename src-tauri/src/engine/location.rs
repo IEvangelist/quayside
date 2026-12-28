@@ -277,7 +277,7 @@ fn local_app_data() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
 }
 
-fn wslc_base() -> PathBuf {
+pub(crate) fn wslc_base() -> PathBuf {
     let text = resources::wslc_settings_file().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
     resources::read_wslc_storage_path(&text).map(PathBuf::from).unwrap_or_else(local_app_data)
 }

@@ -280,7 +280,7 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 | Images, an image, Settings | 6 (`containers_list` 4, `kube_cluster_status` 2) | 0 | 0 |
 | Sandboxes | 8 (`sandboxes_list` 4, `containers_list` 4) | 0 | 0 |
 | Deploy | 8 (`cloudnet_list` 4, `containers_list` 4) | 0 | 0 |
-| Builds, Volumes, Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
+| Builds, Volumes, a volume (its Save Points and Backups tabs too), Networks, Ports, Storage, Security, Explore, Templates, Extensions, AI, Diagnostics | 4 (`containers_list`) | 0 | 0 |
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. The 15-second container list is the floor every page shares.
 
@@ -308,6 +308,21 @@ The [Ports](../website/content/docs/ports.md) page builds its list from the cont
 | Suggest a Free Subnet | Under a millisecond once the dialog has read what's in use | 0.010 to 0.024 ms on WSL Containers, Docker Desktop and Podman (`subnets::live`), and 85.7 µs among 2,000 subnets in use (`subnets/suggest_among_2000_used` below). The search skips past each run of used blocks instead of trying every `/24`, and a unit test holds the median under 5 ms in a debug build |
 | Creating | One engine call | `network create` with the options as arguments; the next read starts fresh, so the new network counts as used |
 | Startup JavaScript | 900 KB, as for every page | 854 KB, 262 bytes under main's (`scripts/check-bundle.mjs`): the dialog, its checks and the subnet math load with the Networks page, whose chunk grows from 14 KB to 41 KB |
+
+## Save points and backups
+
+[Save points and backups](../website/content/docs/volumes.md#save-points) work only when asked, or before Apply Changes, an image update or an agent recreates something; nothing polls. A volume's Save Points and Backups tabs read Quayside's own `savepoints.json` and the engine's volume list once when they open, and the polling budget test counts them with the rest of a volume's page. Backup schedules sleep until the next one is due, waking at least hourly to correct for a PC that slept. Backups stream: a helper's `tar` goes through zstd (level 3) and, when encrypted, age in 1 MiB chunks to the file or the registry, with at most 8 chunks in flight, so nothing is held whole in memory or on disk first.
+
+Measured with `savepoints::live::a_gigabyte_save_point_is_quick` (1,000 files of 1 MB from `/dev/urandom`) in a debug build on a Windows 11 PC (build 26300):
+
+| Measure | Budget | Docker Desktop 29.10.2 | WSL Containers 3.1.0 |
+|---|---|---|---|
+| Save point of 1 GB, from the call to the record | 20 s on an SSD | 6.0 s: 2.3 s to get ready (who uses it, its labels, the helper image), 1.3 s to measure, 2.4 s to copy | 5.5 s: 1.4 s, 1.8 s and 2.3 s |
+| Restoring it in place | None | 5.7 s | 3.8 s |
+| Backing up and reading back 300 kB, encrypted | None | 5.5 s | 3.7 s |
+| Sending 300 kB to a registry on 127.0.0.1 | None | 5.4 s | 3.9 s |
+
+While seven other builds kept the PC busy, the same save point took 8.2 to 28.3 s on Docker Desktop and 7.1 to 21.5 s on WSL Containers, so the live test holds the budget only with `QUAYSIDE_LIVE_BUDGETS=1` and prints its time otherwise. Finding the containers that use a volume reads every container once: one `ps` and one `inspect` of them all, whose cost grows with the number of containers on the engine (97 here).
 
 ## Benches
 
