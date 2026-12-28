@@ -758,6 +758,41 @@ fn pull_network(engine: EngineKind, g: &Gathered, out: &mut Vec<Insight>) {
     out.push(i);
 }
 
+/// A Docker API pipe another account or a sandboxed program holds. Docker clients can't tell who
+/// answers a pipe, so what they send goes to that program, which can answer in Quayside's place.
+/// Quayside can't take the pipe from it; the `quayside` context points past it.
+fn docker_pipes(g: &Gathered, out: &mut Vec<Insight>) {
+    use crate::dockerapi::holder::Holder;
+    for p in g.pipes.iter().filter(|p| p.holder.untrusted()) {
+        let who = if matches!(p.holder, Holder::Sandboxed { .. }) { "A sandboxed program" } else { "Another account" };
+        let reach = if p.own { "Docker tools with DOCKER_HOST set to it reach" } else { "Docker tools with no context reach" };
+        let moved =
+            p.instead.as_ref().map(|instead| format!(" Quayside serves on {instead} instead, and the quayside context follows it.")).unwrap_or_default();
+        let detail = format!(
+            "{} holds it, so {reach} that program instead of Quayside. It sees what they send, docker login passwords and build contexts included, and can answer in Quayside's place.{moved}",
+            p.holder.who()
+        );
+        let recommendation = format!(
+            "Use the quayside context (docker context use quayside), which points at a pipe Quayside holds, or {}. Quayside takes the pipe once it's free.",
+            p.holder.fix()
+        );
+        let subject = Subject { kind: SubjectKind::Engine, id: String::new(), name: "Docker API".into() };
+        let mut i =
+            insight(InsightKind::DockerPipeTaken, &p.address, Severity::Warning, subject, format!("{who} holds {}", p.address), detail, &recommendation);
+        if let Some(pid) = p.pid {
+            i.evidence.push(format!("Process {pid} serves {}", p.address));
+        }
+        i.evidence.push(match &p.holder {
+            Holder::Account { name: Some(name) } => format!("It runs as {name}"),
+            Holder::Account { name: None } => "It runs as another account, which Windows doesn't name".into(),
+            Holder::Sandboxed { program: Some(program) } => format!("It runs as you, below Medium integrity: {program}"),
+            _ => "It runs as you, below Medium integrity".into(),
+        });
+        i.action = open("/settings?section=docker-api".into(), "Open Docker API Settings");
+        out.push(i);
+    }
+}
+
 fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
     if let Some(images) = &o.images {
         let mut seen = HashSet::new();
@@ -1263,11 +1298,12 @@ fn log_alerts(g: &Gathered, now: u64, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 27] = [
+const ORDER: [InsightKind; 28] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
     InsightKind::PullNetwork,
+    InsightKind::DockerPipeTaken,
     InsightKind::Unschedulable,
     InsightKind::LowDisk,
     InsightKind::DataDiskFull,
@@ -1301,6 +1337,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     wsl_disk_bloat(g, &mut out);
     wsl_memory_held(o, g, &mut out);
     pull_network(engine, g, &mut out);
+    docker_pipes(g, &mut out);
     containers(o, g, now, &mut out);
     log_alerts(g, now, &mut out);
     usage(o, g, &mut out);

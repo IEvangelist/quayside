@@ -73,6 +73,7 @@ Insights come right after Ask Quayside on the AI page. They're patterns Quayside
 - Containers running an image pulled by `latest`, which the next pull can change without warning
 - Images with an update published, as one note after a check, and a warning for each update that fixes critical vulnerabilities or isn't signed when the current image is (see [Check for updates](/docs/images#check-for-updates))
 - An app that can't publish a port because another container already holds it
+- On Windows, a Docker pipe another account or a sandboxed program holds, which Docker tools would reach instead of Quayside ([Docker API and CLI](/docs/docker-api#a-pipe-someone-else-holds))
 - A container on a Kubernetes cluster that keeps crashing, runs out of memory, can't pull its image or can't be scheduled, with the cluster's Warning events as evidence
 
 Where Quayside already has the step, it's right there: **Remove Images**, **Clear Cache**, **Restart**, **View Logs**, **View Events**, **Open Checks**, **Open Storage** or **Review Findings**. With AI on, **Fix with AI** hands the insight and its evidence to the assistant, which checks it still holds, finds the cause and fixes it, asking you before it changes anything.

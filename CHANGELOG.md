@@ -218,6 +218,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 
 ### Fixes
 
+- On Windows, when Quayside can't take `\\.\pipe\docker_engine` or `\\.\pipe\quayside-docker`, it asks Windows who holds the pipe instead of assuming Docker Desktop or Podman. When it's another account on the computer or a sandboxed program, **Settings** > **Docker API** and an insight warn that Docker tools reach that program, and Quayside serves its own endpoint on a pipe name nobody else can guess, which the `quayside` context and WSL distros follow.
 - On Windows, `quayside` and `quayside mcp` no longer talk to a pipe that a sandboxed program running as you made under Quayside's name while Quayside wasn't running. They already refused one owned by another account.
 - The call log masks a password in the arguments of `quayside sandbox exec`, such as `--password` or MySQL's `-p`.
 - Docker API clients that create a network with an IPv4 and an IPv6 subnet on Apple's containers get both. Only the first was used, and a gateway or IP range Apple doesn't take was dropped without a word; the reply now warns about it.

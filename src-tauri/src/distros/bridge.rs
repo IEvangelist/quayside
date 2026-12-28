@@ -66,13 +66,13 @@ pub fn allowed_pipe(name: &str) -> bool {
 /// Runs the bridge until the relay closes its input; returns the exit code.
 pub fn run() -> i32 {
     let args = parse_args(std::env::args_os());
-    let pipe = match args.pipe {
-        Some(pipe) if allowed_pipe(&pipe) => pipe,
+    let pipes = match args.pipe {
+        Some(pipe) if allowed_pipe(&pipe) => vec![pipe],
         Some(pipe) => {
             let _ = writeln!(io::stderr(), "quayside wsl-bridge: {pipe} isn't one of Quayside's pipes.");
             return 2;
         }
-        None => crate::dockerapi::own_address(),
+        None => crate::dockerapi::own_pipes(),
     };
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(runtime) => runtime,
@@ -91,7 +91,7 @@ pub fn run() -> i32 {
     if reader.is_err() || writer.is_err() {
         return 1;
     }
-    runtime.block_on(serve(incoming, Out(outgoing), Dial::Pipe { name: pipe, distro: args.distro }));
+    runtime.block_on(serve(incoming, Out(outgoing), Dial::Pipe { names: pipes, distro: args.distro }));
     // The relay closed its end, so nothing still on its way to it can arrive.
     runtime.shutdown_timeout(std::time::Duration::from_millis(100));
     0
@@ -164,8 +164,9 @@ enum Ending {
 /// Where a stream's connection goes: Quayside's pipe, or a test's own server.
 #[derive(Clone)]
 pub enum Dial {
-    /// The pipe, and the distro the relay runs in, which each connection names first.
-    Pipe { name: String, distro: Option<String> },
+    /// Quayside's pipes, tried in order, and the distro the relay runs in, which each connection
+    /// names first.
+    Pipe { names: Vec<String>, distro: Option<String> },
     #[cfg_attr(not(test), allow(dead_code))]
     With(Connector),
 }
@@ -174,20 +175,34 @@ impl Dial {
     async fn connect(&self) -> Result<(Box<dyn Connection>, Ending), String> {
         match self {
             #[cfg(windows)]
-            Dial::Pipe { name, distro } => match crate::mcp::pipe::connect_named(name).await {
-                Ok(mut pipe) => {
+            Dial::Pipe { names, distro } => {
+                // The first that is Quayside's: its fallback, while another program holds its own name.
+                let mut failure: Option<io::Error> = None;
+                for name in names {
+                    let mut pipe = match crate::mcp::pipe::connect_named(name).await {
+                        Ok(pipe) => pipe,
+                        Err(e) => {
+                            // A pipe that isn't there says the least; any other reason is kept.
+                            if failure.as_ref().is_none_or(|f| f.kind() == io::ErrorKind::NotFound) {
+                                failure = Some(e);
+                            }
+                            continue;
+                        }
+                    };
                     let messages = pipe.info().is_ok_and(|info| matches!(info.mode, tokio::net::windows::named_pipe::PipeMode::Message));
                     // Quayside reads the client's distro from the connection's first bytes, to mount
                     // its folders.
                     if let Some(preamble) = distro.as_deref().and_then(proto::origin) {
                         pipe.write_all(&preamble).await.map_err(|e| format!("Quayside's Docker API didn't answer: {e}"))?;
                     }
-                    Ok((Box::new(pipe), if messages { Ending::Message } else { Ending::Linger }))
+                    return Ok((Box::new(pipe), if messages { Ending::Message } else { Ending::Linger }));
                 }
-                Err(e) if e.kind() == io::ErrorKind::NotFound => Err(NOT_RUNNING.into()),
-                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Err(format!("Quayside's Docker API pipe isn't safe to use: {e}")),
-                Err(e) => Err(format!("Quayside's Docker API didn't answer: {e}")),
-            },
+                Err(match failure {
+                    Some(e) if e.kind() == io::ErrorKind::PermissionDenied => format!("Quayside's Docker API pipe isn't safe to use: {e}"),
+                    Some(e) if e.kind() != io::ErrorKind::NotFound => format!("Quayside's Docker API didn't answer: {e}"),
+                    _ => NOT_RUNNING.into(),
+                })
+            }
             #[cfg(not(windows))]
             Dial::Pipe { .. } => Err("The WSL bridge runs on Windows only.".into()),
             Dial::With(connect) => connect().map(|c| (c, Ending::Shutdown)).map_err(|e| e.to_string()),

@@ -7,7 +7,7 @@ use std::{path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, State, ipc::Channel};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 
 use super::{DockerCli, Extension, get, project};
 use crate::{
@@ -384,9 +384,14 @@ pub async fn extension_exec_stream(app: AppHandle, state: State<'_, AppState>, i
 }
 
 #[crate::telemetry::command]
-pub async fn extension_list(state: State<'_, AppState>, id: String, what: String, options: Value) -> EngineResult<Value> {
+pub async fn extension_list(app: AppHandle, state: State<'_, AppState>, id: String, what: String, options: Value) -> EngineResult<Value> {
     get(&state.data_dir(), &id)?;
-    api_get(&crate::dockerapi::own_address(), &list_path(&what, &options)?).await
+    // Only the pipe Quayside serves on: its own name could belong to another program.
+    let address = app
+        .try_state::<crate::dockerapi::DockerApi>()
+        .and_then(|api| api.served())
+        .ok_or_else(|| EngineError::Unsupported("Quayside's Docker API isn't listening. Turn it on in Settings > Docker API.".into()))?;
+    api_get(&address, &list_path(&what, &options)?).await
 }
 
 #[crate::telemetry::command]

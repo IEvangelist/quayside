@@ -48,23 +48,28 @@ pub use self::windows::*;
 #[cfg(windows)]
 mod windows {
     use std::{
-        ffi::c_void,
+        ffi::{OsString, c_void},
         io,
-        os::windows::io::AsRawHandle,
+        os::windows::{ffi::OsStringExt, io::AsRawHandle},
+        path::PathBuf,
         time::{Duration, Instant},
     };
 
     use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, PipeMode, ServerOptions};
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, LocalFree},
+        Foundation::{CloseHandle, ERROR_PIPE_BUSY, ERROR_SUCCESS, GENERIC_READ, HANDLE, INVALID_HANDLE_VALUE, LocalFree},
         Security::{
-            Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
-            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
-            TOKEN_USER, TokenIntegrityLevel, TokenUser,
+            Authorization::{
+                ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW, GetSecurityInfo, SDDL_REVISION_1,
+                SE_KERNEL_OBJECT,
+            },
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, LookupAccountSidW, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            SECURITY_ATTRIBUTES, SID_NAME_USE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER, TokenIntegrityLevel, TokenUser,
         },
+        Storage::FileSystem::{CreateFileW, OPEN_EXISTING, SECURITY_ANONYMOUS, SECURITY_SQOS_PRESENT},
         System::{
-            Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId},
-            Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
+            Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, WaitNamedPipeW},
+            Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
         },
     };
 
@@ -111,8 +116,17 @@ mod windows {
         }
         // SAFETY: the call above filled `buf` with a TOKEN_USER.
         let sid = unsafe { (*(buf.as_ptr() as *const TOKEN_USER)).User.Sid };
+        // SAFETY: `sid` points into `buf`, which is alive.
+        unsafe { sid_string(sid) }
+    }
+
+    /// A SID as text, such as `S-1-5-21-…`.
+    ///
+    /// # Safety
+    /// `sid` must point to a valid SID for the duration of the call.
+    unsafe fn sid_string(sid: PSID) -> io::Result<String> {
         let mut text: *mut u16 = std::ptr::null_mut();
-        // SAFETY: `sid` points into `buf`, which is alive; `text` is freed with LocalFree below.
+        // SAFETY: the caller passes a valid SID; `text` is freed with LocalFree below.
         if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -159,7 +173,8 @@ mod windows {
         Ok(unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) })
     }
 
-    fn integrity_of_pid(pid: u32) -> io::Result<u32> {
+    /// A process's integrity level, such as 0x1000 for Low and 0x2000 for Medium.
+    pub(crate) fn integrity_of_pid(pid: u32) -> io::Result<u32> {
         // SAFETY: opening with query-only rights; the handle is closed by `Owned`.
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if process.is_null() {
@@ -169,7 +184,8 @@ mod windows {
         process_integrity(process.0)
     }
 
-    fn sid_of_pid(pid: u32) -> io::Result<String> {
+    /// The user SID a process runs as. Another account's processes can't be opened from here.
+    pub(crate) fn sid_of_pid(pid: u32) -> io::Result<String> {
         // SAFETY: opening with query-only rights; the handle is closed by `Owned`.
         let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if process.is_null() {
@@ -177,6 +193,122 @@ mod windows {
         }
         let process = Owned(process);
         process_sid(process.0)
+    }
+
+    /// This process's integrity level.
+    pub(crate) fn current_integrity() -> io::Result<u32> {
+        // SAFETY: the pseudo handle for the current process needs no closing.
+        process_integrity(unsafe { GetCurrentProcess() })
+    }
+
+    /// The program a process runs, as a full path.
+    pub(crate) fn image_of_pid(pid: u32) -> io::Result<PathBuf> {
+        // SAFETY: opening with query-only rights; the handle is closed by `Owned`.
+        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if process.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = Owned(process);
+        // Room for the longest path Windows has.
+        let mut buf = vec![0u16; 32_768];
+        let mut len = buf.len() as u32;
+        // SAFETY: `buf` holds `len` UTF-16 units; the call writes at most that many and sets `len`.
+        if unsafe { QueryFullProcessImageNameW(process.0, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        buf.truncate(len as usize);
+        Ok(PathBuf::from(OsString::from_wide(&buf)))
+    }
+
+    /// `DOMAIN\name` for a SID, when Windows can name it. Naming a domain account can wait on the
+    /// network, so call this off the async runtime.
+    pub(crate) fn account_name(sid: &str) -> Option<String> {
+        if !valid_sid(sid) {
+            return None;
+        }
+        let wide: Vec<u16> = sid.encode_utf16().chain(Some(0)).collect();
+        let mut psid: PSID = std::ptr::null_mut();
+        // SAFETY: `wide` is NUL-terminated; `psid` receives a LocalAlloc'd SID, freed below.
+        if unsafe { ConvertStringSidToSidW(wide.as_ptr(), &mut psid) } == 0 {
+            return None;
+        }
+        let (mut name, mut domain) = ([0u16; 256], [0u16; 256]);
+        let (mut name_len, mut domain_len) = (name.len() as u32, domain.len() as u32);
+        let mut kind: SID_NAME_USE = 0;
+        // SAFETY: `psid` is a valid SID and each buffer holds the length passed with it.
+        let ok = unsafe { LookupAccountSidW(std::ptr::null(), psid, name.as_mut_ptr(), &mut name_len, domain.as_mut_ptr(), &mut domain_len, &mut kind) } != 0;
+        // SAFETY: allocated by ConvertStringSidToSidW.
+        unsafe { LocalFree(psid) };
+        if !ok {
+            return None;
+        }
+        let name = String::from_utf16_lossy(&name[..name_len as usize]);
+        let domain = String::from_utf16_lossy(&domain[..domain_len as usize]);
+        Some(if domain.is_empty() { name } else { format!(r"{domain}\{name}") })
+    }
+
+    /// Who serves a pipe, as `peek` reads it.
+    #[derive(Debug, Clone, Default, PartialEq)]
+    pub(crate) struct PipeServer {
+        /// The server's process ID.
+        pub pid: Option<u32>,
+        /// The SID that owns the pipe: its creator.
+        pub owner: Option<String>,
+    }
+
+    /// Opens a pipe as a client, sends nothing and closes it again, reading which process serves
+    /// it and who owns it. `SECURITY_ANONYMOUS` keeps the server from identifying or impersonating
+    /// Quayside. `NotFound` means nothing has the name; `PermissionDenied`, a pipe this user can't
+    /// open.
+    pub(crate) fn peek(name: &str) -> io::Result<PipeServer> {
+        let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let open = || {
+            // SAFETY: `wide` is NUL-terminated; a valid handle is closed by `Owned` below.
+            unsafe {
+                CreateFileW(wide.as_ptr(), GENERIC_READ, 0, std::ptr::null(), OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_ANONYMOUS, std::ptr::null_mut())
+            }
+        };
+        let mut handle = open();
+        if handle == INVALID_HANDLE_VALUE && io::Error::last_os_error().raw_os_error() == Some(ERROR_PIPE_BUSY as i32) {
+            // Every instance is serving a client; wait for one, as a Docker client would.
+            // SAFETY: `wide` is NUL-terminated.
+            unsafe { WaitNamedPipeW(wide.as_ptr(), 2_000) };
+            handle = open();
+        }
+        if handle == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let pipe = Owned(handle);
+        let mut pid = 0u32;
+        // SAFETY: the handle is a client end of the pipe and stays open while this runs.
+        let pid = (unsafe { GetNamedPipeServerProcessId(pipe.0, &mut pid) } != 0).then_some(pid);
+        Ok(PipeServer { pid, owner: owner_of(pipe.0) })
+    }
+
+    /// The SID that owns a kernel object, through a handle opened with `READ_CONTROL`.
+    fn owner_of(handle: HANDLE) -> Option<String> {
+        let mut owner: PSID = std::ptr::null_mut();
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `handle` is open; on success `owner` points into `sd`, which is freed below.
+        let status = unsafe {
+            GetSecurityInfo(
+                handle,
+                SE_KERNEL_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                &mut owner,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut sd,
+            )
+        };
+        // SAFETY: `owner` points into `sd`, still allocated here.
+        let text = (status == ERROR_SUCCESS && !owner.is_null()).then(|| unsafe { sid_string(owner) }.ok()).flatten();
+        if !sd.is_null() {
+            // SAFETY: allocated by GetSecurityInfo.
+            unsafe { LocalFree(sd) };
+        }
+        text
     }
 
     fn user_sid() -> io::Result<String> {
@@ -237,16 +369,22 @@ mod windows {
         }
 
         pub async fn bind_named(name: &str) -> io::Result<Self> {
-            Self::bind_mode(name, PipeMode::Byte).await
+            Self::bind_mode(name, PipeMode::Byte, 10).await
         }
 
         /// A pipe in message mode, as dockerd's is: a client ends its input and still reads the
         /// answer by sending a zero-byte message, which reads here as the end of the input.
         pub async fn bind_messages(name: &str) -> io::Result<Self> {
-            Self::bind_mode(name, PipeMode::Message).await
+            Self::bind_mode(name, PipeMode::Message, 10).await
         }
 
-        async fn bind_mode(name: &str, mode: PipeMode) -> io::Result<Self> {
+        /// `bind_messages` in one attempt, without waiting for a pipe that may still be closing:
+        /// for checking again whether a name another program held is free.
+        pub(crate) async fn try_bind_messages(name: &str) -> io::Result<Self> {
+            Self::bind_mode(name, PipeMode::Message, 0).await
+        }
+
+        async fn bind_mode(name: &str, mode: PipeMode, retries: u32) -> io::Result<Self> {
             let sid = user_sid()?;
             let name = name.to_string();
             let descriptor = descriptor(&pipe_sddl(&sid))?;
@@ -255,7 +393,7 @@ mod windows {
             let next = loop {
                 match create(&name, &descriptor, true, mode) {
                     Ok(pipe) => break pipe,
-                    Err(_) if attempt < 10 => {
+                    Err(_) if attempt < retries => {
                         attempt += 1;
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
@@ -323,8 +461,7 @@ mod windows {
         if !ok || sid_of_pid(pid)? != sid {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The pipe doesn't belong to Quayside running as you."));
         }
-        // SAFETY: the pseudo handle for the current process needs no closing.
-        let level = process_integrity(unsafe { GetCurrentProcess() })?;
+        let level = current_integrity()?;
         if !trusted_level(level, integrity_of_pid(pid)?) {
             return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The pipe belongs to a sandboxed program, not to Quayside."));
         }

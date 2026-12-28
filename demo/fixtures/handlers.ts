@@ -12,6 +12,7 @@ import type {
   CompareEvent,
   DataDisk,
   DataPlace,
+  DockerApiStatus,
   EngineErrorPayload,
   EngineInfo,
   EngineKind,
@@ -69,6 +70,7 @@ import { catalog as extensionCatalog, frame as extensionFrame, icons as extensio
 import { comparePackages, listPackages, packageReport, sbomTool } from "./packages";
 import { explorerScreen, explorers, layerFileHistory } from "./explore";
 import { demoInsights } from "./insights";
+import { withPipeHolders } from "./features/sec-dockerapi-pipe";
 import { demoBaseAdvice, demoCheck, demoFixApply, demoFixPreview, demoReadiness, DEMO_DOCKERFILE_PATH } from "./craft";
 import { hex } from "./util";
 import { sandboxHandlers } from "./sandboxes";
@@ -350,7 +352,7 @@ let cloudLinks: LinkView[] = [
 
 function dockerApiStatus() {
   const endpoint = (address: string, state: string, reason: string | null) => ({ address, dockerHost: `npipe://${address.replace(/\\/g, "/")}`, state, reason });
-  return {
+  return withPipeHolders({
     enabled: dockerApi.enabled,
     claimDefault: dockerApi.claimDefault,
     endpoints: dockerApi.enabled
@@ -364,7 +366,7 @@ function dockerApiStatus() {
     connections: dockerApi.enabled ? 2 : 0,
     requests: 318,
     context: { name: "quayside", exists: dockerApi.contextExists, current: dockerApi.contextCurrent, configDir: "C:\\Users\\dev\\.docker" },
-  };
+  } as DockerApiStatus);
 }
 
 function dockerToolsStatus() {

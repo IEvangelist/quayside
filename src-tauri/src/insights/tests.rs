@@ -687,6 +687,64 @@ fn a_pull_that_works_clears_the_failures_before_it() {
     assert!(pull_failures(EngineKind::Podman, NOW + MIN).is_empty());
 }
 
+#[test]
+fn a_docker_pipe_another_account_or_a_sandbox_holds_is_a_warning() {
+    use crate::dockerapi::holder::{Holder, TakenPipe};
+    let pipe = |address: &str, own: bool, holder: Holder, instead: Option<&str>| TakenPipe {
+        address: address.into(),
+        own,
+        holder,
+        pid: Some(4120),
+        instead: instead.map(str::to_string),
+    };
+    let g = Gathered {
+        pipes: vec![
+            pipe(r"\\.\pipe\docker_engine", false, Holder::Account { name: Some(r"PC\eve".into()) }, None),
+            pipe(
+                r"\\.\pipe\quayside-docker",
+                true,
+                Holder::Sandboxed { program: Some("steal.exe".into()) },
+                Some(r"\\.\pipe\quayside-docker-0123456789abcdef0123456789abcdef"),
+            ),
+        ],
+        ..Default::default()
+    };
+    let found = run(EngineKind::Wslc, &Observed::default(), &g);
+    assert_eq!(found.len(), 2);
+    let (account, sandboxed) = (&found[0], &found[1]);
+    assert_eq!((account.kind, account.severity), (InsightKind::DockerPipeTaken, Severity::Warning));
+    assert_eq!(account.id, r"dockerPipeTaken:\\.\pipe\docker_engine");
+    assert_eq!(account.title, r"Another account holds \\.\pipe\docker_engine");
+    assert!(
+        account
+            .detail
+            .starts_with(r"Another account on this computer (PC\eve) holds it, so Docker tools with no context reach that program instead of Quayside."),
+        "{}",
+        account.detail
+    );
+    assert!(account.recommendation.contains("sign the other account out"));
+    assert_eq!(account.evidence, [r"Process 4120 serves \\.\pipe\docker_engine", r"It runs as PC\eve"]);
+    assert_eq!(account.action, Some(Action::Open { href: "/settings?section=docker-api".into(), label: "Open Docker API Settings".into() }));
+    assert_eq!(sandboxed.title, r"A sandboxed program holds \\.\pipe\quayside-docker");
+    assert!(sandboxed.detail.contains("Docker tools with DOCKER_HOST set to it reach that program"), "{}", sandboxed.detail);
+    assert!(
+        sandboxed
+            .detail
+            .ends_with(r"Quayside serves on \\.\pipe\quayside-docker-0123456789abcdef0123456789abcdef instead, and the quayside context follows it.")
+    );
+    assert!(sandboxed.recommendation.contains("or close steal.exe."));
+
+    // Docker Desktop, Podman, Windows' services and holders Windows didn't describe aren't warned about.
+    let calm = Gathered {
+        pipes: [Holder::Yours { program: Some("Podman".into()) }, Holder::System { program: None }, Holder::Closed, Holder::Unknown, Holder::Quayside]
+            .into_iter()
+            .map(|h| pipe(r"\\.\pipe\docker_engine", false, h, None))
+            .collect(),
+        ..Default::default()
+    };
+    assert!(run(EngineKind::Docker, &Observed::default(), &calm).is_empty());
+}
+
 // ───────────── Plumbing ─────────────
 
 #[test]

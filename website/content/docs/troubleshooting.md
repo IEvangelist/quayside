@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a port Windows reserved, a remote engine that won't connect, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
+description: Fixes for an engine Quayside can't reach, a stuck WSL Containers session, a port Windows reserved, a Docker pipe another account holds, a remote engine that won't connect, a view that crashed, a failed update, the Flatpak, a corporate proxy, and collecting details for a bug report.
 share: Get Quayside and your engine talking again
 ---
 
@@ -196,6 +196,16 @@ If Quayside quits while a Copy In shell is open, `/.quayside-debug` stays in the
 ### Testcontainers in a distro can't reach its containers
 
 WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 distro on WSL's default NAT networking can't reach, so Testcontainers in the distro times out waiting for Ryuk or for your container's port. Turn on mirrored networking: add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`. Docker Desktop publishes ports inside WSL's VM, where every distro reaches them.
+
+## Settings says another account holds a Docker pipe
+
+**Settings** > **Docker API** warns when another account on this computer, or a sandboxed program running as you, holds `\\.\pipe\docker_engine` or `\\.\pipe\quayside-docker`. Docker tools that reach that program send it what they would send Quayside, and it can answer in Quayside's place. [A pipe someone else holds](/docs/docker-api#a-pipe-someone-else-holds) describes how Quayside tells.
+
+1. Press **Use Quayside's Context** in the warning, or run `docker context use quayside`. The context always points at a pipe Quayside holds.
+2. If you set `DOCKER_HOST` to `npipe:////./pipe/quayside-docker` yourself, set it to the address **Where clients connect** lists instead.
+3. Sign the other account out, or close the program the warning names. Quayside takes the pipe within 30 seconds of it coming free, and the warning goes.
+
+Until then, tools that look for `\\.\pipe\docker_engine` by themselves reach the other program, and Quayside can't change that.
 
 ## A remote engine won't connect
 

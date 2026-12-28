@@ -39,7 +39,8 @@ export type InsightKind =
   | "updateFixesCritical"
   | "unsignedUpdate"
   | "wslDiskBloat"
-  | "wslMemoryHeld";
+  | "wslMemoryHeld"
+  | "dockerPipeTaken";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -88,6 +89,7 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   unsignedUpdate: "Update not signed",
   wslDiskBloat: "WSL disk can shrink",
   wslMemoryHeld: "WSL holding memory",
+  dockerPipeTaken: "Docker pipe taken",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };

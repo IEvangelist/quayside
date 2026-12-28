@@ -15,13 +15,31 @@ Quayside serves the Docker Engine API on a named pipe, so Docker clients work wi
 | Address | When to use it |
 |---|---|
 | `npipe:////./pipe/docker_engine` | Windows' default Docker pipe. Clients use it with no setup at all. Quayside serves it only while nothing else does, and never where Docker Desktop is installed |
-| `npipe:////./pipe/quayside-docker` | Quayside's own pipe, always there while the setting is on. Set `DOCKER_HOST` to it, or use the `quayside` context |
+| `npipe:////./pipe/quayside-docker` | Quayside's own pipe, there while the setting is on. Set `DOCKER_HOST` to it, or use the `quayside` context. If another program holds the name, Quayside serves on [a name of its own](#a-pipe-someone-else-holds) instead |
 
 Settings shows both, with whether each is listening and a button to copy its `DOCKER_HOST` value. .NET's Docker client, which Testcontainers for .NET uses, writes a pipe with two slashes (`npipe://./pipe/quayside-docker`) and rejects the docker CLI's four, so each pipe also has a **.NET** button that copies that form. **Create Context** in the same section adds a `quayside` context to the docker CLI, and **Use It** makes it the current one, so `docker context use default` brings back what you had. On macOS and Linux the endpoint is a socket in a folder only you can open, and Settings shows its `unix://` address.
 
 Only your Windows account can open either pipe. Anything that can connect can run containers as you, which is true of every Docker endpoint; turn the setting off if you don't use Docker clients.
 
 Docker clients in a WSL distro can't open a Windows pipe. [Docker inside WSL distros](/docs/wsl-integration) puts a relay in each distro you choose, which answers on a socket there and passes each connection to this pipe.
+
+## A pipe someone else holds
+
+Every account on a Windows computer shares one set of pipe names. When another program has made `\\.\pipe\docker_engine` or `\\.\pipe\quayside-docker` before Quayside starts, Quayside connects to that pipe without sending anything and asks Windows which process serves it: the account it runs as, its integrity level and its program. The line under the pipe in **Settings** > **Docker API** says what Windows answered:
+
+- Docker Desktop, Podman or another program running as you: the line names it, and Quayside leaves the pipe alone.
+- A Windows service, or a program an administrator started: Quayside leaves the pipe alone.
+- A pipe Windows doesn't let you open, or a holder Windows doesn't describe: the line says Quayside can't tell. It never guesses.
+
+When the holder is another account, or a program running as you below Medium integrity (a sandboxed one), Settings also shows a warning row and the AI page has an [insight](/docs/ai#insights). Docker clients can't check who answers a pipe, so tools that reach that program hand it what they send, `docker login` passwords and build contexts included, and it can answer in Quayside's place.
+
+::shot settings-docker-api-taken | Another account holds both pipes: Quayside serves on a pipe of its own, and each warning says what to do
+
+When `\\.\pipe\quayside-docker` is taken, Quayside serves on `\\.\pipe\quayside-docker-` followed by 32 random hex digits, a name nobody else can guess. It keeps the name in `docker-pipe.json` in its data folder, so it stays the same after a restart, and picks a new one if that's taken too. **Where clients connect** lists it with its `DOCKER_HOST` value, and the `quayside` context and [WSL distros](/docs/wsl-integration) follow it. A `DOCKER_HOST` you set to `npipe:////./pipe/quayside-docker` yourself still reaches the other program, so change it to the address Settings lists.
+
+When `\\.\pipe\docker_engine` is taken, Docker tools with no context, and anything else that looks for Windows' default pipe by itself, reach the other program, and Quayside can't change where they connect. **Use Quayside's Context** in the warning does what `docker context use quayside` does. The `quayside` context only ever points at a pipe Quayside holds.
+
+The warning lasts until the other account signs out or the sandboxed program closes. Quayside tries a held pipe again every 30 seconds and takes it once it's free.
 
 ## Get the docker CLI
 

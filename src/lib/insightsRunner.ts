@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toEngineError, type AppModel, type Container, type DiskUsage, type EngineKind, type EngineResources, type Image, type KubeApps, type Preflight } from "./api";
 import { recordIpc } from "./diagnostics";
 import { useActiveKind } from "./engine";
 import { onInsightsRequest, setInsights } from "./insights";
+import { bindListener } from "./listen";
 import type { NetOverview } from "./netdiag";
 import { statsSnapshot, useContainers, useImages, usePageVisible, useStatsTrendVersion } from "./queries";
 
@@ -101,7 +103,8 @@ const WATCHED = new Set(["disk", "apps", "preflight", "netdiag", "resources", "k
 /**
  * Keeps insights current: re-runs the detectors when what they read changes, only while the window
  * shows. Mount once, beside the routes. Costs no engine command of its own beyond inspecting a
- * container that's already in trouble (cached in the backend until its state changes).
+ * container that's already in trouble (cached in the backend until its state changes). The Docker
+ * API's endpoints change in the backend, which says so with an event.
  */
 export function useInsightsRunner() {
   const engine = useActiveKind();
@@ -123,15 +126,19 @@ export function useInsightsRunner() {
     [queryClient, engine],
   );
 
-  // An alert rule firing is news the lists don't carry.
-  useEffect(
-    () =>
-      onInsightsRequest(() => {
-        last.current = "";
-        setCached((n) => n + 1);
-      }),
-    [],
-  );
+  // An alert rule firing, or a change to the Docker API's endpoints, is news the lists don't carry.
+  useEffect(() => {
+    const rerun = () => {
+      last.current = "";
+      setCached((n) => n + 1);
+    };
+    const stopRequests = onInsightsRequest(rerun);
+    const stopEndpoints = bindListener(listen("docker-api://status", rerun), "docker-api://status");
+    return () => {
+      stopRequests();
+      stopEndpoints();
+    };
+  }, []);
 
   useEffect(() => {
     if (!containers || !visible) return;

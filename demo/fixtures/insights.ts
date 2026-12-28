@@ -1,6 +1,7 @@
 /** Insights for the demo: what the backend's detectors would say about the demo world. */
 import type { EngineKind } from "../../src/lib/api";
 import type { Insight } from "../../src/lib/insights";
+import { pipeInsights } from "./features/sec-dockerapi-pipe";
 import { pullInsight } from "./features/w1-proxy-engines";
 import { logAlertInsights } from "./features/w2-log-queries";
 import { wslInsights } from "./features/w2-wsl-doctor";
@@ -63,6 +64,7 @@ export function demoInsights(engine: EngineKind, observed: Observed | undefined)
   if (pull) out.push(pull);
   out.push(...logAlertInsights(engine));
   out.push(...wslInsights(engine));
+  out.push(...pipeInsights());
   const rank = { problem: 2, warning: 1, info: 0 };
   return out.sort((a, b) => rank[b.severity] - rank[a.severity]);
 }

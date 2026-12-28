@@ -528,10 +528,13 @@ pub struct DockerCli {
 
 impl DockerCli {
     pub fn new(app: &tauri::AppHandle, data_dir: &Path) -> EngineResult<DockerCli> {
-        if !app.try_state::<crate::dockerapi::DockerApi>().is_some_and(|api| api.listening()) {
-            return Err(EngineError::Unsupported("Extensions reach the engine through Quayside's Docker API, which is off. Turn it on in Settings > Docker API.".into()));
-        }
-        Self::at(data_dir, &crate::dockerapi::own_address())
+        // The address Quayside serves on, which is the fallback while another program holds its pipe.
+        let Some(address) = app.try_state::<crate::dockerapi::DockerApi>().and_then(|api| api.served()) else {
+            return Err(EngineError::Unsupported(
+                "Extensions reach the engine through Quayside's Docker API, which is off. Turn it on in Settings > Docker API.".into(),
+            ));
+        };
+        Self::at(data_dir, &address)
     }
 
     /// The CLI against the Docker API at `address`.

@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, type DockerApiStatus, type DockerEndpoint, type DockerToolsStatus } from "./api";
+import { holderLabel } from "./dockerPipes";
 import { pluralize } from "./format";
 import { bindListener } from "./listen";
 
@@ -36,7 +37,7 @@ export function endpointState(endpoint: DockerEndpoint): string {
     case "listening":
       return "Listening";
     case "taken":
-      return "In use by another program";
+      return holderLabel(endpoint.holder);
     case "skipped":
       return "Left alone";
     case "failed":

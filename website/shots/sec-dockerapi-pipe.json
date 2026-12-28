@@ -1,0 +1,14 @@
+[
+  {
+    "id": "settings-docker-api-taken",
+    "alt": "Settings > Docker API while another account on the computer, DEV-PC\\sam, holds both Docker pipes. A row for Quayside's pipe warns that the account holds \\\\.\\pipe\\quayside-docker, so Quayside serves on a pipe of its own instead, and that Docker tools with DOCKER_HOST set to the old name reach that program, with a Use Quayside's Context button. A row for Windows' default Docker pipe warns that Docker tools with no context reach the other account's program, not Quayside or Docker Desktop. Each has a lamp reading Another account holds it. Under Where clients connect, Quayside's pipe is listening at \\\\.\\pipe\\quayside-docker-7c1e9a04d2b85f36a1e0c4d9b72f8e15.",
+    "route": "?scenario=sec-dockerapi-pipe-squatted#/settings?section=docker-api",
+    "settle": 900
+  },
+  {
+    "id": "insight-docker-pipe-taken",
+    "alt": "An insight on the AI page, marked Warning and Docker pipe taken, titled Another account holds \\\\.\\pipe\\docker_engine. It says Docker tools with no context reach that program instead of Quayside, and that it sees what they send, docker login passwords and build contexts included. The recommendation is to use the quayside context or sign the other account out, and the Open Docker API Settings button leads there.",
+    "route": "?scenario=sec-dockerapi-pipe-squatted#/ai?insight=dockerPipeTaken%3A%5C%5C.%5Cpipe%5Cdocker_engine",
+    "settle": 1200
+  }
+]

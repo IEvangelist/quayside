@@ -1,5 +1,7 @@
 import { DockerApiStatusLine, DockerApiSwitch, DockerContextActions, dockerContextHint, DockerEndpoints, DockerToolsActions, dockerToolsHint } from "../../components/DockerApi";
+import { PipeWarningLamp, UseQuaysideContext } from "../../components/DockerPipes";
 import { useDockerApi, useDockerTools } from "../../lib/dockerApi";
+import { pipeWarnings } from "../../lib/dockerPipes";
 import { useEngine } from "../../lib/engine";
 import { platform } from "../../lib/platform";
 import type { SettingRow, SettingsSection } from "../types";
@@ -11,6 +13,18 @@ export function useSection(): SettingsSection {
   const dockerApi = useDockerApi();
   const dockerTools = useDockerTools();
   const { active } = useEngine();
+  // Another account or a sandboxed program holding a pipe Docker clients use, each with what to do.
+  const warnings = pipeWarnings(dockerApi.data).map(
+    (warning, i): SettingRow => ({
+      id: `docker-api-taken-${warning.pipe}`,
+      label: warning.label,
+      hint: warning.text,
+      keywords: "docker pipe taken held another account sandbox sandboxed program security warning docker_engine quayside-docker docker_host context",
+      preview: () => <PipeWarningLamp warning={warning} />,
+      // The quayside context fixes both pipes, so one button is enough.
+      render: () => (i === 0 ? <UseQuaysideContext /> : null),
+    }),
+  );
   return {
     id,
     title: "Docker API",
@@ -23,6 +37,7 @@ export function useSection(): SettingsSection {
         preview: () => <DockerApiStatusLine />,
         render: () => <DockerApiSwitch />,
       },
+      ...warnings,
       ...(dockerApi.data?.enabled
         ? [
             {

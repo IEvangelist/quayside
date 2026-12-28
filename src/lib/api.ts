@@ -1806,6 +1806,19 @@ export interface UpdateSource {
 /** Quayside's MCP server, as Settings shows it. */
 export type DockerEndpointState = "off" | "listening" | "taken" | "skipped" | "failed";
 
+/**
+ * Who holds a Docker pipe Quayside couldn't open, as Windows describes it (src-tauri/src/dockerapi/holder.rs).
+ * `account` and `sandboxed` are the ones Docker clients shouldn't reach.
+ */
+export type PipeHolder =
+  | { kind: "quayside" }
+  | { kind: "yours"; program: string | null }
+  | { kind: "system"; program: string | null }
+  | { kind: "sandboxed"; program: string | null }
+  | { kind: "account"; name: string | null }
+  | { kind: "closed" }
+  | { kind: "unknown" };
+
 /** One pipe or socket Docker clients can use. */
 export interface DockerEndpoint {
   address: string;
@@ -1813,6 +1826,10 @@ export interface DockerEndpoint {
   dockerHost: string;
   state: DockerEndpointState;
   reason: string | null;
+  /** Who holds the default pipe while it's taken, or Quayside's own pipe's name while Quayside serves on a fallback. */
+  holder?: PipeHolder | null;
+  /** What Settings warns when that holder is another account or a sandboxed program. */
+  warning?: string | null;
 }
 
 /** Quayside's Docker Engine API endpoint (Settings › Docker API). */

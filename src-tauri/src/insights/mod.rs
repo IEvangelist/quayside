@@ -86,6 +86,8 @@ pub enum InsightKind {
     WslDiskBloat,
     /// The WSL VM the engine runs in holds far more memory than its containers use.
     WslMemoryHeld,
+    /// Another account or a sandboxed program holds a pipe Docker clients use (`dockerapi::holder`).
+    DockerPipeTaken,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -354,6 +356,8 @@ pub struct Gathered {
     pub updates: Vec<UpdateFacts>,
     /// What the Storage page last measured of WSL's disks and the engine's VM, never measured here.
     pub wsl: Option<WslFacts>,
+    /// Docker API pipes someone else holds (Windows).
+    pub pipes: Vec<crate::dockerapi::holder::TakenPipe>,
 }
 
 /// WSL's disks and memory as the Storage page last read them (`wsldoctor`).
@@ -813,6 +817,7 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
         log_alerts: crate::logalerts::recent(engine, now),
         updates: updates(data_dir, engine),
         wsl: crate::wsldoctor::facts(engine),
+        pipes: crate::dockerapi::taken(),
     };
     detect::detect(engine, observed, &gathered, now)
 }

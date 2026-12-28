@@ -222,15 +222,31 @@ async fn pipe_answering_after_the_end(tag: &str, messages: bool) -> String {
 #[cfg(windows)]
 #[tokio::test]
 async fn on_quaysides_pipe_the_end_of_the_input_is_a_zero_byte_message() {
-    let h = Harness::new(Dial::Pipe { name: pipe_answering_after_the_end("messages", true).await, distro: None });
+    let h = Harness::new(Dial::Pipe { names: vec![pipe_answering_after_the_end("messages", true).await], distro: None });
     h.next().await.unwrap();
     assert_eq!(h.ask(5, b"SELECT 1;").await, "9 bytes, then the end");
 }
 
 #[cfg(windows)]
 #[tokio::test]
+async fn a_fallback_that_isnt_there_is_passed_over_for_quaysides_own_pipe() {
+    let missing = format!(r"\\.\pipe\quayside-docker-test-bridge-gone-{}", std::process::id());
+    let h = Harness::new(Dial::Pipe { names: vec![missing.clone(), pipe_answering_after_the_end("after-gone", true).await], distro: None });
+    h.next().await.unwrap();
+    assert_eq!(h.ask(8, b"SELECT 1;").await, "9 bytes, then the end");
+
+    let nowhere = Harness::new(Dial::Pipe { names: vec![missing], distro: None });
+    nowhere.next().await.unwrap();
+    nowhere.send(Kind::Open, 9, &[]);
+    nowhere.send(Kind::Data, 9, b"GET /_ping HTTP/1.1\r\n\r\n");
+    let (kind, stream, message) = nowhere.next().await.unwrap();
+    assert_eq!((kind, stream, String::from_utf8(message).unwrap()), (Kind::Reset, 9, NOT_RUNNING.to_string()));
+}
+
+#[cfg(windows)]
+#[tokio::test]
 async fn on_a_byte_pipe_the_answer_comes_until_quayside_goes_quiet() {
-    let h = Harness::new(Dial::Pipe { name: pipe_answering_after_the_end("bytes", false).await, distro: None });
+    let h = Harness::new(Dial::Pipe { names: vec![pipe_answering_after_the_end("bytes", false).await], distro: None });
     h.next().await.unwrap();
     let started = Instant::now();
     assert_eq!(h.ask(6, b"SELECT 1;").await, "9 bytes");
@@ -242,7 +258,7 @@ async fn on_a_byte_pipe_the_answer_comes_until_quayside_goes_quiet() {
 async fn each_connection_to_quaysides_pipe_names_the_distro_first() {
     let name = format!(r"\\.\pipe\quayside-docker-test-bridge-origin-{}", std::process::id());
     let mut listener = crate::mcp::pipe::Listener::bind_messages(&name).await.unwrap();
-    let h = Harness::new(Dial::Pipe { name, distro: Some("Ubuntu-24.04".into()) });
+    let h = Harness::new(Dial::Pipe { names: vec![name], distro: Some("Ubuntu-24.04".into()) });
     h.next().await.unwrap();
     h.send(Kind::Open, 7, &[]);
     h.send(Kind::Data, 7, b"GET /_ping HTTP/1.1\r\n\r\n");

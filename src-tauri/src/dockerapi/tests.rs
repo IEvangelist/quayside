@@ -339,3 +339,59 @@ fn contexts_live_where_docker_looks_for_them() {
     assert_eq!(super::with_current_context(Some(config), None), json!({"auths": {"ghcr.io": {}}}));
     assert_eq!(super::docker_host(r"\\.\pipe\quayside-docker"), if cfg!(windows) { "npipe:////./pipe/quayside-docker" } else { r"unix://\\.\pipe\quayside-docker" });
 }
+
+/// This process holds a pipe under a test name, standing in for another program of the user's.
+/// A second bind reads its holder from Windows as this user's, serves on the fallback and keeps it
+/// across a restart, and once the name is free takes it back; the context follows what Quayside
+/// holds each time.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_taken_pipe_is_read_from_windows_and_the_context_follows_what_quayside_holds() {
+    use super::{
+        Own, bind_own, context_meta, context_meta_path, docker_host,
+        holder::{self, Holder, Me, Windows},
+    };
+    let tag = format!("{}-{}", std::process::id(), holder::new_suffix().unwrap());
+    let primary = format!(r"\\.\pipe\quayside-docker-test-held-{tag}");
+    let mut held = crate::mcp::pipe::Listener::bind_messages(&primary).await.unwrap();
+    // Taking connections as they come, as a program serving the pipe would, so every look finds one free.
+    let squatter = tokio::spawn(async move { while held.accept().await.is_ok() {} });
+    let me = Me::current().unwrap();
+    let elsewhere = Me { pid: 0, ..me.clone() };
+
+    // To this process, a pipe it holds itself is its own, still closing: nobody else's.
+    assert_eq!(holder::identify(&Windows, &me, &primary), None);
+    // To another, it's a program of this user's, served by this process.
+    let found = holder::identify(&Windows, &elsewhere, &primary).unwrap();
+    assert!(matches!(found.holder, Holder::Yours { program: Some(_) }), "{found:?}");
+    assert_eq!(found.pid, Some(std::process::id()));
+
+    let data = std::env::temp_dir().join(format!("quayside-held-{tag}"));
+    let meta = context_meta_path(&data.join("docker"), "quayside");
+    crate::persist::write_json(&meta, &context_meta("quayside", &docker_host(&primary))).unwrap();
+    let host = || serde_json::from_slice::<Value>(&std::fs::read(&meta).unwrap()).unwrap()["Endpoints"]["docker"]["Host"].as_str().unwrap().to_string();
+    let bind = || bind_own(&primary, &data, Arc::new(Windows), Arc::new(elsewhere.clone()));
+
+    let Own::Listening { listener, address: fallback, taken: Some(taken) } = bind().await else { panic!("Quayside should serve on the fallback") };
+    assert!(matches!(taken.holder, Holder::Yours { .. }), "{taken:?}");
+    assert_ne!(fallback, primary);
+    assert_eq!(holder::identify(&Windows, &me, &fallback), None, "this process holds the fallback");
+    assert!(holder::follow_context(&meta, &docker_host(&fallback), &docker_host(&primary)).unwrap());
+    assert_eq!(host(), docker_host(&fallback));
+
+    // Started again while the name is still taken: the same fallback, so DOCKER_HOST values stay right.
+    drop(listener);
+    let Own::Listening { listener, address, .. } = bind().await else { panic!("the fallback again") };
+    assert_eq!(address, fallback);
+    assert!(!holder::follow_context(&meta, &docker_host(&address), &docker_host(&primary)).unwrap(), "already there");
+
+    // Once the name is free, Quayside takes it, and the context follows it back.
+    squatter.abort();
+    let _ = squatter.await;
+    drop(listener);
+    let Own::Listening { address, taken: None, .. } = bind().await else { panic!("Quayside should have its own name back") };
+    assert_eq!(address, primary);
+    assert!(holder::follow_context(&meta, &docker_host(&address), &docker_host(&primary)).unwrap());
+    assert_eq!(host(), docker_host(&primary));
+    let _ = std::fs::remove_dir_all(&data);
+}

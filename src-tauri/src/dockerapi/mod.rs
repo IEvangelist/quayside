@@ -5,10 +5,14 @@
 //! `\\.\pipe\docker_engine` too when nothing else holds it. Each connection reaches the daemon of
 //! the engine selected in Quayside at that moment; see `upstream` for how, and `wslc` for what
 //! WSL Containers needs changed on the way. Both pipes are open only to the signed-in user, and
-//! the setting to turn the endpoint off is in Settings > Docker API.
+//! the setting to turn the endpoint off is in Settings > Docker API. Pipe names are shared by every
+//! account on a Windows computer, so when one is taken Quayside says who holds it (`holder`), and
+//! serves its own endpoint under a name nobody else can guess while `\\.\pipe\quayside-docker` is
+//! someone else's.
 
 pub(crate) mod apple;
 mod distro;
+pub(crate) mod holder;
 mod podman;
 pub(crate) mod proxy;
 pub(crate) mod translate;
@@ -143,7 +147,7 @@ pub enum EndpointState {
     #[default]
     Off,
     Listening,
-    /// Another program serves it (Docker Desktop, Podman).
+    /// Another program serves it; `holder` says which, when Windows does.
     Taken,
     /// Left alone on purpose; the reason says why. Only Windows has a default pipe to leave alone.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -151,7 +155,7 @@ pub enum EndpointState {
     Failed,
 }
 
-#[derive(Serialize, Clone, Default, Debug)]
+#[derive(Serialize, Clone, Default, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Endpoint {
     address: String,
@@ -159,6 +163,71 @@ pub struct Endpoint {
     docker_host: String,
     state: EndpointState,
     reason: Option<String>,
+    /// Who holds the pipe: the default pipe's while it's taken, or `\\.\pipe\quayside-docker`'s
+    /// while Quayside serves its own endpoint on the fallback.
+    holder: Option<holder::Holder>,
+    /// What Settings warns, when that holder is another account or a sandboxed program.
+    warning: Option<String>,
+    /// The holder's process, for the insight's evidence.
+    #[serde(skip)]
+    holder_pid: Option<u32>,
+}
+
+impl Endpoint {
+    fn at(address: &str) -> Endpoint {
+        Endpoint { address: address.to_string(), docker_host: docker_host(address), ..Default::default() }
+    }
+
+    /// Quayside's own endpoint listening at `address`: its pipe, or the fallback while `taken`
+    /// holds that.
+    fn own(address: &str, taken: Option<&holder::Found>) -> Endpoint {
+        let mut endpoint = Endpoint { state: EndpointState::Listening, ..Endpoint::at(address) };
+        if let Some(found) = taken {
+            let primary = own_address();
+            endpoint.reason = Some(holder::fallback_reason(&primary, &found.holder));
+            endpoint.warning = holder::warning(&primary, &found.holder, true);
+            endpoint.holder = Some(found.holder.clone());
+            endpoint.holder_pid = found.pid;
+        }
+        endpoint
+    }
+
+    /// A pipe someone else holds, left alone.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn taken(address: &str, found: &holder::Found) -> Endpoint {
+        Endpoint {
+            state: EndpointState::Taken,
+            reason: Some(holder::taken_reason(&found.holder)),
+            warning: holder::warning(address, &found.holder, false),
+            holder: Some(found.holder.clone()),
+            holder_pid: found.pid,
+            ..Endpoint::at(address)
+        }
+    }
+
+    fn failed(address: &str, reason: String) -> Endpoint {
+        Endpoint { state: EndpointState::Failed, reason: Some(reason), ..Endpoint::at(address) }
+    }
+
+    /// The pipe someone else holds, for the insight: the default pipe while it's taken, or
+    /// Quayside's own name while it serves on the fallback.
+    fn taken_pipe(&self, which: Which) -> Option<holder::TakenPipe> {
+        let holder = self.holder.clone()?;
+        let own = which == Which::Own;
+        let (address, instead) = match which {
+            Which::Own if self.state == EndpointState::Listening => (own_address(), Some(self.address.clone())),
+            _ => (self.address.clone(), None),
+        };
+        Some(holder::TakenPipe { address, own, holder, pid: self.holder_pid, instead })
+    }
+}
+
+/// Quayside's own endpoint, or Windows' default pipe.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Which {
+    Own,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Default,
 }
 
 #[derive(Default)]
@@ -172,12 +241,23 @@ struct Inner {
 
 pub struct DockerApi {
     settings_path: PathBuf,
+    /// Quayside's data folder, where the fallback pipe's name is kept.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    data_dir: PathBuf,
     settings: Mutex<Settings>,
     inner: Mutex<Inner>,
     connections: AtomicU64,
 }
 
 static REQUESTS: AtomicU64 = AtomicU64::new(0);
+
+/// Pipes someone else holds, for the insights, which run without the app's state.
+static TAKEN: Mutex<Vec<holder::TakenPipe>> = Mutex::new(Vec::new());
+
+/// Pipes Docker clients use that someone else holds right now.
+pub(crate) fn taken() -> Vec<holder::TakenPipe> {
+    TAKEN.lock_safe().clone()
+}
 
 /// Open client connections and requests served since Quayside started, for the metrics.
 pub(crate) fn activity(app: &tauri::AppHandle) -> (u64, u64) {
@@ -227,8 +307,19 @@ pub fn docker_host(address: &str) -> String {
     if cfg!(windows) { format!("npipe://{}", address.replace('\\', "/")) } else { format!("unix://{address}") }
 }
 
+/// Where Quayside's own Docker clients that start apart from the app (the WSL bridge) look for it:
+/// the fallback first when Quayside ever needed one, then `own_address`.
+pub fn own_pipes() -> Vec<String> {
+    holder::candidates(&own_address(), crate::home::dir().as_deref())
+}
+
 #[cfg(windows)]
 const DEFAULT_PIPE: &str = r"\\.\pipe\docker_engine";
+
+/// How often Quayside tries a pipe again while someone else holds it: its own pipe while it serves
+/// on the fallback, and the default pipe while another account or a sandboxed program has it.
+#[cfg(windows)]
+const RECHECK: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Docker Desktop serves the default pipe itself when it runs, so Quayside leaves it alone where
 /// Docker Desktop is installed rather than racing it.
@@ -239,9 +330,11 @@ fn docker_desktop_installed() -> bool {
 }
 
 impl DockerApi {
-    /// Whether Quayside's own pipe is listening, so Docker clients Quayside starts can use it.
-    pub fn listening(&self) -> bool {
-        self.inner.lock_safe().own.state == EndpointState::Listening
+    /// Where Quayside's own endpoint is listening: `\\.\pipe\quayside-docker`, or the fallback while
+    /// another program holds that. Docker clients Quayside starts, and the `quayside` context, use it.
+    pub fn served(&self) -> Option<String> {
+        let inner = self.inner.lock_safe();
+        (inner.own.state == EndpointState::Listening).then(|| inner.own.address.clone())
     }
 
     fn status(&self) -> Status {
@@ -268,8 +361,14 @@ fn emit_status(app: &AppHandle) {
 pub fn setup(app: &AppHandle, config_dir: PathBuf) {
     let settings_path = config_dir.join("docker-api.json");
     let settings = persist::load_json::<Settings>(&settings_path).unwrap_or_default();
-    let own = Endpoint { address: own_address(), docker_host: docker_host(&own_address()), ..Default::default() };
-    app.manage(DockerApi { settings_path, settings: Mutex::new(settings), inner: Mutex::new(Inner { own, ..Default::default() }), connections: AtomicU64::new(0) });
+    let own = Endpoint::at(&own_address());
+    app.manage(DockerApi {
+        settings_path,
+        data_dir: config_dir,
+        settings: Mutex::new(settings),
+        inner: Mutex::new(Inner { own, ..Default::default() }),
+        connections: AtomicU64::new(0),
+    });
     if EngineKind::HERE.contains(&EngineKind::Apple) {
         tauri::async_runtime::spawn(serve_apple());
     }
@@ -375,12 +474,11 @@ fn start(app: &AppHandle) {
         }
         inner.listener = Some(cancel.clone());
     }
-    let own = own_address();
-    tauri::async_runtime::spawn(listen(app.clone(), own, false, cancel.clone()));
+    tauri::async_runtime::spawn(listen(app.clone(), Which::Own, cancel.clone()));
     #[cfg(windows)]
     {
         let settings = *api.settings.lock_safe();
-        let mut endpoint = Endpoint { address: DEFAULT_PIPE.into(), docker_host: docker_host(DEFAULT_PIPE), ..Default::default() };
+        let mut endpoint = Endpoint::at(DEFAULT_PIPE);
         if !settings.claim_default {
             endpoint.state = EndpointState::Skipped;
             endpoint.reason = Some("Turned off in Settings.".into());
@@ -391,7 +489,7 @@ fn start(app: &AppHandle) {
         let skipped = endpoint.state == EndpointState::Skipped;
         api.inner.lock_safe().default = Some(endpoint);
         if !skipped {
-            tauri::async_runtime::spawn(listen(app.clone(), DEFAULT_PIPE.into(), true, cancel));
+            tauri::async_runtime::spawn(listen(app.clone(), Which::Default, cancel));
         }
     }
     engine_changed(app);
@@ -403,13 +501,14 @@ fn stop(app: &AppHandle) {
     if let Some(cancel) = inner.listener.take() {
         cancel.cancel();
     }
-    inner.own.state = EndpointState::Off;
-    inner.own.reason = None;
+    // The fallback, and what Quayside knew of who holds the pipes, go with the listeners.
+    inner.own = Endpoint::at(&own_address());
     inner.default = None;
     if let Some(pool) = inner.pool.take() {
         pool.drain();
     }
     inner.target = None;
+    TAKEN.lock_safe().clear();
 }
 
 /// Called on exit: closes the pipes and the ready connections.
@@ -419,50 +518,287 @@ pub fn shut_down(app: &AppHandle) {
     }
 }
 
-fn set_endpoint(app: &AppHandle, default: bool, state: EndpointState, reason: Option<String>) {
-    let (level, message) = match state {
+/// Changes an endpoint to what `change` makes of it (`None` leaves it), and says so in the log, to
+/// the window and to the insights. Nothing changes once `cancel` stopped the listeners making it.
+fn set_endpoint(app: &AppHandle, which: Which, cancel: &CancellationToken, change: impl FnOnce(&Endpoint) -> Option<Endpoint>) {
+    let api = app.state::<DockerApi>();
+    let mut inner = api.inner.lock_safe();
+    // `stop` cancels under this lock, so a change from listeners it stopped can't land after it.
+    if cancel.is_cancelled() {
+        return;
+    }
+    let slot = match which {
+        Which::Own => &mut inner.own,
+        Which::Default => match inner.default.as_mut() {
+            Some(default) => default,
+            None => return,
+        },
+    };
+    let Some(next) = change(slot).filter(|next| next != slot) else { return };
+    *slot = next.clone();
+    *TAKEN.lock_safe() = [inner.own.taken_pipe(Which::Own), inner.default.as_ref().and_then(|d| d.taken_pipe(Which::Default))].into_iter().flatten().collect();
+    drop(inner);
+    let (level, message) = match next.state {
         EndpointState::Listening => (crate::telemetry::Level::Info, "Docker API listening"),
         EndpointState::Failed => (crate::telemetry::Level::Warn, "Docker API stopped listening"),
         _ => (crate::telemetry::Level::Info, "Docker API endpoint changed"),
     };
-    let attributes = [
-        ("endpoint", if default { "default" } else { "quayside" }.to_string()),
-        ("state", format!("{state:?}").to_lowercase()),
-        ("reason", reason.clone().unwrap_or_default()),
+    let holder = next.holder.as_ref().and_then(|h| serde_json::to_value(h).ok()).and_then(|v| v.get("kind").and_then(Value::as_str).map(str::to_string));
+    let mut attributes = vec![
+        ("endpoint", if which == Which::Own { "quayside" } else { "default" }.to_string()),
+        ("state", format!("{:?}", next.state).to_lowercase()),
+        ("holder", holder.unwrap_or_default()),
+        ("fallback", (which == Which::Own && next.address != own_address()).to_string()),
     ];
-    crate::telemetry::event(level, "docker_api.endpoint", message, &attributes);
-    let api = app.state::<DockerApi>();
-    let mut inner = api.inner.lock_safe();
-    let endpoint = if default { inner.default.as_mut() } else { Some(&mut inner.own) };
-    if let Some(endpoint) = endpoint {
-        endpoint.state = state;
-        endpoint.reason = reason;
+    // A holder's reason can name an account or a program, and the fallback's address is meant to
+    // stay unknown; the holder's kind says enough.
+    if next.holder.is_none() {
+        attributes.push(("reason", next.reason.clone().unwrap_or_default()));
     }
-    drop(inner);
+    crate::telemetry::event(level, "docker_api.endpoint", message, &attributes);
     emit_status(app);
 }
 
-async fn listen(app: AppHandle, address: String, default: bool, cancel: CancellationToken) {
-    // Message mode, as dockerd's pipe: clients such as the docker CLI end their input for `exec -i`
-    // and `run -i` with a zero-byte message and read on, which a byte pipe can't carry.
-    let mut listener = match pipe::Listener::bind_messages(&address).await {
-        Ok(listener) => listener,
+async fn listen(app: AppHandle, which: Which, cancel: CancellationToken) {
+    let opened = match which {
+        Which::Own => open_own(&app, &cancel).await,
+        #[cfg(windows)]
+        Which::Default => open_default(&app, &cancel).await.map(|listener| {
+            set_endpoint(&app, Which::Default, &cancel, |_| Some(Endpoint { state: EndpointState::Listening, ..Endpoint::at(DEFAULT_PIPE) }));
+            (listener, DEFAULT_PIPE.to_string())
+        }),
+        #[cfg(not(windows))]
+        Which::Default => None,
+    };
+    if let Some((listener, address)) = opened {
+        serve(app, listener, address, which, cancel).await;
+    }
+}
+
+/// Opens Quayside's own endpoint where nothing else can stand in for it.
+#[cfg(unix)]
+async fn open_own(app: &AppHandle, cancel: &CancellationToken) -> Option<(pipe::Listener, String)> {
+    let address = own_address();
+    match pipe::Listener::bind_messages(&address).await {
+        Ok(listener) => {
+            set_endpoint(app, Which::Own, cancel, |_| Some(Endpoint::own(&address, None)));
+            Some((listener, address))
+        }
         Err(e) => {
-            // The default pipe being someone else's is normal: Docker Desktop or Podman serve it.
-            let (state, reason) = if default {
-                (EndpointState::Taken, "Another program (Docker Desktop or Podman) already serves this pipe, so Quayside leaves it alone.".to_string())
-            } else {
-                crate::telemetry::warn("Docker API · listen", &address, &e.to_string());
-                (EndpointState::Failed, format!("Quayside couldn't open {address}: {e}"))
-            };
-            set_endpoint(&app, default, state, Some(reason));
-            return;
+            crate::telemetry::warn("Docker API · listen", &address, &e.to_string());
+            set_endpoint(app, Which::Own, cancel, |_| Some(Endpoint::failed(&address, format!("Quayside couldn't open {address}: {e}"))));
+            None
+        }
+    }
+}
+
+/// Opens Quayside's own endpoint: its pipe, or the fallback while something other than this user's
+/// Quayside holds that. Existing `quayside` contexts follow, and the pipe is tried again now and
+/// then while Quayside is on the fallback.
+#[cfg(windows)]
+async fn open_own(app: &AppHandle, cancel: &CancellationToken) -> Option<(pipe::Listener, String)> {
+    let primary = own_address();
+    let me = match holder::Me::current() {
+        Ok(me) => Arc::new(me),
+        Err(e) => {
+            set_endpoint(app, Which::Own, cancel, |_| Some(Endpoint::failed(&primary, format!("Quayside couldn't read which account it runs as: {e}"))));
+            return None;
         }
     };
-    if cancel.is_cancelled() {
-        return;
+    let data_dir = app.state::<DockerApi>().data_dir.clone();
+    match bind_own(&primary, &data_dir, Arc::new(holder::Windows), me.clone()).await {
+        Own::Listening { listener, address, taken } => {
+            set_endpoint(app, Which::Own, cancel, |_| Some(Endpoint::own(&address, taken.as_ref())));
+            // A context follows Quayside to the fallback, and back from one an earlier start needed.
+            if taken.is_some() || holder::saved_suffix(&data_dir).is_some() {
+                follow_context(app, &address);
+            }
+            if taken.is_some() {
+                tauri::async_runtime::spawn(reclaim(app.clone(), me, cancel.clone()));
+            }
+            Some((listener, address))
+        }
+        Own::Left(found) => {
+            set_endpoint(app, Which::Own, cancel, |_| Some(Endpoint::taken(&primary, &found)));
+            None
+        }
+        Own::Failed(endpoint) => {
+            crate::telemetry::warn("Docker API · listen", &primary, "Quayside couldn't open its Docker API pipe.");
+            set_endpoint(app, Which::Own, cancel, |_| Some(endpoint));
+            None
+        }
     }
-    set_endpoint(&app, default, EndpointState::Listening, None);
+}
+
+/// Quayside's own endpoint, bound.
+#[cfg(windows)]
+pub(crate) enum Own {
+    Listening {
+        listener: pipe::Listener,
+        address: String,
+        taken: Option<holder::Found>,
+    },
+    /// Another copy of Quayside running as you serves the pipe.
+    Left(holder::Found),
+    Failed(Endpoint),
+}
+
+/// Binds `primary`, or the fallback when something other than this user's Quayside holds it.
+/// `lookup` is Windows in the app and a stand-in in tests.
+#[cfg(windows)]
+pub(crate) async fn bind_own(primary: &str, data_dir: &Path, lookup: Arc<dyn holder::Lookup>, me: Arc<holder::Me>) -> Own {
+    match claim(primary, lookup, me).await {
+        Claimed::Bound(listener) => Own::Listening { listener, address: primary.to_string(), taken: None },
+        Claimed::Held(found) if found.holder == holder::Holder::Quayside => Own::Left(found),
+        Claimed::Held(found) => match bind_fallback(primary, data_dir).await {
+            Ok((listener, address)) => Own::Listening { listener, address, taken: Some(found) },
+            Err(e) => Own::Failed(Endpoint {
+                holder: Some(found.holder.clone()),
+                holder_pid: found.pid,
+                ..Endpoint::failed(primary, format!("{} holds {primary}, and Quayside couldn't open a pipe of its own instead: {e}", found.holder.who()))
+            }),
+        },
+        Claimed::Failed(reason) => Own::Failed(Endpoint::failed(primary, reason)),
+    }
+}
+
+/// A pipe name, bound or found to be someone else's.
+#[cfg(windows)]
+enum Claimed {
+    Bound(pipe::Listener),
+    Held(holder::Found),
+    Failed(String),
+}
+
+/// Binds `name`, or says who else holds it. Only a pipe nobody else holds, such as this process's
+/// own from a moment ago that's still closing, is waited for; a holder is named at once.
+#[cfg(windows)]
+async fn claim(name: &str, lookup: Arc<dyn holder::Lookup>, me: Arc<holder::Me>) -> Claimed {
+    let mut error = String::new();
+    for _ in 0..10 {
+        // Message mode, as dockerd's pipe: clients such as the docker CLI end their input for
+        // `exec -i` and `run -i` with a zero-byte message and read on, which a byte pipe can't carry.
+        match pipe::Listener::try_bind_messages(name).await {
+            Ok(listener) => return Claimed::Bound(listener),
+            Err(e) => error = e.to_string(),
+        }
+        match identify(lookup.clone(), me.clone(), name).await {
+            Some(found) => return Claimed::Held(found),
+            None => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
+        }
+    }
+    Claimed::Failed(format!("Quayside couldn't open {name}: {error}"))
+}
+
+/// The fallback: the name saved before, so `DOCKER_HOST` values and contexts stay right across
+/// restarts, or a new one if that's taken too.
+#[cfg(windows)]
+async fn bind_fallback(primary: &str, data_dir: &Path) -> io::Result<(pipe::Listener, String)> {
+    if let Some(suffix) = holder::saved_suffix(data_dir) {
+        let address = holder::fallback_address(primary, &suffix);
+        if let Ok(listener) = pipe::Listener::bind_messages(&address).await {
+            return Ok((listener, address));
+        }
+        // Only something that read Quayside's data folder knows that name: make another.
+    }
+    let suffix = holder::new_suffix()?;
+    let address = holder::fallback_address(primary, &suffix);
+    let listener = pipe::Listener::bind_messages(&address).await?;
+    // Saved once Quayside holds it, so the file never names a pipe anything could take first.
+    if let Err(e) = holder::save_suffix(data_dir, &suffix) {
+        crate::telemetry::warn("Docker API · fallback", primary, &format!("Couldn't save the fallback pipe's name: {e}"));
+    }
+    Ok((listener, address))
+}
+
+/// Who holds `name`, read off the async runtime: naming a domain account can wait on the network.
+#[cfg(windows)]
+async fn identify(lookup: Arc<dyn holder::Lookup>, me: Arc<holder::Me>, name: &str) -> Option<holder::Found> {
+    let name = name.to_string();
+    tokio::task::spawn_blocking(move || holder::identify(lookup.as_ref(), &me, &name)).await.ok().flatten()
+}
+
+/// While Quayside serves on the fallback, tries its own pipe again every so often and serves it
+/// too once it's free, with the `quayside` context back on it. Clients on the fallback carry on.
+#[cfg(windows)]
+async fn reclaim(app: AppHandle, me: Arc<holder::Me>, cancel: CancellationToken) {
+    let primary = own_address();
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            _ = tokio::time::sleep(RECHECK) => {}
+        }
+        let fallback = app.state::<DockerApi>().inner.lock_safe().own.address.clone();
+        match claim(&primary, Arc::new(holder::Windows), me.clone()).await {
+            Claimed::Bound(listener) => {
+                set_endpoint(&app, Which::Own, &cancel, |current| (current.address == fallback).then(|| Endpoint::own(&primary, None)));
+                follow_context(&app, &primary);
+                serve(app, listener, primary, Which::Own, cancel).await;
+                return;
+            }
+            // Still someone else's: say whose, should that have changed.
+            Claimed::Held(found) => set_endpoint(&app, Which::Own, &cancel, |current| {
+                (current.address == fallback && current.state == EndpointState::Listening).then(|| Endpoint::own(&fallback, Some(&found)))
+            }),
+            Claimed::Failed(_) => {}
+        }
+    }
+}
+
+/// Opens Windows' default pipe unless someone else holds it, and says who does. Docker Desktop,
+/// Podman and the like keep it; another account or a sandboxed program is warned about, and the
+/// pipe is tried again now and then so Quayside takes it once it's free.
+#[cfg(windows)]
+async fn open_default(app: &AppHandle, cancel: &CancellationToken) -> Option<pipe::Listener> {
+    let me = match holder::Me::current() {
+        Ok(me) => Arc::new(me),
+        Err(e) => {
+            set_endpoint(app, Which::Default, cancel, |_| {
+                Some(Endpoint::failed(DEFAULT_PIPE, format!("Quayside couldn't read which account it runs as: {e}")))
+            });
+            return None;
+        }
+    };
+    loop {
+        match claim(DEFAULT_PIPE, Arc::new(holder::Windows), me.clone()).await {
+            Claimed::Bound(listener) => return Some(listener),
+            Claimed::Failed(reason) => {
+                set_endpoint(app, Which::Default, cancel, |_| Some(Endpoint::failed(DEFAULT_PIPE, reason)));
+                return None;
+            }
+            Claimed::Held(found) => {
+                let untrusted = found.holder.untrusted();
+                set_endpoint(app, Which::Default, cancel, |_| Some(Endpoint::taken(DEFAULT_PIPE, &found)));
+                if !untrusted {
+                    return None;
+                }
+            }
+        }
+        tokio::select! {
+            _ = cancel.cancelled() => return None,
+            _ = tokio::time::sleep(RECHECK) => {}
+        }
+    }
+}
+
+/// Points the `quayside` context at `address` when it names another of Quayside's own addresses,
+/// so it follows Quayside to the fallback and back.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn follow_context(app: &AppHandle, address: &str) {
+    let Some(config) = docker_config_dir() else { return };
+    let meta = context_meta_path(&config, CONTEXT_NAME);
+    match holder::follow_context(&meta, &docker_host(address), &docker_host(&own_address())) {
+        Ok(true) => {
+            crate::telemetry::event(crate::telemetry::Level::Info, "docker_api.context", "The quayside context follows Quayside's Docker API pipe.", &[]);
+            emit_status(app);
+        }
+        Ok(false) => {}
+        Err(e) => crate::telemetry::warn("Docker API · context", CONTEXT_NAME, &e.to_string()),
+    }
+}
+
+/// Accepts Docker clients on one pipe until the endpoint stops.
+async fn serve(app: AppHandle, mut listener: pipe::Listener, address: String, which: Which, cancel: CancellationToken) {
     loop {
         let stream = tokio::select! {
             _ = cancel.cancelled() => break,
@@ -470,8 +806,13 @@ async fn listen(app: AppHandle, address: String, default: bool, cancel: Cancella
                 Ok(Some(stream)) => stream,
                 Ok(None) => continue,
                 Err(e) => {
-                    crate::telemetry::warn("Docker API · listen", &address, &e.to_string());
-                    set_endpoint(&app, default, EndpointState::Failed, Some(format!("{address} stopped accepting connections: {e}")));
+                    // The fallback's name stays out of the log.
+                    let logged = if which == Which::Own { own_address() } else { address.clone() };
+                    crate::telemetry::warn("Docker API · listen", &logged, &e.to_string());
+                    let reason = format!("{address} stopped accepting connections: {e}");
+                    set_endpoint(&app, which, &cancel, |current| {
+                        (current.address == address).then(|| Endpoint { state: EndpointState::Failed, reason: Some(reason), ..current.clone() })
+                    });
                     return;
                 }
             },
@@ -581,11 +922,19 @@ pub fn with_current_context(config: Option<Value>, name: Option<&str>) -> Value 
     config
 }
 
-fn write_context(current: Option<bool>) -> EngineResult<()> {
+/// Writes the `quayside` context's address, the one Quayside is serving on (`served`), and makes it
+/// current or stops it being so. Without an address Quayside holds, it can only stop being current.
+fn write_context(current: Option<bool>, served: Option<&str>) -> EngineResult<()> {
     let config = docker_config_dir().ok_or_else(|| EngineError::Io("Quayside couldn't find your home folder.".into()))?;
     let io_error = |e: io::Error| EngineError::Io(format!("Couldn't write Docker's settings in {}: {e}", config.display()));
-    let meta = context_meta_path(&config, CONTEXT_NAME);
-    persist::write_json(&meta, &context_meta(CONTEXT_NAME, &docker_host(&own_address()))).map_err(io_error)?;
+    match served {
+        Some(address) => {
+            let meta = context_meta_path(&config, CONTEXT_NAME);
+            persist::write_json(&meta, &context_meta(CONTEXT_NAME, &docker_host(address))).map_err(io_error)?;
+        }
+        None if current == Some(false) => {}
+        None => return Err(EngineError::Unsupported("Quayside's Docker API isn't listening, so it left the quayside context alone.".into())),
+    }
     let Some(current) = current else { return Ok(()) };
     let file = config.join("config.json");
     let existing = match std::fs::read_to_string(&file) {
@@ -629,9 +978,10 @@ pub async fn docker_api_set(app: AppHandle, enabled: bool, claim_default: bool) 
 /// Creates (or updates) the `quayside` Docker context, and makes it current or stops it being so.
 #[crate::telemetry::command]
 pub fn docker_context_set(app: AppHandle, current: Option<bool>) -> EngineResult<Status> {
-    write_context(current)?;
+    let api = app.state::<DockerApi>();
+    write_context(current, api.served().as_deref())?;
     emit_status(&app);
-    Ok(app.state::<DockerApi>().status())
+    Ok(api.status())
 }
 
 #[cfg(test)]
