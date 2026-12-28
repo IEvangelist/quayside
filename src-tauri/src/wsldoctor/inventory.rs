@@ -239,6 +239,8 @@ mod tests {
         assert_eq!((found[1].version, found[2].vhd.as_str()), (1, "ext4.vhdx"));
     }
 
+    // WSL's folders are Windows paths, which join and compare as paths only on Windows.
+    #[cfg(windows)]
     #[test]
     fn every_disk_has_an_owner() {
         let reg = |name: &str, base: &str| Registered { name: name.into(), base: PathBuf::from(base), vhd: "ext4.vhdx".into(), version: 2 };
