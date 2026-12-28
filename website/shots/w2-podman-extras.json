@@ -1,0 +1,60 @@
+[
+  {
+    "id": "pods",
+    "alt": "The Pods page on Podman, with tabs for Pods, Secrets and systemd Units. ledger is Running with ledger-api and ledger-db and publishes localhost:8085. metrics is Degraded, 1 of 2 running: metrics-prometheus runs and metrics-grafana has exited, and it publishes localhost:9090 and localhost:3001. nightly is Stopped with nightly-backup. Each row has its infra container's ID and when it was made. Play Kubernetes YAML and Create Pod are at the top right.",
+    "route": "?engine=podman#/pods",
+    "steps": [{ "wait": 700 }],
+    "settle": 700
+  },
+  {
+    "id": "podman-pod",
+    "alt": "The metrics pod's page: Degraded, 1 of 2 running, created 5 hours ago, with Kubernetes YAML, Stop and Restart. A banner says Quayside kept the containers this pod was made from, metrics-prometheus-before-pod and metrics-grafana-before-pod, stopped, with Remove the Originals. Below it are the pod's endpoints localhost:9090 and localhost:3001, the namespaces its containers share (net, ipc and uts), its pod ID, and the infra container that holds its network and ports.",
+    "route": "?engine=podman#/pods/metrics",
+    "steps": [{ "wait": 700 }],
+    "settle": 700
+  },
+  {
+    "id": "podman-kube-play",
+    "alt": "Play Kubernetes YAML with storefront.yaml open, a Deployment. What it makes: 1 pod with 2 containers and 1 volume. The pod storefront-pod, from Deployment storefront, runs storefront-pod-web on nginx:1.29-alpine and storefront-pod-api on ghcr.io/contoso/storefront-api:2.1, and publishes 8090 to 80/tcp. It creates the volume storefront-data, gives the containers the ConfigMap storefront-config and pulls ghcr.io/contoso/storefront-api:2.1. A warning says Deployment storefront asks for 2 replicas and Podman runs one, and the Service is left out. Below are Replace pods that already exist, Start the pods once they're made, and Play.",
+    "route": "?engine=podman#/pods",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Play Kubernetes YAML…" } }, { "click": { "role": "button", "name": "Open File…" } }, { "wait": 1500 }],
+    "height": 900,
+    "settle": 800
+  },
+  {
+    "id": "podman-quadlet",
+    "alt": "Run aspire-dashboard as a systemd Service. Quayside writes /etc/containers/systemd/aspire-dashboard.container in the Podman machine podman-machine-default, which systemd runs as aspire-dashboard.service, so it starts when the machine starts. The unit file shows ContainerName, Image, PublishPort, Volume, User, WorkingDir and the environment. Start it when the machine starts and Run it as a service now are checked; the second stops aspire-dashboard and keeps it as aspire-dashboard-before-quadlet. The button is Write and Start.",
+    "route": "?engine=podman#/containers/aspire-dashboard",
+    "steps": [
+      { "wait": 700 },
+      { "click": { "role": "button", "name": "More actions for aspire-dashboard" } },
+      { "click": { "role": "menuitem", "name": "Run as systemd Service…" } },
+      { "wait": 1500 }
+    ],
+    "height": 900,
+    "settle": 800,
+    "linux": {
+      "alt": "Run aspire-dashboard as a systemd Service on Linux. Rootless Podman's units are your user's: Quayside writes /home/dev/.config/containers/systemd/aspire-dashboard.container, which systemd runs as aspire-dashboard.service, so it starts at login. The unit file shows ContainerName, Image, PublishPort, Volume, User, WorkingDir and the environment. Start it at login and Run it as a service now are checked. The button is Write and Start."
+    }
+  },
+  {
+    "id": "podman-units",
+    "alt": "The systemd Units tab: system units in the Podman machine podman-machine-default, in /etc/containers/systemd. ledger.kube runs the ledger pod as ledger.service and is Active. uptime.container runs uptime on docker.io/louislam/uptime-kuma:2 and has Failed: its last run ended with exit-code. Both start when the machine starts. Refresh and New Unit from a Container are at the top right.",
+    "route": "?engine=podman#/pods?tab=units",
+    "steps": [{ "wait": 700 }],
+    "settle": 700
+  },
+  {
+    "id": "podman-secret",
+    "alt": "New Secret over the Secrets tab, which lists grafana-admin and ledger-db-password. The name is stripe-key and the value shows as dots, with a button to show it. Under it: Quayside hands it to Podman once and keeps no copy, not in its logs, its call log or Diagnostics, and Podman's file driver stores it unencrypted where Podman keeps its data.",
+    "route": "?engine=podman#/pods?tab=secrets",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "New Secret…" } },
+      { "wait": 400 },
+      { "fill": { "role": "textbox", "name": "Name", "value": "stripe-key" } },
+      { "fill": { "label": "Value", "value": "demo-secret-value-4417" } }
+    ],
+    "settle": 700
+  }
+]

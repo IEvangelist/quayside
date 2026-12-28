@@ -231,7 +231,7 @@ const POD_COLUMNS: (ColumnSpec & { id: PodColumn; label: string; className: stri
   { id: "name", label: "Name", className: "", min: 128, max: 300, grow: 1 },
   { id: "status", label: "Status", className: "", min: 112, max: 180 },
   { id: "containers", label: "Containers", className: "", min: 160, max: 420, grow: 1, hide: 3 },
-  { id: "ports", label: "Ports", className: "", min: 120, max: 260, hide: 2 },
+  { id: "ports", label: "Ports", className: "", min: 120, max: 260, hide: 2, keep: true },
   { id: "infra", label: "Infra", className: "col-id", min: 112, hide: 5 },
   { id: "created", label: "Created", className: "col-created", min: 96, hide: 4, keep: true },
   { id: "actions", label: "Actions", className: "col-actions", fixed: true },
@@ -1002,7 +1002,7 @@ function UnitsTab() {
                         )}
                       </span>
                     </Cell>
-                    <Cell>{u.atLogin ? <span className="tag">{when.replace(/^when /, "When ").replace(/^at /, "At ")}</span> : <span className="subtle">By hand</span>}</Cell>
+                    <Cell>{u.atLogin ? <span>{when.replace(/^when /, "When ").replace(/^at /, "At ")}</span> : <span className="subtle">By hand</span>}</Cell>
                     <Cell>
                       <span className="cell-actions">
                         <ActionMenu

@@ -224,6 +224,19 @@ A container's row menu, the **More** menu on its page and the command palette no
 - Bake, builders, cache options and BuildKit history need Docker Engine. On WSL Containers, Podman and Apple's containers, each says why it isn't there, and Podman reads and saves a registry cache.
 - Agents can read a Bake file's targets and bake them through the MCP server's new `bake` toolset. Quayside asks you first.
 
+### Pods, Kubernetes YAML, systemd units and secrets for Podman
+
+While Podman is your engine, the sidebar has **Pods**, with tabs for pods, secrets and systemd units, and a container's **More** menu has Podman's actions. Other engines don't show them, and a link to Pods says why. See [Podman](https://ievangelist.github.io/quayside/docs/podman).
+
+- Pods list with what runs in each: *Degraded* when some of a pod's containers run and some don't, its ports, and its infra container. A pod's page has its endpoints, shared namespaces, every container, their logs in one list, and the command that made it. Start, stop, restart and remove a pod as one.
+- Make a pod from containers you have with **Create Pod…**. It shows each step before anything changes, keeps the originals stopped as `<name>-before-pod` until you remove them, and puts everything back if a step fails.
+- **Play Kubernetes YAML…** reads the YAML as you type and lists what Podman would make: pods, containers, host ports, volumes, Secrets and ConfigMaps, the images it pulls, what plays differently, such as a Deployment's replicas, and what Podman leaves out, such as Services. A pod by the same name holds it back until you turn on **Replace pods that already exist**, and a host port another container publishes until you change the YAML. **Generate Kubernetes YAML…** writes a container or pod out as a Pod or Deployment, to copy or save.
+- A container can run as a systemd service: **Run as systemd Service…** shows the Quadlet unit Quayside writes for it, then has systemd run it, start it at login or boot, and restart it, with or without Quayside open. The **systemd Units** tab lists the units Quadlet runs, with their services' state, and starts, stops, restarts and removes them. Units go in your user's folder for rootless Podman on Linux, and in the Podman machine on Windows and macOS.
+- A secret's value goes to Podman once, on its standard input, from **New Secret…**. Quayside doesn't keep, log or show it again. The Run dialog gives a container secrets as files in `/run/secrets` or as environment variables.
+- On rootful Podman on Linux with CRIU, **Checkpoint…** saves a running container's memory to disk and **Restore…** picks up where it left off. Everywhere else they say why not.
+- The [Ports](https://ievangelist.github.io/quayside/docs/ports) page shows a pod's ports as the pod's, and on rootless Podman, where the port forwarder answers for a port with nothing behind it, says *Nothing listens inside the container* instead of *TCP open*.
+- `quayside pods` lists pods from a terminal, and the MCP server's new `podman` toolset lists pods and secrets, starts and stops pods, and writes or plays Kubernetes YAML. Pod actions and playing ask you first, and agents can't make secrets.
+
 ### Fixes
 
 - On Windows, when Quayside can't take `\\.\pipe\docker_engine` or `\\.\pipe\quayside-docker`, it asks Windows who holds the pipe instead of assuming Docker Desktop or Podman. When it's another account on the computer or a sandboxed program, **Settings** > **Docker API** and an insight warn that Docker tools reach that program, and Quayside serves its own endpoint on a pipe name nobody else can guess, which the `quayside` context and WSL distros follow.

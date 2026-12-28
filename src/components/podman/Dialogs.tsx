@@ -47,7 +47,6 @@ import { useEngine } from "../../lib/engine";
 import { formatBytes } from "../../lib/format";
 import {
   EXAMPLE_YAML,
-  kubePortText,
   looksInfra,
   nameProblem,
   planCounts,
@@ -122,6 +121,16 @@ function CheckRow({ label, hint, isSelected, isDisabled, onChange }: { label: st
         </>
       )}
     </Checkbox>
+  );
+}
+
+/** `→` for sight, "to" for a screen reader, between a host port and the port it goes to. */
+function To() {
+  return (
+    <>
+      <span aria-hidden="true"> → </span>
+      <span className="visually-hidden"> to </span>
+    </>
   );
 }
 
@@ -333,7 +342,10 @@ function PlayPlan({ plan, pending, error, empty, replace }: { plan: KubePlan | u
               <ul className="podman-ports" aria-label={`Ports ${p.name} publishes`}>
                 {p.ports.map((port) => (
                   <li key={`${port.hostPort}/${port.protocol}`} className="tag" data-tone={port.takenBy ? "warn" : undefined}>
-                    {kubePortText(port)}
+                    {port.hostIp && port.hostIp !== "0.0.0.0" && port.hostIp !== "::" ? `${port.hostIp}:` : ""}
+                    {port.hostPort}
+                    <To />
+                    {port.containerPort}/{port.protocol}
                     {port.takenBy ? ` · ${port.takenBy} has it` : ""}
                   </li>
                 ))}
@@ -358,7 +370,7 @@ function PlayPlan({ plan, pending, error, empty, replace }: { plan: KubePlan | u
         ))}
         {plan.configMaps.length > 0 && (
           <Step icon={FileCode}>
-            Gives the containers the ConfigMaps <span className="mono">{plan.configMaps.join(", ")}</span>
+            Gives the containers the {plan.configMaps.length === 1 ? "ConfigMap" : "ConfigMaps"} <span className="mono">{plan.configMaps.join(", ")}</span>
           </Step>
         )}
         {plan.pulls.length > 0 && (
@@ -591,7 +603,6 @@ function CreatePodDialog({ engine, initial, onClose }: Props & { initial?: strin
 
 function PodPlanView({ plan, stale }: { plan: PodPlan; stale: boolean }) {
   const titleId = useId();
-  const ports = plan.ports.map((p) => `${p.hostPort ?? "any"} → ${p.containerPort}/${p.protocol} (${p.from})`);
   return (
     <section className="podman-plan" aria-labelledby={titleId} aria-busy={stale || undefined} data-stale={stale || undefined}>
       <h3 id={titleId} className="field-label">
@@ -608,9 +619,20 @@ function PodPlanView({ plan, stale }: { plan: PodPlan; stale: boolean }) {
             <span className="mono">{m.name}</span> moves in: Quayside {m.running ? "stops it, " : ""}keeps it as <span className="mono">{m.keptAs}</span> and copies it into the pod under its own name
           </Step>
         ))}
-        {ports.length > 0 && (
+        {plan.ports.length > 0 && (
           <Step icon={Plug}>
-            The pod publishes <span className="mono">{ports.join(", ")}</span>
+            The pod publishes{" "}
+            {plan.ports.map((p, i) => (
+              <span key={`${p.hostPort}-${p.containerPort}/${p.protocol}`}>
+                {i > 0 ? ", " : ""}
+                <span className="mono">
+                  {p.hostPort ?? "any"}
+                  <To />
+                  {p.containerPort}/{p.protocol}
+                </span>{" "}
+                ({p.from})
+              </span>
+            ))}
           </Step>
         )}
         {plan.networks.length > 0 && (
@@ -794,6 +816,12 @@ function QuadletDialog({ engine, initial, onClose }: Props & { initial?: Contain
                 <Problems title="Quayside won't write this unit" list={preview.data.problems} />
                 <p className="podman-summary">
                   Writes <span className="mono">{`${preview.data.dir}/${preview.data.file}`}</span>
+                  {status.data.host?.kind === "machine" && (
+                    <>
+                      {" "}
+                      in the Podman machine <span className="mono">{status.data.host.name}</span>
+                    </>
+                  )}
                   {preview.data.exists ? ", replacing the file there" : ""}, which systemd runs as <span className="mono">{preview.data.service}</span>.
                 </p>
                 <div className="podman-code" role="region" aria-label={`${preview.data.file} as Quayside writes it`} tabIndex={0}>

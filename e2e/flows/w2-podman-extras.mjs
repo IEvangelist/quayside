@@ -43,7 +43,13 @@ export const a11y = [
   {
     id: "pods-create",
     route: "?engine=podman#/pods",
-    steps: [{ wait: 600 }, { click: { role: "button", name: "Create Pod…" } }, { click: { text: "shop-web-1", exact: true, within: { role: "dialog" } } }, { click: { text: "shop-api-1", exact: true, within: { role: "dialog" } } }, { wait: 1200 }],
+    steps: [
+      { wait: 600 },
+      { click: { role: "button", name: "Create Pod…" } },
+      { click: "[role=dialog] .podman-pick-item:has-text('shop-web-1')" },
+      { click: "[role=dialog] .podman-pick-item:has-text('shop-api-1')" },
+      { wait: 1200 },
+    ],
     probe: ".podman-plan",
   },
   {
@@ -130,7 +136,7 @@ export const flows = [
       { expect: { role: "textbox", name: "Name" }, value: "shop-pod" },
       { expect: { role: "region", name: "What changes" }, text: "Makes the pod shop-pod and starts it" },
       { expect: { role: "region", name: "What changes" }, text: "shop-web-1 moves in: Quayside stops it, keeps it as shop-web-1-before-pod" },
-      { expect: { role: "region", name: "What changes" }, text: "8080 → 80/tcp (shop-web-1)" },
+      { expect: { role: "region", name: "What changes" }, text: /8080\D+80\/tcp \(shop-web-1\)/ },
       { expect: { role: "region", name: "What changes" }, text: "Compose's labels" },
       { expectIpc: { cmd: "podman_pod_plan", args: { engine: "podman", request: { name: "shop-pod" } } } },
       { shot: "plan" },
@@ -198,7 +204,7 @@ export const flows = [
       { expect: { role: "region", name: "What it makes" }, text: "Makes 1 pod with 2 containers and 1 volume." },
       { expect: { role: "region", name: "What it makes" }, text: "storefront-pod" },
       { expect: { role: "region", name: "What it makes" }, text: "from Deployment storefront" },
-      { expect: { role: "list", name: "Ports storefront-pod publishes" }, text: "8090 → 80/tcp" },
+      { expect: { role: "list", name: "Ports storefront-pod publishes" }, text: /8090\D+80\/tcp/ },
       { expect: { role: "region", name: "What it makes" }, text: "Pulls ghcr.io/contoso/storefront-api:2.1" },
       { expect: { role: "region", name: "What it makes" }, text: "Creates the volume storefront-data" },
       { expect: { role: "region", name: "What it makes" }, text: "Deployment storefront asks for 2 replicas. Podman runs one." },

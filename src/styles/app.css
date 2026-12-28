@@ -7103,6 +7103,15 @@ button.files-crumb[data-focus-visible] {
   outline-offset: 2px;
 }
 
+/* A long line scrolls sideways inside the box, as in an editor, rather than spilling out of its own line. */
+.podman-code .preview-code,
+.podman-code .preview-shiki,
+.podman-code pre,
+.podman-code .line {
+  width: max-content;
+  min-width: 100%;
+}
+
 /* Containers to choose from, each a row with its lamp and image; the list scrolls past a dozen. */
 .podman-pick {
   display: grid;
@@ -7216,7 +7225,10 @@ button.files-crumb[data-focus-visible] {
 
 .pod-infra-row .usedby-row {
   cursor: default;
-  opacity: 0.75;
+}
+
+.pod-infra-row .usedby-name {
+  color: var(--ink-2);
 }
 
 .pod-details {

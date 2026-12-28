@@ -148,6 +148,9 @@ describe("what Podman can do here", () => {
       "Linux only",
     );
     expect(shortReason(podman, "systemd isn't running in the Podman machine x, so nothing there can run Quadlet units.")).toBe("Needs systemd");
+    expect(
+      shortReason(podman, "Podman runs as root here, and Quayside writes rootful Quadlet units only when it runs as root too. Use rootless Podman, or write the unit in /etc/containers/systemd yourself."),
+    ).toBe("Needs Quayside as root");
     expect(shortReason(info("docker", []), "anything")).toBe("Not on Docker Engine");
     expect(podmanSupport(info("docker", []), "pods").ok).toBe(false);
   });

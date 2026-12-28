@@ -338,6 +338,19 @@ Stats samples are counted apart from the 16, under their own cap of one per `STA
 
 A Kubernetes app sits at the budget: anything it adds has to replace a call it makes now. Its Workloads tab reads CPU and memory every 15 seconds, as often as metrics-server does, so while that tab shows, the app is read every 7.5 seconds instead of every 5. Without a metrics API, `kube_metrics` drops to once a minute. The 15-second container list is the floor every page shares.
 
+With Podman as the engine (`src/test/perf/podmanPolling.dom.test.tsx`, the demo's Podman world):
+
+| Page | Engine calls a minute, besides stats | Stats samples a minute | While hidden |
+|---|---|---|---|
+| Pods | 6 (`containers_list` 4, `podman_pods` 2) | 0 | 0 |
+| Pods > Secrets | 4 (`containers_list`) | 0 | 0 |
+| Pods > systemd Units | 6 (`containers_list` 4, `podman_quadlet_units` 2) | 0 | 0 |
+| A pod, on each tab | 6 (`containers_list` 4, `podman_pod` 2) | 0 | 0 |
+| A container | 4 (`containers_list`) | 0 | 0 |
+| Ports | 5 (`containers_list` 4, `endpoints_inside` 1) | 0 | 0 |
+
+The pod list refreshes every 30 s, and engine events for a pod or its containers refresh it at once. Secrets refresh after a change, not on a timer. `endpoints_inside` runs one `podman exec` per container, four at once at most, only for ports where Podman's forwarder answered with nothing behind it, and keeps each answer 55 s.
+
 ## The Ports page
 
 The [Ports](../website/content/docs/ports.md) page builds its list from the container list every page shares, so it costs 4 engine calls a minute while it shows, all `containers_list`, and none while it's hidden, as the polling budget test counts. The rest of its work stays on this computer:

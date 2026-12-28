@@ -308,6 +308,7 @@ export function podmanSupport(info: EngineInfo | undefined, feature: PodmanFeatu
 /** A few words for a menu item's hint, from the reason a feature is missing. */
 export function shortReason(info: EngineInfo | undefined, reason: string): string {
   if (info?.kind !== "podman") return `Not on ${info?.displayName ?? "this engine"}`;
+  if (/runs as root here/i.test(reason)) return "Needs Quayside as root";
   if (/rootless/i.test(reason)) return "Needs rootful Podman";
   if (/CRIU, which isn't installed/i.test(reason)) return "Needs CRIU";
   if (/machine/i.test(reason) && /CRIU/i.test(reason)) return "Linux only";
@@ -480,12 +481,6 @@ export function planCounts(plan: KubePlan) {
   const containers = plan.pods.reduce((n, p) => n + p.containers.length, 0);
   const ports = plan.pods.reduce((n, p) => n + p.ports.length, 0);
   return { pods: plan.pods.length, containers, ports, pulls: plan.pulls.length, volumes: plan.volumes.filter((v) => !v.exists).length };
-}
-
-/** A pod's ports as the plan shows them: `8080 → 80/tcp`. */
-export function kubePortText(p: KubePort): string {
-  const ip = p.hostIp && p.hostIp !== "0.0.0.0" && p.hostIp !== "::" ? `${p.hostIp}:` : "";
-  return `${ip}${p.hostPort} → ${p.containerPort}/${p.protocol}`;
 }
 
 export const EXAMPLE_YAML = `apiVersion: v1

@@ -14,7 +14,7 @@ The Ports page lists every port published on your computer by containers, Compos
 |---|---|
 | Address | The address to open, such as `localhost:8080`, and where the port listens: *Every network interface*, *This computer only* or *This address only*. Select the address to open it in your browser |
 | Status | What answers at the port, described under [Status](#status) |
-| Goes to | The container, app service, sandbox or Kubernetes resource behind the port, and the port inside it |
+| Goes to | The container, app service, sandbox or Kubernetes resource behind the port, and the port inside it. On Podman, a [pod's](/docs/podman#pods) port goes to the pod |
 | Held by | The program on your computer that listens on the port, and its process ID |
 | Engine | The engine that publishes the port, or *Kubernetes* and the context for a port-forward |
 
@@ -38,6 +38,8 @@ While the page is open, Quayside asks each port what it is once a minute, at mos
 | *Not checked* | The port listens on one address other than loopback, which Quayside doesn't check |
 
 UDP ports are listed but not checked.
+
+Rootless Podman's port forwarder, `pasta` or `rootlessport`, accepts every connection to a published port and holds it open, even when nothing in the container listens, so such a port would read as *TCP open*. On Podman, Quayside reads the container's own TCP tables (`/proc/net/tcp` with `podman exec`) for the ports that answered that way, and shows *No reply* with *Nothing listens inside the container* when nothing listens there. A container without `cat`, such as one built `FROM scratch`, keeps *TCP open*.
 
 ## Programs holding a port
 

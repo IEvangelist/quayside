@@ -72,6 +72,8 @@ On Windows, an engine can refuse a port with an error such as `bind: An attempt 
 
 *No reply* on the [Ports](/docs/ports) page means the engine accepted the connection but nothing in the container listens on that port. Check that the program in the container listens on the port you published, and on `0.0.0.0` rather than `127.0.0.1`: a server that listens only on the container's own loopback address can't be reached from outside the container. [Tracing a request](/docs/networks#tracing-a-request) to the container from another one shows which ports it listens on, and on which addresses.
 
+On Podman the line under it can read *Nothing listens inside the container*: Podman's port forwarder accepted the connection, and the container's own TCP tables show nothing listening on that port.
+
 ## Corporate networks and VPNs
 
 When containers can't reach something your computer can, run [Network Doctor](/docs/diagnostics#network-doctor) from **Diagnostics** > **Network Doctor**, or select **Run Network Doctor** on the pull or Explore error. It follows the way out from a container to the host and stops at the hop that breaks:
@@ -354,6 +356,18 @@ Quayside checks each change with a dry run before it makes it, so most failures 
 | A value doesn't meet the chart's schema | The message names the value and what the chart expects. Fix it in **Yours** |
 | cannot re-use a name that is still in use | Choose another release name, or upgrade that release |
 | An admission webhook denied the request | The cluster refused the change, and its message says why |
+
+## A Podman systemd unit won't start
+
+When **Run it as a service now** fails, Quayside puts the container back as it was and shows the end of systemd's log for the [service](/docs/podman#systemd-units). "Podman's generator didn't make …" means Quadlet couldn't read the file Quayside wrote, so Quayside removed it; the details are what Quadlet printed.
+
+A unit that shows *Not loaded* on **Pods** > **systemd Units** has a mistake Quadlet won't take. `/usr/lib/systemd/system-generators/podman-system-generator --user --dryrun` prints what it is, or the same without `--user` for system units.
+
+A rootless service that fails with `pasta`'s usage text found an older `pasta` than Podman's. systemd's user manager runs units with its own `PATH`, not your shell's: `systemctl --user import-environment PATH` hands it yours, then **Start** the unit again. Rootless units also stop when you log out, unless `loginctl enable-linger` keeps your user manager running.
+
+## Checkpoint is off in a container's menu
+
+**Checkpoint…** and **Restore…** need rootful Podman on Linux with CRIU installed, and the menu says what's missing: *Needs rootful Podman*, *Needs CRIU*, or *Linux only* in a Podman machine, which has no CRIU. **Checkpoint…** is also off while the container isn't running.
 
 ## Collect details for a bug report
 

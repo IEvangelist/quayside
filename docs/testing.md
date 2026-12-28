@@ -208,7 +208,7 @@ A failure names the route and each command's count:
 /apps: 40 engine calls a minute while showing, besides stats (apps_list ×30, kube_apps ×6, containers_list ×4); the budget is 16
 ```
 
-`QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about 10 seconds.
+`QUAYSIDE_POLLING_REPORT=1 npx vitest run src/test/perf/polling.dom.test.tsx --silent=false` prints every route's counts. A new page goes in the test's `ROUTES`. The test takes about 10 seconds. Pages that show only on one engine get a test of their own over that engine's demo world, as `src/test/perf/podmanPolling.dom.test.tsx` does for Podman's (`?engine=podman`).
 
 ### Rendering
 
