@@ -522,6 +522,7 @@ fn an_update_and_its_roll_back_go_on_the_change_timeline_as_opposite_moves() {
         compose_dir: None,
         compose_file: None,
         networks: Vec::new(),
+        devcontainer: None,
     };
     // A Compose container whose compose file is gone is recreated alone, so it's recorded here.
     let alone = [container("proxy", None), container("shop-web-1", Some("shop"))];

@@ -346,6 +346,7 @@ mod tests {
             compose_dir: None,
             compose_file: None,
             networks: Vec::new(),
+            devcontainer: None,
         };
         let check = Check {
             reference: "postgres:17-alpine".into(),
