@@ -17,7 +17,24 @@ import { useSearchParams } from "react-router";
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
 export function useListState<S extends string>(defaults: { sort: S; direction?: "ascending" | "descending"; filter?: string }) {
   const [params, setParams] = useSearchParams();
-  const query = params.get("q") ?? "";
+  const urlQuery = params.get("q") ?? "";
+  // The search text lives here and goes to the URL on every keystroke. Navigations land after the
+  // keystroke that caused them, so a field read straight from the URL would show an older value
+  // in between and lose the keys typed meanwhile. The URL wins only when it changes on its own
+  // (back and forward, a deep link), not when it catches up with what was typed.
+  const [query, setLocalQuery] = useState(urlQuery);
+  // What this list wrote to the URL and when; a write that never lands expires after 2 s.
+  const sent = useRef<{ q: string; at: number }[]>([]);
+  useEffect(() => {
+    const now = Date.now();
+    const pending = sent.current.filter((s) => now - s.at < 2000);
+    const at = pending.findIndex((s) => s.q === urlQuery);
+    if (at >= 0) sent.current = pending.slice(at + 1);
+    else {
+      sent.current = [];
+      setLocalQuery(urlQuery);
+    }
+  }, [urlQuery]);
   const filter = params.get("show") ?? defaults.filter ?? "all";
   const sort: SortDescriptor = {
     column: (params.get("sort") as S) ?? defaults.sort,
@@ -39,15 +56,24 @@ export function useListState<S extends string>(defaults: { sort: S; direction?: 
       ),
     [setParams],
   );
+  const setQuery = (q: string) => {
+    sent.current.push({ q, at: Date.now() });
+    setLocalQuery(q);
+    update({ q });
+  };
 
   return {
     query,
-    setQuery: (q: string) => update({ q }),
+    setQuery,
     filter,
     setFilter: (f: string) => update({ show: f === (defaults.filter ?? "all") ? null : f }),
     sort,
     setSort: (s: SortDescriptor) => update({ sort: String(s.column), dir: s.direction }),
-    clear: () => update({ q: null, show: null }),
+    clear: () => {
+      sent.current.push({ q: "", at: Date.now() });
+      setLocalQuery("");
+      update({ q: null, show: null });
+    },
   };
 }
 

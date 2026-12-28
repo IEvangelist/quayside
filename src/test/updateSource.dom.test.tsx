@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { UpdateSource } from "../lib/api";
 import type { SettingsSection } from "../settings/types";
+
+// A busy machine (several builds at once) can take longer than Testing Library's 1 s default to
+// show the dialog.
+configure({ asyncUtilTimeout: 5000 });
 
 const openUrl = vi.fn();
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));

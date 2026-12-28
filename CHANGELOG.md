@@ -59,6 +59,7 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
+- Typing quickly in a list's filter, on Containers, Images, Volumes, Networks or any other list, no longer drops letters. The filter is still kept in the page's address, so Back and links bring it back.
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.
