@@ -130,9 +130,9 @@ function Field({
   );
 }
 
-function Check2({ label, about, isSelected, onChange }: { label: string; about: string; isSelected: boolean; onChange: (v: boolean) => void }) {
+function Check2({ label, about, name, isSelected, onChange }: { label: string; about: string; name: string; isSelected: boolean; onChange: (v: boolean) => void }) {
   return (
-    <Checkbox className="checkbox" isSelected={isSelected} onChange={onChange}>
+    <Checkbox className="checkbox" name={name} isSelected={isSelected} onChange={onChange}>
       {({ isSelected: on }) => (
         <>
           <span className="checkbox-box" aria-hidden="true">
@@ -404,7 +404,7 @@ export function BuilderCreateDialog({ isOpen, onClose, existing }: { isOpen: boo
                           : "tcp://host:port for buildkitd listening on TCP, or ssh://user@host to reach one over SSH."
                       }
                     />
-                    {tcp && <Check2 label="Use TLS" about="BuildKit's certificate is checked against your CA certificate; add a client certificate if buildkitd asks for one." isSelected={form.tls} onChange={(tls) => update({ tls })} />}
+                    {tcp && <Check2 label="Use TLS" name="builder-tls" about="BuildKit's certificate is checked against your CA certificate; add a client certificate if buildkitd asks for one." isSelected={form.tls} onChange={(tls) => update({ tls })} />}
                     {tcp && form.tls && (
                       <div className="bk-tls">
                         <Field
@@ -489,8 +489,8 @@ export function BuilderCreateDialog({ isOpen, onClose, existing }: { isOpen: boo
 
                 <fieldset className="run-section">
                   <legend className="visually-hidden">Options</legend>
-                  <Check2 label="Put built images into the engine" about="Without it, images stay in the builder's cache until a build loads or pushes them." isSelected={form.load} onChange={(load) => update({ load })} />
-                  <Check2 label="Use it for builds" about="docker build and Quayside's builds use this builder until you choose another." isSelected={form.makeDefault} onChange={(makeDefault) => update({ makeDefault })} />
+                  <Check2 label="Put built images into the engine" name="builder-load" about="Without it, images stay in the builder's cache until a build loads or pushes them." isSelected={form.load} onChange={(load) => update({ load })} />
+                  <Check2 label="Use it for builds" name="builder-default" about="docker build and Quayside's builds use this builder until you choose another." isSelected={form.makeDefault} onChange={(makeDefault) => update({ makeDefault })} />
                 </fieldset>
 
                 <WhatWillChange spec={spec} ready={ready} />

@@ -29,7 +29,7 @@
       { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "arm-pi" } },
       { "click": { "role": "radio", "name": "Remote BuildKit" } },
       { "fill": { "role": "textbox", "name": "Endpoint", "exact": true, "value": "tcp://buildkit.contoso.dev:1234" } },
-      { "click": { "role": "checkbox", "name": "/^Use TLS/" } },
+      { "click": "label:has(input[name=builder-tls])" },
       { "click": { "role": "button", "name": "Browse…", "within": "[role=dialog]" } },
       { "wait": 600 }
     ],
@@ -44,7 +44,7 @@
       { "wait": 900 },
       { "fill": { "role": "textbox", "name": "Name", "exact": true, "value": "cross" } },
       { "click": { "role": "button", "name": "linux/arm64", "exact": true } },
-      { "click": { "role": "checkbox", "name": "/^Use it for builds/" } },
+      { "click": "label:has(input[name=builder-default])" },
       { "click": { "role": "button", "name": "Create Builder", "exact": true } },
       { "wait": 6500 }
     ],
@@ -67,7 +67,7 @@
       { "fill": { "role": "textbox", "name": "Cache image reference", "exact": true, "value": "ghcr.io/contoso/shop-api:cache" } },
       { "click": { "role": "radio", "name": "Folder", "exact": true, "within": "[aria-label='Save the cache to']" } },
       { "fill": { "role": "textbox", "name": "Folder to save the cache in", "exact": true, "value": "C:\\Users\\dev\\.cache\\shop-buildkit" } },
-      { "click": { "role": "checkbox", "name": "/^Every stage/" } },
+      { "click": "label:has(input[name=build-cache-all-stages])" },
       { "scroll": { "selector": ".modal", "top": 2000 } },
       { "wait": 300 }
     ],

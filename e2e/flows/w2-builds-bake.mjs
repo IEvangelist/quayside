@@ -30,7 +30,7 @@ export const a11y = [
   {
     id: "builds-bake-create-builder",
     route: at("", `${BUILDS}?create=builder`),
-    steps: [{ wait: 900 }, { click: { role: "radio", name: "Remote BuildKit" } }, { fill: { role: "textbox", name: "Endpoint", value: "tcp://buildkit.contoso.dev:1234" } }, { click: { role: "checkbox", name: /^Use TLS/ } }, { wait: 400 }],
+    steps: [{ wait: 900 }, { click: { role: "radio", name: "Remote BuildKit" } }, { fill: { role: "textbox", name: "Endpoint", value: "tcp://buildkit.contoso.dev:1234" } }, { click: "label:has(input[name=builder-tls])" }, { wait: 400 }],
     probe: "[role=dialog]",
   },
   {
@@ -41,7 +41,7 @@ export const a11y = [
       { fill: { role: "textbox", name: "Name", value: "far" } },
       { click: { role: "radio", name: "Remote BuildKit" } },
       { fill: { role: "textbox", name: "Endpoint", value: "tcp://10.0.0.99:1234" } },
-      { click: { role: "button", name: "Create Builder" } },
+      { click: { role: "button", name: "Create Builder", exact: true } },
       { wait: 3500 },
     ],
     probe: "[role=dialog]",

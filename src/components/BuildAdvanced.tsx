@@ -297,7 +297,7 @@ export function BuildAdvanced({
                 {podman ? (
                   <p className="field-description">Podman pushes each cached step to this repository, so give it one without a tag.</p>
                 ) : (
-                  <Checkbox className="checkbox" isSelected={value.to.allStages} onChange={(allStages) => setTo({ allStages })}>
+                  <Checkbox className="checkbox" name="build-cache-all-stages" isSelected={value.to.allStages} onChange={(allStages) => setTo({ allStages })}>
                     {({ isSelected: on }) => (
                       <>
                         <span className="checkbox-box" aria-hidden="true">
