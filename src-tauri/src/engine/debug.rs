@@ -11,7 +11,8 @@
 //!   through the engine's `cp -` (so the folder and the file's mode come with it). It runs as the
 //!   shell and is removed when the last shell using it closes. When that can't happen (Quayside
 //!   quit, or the container stopped first), `debug-shells.json` remembers it, and it's removed the
-//!   next time Quayside connects to the engine or the container starts.
+//!   next time Quayside connects to the engine or the container starts. Apple's containers take
+//!   the copy through the container's own `tar` (`dockerapi::apple`), so there it needs one.
 //!
 //! Nothing is downloaded or pulled until someone opens a debug shell, and nothing runs at idle.
 
@@ -176,15 +177,32 @@ pub fn toolbox_support(kind: EngineKind) -> Support {
         EngineKind::Wslc => Support::Unsupported {
             reason: "WSL Containers can't start a container inside another one's processes (wslc run has no --pid), so use Copy In.".into(),
         },
-        EngineKind::Apple => Support::Unsupported {
-            reason: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes. Use Copy In.".into(),
-        },
+        EngineKind::Apple => {
+            Support::Unsupported { reason: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes.".into() }
+        }
     }
 }
 
-/// Copy In needs only the engine's `cp` and `exec`, which every engine has.
+/// Copy In needs only the engine's `cp` and `exec`, which every engine has. On Apple's containers
+/// the copy also needs the container's own `tar`, which `decide` checks for.
 pub fn copy_support(_kind: EngineKind) -> Support {
     Support::Available
+}
+
+/// Engines that copy files into a container with the container's own `tar`: Quayside answers
+/// Docker's API for Apple's containers, which have no copy of their own.
+fn copy_needs_tar(kind: EngineKind) -> bool {
+    kind == EngineKind::Apple
+}
+
+/// Turns Copy In off for a container without `tar` on an engine that needs it, and picks again.
+fn without_tar(kind: EngineKind, options: &mut DebugOptions, name: &str) {
+    for way in options.ways.iter_mut().filter(|w| w.strategy == Strategy::Copy && w.support == Support::Available) {
+        way.support = Support::Unsupported {
+            reason: format!("{} copy files in with the container's own tar, and {name} has none, so there's no way to add BusyBox.", kind.display_name()),
+        };
+    }
+    options.recommended = options.ways.iter().find(|w| w.support == Support::Available).map(|w| w.strategy);
 }
 
 /// Engines whose `cp` writes inside a running container's own mounts, so Copy In can use a tmpfs
@@ -807,10 +825,26 @@ async fn inspect_both(backend: &Backend, id: &str) -> EngineResult<(Value, Optio
     Ok((inspect, image))
 }
 
+/// How long checking a container for `tar` may take.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Inspects a container and works out what each way can do for it. `tar --help` exits 0 in GNU tar
+/// and in BusyBox's, so anything else means the container can't take a copy that needs `tar`.
+async fn decide(backend: &Backend, id: &str) -> EngineResult<(Value, Option<Value>, DebugOptions)> {
+    let (inspect, image) = inspect_both(backend, id).await?;
+    let mut options = options_for(backend.kind, &inspect, image.as_ref());
+    if copy_needs_tar(backend.kind) && refused(&options, Strategy::Copy).is_none() {
+        let probe = vec!["exec".to_string(), text(&inspect, "/Id").unwrap_or(id).to_string(), "tar".into(), "--help".into()];
+        if backend.run(probe, PROBE_TIMEOUT).await.is_err() {
+            without_tar(backend.kind, &mut options, &name_of(&inspect));
+        }
+    }
+    Ok((inspect, image, options))
+}
+
 pub async fn options(backend: &Backend, id: &str) -> EngineResult<DebugOptions> {
     let id = operand(id, "container")?;
-    let (inspect, image) = inspect_both(backend, &id).await?;
-    Ok(options_for(backend.kind, &inspect, image.as_ref()))
+    decide(backend, &id).await.map(|(_, _, options)| options)
 }
 
 fn refused(options: &DebugOptions, strategy: Strategy) -> Option<String> {
@@ -832,8 +866,7 @@ pub async fn prepare(
 ) -> EngineResult<Prepared> {
     let id = operand(id, "container")?;
     let started = Instant::now();
-    let (inspect, image) = inspect_both(backend, &id).await?;
-    let options = options_for(backend.kind, &inspect, image.as_ref());
+    let (inspect, image, options) = decide(backend, &id).await?;
     if let Some(reason) = refused(&options, strategy) {
         return Err(EngineError::Unsupported(reason));
     }
@@ -1016,8 +1049,7 @@ pub struct CommandPlan {
 
 /// Picks the way for a command in a container: a toolbox where the engine can run one, else Copy In.
 pub async fn plan_command(backend: &Backend, id: &str) -> EngineResult<CommandPlan> {
-    let (inspect, image) = inspect_both(backend, &operand(id, "container")?).await?;
-    let options = options_for(backend.kind, &inspect, image.as_ref());
+    let (inspect, image, options) = decide(backend, &operand(id, "container")?).await?;
     let name = name_of(&inspect);
     let container = text(&inspect, "/Id").unwrap_or(id).to_string();
     let Some(strategy) = options.recommended else {
@@ -1136,7 +1168,7 @@ mod tests {
         for kind in [EngineKind::Wslc, EngineKind::Apple] {
             let options = options_for(kind, &container(json!({})), Some(&amd64));
             assert_eq!(options.recommended, Some(Strategy::Copy), "{kind:?}");
-            assert!(reason(support(&options, Strategy::Toolbox)).contains("Copy In"));
+            assert!(reason(support(&options, Strategy::Toolbox)).contains(if kind == EngineKind::Wslc { "use Copy In" } else { "own VM" }));
         }
         let ways = options_for(EngineKind::Wslc, &container(json!({})), Some(&amd64)).ways;
         assert_eq!(ways[0].engines, [EngineKind::Docker, EngineKind::Podman]);
@@ -1166,6 +1198,20 @@ mod tests {
         assert_eq!(static_busybox("x86_64").unwrap().arch, "amd64");
         assert_eq!(image_arch(&json!({ "Architecture": "arm", "Variant": "v7" })).as_deref(), Some("arm/v7"));
         assert!(static_busybox("arm/v7").is_none());
+    }
+
+    #[test]
+    fn apples_containers_need_tar_for_copy_in() {
+        let arm64 = json!({ "Architecture": "arm64", "Os": "linux" });
+        let mut options = options_for(EngineKind::Apple, &container(json!({})), Some(&arm64));
+        without_tar(EngineKind::Apple, &mut options, "rates");
+        assert!(reason(support(&options, Strategy::Copy)).contains("rates has none"), "{options:?}");
+        assert!(reason(support(&options, Strategy::Toolbox)).contains("own VM"), "the toolbox's reason stays");
+        assert_eq!(options.recommended, None);
+        // A way that was already off keeps its own reason.
+        let mut stopped = options_for(EngineKind::Apple, &container(json!({ "State": { "Running": false } })), Some(&arm64));
+        without_tar(EngineKind::Apple, &mut stopped, "rates");
+        assert!(reason(support(&stopped, Strategy::Copy)).contains("isn't running"));
     }
 
     #[test]

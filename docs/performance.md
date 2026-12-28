@@ -174,13 +174,13 @@ The window asks for the Labs flags once (`features_list`, when the workspace fir
 
 ## Debug shells
 
-A [debug shell](../website/content/docs/container-details.md#debug-shells) does its work when someone opens one. Nothing polls: the Terminal tab calls `container_debug_options` once, when it shows the choice, and BusyBox and the toolbox images download on first use. Measured with the `engine::debug` live tests against `gcr.io/distroless/static`, in a debug build on a Windows 11 PC (build 26300) while other builds kept its CPU at 100%:
+A [debug shell](../website/content/docs/container-details.md#debug-shells) does its work when someone opens one. Nothing polls: the Terminal tab calls `container_debug_options` once, when it shows the choice (on Apple's containers that runs `tar --help` in the container too), and BusyBox and the toolbox images download on first use. Measured over two runs of the `engine::debug` live tests against `gcr.io/distroless/static`, in a debug build on a Windows 11 PC (build 26300) while other builds kept its CPU at 100%:
 
 | Measure | Budget | Docker Desktop 29.10.2 | WSL Containers 3.1.0 |
 |---|---|---|---|
-| Toolbox with its image cached: Open Debug Shell to the prompt | 3 s | 0.77 s, 0.47 s of it starting the toolbox | Not supported |
-| Copy In: BusyBox's tar through `cp -` | 500 ms | 153 ms | 119 ms |
-| Copy In: Open Debug Shell to the prompt | None | 0.79 s | 0.88 s |
+| Toolbox with its image cached: Open Debug Shell to the prompt | 3 s | 0.77 to 1.02 s, 0.47 to 0.65 s of it starting the toolbox | Not supported |
+| Copy In: BusyBox's tar through `cp -` | 500 ms | 127 to 153 ms | 102 to 119 ms |
+| Copy In: Open Debug Shell to the prompt | None | 0.67 to 0.79 s | 0.64 to 0.88 s |
 | Downloading and checking BusyBox, once per platform | None | 0.62 s | 0.64 s |
 
 Before it copies, Copy In inspects the container and its image again, in case either changed since the choice showed; on a busy PC each `wslc inspect` takes 0.6 to 1.1 s. The netshoot toolbox (158 MB) takes as long as the network does the first time, and the terminal shows its progress meanwhile. Set `QUAYSIDE_LIVE_BUDGETS=1` to make the live tests fail over budget; otherwise they print their times.

@@ -23,7 +23,7 @@ const TOOLBOX_ENGINES: EngineKind[] = ["docker", "podman"];
 const ALL: EngineKind[] = ["wslc", "docker", "podman", "apple"];
 const NO_TOOLBOX: Partial<Record<EngineKind, string>> = {
   wslc: "WSL Containers can't start a container inside another one's processes (wslc run has no --pid), so use Copy In.",
-  apple: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes. Use Copy In.",
+  apple: "Each of Apple's containers runs in its own VM, so a toolbox can't see another one's processes.",
 };
 const BUSYBOX_BYTES = 1_214_736;
 const ESC = "\x1b[";

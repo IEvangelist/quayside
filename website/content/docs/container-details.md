@@ -64,7 +64,7 @@ Distroless and hardened images ship without a shell. When the Terminal tab finds
 
 ::shot container-debug-shell-choose | rates-api has no shell, and on WSL Containers, which can't run a toolbox, Copy In is chosen
 
-Quayside picks Toolbox wherever the engine can run one. A way that can't work for a container stays in the list, turned off, with the reason. WSL Containers has no `--pid` that would let a toolbox join another container's processes. Docker Engine's copy can't write into a container whose root folder is read-only, so only the toolbox works there. On Podman, Copy In uses an in-memory folder mounted with `exec` (such as `--tmpfs /debug:exec`) when the root is read-only.
+Quayside picks Toolbox wherever the engine can run one. A way that can't work for a container stays in the list, turned off, with the reason. WSL Containers has no `--pid` that would let a toolbox join another container's processes. Docker Engine's copy can't write into a container whose root folder is read-only, so only the toolbox works there. On Podman, Copy In uses an in-memory folder mounted with `exec` (such as `--tmpfs /debug:exec`) when the root is read-only. Apple's containers take copied files through the container's own `tar`, so there Copy In works only for an image that has `tar`, which an image without a shell rarely does.
 
 A debug shell's toolbar carries a **DEBUG** chip and says where the container's files are. **Tools** lists what BusyBox has, grouped by what each tool is for, and `busybox --list` prints the rest. The shell runs as root.
 

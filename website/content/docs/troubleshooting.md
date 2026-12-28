@@ -114,6 +114,7 @@ The Terminal tab's choice between Toolbox and Copy In says why a way can't work 
 | WSL Containers can't start a container inside another one's processes | Use Copy In, or switch to Docker Engine or Podman for a toolbox |
 | The container's root folder is read-only | Use Toolbox. On Podman, a container started with `--tmpfs /debug:exec` can use Copy In too |
 | Quayside has no BusyBox for this container's platform | Copy In has BusyBox for `linux/amd64` and `linux/arm64` only. Use Toolbox |
+| Apple Containers copy files in with the container's own tar | Copy In on Apple's containers needs `tar` in the image. Run the image's `:debug` tag where it has one, as distroless images do, which comes with a shell, or run the image on Docker Engine or Podman |
 | Couldn't open a debug shell: Couldn't reach docker.io | Quayside downloads BusyBox, and your engine pulls the toolbox, from Docker Hub. Check **Settings** > **Network** with **Test**, as above |
 | BusyBox didn't match its pinned checksum | Something changed the download on its way, often a proxy that rewrites files. Quayside discarded it; try again on another network |
 
