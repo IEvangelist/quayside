@@ -17044,6 +17044,7 @@ tr[data-expanded] .compat-chevron {
 
 .df-finding-title {
   font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 .df-finding-line {
