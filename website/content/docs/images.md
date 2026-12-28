@@ -65,7 +65,7 @@ Results fill in the **Updates** column as they arrive:
 
 A container whose image has an update shows **UPDATE** beside its image on the [Containers](/docs/containers) page, and [insights](/docs/ai#insights) mention updates that fix critical vulnerabilities or drop a signature the current image has.
 
-Quayside checks only when you ask, unless you turn on automatic checks under [Settings](/docs/settings#images) > Images: daily or weekly, while the window is idle, as a job in [Activity](/docs/activity) that tells you about updates it hadn't seen before.
+Quayside checks only when you ask, unless you turn on automatic checks under [Settings](/docs/settings#images) > Images: daily or weekly, while the window is idle, as a job in [Activity](/docs/activity) that tells you about updates it hadn't seen before. In a terminal, `quayside images updates` runs the same check and prints the results, or JSON for scripts (see [Command line](/docs/command-line#check-images-for-updates)).
 
 ::engines Image updates
 

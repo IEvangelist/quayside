@@ -349,6 +349,58 @@ fn ports_list_what_answers_and_check_one_port() {
     assert_eq!((code, err.as_str()), (2, "Error: 70000 isn't a port. Give one from 1 to 65535.\n"));
 }
 
+#[test]
+fn image_updates_list_each_tag_and_one_image_shows_its_digests_and_containers() {
+    let app = Fake::start("images", |_, params, notes| {
+        notes.send(json!({ "total": 2 }));
+        let postgres = json!({
+            "image": "postgres:17-alpine", "status": "updateAvailable", "current": "sha256:aaaa", "latest": "sha256:bbbb",
+            "published": "2026-12-20T09:14:00Z", "reason": null, "containers": ["shop-db-1"], "rollBackUntil": null,
+        });
+        let private = json!({
+            "image": "ghcr.io/acme/api:2", "status": "needsSignIn", "current": "sha256:cccc", "latest": null,
+            "published": null, "reason": "ghcr.io wants a sign-in.", "containers": [],
+        });
+        let images = match params["image"].as_str() {
+            None => json!([postgres, private]),
+            Some("ghcr.io/acme/api:2") => json!([private]),
+            Some(_) => json!([postgres]),
+        };
+        Ok(json!({ "engine": "docker", "summary": { "checked": 2, "available": 1, "problems": 1, "cached": 0, "elapsedMs": 900 }, "images": images }))
+    });
+    let last = |app: &Fake| app.calls.lock().unwrap().last().map(|(_, p)| p.clone()).unwrap_or_default();
+
+    let (code, out, err) = run(&app, "images updates", "");
+    assert_eq!(code, 0, "{err}");
+    for part in ["IMAGE", "postgres:17-alpine", "update available", "shop-db-1", "published 2026-12-20", "can't check", "ghcr.io wants a sign-in."] {
+        assert!(out.contains(part), "{part} in {out}");
+    }
+    assert!(err.contains("1 image has an update, and 1 image couldn't be checked."), "{err}");
+    assert!(err.contains("quayside open images/postgres:17-alpine"), "{err}");
+    assert_eq!(last(&app), json!({ "image": null, "refresh": false }));
+
+    let (code, out, _) = run(&app, "images updates postgres --refresh", "");
+    assert_eq!(code, 0);
+    assert_eq!(last(&app), json!({ "image": "postgres:latest", "refresh": true }), "a name alone means its latest tag");
+    assert_eq!(out, "postgres:17-alpine has an update, published 2026-12-20.\nCurrent: sha256:aaaa\nLatest:  sha256:bbbb\nUsed by: shop-db-1\n");
+
+    let (code, out, err) = run(&app, "images updates ghcr.io/acme/api:2", "");
+    assert_eq!(code, 1, "a named image Quayside couldn't check is a failed check");
+    assert_eq!(out, "Quayside couldn't check ghcr.io/acme/api:2. ghcr.io wants a sign-in.\nCurrent: sha256:cccc\n");
+    assert!(err.contains("quayside open settings/registries"), "{err}");
+    let (code, out, _) = run(&app, "images updates ghcr.io/acme/api:2 --json", "");
+    assert_eq!(code, 1);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["images"][0]["status"], "needsSignIn");
+
+    let calls = app.methods().len();
+    let (code, _, err) = run(&app, "images updates alpine@sha256:0000000000000000000000000000000000000000000000000000000000000001", "");
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(app.methods().len(), calls, "a digest is refused before Quayside is asked");
+    let (code, out, _) = run(&app, "images", "");
+    assert_eq!(code, 2);
+    assert!(out.contains("updates"), "a bare group shows its commands: {out}");
+}
+
 fn templates_app(tag: &str, licensed: bool) -> Fake {
     Fake::start(tag, move |method, params, notes| match method {
         "templates.plan" => Ok(json!({

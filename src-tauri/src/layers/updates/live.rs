@@ -66,6 +66,12 @@ async fn live_update_and_roll_back(b: Backend) {
     let found = updates(&data, b.kind).checks.into_iter().find(|c| c.reference == stale).unwrap();
     assert_eq!(found.status, Status::UpdateAvailable, "{found:?}");
     assert!(found.published.is_some(), "Docker Hub says when the tag was pushed: {found:?}");
+    let cli = |reference: &str| crate::cli::commands::images::report(&b, &data, Some(reference.to_string()), false, &token, |_| {});
+    let shown = cli(&stale).await.unwrap();
+    assert_eq!(shown["images"][0]["status"], "updateAvailable", "quayside images updates: {shown}");
+    assert_eq!(shown["images"][0]["containers"], serde_json::json!([NAME]), "{shown}");
+    let missing = cli("docker.io/library/alpine:0.0.0-quayside").await.unwrap_err();
+    assert_eq!(missing.exit_code(), crate::cli::exit::NOT_FOUND, "{missing:?}");
 
     let previewed = Box::pin(preview::preview(&b, &data, STALE, found.latest.as_deref(), &token, |_| {})).await.unwrap();
     assert_eq!(previewed.containers.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), [NAME]);
@@ -90,6 +96,9 @@ async fn live_update_and_roll_back(b: Backend) {
     assert!(crate::pins::held(&outcome.previous_id).is_some(), "the replaced image is kept for a roll back");
     let after = check(&b, &data, Some(&[STALE.to_string()]), true, &token, |_| {}).await.unwrap();
     assert_eq!((after.checked, after.available), (1, 0), "up to date once updated");
+    let shown = cli(&stale).await.unwrap();
+    assert_eq!(shown["images"][0]["status"], "upToDate", "{shown}");
+    assert!(shown["images"][0]["rollBackUntil"].is_string(), "the update can be rolled back: {shown}");
 
     let back = Box::pin(apply::roll_back(&b, &data, STALE, &token, &mut |_| {})).await.unwrap();
     assert_eq!(back.recreated, [NAME]);

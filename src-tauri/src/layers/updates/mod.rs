@@ -738,6 +738,18 @@ async fn run_check(
     Ok(summary)
 }
 
+/// Results in the order someone acts on them: updates, then tags that couldn't be checked, then
+/// the rest, each by name. Agents (`check_image_updates`) and the command line read them so.
+pub fn by_urgency(checks: &mut [Check]) {
+    let rank = |s: Status| match s {
+        Status::UpdateAvailable => 0,
+        Status::NeedsSignIn | Status::NotFound | Status::Error => 1,
+        Status::UpToDate => 2,
+        Status::Local => 3,
+    };
+    checks.sort_by(|a, b| (rank(a.status), &a.reference).cmp(&(rank(b.status), &b.reference)));
+}
+
 // ───────────── Commands ─────────────
 
 /// What the Images page shows before anything is checked: the latest results, from disk.

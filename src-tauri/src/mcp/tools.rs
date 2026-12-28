@@ -3126,7 +3126,7 @@ fn tag_reference(value: &str) -> Result<String, Stop> {
 }
 
 async fn check_image_updates(ctx: &Ctx, a: UpdatesArgs) -> Result<Value, Stop> {
-    use crate::layers::updates::{CheckEvent, Status};
+    use crate::layers::updates::CheckEvent;
     let backend = ctx.host.backend()?;
     let refs = a.images.map(|list| list.iter().map(|r| tag_reference(r)).collect::<Result<Vec<_>, _>>()).transpose()?;
     if refs.as_ref().is_some_and(|r| r.len() > 200) {
@@ -3140,12 +3140,7 @@ async fn check_image_updates(ctx: &Ctx, a: UpdatesArgs) -> Result<Value, Stop> {
     })
     .await?;
     // Updates and problems first: they're what an agent acts on.
-    checks.sort_by_key(|c| match c.status {
-        Status::UpdateAvailable => 0,
-        Status::NeedsSignIn | Status::NotFound | Status::Error => 1,
-        Status::UpToDate => 2,
-        Status::Local => 3,
-    });
+    crate::layers::updates::by_urgency(&mut checks);
     let images: Vec<Value> = checks
         .into_iter()
         .map(|c| json!({ "image": c.reference, "status": c.status, "current": c.current, "latest": c.latest, "published": c.published, "reason": c.message }))

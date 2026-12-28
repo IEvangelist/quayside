@@ -43,6 +43,7 @@ Open a new terminal afterwards: one that was already open keeps its old `PATH`. 
 | `quayside engines` | The engines on this computer, each with its state and version, and the one in use. A [remote engine](/docs/engines#remote-engines) in use gets a row of its own, with its host |
 | `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple` on this computer, or to a [remote engine](/docs/engines#remote-engines) by its name or ID, as the engine switcher does |
 | `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
+| `quayside images updates [<image>]` | Whether a newer image is published under each tagged image's tag, as **Check for Updates** on the [Images](/docs/images#check-for-updates) page finds it, with the containers on each. Given an image, the digest you have, the one its tag names now, and until when an update you took can be rolled back. Answers less than 6 hours old are reused; `--refresh` asks the registries again |
 | `quayside ports [<port>]` | Every published port with what answers there, where it goes and the program holding it, as the [Ports](/docs/ports) page shows them. Given a port, what publishes it, what listens on it and whether Windows reserved it |
 | `quayside templates` | Lists the [templates](/docs/templates) and what you've launched. `launch <template>` says what it creates, asks, then launches it and prints how to connect, with the passwords masked |
 | `quayside init [<path>]` | Drafts a Dockerfile, a `.dockerignore` and a `compose.yaml` for a project folder, as [Containerize a folder](/docs/containerize) does, and writes them once you agree. `--overwrite` replaces files that differ after showing how, and `--dry-run` prints the drafts instead. It works without Quayside running |
@@ -85,6 +86,24 @@ quayside sandbox exec untrusted-pr -- npm test
 
 The output arrives as it's written, with the command's standard error on standard error, and `quayside` exits with the command's own exit code. `-w <path>` runs it in a folder inside the sandbox.
 
+### Check images for updates
+
+```text
+> quayside images updates
+IMAGE               STATUS              USED BY     NOTES
+postgres:17-alpine  i update available  shop-db-1   published 2026-12-20
+nginx:1.29-alpine   ✓ up to date        shop-web-1
+shop-api:latest     ○ built here        shop-api-1
+1 image has an update.
+An image's page in Quayside shows what its update changes and takes it: quayside open images/postgres:17-alpine
+```
+
+The check reads each tag's manifest and downloads no layers. Taking an update stays in Quayside's window, where the image's [Updates tab](/docs/image-details#updates) shows what it changes and who signed it first. With `--json`, each image has the fields the MCP tool `check_image_updates` gives: its `status` (`updateAvailable`, `upToDate`, `local`, `needsSignIn`, `notFound` or `error`), its `current` and `latest` digests, `published` and `reason`. It also lists the `containers` on the image and, for 7 days after you take an update, `rollBackUntil`:
+
+```sh
+quayside images updates --json | jq -r '.images[] | select(.status == "updateAvailable") | .image'
+```
+
 ## Scripts and JSON
 
 Every command takes `--json`. A list prints one JSON array, and in a terminal the JSON is indented. `quayside logs` prints one object per line, with `stream`, `timestamp` and `text`, plus `level`, `message` and `fields` when Quayside can read them from the line, as the Logs tab does. An error goes to standard error as JSON too:
@@ -110,11 +129,11 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 | Code | Meaning |
 |---|---|
 | 0 | It worked |
-| 1 | It failed, or a check in `quayside diagnose` failed |
+| 1 | It failed, a check in `quayside diagnose` failed, or `quayside images updates` couldn't check the image it was given |
 | 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
 | 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
 | 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
-| 5 | There's no container, volume, sandbox, engine or page by that name, or Quayside's cluster isn't set up |
+| 5 | There's no container, image, volume, sandbox, engine or page by that name, or Quayside's cluster isn't set up |
 | 6 | The engine or this OS can't do it, or the Labs feature is off |
 | 7 | You answered no, or your organization's policy doesn't allow it |
 | 130 | It was cancelled before it finished |
@@ -123,7 +142,7 @@ quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
 
 ## Tab completion
 
-Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, volumes, sandboxes and Labs features, and the k3s versions Quayside's cluster can run. Add the line for your shell to its profile, then open a new terminal:
+Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, images, volumes, sandboxes and Labs features, and the k3s versions Quayside's cluster can run. Add the line for your shell to its profile, then open a new terminal:
 
 | Shell | Line | Where |
 |---|---|---|

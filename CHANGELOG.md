@@ -29,6 +29,7 @@ Quayside tells you when a newer image is published under an image's tag, shows w
 - **Update and Recreate** pulls exactly the image you previewed and replaces the containers on it, Compose apps through Apply Changes. The image it replaced is kept for 7 days, so cleanups skip it and **Roll Back** puts the tag and the containers back. With the change timeline on, each recreated container's Timeline tab records the update or the roll back, who asked for it, and the old and new image IDs.
 - Automatic checks, daily or weekly, are off until you turn them on in **Settings** > **Images**, and an organization can set or lock them with `imageUpdateChecks`.
 - Agents can check for updates and read what one changes with `check_image_updates` and `get_image_update` in the MCP server's `images` toolset, and take one with `update_image`, which asks you first.
+- `quayside images updates` checks from a terminal and lists each image's state with the containers on it, or prints JSON for scripts.
 
 ### A Flatpak for Linux
 
