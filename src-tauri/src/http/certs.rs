@@ -233,8 +233,16 @@ pub fn write_bundle(data_dir: &Path, added: &[Cert]) -> Option<PathBuf> {
         let _ = fs::remove_file(&path);
         return None;
     }
+    let text = bundle_text(&path, added.iter().map(|c| c.der.as_slice()));
+    crate::persist::write_atomic(&path, text.as_bytes()).ok()?;
+    Some(path)
+}
+
+/// A bundle's text: the bundle `SSL_CERT_FILE` names (unless that's `except`, the file being
+/// written), or else the system's roots, then `added`, as PEM.
+pub fn bundle_text<'a>(except: &Path, added: impl IntoIterator<Item = &'a [u8]>) -> String {
     let mut text = String::new();
-    let inherited = std::env::var_os("SSL_CERT_FILE").map(PathBuf::from).filter(|p| *p != path).and_then(|p| fs::read_to_string(p).ok());
+    let inherited = std::env::var_os("SSL_CERT_FILE").map(PathBuf::from).filter(|p| p != except).and_then(|p| fs::read_to_string(p).ok());
     match inherited {
         Some(existing) => {
             text.push_str(existing.trim_end());
@@ -246,11 +254,10 @@ pub fn write_bundle(data_dir: &Path, added: &[Cert]) -> Option<PathBuf> {
             }
         }
     }
-    for cert in added {
-        text.push_str(&pem(&cert.der));
+    for der in added {
+        text.push_str(&pem(der));
     }
-    crate::persist::write_atomic(&path, text.as_bytes()).ok()?;
-    Some(path)
+    text
 }
 
 // ───────────── Reading DER ─────────────

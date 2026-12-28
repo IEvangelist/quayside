@@ -553,6 +553,117 @@ fn data_disk_full(g: &Gathered, out: &mut Vec<Insight>) {
     out.push(i);
 }
 
+/// Why a pull failed on the network, from the engine's error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullTrouble {
+    /// The registry, or a proxy that inspects HTTPS, presented a certificate the engine doesn't trust.
+    Certificate,
+    /// The proxy refused the connection, asked for a sign-in, or couldn't be reached.
+    Proxy,
+    /// The registry couldn't be reached at all.
+    Unreachable,
+}
+
+impl PullTrouble {
+    fn key(self) -> &'static str {
+        match self {
+            PullTrouble::Certificate => "certificate",
+            PullTrouble::Proxy => "proxy",
+            PullTrouble::Unreachable => "unreachable",
+        }
+    }
+}
+
+/// Reads a pull's error the way Docker, Podman and WSL Containers word it.
+pub fn pull_trouble(message: &str) -> Option<PullTrouble> {
+    let m = message.to_ascii_lowercase();
+    let any = |words: &[&str]| words.iter().any(|w| m.contains(w));
+    if any(&[
+        "x509:",
+        "certificate signed by unknown authority",
+        "certificate is not trusted",
+        "certificate verify failed",
+        "unable to get local issuer certificate",
+        "self-signed certificate",
+        "self signed certificate",
+        "failed to verify certificate",
+    ]) {
+        return Some(PullTrouble::Certificate);
+    }
+    if any(&["proxyconnect", "proxy authentication required", "407 proxy", "proxy error"]) {
+        return Some(PullTrouble::Proxy);
+    }
+    if any(&[
+        "i/o timeout",
+        "no such host",
+        "connection refused",
+        "network is unreachable",
+        "tls handshake timeout",
+        "context deadline exceeded",
+        "temporary failure in name resolution",
+        "connection reset by peer",
+        "server misbehaving",
+    ]) {
+        return Some(PullTrouble::Unreachable);
+    }
+    None
+}
+
+/// Pulls failing on the network: at the proxy, on a certificate the engine doesn't trust, or
+/// going around the proxy Quayside's own connections use. Only Settings > Network can fix these,
+/// so the insight says what it found there.
+fn pull_network(engine: EngineKind, g: &Gathered, out: &mut Vec<Insight>) {
+    let Some(latest) = g.pulls.last() else { return };
+    let Some(trouble) = pull_trouble(&latest.message) else { return };
+    let n = &g.network;
+    // An unreachable registry is the proxy's business only when Quayside uses one.
+    if trouble == PullTrouble::Unreachable && n.proxy.is_none() {
+        return;
+    }
+    let row = n.engine.as_ref();
+    let who = row.map(|r| r.name.clone()).unwrap_or_else(|| engine.display_name().to_string());
+    let (title, why) = match trouble {
+        PullTrouble::Certificate => (format!("Pulls fail on a certificate {who} doesn't trust"), "The registry, or a proxy that inspects HTTPS, presented a certificate signed by an authority the engine doesn't trust."),
+        PullTrouble::Proxy => ("Pulls fail at the proxy".to_string(), "The proxy refused the connection, wasn't reachable, or asked for a sign-in."),
+        PullTrouble::Unreachable => (format!("{who} pulls around your proxy"), "The registry couldn't be reached directly."),
+    };
+    let quayside = match (&n.proxy, n.certificates) {
+        (Some(proxy), 0) => format!(" Quayside's own connections go through {proxy}."),
+        (Some(proxy), c) => format!(" Quayside's own connections go through {proxy} and trust {}.", plural(c, "added certificate", "added certificates")),
+        (None, 0) => String::new(),
+        (None, c) => format!(" Quayside trusts {}.", plural(c, "added certificate", "added certificates")),
+    };
+    let detail = format!("Pulling {} failed: {} {why}{quayside}", latest.reference, clip(&latest.message, 300));
+    use crate::engine::proxy::engines::ApplyState;
+    let recommendation = match (row.map(|r| r.state), trouble, engine) {
+        (_, _, EngineKind::Wslc) => {
+            "WSL Containers can't take a proxy or added certificates for its pulls yet (microsoft/WSL#40981). Docker Engine and Podman can: switch engines, or pull on another network.".to_string()
+        }
+        (Some(ApplyState::ReadOnly), _, _) => {
+            format!("{who} sets its own proxy and certificates. Change them in {}.", row.and_then(|r| r.elsewhere.clone()).unwrap_or_else(|| "its own settings".into()))
+        }
+        (Some(ApplyState::NotApplied), _, _) => format!("Apply Quayside's proxy and certificates to {who} in Settings > Network."),
+        (Some(ApplyState::NeedsRestart), _, _) => format!("Quayside already wrote its proxy and certificates into {who}. Restart it from Settings > Network so it reads them."),
+        (_, PullTrouble::Certificate, _) => {
+            format!("In Settings > Network, press Test: it names the certificate your network signs with and adds it. Then apply it to {who}.")
+        }
+        (_, PullTrouble::Proxy, _) => "Check the proxy's address and sign-in in Settings > Network and press Test, then apply them to the engine.".to_string(),
+        (_, PullTrouble::Unreachable, _) => format!("Apply Quayside's proxy to {who} in Settings > Network."),
+    };
+    let mut i = insight(InsightKind::PullNetwork, trouble.key(), Severity::Problem, engine_subject(engine), title, detail, &recommendation);
+    for p in g.pulls.iter().rev().take(3) {
+        i.evidence.push(clip(&format!("{}: {}", p.reference, p.message), 400));
+    }
+    if let Some(proxy) = &n.proxy {
+        i.evidence.push(format!("Quayside's proxy: {proxy}"));
+    }
+    if let Some(r) = row {
+        i.evidence.push(format!("Settings > Network, {}: {}", r.name, r.summary));
+    }
+    i.action = open("/settings?section=network".into(), "Open Network Settings");
+    out.push(i);
+}
+
 fn reclaimable(engine: EngineKind, o: &Observed, out: &mut Vec<Insight>) {
     if let Some(images) = &o.images {
         let mut seen = HashSet::new();
@@ -958,10 +1069,11 @@ fn kubernetes(o: &Observed, out: &mut Vec<Insight>) {
     }
 }
 
-const ORDER: [InsightKind; 20] = [
+const ORDER: [InsightKind; 21] = [
     InsightKind::RestartLoop,
     InsightKind::OomKilled,
     InsightKind::ImagePull,
+    InsightKind::PullNetwork,
     InsightKind::Unschedulable,
     InsightKind::LowDisk,
     InsightKind::DataDiskFull,
@@ -986,6 +1098,7 @@ pub fn detect(engine: EngineKind, o: &Observed, g: &Gathered, now: u64) -> Vec<I
     let mut out = Vec::new();
     low_disk(g, &mut out);
     data_disk_full(g, &mut out);
+    pull_network(engine, g, &mut out);
     containers(o, g, now, &mut out);
     usage(o, g, &mut out);
     app_checks(o, &mut out);

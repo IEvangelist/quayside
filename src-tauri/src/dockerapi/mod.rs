@@ -79,6 +79,12 @@ pub trait Cli: Send + Sync {
     fn wsl_distro(&self) -> Option<&str> {
         None
     }
+
+    /// Whether folders on this computer reach the engine's containers: not for a Docker context
+    /// on another computer (`engine::proxy::containers::folders_reach`).
+    fn folders_reach(&self) -> bool {
+        true
+    }
 }
 
 #[async_trait::async_trait]
@@ -89,6 +95,10 @@ impl Cli for Backend {
 
     fn wsl_distro(&self) -> Option<&str> {
         crate::engine::wsl::distro_of(&self.prefix)
+    }
+
+    fn folders_reach(&self) -> bool {
+        crate::engine::proxy::containers::folders_reach(self)
     }
 }
 
@@ -515,7 +525,7 @@ pub(crate) fn record(scope: &crate::telemetry::Scope, method: &Method, path: &st
 
 // ───────────── Docker context ─────────────
 
-fn docker_config_dir() -> Option<PathBuf> {
+pub(crate) fn docker_config_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("DOCKER_CONFIG").filter(|d| !d.is_empty()) {
         return Some(PathBuf::from(dir));
     }

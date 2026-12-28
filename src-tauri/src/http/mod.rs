@@ -181,6 +181,8 @@ fn install(config: Config) -> Arc<Config> {
     CLIENTS.lock_safe().clear();
     route::clear();
     route::clear_notes();
+    // New containers get the proxy and certificates from these settings too.
+    crate::engine::proxy::containers::changed();
     config
 }
 

@@ -641,7 +641,9 @@ async fn network_gateway(cli: &dyn Cli, name: &str) -> Option<String> {
 }
 
 async fn create(target: &Arc<Target>, q: &Query, req: Request<Incoming>) -> Reply {
-    let body = proxy::read_json(req.into_body()).await?;
+    let mut body = proxy::read_json(req.into_body()).await?;
+    // The proxy and certificates Settings > Network gives new containers.
+    crate::engine::proxy::containers::add_to_body(&mut body, crate::engine::model::EngineKind::Apple, true).await;
     let cli = &*target.cli;
     let name = q.get("name").map(String::as_str);
     let (domain, all) = tokio::join!(dns_domain(cli), containers(cli));

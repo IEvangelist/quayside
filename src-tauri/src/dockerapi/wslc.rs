@@ -123,10 +123,12 @@ pub async fn handle(conn: &Conn, target: &Target, req: Request<Incoming>) -> Res
 }
 
 async fn create(conn: &Conn, target: &Target, req: Request<Incoming>, query: &HashMap<String, String>) -> Response<Body> {
-    let body = match proxy::read_json(req.into_body()).await {
+    let mut body = match proxy::read_json(req.into_body()).await {
         Ok(body) => body,
         Err(response) => return response,
     };
+    // The proxy and certificates Settings > Network gives new containers.
+    crate::engine::proxy::containers::add_to_body(&mut body, crate::engine::model::EngineKind::Wslc, true).await;
     let arch = match std::env::consts::ARCH {
         "aarch64" => "arm64",
         _ => "amd64",

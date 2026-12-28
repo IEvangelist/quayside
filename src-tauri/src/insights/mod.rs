@@ -71,6 +71,9 @@ pub enum InsightKind {
     LowDisk,
     /// An engine's data disk is close to its size limit.
     DataDiskFull,
+    /// Pulls fail at the proxy, on a certificate the engine doesn't trust, or going around the
+    /// proxy Quayside uses (`engine::proxy`).
+    PullNetwork,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,6 +331,30 @@ pub struct Gathered {
     pub drives: Vec<DriveUse>,
     /// The engine's data disk, when its data is on one of its own (`engine::datadisk`).
     pub data_disk: Option<DataDiskUse>,
+    /// Pulls that failed lately on a network problem, newest last.
+    pub pulls: Vec<PullFailure>,
+    /// Quayside's proxy and certificates, and what Settings > Network last said of the engine;
+    /// read only when a pull failed.
+    pub network: NetworkFacts,
+}
+
+/// A pull that failed, from Pull, an app's pull or Run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PullFailure {
+    pub reference: String,
+    pub message: String,
+    pub at_ms: u64,
+}
+
+/// What a failed pull's insight says about the network.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NetworkFacts {
+    /// The proxy Quayside's own connections take to Docker Hub, `proxy.contoso.com:8080`.
+    pub proxy: Option<String>,
+    /// Certificates added in Settings > Network, the organization's included.
+    pub certificates: usize,
+    /// The engine's row in Settings > Network, when it was read lately.
+    pub engine: Option<crate::engine::proxy::engines::EngineNetwork>,
 }
 
 /// How full an engine's data disk is.
@@ -411,6 +438,55 @@ fn recorded(engine: EngineKind) -> Vec<ExitEvent> {
         .filter(|e| e.oom || !r.asked.iter().any(|(id, t)| detect::same_id(id, &e.id) && t.abs_diff(e.at_ms) <= ASKED_MS))
         .cloned()
         .collect()
+}
+
+// ───────────── Pulls that failed ─────────────
+
+/// How long a failed pull is kept, and how many.
+const PULL_MEMORY_MS: u64 = 30 * 60_000;
+const MAX_PULLS: usize = 20;
+
+static PULLS: LazyLock<Mutex<HashMap<EngineKind, Vec<PullFailure>>>> = LazyLock::new(Default::default);
+
+/// Called after every pull Quayside runs. A failure on a network problem is kept for the pull
+/// insight; a pull that works clears the engine's, since the problem is gone.
+pub fn record_pull<T>(engine: EngineKind, reference: &str, result: &crate::engine::error::EngineResult<T>) {
+    record_pull_at(engine, reference, result.as_ref().err(), now_ms());
+}
+
+fn record_pull_at(engine: EngineKind, reference: &str, error: Option<&crate::engine::error::EngineError>, at_ms: u64) {
+    let mut all = PULLS.lock_safe();
+    let kept = all.entry(engine).or_default();
+    let Some(error) = error else {
+        kept.clear();
+        return;
+    };
+    let message = match error.detail() {
+        Some(detail) if detail.len() > error.to_string().len() => detail.to_string(),
+        _ => error.to_string(),
+    };
+    if detect::pull_trouble(&message).is_none() {
+        return;
+    }
+    kept.retain(|p| p.at_ms + PULL_MEMORY_MS >= at_ms);
+    kept.push(PullFailure { reference: reference.to_string(), message: detect::clip(message.trim(), 600), at_ms });
+    let over = kept.len().saturating_sub(MAX_PULLS);
+    kept.drain(..over);
+}
+
+fn pull_failures(engine: EngineKind, now: u64) -> Vec<PullFailure> {
+    PULLS.lock_safe().get(&engine).map(|p| p.iter().filter(|f| f.at_ms + PULL_MEMORY_MS >= now).cloned().collect()).unwrap_or_default()
+}
+
+/// What Quayside uses and what Settings > Network last read from the engine, without asking it.
+async fn network_facts(engine: EngineKind) -> NetworkFacts {
+    let found = tokio::task::spawn_blocking(|| {
+        let config = crate::http::config();
+        (crate::engine::proxy::Proxies::from_config(&config).host(), config.roots.len())
+    })
+    .await;
+    let (proxy, certificates) = found.unwrap_or_default();
+    NetworkFacts { proxy, certificates, engine: crate::engine::proxy::engines::last_read(engine) }
 }
 
 // ───────────── Inspect, cached ─────────────
@@ -642,12 +718,16 @@ async fn run(backend: Option<&Backend>, engine: EngineKind, data_dir: &Path, obs
     let now = now_ms();
     let exits = recorded(engine);
     let inspected = inspect_candidates(backend, engine, observed, &exits).await;
+    let pulls = pull_failures(engine, now);
+    let network = if pulls.is_empty() { NetworkFacts::default() } else { network_facts(engine).await };
     let gathered = Gathered {
         inspected,
         exits,
         reports: reports(data_dir, engine),
         drives: drives(backend, engine, data_dir).await,
         data_disk: data_disk(backend, engine).await,
+        pulls,
+        network,
     };
     detect::detect(engine, observed, &gathered, now)
 }

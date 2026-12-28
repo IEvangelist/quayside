@@ -18,6 +18,7 @@ pub mod networks;
 pub mod packages;
 pub mod parse;
 mod podman;
+pub mod proxy;
 pub mod registry;
 pub mod resources;
 pub mod reset;
@@ -753,8 +754,10 @@ impl Backend {
         if self.inspect(ObjectType::Image, &image).await.is_err() {
             let mut pull = vec!["pull".to_string()];
             pull.extend(self.plain_http_flag(&image));
-            pull.push(image);
-            self.run(pull, PULL_TIMEOUT).await?;
+            pull.push(image.clone());
+            let pulled = self.run(pull, PULL_TIMEOUT).await;
+            crate::insights::record_pull(self.kind, &image, &pulled);
+            pulled?;
         }
         let id = self.run(args, ACTION_TIMEOUT).await?.lines().last().unwrap_or_default().trim().to_string();
         hosts::write_soon(self, &id);

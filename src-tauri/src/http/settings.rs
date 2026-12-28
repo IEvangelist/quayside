@@ -1,5 +1,6 @@
-//! Network settings (`network.json` in the data folder): how Quayside finds a proxy, and the user
-//! name for a proxy that asks for one. The password lives in the credential store. An
+//! Network settings (`network.json` in the data folder): how Quayside finds a proxy, the user name
+//! for a proxy that asks for one, and whether new containers get the proxy and the added
+//! certificates (`engine::proxy::containers`). The password lives in the credential store. An
 //! organization's policy can set and lock each value (`Managed`).
 
 use std::path::Path;
@@ -69,6 +70,10 @@ pub struct NetworkSettings {
     pub pac_url: String,
     /// The proxy sign-in's user name, when a password is saved for it.
     pub username: String,
+    /// New containers get `HTTP_PROXY` and friends, unless they set their own.
+    pub container_proxy: bool,
+    /// New containers get a bundle of the trusted certificates and the variables that point at it.
+    pub container_certificates: bool,
 }
 
 const MAX_URL: usize = 2048;
@@ -191,6 +196,8 @@ pub struct Managed {
     pub pac_url: Option<Pinned<String>>,
     /// PEM text, or full paths to PEM or DER files (`certs::from_policy` reads them).
     pub certificates: Vec<String>,
+    pub container_proxy: Option<Pinned<bool>>,
+    pub container_certificates: Option<Pinned<bool>>,
 }
 
 /// Which values policy locks, as Settings shows them.
@@ -202,6 +209,8 @@ pub struct Locks {
     pub https_proxy: bool,
     pub bypass: bool,
     pub pac_url: bool,
+    pub container_proxy: bool,
+    pub container_certificates: bool,
 }
 
 /// The network's managed settings, from the policy in effect (`policy.rs`).
@@ -209,11 +218,12 @@ pub fn managed() -> Managed {
     from_policy(&crate::policy::current())
 }
 
-/// What a policy's `network` keys set: `mode`, `httpProxy`, `httpsProxy`, `bypass` and `pacUrl`,
-/// each locked unless the policy gives it as `{ "value": …, "locked": false }`, and
-/// `certificates`. `policy.rs` has already checked every value.
+/// What a policy's `network` keys set: `mode`, `httpProxy`, `httpsProxy`, `bypass`, `pacUrl`,
+/// `containerProxy` and `containerCertificates`, each locked unless the policy gives it as
+/// `{ "value": …, "locked": false }`, and `certificates`. `policy.rs` has already checked every value.
 pub fn from_policy(policy: &crate::policy::Policy) -> Managed {
     let text = |key: &str| policy.pinned(key).and_then(|(value, locked, _)| value.as_str().map(|v| Pinned { value: v.to_string(), locked }));
+    let switch = |key: &str| policy.pinned(key).and_then(|(value, locked, _)| value.as_bool().map(|v| Pinned { value: v, locked }));
     Managed {
         mode: text("network.mode").map(|p| Pinned { value: Mode::parse(&p.value), locked: p.locked }),
         http_proxy: text("network.httpProxy"),
@@ -221,18 +231,23 @@ pub fn from_policy(policy: &crate::policy::Policy) -> Managed {
         bypass: text("network.bypass"),
         pac_url: text("network.pacUrl"),
         certificates: policy.strings("network.certificates").map(|(items, _)| items).unwrap_or_default(),
+        container_proxy: switch("network.containerProxy"),
+        container_certificates: switch("network.containerCertificates"),
     }
 }
 
 impl Managed {
     pub fn locks(&self) -> Locks {
         let locked = |p: &Option<Pinned<String>>| p.as_ref().is_some_and(|p| p.locked);
+        let switch = |p: &Option<Pinned<bool>>| p.as_ref().is_some_and(|p| p.locked);
         Locks {
             mode: self.mode.as_ref().is_some_and(|p| p.locked),
             http_proxy: locked(&self.http_proxy),
             https_proxy: locked(&self.https_proxy),
             bypass: locked(&self.bypass),
             pac_url: locked(&self.pac_url),
+            container_proxy: switch(&self.container_proxy),
+            container_certificates: switch(&self.container_certificates),
         }
     }
 
@@ -253,6 +268,8 @@ impl Managed {
         pick(&self.https_proxy, fresh, &mut s.https_proxy);
         pick(&self.bypass, fresh, &mut s.bypass);
         pick(&self.pac_url, fresh, &mut s.pac_url);
+        pick(&self.container_proxy, fresh, &mut s.container_proxy);
+        pick(&self.container_certificates, fresh, &mut s.container_certificates);
         s
     }
 
@@ -265,6 +282,8 @@ impl Managed {
             (locks.https_proxy, current.https_proxy != next.https_proxy),
             (locks.bypass, current.bypass != next.bypass),
             (locks.pac_url, current.pac_url != next.pac_url),
+            (locks.container_proxy, current.container_proxy != next.container_proxy),
+            (locks.container_certificates, current.container_certificates != next.container_certificates),
         ];
         if changed.iter().any(|(locked, differs)| *locked && *differs) {
             return Err("Your organization sets this, so it can't be changed here.".into());
@@ -337,7 +356,29 @@ mod tests {
         assert_eq!(s.mode, Mode::Manual);
         assert_eq!(s.http_proxy, "http://proxy.contoso.com:8080");
         assert_eq!(s.username, "build-agent");
+        assert!(!s.container_proxy && !s.container_certificates, "files from before the container switches leave them off");
         assert!(s.validated().is_ok());
+        let both: NetworkSettings = crate::persist::fixtures::load("v0.12.0/network-containers.json");
+        assert!(both.container_proxy && both.container_certificates);
+        assert_eq!(both.validated().unwrap(), both);
+    }
+
+    #[test]
+    fn a_policy_can_lock_the_container_switches() {
+        let managed = Managed {
+            container_proxy: Some(Pinned { value: true, locked: true }),
+            container_certificates: Some(Pinned { value: true, locked: false }),
+            ..Default::default()
+        };
+        let fresh = managed.apply(None);
+        assert!(fresh.container_proxy && fresh.container_certificates, "an unlocked value is where a new install starts");
+        let saved = NetworkSettings { container_proxy: false, container_certificates: false, ..Default::default() };
+        let applied = managed.apply(Some(&saved));
+        assert!(applied.container_proxy, "a locked switch wins over what was saved");
+        assert!(!applied.container_certificates, "an unlocked one doesn't");
+        assert!(managed.check(&applied, &NetworkSettings { container_proxy: false, ..applied.clone() }).is_err());
+        assert!(managed.check(&applied, &NetworkSettings { container_certificates: true, ..applied.clone() }).is_ok());
+        assert_eq!(managed.locks(), Locks { container_proxy: true, ..Default::default() });
     }
 
     #[test]

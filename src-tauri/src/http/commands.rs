@@ -119,6 +119,9 @@ pub async fn network_save(state: State<'_, AppState>, settings: NetworkSettings)
     let current = super::config();
     let mut next = settings.validated().map_err(EngineError::InvalidInput)?;
     next.username = current.settings.username.clone();
+    // The container switches have their own command (`engine::proxy::network_containers_save`).
+    next.container_proxy = current.settings.container_proxy;
+    next.container_certificates = current.settings.container_certificates;
     super::settings::managed().check(&current.settings, &next).map_err(EngineError::InvalidInput)?;
     let mode = next.mode;
     let dir = data_dir.clone();
@@ -196,6 +199,8 @@ pub async fn network_test(
         Some(settings) => {
             let mut draft = settings.validated().map_err(EngineError::InvalidInput)?;
             draft.username = current.settings.username.clone();
+            draft.container_proxy = current.settings.container_proxy;
+            draft.container_certificates = current.settings.container_certificates;
             let managed = super::settings::managed();
             let effective = managed.apply(Some(&draft));
             let differs = effective != current.settings;

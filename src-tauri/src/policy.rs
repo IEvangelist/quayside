@@ -485,6 +485,8 @@ fn check(policy: &Value) -> Checked {
                     ("bypass", network_bypass),
                     ("pacUrl", network_pac),
                     ("certificates", network_certificates),
+                    ("containerProxy", network_switch),
+                    ("containerCertificates", network_switch),
                 ],
             ),
             "ai" => out.fields("ai", value, &[("off", boolean), ("allowedProviders", providers)]),
@@ -606,6 +608,11 @@ fn pinned(value: &Value, check: Check) -> Result<Value, String> {
 
 fn network_mode(value: &Value) -> Result<Value, String> {
     pinned(value, |v| one_of(v, &["system", "manual", "pac", "off"]))
+}
+
+/// A switch in Settings > Network, such as passing the proxy to new containers.
+fn network_switch(value: &Value) -> Result<Value, String> {
+    pinned(value, boolean)
 }
 
 /// A proxy address as Settings > Network takes it; empty leaves it unset.
@@ -1405,6 +1412,21 @@ mod tests {
 
         let unlocked = merge(vec![found("p", Scope::Machine, json!({ "network": { "certificates": { "value": [], "locked": false } } }))]);
         assert!(unlocked.issues[0].problem.contains("always trusts"), "{:?}", unlocked.issues);
+    }
+
+    #[test]
+    fn the_container_switches_lock_or_start_from_a_value() {
+        let policy = merge(vec![found(
+            "HKLM",
+            Scope::Machine,
+            json!({ "network": { "containerProxy": 1, "containerCertificates": { "value": "true", "locked": false } } }),
+        )]);
+        assert!(policy.issues.is_empty() && policy.unknown.is_empty(), "{:?} {:?}", policy.issues, policy.unknown);
+        assert_eq!(policy.pinned("network.containerProxy"), Some((&json!(true), true, "HKLM")), "a registry DWORD of 1 locks it on");
+        assert_eq!(policy.pinned("network.containerCertificates"), Some((&json!(true), false, "HKLM")));
+
+        let bad = merge(vec![found("p", Scope::Machine, json!({ "network": { "containerProxy": "sometimes" } }))]);
+        assert_eq!(bad.issues.iter().map(|i| (i.key.as_str(), i.problem.as_str())).collect::<Vec<_>>(), [("network.containerProxy", "Expected true or false.")]);
     }
 
     #[test]

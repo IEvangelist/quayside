@@ -186,6 +186,11 @@ pub const SPECS: &[Spec] = &[
         "Get Network Findings",
         "Network problems Quayside detects between containers: names that don't resolve, ports nothing listens on, containers on different networks, proxy settings that point nowhere. Scope to a container or an app, or leave both out for everything.",
     ),
+    reader(
+        "get_proxy_status",
+        "Get Proxy Status",
+        "The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get. For pulls or downloads failing behind a company proxy.",
+    ),
     reader("list_scan_reports", "List Scan Reports", "Saved vulnerability scan summaries for images on the active engine."),
     reader("get_scan_report", "Get Scan Report", "The saved vulnerability scan for one image: counts by severity and the most severe findings first, with fixed versions."),
     reader(
@@ -477,8 +482,8 @@ pub const TOOLSETS: &[Toolset] = &[
     },
     Toolset {
         name: "network",
-        summary: "networks, network findings and request traces",
-        tools: &["list_networks", "get_network_findings", "run_network_trace"],
+        summary: "networks, network findings, request traces and the proxy",
+        tools: &["list_networks", "get_network_findings", "run_network_trace", "get_proxy_status"],
     },
     Toolset {
         name: "system",
@@ -1363,6 +1368,10 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
         "add_app_note" => Box::pin(add_app_note(ctx, spec, parse(args)?, consent)).await,
         "get_preflight" => preflight(ctx, parse(args)?).await.map(render),
         "get_network_findings" => network_findings(ctx, parse(args)?).await.map(render),
+        "get_proxy_status" => {
+            parse::<NoArgs>(args)?;
+            proxy_status(ctx).await.map(render)
+        }
         "list_scan_reports" => {
             parse::<NoArgs>(args)?;
             let backend = ctx.host.backend()?;
@@ -1474,6 +1483,41 @@ async fn dispatch(ctx: &Ctx, name: &str, args: Value, consent: &mut Option<Conse
 async fn engines(ctx: &Ctx) -> Result<Value, Stop> {
     let engines: Vec<_> = engine::detect_here().await.iter().map(|d| d.info()).collect();
     Ok(json!({ "active": ctx.host.active(), "engines": engines, "labs": crate::features::enabled_ids() }))
+}
+
+/// Settings > Network for agents: Quayside's proxy and certificates, the active engine's row and
+/// what new containers get. Proxy sign-ins never appear.
+async fn proxy_status(ctx: &Ctx) -> Result<Value, Stop> {
+    use crate::engine::proxy::{containers, engines};
+    let backend = ctx.host.backend()?;
+    let row = match backend.kind {
+        EngineKind::Wslc => engines::wslc_state(),
+        EngineKind::Apple => engines::apple_state(&crate::http::config()),
+        EngineKind::Docker | EngineKind::Podman => engines::status(&backend, false).await,
+    };
+    let additions = containers::current().await;
+    let (config, view) = tokio::task::spawn_blocking(move || {
+        let config = crate::http::config();
+        let view = containers::view(&config, &additions);
+        (config, view)
+    })
+    .await
+    .map_err(|e| Stop::from(EngineError::Io(e.to_string())))?;
+    let mut engine = json!(row);
+    if let Some(o) = engine.as_object_mut() {
+        o.remove("changes");
+    }
+    Ok(json!({
+        "quayside": { "mode": config.settings.mode.label(), "proxy": view.proxy_host, "addedCertificates": view.added },
+        "engine": engine,
+        "newContainers": {
+            "proxy": view.proxy,
+            "certificates": view.certificates,
+            "variables": view.variables.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
+            "bundle": view.bundle.as_ref().map(|_| containers::BUNDLE_PATH),
+        },
+        "fix": "The user changes these in Quayside's Settings > Network, which can apply the proxy and certificates to the engine.",
+    }))
 }
 
 /// The AI page's insights, without the app's one-click steps (they're buttons in Quayside).
@@ -2291,6 +2335,7 @@ async fn pull_image(ctx: &Ctx, spec: &Spec, a: PullArgs, consent: &mut Option<Co
     let args = backend.args_pull(&reference)?;
     let job = Job::start(ctx, engine, "pull", format!("Pull {reference}"), format!("Pulled {reference}"))?;
     let result = pull(&backend, &args, &job).await;
+    crate::insights::record_pull(engine, &reference, &result);
     job.finish(&result);
     result?;
     Ok(format!("Pulled {reference} to {on}."))
@@ -3497,7 +3542,13 @@ fn run_plan(a: RunArgs, on: &str) -> Result<(crate::engine::RunSpec, String), St
 async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
     let backend = ctx.host.backend()?;
     let (engine, on) = (backend.kind, backend.kind.display_name());
-    let (run, mut detail) = run_plan(a, on)?;
+    let (mut run, mut detail) = run_plan(a, on)?;
+    // The proxy and certificates Settings > Network gives new containers, said in the prompt too.
+    let additions = crate::engine::proxy::containers::current().await;
+    if let Some(line) = crate::engine::proxy::containers::describe(&additions) {
+        detail.push('\n');
+        detail.push_str(&line);
+    }
     let title = format!("Run a container from {}?", run.image);
     // Only a missing image is pulled, so only then can the registry learn anything.
     let scope = match backend.inspect(ObjectType::Image, &run.image).await {
@@ -3506,6 +3557,7 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
     };
     ask_with(ctx, spec, engine, &scope, title, detail, None, consent).await?;
     let backend = still_active(ctx, engine)?;
+    crate::engine::proxy::containers::add_to_spec_with(&mut run, &additions, crate::engine::proxy::containers::folders_reach(&backend), &[]);
     let job = Job::start(ctx, engine, "task", format!("Run {}", run.image), format!("Started a container from {}", run.image))?;
     let result = backend.run_container(&run).await;
     job.finish(&result);

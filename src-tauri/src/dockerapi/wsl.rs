@@ -26,6 +26,10 @@ pub async fn handle(conn: &Conn, req: Request<Incoming>, in_wsl: bool) -> Respon
         Err(response) => return response,
     };
     let distro = if in_wsl { conn.target.as_ref().ok().and_then(|t| t.cli.wsl_distro().map(str::to_string)) } else { None };
+    // The proxy and certificates Settings > Network gives new containers, before Windows paths
+    // are translated for the distro.
+    let folders = conn.target.as_ref().map_or(true, |t| t.cli.folders_reach());
+    crate::engine::proxy::containers::add_to_body(&mut body, crate::engine::model::EngineKind::Docker, folders).await;
     rewrite_create(&mut body, in_wsl, distro.as_deref());
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::TRANSFER_ENCODING);

@@ -184,6 +184,8 @@ pub fn run() {
             policy::init();
             // Before anything connects: every HTTP client follows the network settings.
             http::init(&data);
+            // And new containers get the proxy and certificates the switches in Settings > Network ask for.
+            engine::proxy::containers::init(&data);
             otel::init(&data);
             features::init(&data);
             telemetry::event(
@@ -505,6 +507,10 @@ pub fn run() {
             http::commands::network_cert_add,
             http::commands::network_cert_trust,
             http::commands::network_cert_remove,
+            engine::proxy::commands::network_engine_status,
+            engine::proxy::commands::network_engine_apply,
+            engine::proxy::commands::network_containers_status,
+            engine::proxy::commands::network_containers_save,
             features::features_list,
             features::features_set,
             policy::policy_get,

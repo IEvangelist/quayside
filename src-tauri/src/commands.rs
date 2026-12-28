@@ -270,8 +270,11 @@ pub async fn container_action(state: State<'_, AppState>, engine: EngineKind, id
 }
 
 #[crate::telemetry::command]
-pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, spec: RunSpec) -> EngineResult<String> {
-    state.backend_for(engine)?.run_container(&spec).await
+pub async fn container_run(state: State<'_, AppState>, engine: EngineKind, mut spec: RunSpec) -> EngineResult<String> {
+    let backend = state.backend_for(engine)?;
+    // The proxy and certificates Settings > Network gives new containers.
+    crate::engine::proxy::containers::add_to_spec(&mut spec, &backend, &[]).await;
+    backend.run_container(&spec).await
 }
 
 #[crate::telemetry::command]
@@ -321,6 +324,7 @@ pub async fn image_pull(
     let backend = state.backend_for(engine)?;
     let args = backend.args_pull(&reference)?;
     let result = stream_transfer(&state, &backend, args, job_id, on_progress).await;
+    crate::insights::record_pull(engine, &reference, &result);
     telemetry::outcome("image.pulled", format_args!("Pull {reference}"), &[("image.reference", reference.clone())], &result);
     result
 }

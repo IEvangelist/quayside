@@ -232,6 +232,21 @@ pub fn run_spec(project: &Project, service: &Service) -> EngineResult<RunSpec> {
     })
 }
 
+/// The names an app's services reach each other by: service names, aliases, host and container
+/// names. They skip the proxy new containers get.
+pub fn peers(project: &Project) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for s in &project.services {
+        names.push(s.name.clone());
+        names.extend(s.networks.iter().flat_map(|n| n.aliases.iter().cloned()));
+        names.extend(s.hostname.iter().cloned());
+        names.extend(s.container_name.iter().cloned());
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// The run spec for one of a service's replicas (`n` counts from 1).
 fn replica_spec(project: &Project, service: &Service, n: u32) -> EngineResult<RunSpec> {
     let mut spec = run_spec(project, service)?;
@@ -430,7 +445,9 @@ async fn build_service(backend: &Backend, project: &Project, service: &Service, 
 async fn pull_service(backend: &Backend, project: &Project, service: &Service, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let image = project.image(service);
     log(format!("{} | pulling {image}", service.name));
-    stream(backend, backend.args_pull(&image)?, token, &service.name, log).await
+    let result = stream(backend, backend.args_pull(&image)?, token, &service.name, log).await;
+    crate::insights::record_pull(backend.kind, &image, &result);
+    result
 }
 
 /// Brings the app up: networks and volumes, images, then each service in dependency order.
@@ -462,6 +479,16 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
 
     let all = backend.containers().await?;
     let existing = project_containers(&all, &project.name);
+    // New containers get the proxy and certificates Settings > Network asks for, and the app's
+    // services reach each other without the proxy.
+    let additions = crate::engine::proxy::containers::current().await;
+    let folders = crate::engine::proxy::containers::folders_reach(backend);
+    let peers = peers(project);
+    if only.is_none()
+        && let Some(line) = crate::engine::proxy::containers::describe(&additions)
+    {
+        log(format!("Note | {line}"));
+    }
     // A container sharing another's network has to follow it when that one is created anew, and
     // so does one that depends on it with `restart: true`.
     let mut fresh: HashSet<&str> = HashSet::new();
@@ -526,6 +553,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
             if let Some((_, note)) = spec.restart.as_deref().filter(|_| backend.kind == EngineKind::Wslc).and_then(crate::engine::restart_fallback_here) {
                 log(format!("{label} | {note}"));
             }
+            crate::engine::proxy::containers::add_to_spec_with(&mut spec, &additions, folders, &peers);
             let id = start_container(backend, &spec, files.as_deref()).await.map_err(|e| match e {
                 EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {label} failed: {message}"), detail },
                 other => other,
