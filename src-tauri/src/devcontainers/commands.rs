@@ -82,9 +82,10 @@ pub struct Tools {
     pub install: &'static str,
 }
 
-/// Quayside's Docker API's `DOCKER_HOST` while it listens, and a docker CLI to use it with.
+/// Quayside's Docker API's `DOCKER_HOST` while it listens (on its own pipe, or the fallback while
+/// another program holds that), and a docker CLI to use it with.
 pub fn reach(app: &AppHandle, data_dir: &std::path::Path) -> Reach {
-    let api = app.try_state::<crate::dockerapi::DockerApi>().filter(|a| a.listening()).map(|_| crate::dockerapi::docker_host(&crate::dockerapi::own_address()));
+    let api = app.try_state::<crate::dockerapi::DockerApi>().and_then(|a| a.served()).map(|address| crate::dockerapi::docker_host(&address));
     let docker_cli = crate::dockertools::cli_path(data_dir).or_else(|| crate::engine::cli::find_executable("docker", &[]));
     Reach { api, docker_cli }
 }
