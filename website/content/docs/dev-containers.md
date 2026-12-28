@@ -8,7 +8,7 @@ A dev container is a project's development environment in a container, described
 
 ::shot apps-dev-container | The Apps page with four dev containers among the Compose and Kubernetes apps
 
-## Where they come from
+## Finding dev containers
 
 The Dev Container CLI labels every container it makes with the folder it's for (`devcontainer.local_folder`) and its devcontainer.json (`devcontainer.config_file`). Quayside reads those labels, so a dev container VS Code made last week shows up without you doing anything. Its row shows what it's built from, such as `devcontainers/typescript-node:1-22-bookworm + 2 features`, rather than the made-up name its container got.
 
@@ -16,7 +16,7 @@ The Dev Container CLI labels every container it makes with the folder it's for (
 
 A dev container on Compose (`dockerComposeFile` in its devcontainer.json) is one app: every service its Compose project starts, listed once as the dev container. Its page has a **Services** tab, and Stop and Start act on the whole project.
 
-## What its page shows
+## A dev container's page
 
 The header has its lamp and the name its devcontainer.json gives it. Below are its folder, its devcontainer.json, the image, Dockerfile or Compose file it's built from, the folder inside the container your project is mounted at (**Workspace**), and its container.
 
@@ -60,7 +60,7 @@ Until it's installed, the Rebuild dialog says so, with the command to copy, and 
 
 The CLI drives a Docker-compatible CLI. On Docker Engine, Docker Desktop and Podman, it uses the engine's own CLI, with the context or host Quayside uses. WSL Containers and Docker Engine in a WSL distro have no CLI on Windows that the Dev Container CLI can use, so Rebuild goes through Quayside's [Docker API](/docs/docker-api) with the docker CLI. Turn the API on in **Settings** > **Docker API**, and get the docker CLI there if you don't have it.
 
-## Start, Stop and Remove
+## Starting, stopping and removing
 
 Stop and Start act on the dev container's container, or on its whole Compose project, as `docker stop` and `docker start` would. VS Code runs `postStartCommand` when it starts a container itself; Start from Quayside doesn't, and Rebuild runs them all.
 
