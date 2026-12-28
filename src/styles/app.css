@@ -1603,8 +1603,9 @@ a.port:hover {
 }
 
 /* Text alone in a cell stops at the cell's edge. Inline, its box ran on under the next column, where
-   accessibility checks read it as covering that column's links (an image name over a port link). */
-.table .react-aria-Cell > span.mono[title]:not([role]) {
+   accessibility checks read it as covering that column's links (an image name over a port link).
+   Only plain text: chips and links show whole. */
+.table .react-aria-Cell > span[class="mono"][title] {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
