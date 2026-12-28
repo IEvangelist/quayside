@@ -11,7 +11,9 @@ import { platform } from "../lib/platform";
 import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
 import { blockingRange, programName, rangeText, useOwners, useReserved, useSettled } from "../lib/endpoints";
 import { fieldOf, specGpus, useEngineGpus } from "../lib/gpus";
+import { podmanSupport, secretMountProblem, useSecrets } from "../lib/podman";
 import { GpuField, type GpuMode } from "./Gpus";
+import { SecretsField, type SecretRow } from "./podman/SecretsField";
 import { Banner, Button, IconButton, PlayIcon, Segmented } from "./ui";
 
 const FOLDER_EXAMPLE = { windows: String.raw`C:\projects\app`, macos: "/Users/you/projects/app", linux: "/home/you/projects/app" }[platform];
@@ -65,6 +67,8 @@ function normalize(spec: RunSpec, withoutRestart = false) {
     workdir: spec.workdir ?? null,
     gpus: spec.gpus ?? null,
     gpuDriver: spec.gpus ? (spec.gpuDriver ?? null) : null,
+    pod: spec.pod ?? null,
+    secrets: spec.secrets?.length ? spec.secrets : null,
   });
 }
 
@@ -107,6 +111,10 @@ export function RunDialog({
   const [runtime, setRuntime] = useState("");
   const [gpuMode, setGpuMode] = useState<GpuMode>("none");
   const [gpuChosen, setGpuChosen] = useState<string[]>([]);
+  const [secretRows, setSecretRows] = useState<SecretRow[]>([]);
+  // Podman's secrets: the section shows only where the engine has them.
+  const secretsOk = podmanSupport(activeInfo, "secrets").ok;
+  const secretNames = useSecrets(secretsOk && target !== null).data?.map((s) => s.name);
   const isolation = useSandboxIsolation(edit ? null : engine);
   const isolating = (isolation.data?.runtimes ?? []).filter((r) => r.name && r.check?.ok);
   const [submitted, setSubmitted] = useState(false);
@@ -125,6 +133,7 @@ export function RunDialog({
     setName(s?.name ?? "");
     setEnv((s?.env ?? []).map((e) => ({ id: newId(), ...e })));
     setMounts((s?.volumes ?? []).map((m) => ({ id: newId(), ...m })));
+    setSecretRows((s?.secrets ?? []).map((m) => ({ id: newId(), ...m })));
     setCommand(s?.command ?? "");
     setRestart(s?.restart ?? "no");
     setCpus(s?.cpus ? String(Number(s.cpus.toFixed(2))) : "");
@@ -224,7 +233,7 @@ export function RunDialog({
       : memoryValue != null && !(Number.isInteger(memoryValue) && memoryValue >= 6)
         ? "Enter memory in whole megabytes, at least 6, or leave it empty for no limit."
         : null;
-  const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), limitProblem].filter(Boolean);
+  const problems = [...ports.map(portProblem), ...env.map(envProblem), ...mounts.map(mountProblem), ...(secretsOk ? secretRows.map((m) => secretMountProblem(m, secretNames)) : []), limitProblem].filter(Boolean);
   const gpuStatus = useEngineGpus(target !== null ? engine : null);
   // A count shows as All; an edited container keeps its count unless GPUs change.
   const gpus = gpuMode === "all" && typeof edit?.spec.gpus === "number" ? edit.spec.gpus : specGpus(gpuMode, gpuChosen);
@@ -253,6 +262,7 @@ export function RunDialog({
       gpus,
       // A container keeps the way it reached its GPUs; new ones use the engine's.
       gpuDriver: gpus === null ? null : edit?.spec.gpus && edit.spec.gpuDriver ? edit.spec.gpuDriver : (gpuStatus.data?.driver ?? null),
+      ...(secretsOk ? { secrets: secretRows.map((m) => ({ name: m.name.trim(), env: m.env, target: m.target?.trim() || null })) } : {}),
     };
     if (edit && normalize(spec) === normalize(edit.spec)) {
       onClose();
@@ -461,6 +471,8 @@ export function RunDialog({
                 Add Volume
               </Button>
             </fieldset>
+
+            {secretsOk && <SecretsField rows={secretRows} names={secretNames} submitted={submitted} onChange={setSecretRows} newRow={() => ({ id: newId(), name: "", env: false, target: null })} />}
 
             <TextField className="field" value={command} onChange={setCommand} name="command">
               <Label className="field-label">Command</Label>

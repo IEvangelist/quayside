@@ -44,7 +44,12 @@ export function staleKeys(objectType: string, action: string): string[] {
   const verb = action.split(/[: ]/, 1)[0];
   switch (objectType) {
     case "container":
-      return ["create", "destroy", "remove", "rename"].includes(verb) ? ["containers", "apps", "images", "volumes", "networks"] : ["containers", "apps"];
+      // A container starting or stopping changes its pod's status (Podman); elsewhere nothing reads "pods".
+      return ["create", "destroy", "remove", "rename"].includes(verb) ? ["containers", "apps", "pods", "images", "volumes", "networks"] : ["containers", "apps", "pods"];
+    case "pod":
+      return ["pods", "containers"];
+    case "secret":
+      return ["secrets"];
     case "image":
       return ["images", "containers"];
     case "volume":

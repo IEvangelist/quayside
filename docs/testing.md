@@ -152,6 +152,7 @@ The demo reads these from its URL (`demo/fixtures/params.ts`). Flows set them fr
 | `?flags=a,b`, `?flags=all` | Labs flags on from the start. Fixtures ask with `flagOn(id)`. |
 | `?policy=<name>`, `?policy=<JSON>` | A managed policy, by a fixture's name for it (`org`, `org-labs`, `typo` in `demo/fixtures/features/w0-flags-policy.ts`) or spelled out. |
 | `?now=<ISO time>` | The clock starts there and runs on (`demo/fixtures/clock.ts`). |
+| `?engine=<kind>` | The engine the demo starts on, ready: `wslc`, `docker`, `podman` or `apple`. `?engine=podman` brings pods, secrets and systemd units (`demo/fixtures/features/w2-podman-extras.ts`). |
 | `?ipclog=1` | Every IPC call is kept on `window.__quaysideIpc`, which `expectIpc` reads. |
 
 Fixtures read switches from `params.ts` rather than the URL, so there's one parser. A switch the demo can't use goes on `window.__quaysideDemo.problems` through `problem()`, and a flow fails on it before its first step.

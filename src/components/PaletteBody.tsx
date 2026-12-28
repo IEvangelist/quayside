@@ -2,7 +2,7 @@ import { NoResults } from "./NoResults";
 import { open } from "@tauri-apps/plugin-dialog";
 import { workbenchHref } from "../lib/craft";
 import { chooseFolderToContainerize, containerizeHref } from "../lib/containerize";
-import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
+import { Info, RefreshCw, Bell, Blocks, Boxes, Bug, Database, Download, EthernetPort, Eye, EyeOff, FileCode, FlaskConical, Group, Hammer, HardDrive, KeyRound, Layers, LayoutTemplate, ListChecks, Monitor, Moon, Network, PackageOpen, PanelLeft, Puzzle, Route, ScanSearch, Search, Server, ServerCog, Settings, Sparkles, Sun, Rocket, ShieldCheck, ShipWheel, Stethoscope, Telescope, Truck } from "lucide-react";
 import { jobFacts, openAssist, useAiOn, useExplainables, type AssistRequest } from "../lib/ai";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Autocomplete, Collection, Header, Input, Menu, MenuItem, MenuSection, SearchField, useFilter } from "react-aria-components";
@@ -19,6 +19,7 @@ import { useUi, useUiFlags } from "../lib/ui";
 import { useUpdates } from "../lib/updates";
 import { appOnScreen, filterSections, watchCommand, withAsk, type PaletteCommand, type PaletteSection } from "../lib/palette";
 import { containerOnScreen, openContainerOp, paletteOps } from "../lib/containerOps";
+import { openPodmanDialog } from "../lib/podmanOpen";
 import { OP_ICONS } from "./ContainerOps";
 import { setWatching } from "../lib/watching";
 import { askQuestion, openAsk } from "../lib/ask";
@@ -89,6 +90,13 @@ export function PaletteBody({ close }: { close: () => void }) {
       { id: "go-volumes", label: "Go to Volumes", icon: HardDrive, hint: "Ctrl+3", run: () => navigate("/volumes") },
       { id: "go-networks", label: "Go to Networks", icon: Network, hint: "Ctrl+4", run: () => navigate("/networks") },
       { id: "go-ports", label: "Go to Ports", icon: EthernetPort, run: () => navigate("/ports") },
+      ...(active?.kind === "podman"
+        ? [
+            { id: "go-pods", label: "Go to Pods", icon: Group, run: () => navigate("/pods") },
+            { id: "go-secrets", label: "Go to Secrets", icon: KeyRound, run: () => navigate("/pods?tab=secrets") },
+            { id: "go-units", label: "Go to systemd Units", icon: ServerCog, run: () => navigate("/pods?tab=units") },
+          ]
+        : []),
       { id: "go-storage", label: "Go to Storage", icon: Database, hint: "Ctrl+5", run: () => navigate("/storage") },
       { id: "go-ai", label: "Go to AI", icon: Sparkles, hint: "Ctrl+I", run: () => navigate("/ai") },
       { id: "go-diagnostics", label: "Open Diagnostics", icon: Stethoscope, run: () => navigate("/diagnostics") },
@@ -124,6 +132,14 @@ export function PaletteBody({ close }: { close: () => void }) {
       ...(active ? [{ id: "network-doctor", label: "Run Network Doctor…", icon: Stethoscope, run: () => navigate("/diagnostics?tab=network") }] : []),
       ...(active ? [{ id: "create-network", label: "Create a Network…", icon: Network, run: () => navigate("/networks?create=1") }] : []),
       ...(active ? [{ id: "check-port", label: "Check a Port…", icon: ScanSearch, run: () => navigate("/ports?check=1") }] : []),
+      ...(active?.kind === "podman"
+        ? [
+            { id: "create-pod", label: "Create a Pod…", icon: Group, run: () => openPodmanDialog({ kind: "createPod" }) },
+            { id: "play-kube", label: "Play Kubernetes YAML…", icon: FileCode, run: () => openPodmanDialog({ kind: "play" }) },
+            { id: "new-secret", label: "New Secret…", icon: KeyRound, run: () => openPodmanDialog({ kind: "secret" }) },
+            { id: "new-unit", label: "Run a Container as a systemd Service…", icon: ServerCog, run: () => openPodmanDialog({ kind: "quadlet" }) },
+          ]
+        : []),
       { id: "activity", label: "Show Activity", icon: Bell, hint: "Ctrl+Shift+A", run: () => setActivityOpen(true) },
       { id: "sidebar", label: sidebarRail ? "Expand Sidebar" : "Collapse Sidebar", icon: PanelLeft, hint: "Ctrl+B", run: toggleSidebar },
       ...engines

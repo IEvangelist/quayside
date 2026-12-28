@@ -11,6 +11,7 @@ import {
   Copy,
   Ellipsis,
   ExternalLink,
+  Group,
   Info,
   LoaderCircle,
   Lock,
@@ -67,6 +68,7 @@ import {
   type Reserved,
 } from "../lib/endpoints";
 import { kubeApi } from "../lib/kube";
+import { looksInfra, podOfEndpoint, useNothingInside, usePods, type Pod } from "../lib/podman";
 import { matches, SortableColumn, sortBy, TableFrame, useListState } from "../lib/list";
 import { formatCount, pluralize } from "../lib/format";
 
@@ -85,8 +87,8 @@ type Show = "all" | "web" | "problems";
 
 const reachText = { everywhere: "Every network interface", thisComputer: "This computer only", address: "This address only" } as const;
 
-/** What answers at an endpoint, as a lamp and the line under it. */
-export function statusOf(e: Endpoint, probe: Probe | undefined): { lamp: LampSpec; detail: string | null } {
+/** What answers at an endpoint, as a lamp and the line under it. `emptyInside`: Podman's forwarder answered, but nothing listens in the container. */
+export function statusOf(e: Endpoint, probe: Probe | undefined, emptyInside = false): { lamp: LampSpec; detail: string | null } {
   if (e.phase === "paused") return { lamp: { tone: "idle", label: "Paused", icon: Pause }, detail: "Nothing answers while it's paused" };
   if (e.phase === "restarting") return { lamp: { tone: "warn", label: "Restarting", icon: LoaderCircle, spin: true }, detail: null };
   if (e.phase === "starting") return { lamp: { tone: "info", label: "Starting", icon: LoaderCircle, spin: true }, detail: "kubectl is opening the port" };
@@ -106,6 +108,7 @@ export function statusOf(e: Endpoint, probe: Probe | undefined): { lamp: LampSpe
         detail: a.trusted ? (a.title ?? (a.redirect ? `Redirects to ${a.redirect}` : a.status ? `HTTP ${a.status}` : null)) : "Its certificate isn't trusted here",
       };
     case "tcp":
+      if (emptyInside) return { lamp: { tone: "warn", label: "No reply", icon: TriangleExclamationPoint }, detail: "Nothing listens inside the container" };
       return { lamp: { tone: "info", label: "TCP open", icon: CircleDot }, detail: a.banner ?? (a.slow ? "No HTTP answer within a second" : "Answers, but not with HTTP") };
     case "noReply":
       return { lamp: { tone: "warn", label: "No reply", icon: TriangleExclamationPoint }, detail: "Nothing listens behind it" };
@@ -116,9 +119,10 @@ export function statusOf(e: Endpoint, probe: Probe | undefined): { lamp: LampSpe
 
 const STATUS_RANK: Record<string, number> = { closed: 0, noReply: 1, http: 2, https: 3, tcp: 4 };
 
-/** The page a target opens, if it has one. */
-function targetHref(e: Endpoint): string | null {
+/** The page a target opens, if it has one. A pod's port opens the pod. */
+function targetHref(e: Endpoint, pod?: Pick<Pod, "name">): string | null {
   const t = e.target;
+  if (pod) return `/pods/${encodeURIComponent(pod.name)}`;
   switch (t.kind) {
     case "container":
       return `/containers/${encodeURIComponent(t.id)}`;
@@ -134,11 +138,11 @@ function targetHref(e: Endpoint): string | null {
 }
 
 /** Words for what's behind a port, for search, sorting and labels. */
-function targetText(e: Endpoint): string {
+function targetText(e: Endpoint, pod?: Pick<Pod, "name">): string {
   const t = e.target;
   switch (t.kind) {
     case "container":
-      return t.name;
+      return pod ? `${pod.name} ${t.name}` : t.name;
     case "service":
       return `${t.app} ${t.service} ${t.container}`;
     case "sandbox":
@@ -159,12 +163,12 @@ function engineText(e: Endpoint): string {
   return e.engine ? engineNames[e.engine] : "Kubernetes";
 }
 
-function needsLook(e: Endpoint, probe: Probe | undefined, owners: Owner[] | undefined): boolean {
+function needsLook(e: Endpoint, probe: Probe | undefined, owners: Owner[] | undefined, emptyInside = false): boolean {
   const kind = probe?.answer.kind;
-  return (e.phase === "live" && (kind === "noReply" || kind === "closed")) || holdersOf(e, owners).others.length > 0;
+  return (e.phase === "live" && (kind === "noReply" || kind === "closed" || (kind === "tcp" && emptyInside))) || holdersOf(e, owners).others.length > 0;
 }
 
-function Target({ e }: { e: Endpoint }) {
+function Target({ e, pod }: { e: Endpoint; pod?: Pick<Pod, "name"> }) {
   const t = e.target;
   const to = (
     <span className="ports-to">
@@ -195,7 +199,7 @@ function Target({ e }: { e: Endpoint }) {
   };
   switch (t.kind) {
     case "container":
-      return title(Box, t.name, targetHref(e), to);
+      return pod ? title(Group, pod.name, targetHref(e, pod), <>Pod {to}</>) : title(Box, t.name, targetHref(e), to);
     case "service":
       return title(Blocks, `${t.app} / ${t.service}`, targetHref(e), (
         <>
@@ -272,29 +276,36 @@ export function PortsPage() {
   const show = (list.filter as Show) ?? "all";
 
   const probeOf = (e: Endpoint) => (e.check ? probes.byCheck.get(e.check) : undefined);
-  const problems = all.filter((e) => needsLook(e, probeOf(e), owners.data)).length;
+  // Podman: a pod's ports belong to its infra container, shown as the pod; and ports its forwarder
+  // answers for with nothing listening in the container.
+  const infraTargets = useMemo(() => (endpoints ?? []).some((e) => e.target.kind === "container" && looksInfra(e.target)), [endpoints]);
+  const pods = usePods({ enabled: infraTargets }).data;
+  const podFor = (e: Endpoint) => podOfEndpoint(e, pods);
+  const emptyInside = useNothingInside(endpoints, probes.byCheck, containers.data, pods);
+  const problems = all.filter((e) => needsLook(e, probeOf(e), owners.data, emptyInside.has(e.id))).length;
 
   const visible = useMemo(() => {
     const filtered = all.filter((e) => {
       const probe = e.check ? probes.byCheck.get(e.check) : undefined;
       const kind = probe?.answer.kind;
       if (show === "web" && kind !== "http" && kind !== "https") return false;
-      if (show === "problems" && !needsLook(e, probe, owners.data)) return false;
+      if (show === "problems" && !needsLook(e, probe, owners.data, emptyInside.has(e.id))) return false;
       const title = probe?.answer.kind === "http" || probe?.answer.kind === "https" ? probe.answer.title : null;
       const { shown, others } = holdersOf(e, owners.data);
-      return matches(list.query, e.address, String(e.hostPort), targetText(e), engineText(e), title, shown?.process, ...others.map((o) => o.process));
+      return matches(list.query, e.address, String(e.hostPort), targetText(e, podOfEndpoint(e, pods)), engineText(e), title, shown?.process, ...others.map((o) => o.process));
     });
     return sortBy(filtered, list.sort, {
       address: (e) => e.hostPort * 2 + (e.protocol === "udp" ? 1 : 0),
       status: (e) => {
         const answer = e.check ? probes.byCheck.get(e.check)?.answer : undefined;
-        return answer ? STATUS_RANK[answer.kind] * 1000 + (answer.kind === "http" ? answer.status : 0) : 9000;
+        const kind = answer?.kind === "tcp" && emptyInside.has(e.id) ? "noReply" : answer?.kind;
+        return answer && kind ? STATUS_RANK[kind] * 1000 + (answer.kind === "http" ? answer.status : 0) : 9000;
       },
-      target: (e) => targetText(e),
+      target: (e) => targetText(e, podOfEndpoint(e, pods)),
       holder: (e) => holdersOf(e, owners.data).shown?.process ?? "",
       engine: (e) => engineText(e),
     });
-  }, [all, show, list.query, list.sort, probes.byCheck, owners.data]);
+  }, [all, show, list.query, list.sort, probes.byCheck, owners.data, emptyInside, pods]);
 
   const layout = useColumnLayout("ports", COLUMNS, [visible, probes.byCheck, owners.data], visible.map((e) => e.id).join(","));
   const columns = layout.columns;
@@ -336,11 +347,14 @@ export function PortsPage() {
     const several = container ? webPorts(container.ports).length > 1 : false;
     const isDefault = name ? saved[name] === e.target.port : false;
     const goto: Record<string, string> = { container: "Open Container", service: "Open App", sandbox: "Open Sandboxes", forward: "Open Kubernetes" };
+    const pod = podFor(e);
     return [
       { id: "open", label: "Open in Browser", icon: ExternalLink, disabled: !openable },
       { id: "copy", label: "Copy Address", icon: Copy, separatorBefore: true },
       { id: "copy-url", label: "Copy URL", icon: Copy, hint: urlOf(e, probe?.answer).replace(/\/$/, "") },
-      ...(targetHref(e) ? [{ id: "goto", label: goto[e.target.kind] ?? "Open", icon: e.target.kind === "service" ? Blocks : e.target.kind === "forward" ? ShipWheel : Box, separatorBefore: true }] : []),
+      ...(targetHref(e, pod)
+        ? [{ id: "goto", label: pod ? "Open Pod" : (goto[e.target.kind] ?? "Open"), icon: pod ? Group : e.target.kind === "service" ? Blocks : e.target.kind === "forward" ? ShipWheel : Box, separatorBefore: true }]
+        : []),
       ...(e.target.kind === "container" || e.target.kind === "service" ? [{ id: "trace", label: "Trace a Request…", icon: Route, disabled: e.phase !== "live" }] : []),
       ...(several
         ? [isDefault ? { id: "undefault", label: "Stop Opening This Port First", icon: StarOff } : { id: "default", label: "Open This Port First", icon: Star, hint: name ?? undefined }]
@@ -363,7 +377,7 @@ export function PortsPage() {
         copy(urlOf(e, probe?.answer), "URL");
         break;
       case "goto": {
-        const href = targetHref(e);
+        const href = targetHref(e, podFor(e));
         if (href) navigate(href);
         break;
       }
@@ -480,7 +494,7 @@ export function PortsPage() {
               onSortChange={list.setSort}
               onRowAction={(key) => {
                 const e = all.find((x) => x.id === key);
-                const href = e && targetHref(e);
+                const href = e && targetHref(e, podFor(e));
                 if (href) navigate(href);
               }}
             >
@@ -491,14 +505,14 @@ export function PortsPage() {
                   </SortableColumn>
                 )}
               </TableHeader>
-              <TableBody items={visible} dependencies={[columns, probes.byCheck, owners.data, owners.isError, saved]}>
+              <TableBody items={visible} dependencies={[columns, probes.byCheck, owners.data, owners.isError, saved, emptyInside, pods]}>
                 {(e) => {
                   const probe = probeOf(e);
-                  const status = statusOf(e, probe);
+                  const status = statusOf(e, probe, emptyInside.has(e.id));
                   const openable = e.protocol === "tcp" && e.phase === "live";
                   const url = urlOf(e, probe?.answer);
                   return (
-                    <Row id={e.id} columns={columns} dependencies={[probe, owners.data, owners.isError, saved]} className="react-aria-Row row-enter">
+                    <Row id={e.id} columns={columns} dependencies={[probe, owners.data, owners.isError, saved, emptyInside]} className="react-aria-Row row-enter">
                       {(col) => {
                         switch (col.id) {
                           case "address":
@@ -538,8 +552,8 @@ export function PortsPage() {
                             );
                           case "target":
                             return (
-                              <Cell textValue={targetText(e)}>
-                                <Target e={e} />
+                              <Cell textValue={targetText(e, podFor(e))}>
+                                <Target e={e} pod={podFor(e)} />
                               </Cell>
                             );
                           case "holder":

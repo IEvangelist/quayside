@@ -21,7 +21,7 @@ import type {
   WatchSpec,
 } from "../../src/lib/api";
 import { findImage, imageUse } from "./images";
-import { demoOs, scenario } from "./params";
+import { demoEngine, demoOs, problem, scenario } from "./params";
 import { DAY, HOUR, MIN, ago, hex, isoAgo, upFor } from "./util";
 
 export { scenario };
@@ -88,6 +88,13 @@ export const engines: EngineInfo[] = onLinux
  * audit catches layouts that only hold up for short strings (About's engine line, #93).
  */
 const LONG = scenario === "long";
+
+// ?engine=<kind> starts the demo on that engine, so it's installed and ready.
+if (demoEngine) {
+  const engine = engines.find((e) => e.kind === demoEngine);
+  if (!engine) problem(`?engine=${demoEngine} isn't an engine the demo has ${onMac ? "on a Mac" : onLinux ? "on Linux" : "on Windows"}.`);
+  else if (engine.state.kind !== "ready") engine.state = { kind: "ready", version: "version" in engine.state && engine.state.version ? engine.state.version : "5.6.2" };
+}
 export const LONG_NAME = "customer-orders-reconciliation-service-with-a-really-long-compose-project-name";
 if (LONG) {
   for (const e of engines) {

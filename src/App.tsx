@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Blocks, Box, Boxes, Database, EthernetPort, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
+import { Blocks, Box, Boxes, Database, EthernetPort, Group, Hammer, HardDrive, Layers, LayoutTemplate, LoaderCircle, Network, PanelLeftClose, PanelLeftOpen, Puzzle, RotateCw, Settings, Rocket, ShieldCheck, ShipWheel, Sparkles, Stethoscope, Telescope, Unplug, type LucideIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 import { Button as AriaButton, RouterProvider } from "react-aria-components";
@@ -7,6 +7,7 @@ import { Navigate, NavLink, Route, Routes, useHref, useLocation, useNavigate } f
 import { StatusBar } from "./components/Activity";
 import { CommandPalette } from "./components/CommandPalette";
 import { ContainerOpsHost } from "./components/ContainerOps";
+import { PodmanHost } from "./components/podman/Host";
 import { AssistHost } from "./components/ai/Assist";
 import { RemoteEngineDialogHost } from "./components/RemoteEngines";
 import { ErrorBoundary, ViewCrash } from "./components/ErrorBoundary";
@@ -67,6 +68,7 @@ const pages = {
   ports: () => import("./pages/Ports"),
   sandboxes: () => import("./pages/Sandboxes"),
   templates: () => import("./pages/Templates"),
+  pods: () => import("./pages/Pods"),
 };
 
 function page<M>(load: () => Promise<M>, pick: (module: M) => ComponentType) {
@@ -108,6 +110,8 @@ const NetworkDetailPage = page(pages.networkDetail, (m) => m.NetworkDetailPage);
 const PortsPage = page(pages.ports, (m) => m.PortsPage);
 const SandboxesPage = page(pages.sandboxes, (m) => m.SandboxesPage);
 const TemplatesPage = page(pages.templates, (m) => m.TemplatesPage);
+const PodsPage = page(pages.pods, (m) => m.PodsPage);
+const PodDetailPage = page(pages.pods, (m) => m.PodDetailPage);
 /** Insight detection loads after startup; the sidebar's count reads its results when they arrive. */
 const InsightsRunner = lazy(() => import("./lib/insightsRunner"));
 const BackgroundDiagnosis = lazy(() => import("./lib/backgroundDiagnosis"));
@@ -212,6 +216,8 @@ const titles: [RegExp, string][] = [
   [/^\/networks\/.+/, "Network"],
   [/^\/networks/, "Networks"],
   [/^\/ports/, "Ports"],
+  [/^\/pods\/.+/, "Pod"],
+  [/^\/pods/, "Pods"],
   [/^\/storage/, "Storage"],
   [/^\/sandboxes/, "Sandboxes"],
   [/^\/templates/, "Templates"],
@@ -272,6 +278,8 @@ function Sidebar() {
   const images = useImages();
   const volumes = useVolumes();
   const networks = useNetworks();
+  // Pods are Podman's own; the item shows only while it's the engine in use.
+  const podman = useEngine().active?.kind === "podman";
   return (
     <nav className="sidebar" aria-label="Primary">
       <EngineSwitcher />
@@ -281,6 +289,7 @@ function Sidebar() {
         </span>
         <ul className="nav" aria-labelledby="nav-engine">
           <NavItem to="/containers" icon={Boxes} label="Containers" count={containers.data?.length} />
+          {podman && <NavItem to="/pods" icon={Group} label="Pods" />}
           <NavItem to="/apps" icon={Blocks} label="Apps" />
           <NavItem to="/images" icon={Layers} label="Images" count={images.data?.length} />
           <NavItem to="/builds" icon={Hammer} label="Builds" />
@@ -478,6 +487,8 @@ function Workspace() {
               <Route path="/networks" element={<NetworksPage />} />
               <Route path="/networks/:name" element={<NetworkDetailPage />} />
               <Route path="/ports" element={<PortsPage />} />
+              <Route path="/pods" element={<PodsPage />} />
+              <Route path="/pods/:name" element={<PodDetailPage />} />
               <Route path="/storage" element={<StoragePage />} />
               <Route path="/sandboxes" element={<SandboxesPage />} />
               <Route path="/templates" element={<TemplatesPage />} />
@@ -493,6 +504,7 @@ function Workspace() {
       </main>
       <AskDockSlot />
       <ContainerOpsHost />
+      <PodmanHost />
       <StatusBarSlot />
     </div>
   );

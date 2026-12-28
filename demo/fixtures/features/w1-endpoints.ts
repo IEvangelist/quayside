@@ -94,6 +94,17 @@ function answerFor(check: string): Answer {
       return { kind: "https", status: null, title: null, trusted: false, redirect: null };
     case 49090:
       return { kind: "tcp", banner: null, slow: true };
+    // The Podman world's pods (w2-podman-extras): ledger's API, Prometheus, and Grafana's port,
+    // which the pod's port forwarder answers for though Grafana has exited.
+    case 8085:
+      return http(200, null, { contentType: "application/json" });
+    case 9090:
+      return http(200, "Prometheus Time Series Collection and Processing Server");
+    case 3001:
+      return { kind: "tcp", banner: null, slow: true };
+    case 8088:
+    case 8090:
+      return http(200, "Welcome to nginx!");
     default:
       return { kind: "closed" };
   }

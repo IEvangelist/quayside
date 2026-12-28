@@ -203,6 +203,10 @@ export interface RunSpec {
   gpus?: null | "all" | number | string[];
   /** How the GPUs reach the container; null is the engine's usual way. */
   gpuDriver?: "nvidia" | "cdi" | "directx" | "dri" | null;
+  /** Podman: the pod it joins, whose network and ports it shares. */
+  pod?: string | null;
+  /** Podman: the secrets it gets, by name, as files or environment variables (`src/lib/podman.ts`). */
+  secrets?: { name: string; env: boolean; target: string | null }[];
 }
 export type ContainerAction = "start" | "stop" | "restart" | "kill" | "pause" | "unpause";
 export type PruneTarget = "containers" | "danglingImages" | "unusedImages" | "volumes" | "networks" | "buildCache";

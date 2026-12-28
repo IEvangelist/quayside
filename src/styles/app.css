@@ -6930,6 +6930,309 @@ button.files-crumb[data-focus-visible] {
   color: var(--ink-3);
 }
 
+/* ───────────── Podman: pods, Kubernetes YAML, units and secrets (docs/specs/w2-podman-extras.md) ───────────── */
+
+.podman-form > .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-raised);
+  margin: 0 calc(var(--s5) * -1) calc(var(--s5) * -1);
+  padding: var(--s3) var(--s5) var(--s5);
+  border-top: var(--hairline) solid var(--line);
+  background: var(--surface-2);
+}
+
+.podman-sub,
+.podman-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.podman-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  min-width: 0;
+}
+
+.podman-file {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.podman-yaml .input {
+  width: 100%;
+  min-height: 10rem;
+  resize: vertical;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.podman-checks {
+  display: grid;
+  gap: var(--s2);
+}
+
+.podman-plan {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+
+.podman-plan h3 {
+  margin: 0;
+}
+
+/* A plan for text that's still changing reads as provisional until the new one lands. */
+.podman-plan[data-stale] {
+  opacity: 0.6;
+}
+
+.podman-summary {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.podman-pods,
+.podman-pod-members,
+.podman-ports,
+.podman-steps,
+.podman-problems {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.podman-problems {
+  gap: var(--s1);
+}
+
+.podman-pod {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.podman-pod-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  min-width: 0;
+}
+
+.podman-pod-head > svg {
+  color: var(--accent-2);
+}
+
+.podman-pod-name {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.podman-pod-members {
+  gap: var(--s1);
+}
+
+.podman-pod-members li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+}
+
+.podman-ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.podman-ports .tag {
+  font-family: var(--font-mono);
+}
+
+.podman-step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.podman-step svg {
+  flex: none;
+  margin-block-start: 0.2em;
+  color: var(--ink-3);
+}
+
+.podman-step[data-tone="warn"],
+.podman-step[data-tone="warn"] svg {
+  color: var(--warn);
+}
+
+.podman-step[data-tone="danger"],
+.podman-step[data-tone="danger"] svg {
+  color: var(--danger);
+}
+
+.podman-code {
+  max-height: 18rem;
+  min-width: 0;
+  overflow: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+}
+
+.podman-code:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Containers to choose from, each a row with its lamp and image; the list scrolls past a dozen. */
+.podman-pick {
+  display: grid;
+  gap: var(--s1);
+  max-height: 13rem;
+  min-width: 0;
+  padding: var(--s1);
+  overflow: auto;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+}
+
+.podman-pick-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r1);
+  cursor: pointer;
+}
+
+.podman-pick-item[data-hovered] {
+  background: var(--surface-hover);
+}
+
+.podman-pick-item[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.podman-pick-name {
+  color: var(--ink);
+}
+
+.podman-radio {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  cursor: pointer;
+}
+
+.podman-pick-item.podman-radio {
+  display: grid;
+}
+
+.podman-radio-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.podman-radio[data-selected] .podman-radio-mark {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface-2);
+  background: var(--accent);
+}
+
+.podman-radio[data-disabled] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.podman-secret-input {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.podman-secret-input .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.podman-where {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.run-row-secret {
+  grid-template-columns: minmax(8rem, 1fr) auto minmax(8rem, 1fr) auto;
+}
+
+.pod-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-width: 0;
+}
+
+.pod-member {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  max-width: 14rem;
+}
+
+.pod-shared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+
+.pod-infra-row .usedby-row {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.pod-details {
+  display: grid;
+  gap: var(--s4);
+}
+
+.pod-details section {
+  display: grid;
+  gap: var(--s2);
+}
+
+.pod-details h2 {
+  margin: 0;
+}
+
 
 :root[data-activity="open"] .toast-region {
   right: calc(var(--s4) + min(var(--popover-w), 92vw) + var(--s3));

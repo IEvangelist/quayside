@@ -240,6 +240,13 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
 
   const seen = new Set<string>();
   const gpus = gpusFromInspect(container);
+  // A Podman container in a pod publishes through the pod and shares its network; recreating keeps it in the pod.
+  const pod = str(root.Pod);
+  // Podman's file secrets, by name. Inspect leaves out the variable ones and custom paths.
+  const secrets = (Array.isArray(config.Secrets) ? (config.Secrets as unknown[]) : []).flatMap((s) => {
+    const name = str(obj(s).Name);
+    return name ? [{ name, env: false, target: null }] : [];
+  });
   // DirectX 12 brings WSL's libraries with it; recreating passes them again.
   const gpuMount = (target: string) => gpus.gpuDriver === "directx" && target === "/usr/lib/wsl";
   const publish = ports
@@ -255,7 +262,7 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
   return {
     image: str(config.Image) ?? str(root.Image) ?? "",
     name: (str(root.Name) ?? "").replace(/^\//, "") || undefined,
-    ports: publish,
+    ports: pod ? [] : publish,
     env: strings(config.Env)
       .filter((line) => !imageEnv.has(line))
       .map((line) => {
@@ -268,11 +275,13 @@ export function specFromContainer(container: unknown, image: unknown, ports: Por
     cpus: summary.cpus,
     memoryBytes: summary.memoryBytes,
     labels: summary.labels.filter((l) => imageLabels[l.key] !== l.value),
-    network: networkMode && !["bridge", "default"].includes(networkMode) ? networkMode : null,
+    network: !pod && networkMode && !["bridge", "default"].includes(networkMode) ? networkMode : null,
     user: str(config.User) && str(config.User) !== str(imageConfig.User) ? str(config.User) : null,
     workdir: str(config.WorkingDir) && str(config.WorkingDir) !== str(imageConfig.WorkingDir) ? str(config.WorkingDir) : null,
     runtime: isolatingRuntime(summary.runtime),
     ...gpus,
+    ...(pod ? { pod } : {}),
+    ...(secrets.length ? { secrets } : {}),
   };
 }
 

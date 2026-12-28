@@ -1,4 +1,4 @@
-import { Boxes, Ellipsis, Gauge, Gpu as GpuIcon, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
+import { Boxes, Ellipsis, Gauge, Gpu as GpuIcon, Group, Hash, Layers, Pencil, Plug, RefreshCcw, RotateCw, SquareTerminal, Trash, TriangleExclamationPoint } from "lucide-react";
 import { useMemo, useState, lazy, Suspense } from "react";
 import { Breadcrumb, Breadcrumbs, Button as AriaButton, Link, Tab, TabList, TabPanel, Tabs, type Key } from "react-aria-components";
 import { useNavigate, useParams, useSearchParams } from "react-router";
@@ -20,6 +20,8 @@ import { GpuFact, GpuStats } from "../components/GpuStats";
 import { useContainersGpus } from "../lib/gpus";
 import { useActiveKind } from "../lib/engine";
 import { containerOpsMenu, runContainerOp } from "../components/ContainerOps";
+import { podmanMenu, runPodmanAction } from "../components/podman/menu";
+import { podOf, usePods, useQuadletStatus } from "../lib/podman";
 import { ActionMenu, Banner, Button, ButtonGroup, EmptyState, IconButton, PlayIcon, Segmented, SkeletonRows, StopIcon } from "../components/ui";
 import type { Container } from "../lib/api";
 import { formatBytes, formatDateTime, formatPercent, formatRelative } from "../lib/format";
@@ -161,6 +163,10 @@ export function ContainerDetailPage() {
   const canEdit = !!container && !!inspect.data && !!container.name;
   // The tab shows while the flag is on, and for a link straight to it, which explains how to turn it on.
   const timeline = useFeature("change-timeline") || tab === "timeline";
+  // On Podman: the pod it's in, and whether Quadlet can run it as a service.
+  const onPodman = activeKind === "podman";
+  const pod = podOf(usePods({ enabled: onPodman }).data, container ?? { id: "" });
+  const quadlet = useQuadletStatus(onPodman).data;
   const openEditor = (focus?: EditTarget["focus"]) => {
     if (!container || !inspect.data) return;
     const spec = specFromContainer(inspect.data, imageInspect.data, container.ports);
@@ -268,8 +274,8 @@ export function ContainerDetailPage() {
               </Button>
               <ActionMenu
                 label={`More actions for ${container.name}`}
-                actions={containerOpsMenu(activeInfo, false)}
-                onAction={(id) => runContainerOp(container, id)}
+                actions={[...containerOpsMenu(activeInfo, false), ...podmanMenu(activeInfo, container, quadlet)]}
+                onAction={(id) => runContainerOp(container, id) || runPodmanAction(container, id)}
                 trigger={
                   <AriaButton className="btn" aria-label={`More actions for ${container.name}`}>
                     <Ellipsis size={16} aria-hidden="true" />
@@ -366,6 +372,14 @@ export function ContainerDetailPage() {
               {container.composeProject}
               {container.composeService ? <span className="subtle"> / {container.composeService}</span> : null}
             </span>
+          </Fact>
+        )}
+        {pod && (
+          <Fact icon={Group} label="Pod">
+            <Link className="link mono" href={`/pods/${encodeURIComponent(pod.name)}`}>
+              {pod.name}
+            </Link>
+            <span className="subtle">{pod.members.some((m) => m.infra) ? " · shares its network" : ""}</span>
           </Fact>
         )}
       </Facts>

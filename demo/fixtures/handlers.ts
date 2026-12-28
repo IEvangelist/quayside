@@ -99,14 +99,30 @@ import {
   volumes,
 } from "./world";
 import { internals, job, jobs, saveAnswers, sender, timeline, type Args, type Handler } from "./plumbing";
-import { BUILT_IN_SCENARIOS } from "./params";
+import { BUILT_IN_SCENARIOS, demoEngine } from "./params";
 import { dashboardPortability } from "./features/w2-portability";
 export type { Args, Handler };
 
 let generation = 1;
 let installedExtensions = demoExtensions;
 const stagedExtensions = new Map<string, (typeof demoExtensions)[number]>();
-let activeKind: EngineKind | null = scenario === "welcome" ? null : scenario === "blocked" || scenario === "sandboxes" || scenario === "long" || scenario === "w1-debug-shell-toolbox" || scenario === "w1-debug-shell-readonly" || scenario.startsWith("w2-kube-everywhere-") || (scenario.startsWith("w2-builds-bake") && scenario !== "w2-builds-bake-wslc") ? "docker" : onMac ? "apple" : onLinux ? "docker" : "wslc";
+let activeKind: EngineKind | null =
+  scenario === "welcome"
+    ? null
+    : (demoEngine ??
+      (scenario === "blocked" ||
+      scenario === "sandboxes" ||
+      scenario === "long" ||
+      scenario === "w1-debug-shell-toolbox" ||
+      scenario === "w1-debug-shell-readonly" ||
+      scenario.startsWith("w2-kube-everywhere-") ||
+      (scenario.startsWith("w2-builds-bake") && scenario !== "w2-builds-bake-wslc")
+        ? "docker"
+        : onMac
+          ? "apple"
+          : onLinux
+            ? "docker"
+            : "wslc"));
 
 const GB = 1024 ** 3;
 // Off Windows, as the real app reports there: each engine keeps its own data, which Quayside moves on Windows only.
