@@ -608,6 +608,18 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             pair(format!("Renaming {container} to {name}"), format!("Renamed {container} to {name}"))
         }
         "commit_container" => pair(format!("Saving {container} as the image {image}"), format!("Saved {container} as the image {image}")),
+        "list_pods" => verb("Listing", "Listed", "pods"),
+        "list_secrets" => verb("Listing", "Listed", "secrets"),
+        "generate_kube" => pair("Writing Kubernetes YAML".into(), "Wrote Kubernetes YAML".into()),
+        "play_kube" => pair("Playing Kubernetes YAML".into(), "Played Kubernetes YAML".into()),
+        "pod_action" => {
+            let pod = arg("pod").unwrap_or_else(|| "a pod".into());
+            match arg("action").as_deref() {
+                Some("start") => verb("Starting", "Started", &format!("the pod {pod}")),
+                Some("stop") => verb("Stopping", "Stopped", &format!("the pod {pod}")),
+                _ => verb("Restarting", "Restarted", &format!("the pod {pod}")),
+            }
+        }
         "pull_image" => verb("Pulling", "Pulled", &image),
         "start_app" => verb("Starting", "Started", &app),
         "apply_app_changes" => verb("Applying changes to", "Applied changes to", &app),

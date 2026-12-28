@@ -1,0 +1,182 @@
+//! The podman toolset: pods, Kubernetes YAML and secrets for agents, on the active engine when it's
+//! Podman (other engines refuse with their reason). `pod_action` and `play_kube` ask first, and
+//! `play_kube` shows the plan of what the YAML makes. No tool takes a secret's value: an agent's
+//! arguments go to the call log, so secrets are made in Quayside's window, and YAML with a Secret
+//! in it is refused here for the same reason.
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Consent, Ctx, Job, MAX_ITEMS, Spec, Stop, ask, capped, operand, still_active};
+use crate::{
+    podman::{
+        kube::{GenerateRequest, KubePlan, PlayRequest},
+        pods::PodAction,
+    },
+    timeline::Actor,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PodActionArgs {
+    pod: String,
+    action: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct GenerateArgs {
+    names: Vec<String>,
+    #[serde(default)]
+    service: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PlayArgs {
+    yaml: String,
+    #[serde(default)]
+    replace: bool,
+}
+
+pub(super) async fn list_pods(ctx: &Ctx) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    Ok(json!({ "engine": backend.kind, "pods": capped(backend.pods().await?, MAX_ITEMS) }))
+}
+
+pub(super) async fn list_secrets(ctx: &Ctx) -> Result<Value, Stop> {
+    let backend = ctx.host.backend()?;
+    Ok(json!({ "engine": backend.kind, "secrets": capped(backend.secrets().await?, MAX_ITEMS) }))
+}
+
+/// The YAML, with secrets masked as the logs are: environment values can hold them.
+pub(super) async fn generate(ctx: &Ctx, a: GenerateArgs) -> Result<String, Stop> {
+    let backend = ctx.host.backend()?;
+    let yaml = backend.kube_generate(&GenerateRequest { names: a.names, service: a.service, kind: None }).await?;
+    Ok(super::bounded(crate::ai::redact::redact(&yaml).text))
+}
+
+pub(super) async fn pod_action(ctx: &Ctx, spec: &Spec, a: PodActionArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    let (action, verb, done) = match a.action.as_str() {
+        "start" => (PodAction::Start, "Start", "Started"),
+        "stop" => (PodAction::Stop, "Stop", "Stopped"),
+        "restart" => (PodAction::Restart, "Restart", "Restarted"),
+        other => return Err(Stop::Invalid(format!("“{other}” isn't start, stop or restart."))),
+    };
+    let name = operand(&a.pod, "pod")?;
+    let backend = ctx.host.backend()?;
+    let detail = backend.pod(&name).await?;
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    let yours: Vec<&str> = detail.pod.members.iter().filter(|m| !m.infra).map(|m| m.name.as_str()).collect();
+    let containers = if yours.is_empty() { "It has no containers of its own yet.".to_string() } else { format!("Its containers: {}.", yours.join(", ")) };
+    let text = format!("{verb}s the pod {} on {on}. {containers}", detail.pod.name);
+    ask(ctx, spec, engine, format!("{verb} the pod {}?", detail.pod.name), text, consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", format!("{verb} pod {}", detail.pod.name), format!("{done} pod {}", detail.pod.name))?;
+    let result = backend.pod_action_as(&name, action, Actor::from_client(&ctx.client)).await;
+    job.finish(&result);
+    result?;
+    Ok(format!("{done} the pod {} on {on}.", detail.pod.name))
+}
+
+/// What the plan says the YAML makes, as the prompt reads it.
+pub(super) fn plan_text(plan: &KubePlan, on: &str) -> String {
+    let pods: Vec<String> = plan
+        .pods
+        .iter()
+        .map(|p| {
+            let containers: Vec<&str> = p.containers.iter().map(|c| c.name.as_str()).collect();
+            let again = if p.exists { ", replacing the one that exists" } else { "" };
+            format!("the pod {} ({}){again}", p.name, containers.join(", "))
+        })
+        .collect();
+    let mut text = if pods.is_empty() { format!("On {on}, makes nothing that runs.") } else { format!("On {on}, makes {}.", pods.join("; ")) };
+    let ports: Vec<String> = plan.pods.iter().flat_map(|p| p.ports.iter().map(|port| format!("{}/{}", port.host_port, port.protocol))).collect();
+    if !ports.is_empty() {
+        text.push_str(&format!(" Publishes host ports {}.", ports.join(", ")));
+    }
+    let volumes: Vec<&str> = plan.volumes.iter().filter(|v| !v.exists).map(|v| v.name.as_str()).collect();
+    if !volumes.is_empty() {
+        text.push_str(&format!(" Creates the volumes {}.", volumes.join(", ")));
+    }
+    if !plan.pulls.is_empty() {
+        text.push_str(&format!(" Pulls {}.", plan.pulls.join(", ")));
+    }
+    for warning in &plan.warnings {
+        text.push(' ');
+        text.push_str(warning);
+    }
+    text
+}
+
+/// Whether the YAML makes a Secret, whose values an agent's call would put in the call log.
+pub(super) fn holds_secret(yaml: &str) -> Result<bool, Stop> {
+    let objects = crate::podman::kube::objects(yaml)?;
+    Ok(objects.iter().any(|o| o.get("kind").and_then(Value::as_str) == Some("Secret")))
+}
+
+pub(super) async fn play(ctx: &Ctx, spec: &Spec, a: PlayArgs, consent: &mut Option<Consent>) -> Result<String, Stop> {
+    if holds_secret(&a.yaml)? {
+        return Err(Stop::Invalid(
+            "Agents can't play a Secret: its values would go through Quayside's call log. Ask the user to make the secret in Quayside, then refer to it by name.".into(),
+        ));
+    }
+    let backend = ctx.host.backend()?;
+    let plan = backend.kube_plan(&a.yaml, a.replace).await?;
+    if !plan.problems.is_empty() {
+        return Err(Stop::Invalid(plan.problems.join(" ")));
+    }
+    let (engine, on) = (backend.kind, backend.kind.display_name());
+    ask(ctx, spec, engine, "Play this Kubernetes YAML?".into(), plan_text(&plan, on), consent).await?;
+    let backend = still_active(ctx, engine)?;
+    let job = Job::start(ctx, engine, "task", "Play Kubernetes YAML".into(), "Played Kubernetes YAML".into())?;
+    let mut log = job.logger();
+    let request = PlayRequest { yaml: a.yaml, replace: a.replace, start: true };
+    let scratch = ctx.host.data_dir().join("tmp");
+    let result = backend.kube_play_as(&request, &scratch, job.token.clone(), &mut log, Actor::from_client(&ctx.client)).await;
+    job.finish(&result);
+    let made = result?;
+    let ok = if made.is_empty() { format!("Played the YAML on {on}.") } else { format!("Made {} on {on}.", made.join(", ")) };
+    Ok(ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::podman::kube::{KubeContainer, KubePod, KubePort};
+
+    #[test]
+    fn no_podman_tool_takes_a_secrets_value() {
+        let set = super::super::toolset("podman").expect("the podman toolset");
+        for name in set.tools {
+            let schema = super::super::input_schema(name);
+            let properties = schema["properties"].as_object().map(|p| p.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+            assert!(!properties.iter().any(|p| p.contains("value") || p.contains("secret")), "{name}: {properties:?}");
+        }
+        assert!(matches!(holds_secret("kind: Pod\nmetadata: {name: a}\n---\nkind: Secret\nmetadata: {name: b}\nstringData: {x: y}\n"), Ok(true)));
+        assert!(matches!(holds_secret("kind: Pod\nmetadata: {name: a}\n"), Ok(false)));
+        assert!(holds_secret("kind: [").is_err());
+    }
+
+    #[test]
+    fn the_prompt_says_what_the_yaml_makes() {
+        let pod = KubePod {
+            name: "shop".into(),
+            kind: "Pod".into(),
+            source: "shop".into(),
+            exists: true,
+            containers: vec![KubeContainer { name: "shop-web".into(), image: "nginx".into(), init: false }],
+            ports: vec![KubePort { host_ip: None, host_port: 8080, container_port: 80, protocol: "tcp".into(), taken_by: None }],
+        };
+        let plan = KubePlan {
+            pods: vec![pod],
+            pulls: vec!["nginx:1.29".into()],
+            warnings: vec!["Deployment w asks for 3 replicas. Podman runs one.".into()],
+            ..KubePlan::default()
+        };
+        assert_eq!(
+            plan_text(&plan, "Podman"),
+            "On Podman, makes the pod shop (shop-web), replacing the one that exists. Publishes host ports 8080/tcp. Pulls nginx:1.29. Deployment w asks for 3 replicas. Podman runs one."
+        );
+    }
+}

@@ -63,6 +63,7 @@ const BUILD_LOG_TAIL: u64 = 16 << 10;
 mod bake;
 mod craft;
 mod kubernetes;
+mod podman;
 mod remote;
 mod sandbox;
 mod savepoints;
@@ -456,6 +457,11 @@ pub const SPECS: &[Spec] = &[
     ),
     changer("rename_container", "Rename Container", "Renames a container; it keeps running. Asks the user first.", false),
     changer("commit_container", "Commit Container", "Saves a container's files as a new image. Asks the user first.", false),
+    reader("list_pods", "List Pods", "Podman's pods, with their status and containers."),
+    changer("pod_action", "Start, Stop or Restart a Pod", "Starts, stops or restarts a Podman pod's containers and asks first.", false),
+    reader("generate_kube", "Generate Kubernetes YAML", "Kubernetes YAML for Podman containers or pods."),
+    changer("play_kube", "Play Kubernetes YAML", "Runs Kubernetes YAML on Podman, pulling images. Shows the user what it makes and asks first.", true),
+    reader("list_secrets", "List Secrets", "Podman's secrets by name. Values are never shown."),
     reader(
         "list_sandboxes",
         "List Sandboxes",
@@ -682,6 +688,7 @@ pub const TOOLSETS: &[Toolset] = &[
         tools: &["helm_list", "helm_history", "get_metrics", "helm_upgrade", "helm_rollback"],
     },
     Toolset { name: "wsl", summary: "WSL disks and memory", tools: &["get_wsl_storage"] },
+    Toolset { name: "podman", summary: "pods, Kubernetes YAML, secrets", tools: &["list_pods", "pod_action", "generate_kube", "play_kube", "list_secrets"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -1067,6 +1074,15 @@ fn schema(name: &str) -> Value {
         ),
         "start_container" | "stop_container" | "restart_container" => object(json!({ "container": container() }), &["container"]),
         "rename_container" => object(json!({ "container": container(), "name": { "type": "string" } }), &["container", "name"]),
+        "pod_action" => object(json!({ "pod": { "type": "string" }, "action": { "type": "string", "enum": ["start", "stop", "restart"] } }), &["pod", "action"]),
+        "generate_kube" => object(
+            json!({ "names": { "type": "array", "items": { "type": "string" }, "maxItems": 16, "description": "Containers or pods." }, "service": { "type": "boolean" } }),
+            &["names"],
+        ),
+        "play_kube" => object(
+            json!({ "yaml": { "type": "string" }, "replace": { "type": "boolean", "description": "Remove pods it makes again first. Default false." } }),
+            &["yaml"],
+        ),
         "commit_container" => object(
             json!({
                 "container": container(),
@@ -1895,6 +1911,17 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             parse::<NoArgs>(args)?;
             wsl::storage(ctx).await.map(render)
         }),
+        "list_pods" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            podman::list_pods(ctx).await.map(render)
+        }),
+        "list_secrets" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            podman::list_secrets(ctx).await.map(render)
+        }),
+        "generate_kube" => boxed(move || async move { podman::generate(ctx, parse(args)?).await }),
+        "pod_action" => boxed(move || async move { podman::pod_action(ctx, spec, parse(args)?, consent).await }),
+        "play_kube" => boxed(move || async move { podman::play(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }
