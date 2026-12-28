@@ -200,6 +200,21 @@ async fn hosts_that_show_views_get_them_and_others_do_not() {
     stop.cancel();
 }
 
+/// Agents read Settings > Network: the active engine's row and what new containers get, without
+/// the steps only Quayside's Apply shows.
+#[tokio::test(flavor = "multi_thread")]
+async fn agents_read_the_proxy_status() {
+    let (client, stop) = connect(host(Some(missing_engine())), "proxy-status").await;
+    let (failed, text) = call(&client, "get_proxy_status", json!({})).await;
+    assert!(!failed, "{text}");
+    let status: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!((status["engine"]["engine"].as_str(), status["engine"]["state"].as_str()), (Some("wslc"), Some("unsupported")), "{text}");
+    assert!(status["engine"].get("changes").is_none(), "{text}");
+    assert_eq!(status["newContainers"]["proxy"], false, "the switches start off");
+    assert!(status["fix"].as_str().is_some_and(|f| f.contains("Settings > Network")));
+    stop.cancel();
+}
+
 #[test]
 fn the_on_switch_saved_by_0_1_2_still_loads() {
     let settings: super::Settings = crate::persist::fixtures::load("v0.1.2/mcp.json");
