@@ -65,6 +65,20 @@ fn a_backend_knows_where_its_engine_runs() {
 }
 
 #[test]
+fn docker_engine_on_another_computer_is_another_engine() {
+    let prefix = vec!["--host".to_string(), "npipe:////./pipe/quayside-remote-7a7a7a7a".to_string()];
+    place(&prefix, RemoteRef { id: "7a7a7a7a".into(), name: "ci-box".into(), host: "ci-box.lan".into() });
+    let remote = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix };
+    let local = Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: Vec::new() };
+    let in_wsl = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: crate::engine::strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+    // Switching between them ends Watch, which follows one engine's containers (`AppState::activate`).
+    assert!(!same_engine(&local, &remote));
+    assert!(same_engine(&remote, &remote.clone()), "reconnecting to it is the same engine");
+    assert!(same_engine(&local, &in_wsl), "Docker Engine on this computer, however it's reached");
+    unplace("7a7a7a7a");
+}
+
+#[test]
 fn commands_over_ssh_are_quoted_and_get_a_terminal_when_interactive() {
     let prefix: Vec<String> = ["-o", "BatchMode=yes", "-T", "--", "dev@build-box", "podman"].iter().map(|s| s.to_string()).collect();
     let podman = Backend {

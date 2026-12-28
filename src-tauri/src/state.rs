@@ -108,9 +108,9 @@ impl AppState {
         let kind = backend.kind;
         // Watching follows one engine's containers, so switching ends it (each app's choice is kept).
         // Reconnecting to the same engine leaves it running.
-        let previous = self.active.read_safe().as_ref().map(|(b, _)| b.kind);
-        if previous.is_some_and(|p| p != kind) {
-            crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
+        if self.active.read_safe().as_ref().is_some_and(|(b, _)| !crate::engine::remote::same_engine(b, &backend)) {
+            let name = backend.remote().map(|r| r.name).unwrap_or_else(|| kind.display_name().to_string());
+            crate::watch::stop_all(app, &format!("Quayside switched to {name}"));
         }
         let replaced = self.active.write_safe().replace((backend.clone(), generation)).map(|(b, _)| b);
         // A remote engine that's no longer in use stops its endpoint and latency readings.
