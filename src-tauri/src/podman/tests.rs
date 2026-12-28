@@ -321,8 +321,17 @@ fn secrets_list_in_either_shape() {
     assert_eq!(list.iter().map(|s| (s.name.as_str(), s.driver.as_str())).collect::<Vec<_>>(), [("api-token", "pass"), ("shop-db-password", "file")]);
     assert_eq!(list[1].created_at, parse_time("2026-12-26T20:03:51Z"));
     assert_eq!(list[1].labels.get("app").map(String::as_str), Some("shop"));
-    let flat = secrets::parse_secrets(r#"[{"ID":"0b7a","Name":"shop-db-password","Driver":"file","CreatedAt":"3 hours ago","UpdatedAt":"3 hours ago"}]"#);
-    assert_eq!((flat[0].name.as_str(), flat[0].driver.as_str(), flat[0].created_at), ("shop-db-password", "file", None), "Podman 4's listing");
+    // What `secret ls --format '{{json .}}'` prints: a line each, its times in words.
+    let now = 1_798_000_000;
+    let lines = "{\"ID\":\"0b7a\",\"Name\":\"shop-db-password\",\"Driver\":\"file\",\"CreatedAt\":\"3 hours ago\",\"UpdatedAt\":\"About a minute ago\"}\n{\"ID\":\"91fe\",\"Name\":\"api-token\",\"Driver\":\"file\",\"CreatedAt\":\"Less than a second ago\",\"UpdatedAt\":\"2 weeks ago\"}\n";
+    let flat = secrets::parse_secrets_at(lines, now);
+    assert_eq!(
+        flat.iter().map(|s| (s.name.as_str(), s.created_at)).collect::<Vec<_>>(),
+        [("api-token", Some(now)), ("shop-db-password", Some(now - 3 * 3600))]
+    );
+    assert_eq!((flat[0].updated_at, flat[1].updated_at), (Some(now - 14 * 86_400), Some(now - 60)));
+    assert_eq!(secrets::parse_secrets_at("{\"Name\":\"x\",\"CreatedAt\":\"soon\"}", now)[0].created_at, None, "words it doesn't know");
+    assert!(secrets::parse_secrets("json\njson\n").is_empty(), "what --format json printed");
 }
 
 #[test]

@@ -55,8 +55,14 @@ pub struct SecretMount {
     pub target: Option<String>,
 }
 
-/// `podman secret ls --format json`: the name sits in `Spec`, or at the top in some versions.
+/// `podman secret ls --format '{{json .}}'`, a line per secret: `ID`, `Name`, `Driver` and times as
+/// Podman words them (`3 hours ago`). A JSON array with the name in `Spec` reads too.
 pub fn parse_secrets(out: &str) -> Vec<Secret> {
+    parse_secrets_at(out, time::OffsetDateTime::now_utc().unix_timestamp())
+}
+
+pub(crate) fn parse_secrets_at(out: &str, now: i64) -> Vec<Secret> {
+    let when = |r: &serde_json::Map<String, Value>, key: &str| field(r, key).and_then(|t| parse_time(&t).or_else(|| ago(&t, now)));
     let mut list: Vec<Secret> = json_records(out)
         .into_iter()
         .filter_map(|r| {
@@ -73,18 +79,37 @@ pub fn parse_secrets(out: &str) -> Vec<Secret> {
                 .and_then(Value::as_object)
                 .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect())
                 .unwrap_or_default();
-            Some(Secret {
-                id: field(&r, "ID").unwrap_or_default(),
-                name,
-                driver,
-                created_at: field(&r, "CreatedAt").and_then(|t| parse_time(&t)),
-                updated_at: field(&r, "UpdatedAt").and_then(|t| parse_time(&t)),
-                labels,
-            })
+            Some(Secret { id: field(&r, "ID").unwrap_or_default(), name, driver, created_at: when(&r, "CreatedAt"), updated_at: when(&r, "UpdatedAt"), labels })
         })
         .collect();
     list.sort_by(|a, b| a.name.cmp(&b.name));
     list
+}
+
+/// A time Podman wrote as a duration since: `Less than a second ago`, `About an hour ago`,
+/// `3 days ago`, as `units.HumanDuration` words them. Months and years are 30 and 365 days.
+fn ago(text: &str, now: i64) -> Option<i64> {
+    let words = text.trim().strip_suffix(" ago")?.trim().to_ascii_lowercase();
+    let seconds = match words.as_str() {
+        "less than a second" => 0,
+        "about a minute" => 60,
+        "about an hour" => 3600,
+        _ => {
+            let (count, unit) = words.split_once(' ')?;
+            let unit = match unit.trim_end_matches('s') {
+                "second" => 1,
+                "minute" => 60,
+                "hour" => 3600,
+                "day" => 86_400,
+                "week" => 604_800,
+                "month" => 2_592_000,
+                "year" => 31_536_000,
+                _ => return None,
+            };
+            count.parse::<i64>().ok()?.checked_mul(unit)?
+        }
+    };
+    Some(now - seconds)
 }
 
 /// `secret create <name> -`: the value comes on stdin.
@@ -164,7 +189,8 @@ pub(crate) fn args_secrets(kind: EngineKind, secrets: &[SecretMount], args: &mut
 impl Backend {
     pub async fn secrets(&self) -> EngineResult<Vec<Secret>> {
         require(secrets_support(self.kind))?;
-        let out = self.run(strings(&["secret", "ls", "--format", "json"]), QUERY_TIMEOUT).await?;
+        // `secret ls` takes a Go template only; `--format json` prints the word.
+        let out = self.run(strings(&["secret", "ls", "--format", "{{json .}}"]), QUERY_TIMEOUT).await?;
         Ok(parse_secrets(&out))
     }
 

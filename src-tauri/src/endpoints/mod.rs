@@ -160,11 +160,27 @@ fn engine_key(engine: EngineKind) -> &'static str {
     }
 }
 
+/// A host address as a bind sees it: every interface, in either family, is one.
+fn any_address(ip: Option<&str>) -> String {
+    match ip.map(|ip| ip.trim().trim_matches(['[', ']'])) {
+        None | Some("" | "0.0.0.0" | "::" | "*") => String::new(),
+        Some(ip) => ip.to_string(),
+    }
+}
+
+/// Podman's name for a pod's infra container: the pod ID's first 12 characters, then `-infra`.
+pub fn is_infra(name: &str) -> bool {
+    name.strip_suffix("-infra").is_some_and(|id| id.len() == 12 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
 /// Every endpoint: the published ports of `engine`'s containers that hold them now (running,
 /// paused or restarting), and Quayside's port-forwards. Sorted by host port.
 pub fn build(engine: Option<EngineKind>, containers: &[Container], sandboxes: &[Sandbox], forwards: &[Forward]) -> Vec<Endpoint> {
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
+    // An address and port is bound once. Podman reports a pod's ports on every container in it,
+    // which share the infra container's network: that's one endpoint, kept on the infra container.
+    let mut bound: BTreeMap<(String, u16, Protocol), usize> = BTreeMap::new();
     if let Some(engine) = engine {
         for c in containers {
             let phase = match c.state {
@@ -180,7 +196,15 @@ pub fn build(engine: Option<EngineKind>, containers: &[Container], sandboxes: &[
                 if host_port == 0 || !seen.insert((c.id.clone(), host_port, protocol)) {
                     continue;
                 }
-                out.push(container_endpoint(engine, c, p, host_port, protocol, phase, sandbox));
+                let endpoint = container_endpoint(engine, c, p, host_port, protocol, phase, sandbox);
+                match bound.get(&(any_address(p.host_ip.as_deref()), host_port, protocol)) {
+                    Some(&at) if is_infra(&c.name) => out[at] = endpoint,
+                    Some(_) => {}
+                    None => {
+                        bound.insert((any_address(p.host_ip.as_deref()), host_port, protocol), out.len());
+                        out.push(endpoint);
+                    }
+                }
             }
         }
     }
@@ -536,6 +560,22 @@ mod tests {
         );
         let list = build(Some(EngineKind::Podman), &[c], &[], &[]);
         assert_eq!(list.iter().map(|e| (e.host_port, e.protocol)).collect::<Vec<_>>(), [(8080, Protocol::Tcp), (8080, Protocol::Udp)]);
+    }
+
+    #[test]
+    fn a_pods_port_is_one_endpoint_on_its_infra_container() {
+        // Podman lists the pod's ports on each of its containers, the infra container among them.
+        let published = || vec![binding(Some("127.0.0.1"), Some(8085), 8080, "tcp")];
+        let containers = vec![
+            container("aaaaaaaaaaaa1111", "ledger-api", ContainerState::Running, published(), None),
+            container("bbbbbbbbbbbb2222", "7f3a9c1e2b4d-infra", ContainerState::Running, published(), None),
+            container("cccccccccccc3333", "ledger-db", ContainerState::Running, published(), None),
+            container("dddddddddddd4444", "other", ContainerState::Running, vec![binding(Some("127.0.0.2"), Some(8085), 80, "tcp")], None),
+        ];
+        let list = build(Some(EngineKind::Podman), &containers, &[], &[]);
+        let ids: Vec<&str> = list.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["podman:bbbbbbbbbbbb:8085/tcp", "podman:dddddddddddd:8085/tcp"], "one endpoint for the pod; another address is another endpoint");
+        assert!(is_infra("7f3a9c1e2b4d-infra") && !is_infra("ledger-infra") && !is_infra("7F3A9C1E2B4D-infra"));
     }
 
     #[test]

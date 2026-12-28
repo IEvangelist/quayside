@@ -112,6 +112,9 @@ jobs:
           sudo mkdir -p /etc/systemd/user-generators
           sudo ln -sf "$quadlet" /etc/systemd/user-generators/podman-user-generator
           sudo ln -sf "$(brew --prefix)/bin/podman" /usr/bin/podman
+          # Services find Podman's helpers on PATH: Homebrew's pasta, not Ubuntu's older one, which
+          # doesn't know the options Podman 5 passes it.
+          systemctl --user import-environment PATH
           systemctl --user daemon-reload
           systemctl --user is-system-running || true
           echo "QUAYSIDE_LIVE_QUADLET=1" >> "$GITHUB_ENV"
