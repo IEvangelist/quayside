@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Info, Plus, TriangleExclamationPoint, X } from "lucide-react";
+import { Check, Info, Plus, ShieldCheck, TriangleExclamationPoint, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Checkbox, Dialog, Heading, Input, Label, Modal, ModalOverlay, Text, TextField } from "react-aria-components";
 import { api, supportOf, type EngineErrorPayload, type RecreatePhase, type RunSpec } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import { useActiveKind, useEngine } from "../lib/engine";
+import { runNote, useContainerNetwork } from "../lib/engineNetwork";
 import { useContainers, useInspect, useVolumes } from "../lib/queries";
 import { platform } from "../lib/platform";
 import { runtimeLabel, useSandboxIsolation } from "../lib/sandboxes";
@@ -107,6 +108,8 @@ export function RunDialog({
   const [error, setError] = useState<EngineErrorPayload | null>(null);
 
   const config = (inspect.data as ImageConfig | undefined)?.Config;
+  // What Settings > Network passes to new containers: the proxy and the added certificates.
+  const passed = runNote(useContainerNetwork(target !== null && !edit).data);
 
   // Reset for each image (pre-filling the ports it declares with EXPOSE), or load the container being edited.
   useEffect(() => {
@@ -334,6 +337,14 @@ export function RunDialog({
 
             <fieldset className="run-section">
               <legend className="field-label">Environment variables</legend>
+              {!edit && passed && (
+                <p className="run-passed" role="note">
+                  <ShieldCheck className="run-passed-icon" size={14} aria-hidden="true" />
+                  <span>
+                    <span className="run-passed-title">{passed.title}.</span> {passed.detail}
+                  </span>
+                </p>
+              )}
               {env.map((row) => {
                 const problem = submitted || row.key ? envProblem(row) : null;
                 const update = (patch: Partial<EnvRow>) => setEnv((list) => list.map((e) => (e.id === row.id ? { ...e, ...patch } : e)));

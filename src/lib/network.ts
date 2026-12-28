@@ -22,6 +22,10 @@ export interface NetworkSettings {
   pacUrl: string;
   /** The proxy sign-in's user name; the password is in the credential store. */
   username: string;
+  /** New containers get the proxy (`engineNetwork.ts` reads and changes it). */
+  containerProxy?: boolean;
+  /** New containers get the added certificates. */
+  containerCertificates?: boolean;
 }
 
 /** Which values an organization's policy sets and locks. */
@@ -31,6 +35,8 @@ export interface NetworkLocks {
   httpsProxy: boolean;
   bypass: boolean;
   pacUrl: boolean;
+  containerProxy?: boolean;
+  containerCertificates?: boolean;
 }
 
 export interface NetworkRoute {

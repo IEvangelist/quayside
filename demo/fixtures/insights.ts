@@ -1,6 +1,7 @@
 /** Insights for the demo: what the backend's detectors would say about the demo world. */
 import type { EngineKind } from "../../src/lib/api";
 import type { Insight } from "../../src/lib/insights";
+import { pullInsight } from "./features/w1-proxy-engines";
 
 type Observed = {
   containers?: { id: string; name: string; image: string; state: string; status: string }[];
@@ -56,6 +57,8 @@ export function demoInsights(engine: EngineKind, observed: Observed | undefined)
       action: { kind: "prune", target: "buildCache" },
     });
   }
+  const pull = pullInsight(engine);
+  if (pull) out.push(pull);
   const rank = { problem: 2, warning: 1, info: 0 };
   return out.sort((a, b) => rank[b.severity] - rank[a.severity]);
 }

@@ -52,7 +52,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `apps` | App notes, preflight, compose files and edits, applying changes, services, scaling, opening and removing apps |
 | `images` | Images, layers, efficiency, readiness, registry manifests, packages, comparisons, pulls, removal and scans |
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
-| `network` | Networks, network findings and request traces |
+| `network` | Networks, network findings, request traces and the proxy |
 | `system` | Volumes, container stats, running and removing containers, and commands in containers |
 | `sandbox` | The sandboxes you made |
 
@@ -76,6 +76,7 @@ Tools that only read answer at once, on whichever engine is active (`get_registr
 | `get_logs` | Recent log lines from a container or a whole app, with secrets masked |
 | `get_preflight` | An app's checks before it starts: missing files, ports in use, images for another processor, each with a fix |
 | `get_network_findings` | Network problems between containers, like names that don't resolve or ports nothing listens on |
+| `get_proxy_status` | The proxy and added certificates Quayside uses, whether the active engine pulls with them, and what new containers get, from [Settings > Network](/docs/network-settings). Never the proxy's sign-in |
 | `list_scan_reports`, `get_scan_report` | Saved vulnerability scans, with the most severe findings and their fixed versions |
 | `get_container_stats` | A snapshot of CPU, memory, network and disk use for one container, one app or everything running |
 | `list_builds`, `get_build` | Recent builds Quayside ran, and one build's steps, error and the end of its log |
@@ -143,7 +144,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `start_app`, `stop_app`, `restart_app`, `apply_app_changes` | `edit_app_file`, which shows the change as a diff (and can add a missing `.dockerignore`), and `undo_app_file_edit` |
 | `restart_service`, `rebuild_service` | `remove_image`, `remove_volume`, `prune_build_cache` |
 | `run_network_trace`, `rebuild_image` | `scale_workload` |
-| `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container |
+| `run_container`, which publishes ports on 127.0.0.1 only, mounts named volumes (never folders on your PC, except the read-only certificate bundle when **Trust added certificates in new containers** is on, which the request names) and can't use the host's network | `exec_in_container`, which shows the exact command. Quayside stops waiting after 30 seconds (or up to 5 minutes when the agent asks), though the command may keep running in the container |
 | `open_app`, which lists a compose file on the Apps page without starting it | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 

@@ -1426,7 +1426,10 @@ mod tests {
         assert_eq!(policy.pinned("network.containerCertificates"), Some((&json!(true), false, "HKLM")));
 
         let bad = merge(vec![found("p", Scope::Machine, json!({ "network": { "containerProxy": "sometimes" } }))]);
-        assert_eq!(bad.issues.iter().map(|i| (i.key.as_str(), i.problem.as_str())).collect::<Vec<_>>(), [("network.containerProxy", "Expected true or false.")]);
+        assert_eq!(
+            bad.issues.iter().map(|i| (i.key.as_str(), i.problem.as_str())).collect::<Vec<_>>(),
+            [("network.containerProxy", "Expected true or false.")]
+        );
     }
 
     #[test]

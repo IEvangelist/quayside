@@ -1,7 +1,10 @@
 import { TriangleExclamationPoint } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ContainerManifest, ContainerSwitch, EngineRows } from "../../components/EngineNetwork";
 import { Certificates, InspectionAction, inspectionHint, NetworkTest, ProxySettings, proxyHint, RouteLine, SignInControls, SignInDialog } from "../../components/NetworkSettings";
 import { Lamp } from "../../components/status";
+import { useEngine } from "../../lib/engine";
+import { certificatesHint, proxyHint as containerProxyHint, useContainerNetwork, useFollowNetwork } from "../../lib/engineNetwork";
 import { joinNames, useInspection, useNetwork, type NetworkSettings } from "../../lib/network";
 import type { SettingRow, SettingsSection } from "../types";
 
@@ -9,10 +12,15 @@ export const id = "network";
 export const order = 75;
 
 const PROXY_WORDS = "proxy http_proxy https_proxy no_proxy pac wpad auto-config autoconfig script corporate company firewall vpn bypass internet network";
+const ENGINE_WORDS = "engine engines docker podman wsl containers dockerd daemon systemd drop-in containers.conf apply restart pull pulls proxy certificate certificates trust store";
+const CONTAINER_WORDS = "container containers new run compose app docker api environment variables http_proxy https_proxy no_proxy ssl_cert_file requests_ca_bundle curl_ca_bundle git_ssl_cainfo node_extra_ca_certs bundle mount";
 
 export function useSection(): SettingsSection {
   const network = useNetwork();
   const inspection = useInspection();
+  const { engines } = useEngine();
+  const containers = useContainerNetwork();
+  useFollowNetwork();
   const [draft, setDraft] = useState<NetworkSettings | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const status = network.data;
@@ -109,6 +117,52 @@ export function useSection(): SettingsSection {
       note: true,
       render: () => null,
     },
+    {
+      id: "network-engines",
+      label: "Engines",
+      hint: "Engines pull images through proxy settings of their own. Apply gives an engine Quayside's proxy and added certificates where Quayside runs it; the others say where to change theirs.",
+      keywords: ENGINE_WORDS,
+      wide: true,
+      render: () => <EngineRows engines={engines} />,
+    },
   );
+  const view = containers.data;
+  if (view) {
+    rows.push(
+      {
+        id: "network-container-proxy",
+        label: "Pass the proxy to new containers",
+        hint: containerProxyHint(view),
+        keywords: `${CONTAINER_WORDS} proxy`,
+        render: () => <ContainerSwitch view={view} which="proxy" />,
+      },
+      {
+        id: "network-container-certificates",
+        label: "Trust added certificates in new containers",
+        hint: certificatesHint(view),
+        keywords: `${CONTAINER_WORDS} certificate certificates ca root trust java`,
+        render: () => <ContainerSwitch view={view} which="certificates" />,
+      },
+    );
+    if (view.variables.length) {
+      rows.push({
+        id: "network-container-manifest",
+        label: "What new containers get",
+        hint: "Each proxy variable comes in lower case too. A container that sets one of these keeps its own, and containers made earlier keep what they had.",
+        keywords: CONTAINER_WORDS,
+        wide: true,
+        render: () => <ContainerManifest view={view} />,
+      });
+    }
+  } else {
+    rows.push({
+      id: "network-container-proxy",
+      label: "New containers",
+      hint: containers.error ? "Quayside couldn't read what new containers get." : "Reading what new containers get…",
+      keywords: CONTAINER_WORDS,
+      note: true,
+      render: () => null,
+    });
+  }
   return { id, title: "Network", rows };
 }

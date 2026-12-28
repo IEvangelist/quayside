@@ -623,7 +623,10 @@ fn pull_network(engine: EngineKind, g: &Gathered, out: &mut Vec<Insight>) {
     let row = n.engine.as_ref();
     let who = row.map(|r| r.name.clone()).unwrap_or_else(|| engine.display_name().to_string());
     let (title, why) = match trouble {
-        PullTrouble::Certificate => (format!("Pulls fail on a certificate {who} doesn't trust"), "The registry, or a proxy that inspects HTTPS, presented a certificate signed by an authority the engine doesn't trust."),
+        PullTrouble::Certificate => (
+            format!("Pulls fail on a certificate {who} doesn't trust"),
+            "The registry, or a proxy that inspects HTTPS, presented a certificate signed by an authority the engine doesn't trust.",
+        ),
         PullTrouble::Proxy => ("Pulls fail at the proxy".to_string(), "The proxy refused the connection, wasn't reachable, or asked for a sign-in."),
         PullTrouble::Unreachable => (format!("{who} pulls around your proxy"), "The registry couldn't be reached directly."),
     };
@@ -633,7 +636,9 @@ fn pull_network(engine: EngineKind, g: &Gathered, out: &mut Vec<Insight>) {
         (None, 0) => String::new(),
         (None, c) => format!(" Quayside trusts {}.", plural(c, "added certificate", "added certificates")),
     };
-    let detail = format!("Pulling {} failed: {} {why}{quayside}", latest.reference, clip(&latest.message, 300));
+    let message = clip(&latest.message, 300);
+    let stop = if message.ends_with(['.', '!', '?', '…']) { "" } else { "." };
+    let detail = format!("Pulling {} failed: {message}{stop} {why}{quayside}", latest.reference);
     use crate::engine::proxy::engines::ApplyState;
     let recommendation = match (row.map(|r| r.state), trouble, engine) {
         (_, _, EngineKind::Wslc) => {

@@ -19,6 +19,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const PROXY = "proxy.contoso.com:8080";
 const id = "w0-http-proxy-ca";
 const is = (name: string) => scenario === `${id}-${name}`;
+/** w1-proxy-engines' scenarios start from this feature's manual proxy, sign-in and certificates. */
+const engines = scenario.startsWith("w1-proxy-engines-");
 
 const contosoRoot: CertificateInfo = {
   fingerprint: "88f6af03a968e5825d41ed496aced8e877fe454493675d2811cd22b6a6c9da86",
@@ -38,7 +40,7 @@ const buildCa: CertificateInfo = {
   selfSigned: false,
 };
 
-const manual = is("manual") || is("ntlm") || is("locked");
+const manual = is("manual") || is("ntlm") || is("locked") || engines;
 
 let settings: NetworkSettings = {
   mode: manual ? "manual" : "system",
@@ -46,10 +48,10 @@ let settings: NetworkSettings = {
   httpsProxy: "",
   bypass: manual ? ".contoso.com, 10.0.0.0/8, <local>" : "",
   pacUrl: "",
-  username: is("manual") ? "build-agent" : "",
+  username: is("manual") || engines ? "build-agent" : "",
 };
-let signedIn = is("manual");
-let certificates: CertificateInfo[] = is("manual") ? [contosoRoot, buildCa] : [];
+let signedIn = is("manual") || engines;
+let certificates: CertificateInfo[] = is("manual") || engines ? [contosoRoot, buildCa] : [];
 let addedCount = 0;
 const locked = is("locked");
 

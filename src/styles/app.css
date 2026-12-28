@@ -16166,6 +16166,190 @@ tr[data-expanded] .compat-chevron {
   gap: var(--s1);
 }
 
+/* Engines: a row per engine, its lamp and what it pulls through, with Apply where Quayside runs it. */
+.engine-network {
+  align-items: flex-start;
+}
+
+.engine-network .network-cert-actions {
+  align-items: center;
+}
+
+.engine-network-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s0) var(--s3);
+  min-width: 0;
+}
+
+.engine-network-head .lamp {
+  flex: none;
+}
+
+.engine-network-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.engine-network-note svg {
+  color: var(--ink-3);
+}
+
+/* Apply's preview: each file written or removed and each command run, then what restarting stops. */
+.engine-changes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface-1);
+  list-style: none;
+}
+
+.engine-change {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s2) var(--s3);
+}
+
+.engine-change + .engine-change {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.engine-change-icon {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--ink-2);
+}
+
+.engine-change[data-kind="remove"] .engine-change-icon {
+  color: var(--danger);
+}
+
+.engine-change-text {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.engine-change-what {
+  overflow-wrap: anywhere;
+}
+
+.engine-change-word {
+  font-weight: var(--weight-semibold);
+}
+
+.engine-restart {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: var(--hairline) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+}
+
+.engine-restart-icon {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--warn);
+}
+
+.engine-restart-text {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.engine-restart-title {
+  font-weight: var(--weight-semibold);
+}
+
+/* What new containers get: a manifest of each variable and the mount. */
+.container-manifest-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  max-width: 60rem;
+  min-width: 0;
+}
+
+.container-manifest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  border: var(--hairline) solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface-1);
+}
+
+.container-manifest-row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  gap: var(--s3);
+  min-width: 0;
+  padding: var(--s1) var(--s3);
+  font-size: var(--text-sm);
+}
+
+.container-manifest-row + .container-manifest-row {
+  border-top: var(--hairline) solid var(--line);
+}
+
+.container-manifest-row dt {
+  color: var(--ink-2);
+}
+
+.container-manifest-row dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 34rem) {
+  .container-manifest-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s0);
+  }
+}
+
+/* The Run dialog's note when Settings > Network passes the proxy or certificates in. */
+.run-passed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.run-passed-icon {
+  flex: none;
+  margin-top: var(--s0);
+  color: var(--ok);
+}
+
+.run-passed-title {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+
+@media (forced-colors: active) {
+  .engine-restart,
+  .engine-changes,
+  .container-manifest {
+    border-color: CanvasText;
+  }
+}
+
 /* ───────────── Labs and managed settings ───────────── */
 
 /* A lock beside what an organization's policy (or QUAYSIDE_FEATURES) holds in place. */

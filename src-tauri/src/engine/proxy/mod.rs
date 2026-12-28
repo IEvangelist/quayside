@@ -16,6 +16,8 @@
 pub mod commands;
 pub mod containers;
 pub mod engines;
+#[cfg(test)]
+mod live;
 
 use reqwest::Url;
 
@@ -90,8 +92,8 @@ impl Proxies {
         self.https.as_ref().or(self.http.as_ref()).map(route::host_port)
     }
 
-    /// Whether the proxy is an address on this computer, which an engine in a VM or a container
-    /// on its own network reaches only when the proxy listens beyond loopback.
+    /// Whether the proxy is an address on this computer, which isn't the same address from inside
+    /// an engine's VM or a container.
     pub fn on_loopback(&self) -> bool {
         [&self.http, &self.https].into_iter().flatten().any(|u| u.host_str().is_some_and(crate::http::bypass::is_loopback))
     }
@@ -187,7 +189,12 @@ mod tests {
     #[test]
     fn manual_mode_gives_its_proxies_and_bypass_list() {
         let c = config(
-            NetworkSettings { mode: Mode::Manual, http_proxy: "proxy.contoso.com:8080".into(), bypass: ".contoso.com, 10.*, <local>".into(), ..Default::default() },
+            NetworkSettings {
+                mode: Mode::Manual,
+                http_proxy: "proxy.contoso.com:8080".into(),
+                bypass: ".contoso.com, 10.*, <local>".into(),
+                ..Default::default()
+            },
             &|_| None,
         );
         let p = Proxies::from_config(&c);

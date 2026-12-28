@@ -121,7 +121,12 @@ impl EngineNetwork {
 
     /// An engine that isn't ready, from its detection's summary.
     pub fn stopped(engine: EngineKind, reason: &str) -> Self {
-        Self::new(engine, engine.display_name(), ApplyState::Stopped, format!("{}. Start it to check its proxy and certificates.", reason.trim().trim_end_matches('.')))
+        Self::new(
+            engine,
+            engine.display_name(),
+            ApplyState::Stopped,
+            format!("{}. Start it to check its proxy and certificates.", reason.trim().trim_end_matches('.')),
+        )
     }
 
     fn failed(engine: EngineKind, name: impl Into<String>, error: &EngineError) -> Self {
@@ -159,7 +164,10 @@ impl Wanted {
         let sign_in = config.credentials();
         Self {
             vars: proxies.vars(sign_in, true),
-            certs: added.iter().map(|c| EngineCert { fingerprint: c.info.fingerprint.clone(), subject: c.info.subject.clone(), pem: certs::pem(&c.der) }).collect(),
+            certs: added
+                .iter()
+                .map(|c| EngineCert { fingerprint: c.info.fingerprint.clone(), subject: c.info.subject.clone(), pem: certs::pem(&c.der) })
+                .collect(),
             proxy: proxies.host(),
             loopback: proxies.on_loopback(),
             signed_in: !proxies.is_empty() && (sign_in.is_some() || [&proxies.http, &proxies.https].into_iter().flatten().any(|u| !u.username().is_empty())),
@@ -189,7 +197,7 @@ impl Wanted {
     fn notes(&self, engine_in_vm: bool) -> Vec<String> {
         let mut notes = Vec::new();
         if self.loopback && engine_in_vm {
-            notes.push("The proxy is at an address on this computer, which an engine in a VM reaches only when the proxy listens beyond 127.0.0.1.".into());
+            notes.push("The proxy is at an address on this computer, which the engine's VM reaches only if it shares this computer's loopback, as WSL's mirrored networking does.".into());
         }
         if self.signed_in {
             notes.push("Your proxy sign-in is written into the engine's settings, where only root can read it.".into());
@@ -284,7 +292,7 @@ pub fn podman_native_conf(w: &Wanted) -> Option<String> {
 // ───────────── Scripts ─────────────
 
 /// Reads what Docker Engine's distro has, as root: `key=value` lines.
-const DOCKER_READ: &str = r#"if [ -d /run/systemd/system ]; then echo systemd=1; else echo systemd=0; fi
+pub(super) const DOCKER_READ: &str = r#"if [ -d /run/systemd/system ]; then echo systemd=1; else echo systemd=0; fi
 if command -v update-ca-certificates >/dev/null 2>&1; then echo trust=debian; elif command -v update-ca-trust >/dev/null 2>&1; then echo trust=fedora; else echo trust=none; fi
 echo "pid=$(systemctl show -p MainPID --value docker 2>/dev/null)"
 echo "boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)"
@@ -298,7 +306,7 @@ echo "info=$(docker info --format '{{json .}}' 2>/dev/null | tr -d '\n')"
 
 /// Writes Docker Engine's files from the archive on stdin, as root. `$1` is `restart` or `keep`,
 /// `$2` the digest of what's written.
-const DOCKER_APPLY: &str = r#"set -e
+pub(super) const DOCKER_APPLY: &str = r#"set -e
 t=$(mktemp -d)
 trap "rm -rf $t" EXIT
 tar -xf - -C "$t"
@@ -336,19 +344,19 @@ fi
 "#;
 
 /// Restarts dockerd after an Apply that didn't, as root. `$1` is the digest it applied.
-const DOCKER_RESTART: &str = r#"set -e
+pub(super) const DOCKER_RESTART: &str = r#"set -e
 systemctl restart docker
 printf 'digest=%s\n' "$1" > /etc/quayside/proxy.stamp
 "#;
 
 /// Reads what a Podman machine has, as its user, through `podman machine ssh`. The machine's shell
 /// reads it, so it has no single quotes.
-const PODMAN_READ: &str = "if [ -f /etc/quayside/proxy.stamp ]; then sed s/^/stamp./ /etc/quayside/proxy.stamp; fi; n=0; for f in /etc/pki/ca-trust/source/anchors/quayside-*.crt; do if [ -e \"$f\" ]; then n=$((n+1)); fi; done; echo certs=$n";
+pub(super) const PODMAN_READ: &str = "if [ -f /etc/quayside/proxy.stamp ]; then sed s/^/stamp./ /etc/quayside/proxy.stamp; fi; n=0; for f in /etc/pki/ca-trust/source/anchors/quayside-*.crt; do if [ -e \"$f\" ]; then n=$((n+1)); fi; done; echo certs=$n";
 
 /// Writes a Podman machine's files from the archive on stdin, as root through sudo, then restarts
 /// Podman's API service so the next pull reads them. Containers run on without it. `$1` is the
 /// digest. Wrapped in single quotes for the machine's shell, so it has none of its own.
-const PODMAN_APPLY: &str = r#"set -e
+pub(super) const PODMAN_APPLY: &str = r#"set -e
 t=$(mktemp -d)
 trap "rm -rf $t" EXIT
 tar -xf - -C "$t"
@@ -476,11 +484,13 @@ pub fn docker_in_wsl_state(distro: &str, facts: &DockerFacts, wanted: &Wanted, f
     let mut n = EngineNetwork::new(EngineKind::Docker, name, ApplyState::NotApplied, "");
     n.proxy = facts.running.host();
     n.certificates = Some(facts.certs);
-    n.notes = wanted.notes(false);
+    n.notes = wanted.notes(true);
     if facts.daemon_json {
         n.state = ApplyState::ReadOnly;
         n.elsewhere = Some(format!("\"proxies\" in /etc/docker/daemon.json in {distro}"));
-        n.summary = "dockerd takes its proxy from /etc/docker/daemon.json, which wins over the variables Quayside sets. Remove \"proxies\" there to use Quayside's.".into();
+        n.summary =
+            "dockerd takes its proxy from /etc/docker/daemon.json, which wins over the variables Quayside sets. Remove \"proxies\" there to use Quayside's."
+                .into();
         n.matches = Some(n.proxy == wanted.proxy);
         return n;
     }
@@ -567,7 +577,8 @@ fn docker_changes(facts: &DockerFacts, wanted: &Wanted) -> Vec<Change> {
         });
     }
     let fedora = facts.trust == "fedora";
-    let (place, tool) = if fedora { (format!("{FEDORA_CERTS}/quayside-*.crt"), "update-ca-trust") } else { (format!("{DEBIAN_CERTS}/"), "update-ca-certificates") };
+    let (place, tool) =
+        if fedora { (format!("{FEDORA_CERTS}/quayside-*.crt"), "update-ca-trust") } else { (format!("{DEBIAN_CERTS}/"), "update-ca-certificates") };
     if !wanted.certs.is_empty() {
         changes.push(Change { kind: ChangeKind::Write, target: place, detail: certificate_list(&wanted.certs) });
         changes.push(Change { kind: ChangeKind::Run, target: tool.into(), detail: "Adds them to the distro's trusted certificates.".into() });
@@ -590,10 +601,18 @@ pub fn podman_machine_state(machine: &str, stamp: &Stamp, certs: usize, wanted: 
     if applied {
         n.state = ApplyState::Applied;
         n.proxy = wanted.proxy.clone();
-        n.summary = if wanted.is_empty() { "Pulls connect directly. Quayside has no proxy or certificates to add.".into() } else { format!("Pulls go through {}, as Quayside's do.", wanted.describe()) };
+        n.summary = if wanted.is_empty() {
+            "Pulls connect directly. Quayside has no proxy or certificates to add.".into()
+        } else {
+            format!("Pulls go through {}, as Quayside's do.", wanted.describe())
+        };
         return n;
     }
-    n.summary = if wanted.is_empty() { "Quayside's proxy and certificates are still in the machine. Apply takes them out.".into() } else { format!("The machine doesn't have Quayside's {} yet.", wanted.describe()) };
+    n.summary = if wanted.is_empty() {
+        "Quayside's proxy and certificates are still in the machine. Apply takes them out.".into()
+    } else {
+        format!("The machine doesn't have Quayside's {} yet.", wanted.describe())
+    };
     if wanted.vars.is_empty() {
         if stamp.digest.is_some() {
             n.changes.push(Change { kind: ChangeKind::Remove, target: PODMAN_CONF.into(), detail: "Podman stops using Quayside's proxy.".into() });
@@ -613,7 +632,11 @@ pub fn podman_machine_state(machine: &str, stamp: &Stamp, certs: usize, wanted: 
         n.changes.push(Change { kind: ChangeKind::Write, target: format!("{FEDORA_CERTS}/quayside-*.crt"), detail: certificate_list(&wanted.certs) });
         n.changes.push(Change { kind: ChangeKind::Run, target: "update-ca-trust".into(), detail: "Adds them to the machine's trusted certificates.".into() });
     } else if certs > 0 {
-        n.changes.push(Change { kind: ChangeKind::Remove, target: format!("{FEDORA_CERTS}/quayside-*.crt"), detail: "The certificates Quayside added.".into() });
+        n.changes.push(Change {
+            kind: ChangeKind::Remove,
+            target: format!("{FEDORA_CERTS}/quayside-*.crt"),
+            detail: "The certificates Quayside added.".into(),
+        });
     }
     n.changes.push(Change {
         kind: ChangeKind::Restart,
@@ -625,7 +648,10 @@ pub fn podman_machine_state(machine: &str, stamp: &Stamp, certs: usize, wanted: 
 
 /// The user's own `containers.conf.d` for Podman on Linux.
 pub fn native_conf_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
     Some(base.join("containers").join("containers.conf.d").join("quayside-proxy.conf"))
 }
 
@@ -646,10 +672,18 @@ pub fn podman_native_state(path: &Path, existing: Option<&str>, wanted: &Wanted)
         n.state = ApplyState::Applied;
         n.proxy = wanted.proxy.clone();
         n.certificates = Some(if existing.is_some_and(|c| c.contains("SSL_CERT_FILE")) { wanted.certs.len() } else { 0 });
-        n.summary = if wanted.is_empty() { "Pulls connect directly. Quayside has no proxy or certificates to add.".into() } else { format!("Pulls go through {}, as Quayside's do.", wanted.describe()) };
+        n.summary = if wanted.is_empty() {
+            "Pulls connect directly. Quayside has no proxy or certificates to add.".into()
+        } else {
+            format!("Pulls go through {}, as Quayside's do.", wanted.describe())
+        };
         return n;
     }
-    n.summary = if want.is_none() { "Quayside's proxy is still in Podman's settings. Apply takes it out.".into() } else { format!("Podman doesn't have Quayside's {} yet.", wanted.describe()) };
+    n.summary = if want.is_none() {
+        "Quayside's proxy is still in Podman's settings. Apply takes it out.".into()
+    } else {
+        format!("Podman doesn't have Quayside's {} yet.", wanted.describe())
+    };
     n.changes.push(match want {
         Some(_) => Change {
             kind: ChangeKind::Write,
@@ -674,7 +708,11 @@ pub fn docker_elsewhere_state(running: &Running, context: Option<&str>, wanted: 
         (
             "Docker Desktop".to_string(),
             "Docker Desktop's Settings > Resources > Proxies".to_string(),
-            if mac { "Docker Desktop trusts the certificates in your keychain." } else { "Docker Desktop trusts the certificates in Windows' certificate store." },
+            if mac {
+                "Docker Desktop trusts the certificates in your keychain."
+            } else {
+                "Docker Desktop trusts the certificates in Windows' certificate store."
+            },
         )
     } else if os.contains("OrbStack") {
         ("OrbStack".into(), "your Mac's network settings, which OrbStack follows".into(), "OrbStack trusts the certificates in your keychain.")
@@ -695,7 +733,15 @@ pub fn docker_elsewhere_state(running: &Running, context: Option<&str>, wanted: 
     n.proxy = running.host();
     n.matches = Some(n.proxy == wanted.proxy);
     n.elsewhere = Some(elsewhere);
+    // Docker Desktop always reports its own forwarder, which follows the proxy in its settings, or
+    // none, so what it pulls through can't be told from here.
+    let forwarder = n.proxy.as_deref().is_some_and(|p| p.split(':').next() == Some("http.docker.internal"));
+    if forwarder {
+        n.proxy = None;
+        n.matches = None;
+    }
     let pulls = match &n.proxy {
+        _ if forwarder => format!("{who} pulls through its own proxy, which follows its proxy settings."),
         Some(proxy) if n.matches == Some(true) => format!("{who} sets its own proxy and pulls through {proxy}, the same as Quayside."),
         Some(proxy) => format!("{who} sets its own proxy and pulls through {proxy}."),
         None => format!("{who} sets its own proxy and pulls directly."),
@@ -853,7 +899,10 @@ async fn read(backend: &Backend, config: &Config, wanted: &Wanted) -> EngineNetw
 async fn running_machine(backend: &Backend) -> EngineResult<String> {
     let out = backend.run(strings(&["machine", "list", "--format", "json"]), QUERY_TIMEOUT).await?;
     let machines = podman::machines(&out).map_err(EngineError::Io)?;
-    let machine = machines.into_iter().find(|m| m.running).ok_or_else(|| EngineError::NotReady { engine: "Podman".into(), detail: "No Podman machine is running.".into() })?;
+    let machine = machines
+        .into_iter()
+        .find(|m| m.running)
+        .ok_or_else(|| EngineError::NotReady { engine: "Podman".into(), detail: "No Podman machine is running.".into() })?;
     if machine.name.is_empty() || !machine.name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
         return Err(EngineError::InvalidInput(format!("Quayside can't reach a machine named {}.", machine.name)));
     }
@@ -890,7 +939,12 @@ pub async fn apply(backend: &Backend, restart: bool) -> EngineResult<EngineNetwo
         (_, _) => Err(EngineError::Unsupported(before.summary.clone())),
     };
     let what = before.name.clone();
-    crate::telemetry::outcome("network.engine-applied", format_args!("Apply the proxy to {what}"), &[("quayside.engine", backend.kind.display_name().into())], &result);
+    crate::telemetry::outcome(
+        "network.engine-applied",
+        format_args!("Apply the proxy to {what}"),
+        &[("quayside.engine", backend.kind.display_name().into())],
+        &result,
+    );
     result?;
     if restart && matches!(host_of_backend(backend), Host::DockerInWsl { .. }) {
         wait_for(backend).await;
@@ -900,7 +954,7 @@ pub async fn apply(backend: &Backend, restart: bool) -> EngineResult<EngineNetwo
 
 /// Writes or removes Podman on Linux's file, then restarts the user's Podman API service when it
 /// runs, so Docker API clients get it too.
-async fn apply_native(wanted: &Wanted) -> EngineResult<()> {
+pub(super) async fn apply_native(wanted: &Wanted) -> EngineResult<()> {
     let path = native_conf_path().ok_or_else(|| EngineError::Io("Quayside couldn't find your home folder for Podman's settings.".into()))?;
     let want = podman_native_conf(wanted);
     let file = path.clone();
@@ -946,7 +1000,14 @@ mod tests {
 
     fn wanted(proxy: bool, certs: usize, signed_in: bool) -> Wanted {
         let settings = NetworkSettings { mode: Mode::Manual, http_proxy: "proxy.contoso.com:8080".into(), username: "build".into(), ..Default::default() };
-        let config = Config::new(settings, signed_in.then(|| "p@ss".into()), Locks::default(), Vec::new(), Some(PathBuf::from("/home/me/.local/share/quayside/ca-bundle.pem")), &|_| None);
+        let config = Config::new(
+            settings,
+            signed_in.then(|| "p@ss".into()),
+            Locks::default(),
+            Vec::new(),
+            Some(PathBuf::from("/home/me/.local/share/quayside/ca-bundle.pem")),
+            &|_| None,
+        );
         let added: Vec<certs::Cert> = (0..certs)
             .map(|i| {
                 let (root, ..) = certs::tests::root_and_leaf(&format!("Contoso Root {i}"), "registry.test");
@@ -1060,9 +1121,23 @@ mod tests {
         let n = docker_in_wsl_state("Ubuntu", &facts(READ), &w, &docker_files(&w));
         assert_eq!(n.state, ApplyState::NotApplied);
         assert!(n.restart);
-        assert!(n.summary.contains("doesn't trust the proxy.contoso.com:8080 and 2 added certificates yet") || n.summary.contains("doesn't have"), "{}", n.summary);
+        assert!(
+            n.summary.contains("doesn't trust the proxy.contoso.com:8080 and 2 added certificates yet") || n.summary.contains("doesn't have"),
+            "{}",
+            n.summary
+        );
         let targets: Vec<&str> = n.changes.iter().map(|c| c.target.as_str()).collect();
-        assert_eq!(targets, [DOCKER_DROP_IN, DOCKER_ENV, "/usr/local/share/ca-certificates/quayside/", "update-ca-certificates", "systemctl daemon-reload", "systemctl restart docker"]);
+        assert_eq!(
+            targets,
+            [
+                DOCKER_DROP_IN,
+                DOCKER_ENV,
+                "/usr/local/share/ca-certificates/quayside/",
+                "update-ca-certificates",
+                "systemctl daemon-reload",
+                "systemctl restart docker"
+            ]
+        );
         assert!(n.changes[1].detail.contains("with your proxy sign-in") && n.changes[1].detail.contains("Only root"));
         assert!(n.changes[2].detail.contains("Contoso Root 0 and Contoso Root 1"));
         assert!(n.notes.iter().any(|note| note.contains("sign-in")));
@@ -1097,7 +1172,12 @@ mod tests {
     #[test]
     fn hosts_quayside_doesnt_run_say_where_to_change_them() {
         let w = wanted(true, 1, false);
-        let desktop = Running { https: Some("http://proxy.contoso.com:8080".into()), os: Some("Docker Desktop".into()), name: Some("docker-desktop".into()), ..Default::default() };
+        let desktop = Running {
+            https: Some("http://proxy.contoso.com:8080".into()),
+            os: Some("Docker Desktop".into()),
+            name: Some("docker-desktop".into()),
+            ..Default::default()
+        };
         let n = docker_elsewhere_state(&desktop, None, &w);
         assert_eq!((n.name.as_str(), n.state, n.matches), ("Docker Desktop", ApplyState::ReadOnly, Some(true)));
         assert!(n.summary.contains("the same as Quayside") && n.summary.contains("certificate store") || n.summary.contains("keychain"), "{}", n.summary);
@@ -1107,6 +1187,16 @@ mod tests {
         assert!(native.summary.contains("pulls directly"));
         let remote = docker_elsewhere_state(&Running::default(), Some("build01"), &w);
         assert_eq!(remote.name, "Docker Engine (build01)");
+
+        // What Docker Desktop 29 reports, whatever its own proxy setting is.
+        let info = serde_json::json!({ "OperatingSystem": "Docker Desktop", "Name": "docker-desktop", "HttpProxy": "http.docker.internal:3128", "HttpsProxy": "http.docker.internal:3128", "NoProxy": "hubproxy.docker.internal" });
+        let forwarder = docker_elsewhere_state(&Running::from_info(&info), None, &w);
+        assert_eq!(
+            (forwarder.state, forwarder.matches, forwarder.proxy),
+            (ApplyState::ReadOnly, None, None),
+            "its forwarder says nothing about its upstream proxy"
+        );
+        assert!(forwarder.summary.starts_with("Docker Desktop pulls through its own proxy, which follows its proxy settings."), "{}", forwarder.summary);
     }
 
     #[test]
@@ -1134,7 +1224,14 @@ mod tests {
         assert!(wslc_state().notes[0].contains("40981"));
         let system = Config::new(NetworkSettings::default(), None, Locks::default(), Vec::new(), None, &|_| None);
         assert_eq!(apple_state(&system).matches, Some(true));
-        let manual = Config::new(NetworkSettings { mode: Mode::Manual, http_proxy: "p:1".into(), ..Default::default() }, None, Locks::default(), Vec::new(), None, &|_| None);
+        let manual = Config::new(
+            NetworkSettings { mode: Mode::Manual, http_proxy: "p:1".into(), ..Default::default() },
+            None,
+            Locks::default(),
+            Vec::new(),
+            None,
+            &|_| None,
+        );
         assert_eq!(apple_state(&manual).matches, None);
     }
 
@@ -1143,7 +1240,7 @@ mod tests {
         let settings = NetworkSettings { mode: Mode::Manual, http_proxy: "http://127.0.0.1:3128".into(), ..Default::default() };
         let w = Wanted::from_config(&Config::new(settings, None, Locks::default(), Vec::new(), None, &|_| None), &[]);
         assert!(w.loopback);
-        assert!(w.notes(true).iter().any(|n| n.contains("127.0.0.1")));
+        assert!(w.notes(true).iter().any(|n| n.contains("mirrored networking")));
         assert!(w.notes(false).is_empty());
     }
 }

@@ -483,6 +483,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
     // services reach each other without the proxy.
     let additions = crate::engine::proxy::containers::current().await;
     let folders = crate::engine::proxy::containers::folders_reach(backend);
+    let host = crate::engine::proxy::containers::host_name(backend.kind, backend.in_wsl());
     let peers = peers(project);
     if only.is_none()
         && let Some(line) = crate::engine::proxy::containers::describe(&additions)
@@ -553,7 +554,7 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
             if let Some((_, note)) = spec.restart.as_deref().filter(|_| backend.kind == EngineKind::Wslc).and_then(crate::engine::restart_fallback_here) {
                 log(format!("{label} | {note}"));
             }
-            crate::engine::proxy::containers::add_to_spec_with(&mut spec, &additions, folders, &peers);
+            crate::engine::proxy::containers::add_to_spec_with(&mut spec, &additions, folders, host, &peers);
             let id = start_container(backend, &spec, files.as_deref()).await.map_err(|e| match e {
                 EngineError::Command { message, detail } => EngineError::Command { message: format!("Starting {label} failed: {message}"), detail },
                 other => other,

@@ -92,6 +92,19 @@ Quayside's own connections can't sign in to a proxy with NTLM or Kerberos. A loc
 
 The tools Quayside runs, such as `docker` and `kubectl`, get the relay too. See [Network settings](/docs/network-settings) for every setting.
 
+### Pulls fail after the test passes
+
+The test checks Quayside's own connections, and an engine pulls with settings of its own. When the test passes but pulls still fail, look at the engine's row under **Engines** in **Settings** > **Network**:
+
+| The row says | Do this |
+|---|---|
+| **Not applied** | **Apply…**, then restart the engine when it asks |
+| **Needs restart** | Restart the engine from its row. Running containers stop; ones with a restart policy start again |
+| **Differs** | The engine sets its own proxy. Change it where the row says, such as Docker Desktop's **Settings** > **Resources** > **Proxies** |
+| **Not supported** | WSL Containers can't take a proxy yet. Pull with Docker Engine or Podman, or on a network without a proxy |
+
+An [insight](/docs/ai#insights) on the AI page names a pull that failed this way and links to the row. A container that fails to reach the internet itself needs **Pass the proxy to new containers**, and one that fails on a certificate needs **Trust added certificates in new containers**. Both apply to containers made after you turn them on, so recreate the container.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

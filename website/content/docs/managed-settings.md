@@ -53,8 +53,10 @@ The policy is schema version 1. Keys are written as JSON names; the registry and
 | `network.bypass` | A list of hosts, domains such as `.contoso.com`, addresses, networks such as `10.0.0.0/8`, and `<local>` | What skips the proxy in Manual mode |
 | `network.pacUrl` | An `http://`, `https://` or `file://` URL | The auto-config script in PAC mode |
 | `network.certificates` | A list of full paths to PEM or DER files, or PEM certificates | Certificates Quayside and the tools it runs trust beside the system's, such as the root of a proxy that inspects HTTPS |
+| `network.containerProxy` | `true` or `false` | **Pass the proxy to new containers** |
+| `network.containerCertificates` | `true` or `false` | **Trust added certificates in new containers** |
 
-Each `network` key but `certificates` locks its value. Give it as `{ "value": ..., "locked": false }` to set where Quayside starts until someone saves their own network settings. Quayside always trusts the policy's certificates: Settings > Network lists each one with "Added by your organization", and it can't be removed there. A certificate file that can't be read is skipped and logged, and the rest still apply.
+Each `network` key but `certificates` locks its value. Give it as `{ "value": ..., "locked": false }` to set where Quayside starts until someone saves their own network settings. Quayside always trusts the policy's certificates: Settings > Network lists each one with "Added by your organization", and it can't be removed there. A certificate file that can't be read is skipped and logged, and the rest still apply. The two container switches pass the proxy and the trusted certificates to containers made after they turn on; [New containers](/docs/network-settings#new-containers) says what containers get.
 
 Quayside also reads these keys and shows them in **View Policy**, but doesn't act on them yet:
 
@@ -131,7 +133,10 @@ Set-ItemProperty -Path "$policy\Network" -Name Mode -Value manual
 Set-ItemProperty -Path "$policy\Network" -Name HttpProxy -Value "http://proxy.contoso.com:8080"
 Set-ItemProperty -Path "$policy\Network" -Name Bypass -Value ".contoso.com, 10.0.0.0/8, <local>"
 New-ItemProperty -Path "$policy\Network" -Name Certificates -Value @("C:\ProgramData\Contoso\inspection-root.cer") -PropertyType MultiString -Force | Out-Null
+Set-ItemProperty -Path "$policy\Network" -Name ContainerCertificates -Value 1 -Type DWord
 ```
+
+The last line has new containers trust those certificates too.
 
 ## macOS: a configuration profile
 
@@ -201,7 +206,8 @@ Put the policy in `/etc/quayside/policy.json`, owned by root and readable by eve
     "mode": "manual",
     "httpProxy": "http://proxy.contoso.com:8080",
     "bypass": [".contoso.com", "10.0.0.0/8", "<local>"],
-    "certificates": ["/usr/local/share/ca-certificates/contoso-inspection-root.crt"]
+    "certificates": ["/usr/local/share/ca-certificates/contoso-inspection-root.crt"],
+    "containerCertificates": true
   }
 }
 ```

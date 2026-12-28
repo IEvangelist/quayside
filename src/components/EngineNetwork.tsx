@@ -1,0 +1,338 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Ban, Circle, CircleCheck, CircleX, FilePen, FileX2, Info, LoaderCircle, RefreshCw, RotateCw, SquareTerminal, TriangleExclamationPoint, Wrench, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { useActivity } from "../lib/activity";
+import { api, toEngineError, type EngineInfo, type EngineKind } from "../lib/api";
+import { useEngine } from "../lib/engine";
+import {
+  CONTAINERS_NETWORK_KEY,
+  engineNetworkApi,
+  engineNetworkKey,
+  rowAction,
+  shortName,
+  shownVariables,
+  stateWord,
+  stoppingSentence,
+  useEngineNetwork,
+  type ChangeKind,
+  type ContainersNetwork,
+  type EngineChange,
+  type EngineNetwork,
+} from "../lib/engineNetwork";
+import { CopyButton } from "./DetailLayout";
+import { LockNote } from "./NetworkSettings";
+import { Lamp, type LampSpec } from "./status";
+import { Button, ConfirmDialog, IconButton, SwitchControl } from "./ui";
+
+/** An engine's lamp, per the Lamp Rule: a shape and a word. */
+export function engineLamp(row: EngineNetwork | undefined, checking: boolean): LampSpec {
+  if (!row) return { tone: "info", label: "Checking", icon: LoaderCircle, spin: true };
+  const label = stateWord(row);
+  if (checking) return { tone: "info", label, icon: LoaderCircle, spin: true };
+  switch (row.state) {
+    case "applied":
+      return { tone: "ok", label, icon: CircleCheck };
+    case "needsRestart":
+      return { tone: "warn", label, icon: RotateCw };
+    case "notApplied":
+      return { tone: "warn", label, icon: TriangleExclamationPoint };
+    case "readOnly":
+      return row.matches === false ? { tone: "warn", label, icon: TriangleExclamationPoint } : { tone: "info", label, icon: Info };
+    case "unsupported":
+      return { tone: "idle", label, icon: Ban };
+    case "stopped":
+      return { tone: "idle", label, icon: Circle };
+    case "failed":
+      return { tone: "danger", label, icon: CircleX };
+  }
+}
+
+const changeLook: Record<ChangeKind, { icon: LucideIcon; word: string }> = {
+  write: { icon: FilePen, word: "Writes" },
+  remove: { icon: FileX2, word: "Removes" },
+  run: { icon: SquareTerminal, word: "Runs" },
+  restart: { icon: RotateCw, word: "Restarts" },
+};
+
+function Change({ change }: { change: EngineChange }) {
+  const look = changeLook[change.kind];
+  return (
+    <li className="engine-change" data-kind={change.kind}>
+      <look.icon className="engine-change-icon" size={16} aria-hidden="true" />
+      <span className="engine-change-text">
+        <span className="engine-change-what">
+          <span className="engine-change-word">{look.word}</span> <span className="mono" translate="no">{change.target}</span>
+        </span>
+        <span className="subtle">{change.detail}</span>
+      </span>
+    </li>
+  );
+}
+
+/** The engine's running containers, named, when it's the one in use: they stop when it restarts. */
+function useRunning(engine: EngineKind, enabled: boolean): string[] | null {
+  const { active } = useEngine();
+  const isActive = active?.kind === engine;
+  const list = useQuery({
+    queryKey: [engine, "containers"],
+    queryFn: () => api.containers(engine).then((all) => all.filter((c) => !c.name.startsWith("quayside-helper-"))),
+    enabled: enabled && isActive,
+    staleTime: 5_000,
+  });
+  if (!isActive || !list.data) return null;
+  return list.data.filter((c) => c.state === "running").map((c) => c.name);
+}
+
+/** Shows a fresh row everywhere that reads it. */
+function useSetRow() {
+  const client = useQueryClient();
+  return (row: EngineNetwork) => client.setQueryData(engineNetworkKey(row.engine), row);
+}
+
+/** "What will change": every file Quayside writes or removes and every command it runs, then Apply. */
+export function EngineApplyDialog({ row, isOpen, onOpenChange }: { row: EngineNetwork; isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+  const setRow = useSetRow();
+  const { notify } = useActivity();
+  const [busy, setBusy] = useState<"keep" | "restart" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = useRunning(row.engine, isOpen && row.restart);
+  const changes = row.changes.filter((c) => c.kind !== "restart");
+  const restart = row.changes.find((c) => c.kind === "restart");
+  const apply = async (andRestart: boolean, close: () => void) => {
+    setBusy(andRestart ? "restart" : "keep");
+    setError(null);
+    try {
+      const fresh = await engineNetworkApi.apply(row.engine, andRestart);
+      setRow(fresh);
+      close();
+      notify({ tone: "ok", title: `Applied to ${fresh.name}`, description: fresh.summary }, "success");
+    } catch (e) {
+      setError(toEngineError(e).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const asRoot = row.changes.some((c) => c.target.startsWith("/etc/") || c.target.startsWith("/usr/"));
+  return (
+    <ModalOverlay className="modal-overlay" isOpen={isOpen} onOpenChange={(open) => !busy && onOpenChange(open)} isDismissable={!busy}>
+      <Modal className="modal modal-wide">
+        <Dialog className="dialog engine-apply">
+          {({ close }) => (
+            <>
+              <Heading slot="title" className="dialog-title">
+                Apply to {row.name}?
+              </Heading>
+              <div className="dialog-body">
+                <p className="muted">{asRoot ? "Quayside makes these changes as root." : "Quayside makes these changes."} Nothing changes until you apply.</p>
+                <ol className="engine-changes" aria-label="What will change">
+                  {changes.map((c) => (
+                    <Change key={`${c.kind}:${c.target}`} change={c} />
+                  ))}
+                </ol>
+                {restart && row.restart && (
+                  <div className="engine-restart" role="note">
+                    <RotateCw className="engine-restart-icon" size={16} aria-hidden="true" />
+                    <span className="engine-restart-text">
+                      <span className="engine-restart-title">{shortName(row)} restarts to read them</span>
+                      <span className="subtle">{running ? stoppingSentence(running) : "Its running containers stop; ones with a restart policy start again."}</span>
+                    </span>
+                  </div>
+                )}
+                {restart && !row.restart && (
+                  <ol className="engine-changes" aria-label="Then">
+                    <Change change={restart} />
+                  </ol>
+                )}
+                {error && (
+                  <p className="field-error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
+              <div className="dialog-actions">
+                <Button autoFocus onPress={close} isDisabled={!!busy}>
+                  Cancel
+                </Button>
+                {row.restart ? (
+                  <>
+                    <Button isPending={busy === "keep"} isDisabled={!!busy} onPress={() => void apply(false, close)}>
+                      Apply Only
+                    </Button>
+                    <Button variant="primary" icon={Wrench} isPending={busy === "restart"} isDisabled={!!busy} onPress={() => void apply(true, close)}>
+                      Apply and Restart
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="primary" icon={Wrench} isPending={busy === "keep"} isDisabled={!!busy} onPress={() => void apply(false, close)}>
+                    Apply
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+function EngineRow({ info }: { info: EngineInfo }) {
+  const query = useEngineNetwork(info.kind);
+  const setRow = useSetRow();
+  const { notify } = useActivity();
+  const [checking, setChecking] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const row = query.data;
+  const running = useRunning(info.kind, confirmRestart);
+  const action = row ? rowAction(row) : null;
+  const check = async () => {
+    setChecking(true);
+    try {
+      setRow(await engineNetworkApi.status(info.kind, true));
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't check ${info.displayName}`, description: toEngineError(e).message }, "failure");
+    } finally {
+      setChecking(false);
+    }
+  };
+  const restart = async () => {
+    if (!row) return;
+    setRestarting(true);
+    try {
+      const fresh = await engineNetworkApi.apply(row.engine, true);
+      setRow(fresh);
+      notify({ tone: "ok", title: `Restarted ${shortName(row)}`, description: fresh.summary }, "success");
+    } catch (e) {
+      notify({ tone: "danger", title: `Couldn't restart ${shortName(row)}`, description: toEngineError(e).message }, "failure");
+    } finally {
+      setRestarting(false);
+    }
+  };
+  const name = row?.name ?? info.displayName;
+  const summary = row?.summary ?? (query.error ? `Quayside couldn't read its settings: ${toEngineError(query.error).message}` : "Reading its settings…");
+  return (
+    <li className="network-cert engine-network" data-state={row?.state ?? "checking"}>
+      <span className="network-cert-text">
+        <span className="engine-network-head">
+          <span className="network-cert-name">{name}</span>
+          <Lamp spec={engineLamp(row, checking || restarting)} />
+        </span>
+        <span className="subtle engine-network-summary">{summary}</span>
+        {row?.elsewhere && <span className="subtle">Change it in {row.elsewhere}.</span>}
+        {row?.notes.map((note) => (
+          <span key={note} className="setting-hint network-note engine-network-note">
+            <Info size={14} aria-hidden="true" /> {note}
+          </span>
+        ))}
+      </span>
+      <span className="network-cert-actions">
+        {action === "apply" && row && (
+          <Button size="sm" icon={Wrench} onPress={() => setApplying(true)}>
+            Apply…
+          </Button>
+        )}
+        {action === "restart" && row && (
+          <Button size="sm" icon={RotateCw} isPending={restarting} onPress={() => setConfirmRestart(true)}>
+            Restart {shortName(row)}…
+          </Button>
+        )}
+        <IconButton label={`Check ${name} again`} icon={RefreshCw} isDisabled={checking || restarting} onPress={() => void check()} />
+      </span>
+      {row && action === "apply" && <EngineApplyDialog row={row} isOpen={applying} onOpenChange={setApplying} />}
+      {row && (
+        <ConfirmDialog
+          isOpen={confirmRestart}
+          onOpenChange={setConfirmRestart}
+          options={{
+            title: `Restart ${shortName(row)}?`,
+            body: `${row.name} reads Quayside's proxy and certificates when it starts. ${running ? stoppingSentence(running) : "Its running containers stop; ones with a restart policy start again."}`,
+            confirmLabel: "Restart",
+          }}
+          onConfirm={() => void restart()}
+        />
+      )}
+    </li>
+  );
+}
+
+/** A row per engine on this computer: its lamp, what it pulls through, and Apply where Quayside can. */
+export function EngineRows({ engines }: { engines: EngineInfo[] }) {
+  const installed = engines.filter((e) => e.state.kind !== "missing");
+  if (!installed.length) return <p className="setting-hint">No engine is installed here yet. Once one is, its proxy and certificates show here.</p>;
+  return (
+    <ul className="network-cert-list engine-network-list" aria-label="Engines">
+      {installed.map((e) => (
+        <EngineRow key={e.kind} info={e} />
+      ))}
+    </ul>
+  );
+}
+
+/** Saves a container switch and shows the result everywhere that reads it. */
+function useSaveSwitch() {
+  const client = useQueryClient();
+  const { notify } = useActivity();
+  const [busy, setBusy] = useState(false);
+  const save = async (change: { proxy?: boolean; certificates?: boolean }) => {
+    setBusy(true);
+    try {
+      client.setQueryData(CONTAINERS_NETWORK_KEY, await engineNetworkApi.saveContainers(change));
+    } catch (e) {
+      notify({ tone: "danger", title: "Couldn't change the setting", description: toEngineError(e).message }, "failure");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { save, busy };
+}
+
+export function ContainerSwitch({ view, which }: { view: ContainersNetwork; which: "proxy" | "certificates" }) {
+  const { save, busy } = useSaveSwitch();
+  const locked = view.locks[which];
+  const label = which === "proxy" ? "Pass the proxy to new containers" : "Trust added certificates in new containers";
+  return (
+    <div className="network-actions">
+      {locked && <LockNote />}
+      <SwitchControl label={label} isSelected={view[which]} isDisabled={locked || busy} onChange={(on) => void save({ [which]: on })} />
+    </div>
+  );
+}
+
+/** What new containers get, as a manifest of variables and the mount, with Copy. */
+export function ContainerManifest({ view }: { view: ContainersNetwork }) {
+  const shown = shownVariables(view);
+  const lines = [...view.variables.map((v) => `${v.name}=${v.value}`)];
+  return (
+    <div className="container-manifest-frame" role="group" aria-label="What new containers get">
+      <dl className="container-manifest">
+        {shown.map((v) => (
+          <div key={v.name} className="container-manifest-row">
+            <dt className="mono" translate="no">
+              {v.name}
+            </dt>
+            <dd className="mono" translate="no" title={v.value}>
+              {v.value}
+            </dd>
+          </div>
+        ))}
+        {view.bundle && (
+          <div className="container-manifest-row">
+            <dt>Mount</dt>
+            <dd>
+              <span className="mono" translate="no" title={view.bundle}>
+                {view.bundle}
+              </span>{" "}
+              at <span className="mono">/etc/ssl/quayside</span>, read-only
+            </dd>
+          </div>
+        )}
+      </dl>
+      <div className="network-actions">
+        <CopyButton value={lines.join("\n")} label="Copy the variables" />
+      </div>
+    </div>
+  );
+}

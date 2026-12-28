@@ -13,7 +13,7 @@ From a comparison with Docker Desktop 4.103, Podman Desktop 1.31, Rancher Deskto
 | Foundations | [Labs flags and managed settings](specs/w0-flags-policy.md) |  | Done |
 | Foundations | [One HTTP layer with proxy and certificate settings](specs/w0-http-proxy-ca.md) |  | Done |
 | Foundations | [Flow tests, performance guards and CI jobs](specs/w0-test-perf-infra.md) |  | Done |
-| Parity | [Proxies and certificates inside engines and containers](specs/w1-proxy-engines.md) |  | Planned |
+| Parity | [Proxies and certificates inside engines and containers](specs/w1-proxy-engines.md) |  | Done |
 | Parity | [Image updates you can inspect, verify and roll back](specs/w1-image-updates-trust.md) |  | Planned |
 | Parity | [A shell for containers that have none](specs/w1-debug-shell.md) |  | Planned |
 | Parity | [Docker inside your WSL distros](specs/w1-wsl-integration.md) |  | Planned |

@@ -3557,7 +3557,8 @@ async fn run_container(ctx: &Ctx, spec: &Spec, a: RunArgs, consent: &mut Option<
     };
     ask_with(ctx, spec, engine, &scope, title, detail, None, consent).await?;
     let backend = still_active(ctx, engine)?;
-    crate::engine::proxy::containers::add_to_spec_with(&mut run, &additions, crate::engine::proxy::containers::folders_reach(&backend), &[]);
+    use crate::engine::proxy::containers;
+    containers::add_to_spec_with(&mut run, &additions, containers::folders_reach(&backend), containers::host_name(backend.kind, backend.in_wsl()), &[]);
     let job = Job::start(ctx, engine, "task", format!("Run {}", run.image), format!("Started a container from {}", run.image))?;
     let result = backend.run_container(&run).await;
     job.finish(&result);

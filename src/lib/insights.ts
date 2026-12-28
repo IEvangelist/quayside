@@ -32,7 +32,8 @@ export type InsightKind =
   | "imagePull"
   | "unschedulable"
   | "lowDisk"
-  | "dataDiskFull";
+  | "dataDiskFull"
+  | "pullNetwork";
 
 export type InsightAction =
   | { kind: "prune"; target: "containers" | "danglingImages" | "buildCache" }
@@ -74,6 +75,7 @@ export const INSIGHT_WORD: Record<InsightKind, string> = {
   unschedulable: "Can't be scheduled",
   lowDisk: "Drive almost full",
   dataDiskFull: "Data disk almost full",
+  pullNetwork: "Pulls failing",
 };
 
 const RANK: Record<InsightSeverity, number> = { info: 0, warning: 1, problem: 2 };

@@ -484,7 +484,11 @@ fn a_data_disk_near_its_limit_says_to_raise_it() {
 // ───────────── Pulls that fail on the network ─────────────
 
 fn pulls(message: &str, network: crate::insights::NetworkFacts) -> Gathered {
-    Gathered { pulls: vec![crate::insights::PullFailure { reference: "nginx:1.29".into(), message: message.into(), at_ms: NOW - MIN }], network, ..Default::default() }
+    Gathered {
+        pulls: vec![crate::insights::PullFailure { reference: "nginx:1.29".into(), message: message.into(), at_ms: NOW - MIN }],
+        network,
+        ..Default::default()
+    }
 }
 
 fn engine_row(state: crate::engine::proxy::engines::ApplyState, name: &str, elsewhere: Option<&str>) -> Option<crate::engine::proxy::engines::EngineNetwork> {
@@ -501,12 +505,24 @@ fn engine_row(state: crate::engine::proxy::engines::ApplyState, name: &str, else
 fn pull_errors_read_as_certificate_proxy_or_unreachable() {
     use super::PullTrouble::*;
     let cases = [
-        ("Error response from daemon: Get \"https://registry-1.docker.io/v2/\": tls: failed to verify certificate: x509: certificate signed by unknown authority", Some(Certificate)),
-        ("Error: initializing source docker://nginx:latest: pinging container registry registry-1.docker.io: Get \"https://registry-1.docker.io/v2/\": x509: certificate is not trusted", Some(Certificate)),
-        ("Error response from daemon: Get \"https://registry-1.docker.io/v2/\": proxyconnect tcp: dial tcp 10.0.0.5:8080: connect: connection refused", Some(Proxy)),
+        (
+            "Error response from daemon: Get \"https://registry-1.docker.io/v2/\": tls: failed to verify certificate: x509: certificate signed by unknown authority",
+            Some(Certificate),
+        ),
+        (
+            "Error: initializing source docker://nginx:latest: pinging container registry registry-1.docker.io: Get \"https://registry-1.docker.io/v2/\": x509: certificate is not trusted",
+            Some(Certificate),
+        ),
+        (
+            "Error response from daemon: Get \"https://registry-1.docker.io/v2/\": proxyconnect tcp: dial tcp 10.0.0.5:8080: connect: connection refused",
+            Some(Proxy),
+        ),
         ("received unexpected HTTP status: 407 Proxy Authentication Required", Some(Proxy)),
         ("Get \"https://registry-1.docker.io/v2/\": dial tcp: lookup registry-1.docker.io on 10.255.255.254:53: no such host", Some(Unreachable)),
-        ("Get \"https://registry-1.docker.io/v2/\": net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers): context deadline exceeded", Some(Unreachable)),
+        (
+            "Get \"https://registry-1.docker.io/v2/\": net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers): context deadline exceeded",
+            Some(Unreachable),
+        ),
         ("Error response from daemon: manifest for nginx:nope not found: manifest unknown", None),
         ("pull access denied for contoso/private, repository does not exist or may require 'docker login'", None),
     ];
@@ -524,7 +540,12 @@ fn a_pull_failing_on_a_certificate_says_how_to_trust_it() {
     let i = &found[0];
     assert_eq!((i.id.as_str(), i.severity, i.subject.kind), ("pullNetwork:certificate", Severity::Problem, SubjectKind::Engine));
     assert_eq!(i.title, "Pulls fail on a certificate Docker Engine in Ubuntu doesn't trust");
-    assert!(i.detail.starts_with("Pulling nginx:1.29 failed: x509") && i.detail.contains("Quayside trusts 1 added certificate"), "{}", i.detail);
+    assert!(
+        i.detail.starts_with("Pulling nginx:1.29 failed: x509: certificate signed by unknown authority. The registry")
+            && i.detail.contains("Quayside trusts 1 added certificate"),
+        "{}",
+        i.detail
+    );
     assert_eq!(i.recommendation, "Apply Quayside's proxy and certificates to Docker Engine in Ubuntu in Settings > Network.");
     assert_eq!(i.action, Some(Action::Open { href: "/settings?section=network".into(), label: "Open Network Settings".into() }));
     assert!(i.evidence.iter().any(|e| e.starts_with("Settings > Network, Docker Engine in Ubuntu:")));
@@ -535,13 +556,18 @@ fn a_pull_going_around_the_proxy_names_the_proxy_and_the_fix_for_each_engine() {
     use crate::engine::proxy::engines::ApplyState;
     let proxy = || Some("proxy.contoso.com:8080".to_string());
     let timeout = "dial tcp 54.236.113.205:443: i/o timeout";
-    let desktop = crate::insights::NetworkFacts { proxy: proxy(), certificates: 0, engine: engine_row(ApplyState::ReadOnly, "Docker Desktop", Some("Docker Desktop's Settings > Resources > Proxies")) };
+    let desktop = crate::insights::NetworkFacts {
+        proxy: proxy(),
+        certificates: 0,
+        engine: engine_row(ApplyState::ReadOnly, "Docker Desktop", Some("Docker Desktop's Settings > Resources > Proxies")),
+    };
     let found = run(EngineKind::Docker, &Observed::default(), &pulls(timeout, desktop));
     assert_eq!(found[0].title, "Docker Desktop pulls around your proxy");
     assert!(found[0].detail.ends_with("Quayside's own connections go through proxy.contoso.com:8080."), "{}", found[0].detail);
     assert_eq!(found[0].recommendation, "Docker Desktop sets its own proxy and certificates. Change them in Docker Desktop's Settings > Resources > Proxies.");
 
-    let waiting = crate::insights::NetworkFacts { proxy: proxy(), certificates: 0, engine: engine_row(ApplyState::NeedsRestart, "Docker Engine in Ubuntu", None) };
+    let waiting =
+        crate::insights::NetworkFacts { proxy: proxy(), certificates: 0, engine: engine_row(ApplyState::NeedsRestart, "Docker Engine in Ubuntu", None) };
     assert!(run(EngineKind::Docker, &Observed::default(), &pulls(timeout, waiting))[0].recommendation.contains("Restart it from Settings > Network"));
 
     let wslc = crate::insights::NetworkFacts { proxy: proxy(), ..Default::default() };
@@ -554,7 +580,8 @@ fn a_pull_going_around_the_proxy_names_the_proxy_and_the_fix_for_each_engine() {
 #[test]
 fn a_pull_that_works_clears_the_failures_before_it() {
     use crate::insights::{pull_failures, record_pull_at};
-    let refused = crate::engine::error::EngineError::Command { message: "proxyconnect tcp: dial tcp 10.0.0.5:8080: connect: connection refused".into(), detail: None };
+    let refused =
+        crate::engine::error::EngineError::Command { message: "proxyconnect tcp: dial tcp 10.0.0.5:8080: connect: connection refused".into(), detail: None };
     record_pull_at(EngineKind::Podman, "alpine:3.21", Some(&refused), NOW);
     let missing = crate::engine::error::EngineError::Command { message: "manifest unknown".into(), detail: None };
     record_pull_at(EngineKind::Podman, "alpine:nope", Some(&missing), NOW);

@@ -512,6 +512,7 @@ pub fn describe(name: &str, args: &Value) -> (String, String) {
             Some(s) => verb("Checking", "Checked", &format!("the network around {s}")),
             None => verb("Checking", "Checked", "the network"),
         },
+        "get_proxy_status" => verb("Checking", "Checked", "the proxy and certificates"),
         "list_scan_reports" => verb("Listing", "Listed", "scan reports"),
         "get_scan_report" => verb("Reading", "Read", &format!("the scan of {image}")),
         "get_container_stats" => match scope {

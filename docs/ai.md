@@ -212,6 +212,7 @@ The other-user checks need a second Windows account, so no automated test covers
 | `list_apps`, `get_app` | Apps, and one app's model and graph | No |
 | `get_preflight` | An app's preflight findings | No |
 | `get_network_findings` | Network findings for a container, an app or everything | No |
+| `get_proxy_status` | Quayside's proxy and added certificates from Settings > Network, the active engine's row (whether it pulls with them, and where to change it), and what new containers get; never the proxy's sign-in | No |
 | `list_scan_reports`, `get_scan_report` | Saved scan summaries, and one report's most severe findings | No |
 | `get_container_stats` | CPU, memory, network and disk for one container, an app, or everything running | No |
 | `list_builds`, `get_build` | Recent builds, and one build's steps, error and log tail (build argument values left out) | No |

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "settings-network-engines",
+    "alt": "Network settings, Engines and the container switches. WSL Containers is Not supported, since it has no proxy or certificate setting yet. Docker Engine in Ubuntu-24.04 is Applied: its pulls go through proxy.contoso.com:8080 and 2 added certificates, as Quayside's do. Podman is Not running. Below, Pass the proxy to new containers and Trust added certificates in new containers are both on, and What new containers get lists HTTP_PROXY, HTTPS_PROXY and NO_PROXY with their values, then SSL_CERT_FILE and the other certificate variables pointing at /etc/ssl/quayside/ca-bundle.crt.",
+    "route": "?scenario=w1-proxy-engines-applied#/settings?section=network",
+    "steps": [{ "wait": 600 }, { "hover": { "text": "Pass the proxy to new containers" } }, { "wait": 300 }],
+    "height": 1000,
+    "settle": 700,
+    "mac": {
+      "alt": "Network settings on a Mac, Engines and the container switches. Apple Containers is Set elsewhere: it pulls with the Mac's proxy settings and trusts the certificates in the keychain. Colima is Set elsewhere too, pulling through proxy.contoso.com:8080 like Quayside. Podman is Not running. Below, both container switches are on, and What new containers get lists the proxy variables."
+    },
+    "linux": {
+      "alt": "Network settings on Linux, Engines and the container switches. Docker Engine Differs: it sets its own proxy and pulls directly, and the row says to change it in a systemd drop-in for docker.service or in /etc/docker/daemon.json. Podman is Applied, pulling through proxy.contoso.com:8080 and 2 added certificates. Below, both container switches are on, and What new containers get lists the proxy variables."
+    }
+  },
+  {
+    "id": "settings-network-engines-apply",
+    "alt": "The Apply to Docker Engine in Ubuntu-24.04? dialog. It lists what changes as root, in order: it writes the systemd drop-in quayside-proxy.conf, /etc/quayside/proxy.env with the proxy and sign-in that only root can read, and the 2 added certificates, then runs update-ca-certificates and systemctl daemon-reload. A note says Docker Engine restarts to read them and running containers stop. The buttons are Cancel, Apply Only and Apply and Restart.",
+    "route": "?scenario=w1-proxy-engines-pending#/settings?section=network",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Apply…" } }, { "wait": 400 }],
+    "height": 900,
+    "settle": 600
+  }
+]
