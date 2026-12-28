@@ -23,7 +23,7 @@ import {
   TriangleExclamationPoint,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Checkbox,
   CheckboxGroup,
@@ -484,8 +484,7 @@ function CreatePodDialog({ engine, initial, onClose }: Props & { initial?: strin
   const { setActivityOpen } = useUi();
   const containers = useContainers().data;
   const pods = usePods().data;
-  const [name, setName] = useState("");
-  const [touched, setTouched] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>(initial ?? []);
   const [submitted, setSubmitted] = useState(false);
   const eligible = useMemo(
@@ -494,9 +493,9 @@ function CreatePodDialog({ engine, initial, onClose }: Props & { initial?: strin
   );
   const chosen = eligible.filter((c) => picked.includes(c.id));
   const suggestion = chosen[0] ? (chosen.every((c) => c.composeProject && c.composeProject === chosen[0].composeProject) ? `${chosen[0].composeProject}-pod` : `${chosen[0].name}-pod`) : "";
-  useEffect(() => {
-    if (!touched) setName(suggestion);
-  }, [suggestion, touched]);
+  // The suggestion follows the containers until a name is typed, in the same render as a pick, so
+  // typing never lands on a suggestion that arrives a moment later.
+  const name = typed ?? suggestion;
   const problem = nameProblem(name, "pod", (pods ?? []).map((p) => p.name));
   const settledName = useSettled(name.trim(), 400);
   const plan = useQuery({
@@ -543,10 +542,7 @@ function CreatePodDialog({ engine, initial, onClose }: Props & { initial?: strin
       <TextField
         className="field"
         value={name}
-        onChange={(v) => {
-          setName(v);
-          setTouched(true);
-        }}
+        onChange={setTyped}
         isInvalid={submitted && !!problem}
         name="pod-name"
         autoFocus

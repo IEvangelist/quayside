@@ -6,10 +6,6 @@
 const PODMAN = { engine: "podman" };
 const ID = /^[0-9a-f]{64}$/;
 const rowMenu = (name) => [{ click: { role: "button", name: `More actions for ${name}` } }];
-/** Toasts sit over the bottom right, where a dialog's buttons are; a flow that clicks there clears them first. */
-const dismissToasts = async ({ page }) => {
-  for (const button of await page.getByRole("button", { name: "Dismiss notification" }).all()) await button.click().catch(() => undefined);
-};
 const YAML_PATH = "C:\\Users\\dev\\src\\storefront\\storefront.yaml";
 const LEDGER_AGAIN = `apiVersion: v1
 kind: Pod
@@ -518,8 +514,8 @@ export const flows = [
       { click: { role: "button", name: "Play Kubernetes YAML…" } },
       { click: { role: "button", name: "Open File…" } },
       { expect: { role: "region", name: "What it makes" }, text: "storefront-pod" },
-      { run: dismissToasts, title: "Dismiss the notifications over the dialog's buttons" },
-      { click: { role: "button", name: "Play", exact: true } },
+      // A notification can sit over the dialog's buttons; Enter plays it from the keyboard either way.
+      { press: "Enter", on: { role: "button", name: "Play", exact: true } },
       { expect: { role: "alertdialog", name: "Play storefront-pod failed" }, text: "Podman couldn't play the YAML", timeout: 10_000 },
       // Activity opened with the job; it closes like any dialog.
       { press: "Escape" },
