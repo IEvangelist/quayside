@@ -531,6 +531,13 @@ pub async fn start(runner: &Runner, name: &str, cancel: &CancellationToken, log:
     runner.stream(&strings(&["cluster", "start", name, "--wait", "--timeout", "240s"]), Duration::from_secs(300), cancel, log).await
 }
 
+/// `k3d cluster start` started every node, then lost the server's log while it waited to refresh
+/// CoreDNS's host records. Podman can end that log early after a restart. k3s keeps the records
+/// from the last start, so the cluster works once its nodes are Ready.
+pub fn lost_post_start_log(e: &EngineError) -> bool {
+    matches!(e, EngineError::Command { message, .. } if message.contains("post-start cluster preparation") && message.contains("stopped returning log lines"))
+}
+
 pub async fn stop(runner: &Runner, name: &str) -> EngineResult<()> {
     runner.run(&strings(&["cluster", "stop", name]), ACTION_TIMEOUT).await.map(drop)
 }
@@ -738,6 +745,21 @@ mod tests {
         assert_eq!(clean_line("plain"), "plain");
         let e = k3d_error("INFO[0000] Prep: Network\nERRO[0003] Failed Cluster Creation: port 6443 is already allocated\nINFO[0003] Deleting cluster", "");
         assert_eq!(e.to_string(), "Failed Cluster Creation: port 6443 is already allocated");
+    }
+
+    #[test]
+    fn a_start_that_loses_the_servers_log_after_starting_every_node_is_told_apart() {
+        // `k3d cluster start` after `k3d cluster stop` on rootless Podman 5, from the live suite.
+        let lost = k3d_error(
+            "INFO[0000] Starting node 'k3d-quayside-server-0'\nINFO[0004] Injecting records for hostAliases (incl. host.k3d.internal) and for 3 network members into CoreDNS configmap...\nFATA[0005] error during post-start cluster preparation: error waiting for log line `cluster dns configmap` from node 'k3d-quayside-server-0': stopped returning log lines: node k3d-quayside-server-0 is running=true in status=running",
+            "",
+        );
+        assert!(lost_post_start_log(&lost), "{lost:?}");
+        let never_ready = k3d_error(
+            "FATA[0009] Failed to start server k3d-quayside-server-0: Node k3d-quayside-server-0 failed to get ready: error waiting for log line `k3s is up and running` from node 'k3d-quayside-server-0': stopped returning log lines: node k3d-quayside-server-0 is running=true in status=restarting",
+            "",
+        );
+        assert!(!lost_post_start_log(&never_ready), "a server that never came up is a failed start");
     }
 
     #[test]
