@@ -444,6 +444,8 @@ export function PodDetailPage() {
     () => (detail ? yours(detail).map((m, i) => ({ id: m.id, name: m.name, state: m.state, color: i % 8 })) : []),
     [detail],
   );
+  // A pod's saved queries are its own, apart from a Compose app's with the same name.
+  const logScope = useMemo(() => ({ kind: "app" as const, name: `pod:${name}` }), [name]);
 
   if (!support.ok) return <Unsupported reason={support.reason} />;
   if (pod.isPending) {
@@ -659,7 +661,7 @@ export function PodDetailPage() {
           {sources.length === 0 ? (
             <EmptyState title="No logs yet">A pod's containers write the logs; this one has none of its own yet.</EmptyState>
           ) : (
-            <Logs sources={sources} label={detail.name} initialTail={500} emptyText="The pod's containers haven't written any logs yet." />
+            <Logs sources={sources} label={detail.name} initialTail={500} emptyText="The pod's containers haven't written any logs yet." saved={logScope} />
           )}
         </TabPanel>
         <TabPanel id="details" className="tab-panel">
