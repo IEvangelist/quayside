@@ -722,7 +722,7 @@ mod tests {
         let machine = json!({ "host": { "remoteSocket": { "path": "npipe:////./pipe/podman-machine-default" }, "security": { "rootless": false } } });
         assert_eq!(podman_api(&machine), Some(("npipe:////./pipe/podman-machine-default".into(), false)));
         assert_eq!(podman_api(&json!({})), None);
-        let distro = Backend { kind: EngineKind::Docker, exe: "C:\\Windows\\System32\\wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
+        let distro = Backend { kind: EngineKind::Docker, exe: "wsl.exe".into(), prefix: strings(&["-d", "Ubuntu", "--exec", "docker"]) };
         assert_eq!(wsl_distro(&distro), Some("Ubuntu"));
         assert_eq!(wsl_distro(&Backend { kind: EngineKind::Docker, exe: "docker".into(), prefix: strings(&["--context", "colima"]) }), None);
     }
