@@ -78,6 +78,8 @@ async fn rename_commit_and_export(b: Backend) {
     let read = b.run(args(&["run", "--rm", image, "cat", "/hello.txt"]), ACTION_TIMEOUT).await.unwrap();
     assert_eq!(read.trim(), "hello", "the image has the container's files");
 
+    // 64 MB more, so the export below measures the stream rather than starting a process.
+    b.run(args(&["exec", &id, "sh", "-c", "head -c 67108864 /dev/zero > /big"]), ACTION_TIMEOUT).await.unwrap();
     let dir = temp_dir("ops-export");
     let tar = dir.join("ops.tar");
     let path = export_path(&tar.display().to_string()).unwrap();
@@ -96,6 +98,7 @@ async fn rename_commit_and_export(b: Backend) {
     let mut archive = tar::Archive::new(std::fs::File::open(&tar).unwrap());
     let names: Vec<String> = archive.entries().unwrap().filter_map(|e| e.ok()?.path().ok().map(|p| p.display().to_string())).collect();
     assert!(names.iter().any(|n| n.trim_start_matches("./") == "hello.txt"), "{} entries, no hello.txt", names.len());
+    assert!(bytes > 64 << 20, "the 64 MB file is in it: {bytes} bytes");
     if b.kind != EngineKind::Apple {
         let total = seen.iter().find_map(|p| p.total).expect("the engine reported the container's size");
         assert!(bytes as f64 > total as f64 * 0.8 && (bytes as f64) < total as f64 * 1.3, "{bytes} bytes against an estimate of {total}");

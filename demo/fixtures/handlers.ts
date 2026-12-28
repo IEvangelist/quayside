@@ -176,6 +176,8 @@ function followLogs(args: Args) {
   return job<void>(args.jobId, (resolve) => {
     const timers: number[] = [];
     if (!source) {
+      // A container with no scripted output, such as a copy made with Duplicate, stays attached while it runs.
+      if (containerList().some((c) => (c.id === args.id || c.name === args.id) && c.state === "running")) return () => undefined;
       timers.push(window.setTimeout(resolve, 100));
       return () => timers.forEach((t) => window.clearTimeout(t));
     }

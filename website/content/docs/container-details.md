@@ -10,7 +10,7 @@ Open any container from the [Containers](/docs/containers) list to see its detai
 
 ## The header and facts
 
-The header shows the container's lamp and state, how long it has been up and when it was created. Its actions change with the state: **Start** when the container is stopped, **Stop** and **Restart** while it runs, and **Open in Browser** when it publishes a web port. With more than one port, **Open in Browser…** asks once which to open and remembers it, as [Ports](/docs/ports#open-in-browser) describes. **Edit…** changes its ports, environment, volumes, command, limits or GPUs.
+The header shows the container's lamp and state, how long it has been up and when it was created. Its actions change with the state: **Start** when the container is stopped, **Stop** and **Restart** while it runs, and **Open in Browser** when it publishes a web port. With more than one port, **Open in Browser…** asks once which to open and remembers it, as [Ports](/docs/ports#open-in-browser) describes. **Edit…** changes its ports, environment, volumes, command, limits or GPUs, and **More** beside it renames, duplicates, commits or exports the container, as its row menu does on the [Containers](/docs/containers#rename) page.
 
 Under the header is a row of facts about the container:
 

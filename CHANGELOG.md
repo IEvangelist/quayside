@@ -117,9 +117,20 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - The setup.exe puts `quayside` on your `PATH`, and uninstalling takes exactly that entry out. **Settings** > **Command line** says what a new terminal runs and adds it where an installer didn't: the MSI, a link in `/usr/local/bin` on macOS, or `~/.local/bin` for the AppImage. The `.deb` and `.rpm` install `/usr/bin/quayside`.
 - `quayside completions` sets up Tab completion in bash, zsh, fish and PowerShell, with your containers' and sandboxes' names while Quayside runs.
 
+### Rename, duplicate, commit and export
+
+A container's row menu, the **More** menu on its page and the command palette now rename, duplicate, commit and export containers. See [Containers](https://ievangelist.github.io/quayside/docs/containers#rename).
+
+- **Rename…** gives a container a new name while it keeps running. WSL Containers has no `rename`, so Quayside renames through the engine's own daemon and keeps showing the new name. Apple's containers use their name as their ID, and Rename says it isn't available there.
+- **Duplicate…** shows the copy before anything changes: its name, each published port on its address at the next free host port, each named volume shared, copied or empty, and what the copy keeps and leaves out. If a step fails, Quayside removes what it made.
+- **Commit to Image…** saves a container's files as an image, with an optional message and author, and pauses the container while it's written. The notification opens the new image.
+- **Export Filesystem…** writes a container's files to a `.tar` file you choose, with the bytes written against the container's size in Activity. **Cancel** leaves no file behind.
+- Agents can rename a container and commit one to an image through the MCP server's new `containers` toolset. Both ask you first.
+
 ### Fixes
 
 - Docker API clients that create a network with an IPv4 and an IPv6 subnet on Apple's containers get both. Only the first was used, and a gateway or IP range Apple doesn't take was dropped without a word; the reply now warns about it.
+- Browsing, copying or backing up a volume no longer tries to pull `busybox:latest` when the engine only has an untagged `busybox`. Quayside uses a helper image it can run by name, or pulls `busybox:1.37`.
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
 - Typing quickly in a list's filter, on Containers, Images, Volumes, Networks or any other list, no longer drops letters. The filter is still kept in the page's address, so Back and links bring it back.
 - The Containers list's CPU and Memory columns update with each reading, and a container's insight mark appears beside its name as soon as the insight is found. Both used to keep what they showed when the page opened, often no readings at all.

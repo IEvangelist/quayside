@@ -1,21 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { transferFraction, transferSummary } from "../lib/activity";
 import type { Container, EngineInfo } from "../lib/api";
+import { containerOnScreen, exportFileName, opSupport, paletteOps, type DuplicatePlan } from "../lib/containerOps";
 import {
   containerNameProblem,
-  containerOnScreen,
   duplicateDraft,
   duplicateProblems,
   duplicateRequest,
-  exportFileName,
   keptFacts,
-  opSupport,
-  paletteOps,
   referenceTaken,
   suggestedReference,
   volumeNameProblem,
-  type DuplicatePlan,
-} from "../lib/containerOps";
+} from "../lib/containerOpsForm";
 import { formatBytes } from "../lib/format";
 
 const container = (name: string, id = `${name}-id`): Container => ({

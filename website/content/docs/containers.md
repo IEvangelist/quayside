@@ -1,6 +1,6 @@
 ---
 title: Containers
-description: The Containers list, with state lamps, ports, live CPU and memory, Compose groups, bulk actions, row menus and the Run a Container dialog.
+description: The Containers list, with state lamps, ports, live CPU and memory, Compose groups, bulk actions, row menus, the Run a Container dialog, and renaming, duplicating, committing and exporting a container.
 share: Every container, its health and its ports in one list
 ---
 
@@ -70,6 +70,10 @@ Each row has a start or stop button and a **More actions** menu, which also open
 | Restart | Restarts a running container |
 | Pause or Resume | Freezes the container's processes, or lets them carry on |
 | Kill | Ends a running container at once, without a graceful stop |
+| Rename… | Gives the container a new name; see [Rename](#rename) |
+| Duplicate… | Makes a copy of the container on free ports; see [Duplicate](#duplicate) |
+| Commit to Image… | Saves the container's files as an image; see [Commit to an image](#commit-to-an-image) |
+| Export Filesystem… | Writes the container's files to a `.tar` file; see [Export its files](#export-its-files) |
 | Copy ID | Copies the full container ID |
 | Remove… | Deletes the container and its writable layer after you confirm, and keeps named volumes and the image. A running container is stopped first, and the confirm button reads **Stop and Remove** |
 
@@ -81,6 +85,57 @@ When [AI](/docs/ai) is on, a container that stopped with an error or fails its h
 > WSL Containers can't pause containers, so on that engine **Pause** is greyed out with *Not on WSL Containers* beside it. Docker Engine and Podman can pause and resume.
 
 ::engines Pause and resume
+
+**Rename…**, **Duplicate…**, **Commit to Image…** and **Export Filesystem…** also sit under **More** in a container's [details](/docs/container-details) header. In the [command palette](/docs/command-palette), the container whose page is open offers them first; type part of a name to find them for any other container.
+
+## Rename
+
+**Rename…** gives a container a new name. It keeps its ID, settings and files, and a running container keeps running. For a container that belongs to an app, the dialog warns that the app finds its containers by name, so starting the app again makes another container under the old name.
+
+Apple's containers use their name as their ID, so on that engine **Rename…** is greyed out with *Not on Apple Containers*. WSL Containers goes on listing a renamed container under its first name; Quayside remembers the rename and shows the new one.
+
+::engines Rename a container
+
+## Duplicate
+
+**Duplicate…** makes a new container with the original's settings: its image, environment, command, mounts, networks, limits, restart policy, health check and the rest of what it was created with. Before anything changes, the dialog shows the copy:
+
+| Part | Starts as |
+|---|---|
+| Name | The original's name with `-copy`, or `-copy-2` and on when that's taken |
+| Ports | Each published port keeps its address, such as `127.0.0.1`, and moves to the next free host port. Change any of them, or leave one empty for whatever port is free. A port the original uses is refused |
+| Volumes and folders | A named volume is shared. **Copy** gives the copy a new volume with the original's files, and **Empty** a new empty one, each under a name you can change. Folders from this computer are shared, and memory mounts and anonymous volumes start empty |
+| Comes along | Everything else the copy keeps, such as its environment, user and restart policy |
+| Left out | What the copy doesn't get, and why: Compose's labels, since the copy isn't part of the app, and network aliases, which stay with the original |
+
+::shot container-duplicate | Duplicating the Aspire dashboard: both ports move to free host ports, and its keys volume is shared
+
+**Start it after creating it** is ticked when the original is running. The copy is made in Activity, and the notification links to it. If a step fails, Quayside removes the copy and any volume it made for it. Sandboxes can't be duplicated, since a sandbox keeps to what you reviewed.
+
+> [!WARNING]
+> Two running containers that share a volume both write to it, and two databases on one volume corrupt it. Choose **Copy** or **Empty** for a database's volume.
+
+::engines Duplicate a container
+
+## Commit to an image
+
+**Commit to Image…** saves the container's files as a new image you can run, tag or push. The name starts as the container's with a `snapshot` tag, and a message and an author are optional; both show in the image's history. **Pause while saving** freezes the container while the image is written, so no file changes halfway, and it carries on after. Volumes and mounted folders aren't in the image.
+
+::shot container-commit | Committing shop-api-1 as shop-api-1:snapshot, with a message and an author
+
+When an image already has the name, the name moves to the new image and the old one stays under its ID. The commit runs in Activity, and the notification opens the image. Apple's containers keep no message or author, and save a running container without pausing it, so on that engine the dialog asks only for the name.
+
+::engines Commit a container
+
+## Export its files
+
+**Export Filesystem…** asks where to save, then writes the container's files to a `.tar` file. The export runs in Activity, where the bar fills as bytes are written against the container's size, and **Cancel** stops it and leaves no file behind. Volumes and mounted folders aren't included. **Show in Folder** in the notification opens the folder.
+
+::shot container-export | Exporting the Aspire dashboard's files, with the bytes written so far in Activity
+
+To make an image from the file, use **Import Filesystem Tarball…** on the [Images](/docs/images) page. Apple's engine doesn't report a container's size, so there the bar slides while it counts the bytes written.
+
+::engines Export a container's files
 
 ## Run a container
 

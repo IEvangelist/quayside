@@ -54,6 +54,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `builds` | Build history, Dockerfile checks, rebuilds, the build cache and disk use |
 | `network` | Networks and creating them, ports, network findings, request traces, the proxy and registry mirrors |
 | `system` | Volumes, container stats, GPUs, running and removing containers, and commands in containers |
+| `containers` | Renaming a container, and committing one to an image |
 | `sandbox` | The sandboxes you made |
 | `templates` | The [template](/docs/templates) catalog, what's launched from it, and launching a template |
 | `craft` | [Containerize a folder](/docs/containerize#agents): a Dockerfile, `.dockerignore` and `compose.yaml` drafted for a project folder, and writing them |
@@ -154,6 +155,7 @@ When an agent wants to change something, Quayside shows a dialog that names the 
 | `open_app`, which lists a compose file on the Apps page without starting it | `write_container_files` when it replaces a file that's already in the folder, which it does only with `overwrite`, showing the diff |
 | `write_container_files`, which creates a project folder's `Dockerfile`, `.dockerignore` and `compose.yaml`, showing each file | |
 | `create_network`, which makes bridge networks only. Given `free` as the subnet, it picks one no network or route here uses, VPNs included; a subnet the agent picks that a route or VPN covers is named in the request, and one another network uses is refused | |
+| `rename_container`, which says when the container's app finds it by name, and `commit_container`, which names the image and says when it pauses the container | |
 | `start_sandbox`, `stop_sandbox`, `exec_in_sandbox`, under the sandbox's own policy (see [Sandboxes](/docs/sandboxes)) | |
 | `launch_template`, which publishes ports on 127.0.0.1 only and returns connection strings with the passwords masked. It can't accept a license or type a token for you, so a template that needs one launches from Quayside first (see [Templates](/docs/templates#agents-and-scripts)) | |
 

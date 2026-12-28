@@ -1,3 +1,4 @@
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { CopyPlus, FolderArchive, LayersPlus, PencilLine } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { Container, EngineInfo } from "../lib/api";
@@ -75,7 +76,7 @@ function useExportFiles() {
       const path = /\.tar$/i.test(chosen) ? chosen : `${chosen}.tar`;
       runTask(engine, `Export ${c.name}`, (jobId, _onOutput, onTransfer) => opsApi.exportFiles(engine, c.id, path, jobId, onTransfer), {
         title: `Exported ${c.name}`,
-        action: { label: "Show in Folder", run: () => void import("@tauri-apps/plugin-opener").then((m) => m.revealItemInDir(path)) },
+        action: { label: "Show in Folder", run: () => void revealItemInDir(path) },
         invalidate: [],
       });
       setActivityOpen(true);

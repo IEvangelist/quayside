@@ -29,11 +29,18 @@ type Section = PaletteSection<Command>;
 
 const NO_CONTAINERS: Container[] = [];
 
-/** The container ops section goes after the AI section (when there is one), ahead of Go to. */
-function withContainerOps(sections: Section[], ops: Section | null): Section[] {
-  if (!ops) return sections;
-  const at = sections[0]?.id === "explain" ? 1 : 0;
-  return [...sections.slice(0, at), ops, ...sections.slice(at)];
+/**
+ * Where the container ops go: with nothing typed, the open container's sit in a section of their own
+ * after the AI section (when there is one), ahead of Go to. Once something is typed, every
+ * container's follow the Containers section's Open, Start and Stop, so those still lead.
+ */
+function withContainerOps(sections: Section[], ops: Command[], onScreen: string | null): Section[] {
+  if (!ops.length) return sections;
+  if (onScreen) {
+    const at = sections[0]?.id === "explain" ? 1 : 0;
+    return [...sections.slice(0, at), { id: "container-ops", title: onScreen, items: ops }, ...sections.slice(at)];
+  }
+  return sections.map((s) => (s.id === "containers" ? { ...s, items: [...s.items, ...ops] } : s));
 }
 
 /** Mounted only while the palette is open, so app activity never re-renders it in the background. Loaded after startup (see CommandPalette). */
@@ -215,7 +222,7 @@ export function PaletteBody({ close }: { close: () => void }) {
   // Rename, Duplicate, Commit and Export: for the container whose page is open, and for every
   // container once something is typed. Built apart from the rest, so typing doesn't rebuild those.
   const typedAny = query.trim() !== "";
-  const containerOps = useMemo((): Section | null => {
+  const containerOps = useMemo(() => {
     const onScreenId = containerOnScreen(pathname);
     const items: Command[] = paletteOps(containers, onScreenId, typedAny, activeInfo).map(({ op, container, label }) => ({
       id: `op-${op}-${container.id}`,
@@ -223,13 +230,18 @@ export function PaletteBody({ close }: { close: () => void }) {
       icon: OP_ICONS[op],
       run: () => openContainerOp(op, container),
     }));
-    if (!items.length) return null;
-    const here = !typedAny && containers.find((c) => c.id === onScreenId || c.name === onScreenId || (!!onScreenId && c.id.startsWith(onScreenId)));
-    return { id: "container-ops", title: here ? here.name : "Container actions", items };
+    const here = typedAny ? undefined : containers.find((c) => c.id === onScreenId || c.name === onScreenId || (!!onScreenId && c.id.startsWith(onScreenId)));
+    return { items, onScreen: here?.name ?? null };
   }, [activeInfo, containers, pathname, typedAny]);
 
   const shown = useMemo(
-    () => withAsk(filterSections(withContainerOps(sections, containerOps), query, contains), query, aiOn, (q): Command => ({ id: "ask-quayside", label: `Ask Quayside: ${q}`, icon: Sparkles, run: () => askQuestion(q) })),
+    () =>
+      withAsk(filterSections(withContainerOps(sections, containerOps.items, containerOps.onScreen), query, contains), query, aiOn, (q): Command => ({
+        id: "ask-quayside",
+        label: `Ask Quayside: ${q}`,
+        icon: Sparkles,
+        run: () => askQuestion(q),
+      })),
     [sections, containerOps, query, contains, aiOn],
   );
   const byId = useMemo(() => new Map(shown.flatMap((s) => s.items).map((c) => [c.id, c])), [shown]);

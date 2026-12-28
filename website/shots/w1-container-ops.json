@@ -1,0 +1,30 @@
+[
+  {
+    "id": "container-duplicate",
+    "alt": "The Duplicate aspire-dashboard dialog over the Containers page. The name is aspire-dashboard-copy. Under Ports, host port 18889 goes to 18888/tcp, where aspire-dashboard has 18888, and 4318 goes to 18889/tcp, where it has 4317. Under Volumes and folders, aspire-dashboard-keys at /home/app/.aspnet/DataProtection-Keys is set to Share, with a warning that both containers write to it and to choose Copy or Empty for a database. Comes along lists 2 environment variables, user 1654, working folder /app and Always restart. Start it after creating it is ticked, and the buttons are Cancel and Duplicate.",
+    "route": "#/containers",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "More actions for aspire-dashboard" } }, { "wait": 200 }, { "click": { "role": "menuitem", "name": "Duplicate…" } }, { "wait": 700 }]
+  },
+  {
+    "id": "container-commit",
+    "alt": "The Commit shop-api-1 to an Image dialog over the container's page. The image name is shop-api-1:snapshot, the message reads Added curl and jq while debugging checkout, and the author is Dev <dev@contoso.com>. Pause shop-api-1 while saving is ticked. The buttons are Cancel and Commit.",
+    "route": "#/containers/shop-api-1",
+    "steps": [
+      { "wait": 600 },
+      { "click": { "role": "button", "name": "More actions for shop-api-1" } },
+      { "wait": 200 },
+      { "click": { "role": "menuitem", "name": "Commit to Image…" } },
+      { "wait": 300 },
+      { "fill": { "role": "textbox", "name": "Message", "value": "Added curl and jq while debugging checkout" } },
+      { "fill": { "role": "textbox", "name": "Author", "value": "Dev <dev@contoso.com>" } },
+      { "wait": 200 }
+    ]
+  },
+  {
+    "id": "container-export",
+    "alt": "The Containers page with Activity open beside it. Export aspire-dashboard is partway through: its bar is filling, with the percentage above it and the megabytes written of about 281 MB in the job's line, and an X to cancel it. The status bar shows the same progress.",
+    "route": "#/containers",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "More actions for aspire-dashboard" } }, { "wait": 200 }, { "click": { "role": "menuitem", "name": "Export Filesystem…" } }, { "wait": 1100 }],
+    "settle": 200
+  }
+]

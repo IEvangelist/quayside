@@ -31,22 +31,24 @@ import { supportOf, type Container, type EngineErrorPayload } from "../lib/api";
 import { useActivity } from "../lib/activity";
 import {
   closeContainerOp,
+  opsApi,
+  useOpenContainerOp,
+  type CommitSpec,
+  type DuplicatePlan,
+  type MountMode,
+  type PlannedMount,
+} from "../lib/containerOps";
+import {
   containerNameProblem,
   duplicateDraft,
   duplicateProblems,
   duplicateRequest,
   keptFacts,
-  opsApi,
   portKey,
   referenceTaken,
   suggestedReference,
-  useOpenContainerOp,
-  type CommitSpec,
   type DuplicateDraft,
-  type DuplicatePlan,
-  type MountMode,
-  type PlannedMount,
-} from "../lib/containerOps";
+} from "../lib/containerOpsForm";
 import { useEngine } from "../lib/engine";
 import { useContainers, useImages, useVolumes } from "../lib/queries";
 import { validateNewReference } from "./ImageActions";

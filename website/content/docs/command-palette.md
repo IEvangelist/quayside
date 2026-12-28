@@ -23,6 +23,8 @@ Commands are grouped in this order:
 | Actions | On an app's page, **Start Watching** or **Stop Watching** and the app's name, when the app has watch rules (see [App details](/docs/app-details)). Then **Pull an Image…**, **Build an Image…**, **Sign In to a Registry…**, **Trace a Request…** and **Check a Port…** while an engine is in use, then **Show Activity**, **Collapse Sidebar** or **Expand Sidebar**, **Switch to** each other engine that's ready, **Use Light Theme**, **Use Dark Theme** and **Match Windows Theme** (named for your OS) |
 | Containers | For each container on the current engine, **Open** and its name, which shows the image beside it, and **Start** or **Stop** and its name, depending on whether it's running |
 
+On a container's page, a section named after the container comes before **Go to**, with **Rename**, **Duplicate**, **Commit** and **Export** for it (see [Containers](/docs/containers#rename)). Type part of another container's name, or an action such as "duplicate", to find them for any container. Actions the engine can't do, like renaming on Apple's containers, aren't listed.
+
 The palette doesn't search individual settings. Use **Open Settings** and then <kbd>Ctrl</kbd> <kbd>F</kbd> to search them. See [Settings](/docs/settings).
 
 ## Keyboard

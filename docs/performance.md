@@ -104,6 +104,20 @@ So on WSL Containers a re-read does exactly the work of a first read, and the en
 | Committing a read's layers on a busy disk | 0.29 to 0.92 s | 5 to 61 ms, usually 5 to 7 |
 | WSL Containers re-read after eviction, quiet machine | 0.65 to 0.83 s | 0.66 to 0.79 s (bound by `wslc save`) |
 
+## Duplicate, commit and export
+
+Timed in `engine::ops::live` on the test PC, with WSL Containers 3.1.0 and Docker Desktop 29.10.2 (169 images), while other builds ran. The export is of an Alpine container holding a 64 MB file, 75 MB as a tar.
+
+| Measure | WSL Containers | Docker Desktop |
+|---|---|---|
+| Export to a file | 0.61 s, 124 MB/s | 0.94 s, 80 MB/s (`docker export -o` took 1.05 s) |
+| Size from `inspect --size` against the bytes written | Within 0.4% | Within 0.6% |
+| Commit, paused | 0.45 s | 0.68 s |
+| Duplicate with a volume to copy, reading the engine one call at a time | 3.2 s | 9.9 s |
+| The same, with the reads together | 2.5 s | 3.7 s |
+
+Before it copies anything, Duplicate reads the container, the container and volume lists, and the images for a helper to copy the volume with. Listing images alone took 2.1 s on Docker Desktop with 169 of them, so the reads now run together and the helper's name goes to the copy, which no longer lists the images a second time. An export streams in 256 KiB reads through a 1 MiB buffer and reports its bytes every 100 ms, so Activity redraws at most ten times a second however fast the engine writes.
+
 ## The Flatpak's host bridge
 
 Inside the [Flatpak](releasing.md#flatpak), every engine command runs on the host through `host-run` and `flatpak-spawn --host`, which costs a round trip over D-Bus on each call. `packaging/flatpak/e2e.sh` times 20 `docker version` calls through the bridge against the same call made on the host, and fails above 50 ms added. On GitHub's runners, the range over four or five runs of the Flatpak workflow:
