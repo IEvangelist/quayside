@@ -21718,6 +21718,34 @@ tr[data-expanded] .compat-chevron {
 }
 
 /* Add Remote Engine: the form, then the test it has to pass before it's saved. */
+/* The form scrolls between its title and its buttons, as View Policy's keys do. In a window too
+   short for even those, the whole dialog scrolls instead (#102). */
+.remote-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--s6));
+}
+
+.remote-modal > .dialog,
+.remote-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.remote-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: var(--s5);
+  min-height: min(12rem, 40vh);
+  margin: calc(-1 * var(--ring));
+  padding: var(--ring);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 .remote-pair {
   grid-template-columns: minmax(0, 1fr) 8rem;
   align-items: start;

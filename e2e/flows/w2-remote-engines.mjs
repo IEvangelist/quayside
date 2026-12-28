@@ -13,6 +13,23 @@ const HOST = { role: "combobox", name: "Host" };
 const openAdd = [{ waitFor: SWITCHER }, { click: SWITCHER }, { click: { role: "button", name: "Add Remote Engine…" } }, { waitFor: { role: "heading", name: "Add a Remote Engine" } }, { expect: { ...HOST, state: "focused" } }];
 /** Types a host and runs the test. */
 const testHost = (host, extra = []) => [{ fill: HOST, value: host }, { press: "Tab" }, ...extra, { click: { role: "button", name: "Test Connection" } }];
+/** Fails unless the dialog's title and buttons are on screen, with `last` scrolled into view between them (#102). */
+const framed = (last) => ({
+  title: `Scroll to ${last}; the title and the buttons stay on screen`,
+  run: async ({ page }) => {
+    const dialog = page.locator(DIALOG);
+    await dialog.getByText(last, { exact: true }).scrollIntoViewIfNeeded();
+    const off = await dialog.evaluate((d, last) => {
+      const seen = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight;
+      };
+      const parts = [["the title", d.querySelector(".dialog-title")], ...[...d.querySelectorAll(".dialog-actions button")].map((b) => [b.textContent.trim(), b]), [last, [...d.querySelectorAll("*")].find((e) => e.textContent.trim() === last && !e.children.length)]];
+      return parts.filter(([, el]) => !el || !seen(el)).map(([name]) => name);
+    }, last);
+    if (off.length) throw new Error(`Off screen in a ${page.viewportSize().width}x${page.viewportSize().height} window: ${off.join(", ")}.`);
+  },
+});
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only remote-engine` runs them all. */
 export const a11y = [
@@ -303,11 +320,11 @@ export const flows = [
   },
   {
     id: "remote-small-dark",
-    title: "Add Remote Engine, its host-key check and its test fit the smallest window, in dark",
+    title: "Add Remote Engine, its host-key check and its test fit the smallest window, in dark, and the form scrolls under a fixed title and buttons",
     route: CONTAINERS,
     theme: "dark",
     viewport: { width: 960, height: 640 },
-    steps: [...openAdd, ...testHost("staging"), { waitFor: { text: "Trust and Test Again" } }, { shot: "remote-host-key-small-dark" }, { axe: { include: DIALOG } }],
+    steps: [...openAdd, ...testHost("staging"), { waitFor: { text: "Trust and Test Again" } }, framed("Round-trip time"), framed("Sign in with"), { shot: "remote-host-key-small-dark" }, { axe: { include: DIALOG } }],
   },
   {
     id: "remote-welcome",

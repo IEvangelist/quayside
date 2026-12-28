@@ -401,7 +401,7 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
 
   return (
     <ModalOverlay className="modal-overlay" isOpen onOpenChange={(open) => !open && !busy && onClose()} isDismissable={!busy}>
-      <Modal className="modal modal-wide">
+      <Modal className="modal modal-wide remote-modal">
         <Dialog className="dialog" aria-describedby={ids.about}>
           <form
             className="run-form remote-form"
@@ -419,183 +419,185 @@ export default function AddRemoteEngineDialog({ edit, onClose }: { edit: RemoteV
               <p id={ids.about} className="muted">Docker Engine or Podman on another computer, reached over SSH. Quayside signs in with your SSH agent or a key file, and never asks for a password.</p>
             </div>
 
-            {noClient && (
-              <Banner tone="danger" icon={Plug} title="This computer has no SSH client">
-                {NO_CLIENT}
-              </Banner>
-            )}
-            {error && (
-              <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? "The changes weren't saved" : "The engine wasn't added"}>
-                {error.detail ? `${error.message} ${error.detail}` : error.message}
-              </Banner>
-            )}
-
-            <fieldset className="run-section">
-              <legend className="field-label">Engine</legend>
-              <Choice label="Engine" value={form.kind} options={KINDS} onChange={(kind) => update({ kind })} isDisabled={!!job} describedBy={ids.kind} />
-              <p id={ids.kind} className="field-description">
-                {ABOUT[form.kind]}
-              </p>
-              {noDocker && (
-                <p className="netc-issue" data-tone="warning">
-                  <TriangleExclamationPoint size={14} aria-hidden="true" />
-                  <span>This computer has no docker CLI, and Quayside needs one for a Docker engine elsewhere. Download it in Settings &gt; Docker API, or choose Podman.</span>
-                </p>
+            <div className="remote-body">
+              {noClient && (
+                <Banner tone="danger" icon={Plug} title="This computer has no SSH client">
+                  {NO_CLIENT}
+                </Banner>
               )}
-            </fieldset>
+              {error && (
+                <Banner tone="danger" icon={TriangleExclamationPoint} title={edit ? "The changes weren't saved" : "The engine wasn't added"}>
+                  {error.detail ? `${error.message} ${error.detail}` : error.message}
+                </Banner>
+              )}
 
-            <ComboBox
-              className="field"
-              allowsCustomValue
-              inputValue={form.host}
-              onInputChange={(host) => {
-                setAllHosts(false);
-                update({ host });
-              }}
-              onSelectionChange={(k) => {
-                if (k != null) update({ host: String(k) });
-              }}
-              onOpenChange={(open, trigger) => setAllHosts(open && trigger === "manual")}
-              menuTrigger="input"
-              items={hostChoices}
-              isInvalid={!!shown.host}
-              isDisabled={!!job}
-              aria-describedby={ids.host}
-              name="remote-host"
-            >
-              <Label className="field-label">Host</Label>
-              <div className="combo">
-                <Input
-                  ref={refs.host}
-                  className="input mono"
-                  placeholder="build-box or 10.0.0.12…"
-                  spellCheck={false}
-                  autoComplete="off"
-                  autoFocus={!edit}
-                  aria-invalid={!!shown.host || undefined}
-                  onPaste={(event) => {
-                    const text = event.clipboardData.getData("text");
-                    if (!typedHasParts(text)) return;
-                    event.preventDefault();
-                    setForm((f) => withTypedHost(f, text));
-                  }}
-                  onBlur={() => {
-                    if (typedHasParts(form.host)) setForm((f) => withTypedHost(f, f.host));
-                  }}
-                />
-                {!!hosts.data?.length && (
-                  <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label="Show hosts from your SSH config">
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </AriaButton>
-                )}
-              </div>
-              <p id={ids.host} className={shown.host ? "field-error" : "field-description"}>
-                {shown.host ?? (alias ? aliasSentence(alias) : null) ?? "A host from your SSH config, a host name or an address. Pasting ssh://user@host:port fills in the user and port as well."}
-              </p>
-              <Popover className="popover combo-popover" placement="bottom start">
-                <ListBox className="menu">
-                  {(h: NonNullable<typeof hosts.data>[number]) => (
-                    <ListBoxItem id={h.alias} className="menu-item" textValue={h.alias}>
-                      <span className="menu-item-label mono">{h.alias}</span>
-                      <span className="menu-item-hint mono">{[h.user ? `${h.user}@` : "", h.hostName ?? "", h.port ? `:${h.port}` : ""].join("")}</span>
-                    </ListBoxItem>
-                  )}
-                </ListBox>
-              </Popover>
-            </ComboBox>
-
-            <div className="run-section remote-pair-wrap">
-              <div className="run-row remote-pair">
-                <Field
-                  label="User"
-                  name="remote-user"
-                  value={form.user}
-                  onChange={(user) => update({ user })}
-                  problem={shown.user}
-                  placeholder={alias?.user ?? "Optional"}
-                  inputRef={refs.user}
-                />
-                <Field label="Port" name="remote-port" value={form.port} onChange={(port) => update({ port })} problem={shown.port} placeholder={alias?.port ? String(alias.port) : "22"} inputRef={refs.port} />
-              </div>
-              {!shown.user && !shown.port && <p className="field-description">Leave them empty for what ssh would use: your SSH config's, else your user name here and port 22.</p>}
-            </div>
-
-            <fieldset className="run-section">
-              <legend className="field-label">Sign in with</legend>
-              <Choice label="Sign in with" value={form.auth} options={AUTH} onChange={(auth) => update({ auth })} isDisabled={!!job} describedBy={ids.auth} />
-              {form.auth === "agent" ? (
-                <p id={ids.auth} className="field-description">
-                  The keys your SSH agent holds, and the IdentityFile your SSH config names for this host, the way ssh signs in from a terminal.
+              <fieldset className="run-section">
+                <legend className="field-label">Engine</legend>
+                <Choice label="Engine" value={form.kind} options={KINDS} onChange={(kind) => update({ kind })} isDisabled={!!job} describedBy={ids.kind} />
+                <p id={ids.kind} className="field-description">
+                  {ABOUT[form.kind]}
                 </p>
-              ) : (
-                <div className="remote-key">
-                  <Select
-                    className="field remote-key-select"
-                    selectedKey={form.key || null}
-                    onSelectionChange={(k: Key | null) => update({ key: k == null ? "" : String(k) })}
-                    isInvalid={!!shown.key}
-                    isDisabled={!!job}
-                    placeholder="Choose a key…"
-                    aria-describedby={ids.auth}
-                  >
-                    <Label className="visually-hidden">Key file</Label>
-                    <AriaButton ref={refs.key} className="input select-trigger">
-                      <SelectValue>{({ selectedText, isPlaceholder }) => <span className={isPlaceholder ? "subtle" : "truncate mono"}>{isPlaceholder ? (keys.isPending ? "Reading ~/.ssh…" : "Choose a key…") : selectedText}</span>}</SelectValue>
-                      <ChevronDown size={14} aria-hidden="true" className="subtle" />
-                    </AriaButton>
-                    <Popover className="popover combo-popover" placement="bottom start">
-                      <ListBox className="menu" items={keyChoices} renderEmptyState={() => <p className="menu-empty">No private keys in ~/.ssh. Choose a key file.</p>}>
-                        {(k) => (
-                          <ListBoxItem id={k.path} className="menu-item" textValue={k.path} isDisabled={!!k.problem && !k.key}>
-                            <span className="menu-item-label mono">{k.path}</span>
-                            <span className="menu-item-hint">{keyHint(k)}</span>
-                          </ListBoxItem>
-                        )}
-                      </ListBox>
-                    </Popover>
-                  </Select>
-                  <Button icon={FolderOpen} onPress={() => void chooseKey()} isDisabled={!!job}>
-                    Choose File…
-                  </Button>
-                  <p id={ids.auth} className={shown.key ? "field-error" : "field-description"}>
-                    {shown.key ??
-                      (chosenKey
-                        ? chosenKey.encrypted
-                          ? "This key has a passphrase, which Quayside never asks for. Add it to your SSH agent with ssh-add, and Quayside signs in through the agent."
-                          : keyHint(chosenKey) || "Quayside passes this key to ssh, and only this one."
-                        : "Quayside passes this key to ssh, and only this one.")}
+                {noDocker && (
+                  <p className="netc-issue" data-tone="warning">
+                    <TriangleExclamationPoint size={14} aria-hidden="true" />
+                    <span>This computer has no docker CLI, and Quayside needs one for a Docker engine elsewhere. Download it in Settings &gt; Docker API, or choose Podman.</span>
                   </p>
+                )}
+              </fieldset>
+
+              <ComboBox
+                className="field"
+                allowsCustomValue
+                inputValue={form.host}
+                onInputChange={(host) => {
+                  setAllHosts(false);
+                  update({ host });
+                }}
+                onSelectionChange={(k) => {
+                  if (k != null) update({ host: String(k) });
+                }}
+                onOpenChange={(open, trigger) => setAllHosts(open && trigger === "manual")}
+                menuTrigger="input"
+                items={hostChoices}
+                isInvalid={!!shown.host}
+                isDisabled={!!job}
+                aria-describedby={ids.host}
+                name="remote-host"
+              >
+                <Label className="field-label">Host</Label>
+                <div className="combo">
+                  <Input
+                    ref={refs.host}
+                    className="input mono"
+                    placeholder="build-box or 10.0.0.12…"
+                    spellCheck={false}
+                    autoComplete="off"
+                    autoFocus={!edit}
+                    aria-invalid={!!shown.host || undefined}
+                    onPaste={(event) => {
+                      const text = event.clipboardData.getData("text");
+                      if (!typedHasParts(text)) return;
+                      event.preventDefault();
+                      setForm((f) => withTypedHost(f, text));
+                    }}
+                    onBlur={() => {
+                      if (typedHasParts(form.host)) setForm((f) => withTypedHost(f, f.host));
+                    }}
+                  />
+                  {!!hosts.data?.length && (
+                    <AriaButton className="btn btn-icon btn-quiet btn-sm combo-toggle" aria-label="Show hosts from your SSH config">
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </AriaButton>
+                  )}
                 </div>
-              )}
-            </fieldset>
-
-            <Field
-              label="Name"
-              name="remote-name"
-              value={nameValue}
-              onChange={(name) => update({ name, named: true })}
-              problem={shown.name}
-              placeholder="build-box…"
-              mono={false}
-              inputRef={refs.name}
-              description="The switcher and the status bar show the engine by this name."
-            />
-
-            <section className="remote-test" aria-labelledby={ids.test}>
-              <div className="remote-test-head">
-                <h3 id={ids.test} className="remote-test-title">
-                  Connection test
-                </h3>
-                {stale && <span className="subtle remote-test-stale">You changed the connection since this test. Test it again.</span>}
-              </div>
-              {report ? (
-                <TestResult report={report} running={!!job} trust={<HostKeyCheck report={report} onTrust={() => void trust()} trusting={trusting} error={trustError} />} />
-              ) : (
-                <p className="field-description">
-                  Quayside signs in, finds the engine and its version, reaches its API and times a round trip, then shows each step. Nothing is saved until you add the engine.
+                <p id={ids.host} className={shown.host ? "field-error" : "field-description"}>
+                  {shown.host ?? (alias ? aliasSentence(alias) : null) ?? "A host from your SSH config, a host name or an address. Pasting ssh://user@host:port fills in the user and port as well."}
                 </p>
-              )}
-            </section>
+                <Popover className="popover combo-popover" placement="bottom start">
+                  <ListBox className="menu">
+                    {(h: NonNullable<typeof hosts.data>[number]) => (
+                      <ListBoxItem id={h.alias} className="menu-item" textValue={h.alias}>
+                        <span className="menu-item-label mono">{h.alias}</span>
+                        <span className="menu-item-hint mono">{[h.user ? `${h.user}@` : "", h.hostName ?? "", h.port ? `:${h.port}` : ""].join("")}</span>
+                      </ListBoxItem>
+                    )}
+                  </ListBox>
+                </Popover>
+              </ComboBox>
+
+              <div className="run-section remote-pair-wrap">
+                <div className="run-row remote-pair">
+                  <Field
+                    label="User"
+                    name="remote-user"
+                    value={form.user}
+                    onChange={(user) => update({ user })}
+                    problem={shown.user}
+                    placeholder={alias?.user ?? "Optional"}
+                    inputRef={refs.user}
+                  />
+                  <Field label="Port" name="remote-port" value={form.port} onChange={(port) => update({ port })} problem={shown.port} placeholder={alias?.port ? String(alias.port) : "22"} inputRef={refs.port} />
+                </div>
+                {!shown.user && !shown.port && <p className="field-description">Leave them empty for what ssh would use: your SSH config's, else your user name here and port 22.</p>}
+              </div>
+
+              <fieldset className="run-section">
+                <legend className="field-label">Sign in with</legend>
+                <Choice label="Sign in with" value={form.auth} options={AUTH} onChange={(auth) => update({ auth })} isDisabled={!!job} describedBy={ids.auth} />
+                {form.auth === "agent" ? (
+                  <p id={ids.auth} className="field-description">
+                    The keys your SSH agent holds, and the IdentityFile your SSH config names for this host, the way ssh signs in from a terminal.
+                  </p>
+                ) : (
+                  <div className="remote-key">
+                    <Select
+                      className="field remote-key-select"
+                      selectedKey={form.key || null}
+                      onSelectionChange={(k: Key | null) => update({ key: k == null ? "" : String(k) })}
+                      isInvalid={!!shown.key}
+                      isDisabled={!!job}
+                      placeholder="Choose a key…"
+                      aria-describedby={ids.auth}
+                    >
+                      <Label className="visually-hidden">Key file</Label>
+                      <AriaButton ref={refs.key} className="input select-trigger">
+                        <SelectValue>{({ selectedText, isPlaceholder }) => <span className={isPlaceholder ? "subtle" : "truncate mono"}>{isPlaceholder ? (keys.isPending ? "Reading ~/.ssh…" : "Choose a key…") : selectedText}</span>}</SelectValue>
+                        <ChevronDown size={14} aria-hidden="true" className="subtle" />
+                      </AriaButton>
+                      <Popover className="popover combo-popover" placement="bottom start">
+                        <ListBox className="menu" items={keyChoices} renderEmptyState={() => <p className="menu-empty">No private keys in ~/.ssh. Choose a key file.</p>}>
+                          {(k) => (
+                            <ListBoxItem id={k.path} className="menu-item" textValue={k.path} isDisabled={!!k.problem && !k.key}>
+                              <span className="menu-item-label mono">{k.path}</span>
+                              <span className="menu-item-hint">{keyHint(k)}</span>
+                            </ListBoxItem>
+                          )}
+                        </ListBox>
+                      </Popover>
+                    </Select>
+                    <Button icon={FolderOpen} onPress={() => void chooseKey()} isDisabled={!!job}>
+                      Choose File…
+                    </Button>
+                    <p id={ids.auth} className={shown.key ? "field-error" : "field-description"}>
+                      {shown.key ??
+                        (chosenKey
+                          ? chosenKey.encrypted
+                            ? "This key has a passphrase, which Quayside never asks for. Add it to your SSH agent with ssh-add, and Quayside signs in through the agent."
+                            : keyHint(chosenKey) || "Quayside passes this key to ssh, and only this one."
+                          : "Quayside passes this key to ssh, and only this one.")}
+                    </p>
+                  </div>
+                )}
+              </fieldset>
+
+              <Field
+                label="Name"
+                name="remote-name"
+                value={nameValue}
+                onChange={(name) => update({ name, named: true })}
+                problem={shown.name}
+                placeholder="build-box…"
+                mono={false}
+                inputRef={refs.name}
+                description="The switcher and the status bar show the engine by this name."
+              />
+
+              <section className="remote-test" aria-labelledby={ids.test}>
+                <div className="remote-test-head">
+                  <h3 id={ids.test} className="remote-test-title">
+                    Connection test
+                  </h3>
+                  {stale && <span className="subtle remote-test-stale">You changed the connection since this test. Test it again.</span>}
+                </div>
+                {report ? (
+                  <TestResult report={report} running={!!job} trust={<HostKeyCheck report={report} onTrust={() => void trust()} trusting={trusting} error={trustError} />} />
+                ) : (
+                  <p className="field-description">
+                    Quayside signs in, finds the engine and its version, reaches its API and times a round trip, then shows each step. Nothing is saved until you add the engine.
+                  </p>
+                )}
+              </section>
+            </div>
 
             <div className="dialog-actions">
               <Button onPress={onClose} isDisabled={busy}>
