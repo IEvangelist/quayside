@@ -243,7 +243,7 @@ The [change timeline](../website/content/docs/app-details.md#timeline) does noth
 | `quayside ps --json` with Quayside closed: starting it, then the list | 90 s, then it gives up | 1.8 s | 1.73 to 1.87 s |
 | A request and its answer over a real pipe, in process (`cli::tests::a_round_trip_takes_milliseconds`) | 25 ms median | under 1 ms | |
 
-Batch files cost Command Prompt about 140 ms to start, which is most of the shim's time. `quayside ports` waits on the [Ports](../website/content/docs/ports.md) probes, which give each port up to a second: here WSL Containers' relay took 2.9 s to pass nginx's page to curl. The CI smoke job runs `quayside status --json` against the release build it tests, with the exe and through the shim, and puts the medians of `--version`, `status --json` and `features list --json` in its summary; a median over budget fails the job.
+Batch files cost Command Prompt about 140 ms to start, which is most of the shim's time. `quayside ports` waits on the [Ports](../website/content/docs/ports.md) probes, which give each port up to a second: here WSL Containers' relay took 2.9 s to pass nginx's page to curl. The CI smoke job runs `quayside status --json` against the release build it tests, with the exe and through the shim, and puts the medians of `--version`, `status --json` and `features list --json` in its summary; a median over budget fails the job. On GitHub's Windows runner, with no engine, the release build answered `status --json` in 18 ms, or 43 ms through the shim, and the medians were 16 ms for `--version`, 18 ms for `status --json` and 17 ms for `features list --json`.
 
 ## Polling, page by page
 
