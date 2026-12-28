@@ -400,7 +400,7 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 
 | Measure | Budget | Now |
 |---|---|---|
-| 100 tags checked, every one with an update (the slowest case: each also asks Docker Hub when it was pushed) | 20 s on broadband | 5.7 s on WSL Containers 3.1.0.0 and 6.4 s on Docker Desktop's engine 29.10.2, from `live_hundred_tags_within_the_budget` on a Windows 11 PC |
+| 100 tags checked, every one with an update (the slowest case: each also asks Docker Hub when it was pushed) | 20 s on broadband | 5.7 to 6.1 s on WSL Containers 3.1.0.0 and 6.4 to 13.1 s on Docker Desktop's engine 29.10.2 over three runs each of `live_hundred_tags_within_the_budget` on a Windows 11 PC; the same test passes on rootless Podman 6.2.1 on GitHub's Ubuntu runner (`live.yml`) |
 | Calls while automatic checks are off and no page asks | 0 | 0. The schedule's code doesn't load while the setting is off (`App.tsx`), and `src/test/imageUpdates.dom.test.tsx` holds it to no calls over 20 minutes; reading the last results (`image_updates`) reads Quayside's own file |
 | A preview | Manifests, configs and SBOMs only | The layers are never downloaded; the Grype comparison of both SBOMs runs once per update and is kept for the session |
 | Automatic checks, when on | One check a day or a week | The schedule reads when the last check ran every 15 minutes, from that file, and checks while the window is idle |
