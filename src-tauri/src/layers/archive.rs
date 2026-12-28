@@ -380,6 +380,9 @@ pub fn read_archive(stream: impl Read, cache: &Cache, mut on_event: impl FnMut(E
             None => {}
         }
     }
+    // The tar reader stops at the first of the archive's two closing blocks. Read the rest, or the
+    // engine can be left writing it into a closed pipe and exit with an error after a complete read.
+    let _ = io::copy(&mut outer.into_inner(), &mut io::sink());
     Ok(found)
 }
 
@@ -556,6 +559,14 @@ mod tests {
         let (_, layers) = found.image().unwrap();
         assert_eq!(layers.len(), 2);
         assert_eq!(layers[0], layers[1]);
+    }
+
+    #[test]
+    fn an_archive_is_read_to_its_end_so_the_engine_never_writes_into_a_closed_pipe() {
+        let bytes = archive(&[("manifest.json", b"[]")]);
+        let mut stream = io::Cursor::new(&bytes[..]);
+        read_archive(&mut stream, &temp("end"), |_| {}).unwrap();
+        assert_eq!(stream.position(), bytes.len() as u64, "both closing blocks are read");
     }
 
     #[test]

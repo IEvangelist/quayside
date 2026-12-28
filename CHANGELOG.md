@@ -176,6 +176,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.
 - The Terminal tab no longer prints Docker Desktop's "What's next" suggestions after a command fails.
+- Reading an image's layers from the engine no longer fails now and then with an error from `docker save` after the whole image was read. Quayside left the archive's last closing block unread, and the engine could fail writing it.
 - A search in Settings that matches a word in a section's note, such as Labs' or Network's, marks the word inside its sentence. The rest of the note used to split around it.
 - On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
 - A row of tabs that doesn't fit, as at 200% text or in a narrow window, scrolls sideways. The last tabs used to run under the buttons beside them, such as **Focus on This Panel**.
