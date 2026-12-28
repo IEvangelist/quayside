@@ -1,0 +1,15 @@
+[
+  {
+    "id": "settings-command-line",
+    "alt": "Settings > Command line. The quayside command row says to check on Quayside and its containers from a terminal with quayside status, quayside ps or quayside logs, and to script them with --json, and that the installer put it on your PATH. Its lamp reads On your PATH beside C:\\Users\\dev\\AppData\\Local\\Quayside\\bin\\quayside.cmd, with a Remove button. Below it, the Tab completion row shows the line to add to $PROFILE for PowerShell, quayside completions powershell | Out-String | Invoke-Expression, with a copy button.",
+    "route": "#/settings?section=command-line",
+    "settle": 700
+  },
+  {
+    "id": "settings-command-line-mac",
+    "alt": "Settings > Command line on a Mac, where quayside isn't on the PATH yet. Add to PATH has opened a dialog titled Add quayside to /usr/local/bin?, which says Quayside adds a link at /usr/local/bin/quayside to this app so any terminal can run quayside, and that macOS asks for your password to change /usr/local/bin. Cancel and Add Link close it.",
+    "route": "?os=mac#/settings?section=command-line",
+    "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Add to PATH for quayside" } }, { "wait": 500 }],
+    "settle": 500
+  }
+]

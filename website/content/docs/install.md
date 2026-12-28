@@ -86,7 +86,7 @@ Only one copy of Quayside runs at a time. Opening it again brings the running wi
 
 ## Uninstall
 
-On Windows, if you set up Quayside's own Kubernetes cluster, remove it first with **Settings** > **Kubernetes** > **Remove…**, which unregisters its WSL distro and deletes its disk. If you let Quayside download the docker CLI, choose **Remove** in **Settings** > **Docker API**, which also takes it out of Docker's `config.json` and, on Windows, off your `PATH`. If you turned Docker on in your WSL distros, turn it off in each one under **Settings** > **WSL distros**, which removes the relay and undoes what Quayside changed there. Uninstalling Quayside leaves all of these in place.
+On Windows, if you set up Quayside's own Kubernetes cluster, remove it first with **Settings** > **Kubernetes** > **Remove…**, which unregisters its WSL distro and deletes its disk. If you let Quayside download the docker CLI, choose **Remove** in **Settings** > **Docker API**, which also takes it out of Docker's `config.json` and, on Windows, off your `PATH`. If you turned Docker on in your WSL distros, turn it off in each one under **Settings** > **WSL distros**, which removes the relay and undoes what Quayside changed there. If you added `quayside` to your `PATH` in **Settings** > **Command line**, choose **Remove** there too. Uninstalling Quayside leaves all of these in place, except the `PATH` entry the setup.exe added, which it takes out.
 
 Quit Quayside: right-click its icon in the notification area and choose **Quit Quayside**, or close the window if it isn't set to keep running there. Then open Windows **Settings** > **Apps** > **Installed apps**, find Quayside and choose **Uninstall**.
 

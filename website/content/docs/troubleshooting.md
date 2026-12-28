@@ -188,6 +188,10 @@ A service whose compose file asks for an NVIDIA GPU on a computer without one is
 
 The [change timeline](/docs/app-details#timeline) credits a change to you, Watch, the assistant or an agent when the change went through Quayside. A `docker stop` in a terminal, `docker compose up` from an editor, or a restart policy reaches Quayside only as the engine's event, so the timeline credits **Engine**. What happened while the change timeline was off isn't in it, and a line in the list marks each of those stretches.
 
+## A terminal doesn't find quayside
+
+A terminal that was open before you installed Quayside keeps its old `PATH`, so open a new one. If that doesn't find `quayside` either, **Settings** > **Command line** says what a new terminal runs, and offers **Add to PATH** when Quayside isn't on it. [Command line](/docs/command-line#troubleshooting) covers the rest, such as another `quayside` coming first.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

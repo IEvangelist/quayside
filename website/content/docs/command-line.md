@@ -1,0 +1,157 @@
+---
+title: Command line
+description: Check on Quayside, its engine and your containers from a terminal, and script them with JSON and exit codes.
+card: settings-command-line
+share: quayside status, ps and logs in any terminal, with JSON for scripts
+---
+
+`quayside` is Quayside's own command. It asks the Quayside that's running, so it works with whichever engine Quayside uses, WSL Containers and Apple's containers included, and it starts Quayside when it isn't running. Every command takes `--json` and ends with an exit code a script can check.
+
+```text
+> quayside status
+● Quayside 0.12.0 is running.
+● WSL Containers answers: 3 of 3 containers running.
+MCP server off · Docker API on
+```
+
+::shot settings-command-line | Settings > Command line, with quayside on the PATH and the line that sets up Tab completion in PowerShell
+
+## Put it on your PATH
+
+The setup.exe adds `%LOCALAPPDATA%\Quayside\bin` to your user `PATH`, so a terminal you open after installing finds `quayside`. Uninstalling takes that entry out and leaves the rest of your `PATH` as it was. If you remove it in Settings, updates leave it off.
+
+**Settings** > **Command line** shows what a new terminal runs when you type `quayside`, and adds it where an installer didn't:
+
+| Installed with | Getting `quayside` |
+|---|---|
+| setup.exe | It's on your `PATH` after installing |
+| MSI | **Add to PATH** adds `C:\Program Files\Quayside\bin` to your user `PATH` |
+| macOS | **Add to PATH** adds a link at `/usr/local/bin/quayside`. macOS asks for your password when that folder needs it |
+| `.deb` or `.rpm` | The package installs `/usr/bin/quayside` |
+| AppImage | **Add to PATH** adds a link at `~/.local/bin/quayside` to the AppImage |
+| Flatpak | Run it through Flatpak: `flatpak run io.github.ievangelist.Quayside status` |
+
+::shot settings-command-line-mac | On a Mac, Add to PATH asks before it adds the link
+
+Open a new terminal afterwards: one that was already open keeps its old `PATH`. When the row says another `quayside` comes first, a new terminal runs that one instead. Remove it, or put its folder after Quayside's.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `quayside status` | Whether Quayside is running and its engine answers, with the MCP server and Docker API. It never starts Quayside |
+| `quayside engines` | The engines on this computer, each with its state and version, and the one in use |
+| `quayside engine use <engine>` | Switches Quayside to `wslc`, `docker`, `podman` or `apple`, as **Settings** > **Engines** does |
+| `quayside ps` | The running containers, with their image, status and ports. `-a` adds stopped ones, `-q` prints only IDs |
+| `quayside logs <container>` | A container's last 1000 lines. `-f` follows new ones, `-n <n>` starts that many from the end (at most 10000), `-t` adds when each was written |
+| `quayside open [<page>]` | Shows Quayside's window, on a page such as `containers`, a Settings section such as `settings/updates`, one item such as `containers/web`, or a `quayside://` link |
+| `quayside diagnose` | Quayside's checks of its engine, the network and this computer. `--bundle <path>` also saves the zip a bug report asks for |
+| `quayside reset <engine>` | Restarts an engine's system, as **Reset** in **Settings** > **Engines** does. `--everything` deletes its containers, images, volumes, networks and build cache first |
+| `quayside sandbox` | Lists [sandboxes](/docs/sandboxes). `start`, `stop` and `exec` work on one by name |
+| `quayside update check` | Whether a newer Quayside is out. `--channel preview` checks preview builds |
+| `quayside features` | Lists [Labs](/docs/labs) features. `on <feature>` and `off <feature>` turn one on or off |
+| `quayside completions <shell>` | Prints the script that sets up Tab completion |
+| `quayside version` | This command's version and the version of the Quayside that's running |
+
+`quayside help <command>` shows a command's options and examples, and a mistyped command gets the nearest one back: `quayside stauts` asks if you meant `quayside status`. On its own, `quayside` opens Quayside's window.
+
+```text
+> quayside ps
+NAME                       IMAGE                                              STATE      STATUS       PORTS
+quayside-aspire-dashboard  mcr.microsoft.com/aspire/nightly/dashboard:latest  ● running  Up 26 hours  127.0.0.1:18888->18888/tcp, 127.0.0.1:18890->18890/tcp
+shop-cache-1               redis:8-alpine                                     ● running  Up 26 hours  127.0.0.1:16379->6379/tcp
+shop-web-1                 nginx:1.29-alpine                                  ● running  Up 26 hours  127.0.0.1:18080->80/tcp
+```
+
+A container can be named by its name, its ID or the start of its ID. A word that's only part of a name, such as `web`, gets the containers it's part of suggested, such as `shop-web-1`. In a terminal, a table fits its width and states have lamps; piped into another program, the lamps go and only the words stay. Set `NO_COLOR` to turn color off.
+
+### Commands that ask first
+
+`quayside reset` says what it's about to do and waits for `y`. With `--everything`, it first counts what goes, such as 12 containers, 31 images (9.4 GB) and the build cache. `quayside sandbox start` lists what a sandbox can reach before you approve it the first time, and `quayside features on` says what a feature changes before turning it on.
+
+Add `--yes` (`-y`) to go ahead without being asked. When there's no terminal to ask in, as in a script, these commands do nothing without `--yes` and exit with code 2. A feature your organization manages stays as its policy sets it.
+
+### Run a command in a sandbox
+
+```sh
+quayside sandbox exec untrusted-pr -- npm test
+```
+
+The output arrives as it's written, with the command's standard error on standard error, and `quayside` exits with the command's own exit code. `-w <path>` runs it in a folder inside the sandbox.
+
+## Scripts and JSON
+
+Every command takes `--json`. A list prints one JSON array, and in a terminal the JSON is indented. `quayside logs` prints one object per line, with `stream`, `timestamp` and `text`, plus `level`, `message` and `fields` when Quayside can read them from the line, as the Logs tab does. An error goes to standard error as JSON too:
+
+```json
+{"error":{"code":"notFound","message":"There's no container named web.","hint":"Run quayside ps --all to see every container."}}
+```
+
+`quayside status --json` answers whether Quayside is running or not, so a script can wait for it:
+
+```json
+{"running":true,"version":"0.12.0","pid":37224,"engine":{"kind":"wslc","name":"WSL Containers","answering":true,"containers":{"running":3,"total":3}},"mcp":{"enabled":false,"listening":false,"agents":0},"dockerApi":{"enabled":true}}
+```
+
+In PowerShell, `quayside ps --json | ConvertFrom-Json` gives you objects to filter. With `jq`:
+
+```sh
+quayside ps --all --json | jq -r '.[] | select(.state == "exited") | .name'
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | It worked |
+| 1 | It failed, or a check in `quayside diagnose` failed |
+| 2 | The command line was wrong: an unknown command or option, a missing argument, or a question with no terminal to ask in and no `--yes` |
+| 3 | Quayside isn't running: from `quayside status`, or any command with `--no-launch` |
+| 4 | No engine is chosen, or the engine isn't ready or doesn't answer |
+| 5 | There's no container, sandbox, engine or page by that name |
+| 6 | The engine or this OS can't do it, or the Labs feature is off |
+| 7 | You answered no, or your organization's policy doesn't allow it |
+| 130 | It was cancelled before it finished |
+
+`quayside sandbox exec` exits with the command's exit code instead. <kbd>Ctrl</kbd> <kbd>C</kbd> stops `quayside` as it stops any program, and your shell reports that its own way, such as 130 in bash.
+
+## Tab completion
+
+Tab completes commands, options and engine names, and while Quayside runs, the names of your containers, sandboxes and Labs features. Add the line for your shell to its profile, then open a new terminal:
+
+| Shell | Line | Where |
+|---|---|---|
+| PowerShell | `quayside completions powershell \| Out-String \| Invoke-Expression` | `$PROFILE` |
+| bash | `eval "$(quayside completions bash)"` | `~/.bashrc` |
+| zsh | `eval "$(quayside completions zsh)"` | `~/.zshrc`, after `compinit` |
+| fish | `quayside completions fish \| source` | `~/.config/fish/config.fish` |
+
+**Settings** > **Command line** shows the line for the shell your OS starts with, and a button to copy it.
+
+## Starting Quayside from a terminal
+
+`quayside status` says Quayside isn't running and exits with code 3. Commands that need Quayside start it first, without its window, print "Starting Quayside…" on standard error and carry on once it answers. Closing the terminal leaves Quayside running. Add `--no-launch` to fail with code 3 instead.
+
+## The connection to Quayside
+
+`quayside` reaches the running app the way the [MCP server](/docs/mcp-server) does, through a channel only your account can open: a named pipe on Windows, or a socket in a private folder on macOS and Linux. Nothing listens on the network. Each command is one request, and the app answers it with the same code its window runs. Stopping a command with <kbd>Ctrl</kbd> <kbd>C</kbd> cancels what it asked for, such as following a container's logs or a command in a sandbox.
+
+Each request shows in **Diagnostics** > **Calls** as `CLI · <method>`, with the calls it made to the engine nested under it.
+
+## Troubleshooting
+
+### quayside isn't recognized as a command
+
+Open a new terminal: one that was open before installing still has the old `PATH`. If a new one doesn't find it either, check **Settings** > **Command line**, and choose **Add to PATH** if it offers it.
+
+### Another quayside comes first
+
+**Settings** > **Command line** names the program a new terminal runs instead. Remove it, or move its folder after Quayside's on your `PATH`.
+
+### The Quayside that's running doesn't have a command yet
+
+The `quayside` on your `PATH` is newer than the Quayside that's running, which happens while an update waits for a restart. Restart Quayside to finish the update, then run the command again. `quayside version` shows both versions.
+
+### Terminate batch job (Y/N)?
+
+On Windows, `quayside` runs through a small batch file, and Command Prompt asks this when you press <kbd>Ctrl</kbd> <kbd>C</kbd>. The command has already stopped; answer either way.

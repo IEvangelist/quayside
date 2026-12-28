@@ -15,10 +15,16 @@
 // 2. Installs --to over it the way Quayside's updater runs installers, starts it again, and checks
 //    the new version is the one running and kept every file the old one wrote. Releases up to
 //    0.11.2 kept them in the app's config folder, and later ones move them to ~/.quayside.
-// 3. Uninstalls it and checks the app, its shortcuts and its registrations went with it. What's left
+//    `quayside --version` has to work from a new terminal where the installer puts quayside on the
+//    PATH (the setup.exe adds its bin folder to the user PATH once; the .deb and .rpm install
+//    /usr/bin/quayside), and from where it's installed otherwise, and `quayside status --json` has
+//    to answer while the app runs.
+// 3. Uninstalls it and checks the app, its shortcuts and its registrations went with it, and that
+//    the user PATH is as it was before the first install. What's left
 //    has to be what the Uninstall section of website/content/docs/install.md says stays: its
 //    command for this OS runs next, and afterwards nothing of Quayside's may remain.
-// 4. Installs --to on the now clean machine, starts it, and removes it again.
+// 4. Installs --to on the now clean machine, checks the command line again, starts it, and removes
+//    it again.
 //
 // Each step is timed, and starting has a budget. The results go to the job summary, and the app's
 // output, its own logs and the installers' logs to --logs (default install-check/logs).
@@ -192,9 +198,9 @@ const say = (message) => console.log(`install: ${message}`);
 let logs = resolve("install-check", "logs");
 
 /** Runs a program to the end, logs its output and fails on an exit code outside `ok`. */
-function exec(cmd, args, { ok = [0], timeout = 600_000, env } = {}) {
+function exec(cmd, args, { ok = [0], timeout = 600_000, env, verbatim = false } = {}) {
   const started = performance.now();
-  const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: env ?? process.env, windowsHide: true, maxBuffer: 64 * 1048576 });
+  const r = spawnSync(cmd, args, { encoding: "utf8", timeout, env: env ?? process.env, windowsHide: true, windowsVerbatimArguments: verbatim, maxBuffer: 64 * 1048576 });
   const output = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   appendFileSync(join(logs, "commands.log"), `$ ${cmd} ${args.join(" ")}\n${output}\n[exit ${r.status ?? r.signal ?? r.error?.message} after ${seconds((performance.now() - started) / 1000)}]\n\n`);
   if (r.error) throw new Error(`${basename(cmd)} didn't run: ${r.error.message}`);
@@ -531,6 +537,51 @@ function packagedExe(files) {
   return exe;
 }
 
+// --- The command line -------------------------------------------------------------------------------
+
+// Releases up to 0.11.2 have no command line: `quayside status` would open a second window instead.
+const LAST_WITHOUT_CLI = "0.11.2";
+
+/** Whether `version` has the quayside command line, which its setup.exe puts on the PATH. */
+export function hasCommandLine(version) {
+  return compareVersions(String(version).replace(/^v/, ""), LAST_WITHOUT_CLI) > 0;
+}
+
+/** The user's PATH as the registry keeps it, with its variables unexpanded; "" when there's none. */
+function userPath() {
+  return JSON.parse(powershell(`ConvertTo-Json -Compress -InputObject ([string](Get-Item -LiteralPath 'HKCU:\\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames'))`));
+}
+
+/** How many of a PATH's entries are `dir`, read as Windows reads them: variables expanded, in any case, with or without a trailing backslash. */
+export function entriesFor(path, dir, vars = process.env) {
+  const lookup = (name) => vars[Object.keys(vars).find((k) => k.toLowerCase() === name.toLowerCase())];
+  const plain = (p) => p.replace(/%([^%;]+)%/g, (m, name) => lookup(name) ?? m).replace(/[\\/]+$/, "").toLowerCase();
+  return path.split(";").filter((entry) => entry && plain(entry) === plain(dir)).length;
+}
+
+/** The environment of a terminal opened now: Windows builds its PATH from the machine's, then the user's. */
+function newTerminalEnv() {
+  const path = JSON.parse(powershell(`ConvertTo-Json -Compress -InputObject ((@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) | Where-Object { $_ }) -join ';')`));
+  return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "path")), Path: path };
+}
+
+/**
+ * Runs `quayside` the way someone would after installing `kind`: from a new terminal where the
+ * installer puts it on the PATH (the setup.exe, .deb and .rpm), and otherwise from where it's
+ * installed. Returns what it printed; `which` asks which program a new terminal finds instead.
+ */
+function quaysideFor(kind, info) {
+  const cmd = env.ComSpec ?? "cmd.exe";
+  const shim = info.dir && join(info.dir, "bin", "quayside.cmd");
+  return (args, { ok = [0], which = false } = {}) => {
+    const line = args.join(" ");
+    if (kind === "nsis") return exec(cmd, ["/d", "/s", "/c", which ? `"where $Path:quayside"` : `"quayside ${line}"`], { env: newTerminalEnv(), verbatim: true, ok });
+    if (kind === "msi") return exec(cmd, ["/d", "/s", "/c", `""${shim}" ${line}"`], { verbatim: true, ok });
+    if (kind === "deb" || kind === "rpm") return exec("sh", ["-c", which ? "command -v quayside" : `quayside ${line}`], { ok });
+    return exec(info.exe, args, { ok });
+  };
+}
+
 // --- Starting Quayside ------------------------------------------------------------------------------
 
 const appEnv = () => ({ ...process.env, RUST_BACKTRACE: "1" });
@@ -642,10 +693,11 @@ function logRecords() {
 
 /**
  * Starts Quayside, waits for its MCP server to answer as `version`, keeps it running for HOLD
- * seconds, checks it still answers and that its window loaded, then stops it. Returns the seconds
- * it took to answer.
+ * seconds, checks it still answers and that its window loaded, then stops it. With `quayside`, a
+ * version that has the command line, it also asks `quayside status --json` while the app runs.
+ * Returns the seconds it took to answer, and what the command line said.
  */
-async function launch(exe, version, name) {
+async function launch(exe, version, name, quayside = null) {
   const out = openSync(join(logs, `${name}.log`), "w");
   const [cmd, args] = launcher(exe);
   const started = performance.now();
@@ -667,6 +719,20 @@ async function launch(exe, version, name) {
     const ready = elapsed();
     if (answer.info.version !== version) throw new Error(`The running app is ${answer.info.name} ${answer.info.version}, not ${version}`);
     if (ready > STARTUP_BUDGET) throw new Error(`Quayside answered after ${seconds(ready)}, over its ${STARTUP_BUDGET} s budget`);
+    let said = "";
+    if (quayside) {
+      // 4: Quayside answers but no engine is ready, as on a runner without one.
+      const asked = performance.now();
+      const printed = quayside(["status", "--json"], { ok: [0, 4] });
+      let status = null;
+      try {
+        status = JSON.parse(printed);
+      } catch {
+        // Reported below with what it printed.
+      }
+      if (status?.running !== true || status.version !== version) throw new Error(`quayside status --json printed ${printed.trim().slice(0, 400) || "nothing"}`);
+      said = `quayside status --json answered in ${seconds((performance.now() - asked) / 1000)}`;
+    }
     for (const until = performance.now() + HOLD * 1000; performance.now() < until; await sleep(500)) {
       if (exited) throw new Error(`Quayside quit with ${exited} ${seconds(elapsed())} after starting`);
     }
@@ -676,7 +742,7 @@ async function launch(exe, version, name) {
     if (!logRecords().some((r) => r.operation === "engine.detect" && r.at >= since)) {
       throw new Error(`Quayside's window never looked for engines, so its page didn't load (${name}.log has the app's output)`);
     }
-    return ready;
+    return { ready, said };
   } finally {
     await stop(child);
     if (existsSync(LOG_DIR)) cpSync(LOG_DIR, join(logs, `${name}-app-logs`), { recursive: true });
@@ -799,6 +865,8 @@ async function check() {
 
   const before = leftovers(skip);
   if (before.length || running()) throw new Error(`This machine already has Quayside or its data: ${before.join(", ") || "it's running"}`);
+  // The setup.exe adds its bin folder to this and uninstalling takes exactly that out again.
+  const pathBefore = process.platform === "win32" ? userPath() : null;
 
   let oldFile;
   let newFile;
@@ -832,8 +900,35 @@ async function check() {
       if (status.status === 0 && (kind === "rpm" || status.stdout.includes("install ok installed"))) still.push(`the ${name} package`);
     }
     if (still.length) throw new Error(`Still there after uninstalling: ${[...new Set(still)].join(", ")}`);
+    if (pathBefore !== null && userPath() !== pathBefore) throw new Error(`Uninstalling left the user PATH as ${JSON.stringify(userPath())}, not ${JSON.stringify(pathBefore)} as it was before installing`);
   };
   const left = (list) => (list.length ? list.map((p) => `\`${p.replace(home, "~")}\``).join(", ") : "nothing");
+  // Where the installer puts quayside, and that a terminal runs it. Returns how to run it again, or
+  // nothing for a release without the command line.
+  const onPath = ["nsis", "deb", "rpm"].includes(kind);
+  const commandLine = (version) => {
+    if (!hasCommandLine(version)) return { quayside: null, said: `${version} has no command line` };
+    const quayside = quaysideFor(kind, info);
+    const notes = [];
+    if (kind === "nsis") {
+      const bin = join(info.dir, "bin");
+      const count = entriesFor(userPath(), bin);
+      if (count !== 1) throw new Error(`The user PATH has ${count} entries for ${bin}, not 1: ${userPath()}`);
+      notes.push(`the user PATH has \`${bin.replace(home, "~")}\` once`);
+    }
+    if (kind === "msi" && userPath() !== pathBefore) throw new Error(`The MSI changed the user PATH to ${JSON.stringify(userPath())}`);
+    if (onPath) {
+      const found = quayside([], { which: true }).split(/\r?\n/)[0].trim();
+      const expected = kind === "nsis" ? join(info.dir, "bin", "quayside.cmd") : `/usr/bin/${BINARY}`;
+      if (found.toLowerCase() !== expected.toLowerCase()) throw new Error(`A new terminal finds ${found || "nothing"} for quayside, not ${expected}`);
+    }
+    const started = performance.now();
+    const printed = quayside(["--version"]).trim();
+    if (printed !== `quayside ${version}`) throw new Error(`quayside --version printed ${printed || "nothing"}, not quayside ${version}`);
+    notes.unshift(`\`quayside --version\` ${onPath ? "in a new terminal" : "where it's installed"} printed ${version} in ${seconds((performance.now() - started) / 1000)}`);
+    return { quayside, said: notes.join("; ") };
+  };
+  const runsWhere = onPath ? "runs from a new terminal" : "runs where it's installed";
 
   // 1. The release people have now.
   await step(`Install ${oldVersion}`, () => {
@@ -844,7 +939,7 @@ async function check() {
   let kept;
   await step(`${oldVersion} starts and keeps running`, async () => {
     turnOnMcp(oldVersion);
-    const ready = await launch(info.exe, oldVersion, "from");
+    const { ready } = await launch(info.exe, oldVersion, "from");
     kept = snapshot(oldVersion);
     return `answered as ${oldVersion} after ${seconds(ready)}; it keeps ${Object.keys(kept.data).length} files in ${kept.dir.replace(home, "~")}`;
   });
@@ -856,10 +951,16 @@ async function check() {
     sizes.installed = info.installedSize ?? info.files.reduce((sum, f) => sum + sizeOf(f), 0);
     return how;
   });
+  let quayside;
+  await step(`quayside ${runsWhere} after the upgrade`, () => {
+    const cli = commandLine(newVersion);
+    quayside = cli.quayside;
+    return cli.said;
+  });
   await step(`${newVersion} starts with ${oldVersion}'s settings and data`, async () => {
-    const ready = await launch(info.exe, newVersion, "upgraded");
+    const { ready, said } = await launch(info.exe, newVersion, "upgraded", quayside);
     sizes.ready = ready;
-    return `answered as ${newVersion} after ${seconds(ready)}; ${keptBy(kept, newVersion)}`;
+    return [`answered as ${newVersion} after ${seconds(ready)}`, keptBy(kept, newVersion), said].filter(Boolean).join("; ");
   });
 
   // 3. Uninstalling, and what stays.
@@ -884,10 +985,15 @@ async function check() {
     verify(newVersion, newFile);
     return how;
   });
+  await step(`quayside ${runsWhere} after a first install`, () => {
+    const cli = commandLine(newVersion);
+    quayside = cli.quayside;
+    return cli.said;
+  });
   await step(`${newVersion} starts on a clean machine`, async () => {
     turnOnMcp(newVersion);
-    const ready = await launch(info.exe, newVersion, "fresh");
-    return `answered after ${seconds(ready)}`;
+    const { ready, said } = await launch(info.exe, newVersion, "fresh", quayside);
+    return [`answered after ${seconds(ready)}`, said].filter(Boolean).join("; ");
   });
   await step(kind === "nsis" ? "Uninstall with Delete the application data" : "Uninstall again", async () => {
     const how = await impl.uninstall(info, { fresh: true }, newFile);

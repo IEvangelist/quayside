@@ -1,0 +1,476 @@
+//! The command line against a stand-in for the app: the real client and the real connection code
+//! (`server::serve_one`) over a real per-user pipe or socket, with canned answers in place of the
+//! app's methods. Nothing here reaches an engine.
+
+use std::{
+    collections::HashSet,
+    ffi::OsString,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+use super::{Command, Ctx, Failure, Notes, commands, protocol, requested, run_with, server::serve_one, top};
+use crate::mcp::pipe;
+
+type Answer = dyn Fn(&str, &Value, &Notes) -> Result<Value, Failure> + Send + Sync;
+
+/// A stand-in for the app, listening on its own channel.
+struct Fake {
+    address: String,
+    calls: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl Fake {
+    fn start(tag: &str, answer: impl Fn(&str, &Value, &Notes) -> Result<Value, Failure> + Send + Sync + 'static) -> Fake {
+        let address = pipe::test_address(tag);
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let answer: Arc<Answer> = Arc::new(answer);
+        let (ready, listening) = std::sync::mpsc::channel();
+        let (at, log) = (address.clone(), calls.clone());
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let mut listener = pipe::Listener::bind_named(&at).await.unwrap();
+                ready.send(()).unwrap();
+                loop {
+                    let Ok(Some(stream)) = listener.accept().await else { continue };
+                    let (log, answer) = (log.clone(), answer.clone());
+                    tokio::spawn(async move {
+                        serve_one(stream, "9.9.9", move |method, params, notes, _| {
+                            log.lock().unwrap().push((method.to_string(), params.clone()));
+                            if method == "nobody.has.this" {
+                                return None;
+                            }
+                            let result = answer(method, &params, &notes);
+                            Some(async move { result })
+                        })
+                        .await;
+                    });
+                }
+            });
+        });
+        listening.recv().unwrap();
+        Fake { address, calls }
+    }
+
+    fn methods(&self) -> Vec<String> {
+        self.calls.lock().unwrap().iter().map(|(m, _)| m.clone()).collect()
+    }
+
+    fn params(&self, method: &str) -> Value {
+        self.calls.lock().unwrap().iter().find(|(m, _)| m == method).map(|(_, p)| p.clone()).unwrap_or_default()
+    }
+}
+
+/// Runs `line` as typed after `quayside`, answering questions with `answers`.
+fn run(fake: &Fake, line: &str, answers: &'static str) -> (i32, String, String) {
+    let args: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+    let (mut ctx, stdout, stderr) = Ctx::test(&fake.address, answers);
+    let code = run_with(&args, &mut ctx);
+    (code, stdout.text(), stderr.text())
+}
+
+/// A channel nobody listens on: Quayside isn't running.
+fn nobody(tag: &str) -> Fake {
+    Fake { address: pipe::test_address(tag), calls: Arc::default() }
+}
+
+fn status_answer(method: &str) -> Result<Value, Failure> {
+    match method {
+        "status" => Ok(json!({
+            "running": true,
+            "version": "9.9.9",
+            "pid": 4120,
+            "engine": { "kind": "docker", "name": "Docker Engine", "answering": true, "containers": { "running": 2, "total": 3 } },
+            "mcp": { "enabled": true, "listening": true, "agents": 1 },
+            "dockerApi": { "enabled": false },
+        })),
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    }
+}
+
+#[test]
+fn only_commands_and_words_shaped_like_them_run_the_command_line() {
+    let args = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
+    for yes in [
+        &["quayside", "status"][..],
+        &["quayside", "ps", "--all"],
+        &["quayside", "--version"],
+        &["quayside", "-h"],
+        &["quayside", "stauts"],
+        &["q", "__complete"],
+    ] {
+        assert!(requested(args(yes)), "{yes:?}");
+    }
+    for no in [
+        &["quayside"][..],
+        &["quayside", "--minimized"],
+        &["quayside", "quayside://open/containers"],
+        &["quayside", r"C:\Users\dev\compose.yaml"],
+        &["quayside", "mcp"],
+        &["quayside", "wsl-bridge"],
+        &["quayside", "-psn_0_12345"],
+    ] {
+        assert!(!requested(args(no)), "{no:?} starts the app");
+    }
+}
+
+#[test]
+fn every_command_is_named_once_and_its_methods_are_its_own() {
+    let mut names = HashSet::new();
+    let mut methods = HashSet::new();
+    fn walk(command: &'static Command, path: &str, methods: &mut HashSet<&'static str>) {
+        assert!(!command.summary.is_empty() && !command.summary.ends_with('.'), "{path}: a summary is one line without a full stop");
+        assert!(command.run.is_some() || !command.subcommands.is_empty(), "{path} does nothing");
+        if let Some(default) = command.default {
+            assert!(command.subcommands.iter().any(|s| s.name == default), "{path}'s default {default} isn't one of its commands");
+        }
+        for method in command.methods {
+            assert!(methods.insert(method.name), "{} is served twice", method.name);
+        }
+        let _ = super::args::help(command, path);
+        for sub in command.subcommands {
+            walk(sub, &format!("{path} {}", sub.name), methods);
+        }
+    }
+    for command in commands::ALL {
+        assert!(names.insert(command.name), "two files name the command {}", command.name);
+        assert_ne!(command.name, "help", "help is the command line's own");
+        walk(command, command.name, &mut methods);
+    }
+    for spec in ["status", "engines", "engine", "open", "ps", "logs", "diagnose", "reset", "sandbox", "update", "features", "completions"] {
+        assert!(names.contains(spec), "the spec's {spec} is missing");
+    }
+    assert_eq!(super::server::methods().len(), methods.len());
+}
+
+#[test]
+fn help_and_version_need_no_app() {
+    let away = nobody("help");
+    let (code, out, _) = run(&away, "--help", "");
+    assert_eq!(code, 0);
+    assert!(out.contains("Usage: quayside <command> [options]") && out.contains("  status ") && !out.contains("__complete"), "{out}");
+    assert!(top().iter().filter(|c| !c.hidden).all(|c| out.contains(&format!("  {} ", c.name))), "{out}");
+    let (code, out, _) = run(&away, "help logs", "");
+    assert_eq!(code, 0);
+    assert!(out.starts_with("quayside logs: "), "{out}");
+    let (code, out, _) = run(&away, "sandbox exec --help", "");
+    assert_eq!(code, 0);
+    assert!(out.starts_with("quayside sandbox exec: ") && out.contains("[--] <command>..."), "{out}");
+    let (code, out, _) = run(&away, "--version", "");
+    assert_eq!((code, out), (0, format!("quayside {}\n", env!("CARGO_PKG_VERSION"))));
+    let (_, out, _) = run(&away, "--version --json", "");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["version"], env!("CARGO_PKG_VERSION"));
+    assert!(away.methods().is_empty(), "nothing asked the app");
+}
+
+#[test]
+fn mistakes_name_what_was_meant_and_exit_2() {
+    let away = nobody("mistakes");
+    let (code, _, err) = run(&away, "stauts", "");
+    assert_eq!(code, 2);
+    assert_eq!(err, "Error: quayside has no command stauts.\nDid you mean quayside status?\n");
+    let (code, _, err) = run(&away, "sandbox strat box", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("quayside sandbox has no command strat.") && err.contains("Did you mean quayside sandbox start?"), "{err}");
+    let (code, _, err) = run(&away, "ps --al", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("Did you mean --all?"), "{err}");
+    let (code, _, err) = run(&away, "engine use dokcer", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("Did you mean docker?"), "{err}");
+    let (code, _, err) = run(&away, "logs --json", "");
+    assert_eq!(code, 2);
+    assert_eq!(serde_json::from_str::<Value>(&err).unwrap()["error"]["code"], "usage", "errors are JSON when JSON was asked for");
+}
+
+#[test]
+fn status_says_when_quayside_isnt_running_and_never_starts_it() {
+    let away = nobody("status-away");
+    let (code, out, err) = run(&away, "status", "");
+    assert_eq!((code, out.as_str()), (3, "Quayside isn't running.\n"));
+    assert_eq!(err, "Start it, or run quayside open.\n");
+    let (code, out, _) = run(&away, "status --json", "");
+    assert_eq!((code, serde_json::from_str::<Value>(&out).unwrap()), (3, json!({ "running": false })));
+}
+
+#[test]
+fn status_reads_the_running_app() {
+    let app = Fake::start("status", |method, _, _| status_answer(method));
+    let (code, out, _) = run(&app, "status", "");
+    assert_eq!(code, 0);
+    assert_eq!(out, "Quayside 9.9.9 is running.\nDocker Engine answers: 2 of 3 containers running.\nMCP server on, 1 agent connected · Docker API off\n");
+    let (code, out, _) = run(&app, "status --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["engine"]["containers"]["running"], 2);
+}
+
+#[test]
+fn a_running_app_without_an_engine_exits_4() {
+    let app = Fake::start("status-no-engine", |_, _, _| Ok(json!({ "running": true, "version": "9.9.9", "engine": null, "mcp": {}, "dockerApi": {} })));
+    let (code, out, _) = run(&app, "status", "");
+    assert_eq!(code, 4);
+    assert!(out.contains("No engine is selected. Run quayside engines to see them."), "{out}");
+}
+
+#[test]
+fn commands_that_need_quayside_fail_with_no_launch_and_say_what_to_do() {
+    let away = nobody("no-launch");
+    let (code, _, err) = run(&away, "ps --no-launch", "");
+    assert_eq!(code, 3);
+    assert_eq!(err, "Error: Quayside isn't running.\nStart Quayside, or leave out --no-launch to have the command line start it.\n");
+}
+
+#[test]
+fn ps_shows_running_containers_and_all_with_all() {
+    let app = Fake::start("ps", |_, _, _| {
+        Ok(json!([
+            { "id": "4f2a9c01d3e5aa", "name": "web", "image": "nginx:1.27", "state": "running", "health": "healthy", "status": "Up 2 hours",
+              "ports": [{ "hostIp": "0.0.0.0", "hostPort": 8080, "containerPort": 80, "protocol": "tcp" }] },
+            { "id": "9e8d7c6b5a49bb", "name": "db", "image": "postgres:17", "state": "exited", "status": "Exited (0) 3 hours ago", "ports": [] },
+        ]))
+    });
+    let (code, out, _) = run(&app, "ps", "");
+    assert_eq!(code, 0);
+    assert_eq!(out, "NAME  IMAGE       STATE    STATUS      PORTS\nweb   nginx:1.27  healthy  Up 2 hours  localhost:8080->80/tcp\n");
+    let (_, out, _) = run(&app, "ps -a", "");
+    assert_eq!(out.lines().count(), 3, "{out}");
+    let (_, out, _) = run(&app, "ps -aq", "");
+    assert_eq!(out, "4f2a9c01d3e5\n9e8d7c6b5a49\n");
+    let (_, out, _) = run(&app, "ps --json", "");
+    let list: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["name"], "web");
+}
+
+#[test]
+fn logs_stream_in_order_with_stderr_on_stderr() {
+    let app = Fake::start("logs", |_, params, notes| {
+        assert_eq!(params["container"], "web");
+        for batch in 0..3 {
+            let lines: Vec<Value> =
+                (0..2).map(|i| json!({ "stream": "stdout", "timestamp": "2026-12-27T10:00:00Z", "text": format!("line {}", batch * 2 + i) })).collect();
+            assert!(notes.send(json!({ "lines": lines })));
+        }
+        notes.send(json!({ "lines": [{ "stream": "stderr", "text": "warning: low disk", "level": "warn" }] }));
+        Ok(json!({ "container": "web", "lines": 7 }))
+    });
+    let (code, out, err) = run(&app, "logs web -f -n 50", "");
+    assert_eq!(code, 0);
+    assert_eq!(out, "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\n");
+    assert_eq!(err, "warning: low disk\n");
+    assert_eq!(app.params("logs"), json!({ "container": "web", "follow": true, "tail": 50 }));
+    let (_, out, _) = run(&app, "logs web -t", "");
+    assert!(out.starts_with("2026-12-27T10:00:00Z line 0\n"), "{out}");
+    let (_, out, _) = run(&app, "logs web --json", "");
+    let last: Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
+    assert_eq!((last["stream"].as_str(), last["level"].as_str()), (Some("stderr"), Some("warn")), "every line, as JSON lines");
+}
+
+#[test]
+fn failures_from_the_app_keep_their_message_hint_and_exit_code() {
+    let app = Fake::start("failures", |_, _, _| Err(Failure::not_found("There's no container named web.").with_hint("Did you mean shop-web-1?")));
+    let (code, _, err) = run(&app, "logs web", "");
+    assert_eq!(code, 5);
+    assert_eq!(err, "Error: There's no container named web.\nDid you mean shop-web-1?\n");
+    let (_, _, err) = run(&app, "logs web --json", "");
+    assert_eq!(
+        serde_json::from_str::<Value>(&err).unwrap(),
+        json!({ "error": { "code": "notFound", "message": "There's no container named web.", "hint": "Did you mean shop-web-1?" } })
+    );
+}
+
+#[test]
+fn an_app_without_a_method_says_which_version_is_running() {
+    let app = Fake::start("unknown-method", |_, _, _| Ok(json!(null)));
+    let (mut ctx, _, _) = Ctx::test(&app.address, "");
+    ctx.what = "quayside ports".into();
+    let failure = ctx.call("nobody.has.this", json!({})).unwrap_err();
+    assert_eq!(failure.message, "The Quayside that's running (9.9.9) doesn't have quayside ports yet.");
+}
+
+/// A reset says what goes, asks, and runs only after a yes.
+fn reset_app(tag: &str) -> Fake {
+    Fake::start(tag, |method, _, notes| match method {
+        "reset.preview" => Ok(json!({
+            "engine": "docker",
+            "restart": "The Ubuntu WSL distro stops and starts again with Docker Engine.",
+            "reason": null,
+            "usage": [{ "kind": "images", "count": 4, "active": 1, "sizeBytes": 1_288_490_189u64 }],
+            "networks": 0,
+        })),
+        "reset.run" => {
+            notes.send(json!({ "line": "Deleting images, networks and the build cache…" }));
+            notes.send(json!({ "line": "Docker Engine is running" }));
+            Ok(json!({ "engine": "docker", "reset": true }))
+        }
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    })
+}
+
+#[test]
+fn a_reset_asks_first_and_stops_at_no() {
+    let app = reset_app("reset-no");
+    let (code, _, err) = run(&app, "reset docker --everything", "n\n");
+    assert_eq!(code, 7);
+    assert!(err.starts_with("Resetting Docker Engine deletes 4 images (1.2 GB). Then: The Ubuntu WSL distro stops"), "{err}");
+    assert!(err.contains("Delete everything on Docker Engine and reset it? [y/N] Error: Nothing was reset."), "{err}");
+    assert_eq!(app.methods(), ["reset.preview"], "nothing ran");
+}
+
+#[test]
+fn a_reset_runs_after_yes_and_shows_each_step() {
+    let app = reset_app("reset-yes");
+    let (code, out, err) = run(&app, "reset docker", "y\n");
+    assert_eq!(code, 0);
+    assert_eq!(out, "Reset Docker Engine.\n");
+    assert!(err.contains("Reset Docker Engine? [y/N] Deleting images, networks and the build cache…\nDocker Engine is running\n"), "{err}");
+    assert_eq!(app.params("reset.run"), json!({ "engine": "docker", "level": "system" }));
+}
+
+#[test]
+fn a_reset_without_a_terminal_needs_yes() {
+    let app = reset_app("reset-script");
+    let (code, _, err) = run(&app, "reset docker", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("There's no terminal to answer a question in. Add --yes to go ahead without one."), "{err}");
+    assert_eq!(app.methods(), ["reset.preview"]);
+    let (code, _, _) = run(&app, "reset docker --yes --json", "");
+    assert_eq!(code, 0);
+    assert_eq!(app.methods(), ["reset.preview", "reset.preview", "reset.run"]);
+}
+
+#[test]
+fn a_sandbox_shows_what_it_reaches_before_its_first_start() {
+    let app = Fake::start("sandbox", |method, params, _| match (method, params.get("approve").and_then(Value::as_str)) {
+        ("sandbox.start", None) => Ok(
+            json!({ "needsReview": true, "name": "untrusted-pr", "fingerprint": "f00d", "reach": ["No network: it can't reach the internet, this computer or other containers.", "Reads C:\\src\\pr as /work (read-only)."] }),
+        ),
+        ("sandbox.start", Some("f00d")) => Ok(json!({ "started": true, "sandbox": { "name": "untrusted-pr", "status": "running" } })),
+        _ => Err(Failure::failed("unexpected")),
+    });
+    let (code, _, err) = run(&app, "sandbox start untrusted-pr", "n\n");
+    assert_eq!(code, 7);
+    assert!(
+        err.contains("untrusted-pr hasn't been approved yet. Here's what it can reach:\n  No network:") && err.contains("Approve this and start it? [y/N]"),
+        "{err}"
+    );
+    let (code, out, _) = run(&app, "sandbox start untrusted-pr", "yes\n");
+    assert_eq!((code, out.as_str()), (0, "Started untrusted-pr.\n"));
+    assert_eq!(app.calls.lock().unwrap().last().unwrap().1, json!({ "sandbox": "untrusted-pr", "approve": "f00d" }));
+}
+
+#[test]
+fn exec_passes_output_through_and_exits_with_the_commands_code() {
+    let app = Fake::start("exec", |_, params, notes| {
+        assert_eq!(params["command"], json!(["sh", "-c", "echo hi; exit 3"]));
+        notes.send(json!({ "stream": "stdout", "text": "hi\n" }));
+        notes.send(json!({ "stream": "stderr", "text": "oops\n" }));
+        Ok(json!({ "sandbox": "box", "exitCode": 3 }))
+    });
+    let args: Vec<String> = ["sandbox", "exec", "box", "--", "sh", "-c", "echo hi; exit 3"].map(String::from).to_vec();
+    let (mut ctx, stdout, stderr) = Ctx::test(&app.address, "");
+    assert_eq!(run_with(&args, &mut ctx), 3);
+    assert_eq!((stdout.text(), stderr.text()), ("hi\n".to_string(), "oops\n".to_string()));
+}
+
+#[test]
+fn completion_offers_commands_options_and_the_apps_names() {
+    let app = Fake::start("complete", |method, _, _| match method {
+        "containers.names" => Ok(json!([["web", "nginx:1.27"], ["worker", "python:3.13"], ["db", "postgres:17"]])),
+        _ => Ok(json!([])),
+    });
+    let complete = |line: &str| {
+        let mut args: Vec<String> = vec!["__complete".into(), "fish".into(), "--".into()];
+        args.extend(line.split(' ').map(String::from));
+        let (mut ctx, stdout, _) = Ctx::test(&app.address, "");
+        assert_eq!(run_with(&args, &mut ctx), 0);
+        stdout.text()
+    };
+    assert!(complete("st").starts_with("status\tWhether Quayside is running"), "{}", complete("st"));
+    assert_eq!(complete("logs w"), "web\tnginx:1.27\nworker\tpython:3.13\n");
+    assert!(complete("logs web --f").starts_with("--follow\t"), "{}", complete("logs web --f"));
+    assert_eq!(
+        complete("sandbox st"),
+        "start\tStart a sandbox; the first time, read what it can reach and approve it\nstop\tStop a sandbox; its files stay on its disk\n"
+    );
+    assert_eq!(complete("completions z"), "zsh\n");
+    assert_eq!(complete("update check --channel p"), "preview\n");
+    let engines = complete("engine use ");
+    assert!(engines.contains("docker\tDocker Engine"), "{engines}");
+    let away = nobody("complete-away");
+    let (mut ctx, stdout, _) = Ctx::test(&away.address, "");
+    assert_eq!(run_with(&["__complete".into(), "bash".into(), "--".into(), "logs".into(), String::new()], &mut ctx), 0);
+    assert_eq!(stdout.text(), "", "with Quayside closed there's nothing to offer, and it isn't started");
+}
+
+#[test]
+fn every_shell_gets_a_script_that_calls_back() {
+    let away = nobody("scripts");
+    for shell in super::complete::SHELLS {
+        let (code, out, _) = run(&away, &format!("completions {shell}"), "");
+        assert_eq!(code, 0, "{shell}");
+        assert!(out.contains("quayside __complete") && out.contains("--at"), "{shell}: {out}");
+    }
+    let (code, _, err) = run(&away, "completions tcsh", "");
+    assert_eq!(code, 2);
+    assert!(err.contains("<shell> is one of bash, zsh, fish or powershell, not tcsh."), "{err}");
+}
+
+#[test]
+fn hanging_up_cancels_the_request() {
+    let address = pipe::test_address("hang-up");
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let seen = cancelled.clone();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    runtime.block_on(async move {
+        let mut listener = pipe::Listener::bind_named(&address).await.unwrap();
+        let server = tokio::spawn(async move {
+            let stream = listener.accept().await.unwrap().unwrap();
+            serve_one(stream, "9.9.9", move |_, _, notes, cancel| {
+                Some(async move {
+                    while notes.send(json!({ "lines": ["tick"] })) && !cancel.is_cancelled() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    seen.store(cancel.is_cancelled(), Ordering::SeqCst);
+                    Err(Failure::interrupted())
+                })
+            })
+            .await
+        });
+        let client = pipe::connect_named(&address).await.unwrap();
+        let (read, mut write) = tokio::io::split(client);
+        write.write_all(protocol::request(1, "logs", &json!({})).as_bytes()).await.unwrap();
+        let mut lines = BufReader::new(read).lines();
+        assert!(lines.next_line().await.unwrap().unwrap().contains("tick"), "notes arrive while it runs");
+        drop(lines);
+        drop(write);
+        let served = tokio::time::timeout(Duration::from_secs(10), server).await.unwrap().unwrap().unwrap();
+        assert!(served.gone, "the client left before the answer");
+    });
+    assert!(cancelled.load(Ordering::SeqCst), "the work saw the cancellation");
+}
+
+#[test]
+fn a_round_trip_takes_milliseconds() {
+    let app = Fake::start("latency", |_, _, _| Ok(json!({ "features": [] })));
+    let (mut ctx, _, _) = Ctx::test(&app.address, "");
+    let mut times: Vec<Duration> = (0..30)
+        .map(|_| {
+            let started = Instant::now();
+            ctx.call("features.list", json!({})).unwrap();
+            started.elapsed()
+        })
+        .collect();
+    times.sort();
+    let median = times[times.len() / 2];
+    println!("control channel round trip: median {median:?}, slowest {:?}", times[times.len() - 1]);
+    // Connecting, the request and the answer; the median holds even when every test runs at once.
+    assert!(median < Duration::from_millis(25), "median round trip {median:?}");
+}

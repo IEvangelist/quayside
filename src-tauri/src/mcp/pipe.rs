@@ -9,6 +9,12 @@ pub fn pipe_name(sid: &str, debug: bool) -> String {
     format!(r"\\.\pipe\quayside-mcp{}-{sid}", if debug { "-debug" } else { "" })
 }
 
+/// The command line's pipe to the app (`cli/server.rs`), beside the MCP server's and as private.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn control_pipe_name(sid: &str, debug: bool) -> String {
+    format!(r"\\.\pipe\quayside-control{}-{sid}", if debug { "-debug" } else { "" })
+}
+
 /// A DACL granting the user full access and nobody else, not even administrators or SYSTEM.
 /// `P` stops inherited entries from widening it.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -47,7 +53,7 @@ mod windows {
         },
     };
 
-    use super::{pipe_name, pipe_sddl, valid_sid};
+    use super::{control_pipe_name, pipe_name, pipe_sddl, valid_sid};
 
     pub type ServerStream = NamedPipeServer;
 
@@ -127,6 +133,11 @@ mod windows {
     /// Where the running app listens for this user.
     pub fn address() -> io::Result<String> {
         Ok(pipe_name(&user_sid()?, cfg!(debug_assertions)))
+    }
+
+    /// Where the running app takes `quayside` commands from this user.
+    pub fn control_address() -> io::Result<String> {
+        Ok(control_pipe_name(&user_sid()?, cfg!(debug_assertions)))
     }
 
     struct Descriptor(PSECURITY_DESCRIPTOR);
@@ -305,6 +316,11 @@ mod unix {
         Ok(socket().display().to_string())
     }
 
+    /// Where the running app takes `quayside` commands from this user.
+    pub fn control_address() -> io::Result<String> {
+        Ok(private_path(if cfg!(debug_assertions) { "control-debug.sock" } else { "control.sock" }).display().to_string())
+    }
+
     fn denied(message: String) -> io::Error {
         io::Error::new(io::ErrorKind::PermissionDenied, message)
     }
@@ -434,6 +450,8 @@ mod tests {
         let sid = "S-1-5-21-1004336348-1177238915-682003330-512";
         assert_eq!(pipe_name(sid, false), r"\\.\pipe\quayside-mcp-S-1-5-21-1004336348-1177238915-682003330-512");
         assert_eq!(pipe_name(sid, true), r"\\.\pipe\quayside-mcp-debug-S-1-5-21-1004336348-1177238915-682003330-512");
+        assert_eq!(control_pipe_name(sid, false), r"\\.\pipe\quayside-control-S-1-5-21-1004336348-1177238915-682003330-512");
+        assert_eq!(control_pipe_name(sid, true), r"\\.\pipe\quayside-control-debug-S-1-5-21-1004336348-1177238915-682003330-512");
     }
 
     #[test]

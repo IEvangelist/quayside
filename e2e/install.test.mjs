@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildVersion, checkMatrices, findNamed, installerPattern, KINDS, newestStable, removalCommands, usesConfigDir, versionInName } from "./install.mjs";
+import { buildVersion, checkMatrices, entriesFor, findNamed, hasCommandLine, installerPattern, KINDS, newestStable, removalCommands, usesConfigDir, versionInName } from "./install.mjs";
 
 // The assets of a real release (v0.11.2), signatures and SBOMs included.
 const ASSETS = [
@@ -61,6 +61,20 @@ describe("install checks", () => {
     expect(usesConfigDir("0.9.0")).toBe(true);
     expect(usesConfigDir("0.11.3")).toBe(false);
     expect(usesConfigDir("0.12.0-preview.1")).toBe(false);
+  });
+
+  it("checks the command line only in versions that have it, a branch build after 0.11.2 included", () => {
+    expect(hasCommandLine("v0.11.2")).toBe(false);
+    expect(hasCommandLine("0.11.3")).toBe(true);
+    expect(hasCommandLine("0.12.0-preview.1")).toBe(true);
+  });
+
+  it("counts a PATH's entries for a folder as Windows reads them", () => {
+    const vars = { LocalAppData: "C:\\Users\\me\\AppData\\Local" };
+    const bin = "C:\\Users\\me\\AppData\\Local\\Quayside\\bin";
+    expect(entriesFor("C:\\Tools;%LOCALAPPDATA%\\Quayside\\bin\\;c:\\users\\ME\\appdata\\local\\quayside\\BIN", bin, vars)).toBe(2);
+    expect(entriesFor("%NOT_SET%\\Quayside\\bin;C:\\Tools;;", bin, vars)).toBe(0);
+    expect(entriesFor("", bin, vars)).toBe(0);
   });
 
   it("checks every installer kind, and a published release's Arm64 and Intel installers too", () => {

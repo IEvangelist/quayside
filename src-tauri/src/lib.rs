@@ -5,6 +5,7 @@ mod appmodel;
 #[doc(hidden)]
 pub mod bench;
 mod builds;
+pub mod cli;
 mod cloudnet;
 mod security;
 mod commands;
@@ -229,6 +230,8 @@ pub fn run() {
             app.manage(ai);
             mcp::setup(app.handle(), data.clone());
             dockerapi::setup(app.handle(), data.clone());
+            // After every state the command line's methods read is managed.
+            cli::server::setup(app.handle());
             kube::cluster::setup(data);
             tray::setup(app)?;
             links::setup(app);
@@ -563,6 +566,8 @@ pub fn run() {
             timeline::commands::timeline_clear,
             timeline::commands::timeline_logs,
             policy::policy_get,
+            cli::onpath::cli_path_status,
+            cli::onpath::cli_path_set,
         ])
         .build(context)
         .expect("error while running Quayside")

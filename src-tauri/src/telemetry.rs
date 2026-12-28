@@ -210,6 +210,12 @@ impl<T, E: std::fmt::Display> Served for Result<T, E> {
 }
 
 impl Caller {
+    /// The scope the caller already runs in, for a command called from Quayside's own code (the
+    /// command line's requests) rather than from the window, so its span nests under that scope.
+    pub fn current() -> Self {
+        Caller(current())
+    }
+
     /// The command's own span: a child of the window's call, and the parent of what the command does.
     fn serve(self, name: &'static str) -> Option<(SpanContext, Option<u64>, (u64, Instant))> {
         if QUIET_COMMANDS.contains(&name) {
