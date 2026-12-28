@@ -306,11 +306,11 @@ A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of 
 | Measure | Budget | Now |
 |---|---|---|
 | CPU and memory reads | Every 15 s while Nodes, Pods or an app's Workloads tab shows; none while the window is hidden | Held per page by the polling budget test, below |
-| Setting up in containers: k3d download, image pulls, a server and an agent, metrics-server | None | 52 to 70 s over three runs; 46 to 53 s on rootless Podman 5 on CI's Ubuntu runner |
-| Upgrading from k3s 1.36.8 to 1.37.4, keeping the data | None | 31 to 47 s over three runs; 50 s on rootless Podman |
+| Setting up in containers: k3d download, image pulls, a server and an agent, metrics-server | None | 52 to 70 s over three runs; 45 to 53 s on rootless Podman 6.2.1 on CI's Ubuntu runner |
+| Upgrading from k3s 1.36.8 to 1.37.4, keeping the data | None | 31 to 47 s over three runs; 46 to 50 s on rootless Podman |
 | A Helm preview's diff | Off the window's thread | Rendered manifests are compared in the backend (`kube::helm::diff_manifests` in `spawn_blocking`); the dialog draws an object's lines only once it's open, the first three to start with |
 | Version check | Only when the version picker opens | One request to `update.k3s.io`, kept an hour |
-| Startup JavaScript | 900 KB | 861 KB, under a kilobyte more than without it: the setup dialog, the Helm views and the metrics columns load with the pages that use them |
+| Startup JavaScript | 900 KB | 874 KB, about a kilobyte more than main's 873 KB: the setup dialog, the Helm views and the metrics columns load with the pages that use them |
 
 ## Polling, page by page
 

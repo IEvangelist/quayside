@@ -1792,11 +1792,7 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
             remote::list(ctx).await.map(render)
         }),
         "test_remote_engine" => boxed(move || async move { remote::test(ctx, parse(args)?).await.map(render) }),
-        "helm_list" => boxed(move || async move { kubernetes::helm_list(ctx, parse(args)?).await.map(render) }),
-        "helm_history" => boxed(move || async move { kubernetes::helm_history(ctx, parse(args)?).await.map(render) }),
-        "get_metrics" => boxed(move || async move { kubernetes::get_metrics(ctx, parse(args)?).await.map(render) }),
-        "helm_upgrade" => boxed(move || async move { kubernetes::helm_upgrade(ctx, spec, parse(args)?, consent).await }),
-        "helm_rollback" => boxed(move || async move { kubernetes::helm_rollback(ctx, spec, parse(args)?, consent).await }),
+        "helm_list" | "helm_history" | "get_metrics" | "helm_upgrade" | "helm_rollback" => kubernetes::call(ctx, spec, name, args, consent),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

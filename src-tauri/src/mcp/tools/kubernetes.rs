@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::{Consent, Ctx, Job, Spec, Stop, ask_with, operand};
+use super::{Consent, Ctx, Job, Spec, Stop, ToolFuture, ask_with, boxed, operand, parse, refused, render};
 use crate::{
     ai::fix::{DiffKind, DiffLine},
     engine::model::EngineKind,
@@ -28,6 +28,19 @@ const MAX_TOP: u32 = 200;
 #[serde(deny_unknown_fields)]
 pub(super) struct ListArgs {
     namespace: Option<String>,
+}
+
+/// Picks one of this toolset's tools. Like `dispatch`, it builds each tool's future in a frame of
+/// its own and boxes it, so the frame that picks holds no tool's future.
+pub(super) fn call<'a>(ctx: &'a Ctx, spec: &'a Spec, name: &str, args: Value, consent: &'a mut Option<Consent>) -> ToolFuture<'a> {
+    match name {
+        "helm_list" => boxed(move || async move { helm_list(ctx, parse(args)?).await.map(render) }),
+        "helm_history" => boxed(move || async move { helm_history(ctx, parse(args)?).await.map(render) }),
+        "get_metrics" => boxed(move || async move { get_metrics(ctx, parse(args)?).await.map(render) }),
+        "helm_upgrade" => boxed(move || async move { helm_upgrade(ctx, spec, parse(args)?, consent).await }),
+        "helm_rollback" => boxed(move || async move { helm_rollback(ctx, spec, parse(args)?, consent).await }),
+        _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
+    }
 }
 
 #[derive(Deserialize)]
