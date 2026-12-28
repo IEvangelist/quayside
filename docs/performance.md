@@ -411,11 +411,11 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 
 | Measure | Budget | Now |
 |---|---|---|
-| Reading a definition | One round of `bake --list`, `--list type=variables` and `--print` side by side, then one `--print` of the named targets | 2.6 s cold on Docker Desktop for three targets, most of it Buildx starting (`buildkit::live::bake_runs_each_target`). Parsing a 50-target `--print` takes 378 µs (`bake/read_print_50_targets` below) |
-| Following a run | Faster than BuildKit prints; progress to the window at most every 120 ms | 49 ms for 101,060 lines of 20 targets running side by side (`bake/route_100k_lines`), 2.06 million lines a second. A three-target run on Docker Desktop took 8.9 s and sent 12 reports |
-| Making a builder | None | 18.5 s for a `docker-container` builder with its BuildKit image already pulled (`builders_are_made_used_and_removed`) |
+| Reading a definition | One round of `bake --list`, `--list type=variables` and `--print` side by side, then one `--print` of the named targets | 2.6 to 4.1 s cold on Docker Desktop for three targets over two runs, most of it Buildx starting (`buildkit::live::bake_runs_each_target`). Parsing a 50-target `--print` takes 378 µs (`bake/read_print_50_targets` below) |
+| Following a run | Faster than BuildKit prints; progress to the window at most every 120 ms | 49 ms for 101,060 lines of 20 targets running side by side (`bake/route_100k_lines`), 2.06 million lines a second. A three-target run on Docker Desktop took 8.9 s and sent 12 reports, and 21.1 s with 11 reports while other sessions built on the same engine |
+| Making a builder | None | 9.1 to 18.5 s for a `docker-container` builder with its BuildKit image already pulled, over two runs (`builders_are_made_used_and_removed`) |
 | Idle engine calls | Unchanged: 4 a minute on Builds, none from Bake, the builders or BuildKit history | `src/test/perf/bake.polling.dom.test.tsx` holds the Builds page and the Bake page's three tabs on Docker Engine to the budget, with none of their own commands after they open |
-| Startup JavaScript | 900 KB | 861 KB (`scripts/check-bundle.mjs`). The Bake page and its graph load with the route, Create a Builder when it opens, and the Build dialog's Advanced section with the dialog |
+| Startup JavaScript | 900 KB | 882 KB, 1 KB more than main's 881 KB (`scripts/check-bundle.mjs`). The Bake page and its graph load with the route, Create a Builder when it opens, and the Build dialog's Advanced section with the dialog |
 
 ## Benches
 

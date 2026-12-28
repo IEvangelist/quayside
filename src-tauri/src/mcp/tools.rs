@@ -474,7 +474,11 @@ pub const SPECS: &[Spec] = &[
         "List Templates",
         "Databases, brokers, emulators and tracing tools Quayside launches in one step, whether each runs here, and those launched.",
     ),
-    reader("list_bake_targets", "List Bake Targets", "The targets, groups and variables in a docker-bake.hcl, docker-bake.json or Compose file, as Bake reads them."),
+    reader(
+        "list_bake_targets",
+        "List Bake Targets",
+        "The targets, groups and variables in a docker-bake.hcl, docker-bake.json or Compose file, as Bake reads them.",
+    ),
     changer(
         "bake_targets",
         "Bake Targets",
