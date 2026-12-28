@@ -2,7 +2,7 @@ GEM
   remote: https://rubygems.org/
   specs:
     pg (1.5.9)
-    puma (6.5.0)
+    puma (7.2.1)
     rails (8.0.1)
 
 PLATFORMS

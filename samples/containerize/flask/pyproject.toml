@@ -3,5 +3,5 @@ name = "notes"
 version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
-    "flask>=3.1",
+    "flask>=3.1.3",
 ]

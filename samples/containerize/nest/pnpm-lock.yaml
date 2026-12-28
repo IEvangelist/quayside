@@ -9,5 +9,5 @@ importers:
   .:
     dependencies:
       '@nestjs/core':
-        specifier: ^10.4.15
-        version: 10.4.15
+        specifier: ^11.1.18
+        version: 11.1.18
