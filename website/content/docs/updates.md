@@ -36,7 +36,7 @@ Every update installs through the update dialog. It shows the version you have a
 
 ::shot update-dialog | The update dialog, with the current and new versions, the release date and the notes
 
-**Update Now** downloads the update with a progress bar, and **Cancel Download** stops it. When the download finishes and is verified, Quayside closes, installs the new version and opens again, and your containers keep running.
+**Update Now** downloads the update with a progress bar, and **Cancel Download** stops it. When the download finishes and is verified, Quayside closes, installs the new version and opens again, and your containers keep running. A `.deb` or `.rpm` copy asks for your password first, since installing a package needs administrator rights.
 
 ::diagram update-flow | From the check to the restart
 

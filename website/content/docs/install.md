@@ -40,7 +40,7 @@ Each release also has builds for macOS and Linux. They're previews: the Linux bu
 > [!WARNING]
 > The macOS app isn't signed or notarized yet, so macOS says it can't check it for malicious software. Control-click Quayside in Applications and choose **Open**, then **Open** again; macOS remembers your choice.
 
-The AppImage and the macOS app update themselves like the Windows app. The `.deb` and `.rpm` packages update through a new download from the release.
+The AppImage, the `.deb` and `.rpm` packages and the macOS app update themselves like the Windows app. Installing a `.deb` or `.rpm` needs administrator rights, so Linux asks for your password before the update installs.
 
 ### Flatpak
 
