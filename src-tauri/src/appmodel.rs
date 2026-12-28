@@ -58,6 +58,9 @@ pub struct AppModel {
     pub missing: bool,
     /// What to watch while developing (Compose `develop.watch`); empty when the app declares nothing.
     pub watch: WatchSpec,
+    /// The models the compose file declares (Compose `models:`), and who serves them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<crate::models::compose::AppModelInfo>,
     /// Where a Kubernetes app lives and what else belongs to it: Services, claims and events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kube: Option<crate::kube::KubeInfo>,
@@ -570,6 +573,11 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
     let all: Vec<&AppContainer> = workloads.iter().flat_map(|w| &w.containers).collect();
     let running = all.iter().filter(|c| c.state == Some(ContainerState::Running)).count();
     let status = status(&all, missing);
+    let live_services: Vec<&str> = live.iter().filter_map(|c| c.compose_service.as_deref()).collect();
+    let models = project
+        .filter(|p| !p.models.is_empty())
+        .map(|p| crate::models::compose::app_models(p, &live_services, running > 0, crate::features::enabled(crate::features::FeatureId::LocalModels)))
+        .unwrap_or_default();
     AppModel {
         name: name.to_string(),
         provider: ProviderKind::Compose,
@@ -587,6 +595,7 @@ pub fn build(name: &str, project: Option<&Project>, live: &[&Container], missing
         opened_ms: None,
         missing,
         watch: project.map(WatchSpec::from_compose).unwrap_or_default(),
+        models,
         kube: None,
     }
 }

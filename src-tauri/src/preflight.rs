@@ -69,6 +69,10 @@ pub struct Facts {
     pub volumes: Option<BTreeSet<String>>,
     /// What the engine can do with this computer's GPUs, read only when a service asks for one.
     pub gpus: Option<EngineGpus>,
+    /// Local models is on in Labs, read only when the app declares models.
+    pub models_on: bool,
+    /// Docker Model Runner, when it's running on the engine and the app declares models.
+    pub model_runner: Option<crate::models::runner::Status>,
 }
 
 impl Facts {
@@ -84,6 +88,8 @@ impl Facts {
             networks: None,
             volumes: None,
             gpus: None,
+            models_on: false,
+            model_runner: None,
         }
     }
 }
@@ -189,6 +195,7 @@ pub fn check(project: &Project, issues: &[Issue], facts: &Facts) -> Vec<Finding>
     platforms(project, facts, &mut out);
     options(project, facts, &mut out);
     gpus(project, facts, &mut out);
+    models(project, facts, &mut out);
     externals(project, facts, &mut out);
     network(project, facts, &mut out);
     out.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.title.cmp(&b.title)));
@@ -642,6 +649,41 @@ fn gpus(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     }
 }
 
+/// The models the file declares (Compose `models:`): who provides them here, or why nothing will.
+fn models(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
+    if project.models.is_empty() {
+        return;
+    }
+    let users: Vec<&str> = project.services.iter().filter(|s| !s.extras.models.is_empty()).map(|s| s.name.as_str()).collect();
+    if !facts.models_on {
+        out.push(finding("models-off", "local-models", Severity::Problem, &users, "Quayside provides models only while Local models is on".into()).explain(
+            format!("{} uses models the file declares under models:, and Quayside pulls and serves them only with Local models on in Labs. Without them, {} gets no address to send requests to.", who(&users), if users.len() == 1 { "it" } else { "each" }),
+            "Turn on Local models in Settings > Labs, then start the app again.".into(),
+            None,
+        ));
+        return;
+    }
+    match crate::models::compose::plan(project, facts.model_runner.as_ref(), None) {
+        Err(why) => out.push(finding("models-ollama", "names", Severity::Problem, &users, "Ollama can't serve a model this app declares".into()).explain(
+            why,
+            "Name the model Ollama should pull with x-ollama-model under its models: entry, or run the app on an engine with Docker Model Runner.".into(),
+            Some("x-ollama-model: llama3.2:1b".into()),
+        )),
+        Ok(plan) => {
+            let title = match &plan.provider {
+                crate::models::compose::Provider::ModelRunner { .. } => "Docker Model Runner serves this app's models".to_string(),
+                crate::models::compose::Provider::Ollama { service, .. } => format!("The {service} service serves this app's models with Ollama"),
+            };
+            let names: Vec<String> = plan.models.iter().map(|m| format!("{} ({})", m.key, m.name)).collect();
+            let detail = std::iter::once(format!("Quayside pulls {} before the services that use them start.", names.join(", ")))
+                .chain(plan.notes.iter().cloned())
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push(finding("models", "provider", Severity::Note, &users, title).explain(detail, "Nothing to do.".into(), None));
+        }
+    }
+}
+
 fn externals(project: &Project, facts: &Facts, out: &mut Vec<Finding>) {
     let cli = cli_name(facts.engine);
     if let Some(existing) = &facts.networks {
@@ -738,6 +780,12 @@ async fn gather_facts(backend: &Backend, project: &Project) -> Facts {
     facts.volumes = volumes.ok().map(|v| v.into_iter().map(|v| v.name).collect());
     if project.services.iter().any(|s| s.options.gpus != Gpus::None) {
         facts.gpus = Some(crate::host::gpu::engines::for_backend(backend).await);
+    }
+    if !project.models.is_empty() {
+        facts.models_on = crate::features::enabled(crate::features::FeatureId::LocalModels);
+        if facts.models_on {
+            facts.model_runner = crate::models::compose::runner_status(backend).await;
+        }
     }
     let containers = containers.unwrap_or_default();
     let running = containers.iter().filter(|c| c.state == ContainerState::Running);
@@ -1026,6 +1074,26 @@ mod tests {
         assert!(!looks_like_file("/home/app/.config"));
         assert!(!looks_like_file("/opt/v1.2"));
         assert!(is_windows_path(r"C:\src") && !is_windows_path("/var/run"));
+    }
+
+    #[test]
+    fn models_are_explained_before_the_app_starts() {
+        let yaml = "services:\n  web:\n    image: web\n    models: [llm]\nmodels:\n  llm:\n    model: ai/smollm2:360M-Q4_K_M\n";
+        let off = run_checks(yaml, &[], &facts());
+        assert_eq!((kinds(&off), off[0].severity), (vec!["models-off"], Severity::Problem));
+        assert!(off[0].fix.contains("Settings > Labs"), "{}", off[0].fix);
+        let mut on = facts();
+        on.models_on = true;
+        let ollama = run_checks(yaml, &[], &on);
+        assert_eq!((kinds(&ollama), ollama[0].severity), (vec!["models"], Severity::Note));
+        assert_eq!(ollama[0].title, "The ollama service serves this app's models with Ollama");
+        assert!(ollama[0].detail.contains("llm (smollm2:360m)"), "{}", ollama[0].detail);
+        let custom = run_checks("services:\n  web:\n    image: web\n    models: [llm]\nmodels:\n  llm:\n    model: myorg/model:v2\n", &[], &on);
+        assert_eq!((kinds(&custom), custom[0].severity), (vec!["models-ollama"], Severity::Problem));
+        on.model_runner = crate::models::runner::status(r#"{"running":true,"endpoint":"http://model-runner.docker.internal/v1/"}"#);
+        let runner = run_checks(yaml, &[], &on);
+        assert_eq!(runner[0].title, "Docker Model Runner serves this app's models");
+        assert!(run_checks("services:\n  web:\n    image: web\n", &[], &facts()).is_empty(), "nothing for an app without models");
     }
 
     #[test]

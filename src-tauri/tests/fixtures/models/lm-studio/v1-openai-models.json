@@ -1,0 +1,7 @@
+{
+  "data": [
+    { "id": "qwen/qwen3-4b-2507", "object": "model", "owned_by": "organization_owner" },
+    { "id": "text-embedding-nomic-embed-text-v1.5-embedding", "object": "model", "owned_by": "organization_owner" }
+  ],
+  "object": "list"
+}

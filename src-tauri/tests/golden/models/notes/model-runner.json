@@ -1,0 +1,93 @@
+{
+  "plan": {
+    "provider": {
+      "kind": "modelRunner",
+      "endpoint": "http://172.17.0.1:12434/v1/"
+    },
+    "models": [
+      {
+        "key": "chat",
+        "model": "ai/qwen3:0.6B-Q4_K_M",
+        "name": "ai/qwen3:0.6B-Q4_K_M",
+        "contextSize": 8192,
+        "runtimeFlags": [
+          "--temp",
+          "0.2"
+        ],
+        "usedBy": [
+          "api"
+        ]
+      },
+      {
+        "key": "embeddings",
+        "model": "ai/all-minilm",
+        "name": "ai/all-minilm",
+        "contextSize": 512,
+        "runtimeFlags": [
+          "--embeddings"
+        ],
+        "usedBy": [
+          "api"
+        ]
+      }
+    ],
+    "variables": {
+      "api": [
+        [
+          "CHAT_URL",
+          "http://172.17.0.1:12434/v1/"
+        ],
+        [
+          "CHAT_MODEL",
+          "ai/qwen3:0.6B-Q4_K_M"
+        ],
+        [
+          "EMBED_URL",
+          "http://172.17.0.1:12434/v1/"
+        ],
+        [
+          "EMBED_MODEL",
+          "ai/all-minilm"
+        ]
+      ]
+    },
+    "notes": []
+  },
+  "services": {
+    "api": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "notes-api-1",
+      "env": {
+        "CHAT_URL": "http://172.17.0.1:12434/v1/",
+        "CHAT_MODEL": "ai/qwen3:0.6B-Q4_K_M",
+        "EMBED_URL": "http://172.17.0.1:12434/v1/",
+        "EMBED_MODEL": "ai/all-minilm"
+      },
+      "volumes": [],
+      "network": "notes_backend",
+      "aliases": [
+        "api"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": []
+    },
+    "web": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "notes-web-1",
+      "env": {},
+      "volumes": [],
+      "network": "notes_frontend",
+      "aliases": [
+        "web"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": [
+        "api (service_started)"
+      ]
+    }
+  }
+}

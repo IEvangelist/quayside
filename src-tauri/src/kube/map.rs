@@ -653,6 +653,7 @@ fn build(
         opened_ms: None,
         missing: false,
         watch: WatchSpec::default(),
+        models: Vec::new(),
         kube: Some(KubeInfo {
             id: super::app_id(ns, group),
             context: context.to_string(),

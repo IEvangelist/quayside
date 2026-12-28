@@ -474,10 +474,18 @@ async fn converge(backend: &Backend, project: &Project, only: Option<&[String]>,
     if let Some(place) = backend.remote() {
         crate::engine::remote::check_project_mounts(&place, project)?;
     }
+    // The models the file declares (Compose's models:): who serves them, and the variables and the
+    // service that takes (crate::models::compose).
+    let (provided, mut models) = match Box::pin(crate::models::compose::prepare(backend, project, log)).await? {
+        Some((provided, models)) => (Some(provided), Some(models)),
+        None => (None, None),
+    };
+    let project = provided.as_ref().unwrap_or(project);
+    // After the models, so the Ollama service Quayside adds for them is checked too.
     crate::org::allow::check_project(backend, project).await?;
     let run = crate::timeline::Converging::start(backend.kind, project, only);
     let mut report = crate::timeline::Report::default();
-    let result = Box::pin(converge_into(backend, project, only, force_build, token, log, &run, &mut report)).await;
+    let result = Box::pin(converge_into(backend, project, only, force_build, token, log, &run, &mut report, models.as_mut())).await;
     run.finish(project, only, report, result.as_ref().err());
     result
 }
@@ -493,6 +501,7 @@ async fn converge_into(
     log: Log<'_>,
     run: &crate::timeline::Converging,
     report: &mut crate::timeline::Report,
+    mut models: Option<&mut crate::models::compose::Provision>,
 ) -> EngineResult<Vec<String>> {
     if only.is_none() {
         for w in &project.warnings {
@@ -533,6 +542,12 @@ async fn converge_into(
             for dep in &service.depends_on {
                 wait_for(backend, project, dep, token, log).await?;
             }
+        }
+        // A service that uses a model starts once the model is there.
+        if !service.extras.models.is_empty()
+            && let Some(models) = models.as_deref_mut()
+        {
+            Box::pin(models.ensure(backend, project, token, log)).await?;
         }
         let replicas = service.options.replicas.unwrap_or(1);
         if replicas > 1 {

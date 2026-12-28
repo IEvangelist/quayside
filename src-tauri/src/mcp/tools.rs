@@ -66,6 +66,7 @@ mod craft;
 mod devcontainers;
 mod energy;
 mod kubernetes;
+mod models;
 mod organization;
 mod podman;
 mod remote;
@@ -621,6 +622,12 @@ pub const SPECS: &[Spec] = &[
         open_world: false,
     },
     reader("check_image_allowed", "Check Image Against Policy", "Whether the organization's policy lets Quayside pull an image, why not, and if it must be signed."),
+    reader(
+        "list_models",
+        "List Models",
+        "Model servers on this computer (Ollama, Docker Model Runner, LM Studio, Foundry Local, Podman AI Lab, llama.cpp), each with its models and OpenAI-style address.",
+    ),
+    changer("pull_model", "Pull Model", "Pulls a model into Ollama or Docker Model Runner on this computer. Asks the user first.", true),
 ];
 
 /// The tools every connection lists from the start. The rest come in toolsets an agent loads
@@ -745,6 +752,7 @@ pub const TOOLSETS: &[Toolset] = &[
         tools: &["convert_to_kubernetes", "deploy_to_kubernetes"],
     },
     Toolset { name: "organization", summary: "the registries the organization's policy allows", tools: &["check_image_allowed"] },
+    Toolset { name: "models", summary: "model servers on this computer, their models and pulls", tools: &["list_models", "pull_model"] },
 ];
 
 pub fn toolset(name: &str) -> Option<&'static Toolset> {
@@ -759,6 +767,8 @@ pub const LABS: &[(&str, crate::features::FeatureId)] = &[
     ("get_resource_saver", crate::features::FeatureId::ResourceSaver),
     ("rest_engine", crate::features::FeatureId::ResourceSaver),
     ("get_energy", crate::features::FeatureId::Energy),
+    ("list_models", crate::features::FeatureId::LocalModels),
+    ("pull_model", crate::features::FeatureId::LocalModels),
 ];
 
 /// The Labs feature a tool belongs to, if any.
@@ -934,6 +944,13 @@ fn schema(name: &str) -> Value {
             &["template"],
         ),
         "test_remote_engine" => object(json!({ "engine": { "type": "string", "description": "A name from list_remote_engines." } }), &["engine"]),
+        "pull_model" => object(
+            json!({
+                "model": { "type": "string", "description": "As the server names it: llama3.2:1b for Ollama, ai/smollm2 for Model Runner." },
+                "server": { "type": "string", "enum": ["ollama", "model-runner"] }
+            }),
+            &["model", "server"],
+        ),
         "propose_container_files" | "write_container_files" => {
             let mut properties = json!({ "folder": { "type": "string" }, "base": { "type": "string" }, "port": { "type": "integer" } });
             if name == "write_container_files" {
@@ -2051,6 +2068,11 @@ fn dispatch<'a>(ctx: &'a Ctx, name: &'a str, args: Value, consent: &'a mut Optio
         "rebuild_dev_container" => boxed(move || async move { devcontainers::rebuild(ctx, spec, parse(args)?, consent).await }),
         "convert_to_kubernetes" | "deploy_to_kubernetes" => convert::call(ctx, spec, name, args, consent),
         "check_image_allowed" => boxed(move || async move { organization::check(ctx, parse(args)?).await.map(render) }),
+        "list_models" => boxed(move || async move {
+            parse::<NoArgs>(args)?;
+            models::list(ctx).await.map(render)
+        }),
+        "pull_model" => boxed(move || async move { models::pull(ctx, spec, parse(args)?, consent).await }),
         _ => refused(Stop::Invalid(format!("Quayside has no tool named {name}."))),
     }
 }

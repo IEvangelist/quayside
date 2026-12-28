@@ -15,6 +15,8 @@
         <string>off</string>
         <key>log-alerts</key>
         <string>off</string>
+        <key>local-models</key>
+        <string>off</string>
         <key>energy</key>
         <string>off</string>
         <key>org-reporting</key>

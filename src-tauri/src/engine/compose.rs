@@ -52,6 +52,9 @@ pub struct Project {
     /// The compose file, then the override and `COMPOSE_FILE` files merged onto it, in order.
     pub files: Vec<String>,
     pub warnings: Vec<String>,
+    /// The top-level `models:`, in file order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<ModelDef>,
     /// The file as written, for showing it.
     pub source: String,
 }
@@ -217,6 +220,48 @@ pub struct ServiceExtras {
     pub build_secrets: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub build_platforms: Vec<String>,
+    /// `models:`: the top-level models the service uses, and the variables it reads them from. The
+    /// variables Quayside sets for them join the config hash through `environment`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<ModelBinding>,
+}
+
+/// A model a service uses (Compose's service-level `models:`), in short syntax (`- llm`) or long
+/// syntax with the variables' names.
+#[derive(Serialize, Clone, Debug, PartialEq, Hash)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelBinding {
+    /// The model's key under the top-level `models:`.
+    pub key: String,
+    /// The variable that gets the model's address: `<KEY>_URL` unless set.
+    pub endpoint_var: Option<String>,
+    /// The variable that gets the model's name: `<KEY>_MODEL` unless set.
+    pub model_var: Option<String>,
+}
+
+impl ModelBinding {
+    /// The variables Compose sets: `LLM_URL` and `LLM_MODEL` for `llm`, `EMBEDDING_MODEL_URL` for
+    /// `embedding-model`, or the ones the long syntax names.
+    pub fn variables(&self) -> (String, String) {
+        let prefix = self.key.to_ascii_uppercase().replace('-', "_");
+        (self.endpoint_var.clone().unwrap_or_else(|| format!("{prefix}_URL")), self.model_var.clone().unwrap_or_else(|| format!("{prefix}_MODEL")))
+    }
+}
+
+/// A model the app needs (Compose's top-level `models:`), which the platform provides: Docker
+/// Model Runner pulls and serves it, or Quayside runs it in Ollama (`crate::models::compose`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDef {
+    pub key: String,
+    /// The OCI artifact to pull: `ai/smollm2`, `hf.co/bartowski/Llama-3.2-1B-Instruct-GGUF`.
+    pub model: String,
+    pub context_size: Option<u64>,
+    /// Flags for Model Runner's inference engine.
+    pub runtime_flags: Vec<String>,
+    /// `x-ollama-model`: the name Ollama's library gives it, when Quayside serves it with Ollama
+    /// and can't tell from `model`.
+    pub ollama: Option<String>,
 }
 
 /// What a `develop.watch` rule does when a file under its path changes.
@@ -511,6 +556,7 @@ const SUPPORTED: &[&str] = &[
     "mem_limit",
     "cpus",
     "tmpfs",
+    "models",
 ];
 
 /// Profiles chosen for each app (by compose file) in Quayside, on top of `COMPOSE_PROFILES`, and the
@@ -1505,9 +1551,56 @@ fn parse_service(name: &str, map: &Mapping, dir: &Path, vars: &HashMap<String, S
             expose: expose(get(map, "expose")),
             build_secrets,
             build_platforms,
+            models: model_bindings(get(map, "models")),
         },
         options,
     })
+}
+
+/// A service's `models:`: a list of keys, or keys mapped to the variables they set.
+fn model_bindings(v: Option<&Yaml>) -> Vec<ModelBinding> {
+    let binding = |key: String, m: Option<&Mapping>| ModelBinding {
+        key,
+        endpoint_var: m.and_then(|m| text(m, "endpoint_var")),
+        model_var: m.and_then(|m| text(m, "model_var")),
+    };
+    match v {
+        Some(Yaml::Sequence(items)) => items.iter().filter_map(scalar).map(|k| binding(k, None)).collect(),
+        Some(Yaml::Mapping(map)) => map
+            .iter()
+            .filter_map(|(k, v)| {
+                let key = scalar(k)?;
+                Some(binding(key, if let Yaml::Mapping(m) = v { Some(m) } else { None }))
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The top-level `models:`. A model without `model:` has nothing to pull.
+fn model_defs(v: Option<&Yaml>, issues: &mut Issues) -> EngineResult<Vec<ModelDef>> {
+    let mut out = Vec::new();
+    let Some(Yaml::Mapping(map)) = v else { return Ok(out) };
+    for (k, v) in map {
+        let Some(key) = scalar(k) else { continue };
+        let m = if let Yaml::Mapping(m) = v { Some(m) } else { None };
+        let Some(model) = m.and_then(|m| text(m, "model")).filter(|s| !s.trim().is_empty()) else {
+            issues.push(Issue::Invalid {
+                service: None,
+                message: format!("The {key} model doesn't say which model to pull."),
+                fix: format!("Give it one, such as model: ai/smollm2, under models: {key}:."),
+            })?;
+            continue;
+        };
+        out.push(ModelDef {
+            key,
+            model: model.trim().to_string(),
+            context_size: m.and_then(|m| get(m, "context_size")).and_then(scalar).and_then(|s| s.trim().parse().ok()),
+            runtime_flags: m.and_then(|m| get(m, "runtime_flags")).map(strings).unwrap_or_default(),
+            ollama: m.and_then(|m| text(m, "x-ollama-model")).filter(|s| !s.trim().is_empty()),
+        });
+    }
+    Ok(out)
 }
 
 /// `expose: ["3000", "53/udp", 8080]`. Ranges are left out: they only matter to the checks.
@@ -1650,7 +1743,10 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
 
     let name = project_name(&text(&root, "name").unwrap_or_else(|| default_name(dir)));
     for (key, _) in &root {
-        if let Some(key) = key.as_str() && !matches!(key, "name" | "services" | "networks" | "volumes" | "version" | "secrets" | "configs") && !key.starts_with("x-") {
+        if let Some(key) = key.as_str()
+            && !matches!(key, "name" | "services" | "networks" | "volumes" | "version" | "secrets" | "configs" | "models")
+            && !key.starts_with("x-")
+        {
             warnings.push(format!("Quayside doesn't apply the top-level “{key}” section yet."));
         }
     }
@@ -1768,6 +1864,21 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
         }
     }
 
+    let models = model_defs(get(&root, "models"), &mut issues)?;
+    let declared: Vec<String> = match get(&root, "models") {
+        Some(Yaml::Mapping(map)) => map.iter().filter_map(|(k, _)| scalar(k)).collect(),
+        _ => Vec::new(),
+    };
+    for service in &services {
+        for binding in service.extras.models.iter().filter(|b| !declared.contains(&b.key)) {
+            issues.push(Issue::Invalid {
+                service: Some(service.name.clone()),
+                message: format!("{} uses the {} model, which isn't defined under models:.", service.name, binding.key),
+                fix: format!("Add {} under the top-level models: section, or take it out of {}'s models.", binding.key, service.name),
+            })?;
+        }
+    }
+
     let project = Project {
         name,
         dir: dir.to_string_lossy().into_owned(),
@@ -1782,6 +1893,7 @@ fn parse_with(source: &str, file: &Path, dir: &Path, vars: &HashMap<String, Stri
         active_profiles,
         files,
         warnings,
+        models,
         source: source.to_string(),
     };
     if let Err(e) = order(&project) {
@@ -2000,8 +2112,9 @@ volumes:
         assert!(parse_str("services:\n  a:\n    image: x\n    depends_on: [b]\n  b:\n    image: y\n    depends_on: [a]\n", &[]).unwrap_err().to_string().contains("loop"));
         assert!(parse_str("services:\n  a:\n    environment: {}\n", &[]).unwrap_err().to_string().contains("needs an image"));
         assert!(parse_str("services:\n  a:\n    image: x\n    volumes: [missing:/data]\n", &[]).unwrap_err().to_string().contains("isn't defined"));
-        let p = parse_str("services:\n  a:\n    image: x\n    logging:\n      driver: syslog\nmodels: {}\n", &[]).unwrap();
-        assert_eq!(p.warnings.len(), 2);
+        let p = parse_str("services:\n  a:\n    image: x\n    logging:\n      driver: syslog\nmodels: {}\nplugins: {}\n", &[]).unwrap();
+        assert_eq!(p.warnings.len(), 2, "{:?}", p.warnings);
+        assert!(p.warnings.iter().any(|w| w.contains("“plugins”")) && !p.warnings.iter().any(|w| w.contains("models")), "{:?}", p.warnings);
     }
 
     #[test]

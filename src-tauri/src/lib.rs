@@ -36,6 +36,7 @@ mod locks;
 mod logalerts;
 mod logquery;
 pub mod mcp;
+mod models;
 mod netdiag;
 mod notes;
 mod migrate;
@@ -309,6 +310,10 @@ pub fn run() {
             host::gpu::gpu_check,
             host::gpu::gpu_sample,
             host::gpu::containers_gpus,
+            models::models_scan,
+            models::models_test,
+            models::models_pull,
+            models::models_remove,
             commands::containers_list,
             commands::images_list,
             pins::image_pin,

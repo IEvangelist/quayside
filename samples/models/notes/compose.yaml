@@ -1,0 +1,35 @@
+# A notes service with a chat model and an embedding model, under the variable names it reads.
+# The web service uses no model, so it gets no model variables.
+name: notes
+
+services:
+  api:
+    image: docker.io/curlimages/curl:8.17.0
+    command: ["sh", "-c", "echo chat: $${CHAT_MODEL} at $${CHAT_URL}; echo embeddings: $${EMBED_MODEL} at $${EMBED_URL}; tail -f /dev/null"]
+    networks: [backend]
+    models:
+      chat:
+        endpoint_var: CHAT_URL
+        model_var: CHAT_MODEL
+      embeddings:
+        endpoint_var: EMBED_URL
+        model_var: EMBED_MODEL
+  web:
+    image: docker.io/curlimages/curl:8.17.0
+    command: ["sh", "-c", "tail -f /dev/null"]
+    networks: [frontend, backend]
+    depends_on: [api]
+
+networks:
+  frontend: {}
+  backend: {}
+
+models:
+  chat:
+    model: ai/qwen3:0.6B-Q4_K_M
+    context_size: 8192
+    runtime_flags: ["--temp", "0.2"]
+  embeddings:
+    model: ai/all-minilm
+    context_size: 512
+    runtime_flags: ["--embeddings"]

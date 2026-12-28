@@ -1,0 +1,50 @@
+{
+  "plan": {
+    "provider": {
+      "kind": "modelRunner",
+      "endpoint": "http://172.17.0.1:12434/v1/"
+    },
+    "models": [
+      {
+        "key": "llm",
+        "model": "ai/smollm2:360M-Q4_K_M",
+        "name": "ai/smollm2:360M-Q4_K_M",
+        "usedBy": [
+          "ask"
+        ]
+      }
+    ],
+    "variables": {
+      "ask": [
+        [
+          "LLM_URL",
+          "http://172.17.0.1:12434/v1/"
+        ],
+        [
+          "LLM_MODEL",
+          "ai/smollm2:360M-Q4_K_M"
+        ]
+      ]
+    },
+    "notes": []
+  },
+  "services": {
+    "ask": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "chat-ask-1",
+      "env": {
+        "LLM_URL": "http://172.17.0.1:12434/v1/",
+        "LLM_MODEL": "ai/smollm2:360M-Q4_K_M"
+      },
+      "volumes": [],
+      "network": "chat_default",
+      "aliases": [
+        "ask"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": []
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "plan": {
+    "provider": {
+      "kind": "ollama",
+      "service": "ollama",
+      "image": "docker.io/ollama/ollama:0.40.26",
+      "gpus": true
+    },
+    "models": [
+      {
+        "key": "chat",
+        "model": "ai/qwen3:0.6B-Q4_K_M",
+        "name": "qwen3:0.6b",
+        "contextSize": 8192,
+        "usedBy": [
+          "api"
+        ]
+      },
+      {
+        "key": "embeddings",
+        "model": "ai/all-minilm",
+        "name": "all-minilm",
+        "contextSize": 512,
+        "usedBy": [
+          "api"
+        ]
+      }
+    ],
+    "variables": {
+      "api": [
+        [
+          "CHAT_URL",
+          "http://ollama:11434/v1/"
+        ],
+        [
+          "CHAT_MODEL",
+          "qwen3:0.6b"
+        ],
+        [
+          "EMBED_URL",
+          "http://ollama:11434/v1/"
+        ],
+        [
+          "EMBED_MODEL",
+          "all-minilm"
+        ]
+      ]
+    },
+    "notes": [
+      "Docker Model Runner isn't running on this engine, so the ollama service runs Ollama (docker.io/ollama/ollama:0.40.26) with the GPUs and keeps its models in the quayside-ollama volume.",
+      "ai/qwen3:0.6B-Q4_K_M runs as qwen3:0.6b in Ollama.",
+      "Ollama doesn't take Model Runner's runtime_flags, so the chat and embeddings models' are left out.",
+      "Ollama gives every model the largest context_size, 8192."
+    ]
+  },
+  "services": {
+    "ollama": {
+      "image": "docker.io/ollama/ollama:0.40.26",
+      "name": "notes-ollama-1",
+      "env": {
+        "OLLAMA_HOST": "0.0.0.0:11434",
+        "OLLAMA_CONTEXT_LENGTH": "8192"
+      },
+      "volumes": [
+        "quayside-ollama:/root/.ollama"
+      ],
+      "network": "notes_backend",
+      "aliases": [
+        "ollama"
+      ],
+      "labels": {
+        "dev.quayside.models": "ollama"
+      },
+      "health": "ollama list",
+      "gpus": "All",
+      "dependsOn": []
+    },
+    "api": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "notes-api-1",
+      "env": {
+        "CHAT_URL": "http://ollama:11434/v1/",
+        "CHAT_MODEL": "qwen3:0.6b",
+        "EMBED_URL": "http://ollama:11434/v1/",
+        "EMBED_MODEL": "all-minilm"
+      },
+      "volumes": [],
+      "network": "notes_backend",
+      "aliases": [
+        "api"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": [
+        "ollama (service_started)"
+      ]
+    },
+    "web": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "notes-web-1",
+      "env": {},
+      "volumes": [],
+      "network": "notes_frontend",
+      "aliases": [
+        "web"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": [
+        "api (service_started)"
+      ]
+    }
+  }
+}

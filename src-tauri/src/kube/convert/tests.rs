@@ -398,6 +398,16 @@ fn the_report_reads_check_first() {
 }
 
 #[test]
+fn an_apps_models_are_checked_since_the_cluster_serves_none() {
+    let yaml = "name: chat\nservices:\n  ask:\n    image: docker.io/curlimages/curl:8.17.0\n    models: [llm]\nmodels:\n  llm:\n    model: ai/smollm2\n";
+    let c = run(yaml, &[], Target::default(), &[]);
+    let models = item(&c, "models");
+    assert_eq!((models.verdict, models.title.as_str(), models.services.clone()), (Verdict::Check, "ask uses a model", vec!["ask".to_string()]));
+    assert!(models.detail.contains("serves llm") && models.detail.contains("LLM_MODEL and LLM_URL"), "{}", models.detail);
+    assert!(run(APP, &app_files(), Target::default(), &[]).report.iter().all(|i| i.id != "models"), "an app without models gets no models item");
+}
+
+#[test]
 fn a_namespace_has_to_be_a_name() {
     let p = project(APP);
     let bad = Choices { namespace: Some("Not OK".into()), ..Choices::default() };

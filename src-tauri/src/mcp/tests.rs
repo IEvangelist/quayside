@@ -197,6 +197,27 @@ async fn query_logs_takes_the_logs_tabs_language_and_says_where_a_query_is_wrong
     stop.cancel();
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_models_tools_wait_for_local_models_and_check_their_arguments() {
+    let (client, stop) = connect(host(Some(missing_engine())), "models-tools").await;
+    let models = super::tools::toolset("models").unwrap();
+    assert_eq!(models.tools, ["list_models", "pull_model"]);
+    assert!(models.tools.iter().all(|t| super::tools::feature_of(t) == Some(crate::features::FeatureId::LocalModels)));
+    if crate::features::enabled(crate::features::FeatureId::LocalModels) {
+        assert!(!call(&client, "load_toolset", json!({ "toolsets": ["models"] })).await.0);
+        let (failed, text) = call(&client, "pull_model", json!({ "model": "llama3.2:1b", "server": "lm-studio" })).await;
+        assert!(failed && text.contains("ollama or model-runner"), "{text}");
+        let (failed, text) = call(&client, "pull_model", json!({ "model": "--rm", "server": "ollama" })).await;
+        assert!(failed && text.contains("isn't a model name"), "{text}");
+    } else {
+        let (failed, text) = call(&client, "load_toolset", json!({ "toolsets": ["models"] })).await;
+        assert!(failed && text.contains("Local models is off"), "{text}");
+        let (failed, text) = call(&client, "pull_model", json!({ "model": "llama3.2:1b", "server": "ollama" })).await;
+        assert!(failed && text.contains("Settings > Labs"), "{text}");
+    }
+    stop.cancel();
+}
+
 /// MCP Apps: a host that shows views sees tools point at them and can list and read them; any
 /// other host gets the plain catalog, and the same text results either way.
 #[tokio::test(flavor = "multi_thread")]

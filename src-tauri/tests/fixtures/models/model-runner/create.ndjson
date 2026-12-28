@@ -1,0 +1,6 @@
+{"type":"progress","message":"Downloaded: 0.00 MB","total":268812544,"layer":{"id":"sha256:4c1b2bd0d3dbc5b6e1e7c8a0f5f8d4d1bd1fb0b0a0d6a3a0a1f2e3d4c5b6a798","size":268797952,"current":0},"mode":"pull"}
+{"type":"progress","message":"Downloaded: 64.00 MB","total":268812544,"layer":{"id":"sha256:4c1b2bd0d3dbc5b6e1e7c8a0f5f8d4d1bd1fb0b0a0d6a3a0a1f2e3d4c5b6a798","size":268797952,"current":67108864},"mode":"pull"}
+{"type":"progress","message":"Downloaded: 192.00 MB","total":268812544,"layer":{"id":"sha256:4c1b2bd0d3dbc5b6e1e7c8a0f5f8d4d1bd1fb0b0a0d6a3a0a1f2e3d4c5b6a798","size":268797952,"current":201326592},"mode":"pull"}
+{"type":"progress","message":"Downloaded: 256.35 MB","total":268812544,"layer":{"id":"sha256:4c1b2bd0d3dbc5b6e1e7c8a0f5f8d4d1bd1fb0b0a0d6a3a0a1f2e3d4c5b6a798","size":268797952,"current":268797952},"mode":"pull"}
+{"type":"progress","message":"Downloaded: 256.36 MB","total":268812544,"layer":{"id":"sha256:9d1a2bf1c4e9e8b5f4c3a2b1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1","size":14592,"current":14592},"mode":"pull"}
+{"type":"success","message":"Model pulled successfully"}

@@ -44,6 +44,10 @@ pub enum Purpose {
     /// A service on this computer, such as the Aspire dashboard: never through a proxy, and
     /// redirects are returned rather than followed. The time limit covers the whole request.
     Loopback(Duration),
+    /// A long answer from a service on this computer, such as a model's reply or a model pull
+    /// (`models`): as `Loopback`, but 2 seconds to connect and 5 minutes between reads, with no
+    /// limit on the whole.
+    LoopbackStream,
     /// A small API call: a registry's or GitHub's API, Docker Hub search, the update feed, an AI
     /// endpoint. The time limit covers the whole request.
     Api(Duration),
@@ -66,7 +70,7 @@ impl Purpose {
     /// The most a response read whole may hold, for callers without a limit of their own.
     pub const fn max_body(self) -> u64 {
         match self {
-            Purpose::Loopback(_) | Purpose::Export(_) => 1 << 20,
+            Purpose::Loopback(_) | Purpose::LoopbackStream | Purpose::Export(_) => 1 << 20,
             Purpose::Webhook => 64 << 10,
             Purpose::Api(_) => 4 << 20,
             Purpose::Registry | Purpose::Mirror => 64 << 20,
@@ -78,6 +82,9 @@ impl Purpose {
         let builder = reqwest::Client::builder().user_agent(USER_AGENT);
         match self {
             Purpose::Loopback(limit) => builder.timeout(limit).redirect(reqwest::redirect::Policy::none()).no_proxy(),
+            Purpose::LoopbackStream => {
+                builder.connect_timeout(Duration::from_secs(2)).read_timeout(Duration::from_secs(300)).redirect(reqwest::redirect::Policy::none()).no_proxy()
+            }
             Purpose::Api(limit) | Purpose::Export(limit) => builder.timeout(limit),
             Purpose::Webhook => builder.timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()),
             Purpose::Registry => builder.connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(60)),
@@ -217,7 +224,7 @@ pub fn client_for(purpose: Purpose, config: &Arc<Config>) -> reqwest::Result<req
 fn build(purpose: Purpose, config: &Arc<Config>, live: bool) -> reqwest::Result<reqwest::Client> {
     let builder = purpose.builder();
     match purpose {
-        Purpose::Loopback(_) => builder.build(),
+        Purpose::Loopback(_) | Purpose::LoopbackStream => builder.build(),
         _ => config.apply(builder, live).build(),
     }
 }

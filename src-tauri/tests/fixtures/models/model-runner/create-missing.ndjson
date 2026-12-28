@@ -1,0 +1,2 @@
+{"type":"progress","message":"Downloaded: 0.00 MB","total":4096,"layer":{"id":"sha256:0b6d5f3c","size":4096,"current":0},"mode":"pull"}
+{"type":"error","message":"pulling ai/nope:latest: failed to resolve reference \"docker.io/ai/nope:latest\": docker.io/ai/nope:latest: not found"}

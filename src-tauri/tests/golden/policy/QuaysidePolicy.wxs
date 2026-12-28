@@ -6,6 +6,7 @@
     <Property Id="QUAYSIDE_FEATURE_RESOURCE_SAVER" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_CHANGE_TIMELINE" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_LOG_ALERTS" Secure="yes" />
+    <Property Id="QUAYSIDE_FEATURE_LOCAL_MODELS" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ENERGY" Secure="yes" />
     <Property Id="QUAYSIDE_FEATURE_ORG_REPORTING" Secure="yes" />
     <Property Id="QUAYSIDE_SETTING_THEME" Secure="yes" />
@@ -72,6 +73,10 @@
       <Component Id="QuaysidePolicy_features_log_alerts" Guid="*">
         <Condition>QUAYSIDE_FEATURE_LOG_ALERTS</Condition>
         <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="log-alerts" Type="integer" Value="[QUAYSIDE_FEATURE_LOG_ALERTS]" KeyPath="yes" />
+      </Component>
+      <Component Id="QuaysidePolicy_features_local_models" Guid="*">
+        <Condition>QUAYSIDE_FEATURE_LOCAL_MODELS</Condition>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Policies\Quayside\Features" Name="local-models" Type="integer" Value="[QUAYSIDE_FEATURE_LOCAL_MODELS]" KeyPath="yes" />
       </Component>
       <Component Id="QuaysidePolicy_features_energy" Guid="*">
         <Condition>QUAYSIDE_FEATURE_ENERGY</Condition>
@@ -279,6 +284,7 @@
       <ComponentRef Id="QuaysidePolicy_features_resource_saver" />
       <ComponentRef Id="QuaysidePolicy_features_change_timeline" />
       <ComponentRef Id="QuaysidePolicy_features_log_alerts" />
+      <ComponentRef Id="QuaysidePolicy_features_local_models" />
       <ComponentRef Id="QuaysidePolicy_features_energy" />
       <ComponentRef Id="QuaysidePolicy_features_org_reporting" />
       <ComponentRef Id="QuaysidePolicy_settings_theme" />

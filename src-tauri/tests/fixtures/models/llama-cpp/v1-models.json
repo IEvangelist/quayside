@@ -1,0 +1,12 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+      "object": "model",
+      "created": 1798484000,
+      "owned_by": "llamacpp",
+      "meta": { "vocab_type": 2, "n_vocab": 151936, "n_ctx_train": 32768, "n_embd": 896, "n_params": 494032768, "size": 397805568 }
+    }
+  ]
+}

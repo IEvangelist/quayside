@@ -317,14 +317,17 @@ pub const CATALOG: [Meta; 16] = [
     Meta {
         id: FeatureId::LocalModels,
         title: "Local models",
-        summary: "Finds model servers on this computer and pulls the models you choose.",
-        effects: &[fx(Downloads, "Pulls the models you choose")],
+        summary: "Finds the model servers on this computer, pulls the models you choose and provides the models compose files declare.",
+        effects: &[
+            fx(Downloads, "Pulls the models you choose, and the ones a compose file declares"),
+            fx(Changes, "Runs Ollama in a container for apps with models, where Docker Model Runner isn't running"),
+        ],
         os: &[],
         engines: &[],
         needs_policy: None,
         docs: "local-models",
         restart: false,
-        shipped: false,
+        shipped: true,
     },
     Meta {
         id: FeatureId::Energy,

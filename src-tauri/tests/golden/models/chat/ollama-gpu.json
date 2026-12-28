@@ -1,0 +1,77 @@
+{
+  "plan": {
+    "provider": {
+      "kind": "ollama",
+      "service": "ollama",
+      "image": "docker.io/ollama/ollama:0.40.26",
+      "gpus": true
+    },
+    "models": [
+      {
+        "key": "llm",
+        "model": "ai/smollm2:360M-Q4_K_M",
+        "name": "smollm2:360m",
+        "usedBy": [
+          "ask"
+        ]
+      }
+    ],
+    "variables": {
+      "ask": [
+        [
+          "LLM_URL",
+          "http://ollama:11434/v1/"
+        ],
+        [
+          "LLM_MODEL",
+          "smollm2:360m"
+        ]
+      ]
+    },
+    "notes": [
+      "Docker Model Runner isn't running on this engine, so the ollama service runs Ollama (docker.io/ollama/ollama:0.40.26) with the GPUs and keeps its models in the quayside-ollama volume.",
+      "ai/smollm2:360M-Q4_K_M runs as smollm2:360m in Ollama."
+    ]
+  },
+  "services": {
+    "ollama": {
+      "image": "docker.io/ollama/ollama:0.40.26",
+      "name": "chat-ollama-1",
+      "env": {
+        "OLLAMA_HOST": "0.0.0.0:11434"
+      },
+      "volumes": [
+        "quayside-ollama:/root/.ollama"
+      ],
+      "network": "chat_default",
+      "aliases": [
+        "ollama"
+      ],
+      "labels": {
+        "dev.quayside.models": "ollama"
+      },
+      "health": "ollama list",
+      "gpus": "All",
+      "dependsOn": []
+    },
+    "ask": {
+      "image": "docker.io/curlimages/curl:8.17.0",
+      "name": "chat-ask-1",
+      "env": {
+        "LLM_URL": "http://ollama:11434/v1/",
+        "LLM_MODEL": "smollm2:360m"
+      },
+      "volumes": [],
+      "network": "chat_default",
+      "aliases": [
+        "ask"
+      ],
+      "labels": {},
+      "health": null,
+      "gpus": "None",
+      "dependsOn": [
+        "ollama (service_started)"
+      ]
+    }
+  }
+}

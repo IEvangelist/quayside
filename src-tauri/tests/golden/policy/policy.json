@@ -4,6 +4,7 @@
     "resource-saver": "off",
     "change-timeline": "off",
     "log-alerts": "off",
+    "local-models": "off",
     "energy": "off",
     "org-reporting": "off"
   },

@@ -1,0 +1,1 @@
+{"running":true,"backends":{"llama.cpp":"running llama.cpp latest-cpu"},"kind":"Docker Engine","endpoint":"http://172.17.0.1:12434/v1/","endpointHost":"http://127.0.0.1:12434/v1/"}

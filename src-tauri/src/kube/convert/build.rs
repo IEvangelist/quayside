@@ -77,6 +77,7 @@ const FEATURES: &[&str] = &[
     "Credentials",
     "Resources",
     "GPUs",
+    "Models",
     "Names",
     "Files",
     "Watch",
@@ -2387,6 +2388,31 @@ impl<'a> Converter<'a> {
                     if watched.len() == 1 { "has" } else { "have" }
                 ),
                 watched,
+                Vec::new(),
+                None,
+            );
+        }
+        // Compose's `models:` (docs/specs/w3-local-models.md): here Docker Model Runner or Ollama
+        // serves them, and the cluster gets nothing that does.
+        if !self.p.models.is_empty() {
+            let keys: Vec<String> = self.p.models.iter().map(|m| m.key.clone()).collect();
+            let users: Vec<String> = self.p.services.iter().filter(|s| !s.extras.models.is_empty()).map(|s| s.name.clone()).collect();
+            let mut vars: Vec<String> = self.p.services.iter().flat_map(|s| s.extras.models.iter().flat_map(|b| <[String; 2]>::from(b.variables()))).collect();
+            vars.sort();
+            vars.dedup();
+            let title = match users.len() {
+                0 => "The app's models".to_string(),
+                1 => format!("{} uses a model", users[0]),
+                _ => format!("{} use models", and(&users)),
+            };
+            let reach = if vars.is_empty() { String::new() } else { format!(" Run one there and set {} to reach it.", and(&vars)) };
+            self.item(
+                "models",
+                "Models",
+                Verdict::Check,
+                title,
+                format!("Docker Model Runner or Ollama serves {} when the app runs here. The cluster gets no model server.{reach}", and(&keys)),
+                users,
                 Vec::new(),
                 None,
             );

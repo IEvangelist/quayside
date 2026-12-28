@@ -1,0 +1,19 @@
+# Asks a small model one question and prints the answer. The short syntax gives the service
+# LLM_URL, where the model answers OpenAI-style requests, and LLM_MODEL, its name.
+name: chat
+
+services:
+  ask:
+    image: docker.io/curlimages/curl:8.17.0
+    command:
+      - sh
+      - -c
+      - >-
+        curl -sS "$${LLM_URL}chat/completions" -H "Content-Type: application/json"
+        -d "{\"model\":\"$${LLM_MODEL}\",\"messages\":[{\"role\":\"user\",\"content\":\"Say hello in five words.\"}]}"
+    models:
+      - llm
+
+models:
+  llm:
+    model: ai/smollm2:360M-Q4_K_M

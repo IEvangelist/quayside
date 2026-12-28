@@ -325,6 +325,58 @@ fn timeline_lists_changes_newest_first_and_says_how_to_turn_it_on() {
 }
 
 #[test]
+fn models_lists_each_model_and_warns_about_a_server_open_to_the_network() {
+    let app = Fake::start("models", |_, _, _| {
+        Ok(json!({
+            "servers": [
+                { "provider": "ollama", "name": "Ollama", "state": { "kind": "running" }, "address": "http://127.0.0.1:11434", "api": "http://127.0.0.1:11434/v1", "manages": true, "ms": 3,
+                  "models": [
+                      { "id": "llama3.2:1b", "kind": "chat", "sizeBytes": 1_321_098_329u64, "contextLength": 131_072, "fit": { "lamp": "fits", "measured": false }, "loaded": { "bytes": 2_010_000_000u64 } },
+                      { "id": "qwen3:30b", "kind": "chat", "sizeBytes": 18_556_701_056u64, "contextLength": 262_144, "fit": { "lamp": "partly", "onGpu": 0.62, "measured": false } },
+                  ],
+                  "exposure": { "listens": ["0.0.0.0:11434"], "fix": "Set OLLAMA_HOST to 127.0.0.1 for the Ollama server, then quit Ollama and start it again." } },
+                { "provider": "lmStudio", "name": "LM Studio", "state": { "kind": "notFound" }, "address": "http://127.0.0.1:1234", "api": "http://127.0.0.1:1234/v1", "models": [], "manages": false, "ms": 0 },
+            ],
+            "checkedMs": 1_800_000_000_000u64, "tookMs": 412,
+        }))
+    });
+    let (code, out, err) = run(&app, "models", "");
+    assert_eq!(code, 0);
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines[0].starts_with("SERVER") && lines[0].contains("MODEL") && lines[0].contains("GPU"), "{out}");
+    assert!(
+        lines[1].starts_with("Ollama")
+            && lines[1].contains("llama3.2:1b")
+            && lines[1].contains("1.2 GB")
+            && lines[1].contains("fits")
+            && lines[1].contains("loaded"),
+        "{out}"
+    );
+    assert!(lines[2].contains("qwen3:30b") && lines[2].contains("62% on the GPU"), "{out}");
+    assert!(!out.contains("LM Studio"), "only what answers, unless --all: {out}");
+    assert!(err.contains("Ollama listens on 0.0.0.0:11434 and takes requests without a key. Set OLLAMA_HOST"), "{err}");
+    let (_, out, _) = run(&app, "models --all", "");
+    assert!(out.contains("LM Studio") && out.contains("not found at 127.0.0.1:1234"), "{out}");
+    let (_, out, _) = run(&app, "models --json", "");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap()["servers"][0]["models"][1]["id"], "qwen3:30b");
+
+    let empty = Fake::start("models-empty", |_, _, _| {
+        let ollama = json!({ "provider": "ollama", "name": "Ollama", "state": { "kind": "notFound" }, "address": "http://127.0.0.1:11434", "models": [] });
+        Ok(json!({ "servers": [ollama], "checkedMs": 0, "tookMs": 600 }))
+    });
+    let (code, out, _) = run(&empty, "models", "");
+    assert_eq!((code, out.as_str()), (0, "No model servers answer on this computer. Quayside looked for Ollama at 127.0.0.1:11434.\n"));
+
+    let off = Fake::start("models-off", |_, _, _| {
+        Err(Failure::new("featureOff", "Local models is off. The user can turn it on in Quayside under Settings > Labs.")
+            .with_hint("Run quayside features on local-models to turn it on."))
+    });
+    let (code, _, err) = run(&off, "models", "");
+    assert_eq!(code, 6, "a Labs feature that's off: {err}");
+    assert!(err.contains("quayside features on local-models"), "{err}");
+}
+
+#[test]
 fn ports_list_what_answers_and_check_one_port() {
     let app = Fake::start("ports", |_, params, _| {
         Ok(match params["port"].as_u64() {

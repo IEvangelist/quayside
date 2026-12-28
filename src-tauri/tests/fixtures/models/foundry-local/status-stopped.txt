@@ -1,0 +1,2 @@
+🔴 Model management service is not running!
+To start the service, run the following command: foundry service start
