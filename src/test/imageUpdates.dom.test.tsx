@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { handlers, type Handler } from "../../demo/fixtures/handlers";
 import { images } from "../../demo/fixtures/images";
 import { installMocks } from "../../demo/fixtures/mock";
+import { jobs } from "../../demo/fixtures/plumbing";
 import { ActivityProvider } from "../lib/activity";
 import { EngineProvider, useEngine } from "../lib/engine";
 import type { AppliedUpdate, ImageUpdates, UpdateCheck } from "../lib/imageUpdates";
@@ -37,6 +38,8 @@ beforeAll(() => {
 const original = { ...handlers };
 afterEach(() => {
   cleanup();
+  // A preview or check still streaming would send to a window that's gone once the file ends.
+  for (const cancel of [...jobs.values()]) cancel();
   vi.useRealTimers();
   localStorage.clear();
   Object.assign(handlers, original);
