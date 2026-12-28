@@ -1806,7 +1806,7 @@ pub async fn start_any(data_dir: &Path, engines: &dyn Engines, token: &Cancellat
     if !s.k3d_set_up() {
         return start(data_dir, token, log).await;
     }
-    let (_, runner) = k3d_parts(data_dir, engines, &s, token, log).await?;
+    let (backend, runner) = k3d_parts(data_dir, engines, &s, token, log).await?;
     {
         let mut rt = runtime();
         if rt.starting {
@@ -1815,12 +1815,15 @@ pub async fn start_any(data_dir: &Path, engines: &dyn Engines, token: &Cancellat
         rt.starting = true;
         rt.error = None;
     }
-    let started = match k3d::start(&runner, &k3d::name(), token, log).await {
-        Err(e) if k3d::lost_post_start_log(&e) => {
-            log("k3d lost the server's log after it started the nodes, so Quayside is waiting for them itself".into());
-            Box::pin(wait_started(&runner, &s, token, log)).await
-        }
-        other => other,
+    let started = if runner.engine == EngineKind::Podman {
+        log("Starting the cluster's containers…".into());
+        Box::pin(async {
+            k3d::start_containers(&backend, &s.k3d_spec(runner.rootless)).await?;
+            wait_started(&runner, &s, token, log).await
+        })
+        .await
+    } else {
+        k3d::start(&runner, &k3d::name(), token, log).await
     };
     {
         let mut rt = runtime();
@@ -1838,7 +1841,7 @@ pub async fn start_any(data_dir: &Path, engines: &dyn Engines, token: &Cancellat
     Ok(())
 }
 
-/// Waits for a k3d cluster's nodes after k3d started them but couldn't confirm it.
+/// Waits for a k3d cluster's nodes to be Ready once its containers have started.
 async fn wait_started(runner: &k3d::Runner, s: &Saved, token: &CancellationToken, log: Log<'_>) -> EngineResult<()> {
     let kc = OwnKubeconfig::write(&k3d::kubeconfig(runner, &k3d::name()).await?, s.port)?;
     wait_nodes(&kc.kubectl()?, s.k3d_spec(runner.rootless).nodes().len(), token, log).await.map(drop)
