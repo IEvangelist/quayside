@@ -114,8 +114,9 @@ async fn check_site(b: &Backend, site: &CloudLink, secrets: &Secrets) {
     assert_eq!(state, LinkState::Connected);
 
     assert_eq!(exec(b, APP, "wget -qO- -T 5 http://web.private.test/i.html").await.trim(), "hello-from-the-cloud");
-    // Names on the container network and on the internet still resolve.
-    assert!(exec(b, APP, &format!("nslookup {}", gateway_name(&site.id))).await.contains("Address"));
+    // Names on the container network and on the internet still resolve. getent stops at the first
+    // answer; nslookup also tries the runner's own search domains and fails when they don't know it.
+    assert!(!exec(b, APP, &format!("getent hosts {}", gateway_name(&site.id))).await.trim().is_empty());
 
     run(b, &["run", "--detach", "--name", LATE, "--network", SITE, ALPINE, "sleep", "600"]).await;
     let applied = apply(b, site).await.unwrap();

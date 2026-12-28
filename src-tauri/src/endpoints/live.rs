@@ -82,7 +82,10 @@ async fn published_ports_are_probed(b: Backend) {
     let quiet = find(QUIET);
     let nothing = answer(&quiet.check.clone().expect("checked")).await;
     eprintln!("nothing listening behind {}: {nothing:?}", quiet.address);
-    assert!(matches!(nothing, probe::Answer::NoReply | probe::Answer::Closed), "{nothing:?}");
+    // Rootless Podman's port forwarder accepts the connection itself, and with nothing behind it,
+    // sometimes holds it open longer than the probe listens, which reads as a quiet TCP service.
+    let held_open = b.kind == EngineKind::Podman && matches!(nothing, probe::Answer::Tcp { banner: None, .. });
+    assert!(matches!(nothing, probe::Answer::NoReply | probe::Answer::Closed) || held_open, "{nothing:?}");
 
     let listed = collect(Some(&b), &temp_dir("endpoints"), &[]).await.unwrap();
     let agent = listed.iter().find(|l| l.endpoint.host_port == web.host_port).unwrap_or_else(|| panic!("{listed:?}"));

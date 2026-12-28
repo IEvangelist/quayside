@@ -326,12 +326,28 @@ async fn versions(b: Backend) {
     if b.kind != EngineKind::Wslc {
         assert!(v.server.is_some(), "the engine's own version is known");
     }
+    if v.check_error.is_some() && github_api_spent().await {
+        eprintln!("skipped the release check: this address has used its anonymous GitHub API calls for the hour");
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
     assert!(v.check_error.is_none(), "{:?}", v.check_error);
     let latest = v.latest.as_ref().expect("releases were read");
     assert!(engine::parse::version_at_least(&latest.version, engine::minimum_version(b.kind)));
     let cached = engine::versions::versions(&dir, &detection, false).await;
     assert_eq!(cached.checked_at, v.checked_at, "a second check within a day uses the cache");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Whether this address has no anonymous GitHub API calls left this hour. GitHub allows 60, and CI
+/// runners share their addresses. Asking costs none of them.
+async fn github_api_spent() -> bool {
+    let Ok(client) = engine::versions::http() else { return false };
+    let Ok(response) = client.get("https://api.github.com/rate_limit").header("Accept", "application/vnd.github+json").send().await else { return false };
+    let Ok(text) = response.text().await else { return false };
+    let limits: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    eprintln!("GitHub API calls left: {}", limits["resources"]["core"]["remaining"]);
+    limits["resources"]["core"]["remaining"].as_u64() == Some(0)
 }
 
 /// The update jobs change what's installed on this PC, so they run only with `QUAYSIDE_LIVE_UPDATES=1`.
