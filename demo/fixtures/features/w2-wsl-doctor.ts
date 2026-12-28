@@ -150,7 +150,8 @@ let lastRunning: string[] = [];
 
 const memory = {
   wsl: { held: 7.9 * GIB, total: 11.7 * GIB, used: 3.2 * GIB, cache: 4.3 * GIB },
-  wslc: { held: 2.4 * GIB, total: 15.6 * GIB, used: 1.5 * GIB, cache: 0.7 * GIB },
+  // Settings > Engine resources gives WSL Containers 8 GB.
+  wslc: { held: 2.4 * GIB, total: 7.7 * GIB, used: 1.5 * GIB, cache: 0.7 * GIB },
 };
 const DISTRO_MEMORY: Record<string, number> = { Alpine: 41 * MIB, [K3S]: 1.3 * GIB, [DOCKER]: 2.2 * GIB };
 
@@ -370,8 +371,8 @@ function vms(inside: boolean): WslVm[] {
       heldBytes: Math.round(memory.wslc.held),
       inside: inside ? { totalBytes: Math.round(memory.wslc.total), usedBytes: Math.round(memory.wslc.used), cacheBytes: Math.round(memory.wslc.cache), freeBytes: Math.round(memory.wslc.total - memory.wslc.used - memory.wslc.cache) } : null,
       distros: [],
-      limitBytes: HOST_MEMORY / 2,
-      limitSet: false,
+      limitBytes: 8 * GIB,
+      limitSet: true,
       reclaim: { available: true, reason: null },
     });
   }

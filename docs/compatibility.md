@@ -138,6 +138,7 @@ Everything above was verified on Windows. The macOS and Linux builds are preview
 | Apple containers | CI only (no VM) | No | Apple silicon only. See [Apple containers](#apple-containers) |
 | Install and update engines | Built (Homebrew: Podman, and Docker Engine as Colima; Podman's installer package on Apple silicon) | Built (`pkexec` with apt or dnf: the distro's Podman, Docker Engine from Docker's repository) | `engine::packages`. Linux: the install and update scripts ran in `debian:13` and `fedora` (Podman 5.4.2 and 6.2.1) and `ubuntu:24.04` (Docker Engine 29.10.2) containers, and the owner and candidate parsers are tested against their `dpkg-query -S`, `rpm -qf` and `apt-cache policy` output. macOS: unit tests only |
 | Move engines, engine resources | No | No | Windows only for now; each says so |
+| WSL disks and memory | No | No | Windows only: Storage draws no WSL sections elsewhere, Settings > WSL memory says WSL runs only on Windows, and `quayside storage` exits saying so |
 | Terminal and live pull progress (PTY) | Built | Built | `portable-pty` uses a Unix PTY there |
 | MCP server | Built | Yes | A `0600` Unix socket in a `0700` folder that must belong to the user (`$XDG_RUNTIME_DIR` or `$TMPDIR`), with the peer's user ID checked on both ends; `mcp::pipe` and `mcp::tests` pass on Linux |
 | AI keys and tokens | Built (Keychain) | Built (Secret Service) | The `keyring` crate; the round-trip test is ignored because it writes to the real store |
@@ -157,6 +158,17 @@ Quayside remembers the distro it last found Docker Engine in (`docker-wsl.json` 
 ## Podman machines
 
 Quayside sets up new Podman machines rootful (`podman machine init --now --rootful`). WSL gives a rootless machine no cgroup controllers, so memory and CPU limits fail and memory isn't reported. An existing rootless machine keeps working; Settings > Engine resources has a Rootful switch, and the Run dialog says why its limit fields are off. Rootful and rootless keep separate images and containers.
+
+## WSL disks and memory
+
+Checked on WSL 3.1.0 with WSL Containers 3.1.0 and Docker Desktop 29.10.2. The live tests (`wsldoctor::live`, run with `--ignored wsldoctor::live --test-threads=1`) import a throwaway Alpine 3.25.1 distro named `quayside-live-wsld-*`, pinned by its SHA-256, and unregister it afterwards even when a test fails. They look at other distros read-only and never shut WSL down or ask for administrator rights.
+
+| What | Evidence |
+|---|---|
+| Disks and memory | `breakdown_reads_a_throwaway_distro_within_its_budget`: the throwaway's `ext4.vhdx` is listed with its size on the drive, which keeps a deleted 64 MB file's blocks, and what `df` says is used inside; WSL's VM and WSL Containers' (`vmmemWSL`, `vmmemwslc-cli-<user>`) are read through `NtQuerySystemInformation`, since `OpenProcess` on them is denied |
+| Compacting a data disk | `compacting_a_data_disk_lets_go_of_it_without_stopping_wsl`: a data disk mounted the way Quayside mounts Docker Engine's is trimmed, unmounted and detached with `wsl --unmount <path>`, free to open exclusively while other distros keep running, then attached again. A recording host stands in for the administrator step, whose `Optimize-VHD -Mode Full` and `diskpart` commands are unit-tested |
+| Make Sparse | `make_sparse_reports_what_wsl_answers`: WSL holds a stopped distro's own disk while its VM runs, even right after `--import`, so `wsl --manage <distro> --set-sparse true` fails with `ERROR_SHARING_VIOLATION`, which Quayside reports. That's why Make Sparse shuts WSL down. Older WSL versions that want `--allow-unsafe` are covered by parsing their output; Quayside never passes it |
+| `.wslconfig` | Edited on a copy (`tests/fixtures/wslconfig/commented.wslconfig`): comments, inline comments, unknown keys and CRLF stay as they were. Tests never write the real file |
 
 ## Versions and updates
 

@@ -63,6 +63,7 @@ An agent starts with Quayside's core tools: engines, insights, containers, logs,
 | `remote` | The [remote engines](/docs/engines#remote-engines) you added, with each one's state and round trip, and a connection test of one. Adding, trusting a host key, switching and removing stay with you |
 | `logs` | `query_logs`: a container's or an app's recent logs searched with the [Logs tab's query language](/docs/container-details#queries), newest matches first, with secrets masked. `get_log_alerts`: your [alert rules](/docs/container-details#alert-rules), what each follows and when it last fired, while they're on in Labs |
 | `kubernetes` | [Helm releases](/docs/kubernetes#helm), their history, upgrades and rollbacks, and CPU and memory from the cluster's metrics API, in the context the Apps page shows |
+| `wsl` | `get_wsl_storage`: on Windows, each [WSL disk](/docs/storage#wsl-disks) with what it takes on the drive, what's used inside and what compacting frees, and the memory WSL's VMs hold. Compacting and restarting WSL stay with you |
 
 Each tool takes room in the agent's context on every turn, so a short list leaves more room for your containers' logs and details. Prompts load the toolsets they use on their own. Quayside tells the agent its list changed, which VS Code and the Copilot CLI pick up, and the reply carries the new tools too. For an agent that never refreshes its list, add `--all-tools` after `mcp` in its configuration to list every tool from the start:
 

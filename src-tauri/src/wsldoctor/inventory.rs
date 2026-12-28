@@ -161,7 +161,14 @@ pub fn label(owner: Owner, distro: &str) -> String {
 pub fn disks(registered: &[Registered], sessions: &[Session], known: &Known, exists: &dyn Fn(&Path) -> bool) -> Vec<Found> {
     let mut out: Vec<Found> = sessions
         .iter()
-        .map(|s| Found { id: format!("wslc:{}", s.name), owner: Owner::Wslc, role: Role::Session, label: label(Owner::Wslc, ""), distro: Some(s.name.clone()), path: s.disk.clone() })
+        .map(|s| Found {
+            id: format!("wslc:{}", s.name),
+            owner: Owner::Wslc,
+            role: Role::Session,
+            label: label(Owner::Wslc, ""),
+            distro: Some(s.name.clone()),
+            path: s.disk.clone(),
+        })
         .collect();
     for r in registered.iter().filter(|r| r.version == 2) {
         let owner = owner_of(&r.name, known);

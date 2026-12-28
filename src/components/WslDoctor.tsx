@@ -135,7 +135,7 @@ function DiskRow({ disk, reading, settled, onPlan }: { disk: WslDisk; reading: b
           <span className="storage-row-title">{disk.label}</span>
           <span className="subtle">{roleText(disk)}</span>
           {disk.distro && disk.owner !== "wslc" && disk.owner !== "distro" && (
-            <span className="mono subtle wsl-distro" translate="no">
+            <span className="mono subtle wsl-disk-distro" translate="no">
               {disk.distro}
             </span>
           )}
@@ -382,7 +382,7 @@ function VmRow({ vm, reading, settled }: { vm: WslVm; reading: boolean; settled:
         {!vm.inside && reading ? <span className="skeleton wsl-reading" aria-hidden="true" /> : <MemoryBar vm={vm} />}
         <span className="subtle">{vm.heldBytes == null ? "Not running" : memoryFacts(vm) || "Windows doesn't say how much it holds"}</span>
         {vm.distros.length > 0 && (
-          <ul className="wsl-distros" aria-label={`Running in ${vm.label}`}>
+          <ul className="wsl-vm-distros" aria-label={`Running in ${vm.label}`}>
             {vm.distros.map((d) => (
               <li key={d.name}>
                 <span className="mono" translate="no">
@@ -429,6 +429,8 @@ export default function WslDoctor() {
   const wantedDisk = params.get("disk");
   useEffect(() => {
     if (!wanted || !data) return;
+    // Reclaim Now waits for the look inside to say which distros run, so memory waits for it too.
+    if (wanted === "memory" && !settled && reading) return;
     if (wanted === "compact") {
       const disk = data.disks.find((d) => d.id === wantedDisk);
       if (disk?.managed) setTarget({ disk, action: "compact" });
@@ -445,7 +447,7 @@ export default function WslDoctor() {
       },
       { replace: true },
     );
-  }, [wanted, wantedDisk, data, setParams]);
+  }, [wanted, wantedDisk, data, settled, reading, setParams]);
 
   const totals = useMemo(() => {
     const onDisk = disks.reduce((s, d) => s + d.onDiskBytes, 0);

@@ -19,6 +19,7 @@ export const APP_LINKS = {
   "Settings > Engine resources": "/settings?section=resources",
   "Settings > Engines > Move…": "/move",
   "Settings > Remote engines": "/settings?section=remote-engines",
+  "Settings > WSL memory": "/settings?section=wsl-memory",
   "Settings > Docker API": "/settings?section=docker-api",
   "Settings > Docker API > Get the docker CLI": "/settings?section=docker-api",
   "Settings > Command line": "/settings?section=command-line",
@@ -34,6 +35,8 @@ export const APP_LINKS = {
   "Settings > Alert rules": "/settings?section=log-alerts",
   "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
+  "Storage > WSL disks": "/storage",
+  "Storage > WSL memory": "/storage",
   "Ports > Reserved by Windows": "/ports",
 };
 

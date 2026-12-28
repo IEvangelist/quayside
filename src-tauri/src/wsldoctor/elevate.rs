@@ -152,7 +152,10 @@ impl Ended {
                 message: "The disk stayed in use, so it wasn't compacted.".into(),
                 detail: Some(r.trim_start_matches("busy:").trim().to_string()),
             }),
-            (_, Some(r)) => Err(EngineError::Command { message: "Windows couldn't compact the disk.".into(), detail: Some(r.trim_start_matches("failed:").trim().to_string()) }),
+            (_, Some(r)) => Err(EngineError::Command {
+                message: "Windows couldn't compact the disk.".into(),
+                detail: Some(r.trim_start_matches("failed:").trim().to_string()),
+            }),
             (code, None) => Err(EngineError::Command {
                 message: "The administrator step ended before it compacted anything.".into(),
                 detail: code.map(|c| format!("It exited with {c}.")),

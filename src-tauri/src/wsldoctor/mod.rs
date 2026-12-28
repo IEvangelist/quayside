@@ -49,7 +49,7 @@ use crate::{
     state::AppState,
 };
 
-const ELSEWHERE: &str = "WSL is on Windows only.";
+const ELSEWHERE: &str = "WSL runs only on Windows.";
 const NO_WSL: &str = "WSL isn't installed. Run wsl --install in PowerShell, then come back.";
 
 /// Whose a disk or distro is.
@@ -296,7 +296,9 @@ pub fn facts(engine: EngineKind) -> Option<crate::insights::WslFacts> {
         EngineKind::Docker | EngineKind::Podman => v.kind == VmKind::Wsl,
         EngineKind::Apple => false,
     });
-    let vm = vm.and_then(|v| Some(crate::insights::WslVm { id: v.id.clone(), label: v.label.clone(), held_bytes: v.held_bytes?, cache_bytes: v.inside.map(|i| i.cache_bytes) }));
+    let vm = vm.and_then(|v| {
+        Some(crate::insights::WslVm { id: v.id.clone(), label: v.label.clone(), held_bytes: v.held_bytes?, cache_bytes: v.inside.map(|i| i.cache_bytes) })
+    });
     Some(crate::insights::WslFacts { disks, vm })
 }
 
@@ -371,11 +373,10 @@ pub async fn breakdown(look: &Look, inside: bool) -> EngineResult<Breakdown> {
         *RUNNING.lock_safe() = now.clone();
         now
     };
-    let (registered, running_now, processes) = tokio::join!(
-        async { tokio::task::spawn_blocking(inventory::registered).await.unwrap_or_default() },
-        listed,
-        async { tokio::task::spawn_blocking(memory::vm_processes).await.unwrap_or_default() },
-    );
+    let (registered, running_now, processes) =
+        tokio::join!(async { tokio::task::spawn_blocking(inventory::registered).await.unwrap_or_default() }, listed, async {
+            tokio::task::spawn_blocking(memory::vm_processes).await.unwrap_or_default()
+        },);
     let sessions = inventory::sessions(&wslc_base);
     let mut found = inventory::disks(&registered, &sessions, &look.known, &|p: &Path| p.is_file());
     if let Some(only) = &look.disks_only {
@@ -394,7 +395,8 @@ pub async fn breakdown(look: &Look, inside: bool) -> EngineResult<Breakdown> {
     let probe_of = |target: &measure::Target| probes.iter().find(|(t, _)| t == target).and_then(|(_, p)| p.as_ref());
 
     let paths: Vec<PathBuf> = found.iter().map(|f| f.path.clone()).collect();
-    let sizes = tokio::task::spawn_blocking(move || paths.iter().map(|p| measure::file_size(p).unwrap_or_default()).collect::<Vec<_>>()).await.unwrap_or_default();
+    let sizes =
+        tokio::task::spawn_blocking(move || paths.iter().map(|p| measure::file_size(p).unwrap_or_default()).collect::<Vec<_>>()).await.unwrap_or_default();
     let now = now_ms();
     let mut disks = Vec::new();
     for (f, size) in found.iter().zip(sizes.into_iter().chain(std::iter::repeat(measure::FileSize::default()))) {
@@ -480,9 +482,17 @@ fn manual_steps(f: &inventory::Found, sparse: bool) -> Vec<ManualStep> {
     let quoted = elevate::ps_quote(&path);
     let mut out = Vec::new();
     if f.owner == Owner::DockerDesktop {
-        out.push(ManualStep { title: "Quit Docker Desktop".into(), detail: "From its icon in the notification area, so it lets go of its disk.".into(), command: None });
+        out.push(ManualStep {
+            title: "Quit Docker Desktop".into(),
+            detail: "From its icon in the notification area, so it lets go of its disk.".into(),
+            command: None,
+        });
     }
-    out.push(ManualStep { title: "Shut WSL down".into(), detail: "Every WSL distro stops, so WSL lets go of the disk.".into(), command: Some("wsl --shutdown".into()) });
+    out.push(ManualStep {
+        title: "Shut WSL down".into(),
+        detail: "Every WSL distro stops, so WSL lets go of the disk.".into(),
+        command: Some("wsl --shutdown".into()),
+    });
     if f.owner == Owner::Distro
         && f.role == Role::System
         && !sparse
@@ -523,7 +533,11 @@ fn vms(
     if wsl_process.is_some() || !running_now.is_empty() {
         let distros: Vec<DistroMemory> = running_now
             .iter()
-            .map(|d| DistroMemory { name: d.clone(), owner: inventory::owner_of(d, known), used_bytes: probe(&measure::Target::Distro(d.clone())).and_then(|p| p.cgroup_bytes) })
+            .map(|d| DistroMemory {
+                name: d.clone(),
+                owner: inventory::owner_of(d, known),
+                used_bytes: probe(&measure::Target::Distro(d.clone())).and_then(|p| p.cgroup_bytes),
+            })
             .collect();
         let inside = running_now.iter().find_map(|d| probe(&measure::Target::Distro(d.clone())).and_then(|p| p.memory));
         let ours = distros.iter().filter(|d| matches!(d.owner, Owner::Docker | Owner::Kubernetes | Owner::Podman)).map(|d| d.name.clone()).collect::<Vec<_>>();
@@ -548,7 +562,9 @@ fn vms(
             reclaim,
         });
     }
-    let wslc_limit = crate::engine::resources::wslc_settings_file().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| crate::engine::resources::read_wslc_settings(&t).memory_bytes);
+    let wslc_limit = crate::engine::resources::wslc_settings_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| crate::engine::resources::read_wslc_settings(&t).memory_bytes);
     for (session, process) in memory::session_vms(processes) {
         if !sessions.iter().any(|s| s.name.eq_ignore_ascii_case(&session)) && !cli_session(&session) {
             continue;
@@ -758,7 +774,11 @@ pub fn restart_plan(steps: &[actions::Step]) -> RestartPlan {
                 actions::Step::StartDocker(d) => format!("wsl -d {d} -u root -- systemctl start docker"),
                 _ => actions::shown(p, &args),
             });
-            let (kind, detail) = if s.is_start() { (actions::ItemKind::Start, "Quayside starts it again.") } else { (actions::ItemKind::Shutdown, "WSL reads .wslconfig again when it starts.") };
+            let (kind, detail) = if s.is_start() {
+                (actions::ItemKind::Start, "Quayside starts it again.")
+            } else {
+                (actions::ItemKind::Shutdown, "WSL reads .wslconfig again when it starts.")
+            };
             actions::Item { kind, title: s.doing().trim_end_matches('…').to_string(), command, detail: detail.into() }
         })
         .collect();
@@ -833,7 +853,10 @@ pub async fn wsl_reclaim(state: State<'_, AppState>, vm: String) -> EngineResult
         actions::Program::Wslc => look.wslc.clone().ok_or_else(|| EngineError::Unsupported("WSL Containers isn't installed.".into()))?,
         _ => wsl,
     };
-    let before = { let vm = vm.clone(); tokio::task::spawn_blocking(move || held(&vm)).await.ok().flatten() };
+    let before = {
+        let vm = vm.clone();
+        tokio::task::spawn_blocking(move || held(&vm)).await.ok().flatten()
+    };
     cli::run(&exe, &args, Duration::from_secs(60)).await?;
     // WSL hands freed memory back over a few seconds; the lowest reading is what it settled at.
     let mut after = None::<u64>;

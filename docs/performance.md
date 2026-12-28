@@ -417,6 +417,18 @@ A check asks each tagged image's registry which digest its tag names now (`src-t
 | Idle engine calls | Unchanged: 4 a minute on Builds, none from Bake, the builders or BuildKit history | `src/test/perf/bake.polling.dom.test.tsx` holds the Builds page and the Bake page's three tabs on Docker Engine to the budget, with none of their own commands after they open |
 | Startup JavaScript | 900 KB | 882 KB, 1 KB more than main's 881 KB (`scripts/check-bundle.mjs`). The Bake page and its graph load with the route, Create a Builder when it opens, and the Build dialog's Advanced section with the dialog |
 
+## WSL disks and memory
+
+[WSL disks and memory](../website/content/docs/storage.md#wsl-disks) measure only on the Storage page: when it opens and on **Refresh**, never on a timer, and not when the window comes back (`refetchOnWindowFocus` is off for them). The polling budget test (`src/test/perf/polling.dom.test.tsx`) fails if any other route asks for `wsl_breakdown`, or Storage asks more than twice as it opens. Insights read Storage's last look, within half an hour, and Settings > WSL memory reads `.wslconfig` alone.
+
+The breakdown is two looks asked at once. The look from outside reads WSL's registry entries, each disk file's size (`GetCompressedFileSizeW`) and the VMs' memory (`NtQuerySystemInformation`), starting no process, so the page has sizes on the drive at once. The look inside asks WSL which distros run, then runs one `sh` in each running distro and WSL Containers' session side by side (`df`, `/proc/meminfo`, the cgroup's `memory.current`), each given up after 8 s. Measured with `wsldoctor::live::breakdown_reads_a_throwaway_distro_within_its_budget`, on a throwaway Alpine distro beside docker-desktop and quayside-k3s, in a debug build on the Windows 11 test PC while other sessions' Rust builds kept its CPU at 85 to 97%:
+
+| Measure | Budget | Now |
+|---|---|---|
+| The look from outside: 5 disks, 2 VMs | 2 s | 29 ms, and 157 ms with the CPU at 97% |
+| The look inside the running distros | 2 s | 4.4 s and 7.1 s on the busy PC. `wsl --list --running` alone took 220 to 420 ms from a shell then, and each look inside 1.7 to 2.8 s. The live test holds 2 s only with `QUAYSIDE_LIVE_BUDGETS=1` and prints its time otherwise; it hasn't run on a quiet PC |
+| Compacting a data disk that 128 MB were written to and deleted from (2 GiB limit), with the administrator step left out | None | 23 s and 52 s on the busy PC |
+
 ## Benches
 
 `pnpm bench` times the code that runs on a user's data, with criterion, on generated inputs (`src-tauri/benches/hot_paths.rs`). The Windows baselines are from a release build on Windows 11 x64 while other builds ran on the same PC, so hold to their order of magnitude rather than the last digit; throughput is worked out from them. CI's `perf` job runs the benches on ubuntu-latest on every change to `src-tauri/` in a pull request and on every push to main, and compares each with main's last run, in the run's summary. A manual run of a branch (`gh workflow run ci.yml --ref <branch>`) skips them unless it's given `-f perf=true`, since they hold a runner for about 20 minutes. The CI column spans two runs of the same code: hosted runners differ in speed, and the second took 18 to 27% less time on every bench, so the summary judges each bench against the others' median change.

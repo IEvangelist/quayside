@@ -98,7 +98,8 @@ impl Probe {
 pub const DISTRO_PROBE: &str = "for m in / /mnt/quayside-data; do df -kP \"$m\" 2>/dev/null | tail -n +2 | sed 's/^/df /'; done\necho \"cgroup $(cat /sys/fs/cgroup/memory.current 2>/dev/null)\"\ngrep -E '^(MemTotal|MemFree|Buffers|Cached|SReclaimable|Shmem):' /proc/meminfo\n";
 
 /// The same inside WSL Containers' session, whose images and containers are on `/var/lib/docker`.
-pub const SESSION_PROBE: &str = "df -kP /var/lib/docker 2>/dev/null | tail -n +2 | sed 's/^/df /'\ngrep -E '^(MemTotal|MemFree|Buffers|Cached|SReclaimable|Shmem):' /proc/meminfo\n";
+pub const SESSION_PROBE: &str =
+    "df -kP /var/lib/docker 2>/dev/null | tail -n +2 | sed 's/^/df /'\ngrep -E '^(MemTotal|MemFree|Buffers|Cached|SReclaimable|Shmem):' /proc/meminfo\n";
 
 /// Reads what a probe printed. A mount listed twice (a folder that isn't a mount point reports the
 /// file system it's on) keeps its first line.

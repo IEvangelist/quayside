@@ -113,7 +113,13 @@ async fn breakdown_reads_a_throwaway_distro_within_its_budget() {
     let b = breakdown(&look, true).await.unwrap();
     let took = started.elapsed();
     let again = breakdown(&look, false).await.unwrap();
-    eprintln!("breakdown: {} disks, {} VMs; from outside in {} ms, with the looks inside in {} ms", b.disks.len(), b.vms.len(), quick.as_millis(), took.as_millis());
+    eprintln!(
+        "breakdown: {} disks, {} VMs; from outside in {} ms, with the looks inside in {} ms",
+        b.disks.len(),
+        b.vms.len(),
+        quick.as_millis(),
+        took.as_millis()
+    );
     for d in &b.disks {
         eprintln!("  {:<40} {:>8} MB on the drive, used {:?} MB, running {}", d.id, d.on_disk_bytes / MIB, d.used_bytes.map(|u| u / MIB), d.running);
     }

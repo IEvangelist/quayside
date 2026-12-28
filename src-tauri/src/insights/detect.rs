@@ -594,7 +594,9 @@ fn wsl_disk_bloat(g: &Gathered, out: &mut Vec<Insight>) {
             severity,
             Subject { kind: SubjectKind::Engine, id: String::new(), name: d.name.clone() },
             format!("{} takes {on_disk} for {used} of data", d.name),
-            format!("Its file takes {on_disk} on the drive while {used} is used inside. Deleting files inside a WSL disk never shrinks its file, so it stays as large as it ever got."),
+            format!(
+                "Its file takes {on_disk} on the drive while {used} is used inside. Deleting files inside a WSL disk never shrinks its file, so it stays as large as it ever got."
+            ),
             &format!("Compact it on the Storage page to free about {free}. Windows asks for administrator approval first."),
         );
         i.evidence.push(format!("{}: {on_disk} on the drive, {used} used inside", d.path));

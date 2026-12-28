@@ -36,6 +36,8 @@ The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, 
 
 [Quayside's cluster](/docs/kubernetes#quaysides-cluster) keeps how you set it up in `kube-cluster.json` in the data folder: where it runs, its k3s version, its engine, agents and ports. The k3d and Helm it downloads go in Quayside's tools folder, and charts Helm reads for a preview or a values check are cached in the data folder's `helm-charts` folder. Helm keeps its own repository list and cache where it always does.
 
+To measure [WSL's disks and memory](/docs/storage#wsl-disks), Quayside reads each disk's size and runs `df` and reads the memory figures inside the running distros, except Docker Desktop's and other programs' own distros, as your user and changing nothing. It writes `.wslconfig` in your user folder only when you save a change you've seen as a diff. While **Compact Now** runs, it keeps the step it's on in the data folder's `wsl-compact` folder, and disks waiting for **Compact When Idle** are kept in Quayside's window storage on your PC.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.

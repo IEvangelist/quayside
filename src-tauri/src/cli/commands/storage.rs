@@ -41,7 +41,6 @@ fn run(ctx: &mut Ctx, _parsed: &Parsed) -> Result<i32, Failure> {
     Ok(exit::OK)
 }
 
-
 fn row(d: &Value) -> Vec<Cell> {
     let used = match (d["used_inside_bytes"].as_u64(), d["running"].as_bool()) {
         (Some(u), _) => Cell::from(size(u)),
@@ -87,6 +86,9 @@ mod tests {
         assert_eq!(cells, ["Docker Engine's data disk", "46 GB", "12 GB", "about 33 GB"]);
         let stopped = json!({ "name": "Podman's system disk", "on_drive_bytes": 4_617_089_843u64, "used_inside_bytes": null, "reclaimable_bytes": null, "running": false });
         assert_eq!(row(&stopped)[2].text, "stopped");
-        assert_eq!(memory_line(&json!({ "name": "WSL", "held_bytes": 10_522_669_875u64, "cache_bytes": 6_012_954_214u64 })), "WSL holds 9.8 GB of memory, 5.6 GB of it cache.");
+        assert_eq!(
+            memory_line(&json!({ "name": "WSL", "held_bytes": 10_522_669_875u64, "cache_bytes": 6_012_954_214u64 })),
+            "WSL holds 9.8 GB of memory, 5.6 GB of it cache."
+        );
     }
 }

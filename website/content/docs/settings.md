@@ -148,7 +148,7 @@ Once an engine is in use, this section sets what it may use. Changes apply when 
 | Shut down when idle after | WSL Containers | 30 seconds |
 | Publish ports to your network | WSL Containers | Off, so published ports only answer on 127.0.0.1 |
 
-On Podman, the sliders start at the machine's current settings. **Use Default** puts a slider back to its default. Docker Engine's resources are set where it runs: in `.wslconfig` for a WSL distro, or on the host for a remote engine.
+On Podman, the sliders start at the machine's current settings. **Use Default** puts a slider back to its default. Docker Engine's resources are set where it runs: in `.wslconfig` for a WSL distro (see [WSL memory](#wsl-memory)), or on the host for a remote engine.
 
 ## Save points and volume backups
 
@@ -172,6 +172,10 @@ Whatever the settings, Quayside doesn't take a save point that would leave less 
 ## WSL distros
 
 On Windows, **WSL distros** lists each WSL distro with a switch that turns Docker on in it, so docker, Docker Compose and Testcontainers there use the engine selected in Quayside. Quayside lists each change before it makes it, **Test** checks a distro from the inside, and turning it off undoes the changes. See [Docker inside WSL distros](/docs/wsl-integration).
+
+## WSL memory
+
+On Windows, **WSL memory** sets in `.wslconfig` how much of this PC's memory WSL may take, and whether it gives memory its file cache holds back to Windows. A change shows as a diff before it's saved and applies once WSL restarts. **Open Storage** shows what WSL holds now. See [WSL memory](/docs/storage#wsl-memory).
 
 ## Network
 

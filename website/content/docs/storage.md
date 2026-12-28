@@ -1,6 +1,6 @@
 ---
 title: Storage
-description: See how much disk your images, containers, volumes and build cache take, clean up one kind at a time, and move engine data to another drive.
+description: See how much disk your images, containers, volumes and build cache take, clean up one kind at a time, shrink WSL's disks and move engine data to another drive.
 share: Find what's filling your disk and clear it
 ---
 
@@ -47,7 +47,54 @@ To remove only untagged images, use **Clean Up** on the [Images](/docs/images) p
 
 WSL Containers' own CLI has no `system df`, so Quayside works the numbers out itself: it adds up the image sizes and each container's writable layer. WSL Containers doesn't report volume sizes, so the Volumes row shows *Size not reported*. The build cache row comes from the Docker Engine that WSL Containers' session runs.
 
-WSL Containers keeps everything in one virtual disk file, and a note at the bottom of the page names that file and its size. Cleaning up frees space inside the virtual disk for new images and containers, but the file itself doesn't shrink on its own.
+WSL Containers keeps everything in one virtual disk file, and a note at the bottom of the page names that file and its size. Cleaning up frees space inside the virtual disk for new images and containers, but the file itself doesn't shrink on its own. [Compact](#compact) under **WSL disks** gives that space back to the drive.
+
+## WSL disks
+
+On Windows, **WSL disks** lists every virtual disk WSL keeps on this PC: WSL Containers' session disk, each WSL 2 distro's own disk, the data disks Quayside made for Docker Engine and its cluster, and Docker Desktop's data disk. Each row shows what the file takes on the drive, how much is used inside it, and about how much compacting would free. In the bar, what's used inside is filled and what compacting frees is hatched.
+
+::shot storage-wsl-doctor | WSL disks: WSL Containers' session disk takes 18.6 GB on the drive for 4.6 GB used inside, with Compact, and your own distros with Shrink It Yourself
+
+A WSL disk grows as files are written and keeps its size after they're deleted. The sizes on the drive show at once, and what's used inside fills in from a look into each running distro with `df`, which can take a few seconds. A stopped distro shows what was used when Quayside last looked, or nothing until you start it. Quayside measures when the page opens and on **Refresh**, never on a timer, and never looks inside Docker Desktop's distros.
+
+### Compact
+
+**Compact…** shows the plan before anything stops: about how much it frees, what stops while it runs, and each step with its command.
+
+::shot storage-wsl-compact | Compact WSL Containers' session disk: Frees about 13.5 GB. WSL Containers stops while it runs. A note says it needs administrator rights, then the steps with their commands
+
+1. Windows asks for administrator approval, which compacting a virtual disk needs. Nothing stops until you approve, and declining changes nothing.
+2. `fstrim` runs inside the engine, so the disk learns which blocks deleted files left free.
+3. The engine stops and WSL lets go of the disk. A data disk is unmounted and detached, and a session disk is let go with its session. A distro's own disk is held until WSL shuts down, which stops every running distro: the plan names each one, and Quayside starts its own engines again after.
+4. `Optimize-VHD` compacts the disk, or `diskpart` when Hyper-V's PowerShell module isn't installed. This step can't be stopped once it starts.
+5. The engine starts again, and a notification says how much was freed.
+
+**Compact When Idle** compacts the disk the next time the engine in use runs none of your containers, and Windows asks for approval then. The row says it's waiting, and **Don't Compact** takes it back.
+
+Quayside compacts only its own engines' disks. For your own distros and Docker Desktop's disk, **Shrink It Yourself** lists the commands to run: `wsl --shutdown`, `wsl --manage <distro> --set-sparse true` for a distro, and `Optimize-VHD` or `diskpart` as administrator. Quayside never runs them.
+
+### Make Sparse
+
+A sparse disk gives space back on its own as files are deleted, so it doesn't need compacting again. **Make Sparse…** on an engine's system disk runs `wsl --manage <distro> --set-sparse true`. WSL changes the setting only with the disk let go, so WSL shuts down and every running distro stops; the plan names them, and Quayside starts its own engines again after. WSL calls sparse disks experimental. Older versions of WSL refuse without `--allow-unsafe`, which Quayside never passes: update WSL with `wsl --update` instead.
+
+When one of Quayside's engines has a disk several times larger than what it holds, the AI page shows **WSL disk can shrink**, and its **Compact…** opens the plan. It uses what Storage last measured, within half an hour.
+
+## WSL memory
+
+**WSL memory** shows how much of this PC's memory each WSL VM holds: WSL's own (`vmmemWSL`), which every distro shares, and WSL Containers' (`vmmem` followed by its session's name). The bar marks the part that's file cache, and WSL's row lists each running distro with the memory it uses.
+
+::shot storage-wsl-memory | WSL holds 7.9 GB of this PC's memory, 4.3 GB of it file cache, with Reclaim Now, and the .wslconfig settings below
+
+Linux keeps files it has read in memory, and WSL holds on to that memory until the cache is dropped. **Reclaim Now** drops it from inside one of Quayside's own distros (Docker Engine's, the cluster's or Podman's machine) or WSL Containers' session, and the notification says how much the VM held before and after. Nothing stops. When WSL holds far more than its containers use, the AI page shows **WSL holding memory** with **Reclaim Memory**.
+
+Below the VMs are the memory settings in `.wslconfig`, which **Settings** > **WSL memory** has too:
+
+| Setting | In `.wslconfig` |
+|---|---|
+| Memory for WSL | `memory` under `[wsl2]`. WSL's default is half this PC's memory |
+| Give memory back to Windows | `autoMemoryReclaim` under `[experimental]`: `gradual`, `dropCache`, or `disabled` when it's off. WSL's default is `dropCache`, all at once when WSL has been idle a while |
+
+**Review and Save…** shows the change as a diff before it's written. Quayside changes only those lines, keeps your comments and every setting it doesn't know, and creates `.wslconfig` in your user folder if there isn't one. WSL reads the file when it starts, so a change applies after WSL restarts: **Restart WSL…** names every distro that stops, runs `wsl --shutdown`, then starts Quayside's own engines again. WSL Containers has settings of its own, in **Settings** > **Engine resources**, and keeps running.
 
 ## Move data to another drive
 

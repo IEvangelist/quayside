@@ -346,17 +346,23 @@ fn item(step: &Step, disk: &Disk, at: &Situation) -> Item {
         _ => shown(p, &args),
     });
     let (kind, title, detail) = match step {
-        Step::Approve(_) => (ItemKind::Approve, "Ask Windows for administrator approval".to_string(), "Decline Windows' prompt and nothing changes.".to_string()),
-        Step::StopDocker(d) => (ItemKind::Stop, format!("Stop Docker Engine in {d}"), "Its running containers stop; ones with a restart policy start again after.".into()),
+        Step::Approve(_) => {
+            (ItemKind::Approve, "Ask Windows for administrator approval".to_string(), "Decline Windows' prompt and nothing changes.".to_string())
+        }
+        Step::StopDocker(d) => {
+            (ItemKind::Stop, format!("Stop Docker Engine in {d}"), "Its running containers stop; ones with a restart policy start again after.".into())
+        }
         Step::StopCluster => (ItemKind::Stop, "Stop Kubernetes".into(), "Everything the cluster runs stops.".into()),
         Step::StopMachine(m) => (ItemKind::Stop, format!("Stop the {m} machine"), "Its running containers stop.".into()),
-        Step::StopSession(_) => (ItemKind::Stop, "Stop WSL Containers' session".into(), "Its running containers stop; ones with a restart policy start again after.".into()),
-        Step::Trim(_, mount) => (ItemKind::Trim, format!("Trim {mount}"), "Tells the disk which blocks deleted files left free, so compacting can give them back.".into()),
-        Step::Detach(_) => (
-            ItemKind::Detach,
-            "Let go of the data disk".into(),
-            format!("Unmounts it inside the distro, then detaches it: wsl --unmount {}", disk.path),
-        ),
+        Step::StopSession(_) => {
+            (ItemKind::Stop, "Stop WSL Containers' session".into(), "Its running containers stop; ones with a restart policy start again after.".into())
+        }
+        Step::Trim(_, mount) => {
+            (ItemKind::Trim, format!("Trim {mount}"), "Tells the disk which blocks deleted files left free, so compacting can give them back.".into())
+        }
+        Step::Detach(_) => {
+            (ItemKind::Detach, "Let go of the data disk".into(), format!("Unmounts it inside the distro, then detaches it: wsl --unmount {}", disk.path))
+        }
         Step::Terminate(d) => (ItemKind::Stop, format!("Stop {d}"), "Anything else running in it stops too.".into()),
         Step::Shutdown(others) => (
             ItemKind::Shutdown,
@@ -367,7 +373,9 @@ fn item(step: &Step, disk: &Disk, at: &Situation) -> Item {
                 format!("WSL keeps a distro's disk open until it shuts down, so {} stop too.", super::list(others))
             },
         ),
-        Step::Compact => (ItemKind::Compact, format!("Compact {}", file_name(&disk.path)), format!("With {}, as administrator. It can take a few minutes.", at.tool)),
+        Step::Compact => {
+            (ItemKind::Compact, format!("Compact {}", file_name(&disk.path)), format!("With {}, as administrator. It can take a few minutes.", at.tool))
+        }
         Step::SetSparse(_) => (ItemKind::Sparse, "Make the disk sparse".into(), "From now on it gives space back on its own as files are deleted.".into()),
         Step::StartDocker(d) => (ItemKind::Start, format!("Start Docker Engine in {d}"), "With its data disk, when it has one.".into()),
         Step::StartCluster => (ItemKind::Start, "Start Kubernetes".into(), "The cluster's workloads start again.".into()),
@@ -388,7 +396,12 @@ pub fn plan(disk: &Disk, action: Action, at: &Situation) -> EngineResult<Plan> {
         Step::Shutdown(others) => Some(others.clone()),
         _ => None,
     });
-    let restarts = |name: &str| list.iter().any(|s| matches!(s, Step::StartDocker(d) | Step::StartMachine(d) if d.eq_ignore_ascii_case(name)) || (name.eq_ignore_ascii_case(K3S) && list.contains(&Step::StartCluster)));
+    let restarts = |name: &str| {
+        list.iter().any(|s| {
+            matches!(s, Step::StartDocker(d) | Step::StartMachine(d) if d.eq_ignore_ascii_case(name))
+                || (name.eq_ignore_ascii_case(K3S) && list.contains(&Step::StartCluster))
+        })
+    };
     let stops = list.iter().any(|s| s.is_stop() && !matches!(s, Step::Shutdown(_))).then(|| match disk.owner {
         Owner::Wslc => "WSL Containers".to_string(),
         Owner::Kubernetes => "Kubernetes".to_string(),
@@ -406,9 +419,10 @@ pub fn plan(disk: &Disk, action: Action, at: &Situation) -> EngineResult<Plan> {
         engine: disk.owner.engine(),
         note: match action {
             Action::Sparse => Some("WSL calls sparse disks experimental: it asks you to report anything unexpected to its project on GitHub.".into()),
-            Action::Compact if !list.iter().any(|s| matches!(s, Step::Trim(..))) => {
-                Some(format!("{} isn't running, so Quayside can't trim it first, and compacting frees only what WSL already gave back. Start it first to free the most.", disk.label))
-            }
+            Action::Compact if !list.iter().any(|s| matches!(s, Step::Trim(..))) => Some(format!(
+                "{} isn't running, so Quayside can't trim it first, and compacting frees only what WSL already gave back. Start it first to free the most.",
+                disk.label
+            )),
             Action::Compact => None,
         },
         disk: disk.clone(),
@@ -587,8 +601,13 @@ impl Real {
             }
             if let Ok(Some(status)) = child.try_wait() {
                 return Err(match status.code() {
-                    Some(elevate::DECLINED) => EngineError::Command { message: "Windows didn't get administrator approval, so nothing changed.".into(), detail: None },
-                    code => EngineError::Command { message: "The administrator step didn't start, so nothing changed.".into(), detail: code.map(|c| format!("It exited with {c}.")) },
+                    Some(elevate::DECLINED) => {
+                        EngineError::Command { message: "Windows didn't get administrator approval, so nothing changed.".into(), detail: None }
+                    }
+                    code => EngineError::Command {
+                        message: "The administrator step didn't start, so nothing changed.".into(),
+                        detail: code.map(|c| format!("It exited with {c}.")),
+                    },
                 });
             }
             if self.token.is_cancelled() || asked.elapsed() > self.approval_timeout {
@@ -604,7 +623,8 @@ impl Real {
     }
 
     async fn compact(&self) -> EngineResult<Option<String>> {
-        let mut admin = self.admin.lock().await.take().ok_or_else(|| EngineError::Command { message: "The administrator step isn't running.".into(), detail: None })?;
+        let mut admin =
+            self.admin.lock().await.take().ok_or_else(|| EngineError::Command { message: "The administrator step isn't running.".into(), detail: None })?;
         std::fs::write(admin.dir.join("go"), b"").map_err(|e| EngineError::Io(e.to_string()))?;
         let started = Instant::now();
         let mut said = String::new();

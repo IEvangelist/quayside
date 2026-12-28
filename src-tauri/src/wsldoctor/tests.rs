@@ -36,7 +36,11 @@ fn an_edit_keeps_every_comment_key_and_line_it_doesnt_change() {
 fn an_edit_keeps_line_endings_and_adds_what_isnt_there() {
     let crlf = "[wsl2]\r\nswap=0\r\n";
     assert_eq!(wslconfig::set(crlf, "wsl2", "memory", Some("8GB")), "[wsl2]\r\nswap=0\r\nmemory=8GB\r\n");
-    assert_eq!(wslconfig::set("[wsl2]\nswap=0", "experimental", "autoMemoryReclaim", Some("dropCache")), "[wsl2]\nswap=0\n\n[experimental]\nautoMemoryReclaim=dropCache", "no newline at the end stays that way");
+    assert_eq!(
+        wslconfig::set("[wsl2]\nswap=0", "experimental", "autoMemoryReclaim", Some("dropCache")),
+        "[wsl2]\nswap=0\n\n[experimental]\nautoMemoryReclaim=dropCache",
+        "no newline at the end stays that way"
+    );
     assert_eq!(wslconfig::set("", "wsl2", "memory", Some("8GB")), "[wsl2]\nmemory=8GB\n", "a new file");
     // A key set twice: both lines agree after the change, each keeping its own spacing.
     let twice = "[wsl2]\nmemory=4GB\n[experimental]\nsparseVhd=true\n[wsl2]\nmemory = 6GB\n";
@@ -208,7 +212,11 @@ fn compacting_a_distros_own_disk_shuts_wsl_down_and_names_what_stops() {
     let plan = actions::plan(&d, Action::Compact, &at).unwrap();
     assert!(plan.shuts_down);
     let stopping: Vec<(&str, bool)> = plan.shutdown.iter().map(|s| (s.name.as_str(), s.restarts)).collect();
-    assert_eq!(stopping, [("docker-desktop", false), ("quayside-k3s", true), ("Debian", false)], "Quayside starts its own again, and says the rest stay stopped");
+    assert_eq!(
+        stopping,
+        [("docker-desktop", false), ("quayside-k3s", true), ("Debian", false)],
+        "Quayside starts its own again, and says the rest stay stopped"
+    );
     assert!(plan.items.iter().any(|i| i.command.as_deref() == Some("wsl --shutdown")));
 }
 
@@ -266,7 +274,13 @@ fn making_a_disk_sparse_needs_no_administrator() {
     let steps = actions::steps(&d, Action::Sparse, &at).unwrap();
     assert_eq!(
         steps,
-        [Step::StopCluster, Step::Shutdown(vec!["Ubuntu-24.04".into()]), Step::SetSparse("quayside-k3s".into()), Step::StartCluster, Step::StartDocker("Ubuntu-24.04".into())]
+        [
+            Step::StopCluster,
+            Step::Shutdown(vec!["Ubuntu-24.04".into()]),
+            Step::SetSparse("quayside-k3s".into()),
+            Step::StartCluster,
+            Step::StartDocker("Ubuntu-24.04".into())
+        ]
     );
     let plan = actions::plan(&d, Action::Sparse, &at).unwrap();
     assert!(!plan.admin && plan.tool.is_none() && plan.frees_bytes.is_none());
@@ -286,7 +300,11 @@ fn each_step_runs_exactly_this_command() {
         (Step::StopMachine("podman-machine-default".into()), Program::Podman, "podman machine stop podman-machine-default"),
         (Step::StopSession("wslc-cli-me".into()), Program::Wslc, "wslc --session wslc-cli-me system session terminate"),
         (Step::Trim(Inside::Distro("Ubuntu-24.04".into()), "/".into()), Program::Wsl, "wsl -d Ubuntu-24.04 -u root --exec fstrim -v /"),
-        (Step::Trim(Inside::Session("wslc-cli-me".into()), "/var/lib/docker".into()), Program::Wslc, "wslc --session wslc-cli-me system session run fstrim -v /var/lib/docker"),
+        (
+            Step::Trim(Inside::Session("wslc-cli-me".into()), "/var/lib/docker".into()),
+            Program::Wslc,
+            "wslc --session wslc-cli-me system session run fstrim -v /var/lib/docker",
+        ),
         (Step::Terminate("Ubuntu-24.04".into()), Program::Wsl, "wsl --terminate Ubuntu-24.04"),
         (Step::Shutdown(vec!["Debian".into()]), Program::Wsl, "wsl --shutdown"),
         (Step::SetSparse("Ubuntu-24.04".into()), Program::Wsl, "wsl --manage Ubuntu-24.04 --set-sparse true"),
@@ -388,7 +406,13 @@ fn reads_what_set_sparse_says() {
     assert!(in_use.to_string().starts_with("WSL still has Ubuntu-24.04's disk open"), "{in_use}");
     let old = actions::sparse_outcome(false, SPARSE_OLD, "", "Ubuntu-24.04").unwrap_err();
     assert!(matches!(old, EngineError::Unsupported(ref m) if m.contains("wsl --update")), "Quayside never passes --allow-unsafe: {old}");
-    let ok = actions::sparse_outcome(true, "Sparse VHDs are currently experimental. If you encounter unexpected behavior, please file an issue at https://github.com/microsoft/WSL.\r\n", "", "x").unwrap();
+    let ok = actions::sparse_outcome(
+        true,
+        "Sparse VHDs are currently experimental. If you encounter unexpected behavior, please file an issue at https://github.com/microsoft/WSL.\r\n",
+        "",
+        "x",
+    )
+    .unwrap();
     assert!(ok.unwrap().starts_with("Sparse VHDs are currently experimental"));
     assert_eq!(actions::sparse_outcome(true, "", "", "x").unwrap(), None);
 }
@@ -419,7 +443,26 @@ fn names_read_as_a_sentence() {
 fn a_disk_serializes_as_the_page_reads_it() {
     let d = disk("docker:data", Owner::Docker, Role::Data, "Ubuntu-24.04");
     let json = serde_json::to_value(&d).unwrap();
-    for key in ["id", "owner", "role", "label", "distro", "path", "onDiskBytes", "lengthBytes", "sparse", "running", "usedBytes", "limitBytes", "usedAtMs", "reclaimableBytes", "managed", "compact", "makeSparse", "manual"] {
+    for key in [
+        "id",
+        "owner",
+        "role",
+        "label",
+        "distro",
+        "path",
+        "onDiskBytes",
+        "lengthBytes",
+        "sparse",
+        "running",
+        "usedBytes",
+        "limitBytes",
+        "usedAtMs",
+        "reclaimableBytes",
+        "managed",
+        "compact",
+        "makeSparse",
+        "manual",
+    ] {
         assert!(json.get(key).is_some(), "{key}");
     }
     assert_eq!(json["owner"], "docker");

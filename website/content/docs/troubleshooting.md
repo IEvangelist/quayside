@@ -43,6 +43,23 @@ Meanwhile, **Choose Another Engine** switches to Docker Engine or Podman. Press 
 
 Docker Engine and Podman live in WSL distros, and WSL keeps a stopped distro's disk open until its virtual machine shuts down, about a minute after the last distro stops. When other distros are running, the VM doesn't shut down, so the move stops and names them. Stop them, or run `wsl --shutdown`, and move again.
 
+## A WSL disk stays large after you delete files
+
+A WSL disk grows as files are written and keeps its size after they're deleted, so pruning images frees room inside the disk but not on the drive. **Storage** > **WSL disks** shows each disk's size on the drive beside what's used inside it, and **Compact…** gives the difference back. **Make Sparse…** on an engine's own disk makes it give space back on its own from then on. [Storage](/docs/storage#wsl-disks) has the details.
+
+If a disk still looks large after compacting, its engine wasn't running when it was compacted, so Quayside couldn't trim it first: start the engine and compact again.
+
+## Compact Now or Make Sparse fails
+
+- "Windows didn't get administrator approval, so nothing changed." Compacting needs administrator rights, and Windows' prompt was declined or closed. Nothing stopped; run **Compact…** again and approve the prompt.
+- "WSL still has the disk open" after **Make Sparse…**: another program started a distro while WSL was shutting down. Close it, or run `wsl --shutdown`, and try again.
+- "This version of WSL keeps sparse disks off for now": run `wsl --update`. **Compact…** frees the space meanwhile.
+- Compacting uses `Optimize-VHD` from Hyper-V's PowerShell module, or `diskpart`, which comes with Windows. When neither is there, the disk's row says so and **Compact…** is off.
+
+## WSL holds memory after containers stop
+
+Linux keeps files it has read in memory as cache, and WSL holds on to that memory until the cache is dropped, so `vmmemWSL` in Task Manager can hold gigabytes while little runs. **Reclaim Now** in **Storage** > **WSL memory** gives the cache back now, and **Give memory back to Windows** in **Settings** > **WSL memory** keeps WSL doing it on its own. **Memory for WSL** caps what it can take; both apply after WSL restarts. [Storage](/docs/storage#wsl-memory) has the details.
+
 ## A request fails after switching engines
 
 "The active engine changed before this request finished. Try again." means you switched engines while something was still running against the old one. Quayside stops that request so it can't act on the new engine, and you can run it again.

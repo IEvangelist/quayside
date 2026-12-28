@@ -302,11 +302,7 @@ pub fn parse_size(text: &str) -> Option<u64> {
 
 /// The shortest way to write a size WSL reads: whole GB, else whole MB.
 pub fn format_size(bytes: u64) -> String {
-    if bytes.is_multiple_of(GIB) {
-        format!("{}GB", bytes / GIB)
-    } else {
-        format!("{}MB", bytes.div_ceil(MIB))
-    }
+    if bytes.is_multiple_of(GIB) { format!("{}GB", bytes / GIB) } else { format!("{}MB", bytes.div_ceil(MIB)) }
 }
 
 /// Why a memory limit can't be used, if it can't: at least 1 GB, and no more than this PC has.

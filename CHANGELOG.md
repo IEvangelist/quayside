@@ -4,6 +4,16 @@ Each release's section becomes its GitHub release notes, the "What's new" text i
 
 ## [Unreleased]
 
+### WSL disks and memory
+
+On Windows, the Storage page shows how much WSL takes of your drive and your memory, and gives it back.
+
+- **WSL disks** lists every virtual disk WSL keeps: WSL Containers' session disk, each distro's own disk, the data disks Quayside made and Docker Desktop's. Each shows what it takes on the drive, what's used inside it and about how much compacting frees.
+- **Compact…** shows what it frees and everything that stops, with each step's command, before anything changes. Compacting needs administrator rights, so Windows asks first and nothing stops until you approve. **Compact When Idle** waits until the engine runs none of your containers.
+- **Make Sparse…** makes an engine's own disk give space back on its own as files are deleted. For your own distros and Docker Desktop's disk, **Shrink It Yourself** lists the commands to run.
+- **WSL memory** shows what each WSL VM holds of this PC's memory and how much of that is file cache, and **Reclaim Now** gives the cache back. **Settings** > **WSL memory** sets WSL's memory limit in `.wslconfig` and whether it gives memory back on its own, showing the change as a diff and keeping your comments.
+- The AI page says when a disk takes several times what it holds, or when WSL holds far more memory than its containers use. Agents can read the same through the MCP server's `get_wsl_storage` tool, in the new `wsl` toolset, and `quayside storage` prints it in a terminal.
+
 ### Network Doctor
 
 - **Diagnostics** has a **Network Doctor** tab that follows the way out from a container to a host on the internet, one hop at a time: the container, where the engine runs, your computer, the proxy and the host. It compares the DNS answers and TLS certificate chains each side gets, measures the largest packet that gets through, checks your computer's routes against container networks with VPNs included, and on Windows reads WSL's network settings, the Hyper-V firewall in front of WSL and the ports Windows reserved.

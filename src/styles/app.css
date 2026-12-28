@@ -22532,7 +22532,7 @@ tr[data-expanded] .compat-chevron {
   min-width: 0;
 }
 
-.wsl-distro {
+.wsl-disk-distro {
   max-width: 100%;
   overflow: clip;
   font-size: var(--text-xs);
@@ -22585,6 +22585,19 @@ tr[data-expanded] .compat-chevron {
   justify-self: start;
 }
 
+/* Commands wrap, as GPU checks' do, so a narrow window has no sideways scroller to reach by keyboard. */
+.wsl-manual-body .net-snippet-code,
+.wsl-manual-body .net-snippet-code pre,
+.wsl-manual-body .net-snippet-code code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
+}
+
+.wsl-manual-body .net-snippet-code pre {
+  width: auto;
+}
+
 .wsl-row-action {
   display: grid;
 }
@@ -22635,7 +22648,7 @@ tr[data-expanded] .compat-chevron {
   margin: 0;
 }
 
-.wsl-distros {
+.wsl-vm-distros {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s0) var(--s4);
@@ -22645,7 +22658,7 @@ tr[data-expanded] .compat-chevron {
   list-style: none;
 }
 
-.wsl-distros li {
+.wsl-vm-distros li {
   min-width: 0;
   overflow-wrap: anywhere;
 }

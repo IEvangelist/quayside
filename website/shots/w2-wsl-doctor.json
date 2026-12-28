@@ -1,0 +1,23 @@
+[
+  {
+    "id": "storage-wsl-doctor",
+    "alt": "The WSL disks section of the Storage page: 72.5 GB on the drive, about 17.6 GB to free. WSL Containers' session disk takes 18.6 GB on the drive with 4.6 GB used inside and about 13.5 GB to free, shown as a bar that is mostly hatched, with Compact. Alpine and Debian, your own distros, have Shrink It Yourself in place of Compact; Debian is stopped, so it says to start it to see what's used inside. Podman's system disk shows 2.1 GB used inside when last read, 2 hours ago, with Make Sparse and Compact.",
+    "route": "#/storage?wsl=disks",
+    "steps": [{ "waitFor": ".wsl-disks" }, { "wait": 900 }, { "click": { "text": "A WSL disk grows as files are written" } }],
+    "settle": 600
+  },
+  {
+    "id": "storage-wsl-compact",
+    "alt": "Compact WSL Containers' session disk?, over the Storage page. Frees about 13.5 GB. WSL Containers stops while it runs. A note says it needs administrator rights: Optimize-VHD compacts the disk as administrator, so Windows asks for approval first, and nothing stops until you approve. The steps follow with their commands: ask Windows for approval, trim /var/lib/docker with wslc, stop WSL Containers' session, compact storage.vhdx, and start WSL Containers. Cancel is focused, beside Compact When Idle and Compact Now.",
+    "route": "#/storage?wsl=compact&disk=wslc%3Awslc-cli-you",
+    "steps": [{ "waitFor": ".wsl-plan .engine-changes" }, { "wait": 300 }],
+    "settle": 600
+  },
+  {
+    "id": "storage-wsl-memory",
+    "alt": "The WSL memory section of the Storage page. WSL, as vmmemWSL, holds 7.9 GB of this PC's memory, 4.3 GB of it file cache, up to 12 GB, with Ubuntu-24.04 using 2.2 GB, quayside-k3s 1.3 GB and Alpine 41 MB, and Reclaim Now. WSL Containers holds 2.4 GB, up to 8 GB. Below, .wslconfig's settings: Memory for WSL is a custom 12 GB, Give memory back to Windows is on, all at once when idle, and Restart WSL applies a change.",
+    "route": "#/storage?wsl=memory",
+    "steps": [{ "waitFor": ".wsl-vms" }, { "wait": 900 }, { "click": { "text": "4.3 GB of it file cache" } }],
+    "settle": 600
+  }
+]
