@@ -298,6 +298,58 @@ fn ports_list_what_answers_and_check_one_port() {
     assert_eq!((code, err.as_str()), (2, "Error: 70000 isn't a port. Give one from 1 to 65535.\n"));
 }
 
+fn templates_app(tag: &str, licensed: bool) -> Fake {
+    Fake::start(tag, move |method, params, notes| match method {
+        "templates.plan" => Ok(json!({
+            "template": "postgres", "title": "PostgreSQL", "name": "postgres", "on": "Docker Engine", "stack": false,
+            "lines": ["Creates and starts the container postgres from postgres:18.7-alpine, downloading what Docker Engine doesn't have."],
+            "volumes": ["postgres-data"],
+            "licenses": if licensed { json!([{ "name": "the PostgreSQL License", "url": "https://www.postgresql.org/about/licence/" }]) } else { json!([]) },
+            "accepted": false,
+        })),
+        "templates.launch" => {
+            assert_eq!(params["acceptLicense"], licensed);
+            notes.send(json!({ "line": "Download postgres:18.7-alpine (8.2 s)" }));
+            Ok(json!({
+                "templateName": "PostgreSQL", "bind": "127.0.0.1", "ready": true,
+                "ports": [{ "host": 5432, "container": 5432, "protocol": "tcp" }],
+                "connections": [{ "label": "Connection string", "value": "postgresql://postgres:••••••••@localhost:5432/postgres", "secret": true }],
+            }))
+        }
+        other => Err(Failure::failed(format!("unexpected {other}"))),
+    })
+}
+
+#[test]
+fn a_template_launch_shows_what_it_makes_asks_and_prints_how_to_connect() {
+    let app = templates_app("templates", false);
+    let (code, _, err) = run(&app, "templates launch postgres", "n\n");
+    assert_eq!(code, 7, "{err}");
+    assert!(err.contains("Launching PostgreSQL as postgres on Docker Engine:") && err.contains("Keeps its data in postgres-data."), "{err}");
+    assert_eq!(app.methods(), ["templates.plan"], "nothing launches until yes");
+    let (code, out, err) = run(&app, "templates launch postgres", "y\n");
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("Download postgres:18.7-alpine (8.2 s)"), "{err}");
+    for part in [
+        "Launched PostgreSQL as postgres on Docker Engine, and it's ready.",
+        "Ports: 127.0.0.1:5432 -> 5432/tcp",
+        "Connection string: postgresql://postgres:••••••••@",
+    ] {
+        assert!(out.contains(part), "{part} in {out}");
+    }
+}
+
+#[test]
+fn a_template_with_a_license_launches_only_once_its_accepted() {
+    let app = templates_app("templates-license", true);
+    let (code, _, err) = run(&app, "templates launch postgres --yes", "");
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("comes with the PostgreSQL License (https://www.postgresql.org/about/licence/)") && err.contains("Add --accept-license"), "{err}");
+    let (code, _, _) = run(&app, "templates launch postgres --accept-license --yes", "");
+    assert_eq!(code, 0);
+    assert_eq!(app.methods().last().map(String::as_str), Some("templates.launch"));
+}
+
 #[test]
 fn failures_from_the_app_keep_their_message_hint_and_exit_code() {
     let app = Fake::start("failures", |_, _, _| Err(Failure::not_found("There's no container named web.").with_hint("Did you mean shop-web-1?")));
