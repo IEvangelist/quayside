@@ -18,8 +18,15 @@ use crate::locks::LockExt;
 
 /// How long ranges read once are reused.
 pub const KEEP: Duration = Duration::from_secs(300);
+/// How long a failed read is reused: long enough not to ask netsh on every check, short enough
+/// that one slow moment isn't shown for five minutes.
+const KEEP_FAILED: Duration = Duration::from_secs(30);
 
 static CACHE: Mutex<Option<(Instant, Reserved)>> = Mutex::new(None);
+
+fn kept_for(reserved: &Reserved) -> Duration {
+    if reserved.problem.is_some() { KEEP_FAILED } else { KEEP }
+}
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -72,7 +79,7 @@ pub async fn excluded(refresh: bool) -> Reserved {
     if !cfg!(windows) {
         return Reserved { supported: false, ranges: Vec::new(), dynamic: None, read_ms: crate::engine::build::now_ms(), problem: None };
     }
-    if !refresh && let Some((_, reserved)) = CACHE.lock_safe().as_ref().filter(|(at, _)| at.elapsed() < KEEP) {
+    if !refresh && let Some((_, reserved)) = CACHE.lock_safe().as_ref().filter(|(at, reserved)| at.elapsed() < kept_for(reserved)) {
         return reserved.clone();
     }
     let reserved = read().await;
@@ -195,9 +202,25 @@ mod tests {
         let first = excluded(false).await;
         assert_eq!(first.supported, cfg!(windows));
         assert_eq!(excluded(false).await.read_ms, first.read_ms, "the second read comes from the cache");
+    }
+
+    #[test]
+    fn a_failed_read_is_kept_only_briefly() {
+        let good = Reserved { supported: true, ranges: Vec::new(), dynamic: None, read_ms: 0, problem: None };
+        let failed = Reserved { problem: Some("netsh couldn't list the reserved ports: it didn't answer in time".into()), ..good.clone() };
+        assert_eq!(kept_for(&good), KEEP);
+        assert_eq!(kept_for(&failed), KEEP_FAILED);
+    }
+
+    // This PC's real ranges. Ignored because netsh can take longer than its 5 s limit while the
+    // whole suite runs at once, as it does in CI; run it by hand on Windows.
+    #[tokio::test]
+    #[ignore]
+    async fn live_netsh_lists_the_reserved_ranges() {
+        let reserved = excluded(true).await;
         if cfg!(windows) {
-            assert!(first.problem.is_none(), "{:?}", first.problem);
-            assert!(first.dynamic.is_some());
+            assert!(reserved.problem.is_none(), "{:?}", reserved.problem);
+            assert!(reserved.dynamic.is_some());
         }
     }
 }
