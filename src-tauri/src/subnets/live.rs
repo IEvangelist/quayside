@@ -105,8 +105,21 @@ async fn create_with_options(b: Backend) {
         }
         let text = inspect.to_string();
         assert!(text.contains(cold.gateway.as_deref().unwrap()), "the gateway: {inspect:#}");
-        // Docker writes the range back as it was given; Podman as its first and last address.
-        assert!(text.contains(&range.to_string()) || text.contains(&range.nth(0).unwrap().to_string()), "the IP range: {inspect:#}");
+        // Docker writes the range back as it was given. Podman writes the addresses it leases: from
+        // inside the range (its first address, the range's own, is skipped) to the range's last.
+        let lease = inspect
+            .pointer("/subnets")
+            .and_then(Value::as_array)
+            .and_then(|all| all.iter().find(|s| s["subnet"] == subnet.to_string()))
+            .and_then(|s| s.get("lease_range"));
+        match lease {
+            Some(lease) => {
+                assert_eq!(lease["end_ip"].as_str(), Some(range.last().to_string().as_str()), "the IP range: {inspect:#}");
+                let start = lease["start_ip"].as_str().and_then(|s| s.parse::<std::net::IpAddr>().ok());
+                assert!(start.is_some_and(|s| range.holds(s)), "the IP range: {inspect:#}");
+            }
+            None => assert!(text.contains(&range.to_string()), "the IP range: {inspect:#}"),
+        }
         assert_eq!(get(&inspect, "/Internal", "/internal"), Some(&Value::Bool(true)), "{inspect:#}");
         assert_eq!(get(&inspect, "/Labels/com.example.team", "/labels/com.example.team").and_then(Value::as_str), Some("payments"), "{inspect:#}");
         if b.kind == EngineKind::Podman {
