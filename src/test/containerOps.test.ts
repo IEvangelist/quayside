@@ -125,6 +125,9 @@ describe("Duplicate's form", () => {
       { key: "limits", label: "Limits", value: `1.5 CPUs · ${formatBytes(536870912)}` },
       { key: "networks", label: "Networks", value: "backend" },
     ]);
+    const gpus = (value: string) => keptFacts({ kept: [{ key: "gpus", value }], networks: [] })[0];
+    expect([gpus("all"), gpus("2"), gpus("0,nvidia.com/gpu=1")].map((f) => f.value)).toEqual(["Every GPU", "2 GPUs", "GPUs 0 and 1"]);
+    expect(gpus("all").label).toBe("GPUs");
   });
 
   it("starts from the plan: its name and free ports, every volume shared", () => {

@@ -11,6 +11,7 @@ use super::{
 use crate::engine::{
     Backend, PortSpec, RunSpec,
     error::EngineError,
+    gpus::{GpuDriver, Gpus},
     model::{Container, ContainerState, EngineKind, PortBinding, Support},
     strings,
 };
@@ -361,6 +362,26 @@ fn an_apps_container_is_copied_as_one_of_its_own() {
 
     let sandbox = json!({ "Name": "/sb", "Image": "sha256:1", "Config": { "Image": "alpine", "Labels": { "dev.quayside.sandbox": "abc" } } });
     assert!(matches!(duplicate::source(&sandbox, None, EngineKind::Docker), Err(EngineError::Unsupported(_))));
+}
+
+#[test]
+fn a_copy_gets_the_originals_gpus_without_their_devices_twice() {
+    let with = |host: Value| json!({ "Name": "/ml", "Image": "sha256:1", "Config": { "Image": "ml" }, "HostConfig": host });
+    let requested =
+        duplicate::source(&with(json!({ "DeviceRequests": [{ "Driver": "", "Count": -1, "Capabilities": [["gpu"]] }] })), None, EngineKind::Docker).unwrap();
+    assert_eq!((&requested.spec.gpus, requested.spec.gpu_driver), (&Gpus::All, Some(GpuDriver::Nvidia)));
+    assert!(requested.kept.iter().any(|k| k.key == "gpus" && k.value == "all"), "{:?}", requested.kept);
+
+    let devices = json!({ "Devices": [
+        { "PathOnHost": "/dev/dxg", "PathInContainer": "/dev/dxg", "CgroupPermissions": "rwm" },
+        { "PathOnHost": "/dev/fuse", "PathInContainer": "/dev/fuse", "CgroupPermissions": "rwm" }
+    ] });
+    let directx = duplicate::source(&with(devices), None, EngineKind::Docker).unwrap();
+    assert_eq!((&directx.spec.gpus, directx.spec.gpu_driver), (&Gpus::All, Some(GpuDriver::Directx)));
+    assert_eq!(directx.spec.devices, ["/dev/fuse"], "the GPU flags bring /dev/dxg back");
+
+    let plain = duplicate::source(&with(json!({})), None, EngineKind::Docker).unwrap();
+    assert!(!plain.spec.gpus.any() && !plain.kept.iter().any(|k| k.key == "gpus"));
 }
 
 #[test]

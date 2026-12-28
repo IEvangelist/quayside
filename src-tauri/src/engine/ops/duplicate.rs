@@ -26,6 +26,7 @@ use super::{WSLC_METADATA_LABEL, container_name, session_docker};
 use crate::engine::{
     ACTION_TIMEOUT, Backend, ContainerAction, EnvVar, HealthSpec, ObjectType, PortSpec, QUERY_TIMEOUT, RunSpec, VolumeSpec,
     error::{EngineError, EngineResult},
+    gpus::{self, Gpus},
     hosts,
     model::*,
     strings,
@@ -226,6 +227,22 @@ pub fn shown_path(path: &str) -> String {
 /// A volume name the engine generated (64 hex digits) for an anonymous volume.
 fn anonymous(name: &str) -> bool {
     name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A device the GPU flags give a container again: NVIDIA's nodes, WSL's DirectX 12 device,
+/// `/dev/dri`, or a CDI device name.
+fn gpu_node(host: &str) -> bool {
+    host.starts_with("/dev/nvidia") || host == gpus::DXG || host == gpus::DRI || host.starts_with("/dev/dri/") || gpus::is_cdi_name(host)
+}
+
+/// GPUs as the copy's list of what comes along has them: `all`, a count, or the devices' names.
+fn gpus_kept(gpus: &Gpus) -> String {
+    match gpus {
+        Gpus::None => String::new(),
+        Gpus::All => "all".into(),
+        Gpus::Count(n) => n.to_string(),
+        Gpus::Devices(ids) => ids.join(","),
+    }
 }
 
 /// Labels the copy doesn't take: Compose's (the copy belongs to no app), WSL Containers' record of
@@ -473,10 +490,13 @@ pub fn source(c: &Value, image: Option<&Value>, kind: EngineKind) -> EngineResul
         })
         .collect();
     spec.shm_size = number(c, "/HostConfig/ShmSize").map(|n| n as u64).filter(|n| *n > 0 && !DEFAULT_SHM.contains(n)).map(|n| n.to_string());
-    spec.gpus = c
-        .pointer("/HostConfig/DeviceRequests")
-        .and_then(Value::as_array)
-        .is_some_and(|requests| requests.iter().any(|r| r.get("Driver").and_then(Value::as_str) == Some("nvidia") || r.to_string().contains("\"gpu\"")));
+    // GPUs go to the copy as GPU flags, which bring their device nodes back with them.
+    if let Some((gpus, driver)) = gpus::from_inspect(c) {
+        spec.devices.retain(|d| !gpu_node(d.split(':').next().unwrap_or_default()));
+        keep("gpus", gpus_kept(&gpus));
+        spec.gpus = gpus;
+        spec.gpu_driver = driver;
+    }
     let runtime = text(c, "/OCIRuntime").or_else(|| text(c, "/HostConfig/Runtime"));
     spec.runtime = runtime.filter(|r| !DEFAULT_RUNTIMES.contains(r)).map(str::to_string);
     if let Some(runtime) = &spec.runtime {
@@ -671,7 +691,17 @@ impl Backend {
         };
         let reference = container.pointer("/Config/Image").or_else(|| container.get("ImageName")).and_then(Value::as_str).unwrap_or_default().to_string();
         let image = if reference.is_empty() { None } else { self.inspect(ObjectType::Image, &reference).await.ok() };
-        source(&container, image.as_ref(), self.kind)
+        let mut read = source(&container, image.as_ref(), self.kind)?;
+        // WSL Containers keeps `--gpus all` in its own record of the container, which inspect leaves out.
+        if self.kind == EngineKind::Wslc && !read.spec.gpus.any() {
+            let full = container.get("Id").and_then(Value::as_str).unwrap_or(id).to_string();
+            if let Some(found) = self.container_gpus(&[full]).await.ok().and_then(|g| g.into_iter().next()) {
+                read.kept.push(Kept { key: "gpus", value: gpus_kept(&found.gpus) });
+                read.spec.gpus = found.gpus;
+                read.spec.gpu_driver = found.driver;
+            }
+        }
+        Ok(read)
     }
 
     /// What Duplicate will make of container `id`.

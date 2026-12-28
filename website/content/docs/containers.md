@@ -98,7 +98,7 @@ Apple's containers use their name as their ID, so on that engine **Rename…** i
 
 ## Duplicate
 
-**Duplicate…** makes a new container with the original's settings: its image, environment, command, mounts, networks, limits, restart policy, health check and the rest of what it was created with. Before anything changes, the dialog shows the copy:
+**Duplicate…** makes a new container with the original's settings: its image, environment, command, mounts, networks, limits, GPUs, restart policy, health check and the rest of what it was created with. Before anything changes, the dialog shows the copy:
 
 | Part | Starts as |
 |---|---|

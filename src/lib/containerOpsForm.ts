@@ -1,6 +1,7 @@
 import type { Container, Image } from "./api";
 import type { DuplicatePlan, DuplicateRequest, MountMode, PlannedPort } from "./containerOps";
 import { formatBytes, pluralize } from "./format";
+import { gpusLabel } from "./gpus";
 import { restartPolicyLabel } from "./inspect";
 
 /**
@@ -64,6 +65,7 @@ const KEPT_LABELS: Record<string, string> = {
   hosts: "Hosts",
   capabilities: "Capabilities",
   runtime: "Runtime",
+  gpus: "GPUs",
   init: "Init process",
   privileged: "Privileged",
   readOnly: "Read-only files",
@@ -82,6 +84,7 @@ export function keptFacts(plan: Pick<DuplicatePlan, "kept" | "networks">): { key
         : key === "labels" ? pluralize(Number(value), "label")
         : key === "restart" ? (restartPolicyLabel[value] ?? value)
         : key === "terminal" ? "Interactive"
+        : key === "gpus" ? gpusLabel(value === "all" ? "all" : /^\d+$/.test(value) ? Number(value) : value.split(","))
         : value || "On";
       facts.push({ key, label: KEPT_LABELS[key] ?? key, value: shown });
     }
