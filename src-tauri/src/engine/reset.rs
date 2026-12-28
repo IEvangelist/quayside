@@ -74,6 +74,9 @@ pub fn delete_steps(kind: EngineKind) -> Vec<(&'static str, Vec<String>)> {
 impl Backend {
     /// What a system reset does on this engine, or why Quayside can't do one.
     pub fn system_reset(&self) -> Result<String, String> {
+        if let Some(refused) = super::remote::refusal(self, "engine.restart") {
+            return Err(refused.to_string());
+        }
         match self.kind {
             EngineKind::Wslc => Ok("WSL Containers' session stops and starts again.".into()),
             EngineKind::Docker => match wsl::distro_of(&self.prefix) {

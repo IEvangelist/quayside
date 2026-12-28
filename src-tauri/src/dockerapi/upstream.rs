@@ -69,6 +69,10 @@ impl Route {
 
 /// The daemon behind an engine, and how to reach it.
 pub async fn route_for(backend: &Backend) -> EngineResult<Route> {
+    // A remote engine's own endpoint carries its connections over SSH (`engine::remote::forward`).
+    if let Some(route) = crate::engine::remote::route_for(backend) {
+        return route;
+    }
     match backend.kind {
         EngineKind::Wslc => Ok(Route::Process { exe: backend.exe.clone(), args: strings(&["system", "session", "run", "docker", "system", "dial-stdio"]) }),
         // Through `wsl.exe -d <distro> --exec docker` when the CLI lives in a distro, or the

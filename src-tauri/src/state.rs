@@ -23,17 +23,23 @@ use crate::{
 
 pub const EVENT_ACTIVE: &str = "engine://active";
 
-#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveEngine {
     pub kind: EngineKind,
     pub generation: u64,
+    /// The remote engine in use, when it's on another computer (`engine::remote`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote: Option<crate::engine::remote::RemoteRef>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct Settings {
     engine: Option<EngineKind>,
+    /// The remote engine chosen, by id, when the engine is on another computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<String>,
 }
 
 pub struct AppState {
@@ -83,7 +89,7 @@ impl AppState {
     }
 
     pub fn active(&self) -> Option<ActiveEngine> {
-        self.active.read_safe().as_ref().map(|(b, g)| ActiveEngine { kind: b.kind, generation: *g })
+        self.active.read_safe().as_ref().map(|(b, g)| ActiveEngine { kind: b.kind, generation: *g, remote: b.remote() })
     }
 
     /// Returns the backend for `engine` only if it is still the active engine, so a request
@@ -107,6 +113,8 @@ impl AppState {
             crate::watch::stop_all(app, &format!("Quayside switched to {}", kind.display_name()));
         }
         let replaced = self.active.write_safe().replace((backend.clone(), generation)).map(|(b, _)| b);
+        // A remote engine that's no longer in use stops its endpoint and latency readings.
+        crate::engine::remote::commands::activated(replaced.as_ref(), &backend);
         // A WSL distro held up for Docker Engine may go idle once another engine or distro is in use.
         if let Some(old) = replaced.filter(|b| b.kind != kind || crate::engine::wsl::distro_of(&b.prefix) != crate::engine::wsl::distro_of(&backend.prefix))
             && let Some(distro) = crate::engine::wsl::distro_of(&old.prefix).map(str::to_string)
@@ -117,15 +125,16 @@ impl AppState {
         // Distros reach Docker Engine in a distro directly while it's the engine.
         crate::distros::engine_changed(app, &backend);
 
+        let remote = backend.remote();
         let cancel = CancellationToken::new();
         if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {
             previous.cancel();
         }
         streams::watch_events(app.clone(), backend, generation, cancel);
-        self.save(Some(kind));
+        self.save(Some(kind), remote.as_ref().map(|r| r.id.clone()));
 
-        let active = ActiveEngine { kind, generation };
-        let _ = app.emit(EVENT_ACTIVE, active);
+        let active = ActiveEngine { kind, generation, remote };
+        let _ = app.emit(EVENT_ACTIVE, active.clone());
         crate::dockerapi::engine_changed(app);
         active
     }
@@ -139,9 +148,14 @@ impl AppState {
         persist::load_json::<Settings>(&self.settings_path).and_then(|s| s.engine)
     }
 
+    /// The remote engine chosen last time, by id, when the choice was one.
+    pub fn saved_remote(&self) -> Option<String> {
+        persist::load_json::<Settings>(&self.settings_path).and_then(|s| s.remote)
+    }
+
     /// The engine is already active when this runs, so a failed save is logged rather than failing the switch.
-    fn save(&self, engine: Option<EngineKind>) {
-        if let Err(e) = persist::write_json(&self.settings_path, &Settings { engine }) {
+    fn save(&self, engine: Option<EngineKind>, remote: Option<String>) {
+        if let Err(e) = persist::write_json(&self.settings_path, &Settings { engine, remote }) {
             crate::telemetry::warn("save settings", self.settings_path.display(), &format!("Couldn't save the chosen engine: {e}"));
         }
     }
@@ -209,6 +223,14 @@ mod tests {
     fn reads_settings_written_by_0_1_0() {
         let s: Settings = serde_json::from_str(include_str!("../tests/fixtures/v0.1.0/settings.json")).unwrap();
         assert_eq!(s.engine, Some(Wslc));
+        assert_eq!(s.remote, None);
+    }
+
+    #[test]
+    fn reads_a_remote_engine_choice() {
+        let s: Settings = crate::persist::fixtures::load("v0.12.0/settings.json");
+        assert_eq!(s.engine, Some(Docker));
+        assert_eq!(s.remote.as_deref(), Some("3f9a0c1e"));
     }
 
     #[test]

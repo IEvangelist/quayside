@@ -24,6 +24,7 @@ pub mod parse;
 mod podman;
 pub mod proxy;
 pub mod registry;
+pub mod remote;
 pub mod resources;
 pub mod reset;
 pub mod location;
@@ -452,9 +453,27 @@ fn changes_state(action: &str) -> bool {
 }
 
 impl Backend {
-    /// The full argument list for an engine command, including any launcher prefix.
+    /// The full argument list for an engine command, including any launcher prefix. Commands that
+    /// run on a remote engine's host over SSH have each word quoted for its shell (`engine::remote`).
     pub fn argv(&self, args: Vec<String>) -> Vec<String> {
+        if remote::over_ssh(self) {
+            return remote::ssh_argv(&self.prefix, args);
+        }
         self.prefix.iter().cloned().chain(args).collect()
+    }
+
+    /// Where the engine runs: on this computer, or on another one Quayside reaches over SSH
+    /// (`engine::remote`). It's read from how the backend reaches the engine.
+    pub fn location(&self) -> remote::Location {
+        remote::location_of(&self.prefix)
+    }
+
+    /// The remote engine this backend reaches, if it reaches one.
+    pub fn remote(&self) -> Option<remote::RemoteRef> {
+        match self.location() {
+            remote::Location::Remote(place) => Some(place),
+            remote::Location::Here => None,
+        }
     }
 
     pub(crate) async fn run(&self, args: Vec<String>, timeout: Duration) -> EngineResult<String> {
@@ -473,7 +492,11 @@ impl Backend {
     }
 
     /// A path on this PC as the engine reaches it: translated when the engine runs in a WSL distro.
+    /// An engine whose commands run on another computer can't reach it at all.
     pub(crate) fn engine_path(&self, path: String) -> EngineResult<String> {
+        if remote::over_ssh(self) {
+            return Err(remote::local_files_refusal(self));
+        }
         match wsl::distro_of(&self.prefix) {
             Some(distro) => wsl_path_in(&path, distro),
             None => Ok(path),
@@ -686,7 +709,12 @@ impl Backend {
                 args.extend(["--volume".into(), target.to_string()]);
                 continue;
             }
-            let source = self.engine_path(operand(&volume.source, "volume or folder")?)?;
+            let source = operand(&volume.source, "volume or folder")?;
+            // On a remote engine, a source is a named volume or a folder on its host.
+            let source = match self.remote() {
+                Some(place) => remote::mount_source(&place, source)?,
+                None => self.engine_path(source)?,
+            };
             let mode = if volume.read_only { ":ro" } else { "" };
             args.extend(["--volume".into(), format!("{source}:{target}{mode}")]);
         }

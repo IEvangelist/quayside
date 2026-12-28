@@ -78,13 +78,18 @@ pub async fn engines_bootstrap(app: AppHandle, state: State<'_, AppState>) -> En
         }
     }
     let ready: Vec<EngineKind> = detections.iter().filter(|d| d.state.is_ready()).map(|d| d.kind).collect();
-    let current = state.active().filter(|a| ready.contains(&a.kind));
+    let current = state.active().filter(|a| a.remote.is_some() || ready.contains(&a.kind));
     let active = match current {
         Some(a) => Some(a),
-        // A chosen engine that fails isn't swapped for another: the welcome screen says why.
-        None => match choose_engine(state.saved_engine(), &ready).and_then(|kind| detections.iter_mut().find(|d| d.kind == kind)) {
-            Some(d) => try_activate(&app, &state, d).await.ok(),
-            None => None,
+        // A remote engine chosen last time comes back when it answers; a local one of the same kind
+        // never stands in for it.
+        None => match state.saved_remote() {
+            Some(id) => engine::remote::commands::restore(&app, &state, &id).await,
+            // A chosen engine that fails isn't swapped for another: the welcome screen says why.
+            None => match choose_engine(state.saved_engine(), &ready).and_then(|kind| detections.iter_mut().find(|d| d.kind == kind)) {
+                Some(d) => try_activate(&app, &state, d).await.ok(),
+                None => None,
+            },
         },
     };
     Ok(Bootstrap { engines: infos(&state, &detections), active })
