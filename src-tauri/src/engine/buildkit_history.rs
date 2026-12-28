@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::{
     Backend,
-    builders::Setting,
+    builders::{Builder, Setting, is_context_builder},
     error::{EngineError, EngineResult},
     model::{EngineKind, Support},
 };
@@ -28,6 +28,37 @@ fn unsupported(kind: EngineKind) -> EngineResult<()> {
         Support::Unsupported { reason } => Err(EngineError::Unsupported(reason)),
         Support::Available => Ok(()),
     }
+}
+
+/// The first BuildKit that lists its history safely. Before 0.29, a listing that meets a record
+/// BuildKit is about to remove dereferences a nil pointer, and BuildKit stops; in the engine's own
+/// builder that stops the engine (moby/moby#52257). Buildx lists that way for `ls`, `inspect` and
+/// `export` alike.
+const SAFE_BUILDKIT: (u32, u32) = (0, 29);
+
+/// `v0.35.2`, `0.29.0-rc1` or `v0.20.2-desktop.1` as its major and minor version.
+fn buildkit_version(text: &str) -> Option<(u32, u32)> {
+    let mut parts = text.trim().trim_start_matches('v').split(['.', '-']);
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// Why reading `builder`'s BuildKit history could stop it, or `None` when it can't. A builder
+/// whose BuildKit version isn't known yet, such as one that hasn't started, is read as usual.
+pub fn unsafe_history(builder: &Builder) -> Option<String> {
+    let version = builder.buildkit.as_deref()?;
+    if buildkit_version(version)? >= SAFE_BUILDKIT {
+        return None;
+    }
+    Some(if is_context_builder(builder.driver.as_deref()) {
+        format!(
+            "The engine's own builder runs BuildKit {version}, which can stop the engine, and the containers running in it, when its history is read (moby/moby#52257). Docker Engine 29.4 and later fix it, in Docker Desktop too. Until you update, choose a builder of your own here, or create one under Builders."
+        )
+    } else {
+        format!(
+            "{} runs BuildKit {version}, which can stop when its history is read (moby/moby#52257). Make it again with BuildKit 0.29 or later.",
+            builder.name
+        )
+    })
 }
 
 /// What this Buildx's `history` command can do; older ones have fewer subcommands.
@@ -332,6 +363,33 @@ pub fn imported_link(out: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_is_read_only_from_a_buildkit_that_lists_it_safely() {
+        let builder = |name: &str, driver: &str, buildkit: Option<&str>| Builder {
+            name: name.into(),
+            driver: Some(driver.into()),
+            current: true,
+            status: "running".into(),
+            buildkit: buildkit.map(Into::into),
+            platforms: Vec::new(),
+            nodes: 1,
+            error: None,
+            last_activity: None,
+            details: Vec::new(),
+        };
+        // The engine's own BuildKit from before the fix. Docker Engine 28.0.4 on GitHub's Ubuntu
+        // runner stopped this way when the live suite read its history.
+        let engine = unsafe_history(&builder("default", "docker", Some("v0.20.2"))).unwrap();
+        assert!(engine.contains("BuildKit v0.20.2") && engine.contains("moby/moby#52257") && engine.contains("Docker Engine 29.4"), "{engine}");
+        let own = unsafe_history(&builder("ci", "docker-container", Some("v0.28.1"))).unwrap();
+        assert!(own.starts_with("ci runs BuildKit v0.28.1") && own.contains("BuildKit 0.29 or later"), "{own}");
+        assert!(unsafe_history(&builder("desktop-linux", "docker", Some("v0.25.2-desktop.1"))).is_some());
+        for safe in ["v0.29.0-rc1", "v0.29.0", "v0.35.2", "0.30.1", "v1.0.0"] {
+            assert_eq!(unsafe_history(&builder("default", "docker", Some(safe))), None, "{safe}");
+        }
+        assert_eq!(unsafe_history(&builder("ci", "docker-container", None)), None, "not started yet, so no version");
+    }
 
     #[test]
     fn reads_the_history_list() {

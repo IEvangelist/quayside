@@ -258,6 +258,23 @@ async fn ability(backend: &Backend) -> EngineResult<HistoryAbility> {
     Ok(ability)
 }
 
+/// Why reading the history of `builder` (the one in use for none) could stop it, if it could.
+pub(super) async fn history_refusal(backend: &Backend, builder: Option<&str>) -> EngineResult<Option<String>> {
+    let list = backend.builders().await?;
+    let target = match builder.map(str::trim).filter(|b| !b.is_empty()) {
+        Some(name) => list.iter().find(|b| b.name == name),
+        None => list.iter().find(|b| b.current),
+    };
+    Ok(target.and_then(buildkit_history::unsafe_history))
+}
+
+async fn refuse_unsafe(backend: &Backend, builder: Option<&str>) -> EngineResult<()> {
+    match history_refusal(backend, builder).await? {
+        Some(reason) => Err(EngineError::Unsupported(reason)),
+        None => Ok(()),
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct HistoryList {
     pub ability: HistoryAbility,
@@ -274,6 +291,9 @@ pub async fn buildkit_history(state: State<'_, AppState>, engine: EngineKind, bu
     if !ability.list {
         return Ok(HistoryList { ability, records: Vec::new(), more: false });
     }
+    if let Some(reason) = history_refusal(&backend, builder.as_deref()).await? {
+        return Ok(HistoryList { ability: HistoryAbility { list: false, reason: Some(reason), ..ability }, records: Vec::new(), more: false });
+    }
     let out = backend.run(backend.args_history_list(builder.as_deref())?, QUERY_TIMEOUT).await?;
     let mut records = buildkit_history::parse_list(&out, HISTORY_LIMIT + 1);
     let more = records.len() > HISTORY_LIMIT;
@@ -284,6 +304,7 @@ pub async fn buildkit_history(state: State<'_, AppState>, engine: EngineKind, bu
 #[crate::telemetry::command]
 pub async fn buildkit_history_inspect(state: State<'_, AppState>, engine: EngineKind, builder: Option<String>, id: String) -> EngineResult<HistoryDetail> {
     let backend = state.backend_for(engine)?;
+    refuse_unsafe(&backend, builder.as_deref()).await?;
     let out = backend.run(backend.args_history_inspect(builder.as_deref(), &id)?, QUERY_TIMEOUT).await?;
     buildkit_history::parse_inspect(&out)
 }
@@ -301,6 +322,7 @@ pub async fn buildkit_history_export(
     if !ability(&backend).await?.export {
         return Err(EngineError::Unsupported("This Buildx can't export builds. Buildx 0.24 or later can.".into()));
     }
+    refuse_unsafe(&backend, builder.as_deref()).await?;
     let result = backend.run(backend.args_history_export(builder.as_deref(), &ids, &path)?, ACTION_TIMEOUT).await.map(drop);
     telemetry::outcome(
         "buildkit.exported",
@@ -328,6 +350,7 @@ pub async fn buildkit_history_import(state: State<'_, AppState>, engine: EngineK
 #[crate::telemetry::command]
 pub async fn buildkit_history_remove(state: State<'_, AppState>, engine: EngineKind, builder: Option<String>, id: String) -> EngineResult<()> {
     let backend = state.backend_for(engine)?;
+    refuse_unsafe(&backend, builder.as_deref()).await?;
     let result = backend.run(backend.args_history_remove(builder.as_deref(), &id)?, ACTION_TIMEOUT).await.map(drop);
     telemetry::outcome("buildkit.removed", "Remove a build record", &[], &result);
     result

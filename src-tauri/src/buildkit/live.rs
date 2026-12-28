@@ -327,6 +327,13 @@ async fn buildkit_history_records(b: Backend) {
         eprintln!("skipped: {}", ability.reason.unwrap_or_default());
         return;
     }
+    // An engine whose own BuildKit could stop while its history is read (Docker Engine before
+    // 29.4) is refused before any history command runs.
+    if let Some(reason) = super::commands::history_refusal(&b, None).await.unwrap() {
+        assert!(reason.contains("moby/moby#52257") && reason.contains("Docker Engine 29.4"), "{reason}");
+        eprintln!("skipped: {reason}");
+        return;
+    }
     ensure_image(&b, ALPINE).await;
     let dir = temp_dir("history");
     let stamp = std::process::id();
