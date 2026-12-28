@@ -209,9 +209,11 @@ Quayside knows whose signature to expect for Chainguard's images, Kubernetes' (`
 
 The pull shows its progress in [Activity](/docs/activity), where you can cancel it, and a notification says which containers were recreated and until when the previous image is kept. A container that couldn't be recreated is named with the reason.
 
+With the [change timeline](/docs/app-details#timeline) on, the Timeline tab of each recreated container records the move with the old and new image IDs, credited to you or to the agent that asked. A container recreated on its own reads *Updated to the latest postgres:17-alpine*, and one in a Compose app shows under that app's Apply Changes entry.
+
 ### Roll back
 
-For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced).
+For 7 days after an update, the tab says when the update was taken, and **Roll Back** puts the tag back on the previous image and recreates the same containers on it. It asks first. Quayside keeps the previous image for that week even through cleanups; if you remove it anyway, rolling back pulls it again by its digest. See [The version an update replaced](/docs/images#the-version-an-update-replaced). The change timeline records the way back too, as *Rolled back to the previous postgres:17-alpine*.
 
 ::engines Image updates
 

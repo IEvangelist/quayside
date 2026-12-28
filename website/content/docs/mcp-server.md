@@ -199,4 +199,4 @@ Before an agent changes or creates an app's compose file, Dockerfile or `.docker
 
 **Recent activity** in the Agents section lists each call with the agent, the tool and how it ended: Answered, Allowed by you, Allowed by your policy, Refused by your policy or Denied by you. **Open Call Log** shows every call in Diagnostics under Agents, with secrets masked. While the server is on, a small sparkle in the status bar shows where it stands and opens the AI page.
 
-With the [change timeline](/docs/app-details#timeline) on, what an agent changes also shows on the Timeline tab of the app or container it changed, under the name the agent gave: a container it stopped, an app it applied, a compose file it edited.
+With the [change timeline](/docs/app-details#timeline) on, what an agent changes also shows on the Timeline tab of the app or container it changed, under the name the agent gave: a container it stopped, an app it applied, a compose file it edited, an image update that recreated the container.

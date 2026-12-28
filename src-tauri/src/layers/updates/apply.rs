@@ -4,7 +4,9 @@
 //! recreates the containers that used it: Compose apps through Quayside's own Apply Changes, which
 //! recreates a service when its image changed, and other containers with the settings they were
 //! created with, the way editing a container recreates it. Roll Back is the same in reverse, and
-//! pulls the previous digest again if a cleanup outside Quayside removed it.
+//! pulls the previous digest again if a cleanup outside Quayside removed it. With the change
+//! timeline on, each container recreated alone records its move from one image to the other, by
+//! whoever asked; Apply Changes records the Compose containers it recreates.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -167,18 +169,59 @@ async fn recreate_one(backend: &Backend, container: &Container, from_id: &str, n
     Ok(())
 }
 
+/// What recreating the containers on an image did.
+struct Recreated {
+    /// Every container recreated, by name.
+    names: Vec<String>,
+    failed: Vec<NotRecreated>,
+    /// Those recreated one at a time. A Compose app's own recreate puts the ones it replaced on the
+    /// change timeline itself.
+    alone: Vec<Container>,
+}
+
+/// Which way an image moved.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Step {
+    Update,
+    RollBack,
+}
+
+/// What the change timeline records of `step` on the containers recreated alone: a title, and each
+/// container's move between `old`, the image before the update, and `new`, the one it brought.
+pub(super) fn moves(step: Step, alone: &[Container], reference: &str, old: &str, new: &str) -> (String, Vec<crate::timeline::ImageChange>) {
+    let (title, from, to) = match step {
+        Step::Update => (format!("Updated to the latest {reference}"), old, new),
+        Step::RollBack => (format!("Rolled back to the previous {reference}"), new, old),
+    };
+    let changes = alone
+        .iter()
+        .map(|c| crate::timeline::ImageChange {
+            app: c.compose_project.clone(),
+            service: c.compose_service.clone(),
+            container: Some(c.name.clone()),
+            reference: reference.to_string(),
+            from: from.to_string(),
+            to: to.to_string(),
+        })
+        .collect();
+    (title, changes)
+}
+
+/// Puts the containers recreated alone on the change timeline, credited to whoever is acting
+/// (`timeline::by`). Does nothing while the timeline is off.
+fn on_timeline(engine: EngineKind, step: Step, alone: &[Container], reference: &str, old: &str, new: &str) {
+    let (title, changes) = moves(step, alone, reference, old, new);
+    for change in changes {
+        crate::timeline::image_changed(engine, change, &title);
+    }
+}
+
 /// Recreates the containers that used `from_id` now that `name` names another image: Compose
-/// apps service by service through Apply Changes, the rest one at a time. Returns those recreated
-/// and those that weren't, with why.
-async fn recreate(
-    backend: &Backend,
-    containers: &[Container],
-    from_id: &str,
-    name: &str,
-    token: &CancellationToken,
-    emit: &mut Emit<'_>,
-) -> (Vec<String>, Vec<NotRecreated>) {
-    let (mut done, mut failed) = (Vec::new(), Vec::new());
+/// apps service by service through Apply Changes, the rest one at a time. Says which were recreated
+/// and which weren't, with why.
+async fn recreate(backend: &Backend, containers: &[Container], from_id: &str, name: &str, token: &CancellationToken, emit: &mut Emit<'_>) -> Recreated {
+    let (mut done, mut failed, mut recreated_alone) = (Vec::new(), Vec::new(), Vec::new());
+    let actor = crate::timeline::scope().map(|s| s.actor).unwrap_or_default();
     let mut apps: BTreeMap<String, Vec<&Container>> = BTreeMap::new();
     let mut alone = Vec::new();
     for c in containers {
@@ -212,12 +255,20 @@ async fn recreate(
             continue;
         }
         say(emit, format!("{}: recreating", c.name));
-        match recreate_one(backend, c, from_id, name).await {
-            Ok(()) => done.push(c.name.clone()),
+        // The engine's reports of the old container going and the new one starting are this update's.
+        let acting =
+            crate::timeline::acting(backend.kind, crate::timeline::Target::container(&c.id, Some(&c.name)), crate::timeline::Expect::Recreate, actor.clone());
+        let result = recreate_one(backend, c, from_id, name).await;
+        drop(acting);
+        match result {
+            Ok(()) => {
+                done.push(c.name.clone());
+                recreated_alone.push(c.clone());
+            }
             Err(e) => failed.push(NotRecreated { name: c.name.clone(), message: e.to_string() }),
         }
     }
-    (done, failed)
+    Recreated { names: done, failed, alone: recreated_alone }
 }
 
 /// Updates the engine's `reference` to `digest` (or the digest its tag points at now), keeping the
@@ -273,7 +324,9 @@ pub async fn update(
         say(&mut emit, "Keeping the previous image for 7 days, so the update can be rolled back");
     }
     let (recreated, failed) = if recreate_containers && kept_until_ms.is_some() {
-        Box::pin(recreate(backend, &containers, &previous_id, &name, token, &mut emit)).await
+        let done = Box::pin(recreate(backend, &containers, &previous_id, &name, token, &mut emit)).await;
+        on_timeline(backend.kind, Step::Update, &done.alone, reference, &previous_id, &new_id);
+        (done.names, done.failed)
     } else {
         (Vec::new(), Vec::new())
     };
@@ -335,7 +388,9 @@ pub async fn roll_back(backend: &Backend, data_dir: &Path, reference: &str, toke
     let containers = users(backend, &tag, &applied.id).await?;
     backend.tag_image(&previous_id, &name).await?;
     say(&mut emit, format!("{reference} names the previous image again"));
-    let (recreated, failed) = Box::pin(recreate(backend, &containers, &applied.id, &name, token, &mut emit)).await;
+    let done = Box::pin(recreate(backend, &containers, &applied.id, &name, token, &mut emit)).await;
+    on_timeline(backend.kind, Step::RollBack, &done.alone, reference, &previous_id, &applied.id);
+    let (recreated, failed) = (done.names, done.failed);
     crate::pins::release(&previous_id)?;
 
     let engine = backend.kind;
@@ -408,9 +463,9 @@ pub async fn image_update(
     let mut emit = |event: UpdateEvent| {
         let _ = on_event.send(event);
     };
-    let result =
-        crate::telemetry::work("image.update", &reference, update(&backend, &state.data_dir(), &reference, digest.as_deref(), recreate, &token, &mut emit))
-            .await;
+    let (data_dir, you) = (state.data_dir(), crate::timeline::Scope::new(crate::timeline::Actor::You));
+    let work = crate::timeline::by(you, update(&backend, &data_dir, &reference, digest.as_deref(), recreate, &token, &mut emit));
+    let result = crate::telemetry::work("image.update", &reference, work).await;
     state.finish_job(&job_id);
     crate::telemetry::outcome("image.updated", format_args!("Update {reference}"), &[("image.reference", reference.clone())], &result);
     result
@@ -430,7 +485,9 @@ pub async fn image_rollback(
     let mut emit = |event: UpdateEvent| {
         let _ = on_event.send(event);
     };
-    let result = crate::telemetry::work("image.rollback", &reference, roll_back(&backend, &state.data_dir(), &reference, &token, &mut emit)).await;
+    let (data_dir, you) = (state.data_dir(), crate::timeline::Scope::new(crate::timeline::Actor::You));
+    let work = crate::timeline::by(you, roll_back(&backend, &data_dir, &reference, &token, &mut emit));
+    let result = crate::telemetry::work("image.rollback", &reference, work).await;
     state.finish_job(&job_id);
     crate::telemetry::outcome("image.rolled_back", format_args!("Roll back {reference}"), &[("image.reference", reference.clone())], &result);
     result

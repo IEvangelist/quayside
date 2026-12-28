@@ -34,7 +34,7 @@ use tauri::AppHandle;
 
 use crate::{ai::fix::DiffLine, features::FeatureId};
 
-pub use attribution::{Expect, Scope, Target, acting, by, same_id, saw};
+pub use attribution::{Expect, Scope, Target, acting, by, same_id, saw, scope};
 pub use changes::{Converging, Report, action_failed, app_op, edited_title, file_edited, rebuild_failed, recreated, renamed};
 pub use commands::logs_around;
 pub use events::on_engine_event;
@@ -349,7 +349,6 @@ pub fn followed() -> Option<crate::engine::model::EngineKind> {
 /// what happened in a few words, such as "Updated to the latest nginx:1.29-alpine" or "Rolled back
 /// to the previous image"; `change.from` and `change.to` are image IDs or digests Compare can open.
 /// Credited to whoever is acting (`by`), you by default.
-#[allow(dead_code)] // Image updates (w1-image-updates-trust) call this once they recreate containers.
 pub fn image_changed(engine: crate::engine::model::EngineKind, change: ImageChange, title: &str) {
     changes::image_changed(engine, change, title);
 }

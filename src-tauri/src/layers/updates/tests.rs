@@ -498,3 +498,40 @@ fn updates_pull_the_exact_digest_by_the_name_written() {
     assert_eq!(apply::pinned_name("localhost:5000/team/app:dev", OLD), format!("localhost:5000/team/app@{OLD}"));
     assert_eq!(apply::pinned_name("ghcr.io/acme/api", OLD), format!("ghcr.io/acme/api@{OLD}"));
 }
+
+#[test]
+fn an_update_and_its_roll_back_go_on_the_change_timeline_as_opposite_moves() {
+    use crate::engine::model::{Container, ContainerState};
+    let container = |name: &str, app: Option<&str>| Container {
+        id: "c0ffee".repeat(2),
+        name: name.into(),
+        image: "nginx:1.29-alpine".into(),
+        command: None,
+        state: ContainerState::Running,
+        health: None,
+        status: String::new(),
+        created_at: None,
+        ports: Vec::new(),
+        compose_project: app.map(str::to_string),
+        compose_service: app.map(|_| "web".to_string()),
+        compose_dir: None,
+        compose_file: None,
+        networks: Vec::new(),
+    };
+    // A Compose container whose compose file is gone is recreated alone, so it's recorded here.
+    let alone = [container("proxy", None), container("shop-web-1", Some("shop"))];
+    let moved = |step| apply::moves(step, &alone, "nginx:1.29-alpine", OLD, ALPINE_AMD64);
+
+    let (title, up) = moved(apply::Step::Update);
+    assert_eq!(title, "Updated to the latest nginx:1.29-alpine");
+    let ways = |changes: &[crate::timeline::ImageChange]| {
+        changes.iter().map(|c| (c.container.clone().unwrap_or_default(), c.from.clone(), c.to.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(ways(&up), [("proxy".into(), OLD.into(), ALPINE_AMD64.into()), ("shop-web-1".into(), OLD.into(), ALPINE_AMD64.into())]);
+    assert_eq!((up[0].app.as_deref(), up[0].reference.as_str()), (None, "nginx:1.29-alpine"));
+    assert_eq!((up[1].app.as_deref(), up[1].service.as_deref()), (Some("shop"), Some("web")), "so it goes on the app's timeline too");
+
+    let (title, back) = moved(apply::Step::RollBack);
+    assert_eq!(title, "Rolled back to the previous nginx:1.29-alpine");
+    assert_eq!(ways(&back), [("proxy".into(), ALPINE_AMD64.into(), OLD.into()), ("shop-web-1".into(), ALPINE_AMD64.into(), OLD.into())]);
+}

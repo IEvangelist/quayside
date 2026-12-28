@@ -3212,7 +3212,9 @@ async fn update_image(ctx: &Ctx, spec: &Spec, a: UpdateArgs, consent: &mut Optio
             UpdateEvent::Pull { progress } => host.job(JobEvent::Progress { job_id: id.clone(), progress }),
             UpdateEvent::Line { text } => log(text),
         };
-        crate::layers::updates::apply::update(&backend, &data_dir, &reference, Some(&latest), recreate, &job.token, &mut emit).await
+        let agent = crate::timeline::Scope::new(crate::timeline::Actor::from_client(&ctx.client)).tool(spec.name);
+        let update = crate::layers::updates::apply::update(&backend, &data_dir, &reference, Some(&latest), recreate, &job.token, &mut emit);
+        crate::timeline::by(agent, update).await
     };
     job.finish(&result);
     let outcome = result?;
