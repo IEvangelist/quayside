@@ -2129,7 +2129,8 @@ html:has(.lightbox[open]) {
   gap: var(--s2);
   width: 100%;
   min-height: 1.75rem;
-  padding: 0 var(--s3);
+  /* Right padding centers the chevron in the same 1.75rem column as .docs-nav-expand, so both line up. */
+  padding: 0 calc((1.75rem - 14px) / 2) 0 var(--s3);
   border: 0;
   border-radius: var(--r2);
   background: none;
