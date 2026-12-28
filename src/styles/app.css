@@ -3458,6 +3458,19 @@ input[type="search"]::-webkit-search-cancel-button {
   overscroll-behavior: contain;
 }
 
+/* A short window leaves the terminal a few lines, too few for the choice. While the choice shows,
+   the detail page grows to fit it and scrolls, rather than scrolling the choice in a small box. */
+@media (max-height: 45rem) {
+  .page-detail:has(.tab-panel:not([hidden], [data-inert]) .terminal[data-session="choose"]) {
+    height: auto;
+  }
+
+  .page-detail:has(.tab-panel:not([hidden], [data-inert]) .terminal[data-session="choose"]) .tabs {
+    flex: none;
+    min-height: 34rem;
+  }
+}
+
 .debug-choose {
   display: grid;
   gap: var(--s4);
@@ -3521,6 +3534,7 @@ input[type="search"]::-webkit-search-cancel-button {
   display: flex;
   gap: var(--s3);
   padding: var(--s3) var(--s4);
+  cursor: pointer;
   transition: background-color var(--dur-1);
 }
 
@@ -3543,6 +3557,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .debug-way[data-disabled] {
   background: transparent;
+  cursor: default;
 }
 
 .debug-way-mark {
@@ -3589,13 +3604,7 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .debug-way-tag {
-  padding: 0 var(--s2);
-  border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-chip);
+  font-weight: var(--weight-regular);
 }
 
 .debug-way-engines {

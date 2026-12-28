@@ -52,13 +52,14 @@ export function DebugChooser({
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const focused = useRef(false);
-  // The panel replaces the terminal that had focus: focus moves to the way that's chosen, which also
-  // brings the choice into view, or to the heading when no way works here.
+  // The panel replaces the terminal that had focus: it scrolls into view whole, and focus moves to
+  // the way that's chosen, or to the heading when no way works here.
   useEffect(() => {
     if (!isVisible || focused.current || options.isPending) return;
     focused.current = true;
     const chosen = panel.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked');
-    (chosen ?? heading.current)?.focus();
+    panel.current?.scrollIntoView?.({ block: "nearest" });
+    (chosen ?? heading.current)?.focus({ preventScroll: true });
   }, [isVisible, options.isPending, way]);
 
   return (
@@ -93,7 +94,7 @@ export function DebugChooser({
                 <span className="debug-way-body">
                   <span className="debug-way-name">
                     {STRATEGY_NAMES[w.strategy]}
-                    {options.data.recommended === w.strategy && w.support === "available" && <span className="debug-way-tag">Recommended</span>}
+                    {options.data.recommended === w.strategy && w.support === "available" && <span className="tag debug-way-tag">Recommended</span>}
                   </span>
                   <span className="debug-way-what">{wayText(w, containerName, toolbox, options.data.copyBytes, options.data.copyDir)}</span>
                   <span className="debug-way-engines">Works on {enginesText(w.engines, engineNames, ALL_ENGINES)}.</span>

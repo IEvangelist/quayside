@@ -340,6 +340,13 @@ One view at a time, like a single-pane Explorer: a folder's list, or one file op
 - An open file's header is one 26px row: icon and name, the view toggle, Copy/Download/Open, and a boxed pager (`‹ │ 3 of 9 │ ›`). Facts live in an editor-style footer: type, lines (as shown) or image size on the left; access, size and modified on the right.
 - Access is plain language ("Owner only", "Anyone can edit", "Runnable · others can read"), with a per-audience breakdown and the raw mode in a tooltip.
 
+### Debug shells
+A container whose image has no shell gets a debug shell in its Terminal tab (`components/DebugShell.tsx`, `src-tauri/src/engine/debug.rs`).
+- The choice takes the terminal's place: "This image has no shell" over Toolbox and Copy In as radio rows of one plate, like Settings rows. Each row says what it does to the container and which engines run it; one that can't work here is disabled with the reason, and the one Quayside suggests is tagged Recommended. Toolbox picks BusyBox or netshoot with a segmented control. Open Debug Shell is the primary action; when the image does have a shell, Use the Container's Shell goes back to it.
+- Getting ready (pulling, downloading, copying) shows in the terminal's status line, and Cancel replaces Disconnect meanwhile. Nothing downloads before Open Debug Shell.
+- An open debug shell keeps the terminal's toolbar and marks itself: the amber DEBUG chip, where the container's files are (`/target` through a toolbox, `/` with Copy In), and Tools, a popover of the commands BusyBox or netshoot brings. Its prompt starts with a magenta `debug`.
+- A container's row menu (Debug Shell) and the command palette (Open Debug Shell in …) open the same choice, for running containers only.
+
 ### Image Layers
 An image's Layers tab, and Browse Files on an Explore tag, look inside an image without running or pulling it (`LayerBrowser`).
 - **Left, the build:** every step in order, base first. Steps that made a layer show their number, the instruction with its keyword set apart (as on Builds), a short digest and a size bar; config-only steps (ENV, CMD) sit between them, muted and unselectable, tagged "No files". Arrow keys move the selection.

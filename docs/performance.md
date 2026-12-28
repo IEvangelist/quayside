@@ -172,6 +172,21 @@ Measured on a Windows 11 PC in a debug build: with no policy anywhere, reading e
 
 The window asks for the Labs flags once (`features_list`, when the workspace first shows) and keeps the answer. Changes arrive with the backend's `features-changed` event, so neither flags nor policy are polled. `e2e/flows/w0-flags-policy.mjs` checks this: one `features_list` and one `policy_get` at startup, and neither again after a flag goes on, the command palette opens, Settings moves to another section or View Policy opens.
 
+## Debug shells
+
+A [debug shell](../website/content/docs/container-details.md#debug-shells) does its work when someone opens one. Nothing polls: the Terminal tab calls `container_debug_options` once, when it shows the choice, and BusyBox and the toolbox images download on first use. Measured with the `engine::debug` live tests against `gcr.io/distroless/static`, in a debug build on a Windows 11 PC (build 26300) while other builds kept its CPU at 100%:
+
+| Measure | Budget | Docker Desktop 29.10.2 | WSL Containers 3.1.0 |
+|---|---|---|---|
+| Toolbox with its image cached: Open Debug Shell to the prompt | 3 s | 0.77 s, 0.47 s of it starting the toolbox | Not supported |
+| Copy In: BusyBox's tar through `cp -` | 500 ms | 153 ms | 119 ms |
+| Copy In: Open Debug Shell to the prompt | None | 0.79 s | 0.88 s |
+| Downloading and checking BusyBox, once per platform | None | 0.62 s | 0.64 s |
+
+Before it copies, Copy In inspects the container and its image again, in case either changed since the choice showed; on a busy PC each `wslc inspect` takes 0.6 to 1.1 s. The netshoot toolbox (158 MB) takes as long as the network does the first time, and the terminal shows its progress meanwhile. Set `QUAYSIDE_LIVE_BUDGETS=1` to make the live tests fail over budget; otherwise they print their times.
+
+While measuring, the console host of Windows 11 build 26300 held a pseudo-console's output for about 3 seconds until something answered its request for the terminal's attributes. The Terminal tab's xterm.js answers it. Pulls, pushes and builds read the console themselves and didn't, so each one showed nothing for its first 3 seconds; they answer it now. `cmd /c echo` through `pty::stream_pty` takes 0.27 s, against 3.09 s without the answer (`pty::tests::conpty_output_isnt_held_back`).
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.

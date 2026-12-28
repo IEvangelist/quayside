@@ -72,6 +72,8 @@ A debug shell's toolbar carries a **DEBUG** chip and says where the container's 
 
 For network work, pick **netshoot** as the toolbox image instead of BusyBox. It's about 160 MB, with `curl`, `dig`, `tcpdump`, `nmap`, `iperf3` and more.
 
+::shot container-debug-shell-tools | Tools lists BusyBox's commands by what they're for
+
 A container that has a shell can still get a debug shell, for tools its image leaves out: **Debug Shell…** in the terminal's toolbar, **Debug Shell** in the container's row menu on the Containers page, or **Open Debug Shell in** and the container's name in the command palette.
 
 Nothing is downloaded until you open a debug shell. Toolbox images are pulled the first time, pinned by digest (`busybox:1.37` and `nicolaka/netshoot:v0.17`), and the pull's progress shows under the terminal. Copy In's BusyBox comes from the official `busybox:1.37-musl` image on Docker Hub, through your [network settings](/docs/network-settings), and is checked against its SHA-256 before Quayside keeps it. If Quayside quits, or the container stops, before BusyBox is removed, Quayside removes it the next time it connects to the engine or the container starts.

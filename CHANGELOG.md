@@ -31,11 +31,21 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Organizations can preset or lock Quayside's settings, turn Labs features on or off or hide them, lock the update channel and how updates install, set the proxy and add certificates Quayside and its tools trust, limit the AI providers people can pick, and turn the MCP server on or off. Quayside reads the policy from `HKLM\SOFTWARE\Policies\Quayside` and `HKCU\SOFTWARE\Policies\Quayside` (Group Policy or Intune), a macOS configuration profile, or `/etc/quayside/policy.json`. A locked setting shows a lock, and Reset leaves it alone. Settings > About lists the whole policy under View Policy with secrets masked, and Diagnostics names any key Quayside skipped. See [Managed settings](https://ievangelist.github.io/quayside/docs/managed-settings).
 - Test runs can start Quayside with Labs features on through `QUAYSIDE_FEATURES` (`all`, or a list of ids). Diagnostics says when it's set.
 
+### Debug shells
+
+- A container whose image has no shell, such as a distroless or scratch image, gets a debug shell in its Terminal tab. Toolbox starts BusyBox or netshoot beside the container, in its processes and network, with the container's files at `/target`. Copy In copies BusyBox into the container while the shell is open and removes it afterwards. Each way says which engines can use it, and why it can't when it can't. See [Debug shells](https://ievangelist.github.io/quayside/docs/container-details#debug-shells).
+- An open debug shell shows a DEBUG chip, where the container's files are, and Tools, which lists the commands it brings.
+- A running container's row menu has **Debug Shell**, and the command palette has **Open Debug Shell in** followed by the container's name.
+- Agents can pass `debug: true` to `exec_in_container` to run a command in a container without a shell, or without the program. Quayside asks first and says which way it will use.
+- BusyBox and the toolbox images are pinned to exact versions and checked, and download the first time you open a debug shell.
+
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
 - The selection checkboxes on the Containers, Images and Resources tables sit centered in their header and row cells. The header checkbox used to ride high against the top edge of the table.
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
+- On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.
+- The Terminal tab no longer prints Docker Desktop's "What's next" suggestions after a command fails.
 
 ### Other changes
 

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "container-debug-shell-choose",
+    "alt": "The Terminal tab of rates-api in focus mode, in place of a terminal. The heading says This image has no shell. Below it, two ways in one panel: Toolbox, turned off because WSL Containers can't start a container inside another one's processes, and Copy In, chosen and tagged Recommended, which copies BusyBox (1.2 MB) into rates-api at /.quayside-debug while the shell is open and removes it after. Each says which engines it works on. Open Debug Shell is the main button.",
+    "route": "?scenario=w1-debug-shell#/containers/rates-api?tab=terminal&expand=1",
+    "steps": [{ "wait": 900 }],
+    "settle": 700
+  },
+  {
+    "id": "container-debug-shell",
+    "alt": "A debug shell in rates-api through a BusyBox toolbox, in focus mode. The toolbar shows a DEBUG chip, Shell in rates-api, and The container's files are at /target, with Tools on the right. The terminal lists the container's root at /target, then ps shows rates-api as process 1 beside the debug shell, and netstat shows it listening on port 8080. The status line says Connected to a debug shell with BusyBox 1.37.",
+    "route": "?scenario=w1-debug-shell-toolbox#/containers/rates-api?tab=terminal&expand=1",
+    "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Open Debug Shell" } }, { "wait": 2200 }],
+    "settle": 900
+  },
+  {
+    "id": "container-debug-shell-tools",
+    "alt": "The Tools popover over a BusyBox debug shell in rates-api. It's headed BusyBox 1.37, says the container's processes show in ps and the network is its own, and lists BusyBox's commands under Files, Text, Processes, Network and System, ending with About 400 in all: type busybox --list.",
+    "route": "?scenario=w1-debug-shell-toolbox#/containers/rates-api?tab=terminal&expand=1",
+    "steps": [{ "wait": 700 }, { "click": { "role": "button", "name": "Open Debug Shell" } }, { "wait": 2200 }, { "click": { "role": "button", "name": "Tools" } }, { "wait": 400 }],
+    "settle": 700
+  }
+]

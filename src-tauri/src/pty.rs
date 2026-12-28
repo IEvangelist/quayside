@@ -188,6 +188,19 @@ mod tests {
         assert_eq!(out, vec!["24-alpine: Pulling from library/node", "b2c0fd336fa5: Downloading [>   ] 15.79kB/1.262MB", "83945018ef1d: Download complete",]);
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn conpty_output_isnt_held_back() {
+        let cmd = std::env::var_os("ComSpec").map(std::path::PathBuf::from).unwrap_or_else(|| "cmd.exe".into());
+        let started = std::time::Instant::now();
+        let mut lines = Vec::new();
+        stream_pty(&cmd, &["/c".into(), "echo quayside".into()], CancellationToken::new(), |l| lines.push(l)).await.unwrap();
+        let took = started.elapsed();
+        assert!(lines.iter().any(|l| l.contains("quayside")), "{lines:?}");
+        // Unanswered, ConPTY's request for the terminal's attributes holds all output for about 3 s.
+        assert!(took < std::time::Duration::from_secs(2), "cmd /c echo took {took:?}");
+    }
+
     crate::live::on_every_engine!(pty_command_completes_when_the_process_exits);
 
     async fn pty_command_completes_when_the_process_exits(backend: crate::engine::Backend) {
