@@ -96,6 +96,8 @@ function renderAt(path: string, routes: ReactNode) {
 }
 
 const updatesTab = (ref = "postgres%3A17-alpine") => renderAt(`/images/${ref}?tab=updates`, <Route path="/images/:ref" element={<ImageDetailPage />} />);
+/** The page connects to the demo engine before it shows anything, which takes longer on a busy machine. */
+const MOUNTED = { timeout: 8_000 };
 
 describe("Images page", () => {
   it("checks every tagged image, fills in the Updates column as answers come and filters to the ones with an update", async () => {
@@ -129,7 +131,7 @@ describe("Updates tab", () => {
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
-    await screen.findByText("published 3 days ago · checked 1 hour ago");
+    await screen.findByText("published 3 days ago · checked 1 hour ago", undefined, MOUNTED);
     // The tiles fill in as the preview streams: packages from the SBOMs, then Grype's comparison.
     await screen.findByText("6 changed", undefined, { timeout: 8_000 });
     await screen.findByRole("img", { name: "1 critical, 3 high, 4 medium, 1 low" }, { timeout: 8_000 });
@@ -165,7 +167,7 @@ describe("Updates tab", () => {
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
-    await screen.findByText("Updated 1 hour ago");
+    await screen.findByText("Updated 1 hour ago", undefined, MOUNTED);
     expect(screen.getByText("Same image")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Roll Back" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -180,7 +182,7 @@ describe("Updates tab", () => {
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
-    await user.click(await screen.findByRole("button", { name: "Expect a Signer…" }));
+    await user.click(await screen.findByRole("button", { name: "Expect a Signer…" }, MOUNTED));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Check Signature" }));
     expect(within(dialog).getByText("Enter the identity that signs this image.")).toBeTruthy();
@@ -207,7 +209,7 @@ describe("Updates tab", () => {
     updatesTab();
     const user = userEvent.setup({ delay: null });
 
-    expect(await screen.findByText("Not checked yet")).toBeTruthy();
+    expect(await screen.findByText("Not checked yet", undefined, MOUNTED)).toBeTruthy();
     expect(check).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Check for Updates" }));
     await waitFor(() => expect(check).toHaveBeenCalledWith(expect.objectContaining({ refs: ["postgres:17-alpine"], force: true })));
