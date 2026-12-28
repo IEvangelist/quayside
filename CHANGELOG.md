@@ -80,6 +80,15 @@ Quayside finds the GPUs in your computer and says what each engine can give a co
 - `quayside timeline <app|container>` prints the same timeline in a terminal, newest first, or as JSON with `--json`.
 - Each app and container keeps up to 5 MB, for 30 days, in Quayside's data folder, and compose diffs mask environment values. Turning the change timeline off stops recording and offers to delete what it kept.
 
+### Log queries and alert rules
+
+- The Logs tab's search is a query field now. Words still find lines, and the field also takes levels (`level>=warn`), fields (`req.url:/checkout`, `status=500`, `responseTime>500`, `msg~timeout`), `-word` to leave lines out, quoted phrases, `OR` and parentheses, and time ranges such as `@-15m`. It colors the query as you type, suggests the fields your lines have and their common values, and says where a query goes wrong. See [Queries](https://ievangelist.github.io/quayside/docs/container-details#queries).
+- Queries run in Quayside's backend over every line the tab holds and every new line as it arrives, so the tab keeps following while it filters: about 35 ms for 100,000 lines on a typical PC. The footer says how many lines match and how long the query took.
+- **Summary** shows what the query matches: entries over time by level, a field's most common values and a numeric field's percentiles. Choosing a bar, a value or a percentile narrows the query.
+- **Saved** keeps queries by name for an app or a container; an app's show in each of its containers' Logs tabs too. Choosing a field's value in an open line adds it to the query, in place of the old filter chips.
+- With **Log alert rules** on in **Settings** > **Labs**, **Rules** in the Logs tab watches a container or a whole app for a query: at least so many matching lines in some minutes, or none for some minutes. A rule that fires shows a notification with **View Logs**, adds an insight with the lines that matched and what changed just before, and can call an HTTPS webhook, such as Slack's or Teams'. The editor tries a rule on the lines you have before you save it. See [Alert rules](https://ievangelist.github.io/quayside/docs/container-details#alert-rules).
+- Agents can search logs with the query language through the MCP server's new `query_logs` tool, and read your alert rules with `get_log_alerts`, in the new `logs` toolset.
+
 ### Debug shells
 
 - A container whose image has no shell, such as a distroless or scratch image, gets a debug shell in its Terminal tab. Toolbox starts BusyBox or netshoot beside the container, in its processes and network, with the container's files at `/target`. Copy In copies BusyBox into the container while the shell is open and removes it afterwards. Each way says which engines can use it, and why it can't when it can't. See [Debug shells](https://ievangelist.github.io/quayside/docs/container-details#debug-shells).
@@ -181,6 +190,7 @@ A container's row menu, the **More** menu on its page and the command palette no
 - On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
 - A row of tabs that doesn't fit, as at 200% text or in a narrow window, scrolls sideways. The last tabs used to run under the buttons beside them, such as **Focus on This Panel**.
 - On Linux, a D-Bus message with a header field Quayside's D-Bus library didn't know could stop notifications, links and the single-window handoff from working. The library is updated to zbus 5.19.1, which fixes it ([RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724)).
+- On WSL Containers, a Logs tab picks the logs back up when its stopped container starts again. WSL Containers refuses `--tail 0`, so the tab used to keep retrying.
 
 ### Other changes
 

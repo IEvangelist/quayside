@@ -284,6 +284,21 @@ Set `QUAYSIDE_LIVE_BUDGETS=1` to make the live test fail over budget; otherwise 
 | Idle engine calls | Unchanged | None more on any page: the polling budget test counts Diagnostics' Network Doctor tab and a container's Network tab in Through the Host |
 | Startup JavaScript | 900 KB | 873 KB, 1,533 bytes more than main's: Run Network Doctor on Activity's failed pulls and pushes and their toasts, and the links into the tab (`scripts/check-bundle.mjs`). The panel (21 KB) loads when the tab or Through the Host first shows |
 
+## Log queries and alert rules
+
+A Logs tab's query runs in the backend (`src-tauri/src/logquery`), in a view of the lines the tab follows: each line that passes through on its way to the window is numbered and, while a query is set, marked with whether its entry matches, so the window never filters a batch itself. Setting a query answers with a bitmap of the lines the view holds. Measured in a release build on a Windows 11 PC while other builds ran:
+
+| Measure | Budget | Now |
+|---|---|---|
+| A query over 100,000 lines | Under 150 ms | 34.9 ms (34.6 to 35.2 ms) for `(timeout OR level>=warn OR Exception) -health service:api @-2h` over three services' lines, from the `log_queries/query_100k_lines` bench, and 21.6 ms for one word (`log_queries/word_100k_lines`). Words are matched without lowercasing a copy of each line |
+| A summary of 100,000 lines | Under 150 ms | 17.5 ms (16.7 to 18.5 ms) from `log_queries/summary_100k_lines`: levels over time, top values and percentiles. While the panel is open it catches up at most every 2 seconds, and not while the window is hidden |
+| Lines while a query is set | One commit per batch, as without one | The render budget test runs the log viewer at 1,000 lines a second with a query set and holds it to the same budget, with one `logs_query` call for the whole run. A query with a time range runs again every 30 seconds so its window moves |
+| Memory | The Logs tab's line cap | A view keeps the newest entries the tab keeps (50,000 by default) without their ANSI styles. Quayside keeps 24 views at most, and a view nothing feeds goes after 5 minutes |
+| Idle engine calls | Unchanged | None more on any page: queries, summaries and suggestions read Quayside's own views |
+| Alert rules off | Nothing runs | Engine events return from the rules' hook at once; no follow, no timer |
+| Alert rules on | One follow per running container a rule names | `logs --follow` from that moment (`--since` now on WSL Containers, which refuses `--tail 0`), counted as the lines arrive; rules for no lines are checked every 15 seconds, only while one follows something. On the test PC a rule fired 69 to 147 ms after the third matching line on Docker Desktop 29.10.2 (`logalerts::runner::live`, on the engine's clock) |
+| Startup JavaScript | 900 KB | 882 KB, 502 bytes more than main's (`scripts/check-bundle.mjs`). The summary (9 KB) and the rules dialog (14 KB) load the first time they open, and the listener that turns a firing into a notification (1 KB) loads only while the flag is on |
+
 ## Polling, page by page
 
 What the polling budget test (`src/test/perf/polling.dom.test.tsx`) counts on each page over a simulated minute, with the demo standing in for the engine. The demo answers at once, so these are the most calls a page can make; an engine that takes longer to answer makes fewer.
@@ -375,3 +390,6 @@ A [remote engine](../website/content/docs/engines.md#remote-engines) costs SSH r
 | `subnets/suggest_among_2000_used` | Suggest a Free Subnet's search for a free `/24` in Quayside's pools, past 2,000 subnets in use: `/24`s and `/16`s through 172.16.0.0/12 and 192.168.0.0/16 and a few wide VPN routes, in no order | 85.7 µs |  | 23.3 million subnets/s |
 | `timeline/append_one_entry` | One entry appended to a change timeline file that starts with 1,000, as the recorder writes it: open, append a line, close, and compact past 5 MB | 216 µs | 8.54 µs (one run) | 4,600 entries/s |
 | `timeline/read_1000_entries` | The 1,000 newest entries of a change timeline file read and parsed, newest first | 1.54 ms | 984 µs (one run) | 651,000 entries/s |
+| `log_queries/query_100k_lines` | `(timeout OR level>=warn OR Exception) -health service:api @-2h` set on a log view of 100,000 lines from three services, answered with its bitmap | 34.9 ms |  | 2.87 million lines/s |
+| `log_queries/word_100k_lines` | One word set on the same view | 21.6 ms |  | 4.63 million lines/s |
+| `log_queries/summary_100k_lines` | The Summary panel's sums for `level>=info` on the same view: levels over time, top values and percentiles | 17.5 ms |  | 5.72 million lines/s |

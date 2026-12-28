@@ -190,6 +190,12 @@ Sets up, starts, stops, resets and removes Quayside's own k3s cluster, chooses w
 | Container log history | 50,000 lines. Presets go up to 250,000, and **Custom** takes 1,000 to 1,000,000. The engine still has the full log |
 | Quayside's own logs | 7 days and up to 100 MB of the Diagnostics call log on disk. **Custom** takes 1 to 365 days and 10 to 10,240 MB |
 
+A container's log history is also what a Logs tab's [queries](/docs/container-details#queries) and summary read.
+
+## Alert rules
+
+With **Log alert rules** on in [Labs](/docs/labs), this section lists every [alert rule](/docs/container-details#alert-rules): its name, what it watches, its threshold, its state and when it last fired, with **Open Logs** and a switch to turn it off. Rules are made and edited from a Logs tab's **Rules**. While the flag is off, the section has **Turn On in Labs**, or says your organization keeps it off.
+
 ## AI and agents
 
 The AI provider, its model and the MCP server are on the AI page, and **Open AI** goes there. See [AI and agents](/docs/ai).

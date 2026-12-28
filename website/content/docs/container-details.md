@@ -36,13 +36,92 @@ Most engines can't change a running container's ports or environment in place, s
 
 ## Logs
 
-The Logs tab follows the container as it writes, with stdout and stderr merged in the order the lines arrived. Search with <kbd>Ctrl</kbd> <kbd>F</kbd>, and turn **Timestamps** and **Wrap Lines** on or off from the toolbar.
+The Logs tab follows the container as it writes, with stdout and stderr merged in the order the lines arrived. Turn **Timestamps** and **Wrap Lines** on or off from the toolbar.
 
-Structured lines get parsed for you. JSON, logfmt, syslog and systemd output (from pino, Serilog, ECS, slog, .NET, OpenTelemetry, journald and others) shows each line's level and message, and you can open a line to see its other fields and filter by any of them. ANSI colors come through, a stack trace folds into the entry that logged it, and **Levels to show** hides the levels you don't care about.
+Structured lines get parsed for you. JSON, logfmt, syslog and systemd output (from pino, Serilog, ECS, slog, .NET, OpenTelemetry, journald and others) shows each line's level and message, and you can open a line to see its other fields. Choosing a field's value adds it to the query. ANSI colors come through, a stack trace folds into the entry that logged it, and **Levels to show** hides the levels you don't care about.
 
 Press <kbd>F8</kbd> to jump to the next error and <kbd>Shift</kbd> <kbd>F8</kbd> to go back to the previous one.
 
 ::engines Follow logs with timestamps
+
+### Queries
+
+::shot logs-query | The api container's logs narrowed to checkout requests that took over 100 ms, with checkout marked in each line
+
+Type in the query field (<kbd>Ctrl</kbd> <kbd>F</kbd>) to narrow the lines. A few words find the entries that have all of them, and the query language reaches into the structure Quayside reads from each line:
+
+| Write | To find |
+|---|---|
+| `timeout` | Entries with the word anywhere: the line, its message, its fields or its stack trace, in any case |
+| `"connection refused"` | Entries with the phrase |
+| `-health` | Entries without the word |
+| `level>=warn` | Warnings, errors and fatal entries. The levels, lowest first, are trace, debug, info, warn, error and fatal |
+| `req.url:/checkout` | Entries whose field holds the text. A number matches only the same number, so `status:50` doesn't find 500 |
+| `status=500` | Entries whose field is exactly the value. `*` stands for any text, as in `status=5*` |
+| `status!=200` | Entries whose field is something else, or that don't have it |
+| `msg~^time(d)?out` | Entries whose field matches a regular expression, in any case. `!~` finds the rest |
+| `responseTime>500` | Entries whose field is a number above 500. `>=`, `<` and `<=` work too |
+| `stream:stderr` | Lines the container wrote to stderr |
+| `@-15m` | Entries written in the last 15 minutes. `@-2h..-1h` is a window; the units are s, m, h, d and w |
+| `timeout OR refused` | Either one. A space means both, and parentheses group: `(timeout OR refused) -health` |
+
+A field is found by its name in any case, or by the last part of a dotted name, so `url:` finds `req.url`. `message:` searches the message alone and `text:` the raw line. A word with a colon that isn't a field on that line, like `localhost:8080`, is searched for as text.
+
+As you type, the field suggests the fields the lines have, with how many entries have each, and after `:` or `=` a field's most common values. <kbd>↓</kbd> and <kbd>↑</kbd> pick one, <kbd>Enter</kbd> or <kbd>Tab</kbd> takes it, and <kbd>Esc</kbd> closes the list and then clears the field. The help button in the field lists examples; choosing one tries it. A query that doesn't read is underlined where it goes wrong, with what to fix under the field, and the lines stay filtered by the last query that read.
+
+The query runs in Quayside's backend, over every line the tab holds (the newest 50,000 by default, set in [Settings](/docs/settings#logs)) and then over each new line as it arrives, so following carries on while it filters. The footer counts the lines that match and says how long the query took: well under 100 ms for 100,000 lines on a typical PC.
+
+### Summary
+
+::shot logs-summary | The shop app's logs from the last 15 minutes with the summary open: entries per 15 seconds stacked by level, the most common services, and the spread of responseTime with its percentiles
+
+**Summary** opens a panel over the lines with what the query matches:
+
+| Part | Shows |
+|---|---|
+| Over time | How many entries match, per minute or whatever step fits, stacked by level. A bar's tooltip says what it holds |
+| Top values | The most common values of a field, with how many entries have each. It starts with the service in an app's logs, or a field with a handful of values; pick another from its menu |
+| Spread | A numeric field's values from smallest to largest, with the median and the 90th, 95th and 99th percentiles. It starts with a duration when the lines have one |
+
+Choose a bar to narrow the query to its time, a value to add `field=value`, or a percentile to add `field>=` that number. <kbd>←</kbd> and <kbd>→</kbd> move between the bars that have entries. The panel catches up with new lines every two seconds while it's open.
+
+### Saved queries
+
+**Saved** keeps queries you come back to, by name. Name the query in the field at the bottom of the list and choose **Save**; choose a saved query to run it. A container in an app shares the app's saved queries, so the app's logs and each of its containers' Logs tabs list the same ones. Saving a name that's already there replaces its query.
+
+### Alert rules
+
+::shot logs-alert-rule | A new alert rule for the api container: at least 2 lines matching level>=warn within 1 minute, with a dry run over the lines the tab holds and a webhook that answered a test call
+
+With **Log alert rules** on in [Labs](/docs/labs), **Rules** in the Logs tab watches the logs for you. A rule is a query and a threshold: at least a number of lines match within some minutes (5 errors in 5 minutes), or no line matches for some minutes (a heartbeat that stopped).
+
+A rule on a container watches that container. A rule on an app watches every container in it, so it carries on when Apply Changes or Watch replaces one. While a rule's container runs, Quayside follows its logs in the background from the moment it starts; lines written before that don't count. Rules don't take a time range in their query, since they count within their own minutes.
+
+The editor tries the rule on the lines the tab holds and says how often it would have fired. When a rule fires, Quayside shows a notification with **View Logs**, which opens the Logs tab with the rule's query, and a desktop notification while Quayside is in the background and notifications are on in [Settings](/docs/settings#notifications). It adds an insight on the [AI page](/docs/ai) for an hour, with the lines that matched and, while the [change timeline](/docs/app-details#timeline) records, what changed just before. Then it calls the rule's webhook, when it has one.
+
+After firing, a rule that counts lines waits out its minutes before it can fire again, and a rule for no lines fires once per quiet stretch.
+
+#### Webhooks
+
+A rule can call an HTTPS webhook when it fires, such as a Slack or Teams incoming webhook. Quayside posts this JSON:
+
+```json
+{
+  "text": "Checkout errors: 3 lines matched level>=error service:api within 10 minutes on shop-api-1.",
+  "source": "Quayside",
+  "rule": { "id": "6f0d2a9c41b7e358", "name": "Checkout errors", "query": "level>=error service:api", "when": "at least 3 matches in 10 minutes" },
+  "engine": "docker",
+  "firedAt": "2026-12-21T16:27:00Z",
+  "matches": 3,
+  "minutes": 10,
+  "app": "shop",
+  "container": "shop-api-1"
+}
+```
+
+The matching lines go with it only when you turn on **Send the matching lines**, as a `lines` list of up to 5, with secrets masked. The address goes to your operating system's credential store (Windows Credential Manager on Windows), not to Quayside's files, and only its host shows in Quayside. Quayside calls it through your [proxy and certificate settings](/docs/network-settings), gives it 10 seconds, and doesn't follow a redirect. **Send Test** posts a test message marked `"test": true`. The rule shows how its last call went.
+
+**Settings** > **Alert rules** lists every rule, where you can turn each one off or open its Logs tab. Turning the Labs flag off stops every follow at once and keeps the rules for when you turn it back on. Kubernetes apps take queries, the summary and saved queries, but rules don't cover them yet.
 
 ## Timeline
 

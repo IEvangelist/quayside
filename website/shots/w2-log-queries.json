@@ -1,0 +1,33 @@
+[
+  {
+    "id": "logs-query",
+    "alt": "The shop-api-1 container's Logs tab narrowed by the query checkout responseTime>100: the query field colors checkout as a word, responseTime as a field and 100 as its value, only POST /checkout requests and the 402 that took over 100 ms show with checkout marked in each, and the footer reads how many of the lines match and how long the query took.",
+    "route": "?now=2026-12-21T16:30:00Z#/containers/shop-api-1?tab=logs&expand=1&q=checkout%20responseTime%3E100",
+    "settle": 1200
+  },
+  {
+    "id": "logs-summary",
+    "alt": "The shop app's Logs tab with the query -health @-15m and the summary open: how many of the entries match, entries per 15 seconds as bars stacked by level with errors at their base, the most common services with a count and a bar each, and the spread of responseTime with its median and its 90th, 95th and 99th percentiles, over the lines themselves.",
+    "route": "?now=2026-12-21T16:30:00Z#/apps/shop?tab=logs&expand=1&summary=1&q=-health%20%40-15m",
+    "settle": 1500,
+    "height": 900
+  },
+  {
+    "id": "logs-alert-rule",
+    "alt": "A new alert rule for shop-api-1 named Warnings: the query level>=warn, fire when 2 or more lines match within 1 minute, a dry run over the lines the tab holds saying how often it would have fired, and a webhook at hooks.example.com that answered a test call with 204, with Back to Rules and Add Rule.",
+    "route": "?flags=log-alerts&now=2026-12-21T16:30:00Z#/containers/shop-api-1?tab=logs&q=level%3E%3Dwarn",
+    "steps": [
+      { "wait": 900 },
+      { "click": { "role": "button", "name": "Rules" } },
+      { "click": { "role": "button", "name": "New Rule" } },
+      { "fill": { "label": "Name", "value": "Warnings" } },
+      { "fill": { "role": "textbox", "name": "Lines", "value": "2" } },
+      { "fill": { "role": "textbox", "name": "Minutes", "value": "1" } },
+      { "click": { "text": "Call a webhook when it fires" } },
+      { "fill": { "label": "Address", "value": "https://hooks.example.com/services/T000/B000" } },
+      { "click": { "role": "button", "name": "Send Test" } },
+      { "wait": 900 }
+    ],
+    "height": 900
+  }
+]

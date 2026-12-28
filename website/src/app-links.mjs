@@ -31,6 +31,7 @@ export const APP_LINKS = {
   "Settings > Keyboard": "/settings?section=keyboard",
   "Settings > Backup": "/settings?section=backup",
   "Settings > Labs": "/settings?section=labs",
+  "Settings > Alert rules": "/settings?section=log-alerts",
   "Settings > About > View Policy": "/settings?section=about",
   "Storage > Where data lives": "/storage",
   "Ports > Reserved by Windows": "/ports",

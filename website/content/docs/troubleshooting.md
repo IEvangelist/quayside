@@ -240,6 +240,24 @@ The notification or the job in [Activity](/docs/activity) says why:
 | The passphrase doesn't open this backup | Type the passphrase the backup was made with. Nobody can recover a forgotten one, and without it the backup can't be read |
 | _registry_ didn't let Quayside push | Sign in with an account that can write there, in **Settings** > **Registries** or with `docker login`, then try **Check Access** again |
 
+## A log query finds less than you expect
+
+A query reads the lines the Logs tab holds, the newest 50,000 by default, so older output is only in the engine. Raise **Container log history** in **Settings** > **Logs**, or run the container's logs through `docker logs` for everything. A word matches across the line, its message, its fields and its stack trace, but a field term reads one field: `status:500` misses a line that writes `"statusCode":500`, so check the field's name in an open entry, or use the word alone. A number matches only the same number, so use `>` or `=5*` for a range.
+
+## An alert rule doesn't fire
+
+The rule's lamp in its Logs tab's **Rules** says why:
+
+| The lamp says | Because |
+|---|---|
+| Waits for it to run | The container it names isn't running, or the app has no running container. Rules follow running containers only |
+| Paused | The rule's switch is off |
+| Watching | Quayside follows the logs. It counts lines written since it started following, so a burst from before that doesn't count, and a rule that counts lines waits out its minutes after it fires |
+
+A rule's query is checked as the Logs tab checks it: open the Logs tab, type the rule's query, and **Rules** > the rule's editor shows how often it would have fired on those lines. **Log alert rules** in [Labs](/docs/labs) has to stay on; turning it off stops every rule at once. Rules don't cover Kubernetes apps yet.
+
+A webhook that didn't take a call says so under its rule. Quayside calls HTTPS addresses only, through your [proxy and certificate settings](/docs/network-settings), waits 10 seconds and doesn't follow redirects, so use the address the service gives for incoming webhooks rather than one that redirects. **Send Test** in the rule's editor tries it again.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

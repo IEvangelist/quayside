@@ -30,6 +30,10 @@ The [change timeline](/docs/app-details#timeline), once you turn it on in Labs, 
 
 [Remote engines](/docs/engines#remote-engines) you add are listed in `remote-engines.json` in the data folder: each one's name, host, user and port, and the path of the key file when you chose one, never the key itself. Host keys you trust go to Quayside's own `known_hosts` file in the data folder's `remote` folder. For your terminal, Quayside writes a Docker context or a Podman connection for each engine where Docker and Podman keep theirs, and removes it with the engine.
 
+[Saved queries](/docs/container-details#saved-queries) are in `log-queries.json` in the data folder: each query's name, its text and the app or container it belongs to. Queries themselves run on your PC, over the lines a Logs tab holds, and log lines aren't written anywhere.
+
+[Alert rules](/docs/container-details#alert-rules), with **Log alert rules** on in Labs, are in `log-alerts.json` in the data folder: each rule's name, query, threshold, the app or container it watches, and its webhook's host. A webhook's whole address goes to the credential store, since it usually holds a secret. What rules matched and when they fired stays in memory and goes when Quayside closes. While the flag is off, nothing follows logs for rules.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they leave your PC through Quayside only when you back a volume up to a registry.
 
 When a container publishes more than one port, the one you pick for **Open in Browser** is kept with the container's name in Quayside's window storage on your PC.
@@ -55,6 +59,7 @@ Quayside connects to these services only to do something you turned on or asked 
 | The AI provider you choose | Asking the assistant something, once you've turned [AI](/docs/ai) on | Your question and the details of what's on screen. With **Preview requests before sending** on, you see each request first |
 | Microsoft or Apple speech recognition | [Dictating](/docs/ai#dictation) a question with **Windows Speech** or **macOS Speech** | The audio of what you say. The **On-Device Model** keeps audio on your PC |
 | The hosts of [remote engines](/docs/engines#remote-engines) you add | Testing one, opening the engine switcher or **Settings** > **Remote engines**, which read each one's state at most once a minute, and while one is in use | SSH connections, signed in with your agent or the key file you chose. The engine's commands, API calls and their output go over them, and so do the files you build from, upload or copy into its containers |
+| The webhook an alert rule names | An [alert rule](/docs/container-details#alert-rules) with a webhook fires, or you press **Send Test** | The rule's name, query and threshold, how many lines matched, when, and the app and container. The matching lines, with secrets masked, only if the rule says to send them |
 
 ::diagram privacy-services | Each service Quayside contacts, when, and what it gets
 

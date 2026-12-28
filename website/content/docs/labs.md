@@ -54,3 +54,4 @@ The variable never overrides managed settings. While it's set, Labs names the fe
 | Feature | Id | What it does |
 |---|---|---|
 | [Change timeline](/docs/app-details#timeline) | `change-timeline` | Records engine events and Quayside's own actions, so the Timeline tab of each app and container shows what changed, when and who did it. Keeps up to 5 MB per app or container in Quayside's data folder, for 30 days |
+| [Log alert rules](/docs/container-details#alert-rules) | `log-alerts` | Checks the logs of the containers your rules name and notifies you when a rule fires. Follows those logs in the background while they run, and calls a rule's webhook over HTTPS when it has one. Off, nothing follows and the rules stay saved |
