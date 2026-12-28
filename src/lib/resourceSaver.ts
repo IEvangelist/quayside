@@ -179,6 +179,16 @@ export const READS = new Set([
   "builder_plan",
   "buildkit_history",
   "buildkit_history_inspect",
+  "endpoints_inside",
+  "podman_pods",
+  "podman_pod",
+  "podman_pod_plan",
+  "podman_kube_plan",
+  "podman_kube_generate",
+  "podman_secrets",
+  "podman_quadlet_status",
+  "podman_quadlet_units",
+  "podman_quadlet_preview",
 ]);
 
 /** Commands that name the engine as `kind`. */
