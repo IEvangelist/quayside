@@ -25,6 +25,10 @@ dist-ssr
 
 # Scratch scripts and captures from local runs
 e2e/_*
+# The bundle report scripts/check-bundle.mjs writes after pnpm build
+/bundle.json
+# What tsc leaves beside a composite tsconfig (tsconfig.node.json)
+/tsconfig.*.tsbuildinfo
 
 # Package builds: the Flatpak (packaging/flatpak/build.sh) and the package manager files
 # (scripts/package-managers.mjs, scripts/winget.ps1)
