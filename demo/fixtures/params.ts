@@ -9,6 +9,8 @@
  *   spelled out.
  * - `?now=<ISO time or Unix ms>`: the clock starts at that moment (`clock.ts`).
  * - `?ipclog=1`: every IPC call is kept on `window.__quaysideIpc` (`mock.ts`), for flows to check.
+ * - `?pace=<n>`: simulated progress, such as a pull's steps, takes n times as long, so a flow on a
+ *   busy machine can catch a step in between. Screenshots and the audit keep the usual pace.
  */
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 
@@ -62,6 +64,16 @@ export const fixedNow: number | null = (() => {
 })();
 
 export const ipcLog = params.get("ipclog") === "1";
+
+/** `?pace=`: how many times slower simulated progress runs; 1 when unset. */
+export const pace: number = (() => {
+  const raw = params.get("pace");
+  if (!raw) return 1;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 1 && n <= 10) return n;
+  problem(`?pace=${raw} isn't a number from 1 to 10.`);
+  return 1;
+})();
 
 /**
  * Scenarios the shared fixtures answer, by id. A feature's own go in `scenarios`, exported from its

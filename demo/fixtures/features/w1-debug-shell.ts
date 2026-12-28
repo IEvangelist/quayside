@@ -7,6 +7,7 @@ import type { EngineErrorPayload, EngineKind, TerminalEvent } from "../../../src
 import type { DebugOptions, DebugSession, DebugStrategy, DebugToolbox, DebugWay } from "../../../src/lib/debugShell";
 import { containerFs, listDir } from "../fs";
 import { job, sender, type Handler } from "../plumbing";
+import { pace } from "../params";
 import { terminals } from "../terminal";
 import { containerId, containerList, defOf, scenario } from "../world";
 
@@ -242,7 +243,7 @@ export const handlers: Record<string, Handler> = {
       tools: strategy === "toolbox" ? name : "BusyBox 1.37.0",
       prepareMs: strategy === "toolbox" ? 410 : 290,
     };
-    const GAP = 400;
+    const GAP = 400 * pace;
     return job<DebugSession>(a.jobId as string | undefined, (resolve, reject) => {
       const timers: number[] = [];
       steps.forEach((step, i) => timers.push(window.setTimeout(step, 120 + i * GAP)));

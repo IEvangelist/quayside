@@ -5,6 +5,9 @@
 const RATES = "#/containers/rates-api?tab=terminal";
 const at = (scenario, route = RATES) => `?scenario=w1-debug-shell${scenario ? `-${scenario}` : ""}${route}`;
 const open = { click: { role: "button", name: "Open Debug Shell" } };
+// Flows that wait for a pull or copy step slow the demo down, so each step shows for over a second
+// and a busy run still sees it.
+const WATCHING = { pace: 3 };
 
 /** Extra routes for e2e/a11y-demo.mjs, in its ROUTES shape. `--only debug-shell` runs them all. */
 export const a11y = [
@@ -24,6 +27,7 @@ export const flows = [
     title: "A container without a shell offers a debug shell, and a toolbox opens one with its files at /target",
     route: RATES,
     scenario: "w1-debug-shell-toolbox",
+    query: WATCHING,
     steps: [
       { waitFor: { role: "heading", name: "This image has no shell" } },
       { expect: { role: "status", text: "This image has no shell. Open a debug shell to look inside it." } },
@@ -65,6 +69,7 @@ export const flows = [
     title: "On WSL Containers, which can't run a toolbox, Copy In opens the debug shell and says where BusyBox is",
     route: RATES,
     scenario: "w1-debug-shell",
+    query: WATCHING,
     steps: [
       { waitFor: { role: "heading", name: "This image has no shell" } },
       { expect: { role: "radio", name: /^Toolbox/, state: "disabled" } },
@@ -89,6 +94,7 @@ export const flows = [
     title: "Pick netshoot as the toolbox, watch it pull, then cancel a second pull",
     route: RATES,
     scenario: "w1-debug-shell-toolbox",
+    query: WATCHING,
     steps: [
       { waitFor: { role: "heading", name: "This image has no shell" } },
       { click: { role: "radio", name: /netshoot/ } },
@@ -108,6 +114,7 @@ export const flows = [
     title: "Cancel a debug shell while it's getting ready",
     route: RATES,
     scenario: "w1-debug-shell-toolbox",
+    query: WATCHING,
     steps: [
       { waitFor: { role: "heading", name: "This image has no shell" } },
       open,
@@ -136,6 +143,7 @@ export const flows = [
     title: "When BusyBox can't be downloaded, the debug shell says why and nothing opens",
     route: RATES,
     scenario: "w1-debug-shell-offline",
+    query: WATCHING,
     steps: [
       { waitFor: { role: "heading", name: "This image has no shell" } },
       open,
