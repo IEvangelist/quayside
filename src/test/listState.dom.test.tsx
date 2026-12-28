@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useNavigate, useSearchParams } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,5 +53,25 @@ describe("a list's search text", () => {
     await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "Clear" }));
     expect(field().value).toBe("");
     expect(screen.getByText("", { selector: "output" })).toBeTruthy();
+  });
+
+  it("keeps a keystroke's text when a sort is chosen before the list draws again", () => {
+    let list!: ReturnType<typeof useListState>;
+    function Sorted() {
+      list = useListState({ sort: "name" });
+      const [params] = useSearchParams();
+      return <output>{params.toString()}</output>;
+    }
+    render(
+      <MemoryRouter initialEntries={["/containers"]}>
+        <Sorted />
+      </MemoryRouter>,
+    );
+    act(() => {
+      list.setQuery("shop");
+      list.setSort({ column: "image", direction: "descending" });
+    });
+    const written = new URLSearchParams(document.querySelector("output")?.textContent ?? "");
+    expect(Object.fromEntries(written)).toEqual({ q: "shop", sort: "image", dir: "descending" });
   });
 });

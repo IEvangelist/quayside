@@ -13,10 +13,13 @@ import {
   type SortDescriptor,
 } from "react-aria-components";
 import { useSearchParams } from "react-router";
+import { useParamWriter } from "./searchParams";
 
 /** Filter, sort and search state kept in the URL so it survives navigation and can be deep-linked. */
 export function useListState<S extends string>(defaults: { sort: S; direction?: "ascending" | "descending"; filter?: string }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  // A sort or filter chosen right after a keystroke builds on that keystroke's write.
+  const write = useParamWriter();
   const urlQuery = params.get("q") ?? "";
   // The search text lives here and goes to the URL on every keystroke. Navigations land after the
   // keystroke that caused them, so a field read straight from the URL would show an older value
@@ -43,18 +46,13 @@ export function useListState<S extends string>(defaults: { sort: S; direction?: 
 
   const update = useCallback(
     (patch: Record<string, string | null>) =>
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          for (const [k, v] of Object.entries(patch)) {
-            if (v == null || v === "") next.delete(k);
-            else next.set(k, v);
-          }
-          return next;
-        },
-        { replace: true },
-      ),
-    [setParams],
+      write((next) => {
+        for (const [k, v] of Object.entries(patch)) {
+          if (v == null || v === "") next.delete(k);
+          else next.set(k, v);
+        }
+      }),
+    [write],
   );
   const setQuery = (q: string) => {
     sent.current.push({ q, at: Date.now() });
