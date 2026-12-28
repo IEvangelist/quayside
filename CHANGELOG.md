@@ -35,6 +35,9 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 
 ### Other changes
 
+- Hover hints across the app and the docs site are Quayside's own tooltips instead of the browser's: they match the theme, keep inside the window by flipping and shifting near its edges, show line breaks, and appear on keyboard focus too. Esc, a click or scrolling closes one.
+- Links from the docs that open Quayside work in copies the installer didn't register them for, such as a development build or one installed before 0.11.1: Quayside registers `quayside://` itself each time it starts, when another copy has it or nothing does.
+- Quayside keeps its settings and data in `.quayside` in your user folder. The first launch moves them from the app's old settings folder (`%APPDATA%\dev.quayside.app` on Windows). Set `QUAYSIDE_HOME` to keep them somewhere else. Quayside's own Kubernetes cluster stays where it is.
 - The official [MCP Registry](https://registry.modelcontextprotocol.io) lists Quayside's MCP server as `io.github.IEvangelist/quayside`, starting with this release, so MCP clients and catalogs that read the registry can find it. The listing links to the [MCP server docs](https://ievangelist.github.io/quayside/docs/mcp-server), which show how to turn the server on and add it to your agent. ([#69](https://github.com/IEvangelist/quayside/issues/69))
 
 ## [0.11.2] - 2026-12-27
@@ -58,12 +61,6 @@ Quayside 0.11.2 keeps the window responsive while it downloads tools and while i
 ### Other fixes
 
 - On Linux, saving or reading an AI key or token now fails with an error after 5 seconds when the Secret Service doesn't answer, instead of waiting forever. Keys saved by earlier versions still load. ([#94](https://github.com/IEvangelist/quayside/pull/94))
-
-### Other changes
-
-- Hover hints across the app and the docs site are Quayside's own tooltips instead of the browser's: they match the theme, keep inside the window by flipping and shifting near its edges, show line breaks, and appear on keyboard focus too. Esc, a click or scrolling closes one.
-- Links from the docs that open Quayside work in copies the installer didn't register them for, such as a development build or one installed before 0.11.1: Quayside registers `quayside://` itself each time it starts, when another copy has it or nothing does.
-- Quayside keeps its settings and data in `.quayside` in your user folder. The first launch moves them from the app's old settings folder (`%APPDATA%\dev.quayside.app` on Windows). Set `QUAYSIDE_HOME` to keep them somewhere else. Quayside's own Kubernetes cluster stays where it is.
 
 ## [0.11.1] - 2026-12-26
 
