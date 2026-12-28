@@ -32,7 +32,11 @@ pub async fn handle(conn: &Conn, req: Request<Incoming>) -> Response<Body> {
         Ok(body) => body,
         Err(response) => return response,
     };
-    // The proxy and certificates Settings > Network gives new containers.
+    if let Err(response) = super::distro::apply(conn, &mut body).await {
+        return response;
+    }
+    // The proxy and certificates Settings > Network gives new containers, after the client's own
+    // folders are read from its distro: the bundle's path is already the engine's.
     crate::engine::proxy::containers::add_to_body(&mut body, crate::engine::model::EngineKind::Podman, true).await;
     rewrite_create(&mut body);
     parts.headers.remove(header::CONTENT_LENGTH);

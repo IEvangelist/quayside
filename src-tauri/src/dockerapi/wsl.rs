@@ -16,7 +16,14 @@ use crate::engine::{wsl_path, wsl_path_in};
 
 /// `in_wsl`: the daemon runs in a WSL distro, so Windows paths need translating too.
 pub async fn handle(conn: &Conn, req: Request<Incoming>, in_wsl: bool) -> Response<Body> {
-    let creates = req.method() == Method::POST && proxy::segments(req.uri().path()) == ["containers", "create"];
+    let segments = proxy::segments(req.uri().path());
+    // A container with folders shared from a WSL distro gets them shared again, as WSL may have
+    // restarted since.
+    if req.method() == Method::POST && segments.len() == 3 && segments[0] == "containers" && matches!(segments[2].as_str(), "start" | "restart") {
+        super::distro::reshare(conn, &segments[1]).await;
+        return conn.forward(req).await;
+    }
+    let creates = req.method() == Method::POST && segments == ["containers", "create"];
     if !creates {
         return conn.forward(req).await;
     }
@@ -25,6 +32,9 @@ pub async fn handle(conn: &Conn, req: Request<Incoming>, in_wsl: bool) -> Respon
         Ok(body) => body,
         Err(response) => return response,
     };
+    if let Err(response) = super::distro::apply(conn, &mut body).await {
+        return response;
+    }
     let distro = if in_wsl { conn.target.as_ref().ok().and_then(|t| t.cli.wsl_distro().map(str::to_string)) } else { None };
     // The proxy and certificates Settings > Network gives new containers, before Windows paths
     // are translated for the distro.

@@ -34,7 +34,7 @@ mod windows {
         time::{Duration, Instant},
     };
 
-    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions};
+    use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, PipeMode, ServerOptions};
     use windows_sys::Win32::{
         Foundation::{CloseHandle, ERROR_PIPE_BUSY, HANDLE, LocalFree},
         Security::{
@@ -157,6 +157,7 @@ mod windows {
         name: String,
         sid: String,
         descriptor: Descriptor,
+        mode: PipeMode,
         next: NamedPipeServer,
     }
 
@@ -168,13 +169,23 @@ mod windows {
         }
 
         pub async fn bind_named(name: &str) -> io::Result<Self> {
+            Self::bind_mode(name, PipeMode::Byte).await
+        }
+
+        /// A pipe in message mode, as dockerd's is: a client ends its input and still reads the
+        /// answer by sending a zero-byte message, which reads here as the end of the input.
+        pub async fn bind_messages(name: &str) -> io::Result<Self> {
+            Self::bind_mode(name, PipeMode::Message).await
+        }
+
+        async fn bind_mode(name: &str, mode: PipeMode) -> io::Result<Self> {
             let sid = user_sid()?;
             let name = name.to_string();
             let descriptor = descriptor(&pipe_sddl(&sid))?;
             // A pipe from a moment ago may still be closing after the server was turned off and on.
             let mut attempt = 0;
             let next = loop {
-                match create(&name, &descriptor, true) {
+                match create(&name, &descriptor, true, mode) {
                     Ok(pipe) => break pipe,
                     Err(_) if attempt < 10 => {
                         attempt += 1;
@@ -183,14 +194,14 @@ mod windows {
                     Err(e) => return Err(e),
                 }
             };
-            Ok(Self { name, sid, descriptor, next })
+            Ok(Self { name, sid, descriptor, mode, next })
         }
 
         /// The next client, or `None` when one connected but was turned away (or left at once).
         /// An error means no further instance could be created.
         pub async fn accept(&mut self) -> io::Result<Option<NamedPipeServer>> {
             let result = self.next.connect().await;
-            let connected = std::mem::replace(&mut self.next, create(&self.name, &self.descriptor, false)?);
+            let connected = std::mem::replace(&mut self.next, create(&self.name, &self.descriptor, false, self.mode)?);
             if result.is_err() {
                 return Ok(None);
             }
@@ -208,13 +219,14 @@ mod windows {
         }
     }
 
-    fn create(name: &str, descriptor: &Descriptor, first: bool) -> io::Result<NamedPipeServer> {
+    fn create(name: &str, descriptor: &Descriptor, first: bool, mode: PipeMode) -> io::Result<NamedPipeServer> {
         let mut attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor.0, bInheritHandle: 0 };
         // SAFETY: `attributes` and the descriptor it points to outlive the call.
         unsafe {
             ServerOptions::new()
                 .first_pipe_instance(first)
                 .reject_remote_clients(true)
+                .pipe_mode(mode)
                 .create_with_security_attributes_raw(name, (&mut attributes as *mut SECURITY_ATTRIBUTES).cast::<c_void>())
         }
     }
@@ -344,6 +356,11 @@ mod unix {
             Ok(Self { inner, path })
         }
 
+        /// The same as `bind_named`: a socket carries the end of a client's input by itself.
+        pub async fn bind_messages(path: &str) -> io::Result<Self> {
+            Self::bind_named(path).await
+        }
+
         /// The next client, or `None` when one connected but was turned away.
         pub async fn accept(&mut self) -> io::Result<Option<UnixStream>> {
             loop {
@@ -450,6 +467,32 @@ mod tests {
         let (client, accepted) = tokio::join!(connect_named(&name), first.accept());
         assert!(client.is_ok(), "the user's own client connects: {:?}", client.err());
         assert!(accepted.unwrap().is_some(), "and the server accepts it");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_message_pipe_hears_the_end_of_a_clients_input_and_still_answers() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let name = format!(r"\\.\pipe\quayside-docker-test-messages-{}", std::process::id());
+        let mut listener = Listener::bind_messages(&name).await.unwrap();
+        let (client, accepted) = tokio::join!(connect_named(&name), listener.accept());
+        let (mut client, mut server) = (client.unwrap(), accepted.unwrap().unwrap());
+        // More than one read holds, then the end: a zero-byte message, as go-winio's CloseWrite sends.
+        let sent: Vec<u8> = (0..300 << 10).map(|i: usize| i as u8).collect();
+        let write = async {
+            client.write_all(&sent).await.unwrap();
+            assert_eq!(client.write(&[]).await.unwrap(), 0);
+        };
+        let mut got = Vec::new();
+        let read = server.read_to_end(&mut got);
+        let ((), read) = tokio::join!(write, read);
+        read.unwrap();
+        assert!(got == sent, "every byte in order, then the end ({} of {} bytes)", got.len(), sent.len());
+        server.write_all(b"answer").await.unwrap();
+        let mut answer = [0u8; 6];
+        client.read_exact(&mut answer).await.unwrap();
+        assert_eq!(&answer, b"answer", "the client reads on after ending its input");
     }
 
     #[cfg(unix)]

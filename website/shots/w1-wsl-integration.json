@@ -1,0 +1,25 @@
+[
+  {
+    "id": "settings-wsl-distros",
+    "alt": "Settings > WSL distros. Ubuntu-24.04, the default distro, is on, with a lamp reading On, a Test button and a line saying it's WSL 2, Docker there reaches WSL Containers through Quayside, and it was last used 4 minutes ago. Debian and Alpine are off, and each row has a switch and a link to the docs.",
+    "route": "#/settings?section=wsl-distros",
+    "height": 900,
+    "settle": 900
+  },
+  {
+    "id": "settings-wsl-distros-turn-on",
+    "alt": "Turning Docker on in Alpine. Before it changes anything, Quayside lists eight steps, from copying the 562 KB relay to /root/.quayside/bin and adding its lines to /root/.profile, to setting DOCKER_HOST, creating the quayside Docker context and checking that Docker answers. Make quayside the current Docker context and Set DOCKER_HOST in new shells are checked, and Answer at /var/run/docker.sock isn't. Notes say the docker CLI isn't installed, with apk add docker-cli to get it, and how folders that containers mount from Alpine are shared with the engine. Cancel and Turn On close the card.",
+    "route": "#/settings?section=wsl-distros",
+    "steps": [{ "wait": 600 }, { "click": ".wsl-distro[data-distro=\"Alpine\"] .switch" }, { "wait": 600 }, { "click": ".wsl-option:has-text(\"Set DOCKER_HOST in new shells\") .checkbox" }, { "wait": 600 }],
+    "height": 1380,
+    "settle": 600
+  },
+  {
+    "id": "settings-wsl-distros-test",
+    "alt": "A test of Ubuntu-24.04 after it ran. Ubuntu-24.04 is running, WSL interop lets Windows programs run, the relay runs but Quayside has a newer one, Docker Engine 25.0.3 answered in 24 ms through Quayside, and docker version reports 25.0.3. The verdict says Docker in Ubuntu-24.04 works and Quayside has a newer relay for it, with Update Relay.",
+    "route": "?scenario=w1-wsl-integration-update#/settings?section=wsl-distros",
+    "steps": [{ "wait": 600 }, { "click": { "role": "button", "name": "Test Ubuntu-24.04" } }, { "wait": 2200 }],
+    "height": 1000,
+    "settle": 600
+  }
+]

@@ -32,12 +32,14 @@ jobs:
       a11y: ${{ github.event_name != 'pull_request' || steps.filter.outputs.a11y == 'true' }}
       flows: ${{ github.event_name != 'pull_request' || steps.filter.outputs.flows == 'true' }}
       perf: ${{ github.event_name != 'pull_request' || steps.filter.outputs.perf == 'true' }}
+      wsl_relay: ${{ github.event_name != 'pull_request' || steps.filter.outputs.wsl_relay == 'true' }}
       web_count: ${{ steps.filter.outputs.web_count }}
       site_count: ${{ steps.filter.outputs.site_count }}
       native_count: ${{ steps.filter.outputs.native_count }}
       smoke_count: ${{ steps.filter.outputs.smoke_count }}
       a11y_count: ${{ steps.filter.outputs.a11y_count }}
       flows_count: ${{ steps.filter.outputs.flows_count }}
+      wsl_relay_count: ${{ steps.filter.outputs.wsl_relay_count }}
     steps:
       - id: filter
         if: github.event_name == 'pull_request'
@@ -118,6 +120,12 @@ jobs:
             perf:
               - "src-tauri/**"
               - "scripts/bench-summary.mjs"
+              - ".github/workflows/ci.yml"
+            # The relay Quayside copies into WSL distros, built the way release.yml builds it.
+            wsl_relay:
+              - "src-tauri/wsl-relay/**"
+              - "src-tauri/Cargo.toml"
+              - "src-tauri/Cargo.lock"
               - ".github/workflows/ci.yml"
 
   web:
@@ -506,9 +514,53 @@ jobs:
           path: .criterion-main
           key: bench-baseline-${{ github.sha }}
 
+  # The relay Quayside copies into WSL distros (src-tauri/wsl-relay), built as release.yml builds it
+  # for the Windows installers: a static Linux binary per architecture, optimized for size, with its
+  # lint and tests run on that architecture.
+  wsl-relay:
+    needs: changes
+    if: needs.changes.outputs.wsl_relay == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+          components: clippy
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml -p quayside-wsl-relay --all-targets --target "$TARGET" -- -D warnings
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p quayside-wsl-relay --target "$TARGET"
+      - name: Build it as the installers ship it
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path src-tauri/Cargo.toml -p quayside-wsl-relay --bin quayside-wsl-relay --profile relay --target "$TARGET" --locked
+          relay="src-tauri/target/$TARGET/relay/quayside-wsl-relay"
+          file "$relay"
+          file "$relay" | grep -Eq 'statically linked|static-pie linked' || { echo "::error::The relay isn't statically linked."; exit 1; }
+          "$relay" version
+          size=$(stat -c %s "$relay")
+          echo "quayside-wsl-relay for $TARGET: $size bytes" >> "$GITHUB_STEP_SUMMARY"
+          # Every Windows installer carries it, and each distro turned on gets a copy.
+          if [ "$size" -gt 1048576 ]; then echo "::error::The relay is $size bytes, over its 1 MiB budget."; exit 1; fi
+
   ci:
     name: CI passed
-    needs: [changes, web, site, native, smoke, a11y, flows]
+    needs: [changes, web, site, native, smoke, a11y, flows, wsl-relay]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -521,12 +573,14 @@ jobs:
           SMOKE: ${{ needs.smoke.result }}
           A11Y: ${{ needs.a11y.result }}
           FLOWS: ${{ needs.flows.result }}
+          WSL_RELAY: ${{ needs.wsl-relay.result }}
           WEB_COUNT: ${{ needs.changes.outputs.web_count }}
           SITE_COUNT: ${{ needs.changes.outputs.site_count }}
           NATIVE_COUNT: ${{ needs.changes.outputs.native_count }}
           SMOKE_COUNT: ${{ needs.changes.outputs.smoke_count }}
           A11Y_COUNT: ${{ needs.changes.outputs.a11y_count }}
           FLOWS_COUNT: ${{ needs.changes.outputs.flows_count }}
+          WSL_RELAY_COUNT: ${{ needs.changes.outputs.wsl_relay_count }}
         run: |
           icon() { case "$1" in success) echo "✅ Passed";; failure) echo "❌ Failed";; cancelled) echo "⚪ Cancelled";; skipped) echo "⏭️ Skipped";; *) echo "➖ $1";; esac; }
           why() {
@@ -546,6 +600,7 @@ jobs:
             echo "| Smoke test (Windows release build) | $(icon "$SMOKE") | $(why "$SMOKE_COUNT" "in the app") |"
             echo "| Accessibility (demo app, six modes) | $(icon "$A11Y") | $(why "$A11Y_COUNT" "in the app UI or demo") |"
             echo "| Flows (demo app, two shards) | $(icon "$FLOWS") | $(why "$FLOWS_COUNT" "in the app UI, demo or flows") |"
+            echo "| WSL relay (Linux x64 and Arm64) | $(icon "$WSL_RELAY") | $(why "$WSL_RELAY_COUNT" "in the relay") |"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Every job that ran passed
         env:

@@ -9,11 +9,12 @@ edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
-# The command attribute lives in its own crate (proc macros must). As a default member, the usual
-# cargo clippy and cargo test cover it too.
+# The command attribute lives in its own crate (proc macros must), and the WSL relay is a binary of
+# its own that ships inside the app. As default members, the usual cargo clippy and cargo test cover
+# them too.
 [workspace]
-members = ["macros"]
-default-members = [".", "macros"]
+members = ["macros", "wsl-relay"]
+default-members = [".", "macros", "wsl-relay"]
 
 [lib]
 # The `_lib` suffix may seem redundant but it is necessary
@@ -28,6 +29,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # `#[telemetry::command]`: Tauri commands that run inside the window's trace (macros/src/lib.rs).
 quayside-macros = { path = "macros" }
+# Docker inside WSL distros (src/distros): the frames `quayside wsl-bridge` speaks with the relay.
+quayside-wsl-relay = { path = "wsl-relay" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
@@ -87,6 +90,14 @@ lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The WSL relay ships inside the app and is copied into every distro that turns it on, so it's built
+# for size: `cargo build -p quayside-wsl-relay --profile relay --target x86_64-unknown-linux-musl`.
+[profile.relay]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
 
 [dev-dependencies]
 # Tauri's mock runtime, for tests that go through its IPC (telemetry::tests::ipc).

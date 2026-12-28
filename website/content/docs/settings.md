@@ -97,6 +97,10 @@ On Podman, the sliders start at the machine's current settings. **Use Default** 
 
 **Docker API** (on by default) lets Docker clients use the engine selected in Quayside. The section shows the pipes clients connect to with their `DOCKER_HOST` values, creates and switches to a `quayside` Docker context, and downloads the docker CLI with Compose and Buildx. See [Docker API and CLI](/docs/docker-api).
 
+## WSL distros
+
+On Windows, **WSL distros** lists each WSL distro with a switch that turns Docker on in it, so docker, Docker Compose and Testcontainers there use the engine selected in Quayside. Quayside lists each change before it makes it, **Test** checks a distro from the inside, and turning it off undoes the changes. See [Docker inside WSL distros](/docs/wsl-integration).
+
 ## Network
 
 Network chooses how Quayside finds a proxy (**System**, **Manual**, **PAC Script** or **Off**), saves a proxy sign-in, tests the connection to Docker Hub, GitHub Container Registry and Quayside's updates, and adds certificates for a network that inspects HTTPS. The tools Quayside runs, such as `docker` and `kubectl`, get the same settings. See [Network settings](/docs/network-settings).

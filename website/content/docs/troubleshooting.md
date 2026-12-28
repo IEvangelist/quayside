@@ -120,6 +120,21 @@ The Terminal tab's choice between Toolbox and Copy In says why a way can't work 
 
 If Quayside quits while a Copy In shell is open, `/.quayside-debug` stays in the container until Quayside next connects to the engine, or until the container next starts, and then Quayside removes it.
 
+## Docker in a WSL distro doesn't answer
+
+| `docker` in the distro says | Do this |
+|---|---|
+| Quayside isn't running, or its Docker API is off | Open Quayside, and check that **Settings** > **Docker API** is on |
+| Cannot connect to the Docker daemon at `unix:///home/you/.quayside/docker.sock` | The relay isn't running. In a distro without systemd it starts when a shell opens, so open a new one, or run `~/.quayside/bin/quayside-wsl-relay start` |
+| This distro can't start Windows programs because WSL interop is off | Remove `enabled=false` from the `[interop]` section of `/etc/wsl.conf`, then run `wsl --shutdown` in Windows |
+| Quayside isn't at a path anymore | Quayside moved since you turned the distro on. In **Settings** > **WSL distros**, press **Update Relay** on the distro |
+
+**Test** in **Settings** > **WSL distros** runs the same checks from inside the distro and names the step that fails. The relay keeps a log in the distro, `~/.quayside/relay.log`.
+
+### Testcontainers in a distro can't reach its containers
+
+WSL Containers publishes container ports on Windows' `127.0.0.1`, which a WSL 2 distro on WSL's default NAT networking can't reach, so Testcontainers in the distro times out waiting for Ryuk or for your container's port. Turn on mirrored networking: add `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`. Docker Desktop publishes ports inside WSL's VM, where every distro reaches them.
+
 ## Collect details for a bug report
 
 The **Troubleshoot** section of Diagnostics, under the health checks, holds these tools:

@@ -11,6 +11,7 @@ mod commands;
 mod craft;
 mod crash;
 mod dashboard;
+pub mod distros;
 mod dockerapi;
 mod dockertools;
 pub mod engine;
@@ -496,6 +497,12 @@ pub fn run() {
             dockerapi::docker_api_status,
             dockerapi::docker_api_set,
             dockerapi::docker_context_set,
+            distros::wsl_distros,
+            distros::wsl_distro_plan,
+            distros::wsl_distro_enable,
+            distros::wsl_distro_disable,
+            distros::wsl_distro_test,
+            distros::wsl_distro_forget,
             dockertools::docker_tools_status,
             dockertools::docker_tools_install,
             dockertools::docker_tools_uninstall,

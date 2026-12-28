@@ -75,7 +75,7 @@ async fn live_serve() {
     let Some(exe) = detected.exe.clone() else { return };
     let backend = Backend { kind: EngineKind::Wslc, exe, prefix: Vec::new() };
     let (target, _pool) = Target::new(backend, 1).await.unwrap();
-    let mut listener = pipe::Listener::bind_named(r"\\.\pipe\quayside-docker-dev").await.unwrap();
+    let mut listener = pipe::Listener::bind_messages(r"\\.\pipe\quayside-docker-dev").await.unwrap();
     let secs = std::env::var("QUAYSIDE_LIVE_SERVE_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(600);
     let serve = async move {
         while let Ok(accepted) = listener.accept().await {
@@ -97,7 +97,7 @@ pub(crate) async fn private_endpoint() -> Option<(Backend, String)> {
     let backend = Backend { kind: EngineKind::Wslc, exe, prefix: Vec::new() };
     let (target, pool) = Target::new(backend.clone(), 1).await.unwrap();
     let address = format!(r"\\.\pipe\quayside-docker-live-{}-{}", std::process::id(), rand_suffix());
-    let mut listener = pipe::Listener::bind_named(&address).await.unwrap();
+    let mut listener = pipe::Listener::bind_messages(&address).await.unwrap();
     tokio::spawn(async move {
         let _pool = pool;
         while let Ok(accepted) = listener.accept().await {

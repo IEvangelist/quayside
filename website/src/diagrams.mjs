@@ -65,6 +65,33 @@ export const diagrams = {
     ],
   },
 
+  "wsl-relay": {
+    title: "Docker in a WSL distro, through the relay and the bridge to the engine",
+    alt: "In a WSL distro, docker, Docker Compose and Testcontainers connect to the relay's socket, ~/.quayside/docker.sock. The relay starts quayside.exe wsl-bridge on Windows through WSL interop and carries every connection over it. The bridge opens a connection to Quayside's Docker API pipe for each one, and Quayside sends the request to the engine in use. While Docker Engine in a WSL distro is the engine, the relay connects to its socket at /mnt/wsl/quayside/docker.sock instead.",
+    width: 820,
+    height: 296,
+    groups: [
+      { x: 16, y: 32, w: 352, h: 208, label: "A WSL distro" },
+      { x: 456, y: 32, w: 348, h: 208, label: "Windows" },
+    ],
+    nodes: [
+      { id: "clients", x: 32, y: 60, w: 148, h: 64, title: "Docker clients", sub: ["docker, Compose,", "Testcontainers"] },
+      { id: "relay", x: 204, y: 60, w: 148, h: 64, title: "Relay", sub: ["~/.quayside/", "docker.sock"], kind: "accent" },
+      { id: "socket", x: 204, y: 160, w: 148, h: 64, title: "Docker Engine", sub: ["/mnt/wsl/quayside/", "docker.sock"], kind: "ghost" },
+      { id: "bridge", x: 472, y: 60, w: 148, h: 64, title: "quayside.exe", sub: ["wsl-bridge,", "one per distro"] },
+      { id: "api", x: 648, y: 60, w: 148, h: 64, title: "Docker API", sub: ["quayside-docker", "named pipe"], kind: "accent" },
+      { id: "engine", x: 648, y: 160, w: 148, h: 64, title: "Engine in use", sub: ["WSL Containers,", "Docker, Podman"] },
+    ],
+    edges: [
+      { from: "clients.r", to: "relay.l" },
+      { from: "relay.r", to: "bridge.l", label: "WSL interop", kind: "accent" },
+      { from: "bridge.r", to: "api.l" },
+      { from: "api.b", to: "engine.t" },
+      { from: "relay.b", to: "socket.t", label: "when it's the engine", kind: "dashed" },
+    ],
+    notes: [{ x: 16, y: 276, text: "The relay starts the bridge with the first connection, and the bridge exits after a minute without one." }],
+  },
+
   "engine-states": {
     title: "Engine states and the button that moves each one on",
     alt: "An engine that isn't installed gets a Get button. Podman without a machine, or Apple containers before Quayside has its docker CLI, then needs Set Up. A stopped engine gets Start, which makes it Ready. An engine that's older than Quayside needs gets Update, and one that was found but didn't answer gets Check Again. Ready engines offer Use, or show In use.",

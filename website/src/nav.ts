@@ -37,6 +37,7 @@ import {
   Sparkles,
   Stethoscope,
   Telescope,
+  Terminal,
   type LucideIcon,
 } from "lucide-react";
 
@@ -92,6 +93,7 @@ export const docsNav: NavGroup[] = [
       { slug: "cloud-networks", title: "Cloud networks", icon: Cloud, parent: "deploy" },
       { slug: "extensions", title: "Extensions", icon: Puzzle },
       { slug: "docker-api", title: "Docker API and CLI", icon: Plug },
+      { slug: "wsl-integration", title: "Docker inside WSL distros", icon: Terminal, parent: "docker-api", label: "WSL distros" },
       { slug: "ai", title: "AI and agents", icon: Sparkles },
       { slug: "mcp-server", title: "MCP server", icon: Bot },
       { slug: "diagnostics", title: "Diagnostics", icon: Stethoscope },

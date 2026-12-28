@@ -15,12 +15,7 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::{
-    Cli, Connect, Handler, Target,
-    proxy::{self, Conn},
-    upstream::Stream,
-    wslc,
-};
+use super::{Cli, Connect, Handler, Target, proxy, upstream::Stream, wslc};
 use crate::engine::{error::EngineResult, model::EngineKind};
 
 const META: &str = r#"{"V1":{"Ports":[{"BindingAddress":"127.0.0.1","ContainerPort":80,"HostPort":18080,"Protocol":6,"VmPort":20002}],"Volumes":[]}}"#;
@@ -127,7 +122,19 @@ fn target(handler: Handler, daemon: Arc<Daemon>, cli: Arc<Recorder>) -> Arc<Targ
 /// A client connection to the endpoint.
 async fn client(target: Result<Arc<Target>, String>) -> hyper::client::conn::http1::SendRequest<Full<Bytes>> {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
-    tokio::spawn(proxy::serve(theirs, Conn::new(target)));
+    tokio::spawn(proxy::serve_client(theirs, target));
+    let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(ours)).await.unwrap();
+    tokio::spawn(async move {
+        let _ = connection.with_upgrades().await;
+    });
+    sender
+}
+
+/// A client connection from a WSL distro, opened as `quayside wsl-bridge` opens one.
+async fn client_in(distro: &str, target: Result<Arc<Target>, String>) -> hyper::client::conn::http1::SendRequest<Full<Bytes>> {
+    let (mut ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(proxy::serve_client(theirs, target));
+    ours.write_all(&quayside_wsl_relay::proto::origin(distro).unwrap()).await.unwrap();
     let (sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(ours)).await.unwrap();
     tokio::spawn(async move {
         let _ = connection.with_upgrades().await;
@@ -207,6 +214,38 @@ async fn wslc_creates_through_wslc_and_joins_extra_networks() {
     assert!(calls[0].windows(2).any(|w| w == ["--network", "shop_front"]));
     assert_eq!(calls[1], ["network", "connect", "--network-alias", "web", "shop_back", "abc123"]);
     assert!(daemon.seen.lock().unwrap().is_empty(), "nothing reached the daemon");
+}
+
+#[tokio::test]
+async fn a_client_in_a_wsl_distro_mounts_its_folders_through_windows_on_wsl_containers() {
+    let (daemon, cli) = (Arc::new(Daemon::default()), Arc::new(Recorder::default()));
+    let mut client = client_in("Ubuntu-24.04", Ok(target(Handler::Wslc, daemon, cli.clone()))).await;
+    let body = json!({"Image": "nginx:1.29", "HostConfig": {"Binds": ["/home/dev/shop/web:/usr/share/nginx/html:ro", "/mnt/c/Users/dev/notes:/notes"]}});
+    let response = client.send_request(request(Method::POST, "/v1.44/containers/create?name=shop-web-1", Some(body))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let create = cli.calls.lock().unwrap()[0].clone();
+    assert!(create.windows(2).any(|w| w == ["--volume", r"\\wsl.localhost\Ubuntu-24.04\home\dev\shop\web:/usr/share/nginx/html:ro"]), "{create:?}");
+    assert!(create.windows(2).any(|w| w == ["--volume", r"C:\Users\dev\notes:/notes"]), "{create:?}");
+}
+
+#[tokio::test]
+async fn an_engine_that_cant_reach_a_distros_folders_refuses_the_mount() {
+    let daemon = Arc::new(Daemon::default());
+    let podman = Arc::new(Target {
+        kind: EngineKind::Podman,
+        generation: 1,
+        handler: Handler::Pass,
+        cli: Arc::new(Recorder::default()),
+        connect: Arc::new(daemon.clone()),
+        session: wslc::Session::default(),
+        route: "test".into(),
+    });
+    let mut client = client_in("Ubuntu-24.04", Ok(podman)).await;
+    let body = json!({"Image": "nginx:1.29", "HostConfig": {"Binds": ["/home/dev/shop/web:/usr/share/nginx/html"]}});
+    let response = client.send_request(request(Method::POST, "/containers/create", Some(body))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(json_of(response).await["message"].as_str().unwrap().starts_with("Quayside can't mount folders from Ubuntu-24.04 into containers on Podman."));
+    assert!(daemon.seen.lock().unwrap().is_empty(), "nothing reached the engine");
 }
 
 #[tokio::test]

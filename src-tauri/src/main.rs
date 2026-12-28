@@ -10,5 +10,10 @@ fn main() {
     if quayside_lib::mcp::requested(std::env::args_os()) {
         std::process::exit(quayside_lib::mcp::relay());
     }
+    // `quayside wsl-bridge` is a WSL distro's way to Quayside's Docker API, started by the relay in
+    // the distro through WSL interop. Like `mcp`, it never opens a window.
+    if quayside_lib::distros::bridge::requested(std::env::args_os()) {
+        std::process::exit(quayside_lib::distros::bridge::run());
+    }
     quayside_lib::run()
 }

@@ -8,6 +8,7 @@
 //! the setting to turn the endpoint off is in Settings > Docker API.
 
 pub(crate) mod apple;
+mod distro;
 mod podman;
 pub(crate) mod proxy;
 pub(crate) mod translate;
@@ -442,7 +443,9 @@ fn set_endpoint(app: &AppHandle, default: bool, state: EndpointState, reason: Op
 }
 
 async fn listen(app: AppHandle, address: String, default: bool, cancel: CancellationToken) {
-    let mut listener = match pipe::Listener::bind_named(&address).await {
+    // Message mode, as dockerd's pipe: clients such as the docker CLI end their input for `exec -i`
+    // and `run -i` with a zero-byte message and read on, which a byte pipe can't carry.
+    let mut listener = match pipe::Listener::bind_messages(&address).await {
         Ok(listener) => listener,
         Err(e) => {
             // The default pipe being someone else's is normal: Docker Desktop or Podman serve it.
@@ -478,10 +481,10 @@ async fn listen(app: AppHandle, address: String, default: bool, cancel: Cancella
         tauri::async_runtime::spawn(async move {
             let api = app.state::<DockerApi>();
             api.connections.fetch_add(1, Ordering::Relaxed);
-            let conn = proxy::Conn::new(target(&app).await);
+            let target = target(&app).await;
             tokio::select! {
                 _ = cancel.cancelled() => {}
-                _ = proxy::serve(stream, conn) => {}
+                _ = proxy::serve_client(stream, target) => {}
             }
             api.connections.fetch_sub(1, Ordering::Relaxed);
         });

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "distros": {
+    "Alpine": {
+      "enabledAtMs": 1798416000000,
+      "user": "root",
+      "home": "/root",
+      "start": "profile",
+      "options": {
+        "currentContext": true,
+        "dockerHost": true,
+        "rootSocket": true
+      },
+      "relaySha256": "4f1c0f4c2a7d3e9b8a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a",
+      "bridge": "/mnt/c/Program Files/Quayside/quayside.exe",
+      "quayside": "C:\\Program Files\\Quayside\\quayside.exe",
+      "changes": [
+        { "kind": "dir", "path": "/root/.quayside" },
+        { "kind": "dir", "path": "/root/.quayside/bin" },
+        { "kind": "file", "path": "/root/.quayside/bin/quayside-wsl-relay", "sha256": "4f1c0f4c2a7d3e9b8a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a", "previous": null },
+        { "kind": "file", "path": "/root/.quayside/relay.conf", "sha256": "0a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b", "previous": null },
+        { "kind": "file", "path": "/root/.quayside/env.sh", "sha256": "1b3d5f7a9c1e3f5a7c9e1b3d5f7a9c1e3f5a7c9e1b3d5f7a9c1e3f5a7c9e1b3d", "previous": null },
+        { "kind": "block", "path": "/root/.profile", "created": false },
+        { "kind": "relay" },
+        { "kind": "dir", "path": "/root/.docker" },
+        { "kind": "dir", "path": "/root/.docker/contexts" },
+        { "kind": "dir", "path": "/root/.docker/contexts/meta" },
+        { "kind": "dir", "path": "/root/.docker/contexts/meta/c6c8c6da7e5e7d5f8a1f4d6e7a3c2b1e0d9f8e7a6b5c4d3e2f1a0b9c8d7e6f5a" },
+        { "kind": "file", "path": "/root/.docker/contexts/meta/c6c8c6da7e5e7d5f8a1f4d6e7a3c2b1e0d9f8e7a6b5c4d3e2f1a0b9c8d7e6f5a/meta.json", "sha256": "2c4e6a8c0e2a4c6e8a0c2e4a6c8e0a2c4e6a8c0e2a4c6e8a0c2e4a6c8e0a2c4e", "previous": null },
+        { "kind": "currentContext", "path": "/root/.docker/config.json", "previous": null, "created": true },
+        { "kind": "link", "path": "/var/run/docker.sock", "target": "/root/.quayside/docker.sock", "root": true },
+        { "kind": "bootCommand", "path": "/etc/wsl.conf", "command": "ln -sfn /root/.quayside/docker.sock /run/docker.sock" }
+      ]
+    },
+    "Ubuntu-24.04": {
+      "enabledAtMs": 1798412400000,
+      "user": "dev",
+      "home": "/home/dev",
+      "start": "systemd",
+      "options": {
+        "currentContext": true,
+        "dockerHost": false,
+        "rootSocket": false
+      },
+      "relaySha256": "4f1c0f4c2a7d3e9b8a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a",
+      "bridge": "/mnt/c/Program Files/Quayside/quayside.exe",
+      "quayside": "C:\\Program Files\\Quayside\\quayside.exe",
+      "changes": [
+        { "kind": "dir", "path": "/home/dev/.quayside" },
+        { "kind": "dir", "path": "/home/dev/.quayside/bin" },
+        { "kind": "file", "path": "/home/dev/.quayside/bin/quayside-wsl-relay", "sha256": "4f1c0f4c2a7d3e9b8a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a", "previous": null },
+        { "kind": "file", "path": "/home/dev/.quayside/relay.conf", "sha256": "5e7a9c1e3a5c7e9a1c3e5a7c9e1a3c5e7a9c1e3a5c7e9a1c3e5a7c9e1a3c5e7a", "previous": null },
+        { "kind": "dir", "path": "/home/dev/.config/systemd/user" },
+        { "kind": "file", "path": "/home/dev/.config/systemd/user/quayside-wsl-relay.service", "sha256": "6f8b0d2f4b6d8f0b2d4f6b8d0f2b4d6f8b0d2f4b6d8f0b2d4f6b8d0f2b4d6f8b", "previous": null },
+        { "kind": "dir", "path": "/home/dev/.config/systemd/user/default.target.wants" },
+        { "kind": "link", "path": "/home/dev/.config/systemd/user/default.target.wants/quayside-wsl-relay.service", "target": "/home/dev/.config/systemd/user/quayside-wsl-relay.service" },
+        { "kind": "relay" },
+        { "kind": "file", "path": "/home/dev/.docker/contexts/meta/c6c8c6da7e5e7d5f8a1f4d6e7a3c2b1e0d9f8e7a6b5c4d3e2f1a0b9c8d7e6f5a/meta.json", "sha256": "7a9c1e3a5c7e9a1c3e5a7c9e1a3c5e7a9c1e3a5c7e9a1c3e5a7c9e1a3c5e7a9c", "previous": null },
+        { "kind": "currentContext", "path": "/home/dev/.docker/config.json", "previous": "default", "created": false }
+      ]
+    }
+  }
+}

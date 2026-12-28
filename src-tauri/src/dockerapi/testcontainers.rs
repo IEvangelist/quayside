@@ -112,7 +112,7 @@ async fn endpoint(kind: EngineKind, lang: Lang) -> Option<String> {
     let address = if matches!(lang, Lang::Node) { r"\\.\pipe\docker_engine".to_string() } else { format!(r"\\.\pipe\{name}") };
     #[cfg(unix)]
     let address = pipe::private_path(&format!("{name}.sock")).display().to_string();
-    let mut listener = match pipe::Listener::bind_named(&address).await {
+    let mut listener = match pipe::Listener::bind_messages(&address).await {
         Ok(listener) => listener,
         Err(e) => {
             skip(&format!("{address} is taken ({e}); Testcontainers for {lang:?} needs it here"));

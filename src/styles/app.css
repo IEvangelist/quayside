@@ -11409,6 +11409,8 @@ a.graph-node[data-hovered] {
 }
 
 .setting-note {
+  /* Text, not a grid: a search hit inside it stays in the sentence. */
+  display: block;
   margin: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
@@ -16890,6 +16892,169 @@ tr[data-expanded] .compat-chevron {
 
 .labs-empty-text .link {
   justify-self: start;
+}
+
+/* ───────────── WSL distros ───────────── */
+
+/* One distro: its name and Default, a hint, then its lamp, Test and switch; its cards and timelines below. */
+.wsl-distro {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3) var(--s4);
+}
+
+.wsl-distro-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2) var(--s6);
+}
+
+.wsl-distro-text {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.wsl-distro-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+  font-size: inherit;
+  font-weight: var(--weight-emphasis);
+}
+
+.wsl-distro-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wsl-distro-hint {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.wsl-distro-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2) var(--s3);
+}
+
+/* Turning a distro on or off: every change first, then Cancel (focused) or the action, like an approval card. */
+.wsl-card {
+  display: grid;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 60rem;
+  padding: var(--s3);
+  border: var(--hairline) solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--r2);
+  background: var(--warn-soft);
+  font-size: var(--text-sm);
+}
+
+.wsl-card p {
+  margin: 0;
+}
+
+.wsl-card-title {
+  font-weight: var(--weight-semibold);
+}
+
+.wsl-card-status,
+.wsl-card-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  color: var(--ink-2);
+}
+
+.wsl-card-status svg,
+.wsl-card-note svg {
+  flex: none;
+  margin-top: var(--s0);
+}
+
+.wsl-card-note svg {
+  color: var(--info);
+}
+
+.wsl-card-quiet {
+  color: var(--ink-2);
+}
+
+.wsl-plan,
+.wsl-changes {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding-inline-start: var(--s5);
+}
+
+.wsl-plan-step {
+  display: grid;
+  gap: var(--s0);
+  min-width: 0;
+}
+
+.wsl-plan-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: var(--weight-medium);
+}
+
+.wsl-plan-detail,
+.wsl-changes {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.wsl-changes {
+  gap: var(--s1);
+  font-size: var(--text-sm);
+}
+
+.wsl-options {
+  display: grid;
+  gap: var(--s2);
+}
+
+.wsl-option {
+  display: grid;
+  gap: var(--s0);
+}
+
+/* Under the label, past the box. */
+.wsl-option-hint {
+  padding-inline-start: calc(var(--s4) + var(--s0) + var(--s3));
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.wsl-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.wsl-timeline {
+  max-width: 60rem;
+}
+
+@media (forced-colors: active) {
+  .wsl-card {
+    border-color: CanvasText;
+  }
 }
 
 /* View Policy: where the policy comes from, its keys by section, then anything skipped. */

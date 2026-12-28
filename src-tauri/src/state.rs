@@ -114,6 +114,8 @@ impl AppState {
             tauri::async_runtime::spawn(crate::telemetry::propagate(async move { crate::engine::wsl::release(&old.exe, &distro).await }));
         }
         backend.keep_alive();
+        // Distros reach Docker Engine in a distro directly while it's the engine.
+        crate::distros::engine_changed(app, &backend);
 
         let cancel = CancellationToken::new();
         if let Some(previous) = self.events.lock_safe().replace(cancel.clone()) {

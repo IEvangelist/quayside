@@ -20,6 +20,8 @@ Keys you give Quayside, such as an AI provider's API key or a proxy's password, 
 
 A [debug shell](/docs/container-details#debug-shells) that copies BusyBox into a container keeps the BusyBox it downloaded in Quayside's tools folder, and notes what it has to remove later in `debug-shells.json` in the data folder: the engine, the container's ID and the folder, until they're gone.
 
+When you turn Docker on in a [WSL distro](/docs/wsl-integration), Quayside writes its relay and a few settings files into that distro, lists each one first, and records them in `wsl-integration.json` in its data folder so turning the distro off removes them. The relay passes requests from the distro to Quayside on your PC and doesn't connect anywhere else.
+
 Your containers, images, volumes and networks belong to your container engine. Quayside reads and changes them only when you ask it to, and they never leave your PC through Quayside.
 
 A support bundle from Diagnostics is a file saved on your PC. It goes to someone only if you attach it to a bug report yourself.

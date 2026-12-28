@@ -1,0 +1,21 @@
+[package]
+name = "quayside-wsl-relay"
+version = "0.1.0"
+description = "Docker inside WSL distros: a socket in the distro whose connections reach Quayside on Windows."
+license = "MIT"
+edition = "2024"
+publish = false
+
+# The library is the protocol and the relay's side of it, built on every OS so its tests run in CI
+# everywhere and Quayside's bridge shares the same frames. The binary only does anything on Linux.
+[lib]
+name = "quayside_wsl_relay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "quayside-wsl-relay"
+path = "src/main.rs"
+
+# Only for kill(2) in `stop`; the rest is std.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

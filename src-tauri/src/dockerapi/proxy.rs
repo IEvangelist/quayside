@@ -50,12 +50,18 @@ pub fn status(status: StatusCode) -> Response<Body> {
 /// One client connection and its upstream connection to the daemon.
 pub struct Conn {
     pub target: Result<Arc<Target>, String>,
+    /// The WSL distro the client runs in, when it came through Quayside's WSL bridge.
+    pub origin: Option<String>,
     upstream: tokio::sync::Mutex<Option<SendRequest<Body>>>,
 }
 
 impl Conn {
     pub fn new(target: Result<Arc<Target>, String>) -> Arc<Self> {
-        Arc::new(Self { target, upstream: tokio::sync::Mutex::new(None) })
+        Self::from_distro(target, None)
+    }
+
+    pub fn from_distro(target: Result<Arc<Target>, String>, origin: Option<String>) -> Arc<Self> {
+        Arc::new(Self { target, origin, upstream: tokio::sync::Mutex::new(None) })
     }
 
     async fn ready_sender<'a>(&self, slot: &'a mut Option<SendRequest<Body>>) -> Result<&'a mut SendRequest<Body>, String> {
@@ -299,6 +305,56 @@ where
     let _ = hyper::server::conn::http1::Builder::new().serve_connection(TokioIo::new(stream), service).with_upgrades().await;
 }
 
+/// How a client connection opens.
+pub enum Opening {
+    /// With the WSL bridge's preamble, naming the distro the client runs in.
+    Distro(String),
+    /// Straight into a request, whose first byte was read to tell.
+    Request(u8),
+    /// Closed, or a preamble that isn't one.
+    Closed,
+}
+
+/// Reads how a connection opens (`quayside_wsl_relay::proto::ORIGIN_MAGIC`).
+pub async fn opening<S: AsyncRead + Unpin>(stream: &mut S) -> Opening {
+    use tokio::io::AsyncReadExt;
+    let mut first = [0u8; 1];
+    match stream.read(&mut first).await {
+        Ok(1) if first[0] == quayside_wsl_relay::proto::ORIGIN_MAGIC[0] => {}
+        Ok(1) => return Opening::Request(first[0]),
+        _ => return Opening::Closed,
+    }
+    let mut head = [0u8; 5];
+    if stream.read_exact(&mut head).await.is_err() || head[..4] != quayside_wsl_relay::proto::ORIGIN_MAGIC[1..] {
+        return Opening::Closed;
+    }
+    let mut name = vec![0u8; usize::from(head[4])];
+    if stream.read_exact(&mut name).await.is_err() {
+        return Opening::Closed;
+    }
+    match String::from_utf8(name) {
+        Ok(name) if crate::distros::wsl::valid_name(&name) => Opening::Distro(name),
+        _ => Opening::Closed,
+    }
+}
+
+/// Serves a connection to Quayside's pipe, which the WSL bridge opens with the client's distro.
+pub async fn serve_client<S>(mut stream: S, target: Result<Arc<Target>, String>)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    use tokio::io::AsyncReadExt;
+    match opening(&mut stream).await {
+        Opening::Distro(distro) => serve(stream, Conn::from_distro(target, Some(distro))).await,
+        // The byte read to tell goes back in front of the rest.
+        Opening::Request(first) => {
+            let (reader, writer) = tokio::io::split(stream);
+            serve(tokio::io::join(std::io::Cursor::new([first]).chain(reader), writer), Conn::new(target)).await;
+        }
+        Opening::Closed => {}
+    }
+}
+
 async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
     let scope = crate::telemetry::Scope::begin();
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
@@ -323,7 +379,33 @@ async fn handle(conn: Arc<Conn>, req: Request<Incoming>) -> Response<Body> {
 
 #[cfg(test)]
 mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
     use super::*;
+
+    #[tokio::test]
+    async fn a_connection_opens_with_the_bridges_distro_or_straight_into_a_request() {
+        let (mut client, mut server) = tokio::io::duplex(256);
+        client.write_all(&quayside_wsl_relay::proto::origin("Ubuntu-24.04").unwrap()).await.unwrap();
+        client.write_all(b"GET /_ping HTTP/1.1\r\n").await.unwrap();
+        assert!(matches!(opening(&mut server).await, Opening::Distro(d) if d == "Ubuntu-24.04"));
+        let mut rest = [0u8; 4];
+        server.read_exact(&mut rest).await.unwrap();
+        assert_eq!(&rest, b"GET ", "the request follows untouched");
+
+        let (mut client, mut server) = tokio::io::duplex(256);
+        client.write_all(b"GET /_ping").await.unwrap();
+        assert!(matches!(opening(&mut server).await, Opening::Request(b'G')));
+
+        // A name that reads as an option isn't a distro's.
+        let (mut client, mut server) = tokio::io::duplex(256);
+        client.write_all(b"\0QSWD\x04-all").await.unwrap();
+        assert!(matches!(opening(&mut server).await, Opening::Closed));
+        let (mut client, mut server) = tokio::io::duplex(256);
+        client.write_all(b"\0HTTP").await.unwrap();
+        drop(client);
+        assert!(matches!(opening(&mut server).await, Opening::Closed));
+    }
 
     #[test]
     fn versions_come_off_the_path() {

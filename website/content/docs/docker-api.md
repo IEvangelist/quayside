@@ -21,6 +21,8 @@ Settings shows both, with whether each is listening and a button to copy its `DO
 
 Only your Windows account can open either pipe. Anything that can connect can run containers as you, which is true of every Docker endpoint; turn the setting off if you don't use Docker clients.
 
+Docker clients in a WSL distro can't open a Windows pipe. [Docker inside WSL distros](/docs/wsl-integration) puts a relay in each distro you choose, which answers on a socket there and passes each connection to this pipe.
+
 ## Get the docker CLI
 
 Quayside doesn't need the `docker` CLI. To use one with it, **Settings** > **Docker API** > **Get the docker CLI** downloads the docker CLI 29.10.2, Docker Compose 5.8.1 and Buildx 0.39.1 into Quayside's own folder and checks each against a pinned checksum. It then points Docker at the plugins with `cliPluginsExtraDirs` in `~/.docker/config.json`, so `docker compose` and `docker buildx` work. **Add to PATH** puts the folder on your user `PATH` for new terminals. **Remove** deletes Quayside's copies and undoes both changes.

@@ -94,6 +94,10 @@ Each runs in its own build job: `aarch64-apple-darwin` and `x86_64-apple-darwin`
 
 Once the Apple secrets are set, Tauri signs and notarizes the Mac app and the DMG is notarized too ([macOS](#macos)). Linux packages need no signing for the updater; the AppImage updates itself, and the `.deb` and `.rpm` update from a new download.
 
+## WSL relay
+
+The Windows installers carry the relay Quayside copies into WSL distros ([Docker inside WSL distros](../website/content/docs/wsl-integration.md)), as `wsl-relay\quayside-wsl-relay` beside the app. The **wsl-relay** job builds it first, natively on `ubuntu-24.04` and `ubuntu-24.04-arm`: a static musl binary from `src-tauri/wsl-relay` with the `relay` profile (optimized for size, with LTO, stripped), about 560 KB. Each Windows build downloads its own architecture's copy and adds it as a resource with `--config wsl-relay.json`. The SBOMs list the relay's crate, but not the `libc` crate and musl it links statically. CI's **wsl-relay** job builds it the same way on every change to it, lints and tests it on both architectures, and fails past 1 MiB.
+
 ## Flatpak
 
 [`packaging/flatpak/io.github.ievangelist.Quayside.yml`](../packaging/flatpak/io.github.ievangelist.Quayside.yml) builds Quayside from source on the GNOME runtime (`org.gnome.Platform` 51), with the SDK's Rust and Node extensions, and libayatana-appindicator from Flathub's [shared modules](https://github.com/flathub/shared-modules) for the tray icon. [`packaging/flatpak/build.sh`](../packaging/flatpak/build.sh) does the whole build: it installs the runtime, the SDK, its extensions and Flathub's own flatpak-builder (`org.flatpak.Builder`), checks out the shared modules at a pinned commit, writes the AppStream metainfo with the notes of the last ten releases from `CHANGELOG.md` (`metainfo.mjs`), builds, and with `--bundle` writes a single-file bundle. `release.yml` runs it on `ubuntu-24.04` and `ubuntu-24.04-arm` and attaches `Quayside_<version>_x86_64.flatpak` and `Quayside_<version>_aarch64.flatpak` to the release.

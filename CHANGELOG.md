@@ -39,6 +39,14 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - Agents can pass `debug: true` to `exec_in_container` to run a command in a container without a shell, or without the program. Quayside asks first and says which way it will use.
 - BusyBox and the toolbox images are pinned to exact versions and checked, and download the first time you open a debug shell.
 
+### Docker inside WSL distros
+
+- Turn Docker on in a WSL distro under **Settings** > **WSL distros**, and `docker`, Docker Compose and Testcontainers in it use the engine selected in Quayside, WSL Containers included. Switching engines changes nothing inside the distro. See [Docker inside WSL distros](https://ievangelist.github.io/quayside/docs/wsl-integration).
+- Before it changes anything, Quayside lists each change: a small relay in `~/.quayside`, how it starts (a systemd user unit, or your shell's profile), the `quayside` Docker context, and, if you choose, `DOCKER_HOST` for Testcontainers and `/var/run/docker.sock` for tools that only look there. Turning the distro off undoes exactly those changes and leaves a file you've edited since as it is.
+- Folders in the distro mount into containers, as `docker run -v $(pwd):/app` and Compose's volumes expect, on WSL Containers, Docker Desktop and Docker Engine in another distro.
+- **Test** checks a distro from the inside, step by step. A relay older than Quayside's, or one that doesn't answer, gets **Update Relay** or **Set Up Again** on its row.
+- Requests from a distro go through Quayside's Docker API, so they're in Diagnostics with every other client's. The relay starts Quayside's bridge only while Docker in the distro is in use, and lets it go after a minute without a connection.
+
 ### Fixes
 
 - Voice control can press **Read Answer** on an insight by saying it: the button's accessible name now starts with the words it shows.
@@ -46,6 +54,8 @@ Each release now has a Flatpak bundle for x64 and Arm64 Linux, next to the AppIm
 - On Windows, a damaged program, such as a scanner download cut short, no longer stops Quayside behind an "Unsupported 16-Bit Application" dialog. Quayside reports that the program can't start, and the engine commands waiting behind it go on.
 - On Windows, pulls, pushes and builds show their progress from the start. On some Windows 11 builds, nothing showed for their first 3 seconds.
 - The Terminal tab no longer prints Docker Desktop's "What's next" suggestions after a command fails.
+- A search in Settings that matches a word in a section's note, such as Labs' or Network's, marks the word inside its sentence. The rest of the note used to split around it.
+- On Windows, `docker run -i` and `docker exec -i` through Quayside's pipes pass the end of their input on to the container, as Docker's own pipe does, so a command reading a file or another program's output finishes. It used to wait for more input forever.
 
 ### Other changes
 
